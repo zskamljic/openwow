@@ -33,8 +33,9 @@ using FileHandle = std::unique_ptr<void, FileCloser>;
 
 bool isCustomPatchName(std::string_view filename, std::string_view lowerPrefix) {
     const auto name = core::toLowerAscii(filename);
-    if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq"))
+    if (name.size() != lowerPrefix.size() + 5 || !name.starts_with(lowerPrefix) || !name.ends_with(".mpq")) {
         return false;
+    }
     const char c = name[lowerPrefix.size()];
     return (std::isalnum(static_cast<unsigned char>(c)) != 0) && c != '2' && c != '3' && c != '4';
 }
@@ -46,8 +47,9 @@ public:
     static std::expected<std::unique_ptr<Archive>, std::string> open(const std::filesystem::path& path) {
         HANDLE raw = nullptr;
         if (!SFileOpenArchive(path.c_str(), 0, MPQ_OPEN_READ_ONLY | MPQ_OPEN_NO_LISTFILE | MPQ_OPEN_NO_ATTRIBUTES,
-                              &raw))
+                              &raw)) {
             return std::unexpected(std::format("SFileOpenArchive failed (error {})", SErrGetLastError()));
+        }
         return std::unique_ptr<Archive>(new Archive(path, ArchiveHandle(raw)));
     }
 
@@ -59,23 +61,30 @@ public:
     Entry lookup(const std::string& path) const {
         std::scoped_lock const lock(m_mutex);
         HANDLE raw = nullptr;
-        if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw)) return Entry::Absent;
+        if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw)) {
+            return Entry::Absent;
+        }
         FileHandle const file(raw);
         DWORD flags = 0;
-        if (!SFileGetFileInfo(file.get(), SFileInfoFlags, &flags, sizeof flags, nullptr)) return Entry::File;
+        if (!SFileGetFileInfo(file.get(), SFileInfoFlags, &flags, sizeof flags, nullptr)) {
+            return Entry::File;
+        }
         return (flags & MPQ_FILE_DELETE_MARKER) != 0 ? Entry::Deleted : Entry::File;
     }
 
     std::expected<std::vector<std::uint8_t>, ReadError> read(const std::string& path) const {
         std::scoped_lock const lock(m_mutex);
         HANDLE raw = nullptr;
-        if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw))
+        if (!SFileOpenFileEx(m_handle.get(), path.c_str(), SFILE_OPEN_FROM_MPQ, &raw)) {
             return std::unexpected(ReadError::NotFound);
+        }
         FileHandle const file(raw);
 
         DWORD high = 0;
         const DWORD size = SFileGetFileSize(file.get(), &high);
-        if (size == SFILE_INVALID_SIZE || high != 0) return std::unexpected(ReadError::Corrupt);
+        if (size == SFILE_INVALID_SIZE || high != 0) {
+            return std::unexpected(ReadError::Corrupt);
+        }
 
         std::vector<std::uint8_t> data(size);
         DWORD read = 0;
@@ -91,13 +100,21 @@ public:
     std::vector<std::string> listfile() const {
         std::vector<std::string> names;
         auto data = read("(listfile)");
-        if (!data) return names;
+        if (!data) {
+            return names;
+        }
         const std::string_view text = core::asChars(*data);
         for (auto const line : text | std::views::split(std::string_view("\n"))) {
             std::string_view name(line.begin(), line.end());
-            while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) name.remove_suffix(1);
-            if (const auto semi = name.find(';'); semi != std::string_view::npos) name = name.substr(0, semi);
-            if (!name.empty()) names.emplace_back(name);
+            while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) {
+                name.remove_suffix(1);
+            }
+            if (const auto semi = name.find(';'); semi != std::string_view::npos) {
+                name = name.substr(0, semi);
+            }
+            if (!name.empty()) {
+                names.emplace_back(name);
+            }
         }
         return names;
     }
@@ -156,8 +173,12 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
     std::size_t mounted = 0;
     for (const auto& rel : clientArchiveOrder(locale)) {
         const auto full = clientDir / "Data" / rel;
-        if (!std::filesystem::exists(full)) continue;
-        if (mount(full)) ++mounted;
+        if (!std::filesystem::exists(full)) {
+            continue;
+        }
+        if (mount(full)) {
+            ++mounted;
+        }
     }
     // Custom patches matching the client's wildcard entries patch-?.MPQ / patch-<locale>-?.MPQ
     // (any single letter or digit; case-insensitive) sit on top of the chain, alphabetically.
@@ -166,18 +187,23 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
     // exist in several archives from the archive ranked highest here, including patch-3 > patch-2 >
     // patch.MPQ. (The -stricmp qsort of the client's patch table is not this priority order.)
     // See docs/re/vfs.md.
-    for (const auto& [dir, prefix] :
-         {std::pair{clientDir / "Data", std::string("patch-")},
-          std::pair{clientDir / "Data" / std::string(locale), "patch-" + core::toLowerAscii(locale) + "-"}}) {
+    for (const auto& [dir, prefix] : {
+             std::pair{clientDir / "Data", std::string("patch-")},
+             std::pair{clientDir / "Data" / std::string(locale), "patch-" + core::toLowerAscii(locale) + "-"},
+         }) {
         std::vector<std::filesystem::path> custom;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            if (!isCustomPatchName(entry.path().filename().string(), prefix)) continue;
+            if (!isCustomPatchName(entry.path().filename().string(), prefix)) {
+                continue;
+            }
             custom.push_back(entry.path());
         }
         std::ranges::sort(custom, {}, [](const auto& p) { return core::toLowerAscii(p.filename().string()); });
         for (const auto& path : custom) {
-            if (mount(path)) ++mounted;
+            if (mount(path)) {
+                ++mounted;
+            }
         }
     }
     m_looseRoots = {clientDir / "Data" / std::string(locale), clientDir / "Data"};
@@ -258,7 +284,10 @@ bool FileSystem::matchMask(std::string_view mask, std::string_view path) {
     // Glob matching is case-insensitive; '/' and '\\' are interchangeable in MPQ paths.
     const auto norm = [](char c) { return c == '/' ? '\\' : core::toLowerAscii(c); };
     // Iterative glob with single-star backtracking.
-    std::size_t m = 0, p = 0, starM = std::string_view::npos, starP = 0;
+    std::size_t m = 0;
+    std::size_t p = 0;
+    std::size_t starM = std::string_view::npos;
+    std::size_t starP = 0;
     while (p < path.size()) {
         if (m < mask.size() && (mask[m] == '?' || norm(mask[m]) == norm(path[p]))) {
             ++m;
@@ -273,14 +302,18 @@ bool FileSystem::matchMask(std::string_view mask, std::string_view path) {
             return false;
         }
     }
-    while (m < mask.size() && mask[m] == '*') ++m;
+    while (m < mask.size() && mask[m] == '*') {
+        ++m;
+    }
     return m == mask.size();
 }
 
 bool FileSystem::exists(std::string_view path) const {
     const auto name = normalize(path);
     const auto& entries = index().entries;
-    if (const auto it = entries.find(core::toLowerAscii(name)); it != entries.end()) return !it->second.removed;
+    if (const auto it = entries.find(core::toLowerAscii(name)); it != entries.end()) {
+        return !it->second.removed;
+    }
     return lookupUnlisted(name).has_value();
 }
 
@@ -314,16 +347,24 @@ void FileSystem::prefetch(std::string_view path) const {
     const auto name = normalize(path);
     {
         std::scoped_lock const lock(m_prefetch->mutex);
-        if (m_prefetch->files.contains(core::toLowerAscii(name))) return;
+        if (m_prefetch->files.contains(core::toLowerAscii(name))) {
+            return;
+        }
     }
-    if (auto data = readArchives(name)) keep(name, std::move(*data));
+    if (auto data = readArchives(name)) {
+        keep(name, std::move(*data));
+    }
 }
 
 void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) const {
-    if (bytes.size() > kPrefetchBudget / 4) return;
+    if (bytes.size() > kPrefetchBudget / 4) {
+        return;
+    }
     auto key = core::toLowerAscii(normalize(path));
     std::scoped_lock const lock(m_prefetch->mutex);
-    if (m_prefetch->files.contains(key)) return;
+    if (m_prefetch->files.contains(key)) {
+        return;
+    }
     auto& p = *m_prefetch;
     while (p.bytes + bytes.size() > kPrefetchBudget && !p.order.empty()) {
         if (auto const it = p.files.find(p.order.front()); it != p.files.end()) {
@@ -340,19 +381,29 @@ void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) co
 std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(const std::string& name) const {
     const auto& entries = index().entries;
     if (auto const it = entries.find(core::toLowerAscii(name)); it != entries.end()) {
-        if (it->second.removed) return std::unexpected(ReadError::NotFound);
-        if (auto data = m_archives[it->second.archive]->read(name)) return data;
+        if (it->second.removed) {
+            return std::unexpected(ReadError::NotFound);
+        }
+        if (auto data = m_archives[it->second.archive]->read(name)) {
+            return data;
+        }
     }
-    if (const auto archive = lookupUnlisted(name)) return m_archives[*archive]->read(name);
+    if (const auto archive = lookupUnlisted(name)) {
+        return m_archives[*archive]->read(name);
+    }
     return std::unexpected(ReadError::NotFound);
 }
 
 void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn, std::size_t limit) const {
     std::size_t reported = 0;
     for (const auto& [key, entry] : index().entries) {
-        if (entry.removed || !matchMask(mask, key)) continue;
+        if (entry.removed || !matchMask(mask, key)) {
+            continue;
+        }
         fn(entry.name);
-        if (limit != 0 && ++reported >= limit) break;
+        if (limit != 0 && ++reported >= limit) {
+            break;
+        }
     }
 }
 

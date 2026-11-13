@@ -49,7 +49,7 @@ public:
     world::World* world() { return m_world.get(); }                               // null before load()
     world::PlayerController* player() { return m_player ? &*m_player : nullptr; } // null unless player mode
     // The unit we are drawn as (the player's), so the app can change how it looks - dead, ghost.
-    std::uint32_t playerUnit() const { return m_playerUnit; }
+    [[nodiscard]] std::uint32_t playerUnit() const { return m_playerUnit; }
     // Draws our own unit as a spirit (translucent, World::setUnitGhost). Remembered, so the renderer
     // is only touched when the state changes.
     void setGhostLook(bool ghost);
@@ -63,7 +63,7 @@ public:
     }
     // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);
     // {0, 0} when it has none. Read once, at load().
-    std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
+    [[nodiscard]] std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
 
     // Player mode: moves the player by `input`, updates its unit and makes `camera` follow it
     // (keeping the camera's lens settings), then streams the world around the player. `aspect` is the

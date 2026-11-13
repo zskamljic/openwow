@@ -64,9 +64,11 @@ TEST_CASE("net: SMSG_RESURRECT_REQUEST rejects a truncated packet") {
     const std::vector<std::uint8_t> empty{};
     CHECK_FALSE(parseResurrectRequest(empty).has_value());
     // A name longer than the rest of the packet.
-    const std::vector<std::uint8_t> lying = {0xEB, 0x03, 0, 0, 0, 0, 0, 0, // the guid
-                                             0xFF, 0,    0, 0,             // says 255 bytes of name
-                                             'a',  'b'};                   // two
+    const std::vector<std::uint8_t> lying = {
+        0xEB, 0x03, 0, 0, 0, 0, 0, 0, // the guid
+        0xFF, 0,    0, 0,             // says 255 bytes of name
+        'a',  'b',
+    }; // two
     CHECK_FALSE(parseResurrectRequest(lying).has_value());
 }
 

@@ -15,7 +15,10 @@ std::expected<ow::app::Options, std::string> parse(std::initializer_list<const c
     std::vector<std::string> storage{"openwow"};
     storage.insert(storage.end(), args.begin(), args.end());
     std::vector<char*> argv;
-    for (auto& s : storage) argv.push_back(s.data());
+    argv.reserve(storage.size());
+    for (auto& s : storage) {
+        argv.push_back(s.data());
+    }
     return ow::app::parseOptions(static_cast<int>(argv.size()), argv.data());
 }
 
@@ -50,8 +53,23 @@ TEST_CASE("options: --login, --server and --char fill in the login") {
 }
 
 TEST_CASE("options: the unattended run's timings") {
-    const auto o = parse({"--login", "a:b", "--tab-after", "2", "--attack-after", "3.5", "--cast-every", "4",
-                          "--cast-slot", "20", "--say", "hello", "--whisper", "Owtwo", "psst"});
+    const auto o = parse({
+        "--login",
+        "a:b",
+        "--tab-after",
+        "2",
+        "--attack-after",
+        "3.5",
+        "--cast-every",
+        "4",
+        "--cast-slot",
+        "20",
+        "--say",
+        "hello",
+        "--whisper",
+        "Owtwo",
+        "psst",
+    });
     REQUIRE(o);
     CHECK(o->tabs == std::vector<float>{2.0f});
     CHECK(o->attacks == std::vector<float>{3.5f});

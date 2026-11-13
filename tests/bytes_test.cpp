@@ -120,17 +120,21 @@ TEST_CASE("bytes: readAt counts an out-of-range read instead of silently returni
 }
 
 TEST_CASE("bytes: readVec2At") {
-    const std::vector<std::uint8_t> data{0, 0, 0x80, 0x3F,  // 1.0f
-                                         0, 0, 0,    0x40}; // 2.0f
+    const std::vector<std::uint8_t> data{
+        0, 0, 0x80, 0x3F, // 1.0f
+        0, 0, 0,    0x40,
+    }; // 2.0f
     const auto v = core::readVec2At<std::array<float, 2>>(data, 0);
     CHECK(v[0] == doctest::Approx(1.0f));
     CHECK(v[1] == doctest::Approx(2.0f));
 }
 
 TEST_CASE("bytes: readVec3At") {
-    const std::vector<std::uint8_t> data{0, 0, 0x80, 0x3F,  // 1.0f
-                                         0, 0, 0,    0x40,  // 2.0f
-                                         0, 0, 0x40, 0x40}; // 3.0f
+    const std::vector<std::uint8_t> data{
+        0, 0, 0x80, 0x3F, // 1.0f
+        0, 0, 0,    0x40, // 2.0f
+        0, 0, 0x40, 0x40,
+    }; // 3.0f
     const auto v = core::readVec3At<std::array<float, 3>>(data, 0);
     CHECK(v[0] == doctest::Approx(1.0f));
     CHECK(v[1] == doctest::Approx(2.0f));

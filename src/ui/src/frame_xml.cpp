@@ -36,11 +36,15 @@ int parseId(std::string_view text) {
 // The names in an `inherits` list, split on spaces and commas (orig delimiters " ,", 0x009EB7EC).
 template <typename Fn> void forEachInherited(const XmlNode& node, Fn&& fn) {
     const std::string* inherits = node.attribute("inherits");
-    if (inherits == nullptr) return;
+    if (inherits == nullptr) {
+        return;
+    }
     std::string_view rest = *inherits;
     while (!rest.empty()) {
         const auto start = rest.find_first_not_of(" ,");
-        if (start == std::string_view::npos) break;
+        if (start == std::string_view::npos) {
+            break;
+        }
         rest.remove_prefix(start);
         const auto end = rest.find_first_of(" ,");
         fn(rest.substr(0, end));
@@ -52,7 +56,9 @@ template <typename Fn> void forEachInherited(const XmlNode& node, Fn&& fn) {
 // (0x00812D20) do. Returns false when the name is unknown or already being applied.
 template <typename Fn> bool withTemplate(FrameRegistry& registry, std::string_view name, Fn&& fn) {
     Template* entry = registry.findTemplate(name);
-    if (entry == nullptr || entry->inUse) return false;
+    if (entry == nullptr || entry->inUse) {
+        return false;
+    }
     entry->inUse = true;
     fn(*entry->node);
     entry->inUse = false;
@@ -97,10 +103,14 @@ std::optional<DrawLayer> partLayer(std::string_view element) {
 std::string collapseDotDot(std::string_view path) {
     std::string out(path);
     for (auto dots = out.find(".."); dots != std::string::npos; dots = out.find("..")) {
-        if (dots == 0 || dots + 2 >= out.size() || !isSeparator(out[dots - 1]) || !isSeparator(out[dots + 2])) break;
+        if (dots == 0 || dots + 2 >= out.size() || !isSeparator(out[dots - 1]) || !isSeparator(out[dots + 2])) {
+            break;
+        }
         // Back from the separator before "..", over the directory it names.
         std::size_t keep = dots - 1;
-        while (keep > 0 && !isSeparator(out[keep - 1])) --keep;
+        while (keep > 0 && !isSeparator(out[keep - 1])) {
+            --keep;
+        }
         out.erase(keep, dots + 3 - keep);
     }
     return out;
@@ -108,7 +118,9 @@ std::string collapseDotDot(std::string_view path) {
 
 std::string siblingPath(std::string_view base, std::string_view file) {
     const auto slash = base.rfind('\\');
-    if (slash == std::string_view::npos) return std::string(file);
+    if (slash == std::string_view::npos) {
+        return std::string(file);
+    }
     return std::string(base.substr(0, slash + 1)) + std::string(file);
 }
 
@@ -118,9 +130,14 @@ FrameXmlLoader::FrameXmlLoader(FileReader reader, FrameRegistry& registry, Frame
 }
 
 FrameXmlLoader::~FrameXmlLoader() {
-    if (m_script.frameFactory == this) m_script.frameFactory = nullptr;
-    for (const auto& [node, ref] : m_compiled)
-        if (ref != 0) luaL_unref(m_script.state(), LUA_REGISTRYINDEX, ref);
+    if (m_script.frameFactory == this) {
+        m_script.frameFactory = nullptr;
+    }
+    for (const auto& [node, ref] : m_compiled) {
+        if (ref != 0) {
+            luaL_unref(m_script.state(), LUA_REGISTRYINDEX, ref);
+        }
+    }
 }
 
 // CreateFrame(type, name, parent, inherits) builds the element the XML would have had.
@@ -128,8 +145,12 @@ Frame* FrameXmlLoader::createFrameFromLua(std::string_view type, std::string_vie
                                           std::string_view inherits) {
     XmlNode node;
     node.name = std::string(type);
-    if (!name.empty()) node.attributes.emplace_back("name", std::string(name));
-    if (!inherits.empty()) node.attributes.emplace_back("inherits", std::string(inherits));
+    if (!name.empty()) {
+        node.attributes.emplace_back("name", std::string(name));
+    }
+    if (!inherits.empty()) {
+        node.attributes.emplace_back("inherits", std::string(inherits));
+    }
     LoadLog ignored; // the client's CreateFrame reports to the Lua caller, not to a load log
     return createFrame(m_registry.keep(std::move(node)), parent, ignored);
 }
@@ -141,7 +162,9 @@ bool FrameXmlLoader::loadToc(std::string_view tocPath, LoadLog& log) {
         return false;
     }
     LoadLog tocLog;
-    for (const auto& file : parseToc(*text).files) loadFile(siblingPath(tocPath, file), tocLog);
+    for (const auto& file : parseToc(*text).files) {
+        loadFile(siblingPath(tocPath, file), tocLog);
+    }
     log.append(std::move(tocLog), std::format("** Loading table of contents {}", tocPath), m_debugLevel);
     return true;
 }
@@ -154,13 +177,17 @@ bool FrameXmlLoader::runLua(std::string_view rawPath, LoadLog& log) {
         log.error(std::format("Error loading {}", path));
         return false;
     }
-    if (!m_script.vm().run(*code, std::format("@{}", path))) log.error(m_script.vm().errors().back());
+    if (!m_script.vm().run(*code, std::format("@{}", path))) {
+        log.error(m_script.vm().errors().back());
+    }
     return true;
 }
 
 bool FrameXmlLoader::loadFile(std::string_view rawPath, LoadLog& log) {
     const std::string path = collapseDotDot(rawPath);
-    if (core::iendsWith(path, ".lua")) return runLua(path, log);
+    if (core::iendsWith(path, ".lua")) {
+        return runLua(path, log);
+    }
 
     // orig: 0x00812530. Both failures go to the including unit's log, not to a block of their own.
     const auto text = m_reader(path);
@@ -175,20 +202,27 @@ bool FrameXmlLoader::loadFile(std::string_view rawPath, LoadLog& log) {
     }
     const XmlNode& document = m_registry.keep(std::move(*root));
     LoadLog fileLog;
-    for (const auto& element : document.children) loadTopLevel(element, path, fileLog);
+    for (const auto& element : document.children) {
+        loadTopLevel(element, path, fileLog);
+    }
     log.append(std::move(fileLog), std::format("++ Loading file {}", path), m_debugLevel);
     return true;
 }
 
 void FrameXmlLoader::loadTopLevel(const XmlNode& element, std::string_view path, LoadLog& log) {
     if (element.is("Include")) {
-        if (const auto* file = element.attribute("file"))
+        if (const auto* file = element.attribute("file")) {
             loadFile(siblingPath(path, *file), log);
-        else
+        } else {
             log.error("Element 'Include' without file attribute");
+        }
     } else if (element.is("Script")) {
-        if (const auto* file = element.attribute("file")) runLua(siblingPath(path, *file), log);
-        if (!element.text.empty()) m_script.vm().run(element.text, std::format("{}:<Scripts>", path));
+        if (const auto* file = element.attribute("file")) {
+            runLua(siblingPath(path, *file), log);
+        }
+        if (!element.text.empty()) {
+            m_script.vm().run(element.text, std::format("{}:<Scripts>", path));
+        }
     } else if (element.is("Font")) {
         loadTopLevelFont(element, log);
     } else if (xmlTrue(element.attribute("virtual"))) {
@@ -210,19 +244,24 @@ void FrameXmlLoader::addVirtual(const XmlNode& element, LoadLog& log) {
         log.warning(std::format("Virtual object named {} already exists", *name));
         return;
     }
-    if (m_debugLevel > 0) log.info(std::format("-- Added virtual frame {}", *name));
+    if (m_debugLevel > 0) {
+        log.info(std::format("-- Added virtual frame {}", *name));
+    }
 }
 
 // The first `parent` attribute along the `inherits` chain, depth first (orig: 0x00812FA0).
 std::string_view FrameXmlLoader::inheritedParent(const XmlNode& node) {
     std::string_view found;
     forEachInherited(node, [&](std::string_view name) {
-        if (!found.empty()) return;
+        if (!found.empty()) {
+            return;
+        }
         withTemplate(m_registry, name, [&](const XmlNode& base) {
-            if (const auto* parent = base.attribute("parent"))
+            if (const auto* parent = base.attribute("parent")) {
                 found = *parent;
-            else
+            } else {
                 found = inheritedParent(base);
+            }
         });
     });
     return found;
@@ -243,7 +282,9 @@ Frame* FrameXmlLoader::createFrame(const XmlNode& node, Frame* parent, LoadLog& 
     const std::string_view parentName = parentAttr != nullptr ? std::string_view{*parentAttr} : inheritedParent(node);
     if (!parentName.empty()) {
         parent = m_registry.findFrame(parentName);
-        if (parent == nullptr) log.warning(std::format("Couldn't find frame parent: {}", parentName));
+        if (parent == nullptr) {
+            log.warning(std::format("Couldn't find frame parent: {}", parentName));
+        }
     }
     Frame& frame =
         m_registry.createFrame(type, rawName != nullptr ? resolveParentName(*rawName, parent) : std::string{}, parent);
@@ -264,7 +305,10 @@ Frame* FrameXmlLoader::createFrame(const XmlNode& node, Frame* parent, LoadLog& 
 // 0x0096B920) is created here, before any <Frames> child.
 void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     forEachInherited(node, [&](std::string_view name) {
-        if (withTemplate(m_registry, name, [&](const XmlNode& base) { loadXml(frame, base, log); })) return;
+        // NOLINTNEXTLINE(misc-no-recursion) down a template chain; withTemplate refuses a template in use
+        if (withTemplate(m_registry, name, [&](const XmlNode& base) { loadXml(frame, base, log); })) {
+            return;
+        }
         log.warning(m_registry.findTemplate(name) == nullptr ? std::format("Couldn't find inherited node: {}", name)
                                                              : std::format("Recursively inherited node: {}", name));
     });
@@ -281,7 +325,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     if (frame.type() == "ScrollingMessageFrame") {
         loadMessageLog(frame, node, log);
     }
-    if (const auto* id = node.attribute("id")) frame.id = parseId(*id);
+    if (const auto* id = node.attribute("id")) {
+        frame.id = parseId(*id);
+    }
     if (const auto* text = nonEmpty(node.attribute("text"))) {
         frame.text = m_script.globalText(*text);
     }
@@ -333,7 +379,9 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
     }
     m_script.applyButtonFont(frame);
     m_script.updateButtonLook(frame);
-    if (frame.type() != "ScrollFrame") return;
+    if (frame.type() != "ScrollFrame") {
+        return;
+    }
     if (const XmlNode* scrollChild = node.child("ScrollChild")) {
         if (scrollChild->children.empty()) {
             log.warning(std::format("Frame {}: Scroll frame created without scroll child",
@@ -600,8 +648,12 @@ void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& lo
 
 // What frames and regions share (CScriptRegion's LoadXML, orig: 0x00488670): parentKey, hidden.
 void FrameXmlLoader::loadAttributes(ScriptObject& object, const XmlNode& node) {
-    if (const auto* key = nonEmpty(node.attribute("parentKey"))) m_script.setParentKey(object, *key);
-    if (const auto* hidden = node.attribute("hidden")) object.shown = !xmlTrue(hidden);
+    if (const auto* key = nonEmpty(node.attribute("parentKey"))) {
+        m_script.setParentKey(object, *key);
+    }
+    if (const auto* hidden = node.attribute("hidden")) {
+        object.shown = !xmlTrue(hidden);
+    }
 }
 
 namespace {
@@ -786,19 +838,22 @@ void FrameXmlLoader::loadAnchor(ScriptObject& object, const XmlNode& anchor, Loa
 
 void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log) {
     for (const auto& layer : layers.children) {
-        if (!layer.is("Layer")) continue;
+        if (!layer.is("Layer")) {
+            continue;
+        }
         DrawLayer level = DrawLayer::Artwork; // orig: 0x0048F1F0
         if (const auto* name = nonEmpty(layer.attribute("level"))) {
             level = parseDrawLayer(*name).value_or(level);
         }
         for (const auto& region : layer.children) {
-            if (region.is("Texture"))
+            if (region.is("Texture")) {
                 loadRegion(frame, region, "Texture", log, level);
-            else if (region.is("FontString"))
+            } else if (region.is("FontString")) {
                 loadRegion(frame, region, "FontString", log, level);
-            else
+            } else {
                 log.warning(std::format("Frame {}: Unknown layer element {}",
                                         frame.name().empty() ? "<unnamed>" : frame.name(), region.name));
+            }
         }
     }
 }
@@ -952,7 +1007,9 @@ void FrameXmlLoader::loadFrameAttributes(Frame& frame, const XmlNode& attributes
     lua_State* L = m_script.state();
     for (const auto& a : attributes.children) {
         const auto* name = nonEmpty(a.attribute("name"));
-        if (!a.is("Attribute") || name == nullptr) continue;
+        if (!a.is("Attribute") || name == nullptr) {
+            continue;
+        }
         const auto* type = a.attribute("type");
         const auto* value = a.attribute("value");
         m_script.push(frame);
@@ -960,14 +1017,15 @@ void FrameXmlLoader::loadFrameAttributes(Frame& frame, const XmlNode& attributes
         lua_insert(L, -2);
         lua_pushstring(L, name->c_str());
         const std::string kind = type != nullptr ? *type : "string";
-        if (core::iequals(kind, "nil") || value == nullptr)
+        if (core::iequals(kind, "nil") || value == nullptr) {
             lua_pushnil(L);
-        else if (core::iequals(kind, "number"))
+        } else if (core::iequals(kind, "number")) {
             lua_pushnumber(L, std::strtod(value->c_str(), nullptr));
-        else if (core::iequals(kind, "boolean"))
+        } else if (core::iequals(kind, "boolean")) {
             lua_pushboolean(L, static_cast<int>(xmlTrue(value)));
-        else
+        } else {
             lua_pushstring(L, value->c_str());
+        }
         m_script.vm().call(3, 0);
     }
 }
@@ -986,9 +1044,10 @@ void FrameXmlLoader::loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& 
         }
         if (const auto* function = nonEmpty(element.attribute("function"))) {
             const int ref = m_script.globalFunction(*function);
-            if (ref == 0)
+            if (ref == 0) {
                 log.warning(
                     std::format("Frame {}: Unknown function {} in element {}", frameName, *function, element.name));
+            }
             m_script.setHandler(frame, element.name, ref);
             continue;
         }
@@ -997,10 +1056,11 @@ void FrameXmlLoader::loadScripts(Frame& frame, const XmlNode& scripts, LoadLog& 
             ref = cached->second;
         } else if (!element.text.empty()) {
             auto compiled = m_script.compileHandler(element.name, *format, element.text);
-            if (compiled)
+            if (compiled) {
                 ref = *compiled;
-            else
+            } else {
                 log.error(compiled.error());
+            }
             m_compiled.emplace(&element, ref);
         }
         m_script.setHandler(frame, element.name, m_script.copyRef(ref));
@@ -1014,7 +1074,9 @@ void FrameXmlLoader::loadChildren(Frame& frame, const XmlNode& node, LoadLog& lo
         withTemplate(m_registry, name, [&](const XmlNode& base) { loadChildren(frame, base, log); });
     });
     if (const XmlNode* frames = node.child("Frames")) {
-        for (const auto& child : frames->children) createFrame(child, &frame, log);
+        for (const auto& child : frames->children) {
+            createFrame(child, &frame, log);
+        }
     }
 }
 

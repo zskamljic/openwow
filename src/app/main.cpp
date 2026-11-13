@@ -65,7 +65,9 @@ struct SdlSession {
 // and the look. The tail of goOnline, also used after the glue screens logged us in.
 std::expected<void, std::string> applyLogin(ow::app::Options& o, ow::client::Session& s, const ow::db::Database& db) {
     const auto directory = ow::app::mapDirectory(db, s.mapId());
-    if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", s.mapId()));
+    if (!directory) {
+        return std::unexpected(std::format("map {} is not in Map.dbc", s.mapId()));
+    }
     o.mapName = *directory;
     const auto& p = s.loginPosition();
     o.camera.position = glm::dvec3(p.x, p.y, p.z);
@@ -87,15 +89,21 @@ std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::ap
                                                                           const ow::db::Database& db) {
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access) main() calls goOnline only when o.login is set.
     auto session = ow::client::Session::login(*o.login);
-    if (!session) return std::unexpected(session.error());
-    if (auto applied = applyLogin(o, **session, db); !applied) return std::unexpected(applied.error());
+    if (!session) {
+        return std::unexpected(session.error());
+    }
+    if (auto applied = applyLogin(o, **session, db); !applied) {
+        return std::unexpected(applied.error());
+    }
     return session;
 }
 
 // The world for o.mapName at the camera; false (logged) when it cannot be shown.
 bool loadMap(ow::app::Scene& scene, const ow::app::Options& o) {
     auto loaded = scene.load(o.mapName, o.camera.position, o.camera.yaw, o.camera);
-    if (!loaded) ow::log::error("{}", loaded.error());
+    if (!loaded) {
+        ow::log::error("{}", loaded.error());
+    }
     return loaded.has_value();
 }
 
@@ -166,8 +174,12 @@ struct WorldUi {
 // The keys an unattended run presses (ScriptedRun says which are due).
 void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options& o, ow::app::Hud& hud,
                    ow::client::Session& session, ow::app::GameUi* frames) {
-    if (due.tab) hud.pressTab();
-    if (due.attackNearest) hud.pressAttackNearest();
+    if (due.tab) {
+        hud.pressTab();
+    }
+    if (due.attackNearest) {
+        hud.pressAttackNearest();
+    }
     if (due.loot) {
         hud.pressLootNearest();
     }
@@ -178,9 +190,13 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
         hud.say(session, o.commandAfter->what);
     }
     // --cast-every: with --tab-after, a fight fought with spells and no keyboard (T-0126).
-    if (due.castSlot) hud.pressSlot(static_cast<std::size_t>(o.castSlot - 1));
+    if (due.castSlot) {
+        hud.pressSlot(static_cast<std::size_t>(o.castSlot - 1));
+    }
     // --release-after: the R key, so a run can walk its ghost out of the graveyard (T-0075).
-    if (due.releaseSpirit) hud.pressReleaseSpirit();
+    if (due.releaseSpirit) {
+        hud.pressReleaseSpirit();
+    }
     if (due.sitStand) { // --sit-after: the X key (T-0166)
         hud.pressSitStand();
     }
@@ -218,17 +234,27 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
         if (o.setAction) {
             session.setActionButton(o.setAction->first, o.setAction->second);
         }
-        if (o.sayText) hud.say(session, *o.sayText);
-        if (o.yellText) session.say(*o.yellText, ow::net::ChatType::Yell);
-        if (!o.whisperTo.first.empty()) session.whisper(o.whisperTo.first, o.whisperTo.second);
+        if (o.sayText) {
+            hud.say(session, *o.sayText);
+        }
+        if (o.yellText) {
+            session.say(*o.yellText, ow::net::ChatType::Yell);
+        }
+        if (!o.whisperTo.first.empty()) {
+            session.whisper(o.whisperTo.first, o.whisperTo.second);
+        }
     }
 }
 
 void logFrameTimes(std::vector<float> ms) {
-    if (ms.empty()) return;
+    if (ms.empty()) {
+        return;
+    }
     std::ranges::sort(ms);
     double sum = 0.0;
-    for (const float f : ms) sum += f;
+    for (const float f : ms) {
+        sum += f;
+    }
     const auto pct = [&](double p) {
         return ms[std::min(ms.size() - 1, static_cast<std::size_t>(p * static_cast<double>(ms.size())))];
     };
@@ -338,9 +364,14 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
     if (scene.player() != nullptr) {
         const bool automate = f.t >= o.autoDelay;
         ow::app::HeldKeys held{
-            .forward = o.autorun && automate, .jump = o.autojump && automate, .sink = o.autosink && automate};
+            .forward = o.autorun && automate,
+            .jump = o.autojump && automate,
+            .sink = o.autosink && automate,
+        };
         for (const auto& e : o.keyScript) { // --keys: the events up to now, in order
-            if (e.time > f.t) break;
+            if (e.time > f.t) {
+                break;
+            }
             if (bool* key = held.named(e.key)) {
                 *key = e.down;
             }
@@ -371,7 +402,9 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         }
     } else if (scene.world() != nullptr) {
         ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
-        if (o.flySpeed != 0.0f) camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
+        if (o.flySpeed != 0.0f) {
+            camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
+        }
         scene.updatePreview(camera.position);
     }
     return {};
@@ -394,8 +427,9 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
             world->draw(frame, camera);
             frame.glow->effect = effect;
             (*frame.endScene)(); // the HUD and the UI are drawn over the effect
-            if (hud.hud && hud.session && hud.presenter)
+            if (hud.hud && hud.session && hud.presenter) {
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
+            }
             if (hud.frames != nullptr) {
                 hud.frames->draw(frame);
             }
@@ -565,7 +599,9 @@ public:
     void frame(std::chrono::steady_clock::time_point now, std::uint64_t presented, ow::app::Scene& scene,
                const ow::client::Session* session, const ow::app::ObjectPresenter& presenter) {
         ++m_frames;
-        if (now - m_last < std::chrono::seconds(2)) return;
+        if (now - m_last < std::chrono::seconds(2)) {
+            return;
+        }
         const double secs = std::chrono::duration<double>(now - m_last).count();
         // Frames drawn: in the background (T-0254) the loop may run on without a swapchain image.
         const auto drawn = presented - m_presented;
@@ -745,7 +781,9 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
 
     // Declared after the renderer so it is destroyed first: its GPU resources need the device.
     ow::app::Scene scene(gpu, fs, db, o);
-    if (!o.mapName.empty() && !loadMap(scene, o)) return 1;
+    if (!o.mapName.empty() && !loadMap(scene, o)) {
+        return 1;
+    }
     ow::app::ObjectPresenter presenter(db);
     startMover(session.get(), scene);
 
@@ -759,7 +797,9 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
     const auto startHud = [&](float now) {
         return hud.start(window.get(), gpu, fs, db, config.cvars(), o, *session, now);
     };
-    if (session && !startHud(0.0f)) return 1;
+    if (session && !startHud(0.0f)) {
+        return 1;
+    }
 
     float wheel = 0.0f;
     std::vector<float> frameTimes; // ms, for --stats

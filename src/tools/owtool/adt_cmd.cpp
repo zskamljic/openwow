@@ -35,10 +35,13 @@ std::vector<std::uint32_t> textureFlags(std::span<const std::uint8_t> bytes) {
     constexpr std::uint32_t kMtxf = 0x4D545846;
     std::size_t at = 0;
     while (at + 8 <= bytes.size()) {
-        std::uint32_t magic = 0, size = 0;
+        std::uint32_t magic = 0;
+        std::uint32_t size = 0;
         std::memcpy(&magic, bytes.data() + at, 4);
         std::memcpy(&size, bytes.data() + at + 4, 4);
-        if (size > bytes.size() - at - 8) break;
+        if (size > bytes.size() - at - 8) {
+            break;
+        }
         if (magic == kMtxf) {
             std::vector<std::uint32_t> flags(size / 4);
             std::memcpy(flags.data(), bytes.data() + at + 8, flags.size() * 4);
@@ -59,15 +62,20 @@ struct Use {
         const auto start = tile.rfind('\\', end - 1);
         maps.insert(ow::core::toLowerAscii(tile.substr(start + 1, end - start - 1)));
     }
-    std::string mapList() const {
+    [[nodiscard]] std::string mapList() const {
         std::string out;
-        for (const auto& m : maps) out += (out.empty() ? "" : ", ") + m;
+        for (const auto& m : maps) {
+            out += (out.empty() ? "" : ", ") + m;
+        }
         return out;
     }
 };
 
 int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
-    std::size_t tiles = 0, failed = 0, withMtxf = 0, skipFlags = 0;
+    std::size_t tiles = 0;
+    std::size_t failed = 0;
+    std::size_t withMtxf = 0;
+    std::size_t skipFlags = 0;
     std::map<std::string, Use> missing; // texture without an _s sibling -> its use
     std::map<std::string, Use> flagged; // MTXF & 1 on a texture that has an _s sibling (would be substituted)
     std::map<std::string, bool> known;  // texture -> has an _s sibling (each looked up once)
@@ -75,7 +83,9 @@ int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
         mask,
         [&](std::string_view name) {
             const auto data = fs.read(name);
-            if (!data) return;
+            if (!data) {
+                return;
+            }
             ++tiles;
             const auto adt = fmt::parseAdt(*data, false);
             if (!adt) {
@@ -84,17 +94,25 @@ int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
                 return;
             }
             const auto flags = textureFlags(*data);
-            if (!flags.empty()) ++withMtxf;
+            if (!flags.empty()) {
+                ++withMtxf;
+            }
             for (std::size_t i = 0; i < adt->textures.size(); ++i) {
                 const bool skipped = i < flags.size() && (flags[i] & 1);
-                if (skipped) ++skipFlags;
+                if (skipped) {
+                    ++skipFlags;
+                }
                 const auto& texture = adt->textures[i];
                 auto [it, fresh] = known.try_emplace(texture, false);
-                if (fresh) it->second = fs.exists(specularSibling(texture));
+                if (fresh) {
+                    it->second = fs.exists(specularSibling(texture));
+                }
                 if (it->second && skipped) {
                     flagged[texture].add(name);
                 }
-                if (it->second || skipped) continue;
+                if (it->second || skipped) {
+                    continue;
+                }
                 missing[texture].add(name);
             }
         },
@@ -102,19 +120,23 @@ int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::println("{} tiles ({} failed to parse), {} distinct textures, {} without an _s sibling", tiles, failed,
                  known.size(), missing.size());
     std::println("{} tiles have MTXF, {} texture entries with flag 1 (no _s substitution)", withMtxf, skipFlags);
-    for (const auto& [texture, use] : missing)
+    for (const auto& [texture, use] : missing) {
         std::println("  {:4} tiles  {}  (maps: {})", use.tiles, texture, use.mapList());
+    }
     std::println("{} textures with MTXF flag 1 that do have an _s sibling (the client keeps the plain one)",
                  flagged.size());
-    for (const auto& [texture, use] : flagged)
+    for (const auto& [texture, use] : flagged) {
         std::println("  {:4} tiles  {}  (maps: {})", use.tiles, texture, use.mapList());
+    }
     return failed == 0 ? 0 : 1;
 }
 
 } // namespace
 
 int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.size() == 2 && args[0] == "textures") return runTextures(fs, args[1]);
+    if (args.size() == 2 && args[0] == "textures") {
+        return runTextures(fs, args[1]);
+    }
     std::println(stderr, "usage: owtool adt textures <mask>");
     return 2;
 }

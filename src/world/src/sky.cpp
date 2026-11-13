@@ -27,19 +27,23 @@ SkyRenderer::SkyRenderer(const gx::Device& device, const FrameUniforms& uniforms
     uploader.flush();
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
     const vk::PushConstantRange push{.stageFlags = vk::ShaderStageFlagBits::eFragment, .size = sizeof(PushConstants)};
-    m_layout = vk::raii::PipelineLayout(device.device(), {.setLayoutCount = setLayouts.size(),
-                                                          .pSetLayouts = setLayouts.data(),
-                                                          .pushConstantRangeCount = 1,
-                                                          .pPushConstantRanges = &push});
-    m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kSkyVert,
-                                                          .fragmentShader = kSkyFrag,
-                                                          .bindings = {},
-                                                          .attributes = {},
-                                                          .layout = *m_layout,
-                                                          .colorFormat = colorFormat,
-                                                          .depthFormat = depthFormat,
-                                                          .blend = gx::BlendKind::Opaque,
-                                                          .depthTest = false});
+    m_layout = vk::raii::PipelineLayout(device.device(), {
+                                                             .setLayoutCount = setLayouts.size(),
+                                                             .pSetLayouts = setLayouts.data(),
+                                                             .pushConstantRangeCount = 1,
+                                                             .pPushConstantRanges = &push,
+                                                         });
+    m_pipeline = gx::createMeshPipeline(device.device(), {
+                                                             .vertexShader = kSkyVert,
+                                                             .fragmentShader = kSkyFrag,
+                                                             .bindings = {},
+                                                             .attributes = {},
+                                                             .layout = *m_layout,
+                                                             .colorFormat = colorFormat,
+                                                             .depthFormat = depthFormat,
+                                                             .blend = gx::BlendKind::Opaque,
+                                                             .depthTest = false,
+                                                         });
 }
 
 void SkyRenderer::draw(const gx::FrameContext& frame, const LightState& light) const {

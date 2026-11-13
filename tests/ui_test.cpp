@@ -27,7 +27,9 @@ using ow::test::UiFixture;
 
 std::string names(const ow::ui::Frame& frame) {
     std::string out;
-    for (const auto* child : frame.children()) out += (out.empty() ? "" : " ") + child->name();
+    for (const auto* child : frame.children()) {
+        out += (out.empty() ? "" : " ") + child->name();
+    }
     return out;
 }
 
@@ -277,12 +279,16 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto reader = [&](std::string_view path) -> std::optional<std::string> {
         auto data = fs.read(path);
-        if (!data) return std::nullopt;
+        if (!data) {
+            return std::nullopt;
+        }
         return std::string(ow::core::asChars(std::span<const std::uint8_t>(*data)));
     };
     const auto count = [](const std::string& text, std::string_view prefix) {
         std::size_t n = 0;
-        for (std::size_t pos = 0; (pos = text.find(prefix, pos)) != std::string::npos; ++pos) ++n;
+        for (std::size_t pos = 0; (pos = text.find(prefix, pos)) != std::string::npos; ++pos) {
+            ++n;
+        }
         return n;
     };
 
@@ -320,7 +326,9 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         // A handler that ran twice would create its frames twice, and the count above hides that: the
         // only names that repeat are the two the XML leaves unnamed.
         std::set<std::string> names;
-        for (const auto& frame : registry.frames()) names.insert(frame->name());
+        for (const auto& frame : registry.frames()) {
+            names.insert(frame->name());
+        }
         CHECK(names.size() + 1 == registry.frames().size()); // only the two unnamed frames repeat
     }
     {

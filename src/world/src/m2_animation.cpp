@@ -27,23 +27,35 @@ R sample(const M2Track<T>& track, const AnimTime& t, std::span<const std::uint32
     const typename M2Track<T>::Keys* keys = nullptr;
     std::uint32_t time = t.time;
     if (track.globalSequence >= 0) {
-        if (track.sequences.empty()) return fallback;
+        if (track.sequences.empty()) {
+            return fallback;
+        }
         keys = &track.sequences[0];
         const auto gs = static_cast<std::size_t>(track.globalSequence);
         const std::uint32_t loop = gs < globalLoops.size() ? globalLoops[gs] : 0;
         time = loop > 0 ? static_cast<std::uint32_t>(t.global % loop) : 0;
     } else {
-        if (t.sequence >= track.sequences.size()) return fallback;
+        if (t.sequence >= track.sequences.size()) {
+            return fallback;
+        }
         keys = &track.sequences[t.sequence];
     }
     const auto& times = keys->times;
     const auto& values = keys->values;
-    if (values.empty()) return fallback;
-    if (values.size() == 1 || time <= times.front()) return toGlm(values.front());
-    if (time >= times.back()) return toGlm(values.back());
+    if (values.empty()) {
+        return fallback;
+    }
+    if (values.size() == 1 || time <= times.front()) {
+        return toGlm(values.front());
+    }
+    if (time >= times.back()) {
+        return toGlm(values.back());
+    }
     const auto next = static_cast<std::size_t>(std::ranges::upper_bound(times, time) - times.begin());
     const std::size_t prev = next - 1;
-    if (track.interpolation == 0) return toGlm(values[prev]);
+    if (track.interpolation == 0) {
+        return toGlm(values[prev]);
+    }
     const float span = static_cast<float>(times[next] - times[prev]);
     const float f = span > 0.0f ? static_cast<float>(time - times[prev]) / span : 0.0f;
     // Bezier/hermite keys are interpolated linearly (their tangents are not parsed).
@@ -51,7 +63,9 @@ R sample(const M2Track<T>& track, const AnimTime& t, std::span<const std::uint32
 }
 
 template <typename T> bool keyed(const M2Track<T>& track, std::size_t sequence) {
-    if (track.globalSequence >= 0) return !track.empty();
+    if (track.globalSequence >= 0) {
+        return !track.empty();
+    }
     return sequence < track.sequences.size() && !track.sequences[sequence].values.empty();
 }
 

@@ -58,7 +58,9 @@ TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow
     auto adt = ow::formats::parseAdt(*fs.read(ow::formats::adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
     for (const auto& c : adt->chunks) {
-        if (c.holes != 0) continue;
+        if (c.holes != 0) {
+            continue;
+        }
         for (int i = 0; i < kChunkVertices; i += 7) {
             const auto p = c.vertexPosition(i);
             const auto z = c.heightAt(p[0], p[1]);
@@ -70,6 +72,9 @@ TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow
 
 namespace {
 
+// No keys held (a named value: readability-trailing-comma misreads a `{}` argument before a comma).
+const PlayerInput kNoKeys{};
+
 // Triangles in world coordinates, served to the controller as World::collisionTriangles does.
 struct TestWorld {
     struct Triangle {
@@ -79,7 +84,9 @@ struct TestWorld {
 
     // A quad a-b-c-d, wound so that its normal points along `outward`.
     void quad(glm::dvec3 a, glm::dvec3 b, glm::dvec3 c, glm::dvec3 d, const glm::dvec3& outward) {
-        if (glm::dot(glm::cross(b - a, c - a), outward) < 0.0) std::swap(b, d);
+        if (glm::dot(glm::cross(b - a, c - a), outward) < 0.0) {
+            std::swap(b, d);
+        }
         triangles.push_back({.a = a, .b = b, .c = c});
         triangles.push_back({.a = a, .b = c, .c = d});
     }
@@ -103,15 +110,20 @@ struct TestWorld {
         floor(z0, -50.0, x0);
     }
 
-    PlayerController::CollisionFn collide() const {
+    [[nodiscard]] PlayerController::CollisionFn collide() const {
         return [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                       std::vector<CollisionTriangle>& out) {
             for (const auto& t : triangles) {
-                const glm::vec3 a(t.a - origin), b(t.b - origin), c(t.c - origin);
+                const glm::vec3 a(t.a - origin);
+                const glm::vec3 b(t.b - origin);
+                const glm::vec3 c(t.c - origin);
                 if (glm::any(glm::lessThan(glm::max(glm::max(a, b), c), lo)) ||
-                    glm::any(glm::greaterThan(glm::min(glm::min(a, b), c), hi)))
+                    glm::any(glm::greaterThan(glm::min(glm::min(a, b), c), hi))) {
                     continue;
-                if (auto made = CollisionTriangle::make(a, b, c)) out.push_back(*made);
+                }
+                if (auto made = CollisionTriangle::make(a, b, c)) {
+                    out.push_back(*made);
+                }
             }
             return !triangles.empty();
         };
@@ -120,7 +132,9 @@ struct TestWorld {
 
 void run(PlayerController& pc, const PlayerInput& in, const TestWorld& world, float seconds) {
     const auto collide = world.collide();
-    for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) pc.update(1.0f / 60.0f, in, collide);
+    for (int i = 0; i < static_cast<int>(seconds * 60.0f); ++i) {
+        pc.update(1.0f / 60.0f, in, collide);
+    }
 }
 
 PlayerInput forward() {
@@ -249,7 +263,9 @@ TEST_CASE("player: in the air the take-off's motion carries on") {
     in.jump = true;
     stand.update(dt, in, collide);
     in = forward();
-    for (int i = 0; i < 15; ++i) stand.update(dt, in, collide);
+    for (int i = 0; i < 15; ++i) {
+        stand.update(dt, in, collide);
+    }
     REQUIRE(stand.airborne());
     CHECK(stand.moveState().motion.forward);
     CHECK(stand.moveState().takeoffVelocity.x == doctest::Approx(PlayerController::kWalkSpeed));
@@ -263,10 +279,13 @@ TEST_CASE("player: FallingFar after 500 ms of a fall, or once a jump is below it
     ledge.block({-50, -50, 0}, {2, 50, 20});
     const auto collide = ledge.collide();
     PlayerController pc({1.9, 0.0, 20.0}, 0.0f);
-    bool before = false, after = false;
+    bool before = false;
+    bool after = false;
     for (int i = 0; i < 120 && !after; ++i) {
         pc.update(dt, forward(), collide);
-        if (pc.airborne() && pc.moveState().airTime < 0.45f) before |= pc.moveState().fallingFar;
+        if (pc.airborne() && pc.moveState().airTime < 0.45f) {
+            before |= pc.moveState().fallingFar;
+        }
         after = pc.airborne() && pc.moveState().fallingFar;
     }
     CHECK_FALSE(before);
@@ -397,9 +416,11 @@ TEST_CASE("player: a ceiling ends a jump, standing still never climbs") {
     // A wall of ledges every half yard next to the player: standing still stays on the floor.
     TestWorld stacked;
     stacked.floor(0.0);
-    for (int k = 1; k <= 20; ++k) stacked.block({0.4, -50, 0}, {0.4 + 0.1 * k, 50, 0.5 * k});
+    for (int k = 1; k <= 20; ++k) {
+        stacked.block({0.4, -50, 0}, {0.4 + 0.1 * k, 50, 0.5 * k});
+    }
     PlayerController still({0.0, 0.0, 0.0}, 0.0f);
-    run(still, {}, stacked, 1.0f);
+    run(still, kNoKeys, stacked, 1.0f);
     CHECK(still.position().z == doctest::Approx(0.0).epsilon(0.01));
 }
 
@@ -411,9 +432,9 @@ TEST_CASE("player: standing exactly on the ground far from the origin stays on i
     const auto plane = [&](double dx, double dy) { return at + glm::dvec3(dx, dy, 0.05 * dx + 0.02 * dy); };
     ground.quad(plane(-3, -3), plane(3, -3), plane(3, 3), plane(-3, 3), {0, 0, 1}); // a gentle tilt through `at`
     PlayerController pc(at, 0.0f);
-    pc.update(1.0f / 60.0f, {}, ground.collide()); // settle onto the tilted quad
+    pc.update(1.0f / 60.0f, kNoKeys, ground.collide()); // settle onto the tilted quad
     const double settled = pc.position().z;
-    run(pc, {}, ground, 1.0f);
+    run(pc, kNoKeys, ground, 1.0f);
     CHECK_FALSE(pc.airborne());
     CHECK(pc.position().z == doctest::Approx(settled).epsilon(1e-6));
 }
@@ -627,7 +648,9 @@ TEST_CASE("player: a silly attack time cannot make the swings jitter or stop") {
     std::uint16_t last = pc.animation();
     for (int i = 0; i < 120; ++i) {
         pc.update(1.0f / 60.0f, idle, ground.collide());
-        if (PlayerController::isAttackSwing(pc.animation()) && pc.animation() != last) ++swings;
+        if (PlayerController::isAttackSwing(pc.animation()) && pc.animation() != last) {
+            ++swings;
+        }
         last = pc.animation();
     }
     CHECK(swings >= 3);
@@ -637,7 +660,9 @@ TEST_CASE("player: a silly attack time cannot make the swings jitter or stop") {
 TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {
     ow::net::MoveSpeeds s;
     const std::array values{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f};
-    for (std::size_t i = 0; i < 9; ++i) s.setAt(i, values[i]);
+    for (std::size_t i = 0; i < 9; ++i) {
+        s.setAt(i, values[i]);
+    }
     CHECK(s.walk == 1);
     CHECK(s.run == 2);
     CHECK(s.runBack == 3);
@@ -686,20 +711,20 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     player.setLiquidFn([&](const glm::dvec2&) { return surface; });
 
     // No water: we are on land.
-    player.update(0.016f, {}, collide);
+    player.update(0.016f, kNoKeys, collide);
     CHECK(player.swimState() == SwimState::Land);
     CHECK_FALSE(player.swimming());
     CHECK_FALSE(player.liquidHeight());
 
     // Water far below us (a bridge over a lake): still on land, though the surface is known.
     surface = -10.0f;
-    player.update(0.016f, {}, collide);
+    player.update(0.016f, kNoKeys, collide);
     CHECK(player.swimState() == SwimState::Land);
     CHECK(player.liquidHeight() == -10.0f);
 
     // A puddle 1.0 above our feet: we wade, we do not swim, and MoveState says so.
     surface = 1.0f;
-    player.update(0.016f, {}, collide);
+    player.update(0.016f, kNoKeys, collide);
     CHECK(player.swimState() == SwimState::Wade);
     CHECK_FALSE(player.moveState().swimming);
     CHECK(player.liquidHeight() == 1.0f);
@@ -707,7 +732,9 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     // The lake is 4.0 deep: swimming. With no key held we stay at our depth - there is no buoyancy in the
     // client's swim step - so we are still on the bottom a second later.
     surface = 4.0f;
-    for (int i = 0; i < 60; ++i) player.update(0.016f, {}, collide);
+    for (int i = 0; i < 60; ++i) {
+        player.update(0.016f, kNoKeys, collide);
+    }
     CHECK(player.swimming());
     CHECK(player.swimState() == SwimState::Under);
     CHECK(player.moveState().swimming);
@@ -718,8 +745,12 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     // Space takes us up, and near the surface we settle at the floating depth and stay there.
     PlayerInput up;
     up.jump = true;
-    for (int i = 0; i < 90; ++i) player.update(0.016f, up, collide);
-    for (int i = 0; i < 60; ++i) player.update(0.016f, {}, collide);
+    for (int i = 0; i < 90; ++i) {
+        player.update(0.016f, up, collide);
+    }
+    for (int i = 0; i < 60; ++i) {
+        player.update(0.016f, kNoKeys, collide);
+    }
     CHECK(player.swimState() == SwimState::Surface);
     // Floating: the head stays out, so the feet are below the surface by roughly the swim depth and
     // never climb above it.
@@ -732,7 +763,9 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     // Space swims up; the crouch key swims down.
     PlayerInput down;
     down.sink = true;
-    for (int i = 0; i < 10; ++i) player.update(0.016f, down, collide);
+    for (int i = 0; i < 10; ++i) {
+        player.update(0.016f, down, collide);
+    }
     const auto before = player.position().z;
     player.update(0.016f, up, collide);
     CHECK(player.position().z > before);
@@ -754,7 +787,9 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK(player.position().z <= *surface - 1.6 + 0.2);
 
     // Diving all the way down ends on the lake bed, under water and still swimming.
-    for (int i = 0; i < 400; ++i) player.update(0.016f, down, collide);
+    for (int i = 0; i < 400; ++i) {
+        player.update(0.016f, down, collide);
+    }
     CHECK(player.swimState() == SwimState::Under);
     CHECK(player.position().z >= -0.01);
     CHECK(player.position().z < 0.1);
@@ -762,7 +797,7 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     // The water drains away (walking out at the shore): no liquid under us any more, and we stand on
     // the bottom of what was the lake.
     surface.reset();
-    player.update(0.016f, {}, collide);
+    player.update(0.016f, kNoKeys, collide);
     CHECK(player.swimState() == SwimState::Land);
     CHECK_FALSE(player.moveState().swimming);
     CHECK_FALSE(player.airborne());
@@ -776,7 +811,7 @@ TEST_CASE("player: diving stops at the lake bed, and swimming along it slides ov
     world.floor(0.0);
     PlayerController player({0.0, 0.0, 0.0});
     player.setLiquidFn([](const glm::dvec2&) { return 3.0f; });
-    run(player, {}, world, 1.0f);
+    run(player, kNoKeys, world, 1.0f);
     REQUIRE(player.swimming());
     PlayerInput down;
     down.sink = true;
@@ -806,7 +841,8 @@ TEST_CASE("player: wading is slower, and still stops at walls (T-0155)") {
     TestWorld world;
     world.floor(0.0);
     world.block({3, -50, 0}, {4, 50, 10}); // a wall across the way at x = 3
-    PlayerController dry({0.0, 0.0, 0.0}), wet({0.0, 0.0, 0.0});
+    PlayerController dry({0.0, 0.0, 0.0});
+    PlayerController wet({0.0, 0.0, 0.0});
     wet.setLiquidFn([](const glm::dvec2&) { return 1.5f; }); // knee to waist deep: wading
     run(dry, forward(), world, 0.25f);
     run(wet, forward(), world, 0.25f);

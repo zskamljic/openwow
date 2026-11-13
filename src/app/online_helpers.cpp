@@ -17,9 +17,13 @@ namespace ow::app {
 
 std::optional<std::string> mapDirectory(const db::Database& db, std::uint32_t mapId) {
     const auto maps = db.table<db::schema::Map>();
-    if (!maps) return std::nullopt;
+    if (!maps) {
+        return std::nullopt;
+    }
     const auto row = maps->get().find(mapId);
-    if (!row) return std::nullopt;
+    if (!row) {
+        return std::nullopt;
+    }
     return std::string(row->getString(db::schema::Map::kDirectory));
 }
 
@@ -182,7 +186,9 @@ client::MoverState moverState(const world::PlayerController& player) {
         .z = static_cast<float>(player.position().z),
     };
     s.orientation = std::remainder(player.orientation(), 2.0f * std::numbers::pi_v<float>);
-    if (s.orientation < 0) s.orientation += 2.0f * std::numbers::pi_v<float>; // the server keeps [0, 2pi)
+    if (s.orientation < 0) {
+        s.orientation += 2.0f * std::numbers::pi_v<float>; // the server keeps [0, 2pi)
+    }
     s.forward = m.forward;
     s.backward = m.backward;
     s.strafeLeft = m.strafeLeft;

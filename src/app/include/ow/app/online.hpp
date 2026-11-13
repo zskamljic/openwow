@@ -110,6 +110,8 @@ private:
                   bool attacking) const;
     // The attack animation a swinging unit plays this frame; false when it is between swings.
     bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
+    // The object's look changed (or it is new): drops what was drawn and asks for the new look's model.
+    static void relook(const object::Object& o, Shown& shown, Look look, world::World& world);
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
     // A transport gameobject (types 11 and 15): `pose` (its own position and rotation) moved to where the client
     // puts it at `now`. False for any other gameobject, or a transport whose motion is not known (yet).

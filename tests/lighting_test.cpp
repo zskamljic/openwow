@@ -11,7 +11,8 @@
 using namespace ow::world;
 
 TEST_CASE("lighting: sun and moon follow the client's tables") {
-    const auto noon = skyBodies(0.5f), midnight = skyBodies(0.0f);
+    const auto noon = skyBodies(0.5f);
+    const auto midnight = skyBodies(0.0f);
     CHECK(noon.sun.z > 0.99f);     // 5 degrees from the zenith (polar 0.0873 rad)
     CHECK(midnight.sun.z < 0.0f);  // 100 degrees: below the horizon
     CHECK(midnight.moon.z > 0.8f); // 35 degrees from the zenith

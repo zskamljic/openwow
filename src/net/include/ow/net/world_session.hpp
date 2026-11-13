@@ -91,7 +91,7 @@ public:
     // desynchronises the header cipher, so the session is marked broken and every later
     // call fails; reconnect instead.
     std::expected<WorldPacket, std::string> receive();
-    bool broken() const { return m_broken.load(std::memory_order_relaxed); }
+    [[nodiscard]] bool broken() const { return m_broken.load(std::memory_order_relaxed); }
 
     // Wakes a receive() blocked on another thread and makes it fail; the session is unusable after.
     void shutdown();

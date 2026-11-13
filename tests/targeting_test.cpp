@@ -138,7 +138,9 @@ TEST_CASE("targeting: the Tab cycle (orig 0x00524FC0)") {
     std::uint64_t target = 0;
     std::uint32_t now = 1000;
     const auto press = [&](bool reverse = false) {
-        if (const auto next = tab.next(reverse, now, target, collect, valid)) target = *next;
+        if (const auto next = tab.next(reverse, now, target, collect, valid)) {
+            target = *next;
+        }
         return target;
     };
     CHECK(press() == 10); // the first press builds the list and takes its head

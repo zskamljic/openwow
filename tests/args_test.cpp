@@ -14,7 +14,9 @@ using namespace ow;
 struct Argv {
     explicit Argv(std::vector<std::string> v) : owned(std::move(v)) {
         cstr.reserve(owned.size());
-        for (const auto& s : owned) cstr.push_back(s.c_str());
+        for (const auto& s : owned) {
+            cstr.push_back(s.c_str());
+        }
     }
     std::vector<std::string> owned;
     std::vector<const char*> cstr;
@@ -29,14 +31,15 @@ TEST_CASE("args: walks flags and consumes their values") {
     std::uint64_t count = 0;
     bool flag = false;
     while (args.next()) {
-        if (args.is("--name"))
+        if (args.is("--name")) {
             name = args.text();
-        else if (args.is("--count"))
+        } else if (args.is("--count")) {
             count = args.asUInt();
-        else if (args.is("--flag"))
+        } else if (args.is("--flag")) {
             flag = true;
-        else
+        } else {
             args.fail("unknown option");
+        }
     }
 
     CHECK_FALSE(args.failed());
@@ -54,14 +57,15 @@ TEST_CASE("args: a value is never seen as a flag") {
     std::uint16_t port = 0;
     bool verbose = false;
     while (args.next()) {
-        if (args.is("--host"))
+        if (args.is("--host")) {
             host = args.text();
-        else if (args.is("--port"))
+        } else if (args.is("--port")) {
             port = args.asPort(port);
-        else if (args.is("-v"))
+        } else if (args.is("-v")) {
             verbose = true;
-        else
+        } else {
             args.fail("unknown option '" + std::string(args.flag()) + "'");
+        }
     }
     CHECK_FALSE(args.failed());
     CHECK(host == "example");
@@ -136,10 +140,11 @@ TEST_CASE("args: the first error wins, and is attributed to the option that caus
     Argv const v({"prog", "--count", "abc", "--port", "70000"});
     core::ArgParser args(static_cast<int>(v.owned.size()), v);
     while (args.next()) {
-        if (args.is("--count"))
+        if (args.is("--count")) {
             (void)args.asUInt();
-        else if (args.is("--port"))
+        } else if (args.is("--port")) {
             (void)args.asPort(0);
+        }
     }
     CHECK(args.what() == "--count: expected a number, got 'abc'");
 }
@@ -275,14 +280,15 @@ TEST_CASE("args: a span of strings walks flags and consumes values like argv doe
     std::string name;
     bool flag = false;
     while (p.next()) {
-        if (p.is("--limit"))
+        if (p.is("--limit")) {
             limit = static_cast<std::size_t>(p.asUInt(limit));
-        else if (p.is("--name"))
+        } else if (p.is("--name")) {
             name = p.text();
-        else if (p.is("--flag"))
+        } else if (p.is("--flag")) {
             flag = true;
-        else
+        } else {
             p.fail("unknown option");
+        }
     }
 
     CHECK_FALSE(p.failed());
@@ -300,7 +306,9 @@ TEST_CASE("args: span entry point records the first error and attributes it to i
     CHECK(p.next());
     CHECK(p.asUInt() == 0);
     CHECK(p.error() == std::string("expected a number, got 'junk'"));
-    while (p.next()) p.fail("unknown option"); // first error wins: later failures do not overwrite
+    while (p.next()) {
+        p.fail("unknown option"); // first error wins: later failures do not overwrite
+    }
     CHECK(p.error() == std::string("expected a number, got 'junk'"));
     CHECK(p.what() == std::string("--limit: expected a number, got 'junk'"));
 }

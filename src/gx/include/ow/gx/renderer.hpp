@@ -62,7 +62,7 @@ public:
 
     static constexpr vk::Format kDepthFormat = vk::Format::eD32Sfloat;
     static constexpr std::uint32_t kFramesInFlight = 2;
-    vk::Format colorFormat() const { return m_swapchain->format(); }
+    [[nodiscard]] vk::Format colorFormat() const { return m_swapchain->format(); }
 
     // Writes the next presented frame to `path` (binary PPM, RGB).
     void requestScreenshot(std::filesystem::path path) { m_screenshotPath = std::move(path); }
@@ -75,8 +75,8 @@ public:
     // images about once a second (T-0254).
     void setNonBlocking(bool nonBlocking) { m_nonBlocking = nonBlocking; }
 
-    const Device& device() const { return *m_device; }
-    const Swapchain& swapchain() const { return *m_swapchain; }
+    [[nodiscard]] const Device& device() const { return *m_device; }
+    [[nodiscard]] const Swapchain& swapchain() const { return *m_swapchain; }
     [[nodiscard]] std::uint64_t frameIndex() const { return m_frameIndex; } // frames presented so far
     [[nodiscard]] std::uint64_t skippedFrames() const { return m_skippedFrames; }
 

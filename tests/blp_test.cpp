@@ -103,7 +103,9 @@ constexpr std::array<std::uint8_t, 16> kIndices = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
 
 std::array<std::uint32_t, 256> rampPalette() {
     std::array<std::uint32_t, 256> p{};
-    for (std::size_t i = 0; i < 256; ++i) p[i] = static_cast<std::uint32_t>(i * 0x010101u);
+    for (std::size_t i = 0; i < 256; ++i) {
+        p[i] = static_cast<std::uint32_t>(i * 0x010101u);
+    }
     return p;
 }
 
@@ -248,14 +250,18 @@ TEST_CASE("blp: 4-bit alpha is one nibble per pixel, low nibble first") {
     std::vector<std::uint8_t> level(kIndices.begin(), kIndices.end());
     // 16 pixels, one nibble each = 8 bytes. The bytes 0x0F, 0xF0 alternating give the
     // alpha sequence 15, 0, 0, 15, 15, 0, 0, 15 (low nibble = even pixels).
-    for (int i = 0; i < 8; ++i) level.push_back(i % 2 == 0 ? 0x0F : 0xF0);
+    for (int i = 0; i < 8; ++i) {
+        level.push_back(i % 2 == 0 ? 0x0F : 0xF0);
+    }
     const auto bytes = makeBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 4, 4, 4, level, rampPalette());
     const auto blp = BlpFile::parse(bytes);
     REQUIRE(blp.has_value());
     const auto img = decodeImage(*blp);
     REQUIRE(img.has_value());
     const std::array expected{15 * 17, 0, 0, 15 * 17, 15 * 17, 0, 0, 15 * 17};
-    for (int i = 0; i < 8; ++i) CHECK(img->pixel(static_cast<std::size_t>(i), 0)[3] == expected[i]);
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CHECK(img->pixels.at((i * 4) + 3) == expected.at(i)); // row 0: pixel i's alpha
+    }
 }
 
 TEST_CASE("blp: BGRA pixels are swizzled to RGBA") {
@@ -305,7 +311,9 @@ TEST_CASE("dxt: BC1 non-punch-through makes colour 3 transparent") {
     const std::array<std::uint8_t, 8> block = {0x1F, 0x00, 0x00, 0xF8, 0xFF, 0xFF, 0xFF, 0xFF};
     std::array<std::uint8_t, 64> out{};
     decodeBc1Block(block.data(), out.data());
-    for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 3] == 0);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(out[i * 4 + 3] == 0);
+    }
 }
 
 TEST_CASE("dxt: BC2 alpha nibbles are low-nibble-first") {
@@ -329,9 +337,13 @@ TEST_CASE("dxt: BC2 always uses all four colours") {
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     std::array<std::uint8_t, 64> out{};
     decodeBc2Block(alpha.data(), colour.data(), out.data());
-    for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 3] == 255);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(out[i * 4 + 3] == 255);
+    }
     // Colour 3 of black->white is the 1/3 blend: (0 + 2*255) / 3 = 170.
-    for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 0] == 170);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(out[i * 4 + 0] == 170);
+    }
 }
 
 TEST_CASE("dxt: BC3 interpolates alpha from two endpoints") {
@@ -341,7 +353,9 @@ TEST_CASE("dxt: BC3 interpolates alpha from two endpoints") {
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
     std::array<std::uint8_t, 64> out{};
     decodeBc3Block(alpha.data(), colour.data(), out.data());
-    for (int i = 0; i < 16; ++i) CHECK(out[i * 4 + 3] == 0);
+    for (int i = 0; i < 16; ++i) {
+        CHECK(out[i * 4 + 3] == 0);
+    }
 }
 
 TEST_CASE("dxt: BC3 alpha indices are least-significant-first") {
@@ -356,8 +370,9 @@ TEST_CASE("dxt: BC3 alpha indices are least-significant-first") {
     // 135424 pixels, MSB-first on 71.9%. See docs/formats/blp.md.)
     const std::array<std::uint8_t, 8> alpha = {0x00, 0xFF, 0x88, 0xC6, 0xFA, 0x88, 0xC6, 0xFA};
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
-    const std::array<std::uint8_t, 16> expected = {0, 255, 51, 102, 153, 204, 0, 255,
-                                                   0, 255, 51, 102, 153, 204, 0, 255};
+    const std::array<std::uint8_t, 16> expected = {
+        0, 255, 51, 102, 153, 204, 0, 255, 0, 255, 51, 102, 153, 204, 0, 255,
+    };
     std::array<std::uint8_t, 64> out{};
     decodeBc3Block(alpha.data(), colour.data(), out.data());
     for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -423,8 +438,10 @@ TEST_CASE("blp: small mip levels with an undersized record still decode" * docte
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     // World map tiles record a 16-byte size for their last levels, which is one DXT block
     // rather than the four or two the dimensions imply.
-    const char* path = "Interface\\WORLDMAP\\Westfall\\TheDustPlains2.blp";
-    if (!fs.exists(path)) return;
+    const char* path = R"(Interface\WORLDMAP\Westfall\TheDustPlains2.blp)";
+    if (!fs.exists(path)) {
+        return;
+    }
 
     auto data = fs.read(path);
     REQUIRE(data.has_value());
@@ -518,7 +535,9 @@ TEST_CASE("blp: decodes shipped textures from the real client archives" * doctes
     std::size_t seen = 0;
     for (const auto& e : expectations) {
         INFO("texture: ", e.path);
-        if (!fs.exists(e.path)) continue;
+        if (!fs.exists(e.path)) {
+            continue;
+        }
         auto data = fs.read(e.path);
         REQUIRE(data.has_value());
 
@@ -548,8 +567,10 @@ TEST_CASE("blp: decodes shipped textures from the real client archives" * doctes
 TEST_CASE("blp: a shipped DXT3 texture decodes with 4-bit-quantised alpha" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const char* path = "Interface\\GLUES\\CREDITS\\Illidan7.blp";
-    if (!fs.exists(path)) return;
+    const char* path = R"(Interface\GLUES\CREDITS\Illidan7.blp)";
+    if (!fs.exists(path)) {
+        return;
+    }
 
     auto data = fs.read(path);
     REQUIRE(data.has_value());

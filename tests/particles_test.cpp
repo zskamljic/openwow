@@ -38,7 +38,9 @@ TEST_CASE("particles: the emission rate over time") {
     const auto e = fountain();
     ParticleEmitterState s;
     const auto params = sampleEmitter(e, kTime, {});
-    for (int i = 0; i < 100; ++i) s.update(e, params, glm::mat4(1.0f), 0.1f, 0.0f);
+    for (int i = 0; i < 100; ++i) {
+        s.update(e, params, glm::mat4(1.0f), 0.1f, 0.0f);
+    }
     // 10 per second for 10 s; the accumulator may run one ahead.
     CHECK(s.particles().size() >= 99);
     CHECK(s.particles().size() <= 101);
@@ -76,8 +78,12 @@ TEST_CASE("particles: they die at the end of their life") {
     e.lifespan = constant(0.5f);
     ParticleEmitterState s;
     const auto params = sampleEmitter(e, kTime, {});
-    for (int i = 0; i < 20; ++i) s.update(e, params, glm::mat4(1.0f), 0.1f, 0.0f);
-    for (const auto& p : s.particles()) CHECK(p.age < p.life);
+    for (int i = 0; i < 20; ++i) {
+        s.update(e, params, glm::mat4(1.0f), 0.1f, 0.0f);
+    }
+    for (const auto& p : s.particles()) {
+        CHECK(p.age < p.life);
+    }
     CHECK(s.particles().size() <= 6); // 10/s alive for 0.5 s
 }
 
@@ -120,7 +126,8 @@ TEST_CASE("particles: a plane emitter with no vertical range shoots straight up"
 TEST_CASE("particles: distant emitters thin out to a quarter") {
     const auto e = fountain();
     const auto params = sampleEmitter(e, kTime, {});
-    ParticleEmitterState near, far;
+    ParticleEmitterState near;
+    ParticleEmitterState far;
     for (int i = 0; i < 100; ++i) {
         near.update(e, params, glm::mat4(1.0f), 0.1f, 10.0f);
         far.update(e, params, glm::mat4(1.0f), 0.1f, 500.0f);

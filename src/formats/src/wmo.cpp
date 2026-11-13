@@ -15,22 +15,30 @@ namespace {
 std::expected<WmoLiquid, std::string> parseMliq(std::span<const std::uint8_t> s) {
     constexpr std::size_t kHeader = 0x1E;
     constexpr std::uint32_t kMaxSide = 1024;
-    if (s.size() < kHeader) return std::unexpected("truncated MLIQ header");
+    if (s.size() < kHeader) {
+        return std::unexpected("truncated MLIQ header");
+    }
     WmoLiquid l;
     l.xVerts = core::readAt<std::uint32_t>(s, 0);
     l.yVerts = core::readAt<std::uint32_t>(s, 4);
     l.xTiles = core::readAt<std::uint32_t>(s, 8);
     l.yTiles = core::readAt<std::uint32_t>(s, 12);
-    for (std::size_t k = 0; k < 3; ++k) l.corner[k] = core::readAt<float>(s, 16 + k * 4);
+    for (std::size_t k = 0; k < 3; ++k) {
+        l.corner[k] = core::readAt<float>(s, 16 + k * 4);
+    }
     l.material = core::readAt<std::uint16_t>(s, 28);
-    if (l.xVerts > kMaxSide || l.yVerts > kMaxSide || l.xTiles > kMaxSide || l.yTiles > kMaxSide)
+    if (l.xVerts > kMaxSide || l.yVerts > kMaxSide || l.xTiles > kMaxSide || l.yTiles > kMaxSide) {
         return std::unexpected("MLIQ grid too large");
-    if (l.xTiles + 1 != l.xVerts || l.yTiles + 1 != l.yVerts)
+    }
+    if (l.xTiles + 1 != l.xVerts || l.yTiles + 1 != l.yVerts) {
         return std::unexpected(
             std::format("MLIQ grid mismatch ({}x{} vertices for {}x{} tiles)", l.xVerts, l.yVerts, l.xTiles, l.yTiles));
+    }
     const std::size_t vertexCount = std::size_t{l.xVerts} * l.yVerts;
     const std::size_t tileCount = std::size_t{l.xTiles} * l.yTiles;
-    if (s.size() < kHeader + vertexCount * 8 + tileCount) return std::unexpected("truncated MLIQ data");
+    if (s.size() < kHeader + vertexCount * 8 + tileCount) {
+        return std::unexpected("truncated MLIQ data");
+    }
     l.data.resize(vertexCount);
     l.heights.resize(vertexCount);
     for (std::size_t i = 0; i < vertexCount; ++i) {
@@ -46,7 +54,8 @@ std::expected<WmoLiquid, std::string> parseMliq(std::span<const std::uint8_t> s)
 } // namespace
 
 std::array<float, 2> WmoLiquid::uv(std::size_t i) const {
-    std::int16_t u, v;
+    std::int16_t u = 0;
+    std::int16_t v = 0;
     std::memcpy(&u, data[i].data(), 2);
     std::memcpy(&v, data[i].data() + 2, 2);
     return {
@@ -57,7 +66,9 @@ std::array<float, 2> WmoLiquid::uv(std::size_t i) const {
 
 std::uint32_t wmoLiquidType(std::uint16_t rootFlags, const WmoGroup& group) {
     std::uint32_t id = group.groupLiquid;
-    if ((rootFlags & 0x4) == 0) id = id == 15 ? 0 : id + 1; // old files store kind + 1 (15 = none)
+    if ((rootFlags & 0x4) == 0) {
+        id = id == 15 ? 0 : id + 1; // old files store kind + 1 (15 = none)
+    }
     // With no type in the header, the first cell that has liquid decides (its kind + 1).
     if (id == 0 && group.liquid) {
         for (const auto t : group.liquid->tiles) {
@@ -80,14 +91,46 @@ std::uint32_t wmoLiquidType(std::uint16_t rootFlags, const WmoGroup& group) {
     return id;
 }
 
+namespace {
+
+// MFOG (48 bytes each, orig: CMapObj+0x158, count = size / 0x30).
+void readFogs(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 48 <= d.size(); o += 48) {
+        WmoFog f;
+        f.flags = core::readAt<std::uint32_t>(d, o);
+        for (std::size_t k = 0; k < 3; ++k) {
+            f.position[k] = core::readAt<float>(d, o + 4 + k * 4);
+        }
+        f.innerRadius = core::readAt<float>(d, o + 16);
+        f.outerRadius = core::readAt<float>(d, o + 20);
+        f.fog = {
+            .end = core::readAt<float>(d, o + 24),
+            .startScalar = core::readAt<float>(d, o + 28),
+            .color = core::readAt<std::uint32_t>(d, o + 32),
+        };
+        f.underwater = {
+            .end = core::readAt<float>(d, o + 36),
+            .startScalar = core::readAt<float>(d, o + 40),
+            .color = core::readAt<std::uint32_t>(d, o + 44),
+        };
+        root.fogs.push_back(f);
+    }
+}
+
+} // namespace
+
 std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> bytes) {
     WmoRoot root;
-    std::span<const std::uint8_t> motx, modn;
+    std::span<const std::uint8_t> motx;
+    std::span<const std::uint8_t> modn;
     bool sawHeader = false;
-    std::vector<Chunk> momt, mods;
+    std::vector<Chunk> momt;
+    std::vector<Chunk> mods;
     for (const auto& c : topLevelChunks(bytes)) {
         if (c.magic == fourcc("MVER")) {
-            if (core::readAt<std::uint32_t>(c.data, 0) != 17) return std::unexpected("unsupported WMO version");
+            if (core::readAt<std::uint32_t>(c.data, 0) != 17) {
+                return std::unexpected("unsupported WMO version");
+            }
         } else if (c.magic == fourcc("MOHD")) {
             root.groupCount = core::readAt<std::uint32_t>(c.data, 4);
             root.ambientColor = core::readAt<std::uint32_t>(c.data, 28);
@@ -101,7 +144,9 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             for (std::size_t o = 0; o + 32 <= c.data.size(); o += 32) {
                 WmoGroupInfo g;
                 g.flags = core::readAt<std::uint32_t>(c.data, o);
-                for (std::size_t k = 0; k < 6; ++k) g.bounds[k] = core::readAt<float>(c.data, o + 4 + k * 4);
+                for (std::size_t k = 0; k < 6; ++k) {
+                    g.bounds[k] = core::readAt<float>(c.data, o + 4 + k * 4);
+                }
                 root.groups.push_back(g);
             }
         } else if (c.magic == fourcc("MODS")) {
@@ -109,12 +154,13 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
         } else if (c.magic == fourcc("MODN")) {
             modn = c.data;
         } else if (c.magic == fourcc("MOPR")) {
-            for (std::size_t o = 0; o + 8 <= c.data.size(); o += 8)
+            for (std::size_t o = 0; o + 8 <= c.data.size(); o += 8) {
                 root.portalRefs.push_back({
                     .portal = core::readAt<std::uint16_t>(c.data, o),
                     .group = core::readAt<std::uint16_t>(c.data, o + 2),
                     .side = core::readAt<std::int16_t>(c.data, o + 4),
                 });
+            }
         } else if (c.magic == fourcc("MOPT")) {
             for (std::size_t o = 0; o + 20 <= c.data.size(); o += 20) {
                 WmoPortal p;
@@ -134,40 +180,26 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
                 });
             }
         } else if (c.magic == fourcc("MFOG")) {
-            // 48 bytes each (orig: CMapObj+0x158, count = size / 0x30).
-            for (std::size_t o = 0; o + 48 <= c.data.size(); o += 48) {
-                WmoFog f;
-                f.flags = core::readAt<std::uint32_t>(c.data, o);
-                for (std::size_t k = 0; k < 3; ++k) {
-                    f.position[k] = core::readAt<float>(c.data, o + 4 + k * 4);
-                }
-                f.innerRadius = core::readAt<float>(c.data, o + 16);
-                f.outerRadius = core::readAt<float>(c.data, o + 20);
-                f.fog = {
-                    .end = core::readAt<float>(c.data, o + 24),
-                    .startScalar = core::readAt<float>(c.data, o + 28),
-                    .color = core::readAt<std::uint32_t>(c.data, o + 32),
-                };
-                f.underwater = {
-                    .end = core::readAt<float>(c.data, o + 36),
-                    .startScalar = core::readAt<float>(c.data, o + 40),
-                    .color = core::readAt<std::uint32_t>(c.data, o + 44),
-                };
-                root.fogs.push_back(f);
-            }
+            readFogs(root, c.data);
         } else if (c.magic == fourcc("MODD")) {
             for (std::size_t o = 0; o + 40 <= c.data.size(); o += 40) {
                 WmoDoodadDef d;
                 d.nameOffset = core::readAt<std::uint32_t>(c.data, o) & 0x00FFFFFF;
-                for (std::size_t k = 0; k < 3; ++k) d.position[k] = core::readAt<float>(c.data, o + 4 + k * 4);
-                for (std::size_t k = 0; k < 4; ++k) d.rotation[k] = core::readAt<float>(c.data, o + 16 + k * 4);
+                for (std::size_t k = 0; k < 3; ++k) {
+                    d.position[k] = core::readAt<float>(c.data, o + 4 + k * 4);
+                }
+                for (std::size_t k = 0; k < 4; ++k) {
+                    d.rotation[k] = core::readAt<float>(c.data, o + 16 + k * 4);
+                }
                 d.scale = core::readAt<float>(c.data, o + 32);
                 d.color = core::readAt<std::uint32_t>(c.data, o + 36);
                 root.doodads.push_back(d);
             }
         }
     }
-    if (!sawHeader) return std::unexpected("WMO root has no MOHD");
+    if (!sawHeader) {
+        return std::unexpected("WMO root has no MOHD");
+    }
     for (const auto& c : momt) { // texture names are offsets into MOTX, so resolve after the loop
         for (std::size_t o = 0; o + 64 <= c.data.size(); o += 64) {
             WmoMaterial m;
@@ -197,18 +229,27 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
 std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t> bytes) {
     std::optional<Chunk> mogp;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MVER") && core::readAt<std::uint32_t>(c.data, 0) != 17)
+        if (c.magic == fourcc("MVER") && core::readAt<std::uint32_t>(c.data, 0) != 17) {
             return std::unexpected("unsupported WMO version");
-        if (c.magic == fourcc("MOGP")) mogp = c;
+        }
+        if (c.magic == fourcc("MOGP")) {
+            mogp = c;
+        }
     }
-    if (!mogp) return std::unexpected("WMO group has no MOGP");
+    if (!mogp) {
+        return std::unexpected("WMO group has no MOGP");
+    }
     const auto d = mogp->data;
     constexpr std::size_t kHeader = 0x44;
-    if (d.size() < kHeader) return std::unexpected("truncated MOGP header");
+    if (d.size() < kHeader) {
+        return std::unexpected("truncated MOGP header");
+    }
 
     WmoGroup g;
     g.flags = core::readAt<std::uint32_t>(d, 8);
-    for (std::size_t k = 0; k < 6; ++k) g.bounds[k] = core::readAt<float>(d, 12 + k * 4);
+    for (std::size_t k = 0; k < 6; ++k) {
+        g.bounds[k] = core::readAt<float>(d, 12 + k * 4);
+    }
     g.transBatchCount = core::readAt<std::uint16_t>(d, 40);
     g.intBatchCount = core::readAt<std::uint16_t>(d, 42);
     g.extBatchCount = core::readAt<std::uint16_t>(d, 44);
@@ -251,7 +292,9 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             }
         } else if (c.magic == fourcc("MOPY")) {
             g.faceFlags.resize(s.size() / 2);
-            for (std::size_t i = 0; i < g.faceFlags.size(); ++i) g.faceFlags[i] = s[i * 2];
+            for (std::size_t i = 0; i < g.faceFlags.size(); ++i) {
+                g.faceFlags[i] = s[i * 2];
+            }
         } else if (c.magic == fourcc("MODR")) {
             g.doodadRefs.resize(s.size() / 2);
             std::memcpy(g.doodadRefs.data(), s.data(), g.doodadRefs.size() * 2);
@@ -260,7 +303,9 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             std::memcpy(g.bspFaces.data(), s.data(), g.bspFaces.size() * 2);
         } else if (c.magic == fourcc("MLIQ")) {
             auto liquid = parseMliq(s);
-            if (!liquid) return std::unexpected(liquid.error());
+            if (!liquid) {
+                return std::unexpected(liquid.error());
+            }
             g.liquid = std::move(*liquid);
         } else if (c.magic == fourcc("MOBA")) {
             for (std::size_t o = 0; o + 24 <= s.size(); o += 24) {
@@ -275,12 +320,17 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             }
         }
     }
-    if (g.positions.empty()) return std::unexpected("WMO group has no vertices");
-    if (g.normals.size() != g.positions.size() || g.uvs.size() != g.positions.size())
+    if (g.positions.empty()) {
+        return std::unexpected("WMO group has no vertices");
+    }
+    if (g.normals.size() != g.positions.size() || g.uvs.size() != g.positions.size()) {
         return std::unexpected(std::format("WMO group vertex streams disagree ({} pos, {} nrm, {} uv)",
                                            g.positions.size(), g.normals.size(), g.uvs.size()));
+    }
     for (const auto& b : g.batches) {
-        if (b.startIndex + b.indexCount > g.indices.size()) return std::unexpected("WMO batch indexes past MOVI");
+        if (b.startIndex + b.indexCount > g.indices.size()) {
+            return std::unexpected("WMO batch indexes past MOVI");
+        }
     }
     return g;
 }
@@ -289,44 +339,66 @@ std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
     std::optional<float> best;
     const auto testFace = [&](std::uint32_t face) {
         const std::size_t i = std::size_t{face} * 3;
-        if (i + 2 >= indices.size()) return;
+        if (i + 2 >= indices.size()) {
+            return;
+        }
         const auto& a = positions[indices[i]];
         const auto& b = positions[indices[i + 1]];
         const auto& c = positions[indices[i + 2]];
         // Barycentric coordinates of p in the triangle's xy projection.
         const float d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
-        if (std::abs(d) < 1e-6f) return; // vertical face
+        if (std::abs(d) < 1e-6f) {
+            return; // vertical face
+        }
         const float u = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / d;
         const float v = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / d;
-        if (u < 0.0f || v < 0.0f || u + v > 1.0f) return;
+        if (u < 0.0f || v < 0.0f || u + v > 1.0f) {
+            return;
+        }
         const float z = u * a[2] + v * b[2] + (1.0f - u - v) * c[2];
-        if (z <= p[2] && (!best || z > *best)) best = z;
+        if (z <= p[2] && (!best || z > *best)) {
+            best = z;
+        }
     };
     // A vertical ray only crosses z planes; for x/y planes it stays on p's side.
     constexpr int kMaxDepth = 64;
     const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
-        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) return;
+        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) {
+            return;
+        }
         const auto& n = bspNodes[static_cast<std::size_t>(index)];
         if (n.leaf()) {
             for (std::uint32_t k = 0; k < n.faceCount; ++k) {
                 const std::size_t f = std::size_t{n.firstFace} + k;
-                if (f < bspFaces.size()) testFace(bspFaces[f]);
+                if (f < bspFaces.size()) {
+                    testFace(bspFaces[f]);
+                }
             }
             return;
         }
         const int axis = n.flags & 0x3;
-        if (axis > 2) return;
+        if (axis > 2) {
+            return;
+        }
         const float c = p[static_cast<std::size_t>(axis)];
         if (axis == 2) { // the ray runs downwards from c
             self(n.negative, depth + 1);
-            if (c >= n.distance) self(n.positive, depth + 1);
+            if (c >= n.distance) {
+                self(n.positive, depth + 1);
+            }
         } else {
-            if (c <= n.distance) self(n.negative, depth + 1);
-            if (c >= n.distance) self(n.positive, depth + 1);
+            if (c <= n.distance) {
+                self(n.negative, depth + 1);
+            }
+            if (c >= n.distance) {
+                self(n.positive, depth + 1);
+            }
         }
     };
     if (bspNodes.empty()) {
-        for (std::uint32_t f = 0; f < indices.size() / 3; ++f) testFace(f);
+        for (std::uint32_t f = 0; f < indices.size() / 3; ++f) {
+            testFace(f);
+        }
     } else {
         walk(0, 0);
     }
@@ -335,7 +407,9 @@ std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
 
 std::string wmoGroupPath(std::string_view rootPath, std::uint32_t index) {
     std::string base(rootPath);
-    if (base.size() > 4) base.resize(base.size() - 4); // ".wmo"
+    if (base.size() > 4) {
+        base.resize(base.size() - 4); // ".wmo"
+    }
     return std::format("{}_{:03}.wmo", base, index);
 }
 

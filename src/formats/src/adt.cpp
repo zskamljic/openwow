@@ -18,18 +18,25 @@ namespace {
 void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool bigAlpha, bool fixAlpha,
                  std::array<std::uint8_t, 64UZ * 64>& out) {
     out.fill(0);
-    if (layer.alphaOffset >= mcal.size()) return;
+    if (layer.alphaOffset >= mcal.size()) {
+        return;
+    }
     const auto src = mcal.subspan(layer.alphaOffset);
     if ((layer.flags & 0x200) != 0u) { // RLE-compressed 8-bit
-        std::size_t o = 0, i = 0;
+        std::size_t o = 0;
+        std::size_t i = 0;
         while (o < out.size() && i < src.size()) {
             const std::uint8_t info = src[i++];
             const std::size_t count = info & 0x7F;
             if ((info & 0x80) != 0) { // fill
                 const std::uint8_t v = i < src.size() ? src[i++] : 0;
-                for (std::size_t k = 0; k < count && o < out.size(); ++k) out[o++] = v;
+                for (std::size_t k = 0; k < count && o < out.size(); ++k) {
+                    out[o++] = v;
+                }
             } else { // copy
-                for (std::size_t k = 0; k < count && o < out.size() && i < src.size(); ++k) out[o++] = src[i++];
+                for (std::size_t k = 0; k < count && o < out.size() && i < src.size(); ++k) {
+                    out[o++] = src[i++];
+                }
             }
         }
     } else if (bigAlpha) {
@@ -40,8 +47,12 @@ void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool
             out[i * 2 + 1] = static_cast<std::uint8_t>((src[i] >> 4) * 17);
         }
         if (fixAlpha) { // only 63x63 texels are meaningful: replicate the last row and column
-            for (int y = 0; y < 64; ++y) out[y * 64 + 63] = out[y * 64 + 62];
-            for (int x = 0; x < 64; ++x) out[63 * 64 + x] = out[62 * 64 + x];
+            for (int y = 0; y < 64; ++y) {
+                out[y * 64 + 63] = out[y * 64 + 62];
+            }
+            for (int x = 0; x < 64; ++x) {
+                out[63 * 64 + x] = out[62 * 64 + x];
+            }
         }
     }
 }
@@ -52,21 +63,29 @@ std::optional<float> terrainHeight(const std::array<float, 3>& position,
                                    const std::array<float, kChunkVertices>& heights, std::uint16_t holes, float x,
                                    float y) {
     constexpr float kEdge = 1e-3f; // points on the shared edge belong to both chunks despite rounding
-    float row = (position[0] - x) / kUnitSize, col = (position[1] - y) / kUnitSize;
-    if (!(row >= -kEdge && row <= 8.0f + kEdge && col >= -kEdge && col <= 8.0f + kEdge)) return std::nullopt;
+    float row = (position[0] - x) / kUnitSize;
+    float col = (position[1] - y) / kUnitSize;
+    if (row < -kEdge || row > 8.0f + kEdge || col < -kEdge || col > 8.0f + kEdge) {
+        return std::nullopt;
+    }
     row = std::clamp(row, 0.0f, 8.0f);
     col = std::clamp(col, 0.0f, 8.0f);
-    const int r = std::min(static_cast<int>(row), 7), q = std::min(static_cast<int>(col), 7);
+    const int r = std::min(static_cast<int>(row), 7);
+    const int q = std::min(static_cast<int>(col), 7);
     if ((holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0u) {
         return std::nullopt;
     }
-    const float u = row - static_cast<float>(r), v = col - static_cast<float>(q); // 0..1 within the cell
+    const float u = row - static_cast<float>(r);
+    const float v = col - static_cast<float>(q); // 0..1 within the cell
     const auto outer = [&](int rr, int qq) { return heights[static_cast<std::size_t>(rr * 17 + qq)]; };
     const float centre = heights[static_cast<std::size_t>(r * 17 + 9 + q)];
     // The cell is split into 4 triangles meeting at the inner vertex (0.5, 0.5); the point lies in
     // the one whose outer edge is nearest. Barycentric weights: the edge corners share
     // d = 2 * distance from the centre across the edge, split by the offset along the edge.
-    float a, b, s, t;
+    float a = 0.0f;
+    float b = 0.0f;
+    float s = 0.0f;
+    float t = 0.0f;
     if (std::abs(u - 0.5f) >= std::abs(v - 0.5f)) {
         const int rr = u < 0.5f ? r : r + 1;
         a = outer(rr, q);
@@ -91,8 +110,11 @@ std::array<float, 3> AdtChunk::vertexPosition(int i) const {
     const bool inner = rem >= 9;
     const float row = static_cast<float>(row2) + (inner ? 0.5f : 0.0f);
     const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
-    return {position[0] - row * kUnitSize, position[1] - col * kUnitSize,
-            position[2] + heights[static_cast<std::size_t>(i)]};
+    return {
+        position[0] - row * kUnitSize,
+        position[1] - col * kUnitSize,
+        position[2] + heights[static_cast<std::size_t>(i)],
+    };
 }
 
 std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes) {
@@ -111,10 +133,14 @@ std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes
             sawMain = true;
         } else if (c.magic == fourcc("MWMO")) {
             auto names = splitStrings(c.data);
-            if (!names.empty()) wdt.globalWmo = names.front();
+            if (!names.empty()) {
+                wdt.globalWmo = names.front();
+            }
         }
     }
-    if (!sawMain) return std::unexpected("WDT has no MAIN chunk");
+    if (!sawMain) {
+        return std::unexpected("WDT has no MAIN chunk");
+    }
     return wdt;
 }
 
@@ -130,9 +156,12 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
     for (std::uint32_t c = 0; c < 256; ++c) {
         const auto ofsInstances = core::readAt<std::uint32_t>(d, c * 12);
         const auto layers = core::readAt<std::uint32_t>(d, c * 12 + 4);
-        if (layers == 0) continue;
-        if (layers > 16 || ofsInstances + std::size_t{layers} * 24 > d.size())
+        if (layers == 0) {
+            continue;
+        }
+        if (layers > 16 || ofsInstances + std::size_t{layers} * 24 > d.size()) {
             return std::unexpected(std::format("MH2O chunk {}: bad instance table", c));
+        }
         for (std::uint32_t l = 0; l < layers; ++l) {
             const std::size_t o = ofsInstances + l * 24;
             AdtLiquid liquid;
@@ -147,18 +176,23 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
             liquid.height = core::readAt<std::uint8_t>(d, o + 15);
             const auto ofsMask = core::readAt<std::uint32_t>(d, o + 16);
             const auto ofsVertices = core::readAt<std::uint32_t>(d, o + 20);
-            if (liquid.x + liquid.width > 8 || liquid.y + liquid.height > 8 || liquid.vertexFormat > 2)
+            if (liquid.x + liquid.width > 8 || liquid.y + liquid.height > 8 || liquid.vertexFormat > 2) {
                 return std::unexpected(std::format("MH2O chunk {}: bad instance", c));
+            }
 
             // The exists mask covers width * height cells, LSB first; no mask = all cells.
             const std::size_t cellCount = std::size_t{liquid.width} * liquid.height;
             liquid.cells = 0;
-            if (ofsMask != 0 && ofsMask + (cellCount + 7) / 8 > d.size())
+            if (ofsMask != 0 && ofsMask + (cellCount + 7) / 8 > d.size()) {
                 return std::unexpected(std::format("MH2O chunk {}: truncated mask", c));
+            }
             for (std::size_t i = 0; i < cellCount; ++i) {
                 const bool present = ofsMask == 0 || (((d[ofsMask + i / 8] >> (i % 8)) & 1) != 0);
-                const std::size_t col = liquid.x + i % liquid.width, row = liquid.y + i / liquid.width;
-                if (present) liquid.cells |= 1ull << (row * 8 + col);
+                const std::size_t col = liquid.x + i % liquid.width;
+                const std::size_t row = liquid.y + i / liquid.width;
+                if (present) {
+                    liquid.cells |= 1ull << (row * 8 + col);
+                }
             }
 
             // orig: the MH2O vertex accessors @ 0x8A3130 (height), 0x8A3160 (depth), 0x8A31B0 (uv):
@@ -170,12 +204,15 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
             const bool hasDepth = liquid.vertexFormat == 0 || liquid.vertexFormat == 2;
             if (ofsVertices != 0) {
                 const std::size_t size = n * ((hasHeight ? 4 : 0) + (hasUv ? 4 : 0) + (hasDepth ? 1 : 0));
-                if (ofsVertices + size > d.size())
+                if (ofsVertices + size > d.size()) {
                     return std::unexpected(std::format("MH2O chunk {}: truncated vertices", c));
+                }
                 std::size_t p = ofsVertices;
                 if (hasHeight) {
                     liquid.heights.resize(n);
-                    for (auto& h : liquid.heights) h = core::readAt<float>(d, std::exchange(p, p + 4));
+                    for (auto& h : liquid.heights) {
+                        h = core::readAt<float>(d, std::exchange(p, p + 4));
+                    }
                 }
                 if (hasUv) {
                     liquid.uvs.resize(n);
@@ -184,9 +221,10 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
                         p += 4;
                     }
                 }
-                if (hasDepth)
+                if (hasDepth) {
                     liquid.depths.assign(d.begin() + static_cast<std::ptrdiff_t>(p),
                                          d.begin() + static_cast<std::ptrdiff_t>(p + n));
+                }
             } else if (liquid.vertexFormat == 2) {
                 liquid.depths.assign(n, 255);
             }
@@ -211,7 +249,9 @@ void readAlphaMaps(AdtChunk& chunk, std::span<const std::uint8_t> mcal, bool big
 
 // MCSH: one bit per texel of the 64x64 shadow map, present when the chunk's flag 0x1 is set.
 std::optional<std::array<std::uint8_t, 64UZ * 64>> readShadow(const std::optional<Chunk>& mcsh) {
-    if (!mcsh || mcsh->magic != fourcc("MCSH") || mcsh->data.size() < 512) return std::nullopt;
+    if (!mcsh || mcsh->magic != fourcc("MCSH") || mcsh->data.size() < 512) {
+        return std::nullopt;
+    }
     std::array<std::uint8_t, 64UZ * 64> sh{};
     for (std::size_t i = 0; i < 64UZ * 64; ++i) {
         sh[i] = ((mcsh->data[i / 8] >> (i % 8)) & 1) != 0 ? 255 : 0;
@@ -313,7 +353,9 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
                                                std::uint32_t chunkIndex, std::uint32_t mapId,
                                                std::vector<AdtLiquid>& mclq) {
     const auto d = c.data;
-    if (d.size() < 0x80) return std::unexpected("truncated MCNK header");
+    if (d.size() < 0x80) {
+        return std::unexpected("truncated MCNK header");
+    }
     const auto whole = bytes.subspan(c.offset, 8 + d.size());
     AdtChunk chunk;
     chunk.flags = core::readAt<std::uint32_t>(d, 0x00);
@@ -335,10 +377,12 @@ std::expected<AdtChunk, std::string> parseMcnk(std::span<const std::uint8_t> byt
     chunk.position = {core::readAt<float>(d, 0x68), core::readAt<float>(d, 0x6C), core::readAt<float>(d, 0x70)};
 
     const auto mcvt = chunkAt(whole, ofsHeight);
-    if (!mcvt || mcvt->magic != fourcc("MCVT"))
+    if (!mcvt || mcvt->magic != fourcc("MCVT")) {
         return std::unexpected(std::format("MCNK {},{}: missing MCVT", chunk.indexX, chunk.indexY));
-    for (int i = 0; i < kChunkVertices; ++i)
+    }
+    for (int i = 0; i < kChunkVertices; ++i) {
         chunk.heights[static_cast<std::size_t>(i)] = core::readAt<float>(mcvt->data, static_cast<std::size_t>(i) * 4);
+    }
     if (auto mcnr = chunkAt(whole, ofsNormal); mcnr && mcnr->magic == fourcc("MCNR")) {
         readNormals(mcnr->data, chunk);
     }
@@ -379,11 +423,17 @@ bool readPlacementHeader(std::span<const std::uint8_t> data, std::size_t offset,
                          std::string& modelOut, std::uint32_t& uniqueIdOut, std::span<float, 3> positionOut,
                          std::span<float, 3> rotationOut) {
     const std::size_t nameId = core::readAt<std::uint32_t>(data, offset); // size_t: nameId * 4 must not wrap
-    if (nameId * 4 + 4 > nameIdTable.size()) return false;
+    if (nameId * 4 + 4 > nameIdTable.size()) {
+        return false;
+    }
     modelOut = stringAt(nameData, core::readAt<std::uint32_t>(nameIdTable, nameId * 4));
     uniqueIdOut = core::readAt<std::uint32_t>(data, offset + 4);
-    for (std::size_t k = 0; k < 3; ++k) positionOut[k] = core::readAt<float>(data, offset + 8 + k * 4);
-    for (std::size_t k = 0; k < 3; ++k) rotationOut[k] = core::readAt<float>(data, offset + 20 + k * 4);
+    for (std::size_t k = 0; k < 3; ++k) {
+        positionOut[k] = core::readAt<float>(data, offset + 8 + k * 4);
+    }
+    for (std::size_t k = 0; k < 3; ++k) {
+        rotationOut[k] = core::readAt<float>(data, offset + 20 + k * 4);
+    }
     return true;
 }
 
@@ -394,9 +444,12 @@ std::expected<std::vector<AdtWmoPlacement>, std::string> readWmoPlacements(std::
     std::vector<AdtWmoPlacement> out;
     for (std::size_t o = 0; o + 64 <= modf.size(); o += 64) {
         AdtWmoPlacement p;
-        if (!readPlacementHeader(modf, o, mwid, mwmo, p.model, p.uniqueId, p.position, p.rotation))
+        if (!readPlacementHeader(modf, o, mwid, mwmo, p.model, p.uniqueId, p.position, p.rotation)) {
             return std::unexpected("MODF references a missing MWID entry");
-        for (std::size_t k = 0; k < 6; ++k) p.bounds[k] = core::readAt<float>(modf, o + 32 + k * 4);
+        }
+        for (std::size_t k = 0; k < 6; ++k) {
+            p.bounds[k] = core::readAt<float>(modf, o + 32 + k * 4);
+        }
         p.flags = core::readAt<std::uint16_t>(modf, o + 56);
         p.doodadSet = core::readAt<std::uint16_t>(modf, o + 58);
         p.nameSet = core::readAt<std::uint16_t>(modf, o + 60);
@@ -412,8 +465,9 @@ std::expected<std::vector<AdtDoodadPlacement>, std::string> readDoodadPlacements
     std::vector<AdtDoodadPlacement> out;
     for (std::size_t o = 0; o + 36 <= mddf.size(); o += 36) {
         AdtDoodadPlacement p;
-        if (!readPlacementHeader(mddf, o, mmid, mmdx, p.model, p.uniqueId, p.position, p.rotation))
+        if (!readPlacementHeader(mddf, o, mmid, mmdx, p.model, p.uniqueId, p.position, p.rotation)) {
             return std::unexpected("MDDF references a missing MMID entry");
+        }
         p.scale = static_cast<float>(core::readAt<std::uint16_t>(mddf, o + 32)) / 1024.0f;
         p.flags = core::readAt<std::uint16_t>(mddf, o + 34);
         out.push_back(std::move(p));
@@ -425,7 +479,13 @@ std::expected<std::vector<AdtDoodadPlacement>, std::string> readDoodadPlacements
 
 std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha, std::uint32_t mapId) {
     AdtFile adt;
-    std::span<const std::uint8_t> mwmo, mwid, modf, mmdx, mmid, mddf, mh2o;
+    std::span<const std::uint8_t> mwmo;
+    std::span<const std::uint8_t> mwid;
+    std::span<const std::uint8_t> modf;
+    std::span<const std::uint8_t> mmdx;
+    std::span<const std::uint8_t> mmid;
+    std::span<const std::uint8_t> mddf;
+    std::span<const std::uint8_t> mh2o;
     std::vector<AdtLiquid> mclq;
     for (const auto& c : topLevelChunks(bytes)) {
         if (c.magic == fourcc("MMDX")) {
@@ -446,31 +506,40 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
             adt.textures = splitStrings(c.data);
         } else if (c.magic == fourcc("MCNK")) {
             auto chunk = parseMcnk(bytes, c, bigAlpha, static_cast<std::uint32_t>(adt.chunks.size()), mapId, mclq);
-            if (!chunk) return std::unexpected(chunk.error());
+            if (!chunk) {
+                return std::unexpected(chunk.error());
+            }
             adt.chunks.push_back(std::move(*chunk));
         }
     }
-    if (adt.chunks.size() != 256)
+    if (adt.chunks.size() != 256) {
         return std::unexpected(std::format("ADT has {} MCNK chunks, expected 256", adt.chunks.size()));
+    }
     if (!mh2o.empty()) {
         auto liquids = parseMh2o(mh2o);
-        if (!liquids) return std::unexpected(liquids.error());
+        if (!liquids) {
+            return std::unexpected(liquids.error());
+        }
         adt.liquids = std::move(*liquids);
     }
     // The client builds both kinds per chunk (0x7C5690); 3.3.5a tiles carry one or the other.
     std::ranges::move(mclq, std::back_inserter(adt.liquids));
     auto wmos = readWmoPlacements(modf, mwid, mwmo);
-    if (!wmos) return std::unexpected(wmos.error());
+    if (!wmos) {
+        return std::unexpected(wmos.error());
+    }
     adt.wmos = std::move(*wmos);
     auto doodads = readDoodadPlacements(mddf, mmid, mmdx);
-    if (!doodads) return std::unexpected(doodads.error());
+    if (!doodads) {
+        return std::unexpected(doodads.error());
+    }
     adt.doodads = std::move(*doodads);
     return adt;
 }
 
-std::string wdtPath(std::string_view dir) { return std::format("World\\Maps\\{}\\{}.wdt", dir, dir); }
+std::string wdtPath(std::string_view dir) { return std::format(R"(World\Maps\{}\{}.wdt)", dir, dir); }
 std::string adtPath(std::string_view dir, int tx, int ty) {
-    return std::format("World\\Maps\\{}\\{}_{}_{}.adt", dir, dir, tx, ty);
+    return std::format(R"(World\Maps\{}\{}_{}_{}.adt)", dir, dir, tx, ty);
 }
 
 } // namespace ow::formats

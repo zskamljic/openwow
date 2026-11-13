@@ -12,27 +12,30 @@ namespace {
 // orig: the table at 0x009F6A00 - the layer each component slot's texture takes in each body region
 // (ArmUpper .. Foot; the two face regions are never used by items), -1 = none. Higher layers are
 // composited later (FUN_004ED6D0). Head and shoulders have no textures; the cape is its own texture.
-constexpr std::array<std::array<int, 8>, 10> kLayers{{
-    {-1, -1, -1, -1, -1, -1, -1, -1}, // head
-    {-1, -1, -1, -1, -1, -1, -1, -1}, // shoulder
-    {0, 0, -1, 0, 0, -1, -1, -1},     // shirt
-    {1, 1, -1, 1, 1, 1, 1, -1},       // chest
-    {-1, -1, -1, -1, 5, 2, -1, -1},   // belt
-    {-1, -1, -1, -1, -1, 0, 0, -1},   // legs
-    {-1, -1, -1, -1, -1, -1, 2, 0},   // feet
-    {-1, 2, -1, -1, -1, -1, -1, -1},  // wrist
-    {-1, 3, 0, -1, -1, -1, -1, -1},   // hands
-    {-1, -1, -1, 4, 4, -1, -1, -1},   // tabard
-}};
+constexpr std::array<std::array<int, 8>, 10> kLayers{
+    {
+        {-1, -1, -1, -1, -1, -1, -1, -1}, // head
+        {-1, -1, -1, -1, -1, -1, -1, -1}, // shoulder
+        {0, 0, -1, 0, 0, -1, -1, -1},     // shirt
+        {1, 1, -1, 1, 1, 1, 1, -1},       // chest
+        {-1, -1, -1, -1, 5, 2, -1, -1},   // belt
+        {-1, -1, -1, -1, -1, 0, 0, -1},   // legs
+        {-1, -1, -1, -1, -1, -1, 2, 0},   // feet
+        {-1, 2, -1, -1, -1, -1, -1, -1},  // wrist
+        {-1, 3, 0, -1, -1, -1, -1, -1},   // hands
+        {-1, -1, -1, 4, 4, -1, -1, -1},   // tabard
+    },
+};
 static_assert(kLayers.size() == kComponentSlots - 1, "one row per component slot but the cape");
 
 // Item textures cover the eight body regions ArmUpper .. Foot.
 constexpr std::size_t kItemRegions = 8;
 
 // Region directory names (0x00AC4680) and gender letters (0x00AC46A0: M, F; unisex U first).
-constexpr std::array<const char*, kItemRegions> kRegionDirs{"ArmUpperTexture",   "ArmLowerTexture",   "HandTexture",
-                                                            "TorsoUpperTexture", "TorsoLowerTexture", "LegUpperTexture",
-                                                            "LegLowerTexture",   "FootTexture"};
+constexpr std::array<const char*, kItemRegions> kRegionDirs{
+    "ArmUpperTexture",   "ArmLowerTexture", "HandTexture",     "TorsoUpperTexture",
+    "TorsoLowerTexture", "LegUpperTexture", "LegLowerTexture", "FootTexture",
+};
 
 std::uint16_t value(std::uint32_t group) { return static_cast<std::uint16_t>(1 + group); }
 
@@ -41,18 +44,20 @@ int layerFor(const Dressed& d, ComponentSlot s, BodyRegion region) {
     int layer = kLayers[std::to_underlying(s)][std::to_underlying(region)];
     const ItemDisplay* item = d[s];
     if (region == BodyRegion::ArmLower && item->geosetGroups[0] != 0) { // sleeves/gloves with a geoset on top
-        if (s == ComponentSlot::Chest)
+        if (s == ComponentSlot::Chest) {
             layer = 5;
-        else if (s == ComponentSlot::Hands)
+        } else if (s == ComponentSlot::Hands) {
             layer = 6;
+        }
     } else if (region == BodyRegion::LegLower) { // robes and boots with a geoset
         const ItemDisplay* chest = d[ComponentSlot::Chest];
-        if (s == ComponentSlot::Chest && item->geosetGroups[2] != 0)
+        if (s == ComponentSlot::Chest && item->geosetGroups[2] != 0) {
             layer = 4;
-        else if (s == ComponentSlot::Legs && item->geosetGroups[2] != 0)
+        } else if (s == ComponentSlot::Legs && item->geosetGroups[2] != 0) {
             layer = ((chest != nullptr) && chest->geosetGroups[2] != 0) ? 3 : 4;
-        else if (s == ComponentSlot::Feet && item->geosetGroups[0] != 0)
+        } else if (s == ComponentSlot::Feet && item->geosetGroups[0] != 0) {
             layer = 3;
+        }
     }
     return layer;
 }
@@ -83,19 +88,23 @@ void applyEquipmentGeosets(GeosetSelection& g, const Dressed& d) {
         return item ? item->geosetGroups[i] : 0;
     };
     // Gloves, else the chest's sleeves.
-    if (group(ComponentSlot::Hands, 0) != 0)
+    if (group(ComponentSlot::Hands, 0) != 0) {
         g[Gloves] = value(group(ComponentSlot::Hands, 0));
-    else if (group(ComponentSlot::Chest, 0) != 0)
+    } else if (group(ComponentSlot::Chest, 0) != 0) {
         g[Sleeves] = value(group(ComponentSlot::Chest, 0));
+    }
     // The shirt's sleeves only when no other item textures the lower arm (orig: region 1, layers 1..6).
     const bool armCovered = std::ranges::any_of(
         std::array{ComponentSlot::Chest, ComponentSlot::Wrist, ComponentSlot::Hands},
         [&](ComponentSlot s) { return d[s] && !d[s]->textures[std::to_underlying(BodyRegion::ArmLower)].empty(); });
-    if (!armCovered && group(ComponentSlot::Shirt, 0) != 0) g[Sleeves] = value(group(ComponentSlot::Shirt, 0));
+    if (!armCovered && group(ComponentSlot::Shirt, 0) != 0) {
+        g[Sleeves] = value(group(ComponentSlot::Shirt, 0));
+    }
 
     // A robe (chest, else legs) replaces boots, kneepads and trousers. A robe from the legs also feeds
     // component flag 0x40's extra geoset (1202) in the client; that flag is not RE'd.
-    bool chestRobe = false, tabard = false;
+    bool chestRobe = false;
+    bool tabard = false;
     const auto robe = [&](std::uint32_t v) {
         g[Boots] = g[Kneepads] = g[Pants] = 0;
         g[Robe] = value(v);
@@ -118,19 +127,29 @@ void applyEquipmentGeosets(GeosetSelection& g, const Dressed& d) {
         }
     }
     if (!chestRobe) {
-        if (!tabard && group(ComponentSlot::Shirt, 1) != 0) g[Undershirt] = value(group(ComponentSlot::Shirt, 1));
+        if (!tabard && group(ComponentSlot::Shirt, 1) != 0) {
+            g[Undershirt] = value(group(ComponentSlot::Shirt, 1));
+        }
         if (const auto pants = group(ComponentSlot::Legs, 0); pants != 0 && !(pants < 3 && tabard)) {
-            if (pants >= 3) g[Robe] = 0;
+            if (pants >= 3) {
+                g[Robe] = 0;
+            }
             g[Pants] = value(pants);
         }
     }
-    if (group(ComponentSlot::Cape, 0) != 0) g[Cape] = value(group(ComponentSlot::Cape, 0));
-    if (group(ComponentSlot::Belt, 0) != 0) g[Belt] = value(group(ComponentSlot::Belt, 0));
+    if (group(ComponentSlot::Cape, 0) != 0) {
+        g[Cape] = value(group(ComponentSlot::Cape, 0));
+    }
+    if (group(ComponentSlot::Belt, 0) != 0) {
+        g[Belt] = value(group(ComponentSlot::Belt, 0));
+    }
 }
 
 void applyHelmGeosets(GeosetSelection& g, const std::array<std::uint32_t, 7>& masks, std::uint8_t race) {
     const auto hides = [&](std::size_t i) { return race < 32 && (masks[i] & (1u << race)) != 0; };
-    if (hides(0)) g.hair = 1; // the bald scalp cap
+    if (hides(0)) {
+        g.hair = 1; // the bald scalp cap
+    }
     using enum GeosetGroup;
     constexpr std::array kGroups{FacialHair1, FacialHair2, FacialHair3, Ears, FacialExtra1, FacialExtra2};
     for (std::size_t i = 0; i < kGroups.size(); ++i) {
@@ -155,9 +174,11 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
         for (std::size_t region = 0; region < kItemRegions; ++region) {
             const auto& name = d[slot]->textures[region];
             const int layer = layerFor(d, slot, static_cast<BodyRegion>(region));
-            if (name.empty() || layer < 0) continue;
+            if (name.empty() || layer < 0) {
+                continue;
+            }
             const auto path = [&](char suffix) {
-                return std::format("Item\\TextureComponents\\{}\\{}_{}.blp", kRegionDirs[region], name, suffix);
+                return std::format(R"(Item\TextureComponents\{}\{}_{}.blp)", kRegionDirs[region], name, suffix);
             };
             entries.push_back(
                 {.layer = layer, .region = region, .unisex = path('U'), .gendered = path(gender == 0 ? 'M' : 'F')});
@@ -168,12 +189,13 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
     std::ranges::stable_sort(entries, {}, &Entry::layer);
     std::vector<BodyLayer> layers;
     layers.reserve(entries.size());
-    for (auto& e : entries)
+    for (auto& e : entries) {
         layers.push_back({
             .texture = std::move(e.unisex),
             .region = static_cast<BodyRegion>(e.region),
             .fallback = std::move(e.gendered),
         });
+    }
     return layers;
 }
 
@@ -183,7 +205,7 @@ std::string capeTexture(const Dressed& d) {
     if ((cape == nullptr) || cape->modelTextures[0].empty()) {
         return {};
     }
-    return "Item\\ObjectComponents\\Cape\\" + cape->modelTextures[0] + ".blp";
+    return R"(Item\ObjectComponents\Cape\)" + cape->modelTextures[0] + ".blp";
 }
 
 std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, std::string_view racePrefix,
@@ -191,7 +213,9 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     std::vector<ItemModel> out;
     const auto add = [&](AttachmentPoint attachment, std::string_view dir, const std::string& model,
                          const std::string& texture) {
-        if (model.empty()) return;
+        if (model.empty()) {
+            return;
+        }
         out.push_back({
             .attachment = attachment,
             .model = std::format(R"(Item\ObjectComponents\{}\{})", dir, model),
@@ -202,7 +226,9 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     if (const ItemDisplay* head = d[ComponentSlot::Head]; (head != nullptr) && !head->models[0].empty()) {
         // "<name without extension>_<race prefix><M|F>.mdx" (FUN_004E7800)
         std::string_view name = head->models[0];
-        if (const auto dot = name.rfind('.'); dot != std::string_view::npos) name = name.substr(0, dot);
+        if (const auto dot = name.rfind('.'); dot != std::string_view::npos) {
+            name = name.substr(0, dot);
+        }
         add(AttachmentPoint::Helm, "Head", std::format("{}_{}{}.mdx", name, racePrefix, gender == 0 ? 'M' : 'F'),
             head->modelTextures[0]);
     }
@@ -217,10 +243,11 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::Quiver, "Quiver", held.quiver->models[0], held.quiver->modelTextures[0]);
     }
     if (held.offHand != nullptr) {
-        if (held.offHandIsShield)
+        if (held.offHandIsShield) {
             add(AttachmentPoint::Shield, "Shield", held.offHand->models[0], held.offHand->modelTextures[0]);
-        else
+        } else {
             add(AttachmentPoint::HandLeft, "Weapon", held.offHand->models[0], held.offHand->modelTextures[0]);
+        }
     }
     return out;
 }

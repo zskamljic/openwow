@@ -121,7 +121,7 @@ struct Options {
     std::optional<std::string> yellText;           // --yell TEXT: the same, shouted
     std::pair<std::string, std::string> whisperTo; // --whisper NAME TEXT: whisper it to somebody
 
-    bool online() const { return login.has_value(); }
+    [[nodiscard]] bool online() const { return login.has_value(); }
     // The GlueXML login and character screens (glue_screen.hpp): what a bare `openwow` shows, also with only
     // --server/--realm/--char. --map, --login USER:PASS and --bootstrap bypass them; --glue forces them.
     [[nodiscard]] bool glueScreens() const {

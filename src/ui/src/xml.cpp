@@ -27,7 +27,9 @@ struct ExpatParser {
     XML_Parser parser;
     explicit ExpatParser() : parser(XML_ParserCreate(nullptr)) {}
     ~ExpatParser() {
-        if (parser != nullptr) XML_ParserFree(parser);
+        if (parser != nullptr) {
+            XML_ParserFree(parser);
+        }
     }
     ExpatParser(const ExpatParser&) = delete;
     ExpatParser& operator=(const ExpatParser&) = delete;
@@ -71,7 +73,9 @@ void XMLCALL onEnd(void* user, const XML_Char* /*name*/) { static_cast<Builder*>
 
 void XMLCALL onText(void* user, const XML_Char* text, int len) {
     auto& b = *static_cast<Builder*>(user);
-    if (!b.open.empty()) b.open.back()->text.append(text, static_cast<std::size_t>(len));
+    if (!b.open.empty()) {
+        b.open.back()->text.append(text, static_cast<std::size_t>(len));
+    }
 }
 
 } // namespace

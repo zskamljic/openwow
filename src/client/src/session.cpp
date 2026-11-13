@@ -128,15 +128,23 @@ std::uint32_t speedAckOpcode(std::uint32_t op) {
 
 std::expected<std::unique_ptr<Session>, std::string> Session::login(const LoginOptions& o) {
     auto s = connect(o);
-    if (!s) return s;
+    if (!s) {
+        return s;
+    }
     std::string name = o.character;
     if (name.empty()) {
         auto list = (*s)->characters();
-        if (!list) return std::unexpected(list.error());
-        if (list->empty()) return std::unexpected("this account has no characters");
+        if (!list) {
+            return std::unexpected(list.error());
+        }
+        if (list->empty()) {
+            return std::unexpected("this account has no characters");
+        }
         name = list->front().name;
     }
-    if (auto entered = (*s)->enterWorld(name); !entered) return std::unexpected(entered.error());
+    if (auto entered = (*s)->enterWorld(name); !entered) {
+        return std::unexpected(entered.error());
+    }
     return s;
 }
 
@@ -146,7 +154,9 @@ std::expected<std::unique_ptr<Session>, std::string> Session::connect(const Logi
         return std::unexpected(logon.error().message);
     }
     const auto index = logon->defaultRealm(o);
-    if (!index) return std::unexpected(index.error());
+    if (!index) {
+        return std::unexpected(index.error());
+    }
     return logon->connectTo(*index, o);
 }
 
@@ -156,31 +166,46 @@ std::unique_ptr<Session> Session::overTransport(std::unique_ptr<Transport> trans
 }
 
 std::expected<std::vector<net::CharacterInfo>, std::string> Session::characters() {
-    if (m_thread.joinable()) return std::unexpected("already in the world");
+    if (m_thread.joinable()) {
+        return std::unexpected("already in the world");
+    }
     send(opcode::CMSG_CHAR_ENUM);
     auto packet = receiveUntil(opcode::SMSG_CHAR_ENUM);
-    if (!packet) return std::unexpected(std::format("character list: {}", packet.error()));
+    if (!packet) {
+        return std::unexpected(std::format("character list: {}", packet.error()));
+    }
     return net::parseCharEnum(packet->payload);
 }
 
 std::expected<void, std::string> Session::createCharacter(const net::NewCharacter& character) {
-    if (m_thread.joinable()) return std::unexpected("already in the world");
+    if (m_thread.joinable()) {
+        return std::unexpected("already in the world");
+    }
     send(opcode::CMSG_CHAR_CREATE, net::buildCharCreate(character));
     auto packet = receiveUntil(opcode::SMSG_CHAR_CREATE);
-    if (!packet) return std::unexpected(std::format("character create: {}", packet.error()));
-    const auto code = packet->payload.empty() ? 0xFF : packet->payload.front();
-    if (code != net::kCharCreateSuccess)
+    if (!packet) {
+        return std::unexpected(std::format("character create: {}", packet.error()));
+    }
+    const std::uint8_t code = packet->payload.empty() ? 0xFF : packet->payload.front();
+    if (code != net::kCharCreateSuccess) {
         return std::unexpected(std::format("character create '{}' refused (code {:#x})", character.name, code));
+    }
     return {};
 }
 
 std::expected<void, std::string> Session::enterWorld(std::string_view name) {
-    if (m_thread.joinable()) return std::unexpected("already in the world");
+    if (m_thread.joinable()) {
+        return std::unexpected("already in the world");
+    }
     auto list = characters();
-    if (!list) return std::unexpected(list.error());
+    if (!list) {
+        return std::unexpected(list.error());
+    }
     const auto chosen =
         std::ranges::find_if(*list, [&](const net::CharacterInfo& c) { return core::iequals(c.name, name); });
-    if (chosen == list->end()) return std::unexpected(std::format("no character named '{}'", name));
+    if (chosen == list->end()) {
+        return std::unexpected(std::format("no character named '{}'", name));
+    }
     return enterWorld(*chosen);
 }
 
@@ -197,12 +222,16 @@ std::expected<void, std::string> Session::enterWorld(const net::CharacterInfo& c
     // Anything that arrives before the world is verified is handled by the first update().
     std::vector<net::WorldPacket> early;
     auto verify = receiveUntil(opcode::SMSG_LOGIN_VERIFY_WORLD, &early);
-    if (!verify) return std::unexpected(std::format("entering the world: {}", verify.error()));
+    if (!verify) {
+        return std::unexpected(std::format("entering the world: {}", verify.error()));
+    }
     core::ByteReader r(verify->payload);
     m_mapId = r.getOr<std::uint32_t>(0);
     m_loginPosition = {.x = r.getOr<float>(0), .y = r.getOr<float>(0), .z = r.getOr<float>(0)};
     m_loginOrientation = r.getOr<float>(0);
-    if (!r.ok()) return std::unexpected("malformed SMSG_LOGIN_VERIFY_WORLD");
+    if (!r.ok()) {
+        return std::unexpected("malformed SMSG_LOGIN_VERIFY_WORLD");
+    }
     log::info("session: {} entered map {} at ({:.1f}, {:.1f}, {:.1f})", m_character.name, m_mapId, m_loginPosition.x,
               m_loginPosition.y, m_loginPosition.z);
     m_inbox = std::move(early);
@@ -217,11 +246,15 @@ std::expected<net::WorldPacket, std::string> Session::receiveUntil(std::uint32_t
     while (std::chrono::steady_clock::now() < deadline) {
         auto p = m_world->receive();
         if (!p) {
-            if (p.error() == net::kReceiveTimedOut && !m_world->broken()) continue;
+            if (p.error() == net::kReceiveTimedOut && !m_world->broken()) {
+                continue;
+            }
             return std::unexpected(p.error());
         }
         p->received = now();
-        if (p->opcode == wanted) return std::move(*p);
+        if (p->opcode == wanted) {
+            return std::move(*p);
+        }
         if (p->opcode == opcode::SMSG_CHARACTER_LOGIN_FAILED) {
             core::ByteReader r(p->payload);
             return std::unexpected(std::format("character login failed (code {:#x})", r.getOr<std::uint8_t>(0)));
@@ -235,8 +268,12 @@ std::expected<net::WorldPacket, std::string> Session::receiveUntil(std::uint32_t
 
 Session::~Session() {
     m_stop = true;
-    if (m_world) m_world->shutdown();
-    if (m_thread.joinable()) m_thread.join();
+    if (m_world) {
+        m_world->shutdown();
+    }
+    if (m_thread.joinable()) {
+        m_thread.join();
+    }
 }
 
 std::uint32_t Session::now() const {
@@ -254,7 +291,9 @@ void Session::receiveLoop() {
     while (!m_stop) {
         auto p = m_world->receive();
         if (!p) {
-            if (p.error() == net::kReceiveTimedOut && !m_world->broken()) continue;
+            if (p.error() == net::kReceiveTimedOut && !m_world->broken()) {
+                continue;
+            }
             std::scoped_lock const lock(m_inboxMutex);
             m_threadError = m_stop ? "closed" : p.error();
             m_disconnected = true;
@@ -268,7 +307,9 @@ void Session::receiveLoop() {
 
 void Session::send(std::uint32_t op, std::span<const std::uint8_t> payload) {
     if (auto r = m_world->send(op, payload); !r) {
-        if (!m_disconnected.exchange(true)) log::error("session: send {:#x}: {}", op, r.error());
+        if (!m_disconnected.exchange(true)) {
+            log::error("session: send {:#x}: {}", op, r.error());
+        }
         return;
     }
     ++m_stats.sent;
@@ -278,7 +319,9 @@ bool Session::update() {
     {
         std::scoped_lock const lock(m_inboxMutex);
         m_draining.swap(m_inbox);
-        if (m_disconnected && m_disconnectReason.empty()) m_disconnectReason = m_threadError;
+        if (m_disconnected && m_disconnectReason.empty()) {
+            m_disconnectReason = m_threadError;
+        }
     }
     // Our rune regeneration rates, for the rune packets and our casts' rune lists among these.
     if (const auto* self = m_objects.find(playerGuid())) {
@@ -289,7 +332,9 @@ bool Session::update() {
         m_spells.setRuneRegen(regen);
     }
     for (const auto& p : m_draining) {
-        if (m_observer) m_observer(p);
+        if (m_observer) {
+            m_observer(p);
+        }
         handle(p);
     }
     m_stats.received += m_draining.size();
@@ -305,7 +350,9 @@ bool Session::update() {
         send(opcode::CMSG_PING, w.data());
         m_lastPing = t;
     }
-    if (m_disconnected && m_disconnectReason.empty()) m_disconnectReason = "send failed";
+    if (m_disconnected && m_disconnectReason.empty()) {
+        m_disconnectReason = "send failed";
+    }
     return !m_disconnected;
 }
 
@@ -364,11 +411,29 @@ void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
     handlers.emplace(SMSG_ADD_RUNE_POWER, &Session::onSpellPacket<net::parseAddRunePower, &SpellState::addRunePower>);
 }
 
+void Session::addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    using namespace opcode;
+    handlers.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
+    handlers.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
+    handlers.emplace(SMSG_NOTIFICATION, &Session::onNotification);
+    // The client's own notices for a chat that did not happen (a whisper nobody wants, a wrong
+    // faction, a mute). They are what the client turns into an error box, so they belong in the
+    // chat log too: without them a refused whisper looks like nothing at all.
+    handlers.emplace(SMSG_CHAT_WRONG_FACTION, &Session::onChatNotice);
+    handlers.emplace(SMSG_CHAT_PLAYER_NOT_FOUND, &Session::onChatNotice);
+    handlers.emplace(SMSG_CHAT_RESTRICTED, &Session::onChatNotice);
+    // Channels: the list we asked for, and the notices about joining and leaving.
+    handlers.emplace(SMSG_CHANNEL_LIST, &Session::onChannelList);
+    handlers.emplace(SMSG_CHANNEL_NOTIFY, &Session::onChannelNotify);
+}
+
 const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
     static const auto table = [] {
         using namespace opcode;
         std::flat_map<std::uint32_t, Handler> t;
-        for (const auto op : kMoveOpcodes) t.emplace(op, &Session::onMove);
+        for (const auto op : kMoveOpcodes) {
+            t.emplace(op, &Session::onMove);
+        }
         t.emplace(SMSG_UPDATE_OBJECT, &Session::onUpdateObject);
         t.emplace(SMSG_COMPRESSED_UPDATE_OBJECT, &Session::onUpdateObject);
         t.emplace(SMSG_MONSTER_MOVE, &Session::onMonsterMove);
@@ -392,9 +457,14 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_LOGOUT_COMPLETE, &Session::onLogoutComplete);
         t.emplace(SMSG_TRANSFER_PENDING, &Session::onTransferPending);
         t.emplace(SMSG_NEW_WORLD, &Session::onNewWorld);
-        for (const auto op : {SMSG_FORCE_WALK_SPEED_CHANGE, SMSG_FORCE_RUN_SPEED_CHANGE,
-                              SMSG_FORCE_RUN_BACK_SPEED_CHANGE, SMSG_FORCE_SWIM_SPEED_CHANGE})
+        for (const auto op : {
+                 SMSG_FORCE_WALK_SPEED_CHANGE,
+                 SMSG_FORCE_RUN_SPEED_CHANGE,
+                 SMSG_FORCE_RUN_BACK_SPEED_CHANGE,
+                 SMSG_FORCE_SWIM_SPEED_CHANGE,
+             }) {
             t.emplace(op, &Session::onForcedSpeedChange);
+        }
         t.emplace(SMSG_ACCOUNT_DATA_TIMES, &Session::onAccountDataTimes);
         t.emplace(SMSG_UPDATE_ACCOUNT_DATA, &Session::onUpdateAccountData);
         t.emplace(SMSG_SET_FLAT_SPELL_MODIFIER, &Session::onSpellModifier);
@@ -405,11 +475,22 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         addNpcHandlers(t);
         addQuestHandlers(t);
         t.emplace(opcode::SMSG_INVENTORY_CHANGE_FAILURE, &Session::onInventoryChangeFailure);
-        for (const auto op : {MSG_MOVE_SET_WALK_SPEED, MSG_MOVE_SET_RUN_SPEED, MSG_MOVE_SET_RUN_BACK_SPEED,
-                              MSG_MOVE_SET_SWIM_SPEED, MSG_MOVE_SET_SWIM_BACK_SPEED, MSG_MOVE_SET_TURN_RATE,
-                              SMSG_SPLINE_SET_WALK_SPEED, SMSG_SPLINE_SET_RUN_SPEED, SMSG_SPLINE_SET_RUN_BACK_SPEED,
-                              SMSG_SPLINE_SET_SWIM_SPEED, SMSG_SPLINE_SET_SWIM_BACK_SPEED, SMSG_SPLINE_SET_TURN_RATE})
+        for (const auto op : {
+                 MSG_MOVE_SET_WALK_SPEED,
+                 MSG_MOVE_SET_RUN_SPEED,
+                 MSG_MOVE_SET_RUN_BACK_SPEED,
+                 MSG_MOVE_SET_SWIM_SPEED,
+                 MSG_MOVE_SET_SWIM_BACK_SPEED,
+                 MSG_MOVE_SET_TURN_RATE,
+                 SMSG_SPLINE_SET_WALK_SPEED,
+                 SMSG_SPLINE_SET_RUN_SPEED,
+                 SMSG_SPLINE_SET_RUN_BACK_SPEED,
+                 SMSG_SPLINE_SET_SWIM_SPEED,
+                 SMSG_SPLINE_SET_SWIM_BACK_SPEED,
+                 SMSG_SPLINE_SET_TURN_RATE,
+             }) {
             t.emplace(op, &Session::onUnitSpeed);
+        }
         t.emplace(SMSG_NAME_QUERY_RESPONSE, &Session::onNameQueryResponse);
         t.emplace(SMSG_CREATURE_QUERY_RESPONSE, &Session::onCreatureQueryResponse);
         t.emplace(SMSG_ITEM_QUERY_SINGLE_RESPONSE, &Session::onItemQueryResponse);
@@ -425,9 +506,14 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_EMOTE, &Session::onEmote);
         t.emplace(SMSG_ATTACKSTOP, &Session::onAttackStop);
         t.emplace(SMSG_ATTACKERSTATEUPDATE, &Session::onAttackerStateUpdate);
-        for (const auto op : {SMSG_ATTACKSWING_NOTINRANGE, SMSG_ATTACKSWING_BADFACING, SMSG_ATTACKSWING_DEADTARGET,
-                              SMSG_ATTACKSWING_CANT_ATTACK})
+        for (const auto op : {
+                 SMSG_ATTACKSWING_NOTINRANGE,
+                 SMSG_ATTACKSWING_BADFACING,
+                 SMSG_ATTACKSWING_DEADTARGET,
+                 SMSG_ATTACKSWING_CANT_ATTACK,
+             }) {
             t.emplace(op, &Session::onSwingError);
+        }
         t.emplace(SMSG_CANCEL_COMBAT, &Session::onCancelCombat);
         t.emplace(SMSG_POWER_UPDATE, &Session::onPowerUpdate);
         // The small logs around the character: experience, a discovered area, an item pushed into
@@ -448,18 +534,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_PAUSE_MIRROR_TIMER, &Session::onPauseMirrorTimer);
         t.emplace(SMSG_STOP_MIRROR_TIMER, &Session::onStopMirrorTimer);
         addSpellHandlers(t);
-        t.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
-        t.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
-        t.emplace(SMSG_NOTIFICATION, &Session::onNotification);
-        // The client's own notices for a chat that did not happen (a whisper nobody wants, a wrong
-        // faction, a mute). They are what the client turns into an error box, so they belong in the
-        // chat log too: without them a refused whisper looks like nothing at all.
-        t.emplace(SMSG_CHAT_WRONG_FACTION, &Session::onChatNotice);
-        t.emplace(SMSG_CHAT_PLAYER_NOT_FOUND, &Session::onChatNotice);
-        t.emplace(SMSG_CHAT_RESTRICTED, &Session::onChatNotice);
-        // Channels: the list we asked for, and the notices about joining and leaving.
-        t.emplace(SMSG_CHANNEL_LIST, &Session::onChannelList);
-        t.emplace(SMSG_CHANNEL_NOTIFY, &Session::onChannelNotify);
+        addChatHandlers(t);
         return t;
     }();
     return table;
@@ -511,16 +586,25 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
 
 void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
-    if (!blocks) return parseError(p, "update object", blocks.error());
+    if (!blocks) {
+        {
+            parseError(p, "update object", blocks.error());
+        }
+        return;
+    }
     m_objects.apply(*blocks, now);
     for (const auto& b : *blocks) {
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
             askForCreatedObject(b);
         }
-        if (b.guid != playerGuid() || !b.movement || !b.movement->movement) continue;
+        if (b.guid != playerGuid() || !b.movement || !b.movement->movement) {
+            continue;
+        }
         // Our own LIVING block carries the speeds the server wants us to move at.
         m_moverSpeeds = b.movement->speeds;
-        if (b.type != net::UpdateType::CreateObject && b.type != net::UpdateType::CreateObject2) continue;
+        if (b.type != net::UpdateType::CreateObject && b.type != net::UpdateType::CreateObject2) {
+            continue;
+        }
         // Our own create block places the player, as in the original client: SMSG_LOGIN_VERIFY_WORLD's
         // position is only used there when it names another map (orig: 0x00403DE0). A pending map
         // change wins: the server creates us again once the new map is loaded.
@@ -534,9 +618,10 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
             log::debug("session: our create block says our movement flags are {:#x}", flags);
             m_moverFlags = flags;
         }
-        if (m.position.x == 0 && m.position.y == 0 && m.position.z == 0)
+        if (m.position.x == 0 && m.position.y == 0 && m.position.z == 0) {
             log::warn("session: the server put us at the map origin (re-login during a logout countdown? "
                       "docs/re/server-quirks.md)");
+        }
         if (!m_teleport || !m_teleport->newMap) {
             m_teleport =
                 Teleport{.mapId = m_mapId, .position = m.position, .orientation = m.orientation, .newMap = false};
@@ -546,7 +631,12 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
 
 void Session::onMove(const net::WorldPacket& p, std::uint32_t now) {
     auto move = net::parseMove(p.payload, p.opcode);
-    if (!move) return parseError(p, "move", move.error());
+    if (!move) {
+        {
+            parseError(p, "move", move.error());
+        }
+        return;
+    }
     // MSG_MOVE_KNOCK_BACK: the client also queues the knockback on that unit (FUN_006F0E30, move event 0x22, the
     // same FUN_006E9FF0 as ours); its MovementInfo, the unit's ack, already carries the jump that starts, so the
     // MovementInfo alone places it.
@@ -555,14 +645,26 @@ void Session::onMove(const net::WorldPacket& p, std::uint32_t now) {
 
 void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t now) {
     auto move = net::parseMonsterMove(p.payload, p.opcode == opcode::SMSG_MONSTER_MOVE_TRANSPORT);
-    if (!move) return parseError(p, "monster move", move.error());
+    if (!move) {
+        {
+            parseError(p, "monster move", move.error());
+        }
+        return;
+    }
     m_objects.applyMonsterMove(*move, now);
-    if (move->guid == playerGuid()) m_selfSpline = move->splineId; // a later one replaces it (Charge sends two)
+    if (move->guid == playerGuid()) {
+        m_selfSpline = move->splineId; // a later one replaces it (Charge sends two)
+    }
 }
 
 void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     auto destroyed = net::parseDestroyObject(p.payload);
-    if (!destroyed) return parseError(p, "destroy object", destroyed.error());
+    if (!destroyed) {
+        {
+            parseError(p, "destroy object", destroyed.error());
+        }
+        return;
+    }
     m_objects.destroy(destroyed->guid);
     m_spells.forget(destroyed->guid);
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
@@ -571,16 +673,22 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     // The quest-giver status lives on the unit, so it goes with it.
     m_questGiverStatus.erase(destroyed->guid);
     // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
-    if (destroyed->guid == playerGuid()) m_mirrorTimers = {};
+    if (destroyed->guid == playerGuid()) {
+        m_mirrorTimers = {};
+    }
 }
 
 const net::PlayerName* Session::playerName(std::uint64_t guid) {
-    if (guid == 0) return nullptr;
+    if (guid == 0) {
+        return nullptr;
+    }
     return cachedQuery(m_playerNames, guid, [&] { send(opcode::CMSG_NAME_QUERY, net::buildNameQuery(guid)); });
 }
 
 const net::CreatureName* Session::creatureName(std::uint32_t entry, std::uint64_t guid) {
-    if (entry == 0) return nullptr;
+    if (entry == 0) {
+        return nullptr;
+    }
     return cachedQuery(m_creatureNames, entry,
                        [&] { send(opcode::CMSG_CREATURE_QUERY, net::buildCreatureQuery(entry, guid)); });
 }
@@ -858,7 +966,12 @@ void Session::onTimeSync(const net::WorldPacket& p, std::uint32_t now) {
 
 void Session::onTeleport(const net::WorldPacket& p, std::uint32_t now) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
-    if (!forced || !forced->movement) return parseError(p, "teleport", forced ? "no movement" : forced.error());
+    if (!forced || !forced->movement) {
+        {
+            parseError(p, "teleport", forced ? "no movement" : forced.error());
+        }
+        return;
+    }
     m_teleport = Teleport{
         .mapId = m_mapId,
         .position = forced->movement->position,
@@ -886,7 +999,12 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     tp.position = {.x = r.getOr<float>(0), .y = r.getOr<float>(0), .z = r.getOr<float>(0)};
     tp.orientation = r.getOr<float>(0);
     tp.newMap = true;
-    if (!r.ok()) return parseError(p, "new world", "truncated");
+    if (!r.ok()) {
+        {
+            parseError(p, "new world", "truncated");
+        }
+        return;
+    }
     m_mapId = tp.mapId;
     m_teleport = tp;
     m_objects.clear(); // the server sends everything again after the worldport ack
@@ -897,16 +1015,28 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
 
 void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
-    if (!forced || !forced->speed) return parseError(p, "speed change", forced ? "no speed" : forced.error());
+    if (!forced || !forced->speed) {
+        {
+            parseError(p, "speed change", forced ? "no speed" : forced.error());
+        }
+        return;
+    }
     // A forced speed change for us: apply it, then acknowledge.
-    if (const auto field = speedChange(p.opcode)) m_moverSpeeds.*(*field) = *forced->speed;
+    if (const auto field = speedChange(p.opcode)) {
+        m_moverSpeeds.*(*field) = *forced->speed;
+    }
     send(speedAckOpcode(p.opcode),
          net::buildSpeedChangeAck(forced->guid, forced->counter, moverInfo(now), *forced->speed));
 }
 
 void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t now) {
     auto forced = net::parseForcedMove(p.opcode, p.payload);
-    if (!forced) return parseError(p, "root", forced.error());
+    if (!forced) {
+        {
+            parseError(p, "root", forced.error());
+        }
+        return;
+    }
     const bool rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
     m_moverFlags = rooted ? (m_moverFlags | net::movement_flag::Root) : (m_moverFlags & ~net::movement_flag::Root);
     log::debug("session: server {} our mover", rooted ? "rooted" : "unrooted");
@@ -995,28 +1125,52 @@ void Session::onUnitSpeed(const net::WorldPacket& p, std::uint32_t) {
     // Another unit's speed (carriesMovementInfo says which of the two layouts).
     core::ByteReader r(p.payload);
     const auto guid = net::readPackedGuid(r);
-    if (carriesMovementInfo(p.opcode)) (void)net::readMovementInfo(r);
+    if (carriesMovementInfo(p.opcode)) {
+        (void)net::readMovementInfo(r);
+    }
     const auto speed = r.getOr<float>(0);
-    if (!r.ok()) return parseError(p, "speed", "truncated");
-    if (auto* o = m_objects.find(guid))
-        if (const auto field = speedChange(p.opcode)) o->setSpeed(*field, speed);
+    if (!r.ok()) {
+        {
+            parseError(p, "speed", "truncated");
+        }
+        return;
+    }
+    if (auto* o = m_objects.find(guid)) {
+        if (const auto field = speedChange(p.opcode)) {
+            o->setSpeed(*field, speed);
+        }
+    }
 }
 
 void Session::attack(std::uint64_t target) {
-    if (target == 0) return stopAttack();
+    if (target == 0) {
+        {
+            stopAttack();
+        }
+        return;
+    }
     // orig: ClientServices_SendAttackSwing @ 0x006E2610 stands us up before it sends the swing.
-    if (standState() != 0) requestStandState(0);
+    if (standState() != 0) {
+        requestStandState(0);
+    }
     send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
 }
 
 void Session::stopAttack() {
-    if (!attacking()) return; // as in the client: nothing to stop
+    if (!attacking()) {
+        return; // as in the client: nothing to stop
+    }
     send(opcode::CMSG_ATTACKSTOP);
 }
 
 void Session::onAttackStart(const net::WorldPacket& p, std::uint32_t) {
     auto start = net::parseAttackStart(p.payload);
-    if (!start) return parseError(p, "attack start", start.error());
+    if (!start) {
+        {
+            parseError(p, "attack start", start.error());
+        }
+        return;
+    }
     m_attacks[start->attacker] = start->target;
     log::debug("session: {:#x} attacks {:#x}", start->attacker, start->target);
 }
@@ -1114,18 +1268,30 @@ void Session::onEmote(const net::WorldPacket& p, std::uint32_t) {
 
 void Session::onAttackStop(const net::WorldPacket& p, std::uint32_t) {
     auto stop = net::parseAttackStop(p.payload);
-    if (!stop) return parseError(p, "attack stop", stop.error());
+    if (!stop) {
+        {
+            parseError(p, "attack stop", stop.error());
+        }
+        return;
+    }
     m_attacks.erase(stop->attacker);
     log::debug("session: {:#x} stops attacking {:#x}", stop->attacker, stop->target);
 }
 
 void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now) {
     auto swing = net::parseAttackerStateUpdate(p.payload);
-    if (!swing) return parseError(p, "attacker state update", swing.error());
+    if (!swing) {
+        {
+            parseError(p, "attacker state update", swing.error());
+        }
+        return;
+    }
     // The swing tells us who is swinging, so the animation follows even without an attack start
     // (an ongoing fight where the start went past while the object was out of range).
     m_attacks.insert_or_assign(swing->attacker, swing->target);
-    if (swing->miss() && swing->damage == 0) return; // a refused swing is not an event to draw
+    if (swing->miss() && swing->damage == 0) {
+        return; // a refused swing is not an event to draw
+    }
     m_combatEvents.push_back({
         .attacker = swing->attacker,
         .target = swing->target,
@@ -1138,7 +1304,9 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now
 
 void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     const auto error = net::swingError(p.opcode);
-    if (!error) return;
+    if (!error) {
+        return;
+    }
     m_swingErrors.push_back(*error);
     log::debug("session: swing refused ({:#x})", p.opcode);
 }
@@ -1261,11 +1429,14 @@ void Session::onEnchantmentLog(const net::WorldPacket& p, std::uint32_t) {
 
 template <auto Parse, auto Apply> void Session::onSpellPacket(const net::WorldPacket& p, std::uint32_t now) {
     auto parsed = Parse(p.payload);
-    if (!parsed) return parseError(p, "spell packet", parsed.error());
-    if constexpr (std::is_invocable_v<decltype(Apply), SpellState&, decltype(*parsed), std::uint32_t>)
+    if (!parsed) {
+        return parseError(p, "spell packet", parsed.error());
+    }
+    if constexpr (std::is_invocable_v<decltype(Apply), SpellState&, decltype(*parsed), std::uint32_t>) {
         (m_spells.*Apply)(*parsed, now);
-    else
+    } else {
         (m_spells.*Apply)(*parsed);
+    }
 }
 
 // The channel and delay packets: only for a unit that is in the world (the client's handlers look it up with the
@@ -1315,7 +1486,12 @@ void Session::cancelCast() {
 
 void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t now) {
     auto d = net::parseSpellDamage(p.payload);
-    if (!d) return parseError(p, "spell damage", d.error());
+    if (!d) {
+        {
+            parseError(p, "spell damage", d.error());
+        }
+        return;
+    }
     CombatEvent e{
         .kind = CombatEvent::Kind::Spell,
         .attacker = d->caster,
@@ -1332,9 +1508,16 @@ void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t now) {
 
 void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t now) {
     auto log = net::parsePeriodicLog(p.payload);
-    if (!log) return parseError(p, "periodic aura log", log.error());
+    if (!log) {
+        {
+            parseError(p, "periodic aura log", log.error());
+        }
+        return;
+    }
     for (const auto& tick : log->ticks) {
-        if (!tick.damage() && !tick.heal()) continue; // power gains are not combat text yet
+        if (!tick.damage() && !tick.heal()) {
+            continue; // power gains are not combat text yet
+        }
         CombatEvent e{
             .kind = tick.heal() ? CombatEvent::Kind::PeriodicHeal : CombatEvent::Kind::Periodic,
             .attacker = log->caster,
@@ -1351,7 +1534,9 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t now) {
 }
 
 void Session::say(const std::string& text, net::ChatType type, std::optional<std::uint32_t> languageId) {
-    if (text.empty()) return; // the client refuses an empty message
+    if (text.empty()) {
+        return; // the client refuses an empty message
+    }
     send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
                                        .type = static_cast<std::uint8_t>(type),
                                        .languageId = languageId.value_or(m_chatLanguage),
@@ -1362,7 +1547,9 @@ void Session::say(const std::string& text, net::ChatType type, std::optional<std
 }
 
 void Session::whisper(const std::string& name, const std::string& text, std::optional<std::uint32_t> languageId) {
-    if (name.empty() || text.empty()) return; // the client refuses both
+    if (name.empty() || text.empty()) {
+        return; // the client refuses both
+    }
     send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
                                        .type = static_cast<std::uint8_t>(net::ChatType::Whisper),
                                        .languageId = languageId.value_or(m_chatLanguage),
@@ -1373,7 +1560,9 @@ void Session::whisper(const std::string& name, const std::string& text, std::opt
 }
 
 void Session::channel(const std::string& channelName, const std::string& text) {
-    if (channelName.empty() || text.empty()) return;
+    if (channelName.empty() || text.empty()) {
+        return;
+    }
     send(opcode::CMSG_MESSAGECHAT, net::buildChatMessage({
                                        .type = static_cast<std::uint8_t>(net::ChatType::Channel),
                                        .languageId = m_chatLanguage,
@@ -1450,7 +1639,12 @@ void Session::onGmChatMessage(const net::WorldPacket& p, std::uint32_t now) { re
 // client looks the sender up in the object manager, as we do (the HUD asks the session).
 void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMessage) {
     auto message = net::parseChatMessage(p.payload, gmMessage);
-    if (!message) return parseError(p, "chat", message.error());
+    if (!message) {
+        {
+            parseError(p, "chat", message.error());
+        }
+        return;
+    }
     auto& line = m_chatLines.emplace_back(
         chatLine(message->sender, message->type, message->text, now, false, ChatLine::Origin::Chat));
     line.senderName = message->senderName;
@@ -1466,8 +1660,12 @@ void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMess
         const auto channel = message->channelName.empty() ? message->text : message->channelName;
         const auto it = std::ranges::find(m_channels, channel);
         const bool there = it != m_channels.end();
-        if (message->type == net::ChatType::ChannelJoin && !there) m_channels.push_back(channel);
-        if (message->type == net::ChatType::ChannelLeave && there) m_channels.erase(it);
+        if (message->type == net::ChatType::ChannelJoin && !there) {
+            m_channels.push_back(channel);
+        }
+        if (message->type == net::ChatType::ChannelLeave && there) {
+            m_channels.erase(it);
+        }
         log::debug("session: [{}] {}", channel, message->type == net::ChatType::ChannelJoin ? "joined" : "left");
     }
     log::debug("session: chat {:#x} type {:#x}: {}", message->sender, static_cast<int>(message->type), message->text);
@@ -1479,11 +1677,18 @@ void Session::readChat(const net::WorldPacket& p, std::uint32_t now, bool gmMess
 // only way to tell a refused whisper from a lost packet.
 void Session::onChannelList(const net::WorldPacket& p, std::uint32_t now) {
     auto list = net::parseChannelList(p.payload);
-    if (!list) return parseError(p, "channel list", list.error());
+    if (!list) {
+        {
+            parseError(p, "channel list", list.error());
+        }
+        return;
+    }
     // We only get this for a channel we are on, so it is membership confirmed.
     std::erase(m_channelQueries, list->name);
     const auto it = std::ranges::find(m_channels, list->name);
-    if (it == m_channels.end()) m_channels.push_back(list->name);
+    if (it == m_channels.end()) {
+        m_channels.push_back(list->name);
+    }
     log::debug("session: [{}] {} member(s)", list->name, list->members.size());
     (void)now;
 }
@@ -1499,7 +1704,12 @@ Session::ChatChannel* Session::channelSlot(std::uint32_t zoneId, std::string_vie
 
 void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     auto notice = net::parseChannelNotice(p.payload);
-    if (!notice) return parseError(p, "channel notice", notice.error());
+    if (!notice) {
+        {
+            parseError(p, "channel notice", notice.error());
+        }
+        return;
+    }
     const auto it = std::ranges::find(m_channels, notice->name);
     const bool there = it != m_channels.end();
     // What the client's reader (0x0050E120) turns the notice into: CHAT_MSG_CHANNEL_NOTICE with its word.
@@ -1511,7 +1721,9 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     };
     switch (notice->kind) {
     case net::ChannelNotice::Kind::YouJoined: {
-        if (!there) m_channels.push_back(notice->name);
+        if (!there) {
+            m_channels.push_back(notice->name);
+        }
         // YOU_CHANGED when the slot was active already (orig: 0x0050E120 case 2), then the slot takes it (0x00507880).
         ChatChannel* slot = channelSlot(notice->channelId, notice->name);
         auto line = channelNotice(slot != nullptr && slot->active ? "YOU_CHANGED" : "YOU_JOINED");
@@ -1596,7 +1808,12 @@ void Session::askForChannels() {
 
 void Session::onChatNotice(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseChatNotice(p.opcode, p.payload);
-    if (!text) return parseError(p, "chat notice", text.error());
+    if (!text) {
+        {
+            parseError(p, "chat notice", text.error());
+        }
+        return;
+    }
     auto line = chatLine(0, net::ChatType::Notification, *text, now, true, ChatLine::Origin::ChatError);
     if (const auto error = net::chatNoticeError(p.opcode, p.payload)) {
         line.notice = error->key;
@@ -1611,7 +1828,12 @@ void Session::onChatNotice(const net::WorldPacket& p, std::uint32_t now) {
 
 void Session::onNotification(const net::WorldPacket& p, std::uint32_t now) {
     auto text = net::parseNotification(p.payload);
-    if (!text) return parseError(p, "notification", text.error());
+    if (!text) {
+        {
+            parseError(p, "notification", text.error());
+        }
+        return;
+    }
     m_chatLines.push_back(chatLine(0, net::ChatType::Notification, *text, now, true, ChatLine::Origin::Notification));
     log::info("session: {}", *text);
 }
@@ -1634,7 +1856,8 @@ bool Session::ghost() const {
 }
 
 void Session::checkLifeState(std::uint32_t now) {
-    const auto isDead = dead(), isGhost = ghost();
+    const auto isDead = dead();
+    const auto isGhost = ghost();
     if (!m_death.loggedLife) {
         m_death.loggedLife = true;
         askForChannels(); // which channels we are on is only knowable by asking
@@ -1697,14 +1920,21 @@ void Session::checkLifeState(std::uint32_t now) {
 std::vector<Session::LifeEvent> Session::takeLifeEvents() { return std::exchange(m_death.events, {}); }
 
 void Session::releaseSpirit() {
-    if (!dead() || ghost()) return; // the client checks the same (FUN_006D2950's two vtable calls)
+    if (!dead() || ghost()) {
+        return; // the client checks the same (FUN_006D2950's two vtable calls)
+    }
     send(opcode::CMSG_REPOP_REQUEST, net::buildReleaseSpirit());
     log::debug("session: released our spirit");
 }
 
 void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
     auto request = net::parseResurrectRequest(p.payload);
-    if (!request) return parseError(p, "resurrect request", request.error());
+    if (!request) {
+        {
+            parseError(p, "resurrect request", request.error());
+        }
+        return;
+    }
     m_death.resurrectRequest = *request;
     log::debug("session: {} ({:#x}) wants to resurrect us{}",
                request->resurrectorName.empty() ? "someone" : request->resurrectorName, request->resurrector,
@@ -1734,10 +1964,17 @@ void Session::onPreResurrect(const net::WorldPacket& p, std::uint32_t) {
 // rest after logging them; the tutorial it triggers for the first fatigue/breath bar is not ours.
 void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
     const auto start = net::parseStartMirrorTimer(p.payload);
-    if (!start) return parseError(p, "start mirror timer", start.error());
+    if (!start) {
+        {
+            parseError(p, "start mirror timer", start.error());
+        }
+        return;
+    }
     log::debug("session: mirror timer {} started at {}/{} ms, scale {}{}", start->type, start->value, start->max,
                start->scale, (start->paused != 0) ? " (paused)" : "");
-    if (start->type >= m_mirrorTimers.size()) return;
+    if (start->type >= m_mirrorTimers.size()) {
+        return;
+    }
     m_mirrorTimers[start->type] = MirrorTimer{
         .value = start->value,
         .max = start->max,
@@ -1752,7 +1989,12 @@ void Session::onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
 // MirrorTimer::progressAt does by holding the value reached now.
 void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
     const auto pause = net::parsePauseMirrorTimer(p.payload);
-    if (!pause) return parseError(p, "pause mirror timer", pause.error());
+    if (!pause) {
+        {
+            parseError(p, "pause mirror timer", pause.error());
+        }
+        return;
+    }
     log::debug("session: mirror timer {} {}", pause->type, (pause->paused != 0) ? "paused" : "resumed");
     if (pause->type >= m_mirrorTimers.size()) {
         return;
@@ -1763,7 +2005,9 @@ void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
     }
     auto& timer = *slot;
     const bool paused = pause->paused != 0;
-    if (paused == timer.paused) return;
+    if (paused == timer.paused) {
+        return;
+    }
     // Rebase on the value now, so it holds there (pausing) or runs on from there (resuming).
     timer.value = static_cast<std::uint32_t>(std::clamp<std::int64_t>(timer.progressAt(now), 0, timer.max));
     timer.startedAt = now;
@@ -1772,9 +2016,16 @@ void Session::onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now) {
 
 void Session::onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t) {
     const auto type = net::parseStopMirrorTimer(p.payload);
-    if (!type) return parseError(p, "stop mirror timer", type.error());
+    if (!type) {
+        {
+            parseError(p, "stop mirror timer", type.error());
+        }
+        return;
+    }
     log::debug("session: mirror timer {} stopped", *type);
-    if (*type < m_mirrorTimers.size()) m_mirrorTimers[*type].reset();
+    if (*type < m_mirrorTimers.size()) {
+        m_mirrorTimers[*type].reset();
+    }
 }
 
 std::optional<net::ResurrectRequest> Session::takeResurrectRequest() {
@@ -1782,7 +2033,9 @@ std::optional<net::ResurrectRequest> Session::takeResurrectRequest() {
 }
 
 void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
-    if (resurrector == 0) return;
+    if (resurrector == 0) {
+        return;
+    }
     send(opcode::CMSG_RESURRECT_RESPONSE, net::buildResurrectResponse(resurrector, accept ? 1 : 0));
     log::debug("session: {} the resurrect request of {:#x}", accept ? "accepted" : "declined", resurrector);
 }
@@ -1804,7 +2057,9 @@ std::optional<std::uint32_t> Session::takeCinematic() {
 }
 
 bool Session::logout(std::chrono::milliseconds wait) {
-    if (m_disconnected) return false;
+    if (m_disconnected) {
+        return false;
+    }
     send(opcode::CMSG_LOGOUT_REQUEST);
     const auto deadline = std::chrono::steady_clock::now() + wait;
     while (!m_loggedOut && !m_disconnected && std::chrono::steady_clock::now() < deadline) {
@@ -1824,10 +2079,17 @@ void Session::finishWorldPort() { send(opcode::MSG_MOVE_WORLDPORT_ACK); }
 // (CMSG_READY_FOR_ACCOUNT_DATA_TIMES, update()), the character's on entering the world.
 void Session::onAccountDataTimes(const net::WorldPacket& p, std::uint32_t) {
     const auto times = net::parseAccountDataTimes(p.payload);
-    if (!times) return parseError(p, "account data times", times.error());
+    if (!times) {
+        {
+            parseError(p, "account data times", times.error());
+        }
+        return;
+    }
     for (const auto type : {net::account_data::kGlobalMacros, net::account_data::kCharacterMacros}) {
         const auto bit = 1u << type;
-        if ((times->mask & bit) == 0 || times->times[type] == 0 || (m_accountDataAsked & bit) != 0) continue;
+        if ((times->mask & bit) == 0 || times->times[type] == 0 || (m_accountDataAsked & bit) != 0) {
+            continue;
+        }
         m_accountDataAsked |= bit;
         send(opcode::CMSG_REQUEST_ACCOUNT_DATA, net::buildRequestAccountData(type));
         log::debug("session: asking for account data type {} (from {})", type, times->times[type]);
@@ -1837,8 +2099,15 @@ void Session::onAccountDataTimes(const net::WorldPacket& p, std::uint32_t) {
 // orig: 0x006B9730. Only the macro files matter here; the others (config, bindings, layout, chat) are the UI's.
 void Session::onUpdateAccountData(const net::WorldPacket& p, std::uint32_t) {
     auto data = net::parseUpdateAccountData(p.payload);
-    if (!data) return parseError(p, "account data", data.error());
-    if (data->type != net::account_data::kGlobalMacros && data->type != net::account_data::kCharacterMacros) return;
+    if (!data) {
+        {
+            parseError(p, "account data", data.error());
+        }
+        return;
+    }
+    if (data->type != net::account_data::kGlobalMacros && data->type != net::account_data::kCharacterMacros) {
+        return;
+    }
     auto& set = m_macros[data->type == net::account_data::kGlobalMacros ? 0 : 1];
     set = parseMacros(data->text);
     log::debug("session: {} {} macro(s)", set.size(),
@@ -1846,16 +2115,25 @@ void Session::onUpdateAccountData(const net::WorldPacket& p, std::uint32_t) {
 }
 
 const Macro* Session::macro(std::uint32_t id) const {
-    for (const auto& set : m_macros)
-        for (const auto& m : set)
-            if (m.id == id) return &m;
+    for (const auto& set : m_macros) {
+        for (const auto& m : set) {
+            if (m.id == id) {
+                return &m;
+            }
+        }
+    }
     return nullptr;
 }
 
 // orig: 0x007FDC60 - both opcodes, the value replacing what that bit and op had.
 void Session::onSpellModifier(const net::WorldPacket& p, std::uint32_t) {
     const auto update = net::parseSpellModifier(p.payload);
-    if (!update) return parseError(p, "spell modifier", update.error());
+    if (!update) {
+        {
+            parseError(p, "spell modifier", update.error());
+        }
+        return;
+    }
     const bool pct = p.opcode == opcode::SMSG_SET_PCT_SPELL_MODIFIER;
     m_spells.spellModifier(*update, pct);
     log::debug("session: spell modifier bit {} op {} = {}{}", update->bit, update->op, update->value, pct ? "%" : "");
@@ -1864,9 +2142,16 @@ void Session::onSpellModifier(const net::WorldPacket& p, std::uint32_t) {
 // orig: 0x005D6B90. A zero guid takes the bar away (the pet died, was dismissed or unsummoned).
 void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t) {
     auto spells = net::parsePetSpells(p.payload);
-    if (!spells) return parseError(p, "pet spells", spells.error());
+    if (!spells) {
+        {
+            parseError(p, "pet spells", spells.error());
+        }
+        return;
+    }
     if (spells->pet == 0) {
-        if (m_pet) log::debug("session: our pet's bar is gone");
+        if (m_pet) {
+            log::debug("session: our pet's bar is gone");
+        }
         m_pet.reset();
         return;
     }
@@ -1888,14 +2173,17 @@ void Session::petAction(std::size_t slot, std::uint64_t target) {
     const auto action = pet.actions[slot];
     // An empty slot, or an empty spell slot (kind 1, id 0, as the server fills them): the client finds no spell
     // for it and sends nothing.
-    if (action == 0 || (net::petActionKind(action) == 1 && net::petActionId(action) == 0)) return;
+    if (action == 0 || (net::petActionKind(action) == 1 && net::petActionId(action) == 0)) {
+        return;
+    }
     send(opcode::CMSG_PET_ACTION, net::buildPetAction(pet.pet, action, target));
     // The client shows the new mode at once (0x005D2FF0 for a reaction, 0x005D3020 for stay/follow).
     const auto id = net::petActionId(action);
-    if (net::petActionKind(action) == net::pet_action::Reaction)
+    if (net::petActionKind(action) == net::pet_action::Reaction) {
         pet.state = (pet.state & ~0xFFu) | (id & 0xFF);
-    else if (net::petActionKind(action) == net::pet_action::Command && id < net::pet_action::kCommandAttack)
+    } else if (net::petActionKind(action) == net::pet_action::Command && id < net::pet_action::kCommandAttack) {
         pet.state = (pet.state & ~0xFF00u) | ((id & 0xFF) << 8);
+    }
     log::debug("session: pet action {:#x} at {:#x}", action, target);
 }
 
@@ -1952,7 +2240,9 @@ void Session::updateMover(const MoverState& state) {
     m_moverState = state;
     // What the server imposed on our mover rides along in every MovementInfo we send (moverInfo).
     m_moverState.serverFlags = m_moverFlags;
-    if (m_selfSpline) return; // the server moves us: nothing to say until its end (finishServerSpline)
+    if (m_selfSpline) {
+        return; // the server moves us: nothing to say until its end (finishServerSpline)
+    }
     m_movePackets.clear();
     m_mover.update(m_moverState, now(), m_movePackets);
     for (const auto& packet : m_movePackets) {
@@ -1978,7 +2268,9 @@ void Session::finishKnockBack(const MoverState& state) {
 }
 
 void Session::finishServerSpline(const MoverState& state) {
-    if (!m_selfSpline) return;
+    if (!m_selfSpline) {
+        return;
+    }
     m_moverState = state;
     const auto info = moverInfo(now());
     send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, *m_selfSpline));

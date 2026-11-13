@@ -69,9 +69,13 @@ std::string_view FrameRegistry::frameType(std::string_view type) const {
 Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame* parent) {
     auto& frame = *m_frames.emplace_back(std::make_unique<Frame>(std::string(type), std::move(name), parent));
     frame.m_order = m_frames.size() - 1;
-    if (parent != nullptr) parent->addChild(frame);
+    if (parent != nullptr) {
+        parent->addChild(frame);
+    }
     inheritStacking(frame, parent);
-    if (!frame.name().empty()) m_named[frame.name()] = &frame;
+    if (!frame.name().empty()) {
+        m_named[frame.name()] = &frame;
+    }
     return frame;
 }
 
@@ -122,11 +126,18 @@ FontObject* FrameRegistry::findFont(std::string_view name) const {
 }
 
 bool Frame::reparent(Frame* parent) {
-    for (const Frame* f = parent; f != nullptr; f = f->parent())
-        if (f == this) return false;
-    if (this->parent() != nullptr) this->parent()->removeChild(*this);
+    for (const Frame* f = parent; f != nullptr; f = f->parent()) {
+        if (f == this) {
+            return false;
+        }
+    }
+    if (this->parent() != nullptr) {
+        this->parent()->removeChild(*this);
+    }
     setParent(parent);
-    if (parent != nullptr) parent->addChild(*this);
+    if (parent != nullptr) {
+        parent->addChild(*this);
+    }
     inheritStacking(*this, parent);
     return true;
 }
@@ -161,8 +172,11 @@ void Frame::setLevel(int to, bool children) {
 }
 
 bool Frame::visible() const noexcept {
-    for (const Frame* f = this; f != nullptr; f = f->parent())
-        if (!f->shown) return false;
+    for (const Frame* f = this; f != nullptr; f = f->parent()) {
+        if (!f->shown) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -173,10 +187,11 @@ int Frame::script(std::string_view name) const {
 
 void Frame::setScript(std::string_view name, int ref) {
     const auto it = std::ranges::find_if(m_scripts, [&](const auto& s) { return core::iequals(s.first, name); });
-    if (it != m_scripts.end())
+    if (it != m_scripts.end()) {
         it->second = ref;
-    else
+    } else {
         m_scripts.emplace_back(std::string(name), ref);
+    }
 }
 
 Region* Frame::part(std::string_view role) const {
@@ -204,8 +219,9 @@ const XmlNode& FrameRegistry::keep(XmlNode document) {
 
 std::string resolveParentName(std::string_view name, const Frame* parent) {
     constexpr std::string_view kParent = "$parent";
-    if (name.size() < kParent.size() || !core::iequals(name.substr(0, kParent.size()), kParent))
+    if (name.size() < kParent.size() || !core::iequals(name.substr(0, kParent.size()), kParent)) {
         return std::string(name);
+    }
     std::string out;
     for (const Frame* p = parent; p != nullptr; p = p->parent()) {
         if (!p->name().empty()) {

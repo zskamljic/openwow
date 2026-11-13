@@ -20,7 +20,9 @@ inline constexpr char32_t kReplacementCharacter = 0xFFFD;
 // after it. `at` must be inside `text`.
 [[nodiscard]] constexpr std::size_t utf8Length(std::string_view text, std::size_t at) noexcept {
     std::size_t end = at + 1;
-    while (end < text.size() && isUtf8Continuation(text[end])) ++end;
+    while (end < text.size() && isUtf8Continuation(text[end])) {
+        ++end;
+    }
     return end - at;
 }
 
@@ -52,7 +54,9 @@ struct CodePoint {
     if (expected == 0 || length != expected) {
         return {.value = kReplacementCharacter, .length = length};
     }
-    for (std::size_t i = 1; i < length; ++i) value = value << 6 | (static_cast<unsigned char>(text[at + i]) & 0x3F);
+    for (std::size_t i = 1; i < length; ++i) {
+        value = value << 6 | (static_cast<unsigned char>(text[at + i]) & 0x3F);
+    }
     const char32_t minimum = expected == 3 ? 0x800 : expected == 4 ? 0x10000 : 0x80;
     if (value < minimum || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
         return {.value = kReplacementCharacter, .length = length};

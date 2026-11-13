@@ -7,7 +7,9 @@
 namespace ow::app {
 
 ui::ImageId IconCache::get(std::string_view path) {
-    if (path.empty()) return 0;
+    if (path.empty()) {
+        return 0;
+    }
     // The client loads the BLP for a ".tga" too (FrameXML's QuestPOI and WatchFrame name "....tga" files).
     if (core::iendsWith(path, ".blp") || core::iendsWith(path, ".tga")) {
         path.remove_suffix(4);
@@ -22,10 +24,11 @@ ui::ImageId IconCache::get(std::string_view path) {
         log::warn("icons: {}: {}", key, image.error());
     } else {
         uploader.flush(); // before the end() that draws it
-        if (auto added = m_draw.addImage(std::move(*image)))
+        if (auto added = m_draw.addImage(std::move(*image))) {
             id = *added;
-        else
+        } else {
             log::warn("icons: {}: {}", key, added.error());
+        }
     }
     m_ids.emplace(std::string(path), id);
     return id;

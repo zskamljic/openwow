@@ -25,9 +25,11 @@ std::array<std::uint32_t, 256> makeCrcTable() {
     return table;
 }
 
-std::uint32_t crc32(const std::uint8_t* data, std::size_t len, const std::array<std::uint32_t, 256>& table) {
+std::uint32_t crc32(std::span<const std::uint8_t> data, const std::array<std::uint32_t, 256>& table) {
     std::uint32_t c = 0xFFFFFFFFu;
-    for (std::size_t i = 0; i < len; ++i) c = table[(c ^ data[i]) & 0xFF] ^ (c >> 8);
+    for (const auto byte : data) {
+        c = table[(c ^ byte) & 0xFF] ^ (c >> 8);
+    }
     return c ^ 0xFFFFFFFFu;
 }
 
@@ -47,7 +49,7 @@ void writeChunk(std::vector<std::uint8_t>& out, const char (&type)[5], std::span
     const std::size_t crcStart = out.size();
     out.insert(out.end(), type, type + 4);
     out.insert(out.end(), data.begin(), data.end());
-    put32(out, crc32(out.data() + crcStart, out.size() - crcStart, table));
+    put32(out, crc32(std::span{out}.subspan(crcStart), table));
 }
 
 } // namespace
@@ -86,16 +88,19 @@ std::expected<void, std::string> writePng(std::span<const std::uint8_t> rgba, st
     std::vector<std::uint8_t> compressed(compressedSize);
     const int zlibResult =
         compress2(compressed.data(), &compressedSize, raw.data(), static_cast<uLong>(raw.size()), Z_BEST_SPEED);
-    if (zlibResult != Z_OK)
+    if (zlibResult != Z_OK) {
         return std::unexpected(
             std::format("cannot compress the {}x{} image: zlib returned {}", width, height, zlibResult));
+    }
     compressed.resize(compressedSize);
     writeChunk(png, "IDAT", compressed, table);
     writeChunk(png, "IEND", {}, table);
 
     // The message goes back to the caller, which reports it once: logging here as well would print
     // every failure twice (tools/lint.py's log-and-return).
-    if (auto written = core::writeFile(out, png); !written) return std::unexpected(written.error());
+    if (auto written = core::writeFile(out, png); !written) {
+        return std::unexpected(written.error());
+    }
     return {};
 }
 

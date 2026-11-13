@@ -23,7 +23,9 @@ namespace {
 struct Fd {
     int fd = -1;
     ~Fd() {
-        if (fd >= 0) ::close(fd);
+        if (fd >= 0) {
+            ::close(fd);
+        }
     }
 };
 
@@ -31,7 +33,9 @@ bool readAll(int fd, void* data, std::size_t n) {
     auto* p = static_cast<std::uint8_t*>(data);
     while (n != 0) {
         const auto r = ::recv(fd, p, n, 0);
-        if (r <= 0) return false;
+        if (r <= 0) {
+            return false;
+        }
         p += r;
         n -= static_cast<std::size_t>(r);
     }
@@ -41,7 +45,9 @@ bool readAll(int fd, void* data, std::size_t n) {
 void writeAll(int fd, std::span<const std::uint8_t> data) {
     while (!data.empty()) {
         const auto r = ::send(fd, data.data(), data.size(), MSG_NOSIGNAL);
-        if (r <= 0) return;
+        if (r <= 0) {
+            return;
+        }
         data = data.subspan(static_cast<std::size_t>(r));
     }
 }
@@ -50,7 +56,9 @@ void writeAll(int fd, std::span<const std::uint8_t> data) {
 void serverSend(int fd, Rc4* crypt, std::uint16_t opcode, std::span<const std::uint8_t> body) {
     const std::size_t size = body.size() + 2;
     std::vector<std::uint8_t> header;
-    if (size > 0x7FFF) header.push_back(static_cast<std::uint8_t>(0x80 | (size >> 16)));
+    if (size > 0x7FFF) {
+        header.push_back(static_cast<std::uint8_t>(0x80 | (size >> 16)));
+    }
     header.push_back(static_cast<std::uint8_t>(size >> 8));
     header.push_back(static_cast<std::uint8_t>(size));
     header.push_back(static_cast<std::uint8_t>(opcode));
@@ -69,7 +77,9 @@ struct ClientPacket {
 
 std::optional<ClientPacket> serverRecv(int fd, Rc4* crypt) {
     std::array<std::uint8_t, 6> h{};
-    if (!readAll(fd, h.data(), h.size())) return std::nullopt;
+    if (!readAll(fd, h.data(), h.size())) {
+        return std::nullopt;
+    }
     if (crypt != nullptr) {
         crypt->apply(h);
     }
@@ -77,14 +87,18 @@ std::optional<ClientPacket> serverRecv(int fd, Rc4* crypt) {
     ClientPacket p;
     std::memcpy(&p.opcode, h.data() + 2, 4);
     p.body.resize(size - 4);
-    if (!p.body.empty() && !readAll(fd, p.body.data(), p.body.size())) return std::nullopt;
+    if (!p.body.empty() && !readAll(fd, p.body.data(), p.body.size())) {
+        return std::nullopt;
+    }
     return p;
 }
 
-constexpr std::array<std::uint8_t, 16> kS2C = {0xCC, 0x98, 0xAE, 0x04, 0xE8, 0x97, 0xEA, 0xCA,
-                                               0x12, 0xDD, 0xC0, 0x93, 0x42, 0x91, 0x53, 0x57};
-constexpr std::array<std::uint8_t, 16> kC2S = {0xC2, 0xB3, 0x72, 0x3C, 0xC6, 0xAE, 0xD9, 0xB5,
-                                               0x34, 0x3C, 0x53, 0xEE, 0x2F, 0x43, 0x67, 0xCE};
+constexpr std::array<std::uint8_t, 16> kS2C = {
+    0xCC, 0x98, 0xAE, 0x04, 0xE8, 0x97, 0xEA, 0xCA, 0x12, 0xDD, 0xC0, 0x93, 0x42, 0x91, 0x53, 0x57,
+};
+constexpr std::array<std::uint8_t, 16> kC2S = {
+    0xC2, 0xB3, 0x72, 0x3C, 0xC6, 0xAE, 0xD9, 0xB5, 0x34, 0x3C, 0x53, 0xEE, 0x2F, 0x43, 0x67, 0xCE,
+};
 
 } // namespace
 
@@ -101,23 +115,31 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
     const auto port = ntohs(addr.sin_port);
 
     SessionKey key{};
-    for (std::size_t i = 0; i < key.size(); ++i) key[i] = static_cast<std::uint8_t>(i * 13 + 5);
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        key[i] = static_cast<std::uint8_t>(i * 13 + 5);
+    }
     const std::string account = "TESTER";
     std::vector<std::uint8_t> bigPayload(40000);
-    for (std::size_t i = 0; i < bigPayload.size(); ++i) bigPayload[i] = static_cast<std::uint8_t>(i * 7);
+    for (std::size_t i = 0; i < bigPayload.size(); ++i) {
+        bigPayload[i] = static_cast<std::uint8_t>(i * 7);
+    }
 
     std::promise<void> clientReady; // client has finished its timeout probe
     auto clientReadyFuture = clientReady.get_future();
     auto server = std::async(std::launch::async, [&]() -> std::string {
         Fd const conn{::accept(listener.fd, nullptr, nullptr)};
-        if (conn.fd < 0) return "accept failed";
+        if (conn.fd < 0) {
+            return "accept failed";
+        }
         const std::array<std::uint8_t, 4> serverSeed = {0xDE, 0xAD, 0xBE, 0xEF};
         ow::core::ByteWriter challenge;
         challenge.put(std::uint32_t{1}).bytes(serverSeed).bytes(std::array<std::uint8_t, 32>{});
         serverSend(conn.fd, nullptr, 0x1EC, challenge.data());
 
         auto session = serverRecv(conn.fd, nullptr);
-        if (!session || session->opcode != 0x1ED) return "no CMSG_AUTH_SESSION";
+        if (!session || session->opcode != 0x1ED) {
+            return "no CMSG_AUTH_SESSION";
+        }
         ow::core::ByteReader r(session->body);
         r.skip(8); // build, login server id
         const auto name = r.cstring();
@@ -125,17 +147,31 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
         auto clientSeed = r.bytes(4);
         r.skip(4 + 4 + 4 + 8); // region, battlegroup, realm, DoS response
         auto digest = r.bytes(20);
-        if (!name || *name != account || !clientSeed || !digest) return "malformed CMSG_AUTH_SESSION";
+        if (!name || *name != account || !clientSeed || !digest) {
+            return "malformed CMSG_AUTH_SESSION";
+        }
         const std::array<std::uint8_t, 4> zero{};
-        const auto expected = sha1({std::span(reinterpret_cast<const std::uint8_t*>(account.data()), account.size()),
-                                    zero, *clientSeed, serverSeed, key});
-        if (!expected) return "digest: " + expected.error();
-        if (!std::equal(expected->begin(), expected->end(), digest->begin())) return "digest mismatch";
+        const auto expected = sha1({
+            ow::core::asBytes(account),
+            zero,
+            *clientSeed,
+            serverSeed,
+            key,
+        });
+        if (!expected) {
+            return "digest: " + expected.error();
+        }
+        if (!std::equal(expected->begin(), expected->end(), digest->begin())) {
+            return "digest mismatch";
+        }
 
         auto s2cKey = hmacSha1(kS2C, key);
         auto c2sKey = hmacSha1(kC2S, key);
-        if (!s2cKey || !c2sKey) return "hmac: " + s2cKey.error();
-        Rc4 encrypt(*s2cKey), decrypt(*c2sKey);
+        if (!s2cKey || !c2sKey) {
+            return "hmac: " + s2cKey.error();
+        }
+        Rc4 encrypt(*s2cKey);
+        Rc4 decrypt(*c2sKey);
         encrypt.discard(1024);
         decrypt.discard(1024);
         std::vector<std::uint8_t> authOk(11, 0);
@@ -144,7 +180,9 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
 
         clientReadyFuture.wait(); // let the client observe a clean timeout first
         auto charEnum = serverRecv(conn.fd, &decrypt);
-        if (!charEnum || charEnum->opcode != 0x037 || !charEnum->body.empty()) return "bad encrypted CMSG_CHAR_ENUM";
+        if (!charEnum || charEnum->opcode != 0x037 || !charEnum->body.empty()) {
+            return "bad encrypted CMSG_CHAR_ENUM";
+        }
         serverSend(conn.fd, &encrypt, 0x1F6, bigPayload);                   // large (5-byte) header
         serverSend(conn.fd, &encrypt, 0x03B, std::vector<std::uint8_t>{0}); // small after large
         return {};

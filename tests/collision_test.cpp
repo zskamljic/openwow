@@ -117,7 +117,8 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
     auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
 
-    std::size_t agree = 0, total = 0;
+    std::size_t agree = 0;
+    std::size_t total = 0;
     const auto placed =
         std::ranges::find_if(adt->wmos, [](const AdtWmoPlacement& p) { return p.model.contains("NSABBEY"); });
     REQUIRE(placed != adt->wmos.end());
@@ -129,11 +130,15 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
         REQUIRE(group.has_value());
         CHECK(group->faceFlags.size() == group->indices.size() / 3);
         for (std::size_t f = 0; f < group->indices.size() / 3; ++f) {
-            if (!group->collides(f)) continue;
+            if (!group->collides(f)) {
+                continue;
+            }
             const auto at = [&](std::size_t k) { return group->indices[f * 3 + k]; };
             const auto t = CollisionTriangle::make(vec(group->positions[at(0)]), vec(group->positions[at(1)]),
                                                    vec(group->positions[at(2)]));
-            if (!t) continue;
+            if (!t) {
+                continue;
+            }
             const glm::vec3 n = vec(group->normals[at(0)]) + vec(group->normals[at(1)]) + vec(group->normals[at(2)]);
             agree += static_cast<std::size_t>(glm::dot(n, t->normal) > 0.0f);
             ++total;
@@ -145,15 +150,22 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
 
     agree = total = 0;
     std::set<std::string> models;
-    for (const auto& d : adt->doodads) models.insert(m2Path(d.model));
+    for (const auto& d : adt->doodads) {
+        models.insert(m2Path(d.model));
+    }
     for (const auto& path : models) {
         const auto bytes = fs.read(path);
-        if (!bytes) continue;
+        if (!bytes) {
+            continue;
+        }
         const auto m2 = parseM2(*bytes);
-        if (!m2 || m2->collisionIndices.empty()) continue;
+        if (!m2 || m2->collisionIndices.empty()) {
+            continue;
+        }
         // M2 header 0xE8: one face normal per collision triangle.
         const std::span<const std::uint8_t> d(*bytes);
-        const auto count = ow::core::readAt<std::uint32_t>(d, 0xE8), offset = ow::core::readAt<std::uint32_t>(d, 0xEC);
+        const auto count = ow::core::readAt<std::uint32_t>(d, 0xE8);
+        const auto offset = ow::core::readAt<std::uint32_t>(d, 0xEC);
         if (std::size_t{count} * 3 != m2->collisionIndices.size() || offset + std::size_t{count} * 12 > d.size()) {
             continue;
         }
@@ -162,7 +174,9 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
                 return vec(m2->collisionPositions[m2->collisionIndices[(std::size_t{f} * 3) + k]]);
             };
             const auto t = CollisionTriangle::make(p(0), p(1), p(2));
-            if (!t) continue;
+            if (!t) {
+                continue;
+            }
             const glm::vec3 n(ow::core::readAt<float>(d, offset + f * 12),
                               ow::core::readAt<float>(d, offset + f * 12 + 4),
                               ow::core::readAt<float>(d, offset + f * 12 + 8));

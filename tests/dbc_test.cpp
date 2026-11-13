@@ -171,8 +171,13 @@ TEST_CASE("dbc: the shipped tables whose field count disagrees with their record
     // SpellItemEnchantmentCondition.dbc (31 in 64). Inference must stop at the record, not at the header.
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    for (const char* name : {"CharStartOutfit.dbc", "SpellChainEffects.dbc", "CharBaseInfo.dbc", "PowerDisplay.dbc",
-                             "SpellItemEnchantmentCondition.dbc"}) {
+    for (const char* name : {
+             "CharStartOutfit.dbc",
+             "SpellChainEffects.dbc",
+             "CharBaseInfo.dbc",
+             "PowerDisplay.dbc",
+             "SpellItemEnchantmentCondition.dbc",
+         }) {
         const auto data = fs.read(std::string("DBFilesClient\\") + name);
         REQUIRE(data.has_value());
         const auto file = ow::db::DbcFile::load(*data);
@@ -545,8 +550,9 @@ TEST_CASE("dbc: inferred column types on real client data" * doctest::skip(!ow::
     const auto spell = types("Spell.dbc");
     CHECK(spell[schema::Spell::kSpeed / 4] == Float);
     for (const std::uint32_t field :
-         {schema::Spell::kSpellName, schema::Spell::kRank, schema::Spell::kDescription, schema::Spell::kToolTip})
+         {schema::Spell::kSpellName, schema::Spell::kRank, schema::Spell::kDescription, schema::Spell::kToolTip}) {
         CHECK(spell[field / 4] == String);
+    }
 }
 
 // ChrRaces' mixed schema misclassified in the T-0117 front end: IDs and flags whose values land in
@@ -576,16 +582,20 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
     // kClientPrefix, kClientFileString, the three customization strings.
     CHECK(races[schema::ChrRaces::kClientPrefix / 4] == ColumnType::String);
     CHECK(races[schema::ChrRaces::kClientFileString / 4] == ColumnType::String);
-    for (const std::uint32_t field :
-         {schema::ChrRaces::kFacialHairCustomization0, schema::ChrRaces::kFacialHairCustomization1,
-          schema::ChrRaces::kHairCustomization})
+    for (const std::uint32_t field : {
+             schema::ChrRaces::kFacialHairCustomization0,
+             schema::ChrRaces::kFacialHairCustomization1,
+             schema::ChrRaces::kHairCustomization,
+         }) {
         CHECK(races[field / 4] == ColumnType::String);
+    }
     // The locstrings: every locale slot is a string offset (wowdev: 16 locales + 1 mask column).
     for (const std::uint32_t base :
          {schema::ChrRaces::kName, schema::ChrRaces::kNameFemale, schema::ChrRaces::kNameMale}) {
-        for (std::uint32_t locale = 0; locale < ow::db::kLocStringFieldCount - 1; ++locale)
+        for (std::uint32_t locale = 0; locale < ow::db::kLocStringFieldCount - 1; ++locale) {
             CHECK_MESSAGE(races[base / 4 + locale] == ColumnType::String, "ChrRaces locstring slot ", base, "+",
                           locale * 4);
+        }
         CHECK(races[base / 4 + ow::db::kLocStringFieldCount - 1] == ColumnType::Int); // the mask
     }
     // The numeric columns: kId, kFlags, display ids, kBaseLanguage, kCreatureType etc. Values like 12
@@ -601,10 +611,12 @@ TEST_CASE("dbc: ChrRaces and ChrClasses dumps use the schema's declared types" *
     CHECK(classes[schema::ChrClasses::kPetNameToken / 4] == ColumnType::String);
     CHECK(classes[schema::ChrClasses::kFilename / 4] == ColumnType::String);
     for (const std::uint32_t base :
-         {schema::ChrClasses::kName, schema::ChrClasses::kNameFemale, schema::ChrClasses::kNameMale})
-        for (std::uint32_t locale = 0; locale < ow::db::kLocStringFieldCount - 1; ++locale)
+         {schema::ChrClasses::kName, schema::ChrClasses::kNameFemale, schema::ChrClasses::kNameMale}) {
+        for (std::uint32_t locale = 0; locale < ow::db::kLocStringFieldCount - 1; ++locale) {
             CHECK_MESSAGE(classes[base / 4 + locale] == ColumnType::String, "ChrClasses locstring slot ", base, "+",
                           locale * 4);
+        }
+    }
     CHECK(classes[schema::ChrClasses::kName / 4 + ow::db::kLocStringFieldCount - 1] == ColumnType::Int);
 
     // The second file's layout must agree with the first: both name/female/male locstrings end in an

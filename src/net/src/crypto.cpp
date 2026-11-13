@@ -21,7 +21,9 @@ std::expected<Sha1Digest, std::string> sha1(std::initializer_list<std::span<cons
     std::unique_ptr<EVP_MD_CTX, MdCtxFree> const ctx(EVP_MD_CTX_new());
     Sha1Digest out{};
     unsigned int len = 0;
-    if (!ctx) return std::unexpected("SHA1: EVP_MD_CTX_new failed");
+    if (!ctx) {
+        return std::unexpected("SHA1: EVP_MD_CTX_new failed");
+    }
     if (EVP_DigestInit_ex(ctx.get(), EVP_sha1(), nullptr) == 0) {
         return std::unexpected("SHA1: init failed");
     }
@@ -43,7 +45,9 @@ std::expected<Sha1Digest, std::string> hmacSha1(std::span<const std::uint8_t> ke
 }
 
 Rc4::Rc4(std::span<const std::uint8_t> key) {
-    for (std::size_t i = 0; i < 256; ++i) m_s[i] = static_cast<std::uint8_t>(i);
+    for (std::size_t i = 0; i < 256; ++i) {
+        m_s[i] = static_cast<std::uint8_t>(i);
+    }
     std::uint8_t j = 0;
     for (std::size_t i = 0; i < 256; ++i) {
         j = static_cast<std::uint8_t>(j + m_s[i] + key[i % key.size()]);
@@ -70,7 +74,9 @@ void Rc4::discard(std::size_t n) {
 }
 
 std::expected<void, std::string> randomBytes(std::span<std::uint8_t> out) {
-    if (RAND_bytes(out.data(), static_cast<int>(out.size())) != 1) return std::unexpected("RAND_bytes failed");
+    if (RAND_bytes(out.data(), static_cast<int>(out.size())) != 1) {
+        return std::unexpected("RAND_bytes failed");
+    }
     return {};
 }
 

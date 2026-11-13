@@ -1,6 +1,7 @@
 /// @file script_vm.cpp
 
 #include "ow/ui/script_vm.hpp"
+#include "lua_helpers.hpp"
 
 #include "ow/core/log.hpp"
 
@@ -108,7 +109,9 @@ void copyField(lua_State* L, const Alias& alias, int target) {
 }
 
 void openCompat(lua_State* L) {
-    for (const auto& alias : kAliases) copyField(L, alias, LUA_GLOBALSINDEX);
+    for (const auto& alias : kAliases) {
+        copyField(L, alias, LUA_GLOBALSINDEX);
+    }
     for (const auto& fn : kDegreeFunctions) {
         lua_pushcfunction(L, fn.func);
         lua_setfield(L, LUA_GLOBALSINDEX, fn.name);
@@ -117,7 +120,9 @@ void openCompat(lua_State* L) {
     lua_setfield(L, LUA_GLOBALSINDEX, "PI");
     lua_getfield(L, LUA_GLOBALSINDEX, "string");
     const int stringTable = lua_gettop(L);
-    for (const auto& alias : kStringMethods) copyField(L, alias, stringTable);
+    for (const auto& alias : kStringMethods) {
+        copyField(L, alias, stringTable);
+    }
     lua_pop(L, 1);
 }
 
@@ -143,7 +148,9 @@ int getglobal(lua_State* L) { // orig: 0x00816910; anything but a string or numb
 }
 
 int seterrorhandler(lua_State* L) { // orig: 0x008173C0
-    if (lua_type(L, 1) != LUA_TFUNCTION) return luaL_error(L, "Usage: seterrorhandler(errfunc)");
+    if (lua_type(L, 1) != LUA_TFUNCTION) {
+        return lua::raise(L, "Usage: seterrorhandler(errfunc)");
+    }
     lua_settop(L, 1);
     lua_setfield(L, LUA_REGISTRYINDEX, kErrorHandlerKey);
     return 0;
@@ -270,7 +277,9 @@ bool ScriptVm::call(int nargs, int nresults) {
     lua_pushcclosure(L, onError, 1);
     lua_insert(L, function);
     const bool ok = lua_pcall(L, nargs, nresults, function) == 0;
-    if (!ok) lua_pop(L, 1); // the message; the handler already kept it
+    if (!ok) {
+        lua_pop(L, 1); // the message; the handler already kept it
+    }
     lua_remove(L, function);
     return ok;
 }
@@ -282,7 +291,9 @@ std::expected<ScriptVm, std::string> ScriptVm::create() {
     vm.m_shared = std::make_unique<Shared>();
     vm.m_state.reset(luaL_newstate());
     lua_State* L = vm.m_state.get();
-    if (L == nullptr) return std::unexpected("cannot create a Lua state (out of memory)");
+    if (L == nullptr) {
+        return std::unexpected("cannot create a Lua state (out of memory)");
+    }
     luaL_openlibs(L);
     ow_open_format_lib(L); // before openCompat copies string.format to the global format
     ow_open_bit_lib(L);

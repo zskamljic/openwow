@@ -260,7 +260,9 @@ bool readSpellTargets(core::ByteReader& r, SpellTargets& out) {
     }
     if ((out.mask & target_flag::String) != 0u) {
         const auto text = r.bytes(out.text.size());
-        if (text) std::memcpy(out.text.data(), text->data(), out.text.size());
+        if (text) {
+            std::memcpy(out.text.data(), text->data(), out.text.size());
+        }
     }
     return r.ok();
 }
@@ -354,13 +356,17 @@ std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t>
     // orig: FUN_0080E1B0
     out.castTime = r.getOr<std::uint32_t>(0);
     const auto hits = r.getOr<std::uint8_t>(0);
-    for (std::uint8_t i = 0; i < hits && r.ok(); ++i) out.hits.push_back(r.getOr<std::uint64_t>(0));
+    for (std::uint8_t i = 0; i < hits && r.ok(); ++i) {
+        out.hits.push_back(r.getOr<std::uint64_t>(0));
+    }
     const auto misses = r.getOr<std::uint8_t>(0);
     for (std::uint8_t i = 0; i < misses && r.ok(); ++i) {
         SpellCast::Miss m;
         m.guid = r.getOr<std::uint64_t>(0);
         m.reason = r.getOr<std::uint8_t>(0);
-        if (m.reason == 11) m.reflect = r.getOr<std::uint8_t>(0); // SPELL_MISS_REFLECT
+        if (m.reason == 11) {
+            m.reflect = r.getOr<std::uint8_t>(0); // SPELL_MISS_REFLECT
+        }
         out.misses.push_back(m);
     }
     readSpellTargets(r, out.targets);
@@ -391,9 +397,15 @@ std::expected<CastFailed, std::string> parseCastFailed(std::span<const std::uint
     out.spellId = r.getOr<std::uint32_t>(0);
     out.result = r.getOr<std::uint8_t>(0);
     // The client reads each extra value only while the store has bytes left.
-    if (r.remaining() >= 4) out.arg1 = r.getOr<std::uint32_t>(0);
-    if (r.remaining() >= 4) out.arg2 = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated cast failed");
+    if (r.remaining() >= 4) {
+        out.arg1 = r.getOr<std::uint32_t>(0);
+    }
+    if (r.remaining() >= 4) {
+        out.arg2 = r.getOr<std::uint32_t>(0);
+    }
+    if (!r.ok()) {
+        return std::unexpected("truncated cast failed");
+    }
     return out;
 }
 
@@ -436,7 +448,9 @@ std::expected<SpellCooldown, std::string> parseSpellCooldown(std::span<const std
         e.cooldown = r.getOr<std::uint32_t>(0);
         out.spells.push_back(e);
     }
-    if (!r.ok()) return std::unexpected("truncated spell cooldown");
+    if (!r.ok()) {
+        return std::unexpected("truncated spell cooldown");
+    }
     return out;
 }
 
@@ -508,8 +522,11 @@ std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std
     core::ByteReader r(payload);
     ActionButtons out;
     out.state = r.getOr<std::uint8_t>(0);
-    if (out.state == 0 || out.state == 1)
-        for (auto& slot : out.slots) slot = r.getOr<std::uint32_t>(0);
+    if (out.state == 0 || out.state == 1) {
+        for (auto& slot : out.slots) {
+            slot = r.getOr<std::uint32_t>(0);
+        }
+    }
     return finishPacket(r, out, "action buttons");
 }
 
@@ -579,7 +596,9 @@ std::expected<PeriodicLog, std::string> parsePeriodicLog(std::span<const std::ui
         }
         out.ticks.push_back(t);
     }
-    if (!r.ok()) return std::unexpected("truncated periodic aura log");
+    if (!r.ok()) {
+        return std::unexpected("truncated periodic aura log");
+    }
     return out;
 }
 
@@ -604,7 +623,9 @@ std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint
         }
         out.slots.push_back(a);
     }
-    if (!r.ok()) return std::unexpected("truncated aura update");
+    if (!r.ok()) {
+        return std::unexpected("truncated aura update");
+    }
     return out;
 }
 
@@ -646,9 +667,12 @@ std::expected<SpellModifierUpdate, std::string> parseSpellModifier(std::span<con
     out.bit = r.getOr<std::uint8_t>(0);
     out.op = r.getOr<std::uint8_t>(0);
     out.value = r.getOr<std::int32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated spell modifier");
-    if (out.bit >= kSpellModifierBits || out.op >= kSpellModifierOps)
+    if (!r.ok()) {
+        return std::unexpected("truncated spell modifier");
+    }
+    if (out.bit >= kSpellModifierBits || out.op >= kSpellModifierOps) {
         return std::unexpected("spell modifier out of range");
+    }
     return out;
 }
 

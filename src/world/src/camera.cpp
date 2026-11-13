@@ -19,7 +19,9 @@ Frustum Frustum::fromViewProjection(const glm::mat4& viewProj) {
     const auto row = [&](int i) { return glm::vec4(viewProj[0][i], viewProj[1][i], viewProj[2][i], viewProj[3][i]); };
     Frustum f;
     f.planes = {row(3) + row(0), row(3) - row(0), row(3) + row(1), row(3) - row(1), row(2), row(3) - row(2)};
-    for (auto& p : f.planes) p /= glm::length(glm::vec3(p));
+    for (auto& p : f.planes) {
+        p /= glm::length(glm::vec3(p));
+    }
     return f;
 }
 

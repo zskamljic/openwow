@@ -115,7 +115,9 @@ TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map
     // The skip above keeps this off the run without client data, so the optional cannot be empty here.
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
     const ow::db::Database db(fs);
-    if (const auto m = ow::app::mapDirectory(db, 0)) CHECK_FALSE(m->empty());
+    if (const auto m = ow::app::mapDirectory(db, 0)) {
+        CHECK_FALSE(m->empty());
+    }
     CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());
 }
 

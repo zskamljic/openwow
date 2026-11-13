@@ -19,21 +19,23 @@ namespace uf = ow::net::uf;
 
 TEST_CASE("unitState: each field it reads") {
     ow::object::Object o(0x5, ow::object::ObjectTypeId::Player);
-    o.applyValues({{uf::UNIT_FIELD_HEALTH, 80},
-                   {uf::UNIT_FIELD_POWER1, 50},
-                   {uf::UNIT_FIELD_POWER2, 10},
-                   {uf::UNIT_FIELD_BASE_MANA, 60},
-                   {uf::UNIT_FIELD_BASE_HEALTH, 100},
-                   {uf::UNIT_FIELD_LEVEL, 60},
-                   {uf::UNIT_FIELD_FLAGS, 0x00002000},  // silenced
-                   {uf::UNIT_FIELD_FLAGS_2, 0x80},      // disarm offhand
-                   {uf::UNIT_DYNAMIC_FLAGS, 0x20},      // dead dyn flag
-                   {uf::UNIT_FIELD_AURASTATE, 0x4},     // aura state bit 2
-                   {uf::UNIT_FIELD_BYTES_2, 0x1000000}, // form 1 in byte 3
-                   {uf::UNIT_FIELD_BYTES_1, 0x20003},   // stand state 3, stealthed bit, ...
-                   {uf::UNIT_FIELD_MOUNTDISPLAYID, 2410},
-                   {uf::UNIT_FIELD_POWER_COST_MODIFIER, 7},
-                   {uf::UNIT_FIELD_COMBATREACH, std::bit_cast<std::uint32_t>(1.5f)}});
+    o.applyValues({
+        {uf::UNIT_FIELD_HEALTH, 80},
+        {uf::UNIT_FIELD_POWER1, 50},
+        {uf::UNIT_FIELD_POWER2, 10},
+        {uf::UNIT_FIELD_BASE_MANA, 60},
+        {uf::UNIT_FIELD_BASE_HEALTH, 100},
+        {uf::UNIT_FIELD_LEVEL, 60},
+        {uf::UNIT_FIELD_FLAGS, 0x00002000},  // silenced
+        {uf::UNIT_FIELD_FLAGS_2, 0x80},      // disarm offhand
+        {uf::UNIT_DYNAMIC_FLAGS, 0x20},      // dead dyn flag
+        {uf::UNIT_FIELD_AURASTATE, 0x4},     // aura state bit 2
+        {uf::UNIT_FIELD_BYTES_2, 0x1000000}, // form 1 in byte 3
+        {uf::UNIT_FIELD_BYTES_1, 0x20003},   // stand state 3, stealthed bit, ...
+        {uf::UNIT_FIELD_MOUNTDISPLAYID, 2410},
+        {uf::UNIT_FIELD_POWER_COST_MODIFIER, 7},
+        {uf::UNIT_FIELD_COMBATREACH, std::bit_cast<std::uint32_t>(1.5f)},
+    });
     const auto u = ow::app::unitState(o);
     CHECK(u.player == true);
     CHECK(u.health == 80);

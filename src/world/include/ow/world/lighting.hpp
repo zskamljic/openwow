@@ -75,7 +75,7 @@ struct LightState {
     float sunSize = 1.0f, moonSize = 1.75f; // sprite sizes at 12 units from the camera
     glm::vec3 lightDirection{0, 0, 1};      // towards the light that shades the world (lightDirection())
 
-    glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
+    [[nodiscard]] glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
 };
 
 class LightSystem {

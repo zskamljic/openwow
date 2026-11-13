@@ -49,9 +49,15 @@ const LiquidTypes::Type& defaultWater() {
 
 // LiquidType texture 1 names the procedural depth texture (0x8A2E20 registers these three).
 LiquidTypes::Ramp rampFor(std::string_view name) {
-    if (name == "proceduralRiverDepthTex") return LiquidTypes::Ramp::River;
-    if (name == "proceduralOceanDepthTex") return LiquidTypes::Ramp::Ocean;
-    if (name == "proceduralWmoWaterTex") return LiquidTypes::Ramp::Wmo;
+    if (name == "proceduralRiverDepthTex") {
+        return LiquidTypes::Ramp::River;
+    }
+    if (name == "proceduralOceanDepthTex") {
+        return LiquidTypes::Ramp::Ocean;
+    }
+    if (name == "proceduralWmoWaterTex") {
+        return LiquidTypes::Ramp::Wmo;
+    }
     return LiquidTypes::Ramp::None;
 }
 
@@ -60,7 +66,9 @@ LiquidTypes::Ramp rampFor(std::string_view name) {
 std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db) {
     using T = db::schema::LiquidType;
     auto store = db.table<T>();
-    if (!store) return std::unexpected(store.error());
+    if (!store) {
+        return std::unexpected(store.error());
+    }
     LiquidTypes out;
     for (auto const row : store->get()) {
         Type t;
@@ -70,8 +78,12 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
         // Magma and slime have no procedural texture; "Basic Procedural Water" (100) names a file
         // there and is drawn as plain water here.
         t.ramp = t.kind == Kind::Magma || t.kind == Kind::Slime ? Ramp::None : rampFor(row.getString(T::kTexture0 + 4));
-        if (t.ramp == Ramp::None && t.kind == Kind::Ocean) t.ramp = Ramp::Ocean;
-        if (t.ramp == Ramp::None && t.kind == Kind::Water) t.ramp = Ramp::River;
+        if (t.ramp == Ramp::None && t.kind == Kind::Ocean) {
+            t.ramp = Ramp::Ocean;
+        }
+        if (t.ramp == Ramp::None && t.kind == Kind::Water) {
+            t.ramp = Ramp::River;
+        }
         t.textureScale = row.getFloat(T::kFloat0);
         t.textureRotation = row.getFloat(T::kFloat0 + 4);
         t.depthScale = row.getFloat(T::kFloat0 + 8);
@@ -101,7 +113,9 @@ glm::vec4 liquidRampRow(const glm::vec4& close, const glm::vec4& far, int row, b
     const glm::vec4 c = close + (far - close) * (static_cast<float>(row) / kRows);
     // orig: the ocean's last row goes through RGB -> HSV, V * 0.9 (0x00A02A34), back to RGB, and
     // C3Vector -> CImVector (0x9851A0) sets alpha 0xFF.
-    if (ocean && row == kRows - 1) return {glm::vec3(c) * 0.9f, 1.0f};
+    if (ocean && row == kRows - 1) {
+        return {glm::vec3(c) * 0.9f, 1.0f};
+    }
     return c;
 }
 
@@ -167,16 +181,19 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
                                const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat,
                                LiquidTypes types)
     : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms), m_types(std::move(types)) {
-    const vk::PushConstantRange push{.stageFlags =
-                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
-                                     .offset = 0,
-                                     .size = sizeof(PushConstants)};
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+        .offset = 0,
+        .size = sizeof(PushConstants),
+    };
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
     m_layout =
-        vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
-                                                   .pSetLayouts = setLayouts.data(),
-                                                   .pushConstantRangeCount = 1,
-                                                   .pPushConstantRanges = &push});
+        vk::raii::PipelineLayout(device.device(), {
+                                                      .setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                      .pSetLayouts = setLayouts.data(),
+                                                      .pushConstantRangeCount = 1,
+                                                      .pPushConstantRanges = &push,
+                                                  });
     const std::array bindings = {
         vk::VertexInputBindingDescription{
             .binding = 0,
@@ -210,14 +227,16 @@ LiquidRenderer::LiquidRenderer(const gx::Device& device, const vfs::FileSystem& 
             .offset = offsetof(Vertex, color),
         },
     };
-    m_pipeline = gx::createMeshPipeline(device.device(), {.vertexShader = kLiquidVert,
-                                                          .fragmentShader = kLiquidFrag,
-                                                          .bindings = bindings,
-                                                          .attributes = attributes,
-                                                          .layout = *m_layout,
-                                                          .colorFormat = colorFormat,
-                                                          .depthFormat = depthFormat,
-                                                          .blend = gx::BlendKind::Alpha});
+    m_pipeline = gx::createMeshPipeline(device.device(), {
+                                                             .vertexShader = kLiquidVert,
+                                                             .fragmentShader = kLiquidFrag,
+                                                             .bindings = bindings,
+                                                             .attributes = attributes,
+                                                             .layout = *m_layout,
+                                                             .colorFormat = colorFormat,
+                                                             .depthFormat = depthFormat,
+                                                             .blend = gx::BlendKind::Alpha,
+                                                         });
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
@@ -234,7 +253,9 @@ const LiquidRenderer::Animation& LiquidRenderer::animation(std::uint32_t typeId,
         a.textures.push_back(m_textures.acquire(path, uploader, SamplerMode::Repeat));
         a.frames.push_back(a.textures.back().slot());
     }
-    if (a.frames.empty()) a.frames.push_back(TextureCache::kFallbackSlot);
+    if (a.frames.empty()) {
+        a.frames.push_back(TextureCache::kFallbackSlot);
+    }
     return m_animations.emplace(typeId, std::move(a)).first->second;
 }
 
@@ -242,21 +263,27 @@ std::vector<std::string> liquidFramePaths(const vfs::FileSystem& fs, const Liqui
     std::vector<std::string> out;
     const auto percent = type.texture.find("%d");
     if (percent == std::string::npos) {
-        if (!type.texture.empty()) out.push_back(type.texture);
+        if (!type.texture.empty()) {
+            out.push_back(type.texture);
+        }
         return out;
     }
     // Frames are numbered from 1; load until one is missing (fast water has 16, most have 30).
     for (std::uint32_t i = 1; i <= kMaxFrames; ++i) {
         std::string path = type.texture;
         path.replace(percent, 2, std::to_string(i));
-        if (!fs.exists(path)) break;
+        if (!fs.exists(path)) {
+            break;
+        }
         out.push_back(std::move(path));
     }
     return out;
 }
 
 void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader) {
-    if (adt.liquids.empty()) return;
+    if (adt.liquids.empty()) {
+        return;
+    }
     const formats::TileCoord coord{.tx = tx, .ty = ty};
     auto mesh = std::make_unique<Mesh>();
     const auto [ox, oy] = coord.origin(); // TileCoord carries the tx-from-y transposition
@@ -265,7 +292,9 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
 
     // Group by type so each tile needs one draw per liquid type.
     std::map<std::uint32_t, std::vector<const formats::AdtLiquid*>> byType;
-    for (const auto& l : adt.liquids) byType[l.type].push_back(&l);
+    for (const auto& l : adt.liquids) {
+        byType[l.type].push_back(&l);
+    }
 
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
@@ -274,7 +303,9 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
         const auto& type = m_types.find(typeId);
         Mesh::Draw draw{.type = typeId, .firstIndex = static_cast<std::uint32_t>(indices.size()), .indexCount = 0};
         for (const auto* l : liquids) {
-            if (l->chunk >= adt.chunks.size()) continue;
+            if (l->chunk >= adt.chunks.size()) {
+                continue;
+            }
             const auto& chunk = adt.chunks[l->chunk];
             const auto base = static_cast<std::uint32_t>(vertices.size());
             const int columns = l->width + 1;
@@ -303,17 +334,25 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
             }
             for (int r = 0; r < l->height; ++r) {
                 for (int c = 0; c < l->width; ++c) {
-                    if (!l->hasCell(l->x + c, l->y + r)) continue;
+                    if (!l->hasCell(l->x + c, l->y + r)) {
+                        continue;
+                    }
                     const auto i0 = base + static_cast<std::uint32_t>(r * columns + c);
-                    const auto i1 = i0 + 1, i2 = i0 + static_cast<std::uint32_t>(columns), i3 = i2 + 1;
+                    const auto i1 = i0 + 1;
+                    const auto i2 = i0 + static_cast<std::uint32_t>(columns);
+                    const auto i3 = i2 + 1;
                     indices.insert(indices.end(), {i0, i2, i1, i1, i2, i3});
                 }
             }
         }
         draw.indexCount = static_cast<std::uint32_t>(indices.size()) - draw.firstIndex;
-        if (draw.indexCount > 0) mesh->draws.push_back(draw);
+        if (draw.indexCount > 0) {
+            mesh->draws.push_back(draw);
+        }
     }
-    if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
+    if (!addMesh(std::move(mesh), vertices, indices, uploader)) {
+        return;
+    }
 }
 
 void LiquidRenderer::removeTile(int tx, int ty) {
@@ -373,7 +412,9 @@ std::span<const glm::vec4> cutsOf(std::span<const LiquidCellClip> clips, std::ui
 // cut by portals, as fans); docs/re/liquids.md#wmo-liquids-mliq.
 void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t groupType, const WmoLiquidPlace& at,
                                   gx::Uploader& uploader) {
-    if (liquid.tiles.empty()) return;
+    if (liquid.tiles.empty()) {
+        return;
+    }
     const auto look = wmoLiquidLook(m_types, groupType, at.groupFlags, at.materialColor);
     const auto typeId = look.type;
     animation(typeId, uploader);
@@ -427,7 +468,9 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
     std::size_t cut = 0;
     for (std::uint32_t y = 0; y < liquid.yTiles; ++y) {
         for (std::uint32_t x = 0; x < liquid.xTiles; ++x) {
-            if (!liquid.hasTile(x, y)) continue;
+            if (!liquid.hasTile(x, y)) {
+                continue;
+            }
             ++cells;
             if (const auto planes = cutsOf(at.clips, y * liquid.xTiles + x, nextClip); !planes.empty()) {
                 addCut(x, y, planes, vertices, indices);
@@ -435,11 +478,15 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
                 continue;
             }
             const auto i0 = y * liquid.xVerts + x;
-            const auto i1 = i0 + 1, i2 = i0 + liquid.xVerts, i3 = i2 + 1;
+            const auto i1 = i0 + 1;
+            const auto i2 = i0 + liquid.xVerts;
+            const auto i3 = i2 + 1;
             indices.insert(indices.end(), {i0, i2, i1, i1, i2, i3});
         }
     }
-    if (indices.empty()) return;
+    if (indices.empty()) {
+        return;
+    }
     const auto& first = vertices[indices.front()].pos;
     log::debug("liquid: WMO liquid type {}{}, colour {:08x}, {} cells ({} cut by portals), first at ({:.0f}, {:.0f}, "
                "{:.1f})",
@@ -451,13 +498,17 @@ void LiquidRenderer::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_
         .indexCount = static_cast<std::uint32_t>(indices.size()),
         .interior = look.interior,
     });
-    if (!addMesh(std::move(mesh), vertices, indices, uploader)) return;
+    if (!addMesh(std::move(mesh), vertices, indices, uploader)) {
+        return;
+    }
 }
 
 bool LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex> vertices,
                              std::span<const std::uint32_t> indices, gx::Uploader& uploader) {
     static_assert(sizeof(Vertex) == 28);
-    if (indices.empty()) return true;
+    if (indices.empty()) {
+        return true;
+    }
     auto buffers = gx::createMesh(m_device, uploader, vertices, indices);
     if (!buffers) {
         log::error("liquid: {}", buffers.error());
@@ -471,14 +522,18 @@ bool LiquidRenderer::addMesh(std::unique_ptr<Mesh> mesh, std::span<const Vertex>
 
 void LiquidRenderer::draw(const gx::FrameContext& frame, const Camera& camera, const LightState& light,
                           std::uint64_t timeMs, bool outdoor, const WmoGroupFilter* wmoGroups) const {
-    if (m_meshes.empty()) return;
+    if (m_meshes.empty()) {
+        return;
+    }
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                            {m_uniforms.set(frame.frameSlot), m_textures.set()}, {});
     PushConstants pc{};
     for (const auto& mesh : m_meshes) {
-        if (!mesh->wmo && !outdoor) continue;
+        if (!mesh->wmo && !outdoor) {
+            continue;
+        }
         if (mesh->wmo && wmoGroups != nullptr && !(*wmoGroups)(mesh->owner, mesh->group)) {
             continue; // its group was not drawn
         }

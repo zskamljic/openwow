@@ -13,8 +13,10 @@ using ow::test::StateUpdateBuilder;
 
 TEST_CASE("net: SMSG_ATTACKSTART carries the attacker and the target") {
     // The real payloads from a live capture (2026-10-17) are 16 bytes: two full u64s.
-    const std::vector<std::uint8_t> payload = {0xeb, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, //
-                                               0xb7, 0x03, 0x00, 0x45, 0x00, 0x00, 0x30, 0xf1};
+    const std::vector<std::uint8_t> payload = {
+        0xeb, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, //
+        0xb7, 0x03, 0x00, 0x45, 0x00, 0x00, 0x30, 0xf1,
+    };
     const auto parsed = parseAttackStart(payload);
     REQUIRE(parsed);
     CHECK(parsed->attacker == 0x3EB);
@@ -27,9 +29,11 @@ TEST_CASE("net: SMSG_ATTACKSTART carries the attacker and the target") {
 TEST_CASE("net: SMSG_ATTACKSTOP packs its guids and adds nowDead") {
     // The real payloads from a live capture (2026-10-17): a 6-byte packed guid for the wolf, a
     // 3-byte one for us, then the u32 - 13 bytes in all. The attack start above is full u64s.
-    const std::vector<std::uint8_t> payload = {0xcb, 0xb7, 0x03, 0x45, 0x30, 0xf1, //
-                                               0x03, 0xeb, 0x03,                   //
-                                               0x01, 0x00, 0x00, 0x00};
+    const std::vector<std::uint8_t> payload = {
+        0xcb, 0xb7, 0x03, 0x45, 0x30, 0xf1, //
+        0x03, 0xeb, 0x03,                   //
+        0x01, 0x00, 0x00, 0x00,
+    };
     const auto parsed = parseAttackStop(payload);
     REQUIRE(parsed);
     CHECK(parsed->attacker == 0xF1300000450003B7);

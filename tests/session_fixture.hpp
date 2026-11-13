@@ -66,9 +66,12 @@ public:
     std::expected<net::WorldPacket, std::string> receive() override {
         std::unique_lock lock(m_mutex);
         // Short, so Session's thread notices a shutdown quickly; a timeout is harmless to it.
-        if (!m_ready.wait_for(lock, std::chrono::milliseconds(5), [&] { return m_closed || !m_incoming.empty(); }))
+        if (!m_ready.wait_for(lock, std::chrono::milliseconds(5), [&] { return m_closed || !m_incoming.empty(); })) {
             return std::unexpected(std::string(net::kReceiveTimedOut));
-        if (m_closed) return std::unexpected(std::string("closed"));
+        }
+        if (m_closed) {
+            return std::unexpected(std::string("closed"));
+        }
         auto p = std::move(m_incoming.front());
         m_incoming.pop_front();
         return p;
@@ -97,10 +100,16 @@ using Fields = std::map<std::uint16_t, std::uint32_t>;
 inline void writeValues(core::ByteWriter& w, const Fields& fields) {
     const std::size_t blocks = fields.empty() ? 0 : fields.rbegin()->first / 32 + 1;
     std::vector<std::uint32_t> mask(blocks);
-    for (const auto& [field, value] : fields) mask[field / 32] |= 1u << (field % 32);
+    for (const auto& [field, value] : fields) {
+        mask[field / 32] |= 1u << (field % 32);
+    }
     w.put(static_cast<std::uint8_t>(blocks));
-    for (const auto m : mask) w.put(m);
-    for (const auto& [field, value] : fields) w.put(value);
+    for (const auto m : mask) {
+        w.put(m);
+    }
+    for (const auto& [field, value] : fields) {
+        w.put(value);
+    }
 }
 
 class SessionFixture {
@@ -130,8 +139,9 @@ public:
         const auto before = m_session->stats().received;
         m_transport->push(opcode, std::move(payload));
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        while (m_session->stats().received == before && std::chrono::steady_clock::now() < deadline)
+        while (m_session->stats().received == before && std::chrono::steady_clock::now() < deadline) {
             m_session->update();
+        }
         REQUIRE_MESSAGE(m_session->stats().received > before, "the session never handled opcode " << opcode);
     }
 
@@ -147,7 +157,9 @@ public:
         w.put(movementFlags).put(std::uint16_t{0}).put(std::uint32_t{1}); // movement flags, flags2, time
         w.put(kX).put(kY).put(kZ).put(0.0f);                              // position, orientation
         w.put(std::uint32_t{0});                                          // fall time
-        for (int i = 0; i < 9; ++i) w.put(7.0f);                          // speeds
+        for (int i = 0; i < 9; ++i) {
+            w.put(7.0f); // speeds
+        }
         Fields all = fields;
         all.emplace(net::uf::OBJECT_FIELD_GUID, static_cast<std::uint32_t>(guid));
         all.emplace(net::uf::OBJECT_FIELD_GUID + 1, static_cast<std::uint32_t>(guid >> 32));
@@ -181,10 +193,12 @@ public:
     }
 
     // The payloads Session sent with `opcode` since the fixture logged in (or clearSent()).
-    std::vector<std::vector<std::uint8_t>> sent(std::uint32_t opcode) const {
+    [[nodiscard]] std::vector<std::vector<std::uint8_t>> sent(std::uint32_t opcode) const {
         std::vector<std::vector<std::uint8_t>> out;
         for (auto const& s : m_transport->sent()) {
-            if (s.opcode == opcode) out.push_back(s.payload);
+            if (s.opcode == opcode) {
+                out.push_back(s.payload);
+            }
         }
         return out;
     }
@@ -195,14 +209,18 @@ private:
         core::ByteWriter w;
         w.put(std::uint8_t{1});
         w.put(kSelf).cstring("Owtwo");
-        w.put(std::uint8_t{1}).put(std::uint8_t{1}).put(std::uint8_t{0});    // human warrior, male
-        for (int i = 0; i < 5; ++i) w.put(std::uint8_t{0});                  // skin, face, hair, colour, facial
+        w.put(std::uint8_t{1}).put(std::uint8_t{1}).put(std::uint8_t{0}); // human warrior, male
+        for (int i = 0; i < 5; ++i) {
+            w.put(std::uint8_t{0}); // skin, face, hair, colour, facial
+        }
         w.put(std::uint8_t{3});                                              // level
         w.put(std::uint32_t{12}).put(kMap).put(kX).put(kY).put(kZ);          // zone, map, position
         w.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}); // guild, flags, customise
         w.put(std::uint8_t{0});                                              // first login
         w.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}); // pet
-        for (int i = 0; i < 23; ++i) w.put(std::uint32_t{0}).put(std::uint8_t{0}).put(std::uint32_t{0});
+        for (int i = 0; i < 23; ++i) {
+            w.put(std::uint32_t{0}).put(std::uint8_t{0}).put(std::uint32_t{0});
+        }
         return std::move(w).data();
     }
 

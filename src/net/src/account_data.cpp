@@ -13,11 +13,14 @@ std::expected<AccountDataTimes, std::string> parseAccountDataTimes(std::span<con
     out.serverTime = r.getOr<std::uint32_t>(0);
     (void)r.getOr<std::uint8_t>(0); // always 1
     out.mask = r.getOr<std::uint32_t>(0);
-    for (std::size_t i = 0; i < account_data::kTypes; ++i)
+    for (std::size_t i = 0; i < account_data::kTypes; ++i) {
         if ((out.mask & (1u << i)) != 0) {
             out.times[i] = r.getOr<std::uint32_t>(0);
         }
-    if (!r.ok()) return std::unexpected("truncated SMSG_ACCOUNT_DATA_TIMES");
+    }
+    if (!r.ok()) {
+        return std::unexpected("truncated SMSG_ACCOUNT_DATA_TIMES");
+    }
     return out;
 }
 
@@ -36,11 +39,19 @@ std::expected<AccountData, std::string> parseUpdateAccountData(std::span<const s
     out.type = r.getOr<std::uint32_t>(0);
     out.time = r.getOr<std::uint32_t>(0);
     const auto size = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated SMSG_UPDATE_ACCOUNT_DATA");
-    if (out.type >= account_data::kTypes) return std::unexpected("unknown account data type");
-    if (size == 0) return out;
+    if (!r.ok()) {
+        return std::unexpected("truncated SMSG_UPDATE_ACCOUNT_DATA");
+    }
+    if (out.type >= account_data::kTypes) {
+        return std::unexpected("unknown account data type");
+    }
+    if (size == 0) {
+        return out;
+    }
     auto inflated = inflateExact(payload.subspan(payload.size() - r.remaining()), size, kMaxSize);
-    if (!inflated) return std::unexpected(inflated.error());
+    if (!inflated) {
+        return std::unexpected(inflated.error());
+    }
     out.text.assign(inflated->begin(), inflated->end());
     return out;
 }

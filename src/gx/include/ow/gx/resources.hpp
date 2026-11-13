@@ -45,11 +45,11 @@ public:
     [[nodiscard]] static std::expected<Buffer, std::string> create(const Device& device, vk::DeviceSize size,
                                                                    vk::BufferUsageFlags usage, bool hostVisible);
 
-    vk::Buffer handle() const { return m_allocation ? m_allocation.get_deleter().buffer : vk::Buffer{}; }
-    vk::DeviceSize size() const { return m_allocation ? m_size : 0; }
+    [[nodiscard]] vk::Buffer handle() const { return m_allocation ? m_allocation.get_deleter().buffer : vk::Buffer{}; }
+    [[nodiscard]] vk::DeviceSize size() const { return m_allocation ? m_size : 0; }
     // Host-visible buffers only (empty otherwise): the persistently mapped memory.
-    std::span<std::byte> mapped() const { return m_allocation ? m_mapped : std::span<std::byte>{}; }
-    template <typename T> std::span<T> mappedAs() const {
+    [[nodiscard]] std::span<std::byte> mapped() const { return m_allocation ? m_mapped : std::span<std::byte>{}; }
+    template <typename T> [[nodiscard]] std::span<T> mappedAs() const {
         const auto bytes = mapped();
         return {reinterpret_cast<T*>(bytes.data()), bytes.size() / sizeof(T)};
     }
@@ -76,9 +76,9 @@ public:
     // As for Buffer: allocation can fail, so creation returns a result instead of throwing.
     [[nodiscard]] static std::expected<Image, std::string> create(const Device& device, const ImageDesc& desc);
 
-    vk::Image handle() const { return m_allocation ? m_allocation.get_deleter().image : vk::Image{}; }
-    vk::ImageView view() const { return *m_view; }
-    const ImageDesc& desc() const { return m_desc; }
+    [[nodiscard]] vk::Image handle() const { return m_allocation ? m_allocation.get_deleter().image : vk::Image{}; }
+    [[nodiscard]] vk::ImageView view() const { return *m_view; }
+    [[nodiscard]] const ImageDesc& desc() const { return m_desc; }
     explicit operator bool() const { return m_allocation != nullptr; }
 
 private:

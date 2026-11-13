@@ -15,7 +15,8 @@ using namespace ow;
 
 TEST_CASE("random: deterministic, signed floats in [-1, 1]") {
     const auto& table = core::fallbackRandomTable();
-    core::LaggedRandom a(table, 1234), b(table, 0);
+    core::LaggedRandom a(table, 1234);
+    core::LaggedRandom b(table, 0);
     b.reseed(1234);
     for (int i = 0; i < 1000; ++i) {
         CHECK(a.next() == b.next());
@@ -49,9 +50,11 @@ TEST_CASE("detail: generator on Elwynn (32_48)" * doctest::skip(!ow::test::clien
     auto adt = formats::parseAdt(*bytes, false);
     REQUIRE(adt.has_value());
 
-    std::size_t total = 0, shadowed = 0;
+    std::size_t total = 0;
+    std::size_t shadowed = 0;
     std::map<std::uint32_t, int> byDoodad;
-    std::vector<world::DetailPlacement> out, again;
+    std::vector<world::DetailPlacement> out;
+    std::vector<world::DetailPlacement> again;
     for (const auto& c : adt->chunks) {
         const auto chunk = world::DetailChunk::from(c, 32, 48);
         world::generateDetailDoodads(chunk, *effects, 64, *table, out);

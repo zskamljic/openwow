@@ -103,7 +103,9 @@ std::expected<Args, std::string> parseArgs(int argc, char* const* argv) {
             args.fail("unknown option");
         }
     }
-    if (args.failed()) return std::unexpected(args.what());
+    if (args.failed()) {
+        return std::unexpected(args.what());
+    }
     return a;
 }
 
@@ -119,9 +121,14 @@ bool listCharacters(ow::client::Session& s) {
                      c.guid, c.level, c.race, c.cls, c.map, c.zone, c.x, c.y, c.z);
         std::string worn;
         constexpr std::size_t kWornSlots = 19; // CHAR_ENUM's equipment slots, not the 4 bags after them
-        for (std::size_t slot = 0; slot < kWornSlots; ++slot)
-            if (c.equipment[slot].displayId != 0) worn += std::format(" {}:{}", slot, c.equipment[slot].displayId);
-        if (!worn.empty()) std::println("    wears (slot:display){}", worn);
+        for (std::size_t slot = 0; slot < kWornSlots; ++slot) {
+            if (c.equipment[slot].displayId != 0) {
+                worn += std::format(" {}:{}", slot, c.equipment[slot].displayId);
+            }
+        }
+        if (!worn.empty()) {
+            std::println("    wears (slot:display){}", worn);
+        }
     }
     return true;
 }
@@ -185,8 +192,12 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
         }
         if (!spoken) {
             spoken = true;
-            if (!a.say.empty()) s.say(a.say);
-            if (!a.whisperTo.first.empty()) s.whisper(a.whisperTo.first, a.whisperTo.second);
+            if (!a.say.empty()) {
+                s.say(a.say);
+            }
+            if (!a.whisperTo.first.empty()) {
+                s.whisper(a.whisperTo.first, a.whisperTo.second);
+            }
         }
         if (loot && !loot->update(s)) {
             break;
@@ -211,7 +222,9 @@ int main(int argc, char** argv) {
         return usage();
     }
     const Args& a = *parsed;
-    if (a.user.empty()) return usage();
+    if (a.user.empty()) {
+        return usage();
+    }
 
     const char* home = std::getenv("HOME");
     auto names = ow::net::loadOpcodeNames(std::string((home != nullptr) ? home : "") +
@@ -240,7 +253,11 @@ int main(int argc, char** argv) {
         }
         std::println("created character '{}'", a.create);
     }
-    if (!listCharacters(**session)) return 1;
-    if (a.enter.empty()) return 0;
+    if (!listCharacters(**session)) {
+        return 1;
+    }
+    if (a.enter.empty()) {
+        return 0;
+    }
     return playInWorld(**session, a, opNames);
 }

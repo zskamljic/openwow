@@ -309,8 +309,9 @@ bool loginOption(std::string_view a, core::ArgParser& args, Options& o) {
 // A bad number used to reach std::stoi, which threw std::invalid_argument straight out of main;
 // now the first problem is reported once, after the loop.
 std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_view text) {
-    static constexpr std::array kKeys{"forward",     "backward", "turnleft", "turnright", "strafeleft",
-                                      "straferight", "jump",     "sink",     "walk"};
+    static constexpr std::array kKeys{
+        "forward", "backward", "turnleft", "turnright", "strafeleft", "straferight", "jump", "sink", "walk",
+    };
     std::vector<KeyEvent> out;
     for (const auto word : text | std::views::split(' ')) {
         const std::string_view w(word.begin(), word.end());

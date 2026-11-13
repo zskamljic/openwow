@@ -67,7 +67,7 @@ public:
     // Frees the tile's GPU resources: the caller makes sure no frame in flight still uses them.
     void removeTile(int tx, int ty);
     void draw(const gx::FrameContext& frame, const Camera& camera) const;
-    std::size_t tileCount() const { return m_tiles.size(); }
+    [[nodiscard]] std::size_t tileCount() const { return m_tiles.size(); }
 
     // The client's `specular` CVar: MTEX textures are loaded as their "<name>_s.blp" sibling (same
     // RGB, alpha = the specular mask) and the highlight term is applied. Tiles already built keep

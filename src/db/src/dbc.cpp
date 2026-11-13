@@ -12,17 +12,23 @@ namespace ow::db {
 static constexpr std::uint32_t kWdbcMagic = 0x43424457; // 'WDBC' little-endian
 
 std::expected<DbcFile, DbcError> DbcFile::load(std::vector<std::uint8_t> data) {
-    if (data.size() < sizeof(DbcHeader)) return std::unexpected(DbcError::TooSmall);
+    if (data.size() < sizeof(DbcHeader)) {
+        return std::unexpected(DbcError::TooSmall);
+    }
 
     DbcHeader hdr;
     std::memcpy(&hdr, data.data(), sizeof(hdr));
 
-    if (hdr.magic != kWdbcMagic) return std::unexpected(DbcError::BadMagic);
+    if (hdr.magic != kWdbcMagic) {
+        return std::unexpected(DbcError::BadMagic);
+    }
 
     const std::size_t expectedSize =
         sizeof(DbcHeader) + static_cast<std::size_t>(hdr.recordCount) * hdr.recordSize + hdr.stringBlockSize;
 
-    if (data.size() != expectedSize) return std::unexpected(DbcError::SizeMismatch);
+    if (data.size() != expectedSize) {
+        return std::unexpected(DbcError::SizeMismatch);
+    }
 
     DbcFile file;
     file.m_header = hdr;

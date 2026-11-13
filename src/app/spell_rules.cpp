@@ -61,29 +61,44 @@ bool hasAura(const UnitState& u, std::uint32_t spellId) { return std::ranges::co
 // The shapeshift rules. orig: 0x0072BAC0.
 std::optional<std::uint8_t> checkForm(const SpellInfo& spell, const UnitState& caster) {
     const auto formBit = caster.form != 0 ? std::uint64_t{1} << ((caster.form - 1) & 63) : 0;
-    if ((spell.stancesNot & formBit) != 0) return cr::NotShapeshift;
-    if ((spell.stances & formBit) != 0) return std::nullopt;
+    if ((spell.stancesNot & formBit) != 0) {
+        return cr::NotShapeshift;
+    }
+    if ((spell.stances & formBit) != 0) {
+        return std::nullopt;
+    }
     // Shapeshifted is a form without flag 1: a warrior's stances, Stealth and Shadowform have it and count as not
     // shapeshifted (orig: 0x00721CA0), so Attributes 0x10000 (the stances themselves) is no bar in them.
     constexpr std::uint32_t kFormStance = 0x1;
     if (caster.form != 0 && (caster.formFlags & kFormStance) == 0) {
         // A form whose SpellShapeshiftForm flags have 0x400 allows only its own stance spells.
         constexpr std::uint32_t kFormNoSpells = 0x400;
-        if ((spell.attributes[0] & kAttr0NotShapeshift) != 0 || (caster.formFlags & kFormNoSpells) != 0)
+        if ((spell.attributes[0] & kAttr0NotShapeshift) != 0 || (caster.formFlags & kFormNoSpells) != 0) {
             return cr::NotShapeshift;
+        }
     } else if ((spell.attributes[2] & kAttr2NoShapeshiftNeeded) != 0) {
         return std::nullopt;
     }
-    if (spell.stances != 0) return cr::OnlyShapeshift;
+    if (spell.stances != 0) {
+        return cr::OnlyShapeshift;
+    }
     return std::nullopt;
 }
 
 // The caster's own aura state and aura spell rules (0x0080B5D0 and 0x00739650 alike).
 std::optional<std::uint8_t> checkCasterAuras(const SpellInfo& spell, const UnitState& caster) {
-    if (spell.casterAuraState != 0 && !hasAuraState(caster, spell.casterAuraState)) return cr::CasterAuraState;
-    if (spell.casterAuraStateNot != 0 && hasAuraState(caster, spell.casterAuraStateNot)) return cr::CasterAuraState;
-    if (spell.casterAuraSpell != 0 && !hasAura(caster, spell.casterAuraSpell)) return cr::CasterAuraState;
-    if (spell.excludeCasterAuraSpell != 0 && hasAura(caster, spell.excludeCasterAuraSpell)) return cr::CasterAuraState;
+    if (spell.casterAuraState != 0 && !hasAuraState(caster, spell.casterAuraState)) {
+        return cr::CasterAuraState;
+    }
+    if (spell.casterAuraStateNot != 0 && hasAuraState(caster, spell.casterAuraStateNot)) {
+        return cr::CasterAuraState;
+    }
+    if (spell.casterAuraSpell != 0 && !hasAura(caster, spell.casterAuraSpell)) {
+        return cr::CasterAuraState;
+    }
+    if (spell.excludeCasterAuraSpell != 0 && hasAura(caster, spell.excludeCasterAuraSpell)) {
+        return cr::CasterAuraState;
+    }
     return std::nullopt;
 }
 
@@ -91,28 +106,45 @@ std::optional<std::uint8_t> checkCasterAuras(const SpellInfo& spell, const UnitS
 // effect's implicit target.
 std::optional<std::uint8_t> checkTargetAuras(const SpellInfo& spell, const CastTarget* target) {
     if (spell.targetAuraState == 0 && spell.targetAuraStateNot == 0 && spell.targetAuraSpell == 0 &&
-        spell.excludeTargetAuraSpell == 0)
+        spell.excludeTargetAuraSpell == 0) {
         return std::nullopt;
+    }
     if (target == nullptr) {
-        if (spell.targetAuraState != 0 || spell.targetAuraSpell != 0) return cr::TargetAuraState;
+        if (spell.targetAuraState != 0 || spell.targetAuraSpell != 0) {
+            return cr::TargetAuraState;
+        }
         return std::nullopt;
     }
     const auto& u = target->unit;
-    if (spell.targetAuraState != 0 && !hasAuraState(u, spell.targetAuraState)) return cr::TargetAuraState;
-    if (spell.targetAuraStateNot != 0 && hasAuraState(u, spell.targetAuraStateNot)) return cr::TargetAuraState;
-    if (spell.targetAuraSpell != 0 && !hasAura(u, spell.targetAuraSpell)) return cr::TargetAuraState;
-    if (spell.excludeTargetAuraSpell != 0 && hasAura(u, spell.excludeTargetAuraSpell)) return cr::TargetAuraState;
+    if (spell.targetAuraState != 0 && !hasAuraState(u, spell.targetAuraState)) {
+        return cr::TargetAuraState;
+    }
+    if (spell.targetAuraStateNot != 0 && hasAuraState(u, spell.targetAuraStateNot)) {
+        return cr::TargetAuraState;
+    }
+    if (spell.targetAuraSpell != 0 && !hasAura(u, spell.targetAuraSpell)) {
+        return cr::TargetAuraState;
+    }
+    if (spell.excludeTargetAuraSpell != 0 && hasAura(u, spell.excludeTargetAuraSpell)) {
+        return cr::TargetAuraState;
+    }
     switch (spell.implicitTargetA[0]) {
     case 6:
-        if (!target->canAttack) return cr::BadTargets;
+        if (!target->canAttack) {
+            return cr::BadTargets;
+        }
         break;
     case 21:
-        if (!target->friendly) return cr::BadTargets;
+        if (!target->friendly) {
+            return cr::BadTargets;
+        }
         break;
     case 35:
     case 57:
     case 61:
-        if (!target->groupMember || !target->friendly) return cr::BadTargets;
+        if (!target->groupMember || !target->friendly) {
+            return cr::BadTargets;
+        }
         break;
     default: break;
     }
@@ -453,8 +485,9 @@ UnitState unitState(const object::Object& o) {
     u.player = o.type() == net::ObjectTypeId::Player;
     u.health = static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_HEALTH));
     u.dead = u.health <= 0;
-    for (std::uint16_t p = 0; p < u.power.size(); ++p)
+    for (std::size_t p = 0; p < u.power.size(); ++p) {
         u.power[p] = static_cast<std::int32_t>(o.u32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + p)));
+    }
     u.baseMana = static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_BASE_MANA));
     u.baseHealth = static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_BASE_HEALTH));
     u.level = o.u32(uf::UNIT_FIELD_LEVEL);
@@ -522,15 +555,22 @@ std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellIn
     if ((caster.modifiers == nullptr) || spell.spellFamily == 0 || spell.spellFamily != caster.family) {
         return std::nullopt;
     }
-    if ((spell.attributes[3] & kAttr3NoSpellMods) != 0) return std::nullopt;
-    std::int32_t flat = 0, pct = 0;
+    if ((spell.attributes[3] & kAttr3NoSpellMods) != 0) {
+        return std::nullopt;
+    }
+    std::int32_t flat = 0;
+    std::int32_t pct = 0;
     for (std::size_t bit = 0; bit < net::kSpellModifierBits; ++bit) {
-        if ((spell.spellFamilyFlags[bit / 32] & (1u << (bit % 32))) == 0) continue;
+        if ((spell.spellFamilyFlags[bit / 32] & (1u << (bit % 32))) == 0) {
+            continue;
+        }
         const auto at = bit * net::kSpellModifierOps + op;
         flat += caster.modifiers->flat[at];
         pct += caster.modifiers->pct[at];
     }
-    if (flat == 0 && pct == 0) return std::nullopt;
+    if (flat == 0 && pct == 0) {
+        return std::nullopt;
+    }
     return std::pair{flat, std::max(pct + 100, 0)};
 }
 
@@ -691,18 +731,23 @@ std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
     const auto scaled = static_cast<float>(cost + modifier) * multiplier;
     auto rounded = static_cast<std::int32_t>(std::lround(scaled));
     // SPELLMOD_COST: (cost + flat) * pct / 100, in integers as the client does it.
-    if (const auto mod = spellModifier(spell, caster, kSpellModCost))
+    if (const auto mod = spellModifier(spell, caster, kSpellModCost)) {
         rounded = (rounded + mod->first) * mod->second / 100;
+    }
     return std::max(rounded, 0);
 }
 
 bool hasPower(const SpellInfo& spell, const UnitState& caster) {
     const auto cost = powerCost(spell, caster);
-    if (spell.powerType == kPowerHealth) return cost < caster.health;
+    if (spell.powerType == kPowerHealth) {
+        return cost < caster.health;
+    }
     if (spell.powerType == kPowerRunes) {
         return hasRunes(spell, caster); // orig: 0x005EE5B0
     }
-    if (spell.powerType < 0 || static_cast<std::size_t>(spell.powerType) >= caster.power.size()) return true;
+    if (spell.powerType < 0 || static_cast<std::size_t>(spell.powerType) >= caster.power.size()) {
+        return true;
+    }
     return cost <= caster.power[static_cast<std::size_t>(spell.powerType)];
 }
 
@@ -721,15 +766,30 @@ std::string_view noPowerError(std::int32_t powerType) {
 }
 
 std::optional<std::uint8_t> checkUsable(const SpellInfo& spell, const UnitState& caster, const CastTarget* target) {
-    if (spell.effect[0] == kEffectTradeSkill) return std::nullopt;
-    if (caster.dead && (spell.attributes[0] & kAttr0CastableWhileDead) == 0) return cr::CasterDead;
-    if (const auto r = checkForm(spell, caster)) return r;
-    if ((spell.attributes[0] & kAttr0OnlyStealthed) != 0 && !caster.stealthed) return cr::OnlyStealthed;
-    if ((spell.attributes[0] & kAttr0NotInCombat) != 0 && (caster.flags & kUnitFlagInCombat) != 0)
+    if (spell.effect[0] == kEffectTradeSkill) {
+        return std::nullopt;
+    }
+    if (caster.dead && (spell.attributes[0] & kAttr0CastableWhileDead) == 0) {
+        return cr::CasterDead;
+    }
+    if (const auto r = checkForm(spell, caster)) {
+        return r;
+    }
+    if ((spell.attributes[0] & kAttr0OnlyStealthed) != 0 && !caster.stealthed) {
+        return cr::OnlyStealthed;
+    }
+    if ((spell.attributes[0] & kAttr0NotInCombat) != 0 && (caster.flags & kUnitFlagInCombat) != 0) {
         return cr::AffectingCombat;
-    if (const auto r = checkCasterAuras(spell, caster)) return r;
-    if (const auto r = checkTargetAuras(spell, target)) return r;
-    if (!hasPower(spell, caster)) return cr::NoPower;
+    }
+    if (const auto r = checkCasterAuras(spell, caster)) {
+        return r;
+    }
+    if (const auto r = checkTargetAuras(spell, target)) {
+        return r;
+    }
+    if (!hasPower(spell, caster)) {
+        return cr::NoPower;
+    }
     return std::nullopt;
 }
 
@@ -760,7 +820,9 @@ std::optional<std::uint8_t> checkPet(const SpellInfo& spell, const UnitState& ca
 } // namespace
 
 std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& caster, const AutoActions& autos) {
-    if (!hasPower(spell, caster)) return cr::NoPower;
+    if (!hasPower(spell, caster)) {
+        return cr::NoPower;
+    }
     if (const auto pet = checkPet(spell, caster)) {
         return pet;
     }
@@ -768,25 +830,36 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
     if (!caster.dead) {
         // Lost control. The client also lets an aura the spell is immune to through (PREVENTED_BY_MECHANIC).
         const bool anyway = (attr[7] & kAttr7UsableWhileControlLost) != 0;
-        if ((caster.flags & kUnitFlagStunned) != 0 && (attr[5] & kAttr5UsableWhileStunned) == 0 && !anyway)
+        if ((caster.flags & kUnitFlagStunned) != 0 && (attr[5] & kAttr5UsableWhileStunned) == 0 && !anyway) {
             return cr::Stunned;
-        if (spell.preventionType == kPreventionSilence && (caster.flags & kUnitFlagSilenced) != 0) return cr::Silenced;
-        if (spell.preventionType == kPreventionPacify && (caster.flags & kUnitFlagPacified) != 0) return cr::Pacified;
-        if ((caster.flags & kUnitFlagFleeing) != 0 && (attr[5] & kAttr5UsableWhileFeared) == 0 && !anyway)
+        }
+        if (spell.preventionType == kPreventionSilence && (caster.flags & kUnitFlagSilenced) != 0) {
+            return cr::Silenced;
+        }
+        if (spell.preventionType == kPreventionPacify && (caster.flags & kUnitFlagPacified) != 0) {
+            return cr::Pacified;
+        }
+        if ((caster.flags & kUnitFlagFleeing) != 0 && (attr[5] & kAttr5UsableWhileFeared) == 0 && !anyway) {
             return cr::Fleeing;
-        if ((caster.flags & kUnitFlagConfused) != 0 && (attr[5] & kAttr5UsableWhileConfused) == 0 && !anyway)
+        }
+        if ((caster.flags & kUnitFlagConfused) != 0 && (attr[5] & kAttr5UsableWhileConfused) == 0 && !anyway) {
             return cr::Confused;
+        }
     }
     // (autoDismountFlying, "0" by default, would be needed on a flying mount; flying is not tracked yet.)
     const bool onTaxi = (caster.flags & kUnitFlagTaxiFlight) != 0;
-    if ((attr[0] & kAttr0CastableWhileMounted) == 0 && caster.mounted && !(autos.dismount && !onTaxi))
+    if ((attr[0] & kAttr0CastableWhileMounted) == 0 && caster.mounted && (!autos.dismount || onTaxi)) {
         return cr::NotMounted;
-    if ((attr[0] & kAttr0CastableWhileSitting) == 0 && caster.standState != 0 && !autos.stand) return cr::NotStanding;
+    }
+    if ((attr[0] & kAttr0CastableWhileSitting) == 0 && caster.standState != 0 && !autos.stand) {
+        return cr::NotStanding;
+    }
     // Moving: a channel the movement breaks, or a cast with a cast time that movement interrupts (0x007FF180:
     // a spell a modifier made instant may be cast on the move).
     if (caster.moving && (spell.targets & kTargetLocations) == 0) {
-        if ((attr[1] & kAttr1Channeled) != 0 && (spell.channelInterruptFlags & kInterruptMoveOrTurn) != 0)
+        if ((attr[1] & kAttr1Channeled) != 0 && (spell.channelInterruptFlags & kInterruptMoveOrTurn) != 0) {
             return cr::Moving;
+        }
         if ((spell.interruptFlags & kInterruptMovement) != 0 && (attr[2] & kAttr2MoveWhileCasting) == 0 &&
             (castTime(spell, caster) > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0)) {
             return cr::Moving;
@@ -796,33 +869,46 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
     // flags have 0x100 (0x0071B130). Its flying case (a second CVar) waits for flying.
     constexpr std::uint32_t kFormNoUnshift = 0x100;
     const bool unshift = autos.unshift && !onTaxi && (caster.formFlags & kFormNoUnshift) == 0;
-    if (const auto r = checkForm(spell, caster); r && !(*r == cr::NotShapeshift && unshift)) return r;
-    if ((attr[0] & kAttr0OnlyStealthed) != 0 && !caster.stealthed) return cr::OnlyStealthed;
-    if ((attr[0] & kAttr0NotInCombat) != 0 && (caster.flags & kUnitFlagInCombat) != 0) return cr::AffectingCombat;
+    if (const auto r = checkForm(spell, caster); r && (*r != cr::NotShapeshift || !unshift)) {
+        return r;
+    }
+    if ((attr[0] & kAttr0OnlyStealthed) != 0 && !caster.stealthed) {
+        return cr::OnlyStealthed;
+    }
+    if ((attr[0] & kAttr0NotInCombat) != 0 && (caster.flags & kUnitFlagInCombat) != 0) {
+        return cr::AffectingCombat;
+    }
     return checkCasterAuras(spell, caster);
 }
 
 bool targetFits(const SpellInfo& spell, const CastTarget& target) {
     const auto mask = spellTargetMask(spell);
     const auto& u = target.unit;
-    if ((u.flags & kUnitFlagUntargetable) != 0 && (spell.attributes[6] & kAttr6CanTargetUntargetable) == 0)
+    if ((u.flags & kUnitFlagUntargetable) != 0 && (spell.attributes[6] & kAttr6CanTargetUntargetable) == 0) {
         return false;
+    }
     if (u.health < 1) {
         if ((u.dynamicFlags & kDynFlagDead) == 0 &&
             (mask & (kMaskCorpseAlly | kMaskCorpseEnemy | kMaskUnitDead)) == 0 &&
-            (spell.attributes[2] & kAttr2CanTargetDead) == 0)
+            (spell.attributes[2] & kAttr2CanTargetDead) == 0) {
             return false;
+        }
     } else if ((mask & kMaskUnitDead) != 0) {
         return false;
     }
     if (((mask & kMaskParty) != 0 && target.groupMember && target.friendly) ||
         ((mask & kMaskRaid) != 0 && target.groupMember && target.friendly) ||
         ((mask & kMaskAlly) != 0 && target.friendly) || ((mask & kMaskEnemy) != 0 && target.canAttack) ||
-        ((mask & kMaskUnit) != 0 && (u.flags & kUnitFlagImmuneToPc) == 0))
+        ((mask & kMaskUnit) != 0 && (u.flags & kUnitFlagImmuneToPc) == 0)) {
         return true;
+    }
     // A dead player's corpse: Resurrection takes a friendly one, some spells an enemy one.
-    if (u.health > 0 || !u.player) return false;
-    if ((mask & kMaskCorpseAlly) != 0) return target.friendly;
+    if (u.health > 0 || !u.player) {
+        return false;
+    }
+    if ((mask & kMaskCorpseAlly) != 0) {
+        return target.friendly;
+    }
     return (mask & kMaskCorpseEnemy) != 0 && !target.friendly;
 }
 
@@ -839,22 +925,28 @@ RangeLimits spellRange(const SpellInfo& spell, const UnitState& caster, const Ca
     } else {
         const bool friendly = target.friendly;
         r.min = friendly ? spell.minRangeFriendly : spell.minRange;
-        if ((spell.rangeFlags & 2) != 0) r.min += std::max(reaches + kMeleeExtra, kMinMelee);
+        if ((spell.rangeFlags & 2) != 0) {
+            r.min += std::max(reaches + kMeleeExtra, kMinMelee);
+        }
         r.max = friendly ? spell.maxRangeFriendly : spell.maxRange;
         extra = reaches;
-        if (r.min != 0.0f && (spell.rangeFlags & 2) == 0) r.min += extra;
+        if (r.min != 0.0f && (spell.rangeFlags & 2) == 0) {
+            r.min += extra;
+        }
     }
     // Both running (0x00716FA0 for each: forward, strafing or falling faster than twice the walk speed): a little
     // more, for melee or at a player.
-    if (caster.runningLeeway && target.unit.runningLeeway && ((spell.rangeFlags & 1) != 0 || target.unit.player))
+    if (caster.runningLeeway && target.unit.runningLeeway && ((spell.rangeFlags & 1) != 0 || target.unit.player)) {
         extra += kMovingLeeway;
+    }
     // A player's ranged attack: times the ranged slot's RangedModRange / 100 (0x007FF480 reads inventory slot 17).
     if ((spell.attributes[0] & kAttr0Ranged) != 0 && caster.player && caster.rangedWeaponRange.has_value()) {
         r.max *= caster.rangedWeaponRange.value_or(100.0f) * 0.01f;
     }
     // SPELLMOD_RANGE: (range + flat) * pct / 100, before the reaches.
-    if (const auto mod = spellModifier(spell, caster, kSpellModRange))
+    if (const auto mod = spellModifier(spell, caster, kSpellModRange)) {
         r.max = (r.max + static_cast<float>(mod->first)) * static_cast<float>(mod->second) * 0.01f;
+    }
     r.max += extra;
     return r;
 }
@@ -877,8 +969,12 @@ std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& 
     const auto [min, max] = spellRange(spell, caster, target);
     const auto d = caster.position - target.unit.position;
     const float distance2 = glm::dot(d, d);
-    if (min * min > distance2) return cr::TooClose;
-    if (max * max < distance2) return cr::OutOfRange;
+    if (min * min > distance2) {
+        return cr::TooClose;
+    }
+    if (max * max < distance2) {
+        return cr::OutOfRange;
+    }
     return std::nullopt;
 }
 

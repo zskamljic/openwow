@@ -47,8 +47,10 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     pose.position = glm::dvec3(e.position.x, e.position.y, e.position.z);
     // Keep walking units on the ground we draw: server heights come from its own collision and dead
     // reckoning doesn't follow slopes. Flying units are far from any surface.
-    if (const auto ground = world.groundHeight(pose.position, 2.0); ground && std::abs(*ground - pose.position.z) < 2.0)
+    if (const auto ground = world.groundHeight(pose.position, 2.0);
+        ground && std::abs(*ground - pose.position.z) < 2.0) {
         pose.position.z = *ground;
+    }
     // The model's yaw lags the facing and turns towards a strafe; the spine and head keep to the facing.
     const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
     const float dt = shown.modelMs == 0 ? 0.0f : static_cast<float>(now - shown.modelMs) / 1000.0f;
@@ -117,12 +119,16 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
 bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now,
                             bool attacking) const {
     namespace uf = net::uf;
-    constexpr std::uint32_t kMinAttackMs = 500, kMaxAttackMs = 10000, kMinSwingMs = 300;
+    constexpr std::uint32_t kMinAttackMs = 500;
+    constexpr std::uint32_t kMaxAttackMs = 10000;
+    constexpr std::uint32_t kMinSwingMs = 300;
     if (!attacking) {
         shown.nextSwing = shown.swingEnd = 0;
         return false;
     }
-    if (shown.nextSwing == 0) shown.nextSwing = std::max(now, 1u); // the first swing comes at once
+    if (shown.nextSwing == 0) {
+        shown.nextSwing = std::max(now, 1u); // the first swing comes at once
+    }
     if (now >= shown.nextSwing) {
         const auto attackMs = std::clamp(o.u32(uf::UNIT_FIELD_BASEATTACKTIME), kMinAttackMs, kMaxAttackMs);
         // The two animations the model carries, in turn; {0, 0} when it has neither.
@@ -130,7 +136,9 @@ bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, s
         shown.nextSwing = now + attackMs;
         shown.swingEnd = now + std::max(attackMs / 2, kMinSwingMs);
     }
-    if (now >= shown.swingEnd || shown.swing == 0) return false; // between swings, or no swing at all
+    if (now >= shown.swingEnd || shown.swing == 0) {
+        return false; // between swings, or no swing at all
+    }
     pose.animation = shown.swing;
     pose.loop = false; // a one-shot: it holds its last frame until the next swing
     return true;
@@ -259,10 +267,11 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
     // The packed rotation (it can tilt); without one, the orientation float. The parent rotation
     // field is identity for ordinary gameobjects and repeats the rotation for elevators, so it is
     // not applied (unverified for objects on transports).
-    if (const auto& q = o.rotation(); q && (q->x != 0 || q->y != 0 || q->z != 0))
+    if (const auto& q = o.rotation(); q && (q->x != 0 || q->y != 0 || q->z != 0)) {
         pose.rotation = glm::quat(q->w, q->x, q->y, q->z);
-    else
+    } else {
         pose.rotation = glm::angleAxis(o.orientation(), glm::vec3(0.0f, 0.0f, 1.0f));
+    }
     if (transportPose(o, shown, now, pose)) {
         return pose;
     }
@@ -301,6 +310,41 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
     return pose;
 }
 
+void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, world::World& world) {
+    if (shown.unit != 0) {
+        world.removeUnit(shown.unit);
+    }
+    if (shown.ticket != 0) {
+        world.cancelUnit(shown.ticket);
+    }
+    if (shown.wmo != 0) {
+        world.removeMovableWmo(shown.wmo);
+    }
+    shown = Shown{
+        .look = std::move(look),
+        .valuesVersion = o.valuesVersion(),
+        .emote = {},
+        .seen = true,
+        .stand = {},
+        .modelYaw = {},
+        .modelMs = 0,
+        .transport = {},
+        .transportPose = std::nullopt,
+    };
+    // A WMO (a transport's) is placed by sync() once its first pose is known.
+    if (shown.look.kind != Look::Kind::None && shown.look.kind != Look::Kind::Wmo) {
+        if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
+            if (o.type() == net::ObjectTypeId::Corpse) {
+                log::debug("corpse {:#x}: {}", o.guid(), resolved->model);
+            }
+            shown.lookScale = resolved->scale;
+            shown.ticket = world.requestUnit(std::move(*resolved));
+        } else {
+            log::debug("object {:#x}: {}", o.guid(), resolved.error());
+        }
+    }
+}
+
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
                            std::uint32_t now, const client::AttackTargets& attacks, client::Session* session) {
     namespace uf = net::uf;
@@ -308,14 +352,20 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
     if (world.characters() == nullptr) {
         return;
     }
-    for (auto& [guid, shown] : m_shown) shown.seen = false;
+    for (auto& [guid, shown] : m_shown) {
+        shown.seen = false;
+    }
 
     objects.forEach([&](const object::Object& o) {
-        if (o.guid() == self) return;
+        if (o.guid() == self) {
+            return;
+        }
         const bool isUnit = object::isUnit(o);
         const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
         const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
-        if (!isUnit && !isGameObject && !isCorpse) return;
+        if (!isUnit && !isGameObject && !isCorpse) {
+            return;
+        }
         auto [it, inserted] = m_shown.try_emplace(o.guid());
         Shown& shown = it->second;
         shown.seen = true;
@@ -323,34 +373,7 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         if (inserted || shown.valuesVersion != o.valuesVersion()) {
             shown.valuesVersion = o.valuesVersion();
             if (auto look = m_looks.of(o); inserted || look != shown.look) {
-                if (shown.unit) world.removeUnit(shown.unit);
-                if (shown.ticket) {
-                    world.cancelUnit(shown.ticket);
-                }
-                if (shown.wmo) {
-                    world.removeMovableWmo(shown.wmo);
-                }
-                shown = Shown{
-                    .look = std::move(look),
-                    .valuesVersion = o.valuesVersion(),
-                    .emote = {},
-                    .seen = true,
-                    .stand = {},
-                    .modelYaw = {},
-                    .modelMs = 0,
-                    .transport = {},
-                    .transportPose = std::nullopt,
-                };
-                // A WMO (a transport's) is placed below, once its first pose is known.
-                if (shown.look.kind != Look::Kind::None && shown.look.kind != Look::Kind::Wmo) {
-                    if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
-                        if (isCorpse) log::debug("corpse {:#x}: {}", o.guid(), resolved->model);
-                        shown.lookScale = resolved->scale;
-                        shown.ticket = world.requestUnit(std::move(*resolved));
-                    } else {
-                        log::debug("object {:#x}: {}", o.guid(), resolved.error());
-                    }
-                }
+                relook(o, shown, std::move(look), world);
             }
         }
         // The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
@@ -395,7 +418,9 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         }
 
         float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
-        if (!(scale > 0.0f)) scale = 1.0f;
+        if (!(scale > 0.0f)) {
+            scale = 1.0f;
+        }
         world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
         if (isUnit) {
             world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
@@ -404,13 +429,19 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
             world.setUnitAnimation(shown.unit, pose.animation, pose.loop);
             shown.animation = pose.animation;
             // A gameobject's one-shot (Open/Close/Destroy) plays to its end before the held animation.
-            if (isGameObject && !pose.loop) shown.transitionEnd = now + world.unitAnimationDuration(shown.unit);
+            if (isGameObject && !pose.loop) {
+                shown.transitionEnd = now + world.unitAnimationDuration(shown.unit);
+            }
         }
     });
 
     std::erase_if(m_shown, [&](const auto& entry) {
-        if (entry.second.seen) return false;
-        if (entry.second.unit) world.removeUnit(entry.second.unit);
+        if (entry.second.seen) {
+            return false;
+        }
+        if (entry.second.unit) {
+            world.removeUnit(entry.second.unit);
+        }
         if (entry.second.ticket) {
             world.cancelUnit(entry.second.ticket);
         }
@@ -484,21 +515,28 @@ std::optional<std::uint16_t> ObjectPresenter::selfEmote(const world::PlayerContr
 
 std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, ObjectPresenter& objects,
                                              const db::Database& db, const world::Camera& camera) {
-    if (!session.update()) return std::unexpected(std::format("disconnected: {}", session.disconnectReason()));
+    if (!session.update()) {
+        return std::unexpected(std::format("disconnected: {}", session.disconnectReason()));
+    }
     if (auto tp = session.takeTeleport()) {
         const glm::dvec3 to(tp->position.x, tp->position.y, tp->position.z);
         if (tp->newMap) {
             const auto directory = mapDirectory(db, tp->mapId);
-            if (!directory) return std::unexpected(std::format("map {} is not in Map.dbc", tp->mapId));
+            if (!directory) {
+                return std::unexpected(std::format("map {} is not in Map.dbc", tp->mapId));
+            }
             log::info("moving to map {} ({})", tp->mapId, *directory);
             objects.clear(); // their world units die with the old world
-            if (auto loaded = scene.load(*directory, to, tp->orientation, camera); !loaded)
+            if (auto loaded = scene.load(*directory, to, tp->orientation, camera); !loaded) {
                 return std::unexpected(std::format("cannot load map {}: {}", *directory, loaded.error()));
+            }
             session.finishWorldPort();
         } else if (auto* player = scene.player()) {
             player->teleport(to, tp->orientation);
         }
-        if (const auto* player = scene.player()) session.resetMover(moverState(*player));
+        if (const auto* player = scene.player()) {
+            session.resetMover(moverState(*player));
+        }
     }
     // A server spline moving us (Charge, a flight path): our object follows it (Object::estimate), and so do we.
     if (auto* player = scene.player(); (player != nullptr) && session.onServerSpline()) {
@@ -559,7 +597,9 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
         player->turnRate = self->speeds().turnRate;
     }
     scene.setGhostLook(session.ghost());
-    if (!session.ghost() && session.dead()) player->setCombat(false, 0);
+    if (!session.ghost() && session.dead()) {
+        player->setCombat(false, 0);
+    }
     // Our own swings: the server says whether it has us attacking, and the swing interval and
     // animations are ours (the model has them, and no packet ever carries an animation). The
     // controller closes the distance to whatever we are attacking (it gets that from the HUD).
@@ -591,7 +631,9 @@ void logOnlineStatus(const client::Session& session, const ObjectPresenter& obje
     log::debug("online: {} objects, {} shown, {} packets in, {} out ({} moves)", session.objects().size(),
                objects.count(), stats.received, stats.sent, stats.moveSent);
     session.objects().forEach([&](const object::Object& o) {
-        if (o.type() != net::ObjectTypeId::Player || o.guid() == session.playerGuid()) return;
+        if (o.type() != net::ObjectTypeId::Player || o.guid() == session.playerGuid()) {
+            return;
+        }
         const auto est = o.estimate(session.now());
         log::debug("  player {:#x} at ({:.2f}, {:.2f}, {:.2f}) facing {:.3f}{}", o.guid(), est.position.x,
                    est.position.y, est.position.z, est.orientation, est.moving ? " moving" : "");

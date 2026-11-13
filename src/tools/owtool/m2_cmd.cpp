@@ -22,14 +22,19 @@ namespace fmt = ow::formats;
 
 template <typename T> std::string curve(const fmt::M2LifeCurve<T>& c, auto show) {
     std::string out;
-    for (std::size_t i = 0; i < c.times.size(); ++i) out += std::format(" {:.2f}:{}", c.times[i], show(c.values[i]));
+    for (std::size_t i = 0; i < c.times.size(); ++i) {
+        out += std::format(" {:.2f}:{}", c.times[i], show(c.values[i]));
+    }
     return out.empty() ? " -" : out;
 }
 
 // First key of the first sequence that has one, as a quick look at an animated value.
 template <typename T> std::string first(const fmt::M2Track<T>& t) {
-    for (const auto& k : t.sequences)
-        if (!k.values.empty()) return std::format("{}", k.values.front());
+    for (const auto& k : t.sequences) {
+        if (!k.values.empty()) {
+            return std::format("{}", k.values.front());
+        }
+    }
     return "-";
 }
 
@@ -77,78 +82,120 @@ int runParticles(const ow::vfs::FileSystem& fs, const std::string& path) {
 
 // Sanity checks per emitter; returns the first problem, or an empty string.
 std::string checkParticle(const fmt::M2Model& m, const fmt::M2ParticleEmitter& p) {
-    if (p.bone >= m.bones.size()) return "bone out of range";
-    if (p.emitterType < 1 || p.emitterType > 3) return std::format("emitter type {}", p.emitterType);
-    if (p.blendMode > 7) return std::format("blend mode {}", p.blendMode);
-    if (p.tileRows == 0 || p.tileColumns == 0 || p.tileRows > 64 || p.tileColumns > 64) return "tile count";
-    for (const auto* times : {&p.color.times, &p.alpha.times, &p.scale.times})
-        for (std::size_t i = 0; i < times->size(); ++i)
-            if ((*times)[i] < 0.0f || (*times)[i] > 1.0f || (i > 0 && (*times)[i] < (*times)[i - 1]))
+    if (p.bone >= m.bones.size()) {
+        return "bone out of range";
+    }
+    if (p.emitterType < 1 || p.emitterType > 3) {
+        return std::format("emitter type {}", p.emitterType);
+    }
+    if (p.blendMode > 7) {
+        return std::format("blend mode {}", p.blendMode);
+    }
+    if (p.tileRows == 0 || p.tileColumns == 0 || p.tileRows > 64 || p.tileColumns > 64) {
+        return "tile count";
+    }
+    for (const auto* times : {&p.color.times, &p.alpha.times, &p.scale.times}) {
+        for (std::size_t i = 0; i < times->size(); ++i) {
+            if ((*times)[i] < 0.0f || (*times)[i] > 1.0f || (i > 0 && (*times)[i] < (*times)[i - 1])) {
                 return "life curve times";
-    if (p.emitterType == 3 && p.splinePoints.empty()) return "spline emitter without points";
+            }
+        }
+    }
+    if (p.emitterType == 3 && p.splinePoints.empty()) {
+        return "spline emitter without points";
+    }
     return {};
 }
 
 std::string checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
-    if (r.bone >= m.bones.size()) return "bone out of range";
+    if (r.bone >= m.bones.size()) {
+        return "bone out of range";
+    }
     for (auto const t : r.textures) {
-        if (t >= m.textures.size()) return "texture out of range";
+        if (t >= m.textures.size()) {
+            return "texture out of range";
+        }
     }
     for (auto const t : r.materials) {
-        if (t >= m.materials.size()) return "material out of range";
+        if (t >= m.materials.size()) {
+            return "material out of range";
+        }
     }
-    if (r.edgeLifetime < 0.0f || r.edgeLifetime > 100.0f) return "edge lifetime";
+    if (r.edgeLifetime < 0.0f || r.edgeLifetime > 100.0f) {
+        return "edge lifetime";
+    }
     return {};
 }
 
 int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
-    std::size_t models = 0, failed = 0, emitters = 0, ribbons = 0, badEmitters = 0, badRibbons = 0;
+    std::size_t models = 0;
+    std::size_t failed = 0;
+    std::size_t emitters = 0;
+    std::size_t ribbons = 0;
+    std::size_t badEmitters = 0;
+    std::size_t badRibbons = 0;
     std::map<std::string, std::size_t> histogram;
     fs.list(
         mask,
         [&](std::string_view name) {
             const auto data = fs.read(name);
-            if (!data) return;
+            if (!data) {
+                return;
+            }
             const auto m = fmt::parseM2(*data);
             ++models;
             if (!m) {
-                if (++failed <= 5) std::println("parse failed: {}: {}", name, m.error());
+                if (++failed <= 5) {
+                    std::println("parse failed: {}: {}", name, m.error());
+                }
                 return;
             }
             for (const auto& p : m->particleEmitters) {
                 ++emitters;
                 if (const auto why = checkParticle(*m, p); !why.empty()) {
                     // Own budget: bad emitters must not spend the ribbon messages' allowance.
-                    if (++badEmitters <= 10) std::println("bad emitter in {}: {}", name, why);
+                    if (++badEmitters <= 10) {
+                        std::println("bad emitter in {}: {}", name, why);
+                    }
                     continue;
                 }
                 ++histogram[std::format("type {}", p.emitterType)];
                 ++histogram[std::format("blend {}", p.blendMode)];
                 ++histogram[std::format("particleType {}", p.particleType)];
                 ++histogram[std::format("headOrTail {}", p.headOrTail)];
-                for (std::uint32_t bit = 0; bit < 32; ++bit)
-                    if (p.flags & (1u << bit)) ++histogram[std::format("flag {:#010x}", 1u << bit)];
+                for (std::uint32_t bit = 0; bit < 32; ++bit) {
+                    if (p.flags & (1u << bit)) {
+                        ++histogram[std::format("flag {:#010x}", 1u << bit)];
+                    }
+                }
                 ++histogram[std::format("colour keys {}", p.color.times.size())];
             }
             for (const auto& r : m->ribbons) {
                 ++ribbons;
-                if (const auto why = checkRibbon(*m, r); !why.empty() && ++badRibbons <= 10)
+                if (const auto why = checkRibbon(*m, r); !why.empty() && ++badRibbons <= 10) {
                     std::println("bad ribbon in {}: {}", name, why);
+                }
             }
             return;
         },
         0);
     std::println("{} models ({} failed to parse), {} particle emitters, {} ribbons, {} failed the checks", models,
                  failed, emitters, ribbons, badEmitters + badRibbons);
-    for (const auto& [key, n] : histogram) std::println("  {:24} {}", key, n);
+    for (const auto& [key, n] : histogram) {
+        std::println("  {:24} {}", key, n);
+    }
     return failed == 0 && badEmitters + badRibbons == 0 ? 0 : 1;
 }
 
 } // namespace
 
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.size() == 2 && args[0] == "particles") return runParticles(fs, args[1]);
-    if (args.size() == 2 && args[0] == "scan") return runModelScan(fs, args[1]);
+    if (args.size() == 2 && args[0] == "particles") {
+        return runParticles(fs, args[1]);
+    }
+    if (args.size() == 2 && args[0] == "scan") {
+        return runModelScan(fs, args[1]);
+    }
     std::println(stderr, "usage: owtool m2 (particles <mpq-path> | scan <mask>)");
     return 2;
 }

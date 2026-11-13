@@ -94,7 +94,8 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, b
     } else {
         directKeys(in, held, live, frames);
     }
-    float mx = 0, my = 0;
+    float mx = 0;
+    float my = 0;
     const auto buttons = (live ? SDL_GetRelativeMouseState(&mx, &my) : SDL_MouseButtonFlags{0}) &
                          ~(frames != nullptr ? frames->heldButtons() : SDL_MouseButtonFlags{0});
     const bool dragging = (buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)) != 0;
@@ -119,19 +120,34 @@ void updateFreeCamera(world::Camera& cam, float dt, SDL_Window* window, bool liv
         return; // --no-input: the camera stays where the command line put it (--fly still moves it)
     }
     const bool* keys = SDL_GetKeyboardState(nullptr);
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic) SDL's key table is indexed like the lines below
+    // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) SDL's key table, indexed by scancode
     float const speed = keys[SDL_SCANCODE_LSHIFT] ? 120.0f : 25.0f;
-    const glm::vec3 fwd = cam.forward(), right = cam.right();
+    const glm::vec3 fwd = cam.forward();
+    const glm::vec3 right = cam.right();
     glm::vec3 move(0.0f);
-    if (keys[SDL_SCANCODE_W]) move += fwd;
-    if (keys[SDL_SCANCODE_S]) move -= fwd;
-    if (keys[SDL_SCANCODE_D]) move += right;
-    if (keys[SDL_SCANCODE_A]) move -= right;
-    if (keys[SDL_SCANCODE_E]) move.z += 1.0f;
-    if (keys[SDL_SCANCODE_Q]) move.z -= 1.0f;
+    if (keys[SDL_SCANCODE_W]) {
+        move += fwd;
+    }
+    if (keys[SDL_SCANCODE_S]) {
+        move -= fwd;
+    }
+    if (keys[SDL_SCANCODE_D]) {
+        move += right;
+    }
+    if (keys[SDL_SCANCODE_A]) {
+        move -= right;
+    }
+    if (keys[SDL_SCANCODE_E]) {
+        move.z += 1.0f;
+    }
+    if (keys[SDL_SCANCODE_Q]) {
+        move.z -= 1.0f;
+    }
+    // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     cam.position += glm::dvec3(move * speed * dt);
 
-    float mx = 0, my = 0;
+    float mx = 0;
+    float my = 0;
     const auto buttons = SDL_GetRelativeMouseState(&mx, &my);
     const bool looking = (buttons & SDL_BUTTON_RMASK) != 0;
     SDL_SetWindowRelativeMouseMode(window, looking);

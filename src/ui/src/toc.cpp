@@ -17,9 +17,13 @@ constexpr std::string_view kUtf8Bom = "\xEF\xBB\xBF";
 void parseMetadata(std::string_view line, Toc& toc) {
     const std::string_view body = line.substr(2);
     const auto colon = body.find(':');
-    if (colon == std::string_view::npos) return;
+    if (colon == std::string_view::npos) {
+        return;
+    }
     const auto key = core::trim(body.substr(0, colon));
-    if (key.empty() || key.contains(' ')) return;
+    if (key.empty() || key.contains(' ')) {
+        return;
+    }
     toc.metadata.emplace_back(key, core::trim(body.substr(colon + 1)));
 }
 
@@ -31,19 +35,27 @@ std::string_view Toc::value(std::string_view key) const {
 }
 
 Toc parseToc(std::string_view text) {
-    if (text.starts_with(kUtf8Bom)) text.remove_prefix(kUtf8Bom.size());
+    if (text.starts_with(kUtf8Bom)) {
+        text.remove_prefix(kUtf8Bom.size());
+    }
     Toc toc;
     while (!text.empty()) {
         const auto end = text.find_first_of("\r\n");
         const std::string_view line = text.substr(0, end);
         text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
-        if (line.empty()) continue;
+        if (line.empty()) {
+            continue;
+        }
         if (line.front() == '#') {
-            if (line.starts_with("##")) parseMetadata(line, toc);
+            if (line.starts_with("##")) {
+                parseMetadata(line, toc);
+            }
             continue;
         }
         const auto last = line.find_last_not_of(' ');
-        if (last != std::string_view::npos) toc.files.emplace_back(line.substr(0, last + 1));
+        if (last != std::string_view::npos) {
+            toc.files.emplace_back(line.substr(0, last + 1));
+        }
     }
     return toc;
 }

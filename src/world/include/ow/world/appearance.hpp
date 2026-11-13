@@ -44,8 +44,9 @@ struct GeosetSelection {
     std::uint16_t& operator[](GeosetGroup g) { return values[std::to_underlying(g)]; }
     std::uint16_t operator[](GeosetGroup g) const { return values[std::to_underlying(g)]; }
 
-    bool visible(std::uint16_t sectionId) const {
-        const auto group = sectionId / 100u, value = sectionId % 100u;
+    [[nodiscard]] bool visible(std::uint16_t sectionId) const {
+        const auto group = sectionId / 100u;
+        const auto value = sectionId % 100u;
         if (group == 0) {
             return value == 0 || value == hair;
         }

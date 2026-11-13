@@ -16,7 +16,8 @@ namespace uf = ow::net::uf;
 using ow::object::Object;
 
 TEST_CASE("hud: combat text words, numbers and colours") {
-    constexpr std::uint64_t kSelf = 1, kWolf = 2;
+    constexpr std::uint64_t kSelf = 1;
+    constexpr std::uint64_t kWolf = 2;
     ow::client::CombatEvent const dodge{.attacker = kSelf, .target = kWolf, .victimState = 2};
     const auto dodged = combatText(dodge, kSelf);
     CHECK(dodged.text == "Dodge");
@@ -97,11 +98,13 @@ TEST_CASE("hud: unit frame numbers") {
     CHECK(levelText(63, 3, buf) == "??");  // boss
 
     Object warrior(1, ow::object::ObjectTypeId::Player);
-    warrior.applyValues({{uf::UNIT_FIELD_HEALTH, 80},
-                         {uf::UNIT_FIELD_MAXHEALTH, 100},
-                         {uf::UNIT_FIELD_BYTES_0, 1u << 24}, // power type 1: rage
-                         {uf::UNIT_FIELD_POWER2, 235},
-                         {uf::UNIT_FIELD_MAXPOWER2, 1000}});
+    warrior.applyValues({
+        {uf::UNIT_FIELD_HEALTH, 80},
+        {uf::UNIT_FIELD_MAXHEALTH, 100},
+        {uf::UNIT_FIELD_BYTES_0, 1u << 24}, // power type 1: rage
+        {uf::UNIT_FIELD_POWER2, 235},
+        {uf::UNIT_FIELD_MAXPOWER2, 1000},
+    });
     CHECK(healthText(warrior, buf) == "80 / 100");
     const auto rage = powerShown(warrior);
     REQUIRE(rage);

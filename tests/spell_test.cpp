@@ -173,8 +173,9 @@ TEST_CASE("initial spells and action buttons") {
 
     ByteWriter b;
     b.put(std::uint8_t{1});
-    for (std::size_t i = 0; i < kActionButtons; ++i)
+    for (std::size_t i = 0; i < kActionButtons; ++i) {
         b.put(i == 0 ? std::uint32_t{133} : i == 1 ? std::uint32_t{0x80000000u | 159} : std::uint32_t{0});
+    }
     auto a = parseActionButtons(b.data());
     REQUIRE(a);
     CHECK(actionId(a->slots[0]) == 133);

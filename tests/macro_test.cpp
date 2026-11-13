@@ -51,8 +51,9 @@ std::vector<std::uint8_t> updateAccountData(std::uint64_t guid, std::uint32_t ty
 
 TEST_CASE("account data: SMSG_ACCOUNT_DATA_TIMES lists one time per type in its mask") {
     // The original's capture at login: server time, 1, mask 0x15 (types 0, 2, 4), three times of 0.
-    const std::vector<std::uint8_t> login{0xa5, 0xef, 0xc9, 0x6a, 0x01, 0x15, 0, 0, 0, 0, 0,
-                                          0,    0,    0,    0,    0,    0,    0, 0, 0, 0};
+    const std::vector<std::uint8_t> login{
+        0xa5, 0xef, 0xc9, 0x6a, 0x01, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    };
     const auto times = parseAccountDataTimes(login);
     REQUIRE(times);
     CHECK(times->serverTime == 0x6ac9efa5);
@@ -185,7 +186,9 @@ TEST_CASE("macros: Session asks for the character's macros the server has, and k
     // The character's times: macros (type 5) stored, the rest not.
     ow::core::ByteWriter times;
     times.put(std::uint32_t{1792700000}).put(std::uint8_t{1}).put(std::uint32_t{0xEA});
-    for (const std::uint32_t t : {0u, 0u, 1792600000u, 0u, 0u}) times.put(t); // types 1, 3, 5, 6, 7
+    for (const std::uint32_t t : {0u, 0u, 1792600000u, 0u, 0u}) {
+        times.put(t); // types 1, 3, 5, 6, 7
+    }
     f.deliver(opcode::SMSG_ACCOUNT_DATA_TIMES, std::move(times).data());
     const auto asked = f.sent(opcode::CMSG_REQUEST_ACCOUNT_DATA);
     REQUIRE(asked.size() == 1);

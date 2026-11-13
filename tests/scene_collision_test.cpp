@@ -19,8 +19,8 @@ using namespace ow::world;
 
 namespace {
 
-constexpr const char* kAbbey = "World\\wmo\\Azeroth\\Buildings\\NSabbey\\NSabbey.wmo";
-constexpr const char* kFence = "World\\AZEROTH\\ELWYNN\\PASSIVEDOODADS\\ELWYNNFENCES\\ElwynnStoneFence.m2";
+constexpr const char* kAbbey = R"(World\wmo\Azeroth\Buildings\NSabbey\NSabbey.wmo)";
+constexpr const char* kFence = R"(World\AZEROTH\ELWYNN\PASSIVEDOODADS\ELWYNNFENCES\ElwynnStoneFence.m2)";
 
 // The highest triangle at or below `p` (model space) of every group holding p in x/y, from all the faces
 // the group's BSP lists, walked without the tree; each group's search starts at most at its top.
@@ -28,21 +28,31 @@ std::optional<float> bruteFloor(const WmoCollision& wmo, const glm::vec3& p) {
     std::optional<float> best;
     for (const auto& g : wmo.groups) {
         const auto& b = g.bounds;
-        if (p.x < b[0] || p.y < b[1] || p.x > b[3] || p.y > b[4] || p.z < b[2]) continue;
+        if (p.x < b[0] || p.y < b[1] || p.x > b[3] || p.y > b[4] || p.z < b[2]) {
+            continue;
+        }
         const float top = std::min(p.z, b[5]);
         for (const auto face : std::set<std::uint16_t>(g.bspFaces.begin(), g.bspFaces.end())) {
             const std::size_t i = std::size_t{face} * 3;
-            if (i + 2 >= g.indices.size()) continue;
+            if (i + 2 >= g.indices.size()) {
+                continue;
+            }
             const auto& a = g.positions[g.indices[i]];
             const auto& v = g.positions[g.indices[i + 1]];
             const auto& c = g.positions[g.indices[i + 2]];
             const float d = (v[1] - c[1]) * (a[0] - c[0]) + (c[0] - v[0]) * (a[1] - c[1]);
-            if (std::abs(d) < 1e-6f) continue;
+            if (std::abs(d) < 1e-6f) {
+                continue;
+            }
             const float s = ((v[1] - c[1]) * (p.x - c[0]) + (c[0] - v[0]) * (p.y - c[1])) / d;
             const float t = ((c[1] - a[1]) * (p.x - c[0]) + (a[0] - c[0]) * (p.y - c[1])) / d;
-            if (s < 0.0f || t < 0.0f || s + t > 1.0f) continue;
+            if (s < 0.0f || t < 0.0f || s + t > 1.0f) {
+                continue;
+            }
             const float z = s * a[2] + t * v[2] + (1.0f - s - t) * c[2];
-            if (z <= top && (!best || z > *best)) best = z;
+            if (z <= top && (!best || z > *best)) {
+                best = z;
+            }
         }
     }
     return best;
@@ -52,14 +62,22 @@ std::optional<float> bruteFloor(const WmoCollision& wmo, const glm::vec3& p) {
 std::optional<float> floorUnderOrigin(const std::vector<CollisionTriangle>& triangles) {
     std::optional<float> best;
     for (const auto& t : triangles) {
-        const auto &a = t.v[0], &b = t.v[1], &c = t.v[2];
+        const auto& a = t.v[0];
+        const auto& b = t.v[1];
+        const auto& c = t.v[2];
         const float d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
-        if (std::abs(d) < 1e-9f) continue;
+        if (std::abs(d) < 1e-9f) {
+            continue;
+        }
         const float s = ((b.y - c.y) * -c.x + (c.x - b.x) * -c.y) / d;
         const float u = ((c.y - a.y) * -c.x + (a.x - c.x) * -c.y) / d;
-        if (s < -1e-5f || u < -1e-5f || s + u > 1.0f + 1e-5f) continue;
+        if (s < -1e-5f || u < -1e-5f || s + u > 1.0f + 1e-5f) {
+            continue;
+        }
         const float z = s * a.z + u * b.z + (1.0f - s - u) * c.z;
-        if (z <= 1e-3f && (!best || z > *best)) best = z;
+        if (z <= 1e-3f && (!best || z > *best)) {
+            best = z;
+        }
     }
     return best;
 }
@@ -126,7 +144,9 @@ TEST_CASE("scene collision: Northshire Abbey's floors, through the BSP and place
                 const auto expected = bruteFloor(*abbey, p);
                 const auto floor = floorBelow(*abbey, here, glm::dvec3(p));
                 REQUIRE(floor.has_value() == expected.has_value());
-                if (!floor) continue;
+                if (!floor) {
+                    continue;
+                }
                 ++floors;
                 CHECK(*floor == doctest::Approx(*expected).epsilon(1e-4));
                 // The same building turned and moved: the same floor, moved with it.
@@ -223,7 +243,9 @@ TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" 
             const auto direct = ow::formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x),
                                                            static_cast<float>(y));
             REQUIRE(h.has_value() == direct.has_value());
-            if (!h) continue; // a hole
+            if (!h) {
+                continue; // a hole
+            }
             CHECK(*h == doctest::Approx(*direct));
             std::vector<CollisionTriangle> near;
             ground.collisionTriangles({x, y, *h + 0.5}, {-0.5f, -0.5f, -1.0f}, {0.5f, 0.5f, 1.0f}, near);

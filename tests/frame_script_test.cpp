@@ -26,7 +26,9 @@ void loadXml(UiFixture& ui, std::string xml) {
 
 std::string errors(const UiFixture& ui) {
     std::string out;
-    for (const auto& e : ui.vm.errors()) out += e + "\n";
+    for (const auto& e : ui.vm.errors()) {
+        out += e + "\n";
+    }
     return out;
 }
 
@@ -201,7 +203,9 @@ TEST_CASE("frame script: this, event and argN are globals during a handler and r
     f:RegisterEvent("MANY")
 </Script></Ui>)");
     std::array<std::string, 10> args;
-    for (std::size_t i = 0; i < args.size(); ++i) args[i] = std::to_string(i + 1);
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        args[i] = std::to_string(i + 1);
+    }
     ui.script->fireEvent("MANY", args);
     CHECK(ui.global("SEEN") == "Hearer MANY 1 10");
     CHECK(ui.global("this") == "outer");
@@ -281,6 +285,8 @@ TEST_CASE("frame script: an event fired inside a handler stacks on the outer one
     CHECK(ui.global("LOG") == "a:OUTER c:INNER d:INNER b:OUTER late:OUTER ");
     const auto warm = ui.script->dispatchCapacity();
     CHECK(warm >= 5); // both slices at once
-    for (int i = 0; i < 50; ++i) ui.script->fireEvent("OUTER");
+    for (int i = 0; i < 50; ++i) {
+        ui.script->fireEvent("OUTER");
+    }
     CHECK(ui.script->dispatchCapacity() == warm);
 }

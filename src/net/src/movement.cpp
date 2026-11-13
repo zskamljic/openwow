@@ -88,12 +88,15 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
             m.effectStartTime = r.getOr<std::uint32_t>(0);
         }
         const auto count = r.getOr<std::uint32_t>(0);
-        if (count == 0 || count > kMaxSplinePoints)
+        if (count == 0 || count > kMaxSplinePoints) {
             return std::unexpected(std::format("monster move with {} points", count));
+        }
         m.path.reserve(count + 1);
         m.path.push_back(m.start);
         if ((m.flags & (spline_flag::Flying | spline_flag::Catmullrom)) != 0u) {
-            for (std::uint32_t i = 0; i < count; ++i) m.path.push_back(readVec3(r));
+            for (std::uint32_t i = 0; i < count; ++i) {
+                m.path.push_back(readVec3(r));
+            }
         } else {
             const Vec3 destination = readVec3(r);
             const Vec3 middle{
@@ -101,7 +104,9 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
                 .y = (m.start.y + destination.y) * 0.5f,
                 .z = (m.start.z + destination.z) * 0.5f,
             };
-            for (std::uint32_t i = 1; i < count; ++i) m.path.push_back(unpackOffset(r.getOr<std::uint32_t>(0), middle));
+            for (std::uint32_t i = 1; i < count; ++i) {
+                m.path.push_back(unpackOffset(r.getOr<std::uint32_t>(0), middle));
+            }
             m.path.push_back(destination);
         }
     }
@@ -111,7 +116,9 @@ std::expected<MonsterMove, std::string> parseMonsterMove(std::span<const std::ui
 PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs) {
     const auto& path = move.path;
     PathPosition out;
-    if (path.empty()) return out;
+    if (path.empty()) {
+        return out;
+    }
     out.position = path.back();
     out.finished = true;
     if (path.size() < 2 || elapsedMs >= move.duration) {
@@ -125,16 +132,21 @@ PathPosition evaluatePath(const MonsterMove& move, std::uint32_t elapsedMs) {
         return std::sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z));
     };
     float total = 0;
-    for (std::size_t i = 1; i < path.size(); ++i) total += length(path[i - 1], path[i]);
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        total += length(path[i - 1], path[i]);
+    }
     float along = total * static_cast<float>(elapsedMs) / static_cast<float>(move.duration);
     out.finished = false;
     for (std::size_t i = 1; i < path.size(); ++i) {
-        const Vec3 &a = path[i - 1], &b = path[i];
+        const Vec3& a = path[i - 1];
+        const Vec3& b = path[i];
         const float segment = length(a, b);
         if (along <= segment || i + 1 == path.size()) {
             const float t = segment > 0 ? std::clamp(along / segment, 0.0f, 1.0f) : 1.0f;
             out.position = Vec3{.x = a.x + (b.x - a.x) * t, .y = a.y + (b.y - a.y) * t, .z = a.z + (b.z - a.z) * t};
-            if (segment > 0) out.facing = std::atan2(b.y - a.y, b.x - a.x);
+            if (segment > 0) {
+                out.facing = std::atan2(b.y - a.y, b.x - a.x);
+            }
             return out;
         }
         along -= segment;
@@ -159,7 +171,9 @@ std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::sp
     case opcode::SMSG_MOVE_KNOCK_BACK: f.knockBack = readKnockBack(r); break;
     default: break;
     }
-    if (!r.ok()) return std::unexpected("truncated forced move");
+    if (!r.ok()) {
+        return std::unexpected("truncated forced move");
+    }
     return f;
 }
 
@@ -288,7 +302,9 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& m) {
         w.put(t.orientation);
         w.put(t.time);
         w.put(t.seat);
-        if (t.time2) w.put(*t.time2);
+        if (t.time2) {
+            w.put(*t.time2);
+        }
     }
     if (((m.flags & (movement_flag::Swimming | movement_flag::Flying)) != 0u) ||
         ((m.flags2 & movement_flag::AlwaysAllowPitching2) != 0)) {

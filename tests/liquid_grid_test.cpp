@@ -31,10 +31,12 @@ formats::AdtLiquid flatLiquid(float low, float high, int height) {
     l.maxHeight = high;
     l.cells = ~0ull;
     l.heights.resize(static_cast<std::size_t>(height + 1) * 9);
-    for (int r = 0; r <= height; ++r)
-        for (int c = 0; c <= 8; ++c)
+    for (int r = 0; r <= height; ++r) {
+        for (int c = 0; c <= 8; ++c) {
             l.heights[static_cast<std::size_t>(r * 9 + c)] =
                 low + (high - low) * static_cast<float>(r) / static_cast<float>(height);
+        }
+    }
     return l;
 }
 

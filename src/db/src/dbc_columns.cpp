@@ -36,7 +36,9 @@ struct ColumnStats {
 
 bool startsPrintableString(std::span<const char> block, std::uint32_t offset) {
     // offset 0 is the empty string the block starts with; without the check it reads block[-1].
-    if (offset == 0 || offset >= block.size() || block[offset - 1] != '\0' || block[offset] == '\0') return false;
+    if (offset == 0 || offset >= block.size() || block[offset - 1] != '\0' || block[offset] == '\0') {
+        return false;
+    }
     const std::string_view rest(block.data() + offset, block.size() - offset);
     const std::string_view text = rest.substr(0, rest.find('\0'));
     return std::ranges::none_of(
@@ -49,21 +51,32 @@ bool plausibleFloat(std::uint32_t bits) {
 }
 
 void accumulate(ColumnStats& stats, std::uint32_t value, std::span<const char> block) {
-    if (value == 0) return;
-    if (!stats.anyNonZero) stats.firstNonZero = value;
+    if (value == 0) {
+        return;
+    }
+    if (!stats.anyNonZero) {
+        stats.firstNonZero = value;
+    }
     stats.anyNonZero = true;
     stats.distinctNonZero = stats.distinctNonZero || value != stats.firstNonZero;
-    if (stats.allStrings && startsPrintableString(block, value))
+    if (stats.allStrings && startsPrintableString(block, value)) {
         stats.anyLargeOffset = stats.anyLargeOffset || value > kMaxAccidentalOffset;
-    else
+    } else {
         stats.allStrings = false;
+    }
     stats.allFloats = stats.allFloats && plausibleFloat(value);
 }
 
 ColumnType classify(const ColumnStats& stats) {
-    if (!stats.anyNonZero) return ColumnType::Int;
-    if (stats.allStrings && (stats.anyLargeOffset || stats.distinctNonZero)) return ColumnType::String;
-    if (stats.allFloats) return ColumnType::Float;
+    if (!stats.anyNonZero) {
+        return ColumnType::Int;
+    }
+    if (stats.allStrings && (stats.anyLargeOffset || stats.distinctNonZero)) {
+        return ColumnType::String;
+    }
+    if (stats.allFloats) {
+        return ColumnType::Float;
+    }
     return ColumnType::Int;
 }
 
@@ -85,12 +98,16 @@ std::vector<ColumnType> inferColumnTypes(const DbcFile& dbc) {
     // (recordSize / 4), never by fieldCount alone - and never by fieldCount * 4 in 32-bit arithmetic,
     // which is how a 20-byte file claiming fieldCount = 0x40000000 asked for a 12 GB vector.
     const auto columns = std::min<std::size_t>(dbc.fieldCount(), dbc.recordSize() / 4);
-    if (columns == 0) return {};
+    if (columns == 0) {
+        return {};
+    }
     std::vector<ColumnStats> stats(columns);
     const auto block = dbc.stringBlock();
     for (std::uint32_t i = 0; i < dbc.recordCount(); ++i) {
         const auto rec = dbc.record(i);
-        for (std::size_t f = 0; f < columns; ++f) accumulate(stats[f], rec.getUInt32(f * 4), block);
+        for (std::size_t f = 0; f < columns; ++f) {
+            accumulate(stats[f], rec.getUInt32(f * 4), block);
+        }
     }
     std::vector<ColumnType> types(columns);
     std::ranges::transform(stats, types.begin(), classify);
@@ -150,7 +167,9 @@ const DbcTableLayout* findTableLayout(std::string_view filename) {
         filename.remove_prefix(kDir.size() + 1);
     }
     for (const auto& layout : kTableLayouts) {
-        if (core::iequals(layout.filename, filename)) return &layout;
+        if (core::iequals(layout.filename, filename)) {
+            return &layout;
+        }
     }
     return nullptr;
 }
@@ -163,7 +182,9 @@ std::vector<ColumnType> columnTypes(const DbcFile& dbc, std::string_view filenam
     }
     for (const auto& run : layout->runs) {
         for (std::uint32_t c = run.firstColumn; c < run.firstColumn + run.count; ++c) {
-            if (c < types.size()) types[c] = run.type;
+            if (c < types.size()) {
+                types[c] = run.type;
+            }
         }
     }
     return types;

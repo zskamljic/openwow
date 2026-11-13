@@ -34,7 +34,9 @@ WmoCollision::WmoCollision(const formats::WmoRoot& root)
       portalVertices(root.portalVertices), fogs(root.fogs) {}
 
 void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
-    if (index >= groupSlot.size()) return;
+    if (index >= groupSlot.size()) {
+        return;
+    }
     for (const auto& p : group.positions) {
         boundsMin = glm::min(boundsMin, glm::vec3(p[0], p[1], p[2]));
         boundsMax = glm::max(boundsMax, glm::vec3(p[0], p[1], p[2]));
@@ -58,16 +60,24 @@ void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
 
 std::expected<WmoCollision, std::string> loadWmoCollision(const vfs::FileSystem& fs, std::string_view path) {
     const auto rootBytes = fs.read(path);
-    if (!rootBytes) return std::unexpected(std::format("{} not found", path));
+    if (!rootBytes) {
+        return std::unexpected(std::format("{} not found", path));
+    }
     const auto root = formats::parseWmoRoot(*rootBytes);
-    if (!root) return std::unexpected(std::format("{}: {}", path, root.error()));
+    if (!root) {
+        return std::unexpected(std::format("{}: {}", path, root.error()));
+    }
     WmoCollision out(*root);
     for (std::uint32_t g = 0; g < root->groupCount; ++g) {
         const auto groupPath = formats::wmoGroupPath(path, g);
         const auto bytes = fs.read(groupPath);
-        if (!bytes) return std::unexpected(std::format("{} not found", groupPath));
+        if (!bytes) {
+            return std::unexpected(std::format("{} not found", groupPath));
+        }
         auto group = formats::parseWmoGroup(*bytes);
-        if (!group) return std::unexpected(std::format("{}: {}", groupPath, group.error()));
+        if (!group) {
+            return std::unexpected(std::format("{}: {}", groupPath, group.error()));
+        }
         out.addGroup(g, *group);
     }
     return out;
@@ -117,7 +127,9 @@ const formats::WmoGroup* groupAt(const WmoCollision& wmo, const glm::vec3& q, fl
     const formats::WmoGroup* best = nullptr;
     drop = std::numeric_limits<float>::max();
     for (const auto& g : wmo.groups) {
-        if (!contains(g.bounds, q)) continue;
+        if (!contains(g.bounds, q)) {
+            continue;
+        }
         const auto floor = g.floorBelow({q.x, q.y, q.z});
         if (!floor || q.z - *floor >= drop) {
             continue;
@@ -252,16 +264,24 @@ std::optional<WmoFogSample> wmoFog(const WmoCollision& wmo, const Placement& at,
 
 std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, const glm::dvec3& point) {
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
-    if (glm::length(point - centre) > radius) return std::nullopt;
+    if (glm::length(point - centre) > radius) {
+        return std::nullopt;
+    }
     const glm::vec3 q = at.toModel(point);
     std::optional<double> best;
     for (const auto& g : wmo.groups) {
         const auto& b = g.bounds;
-        if (q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] || q.z < b[2]) continue;
+        if (q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] || q.z < b[2]) {
+            continue;
+        }
         const auto floor = g.floorBelow({q.x, q.y, std::min(q.z, b[5])});
-        if (!floor) continue;
+        if (!floor) {
+            continue;
+        }
         const double z = (at.position + glm::dvec3(at.rotation * glm::vec3(q.x, q.y, *floor))).z;
-        if (!best || z > *best) best = z;
+        if (!best || z > *best) {
+            best = z;
+        }
     }
     return best;
 }
@@ -269,9 +289,12 @@ std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, c
 void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,
                         const glm::vec3& hi, std::vector<CollisionTriangle>& out, CollisionUse use) {
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
-    if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) return;
+    if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) {
+        return;
+    }
     // The box in model space (WMO placements only rotate): bounds of its rotated corners.
-    glm::vec3 mlo(std::numeric_limits<float>::max()), mhi(std::numeric_limits<float>::lowest());
+    glm::vec3 mlo(std::numeric_limits<float>::max());
+    glm::vec3 mhi(std::numeric_limits<float>::lowest());
     for (int i = 0; i < 8; ++i) {
         const glm::vec3 corner(((i & 1) != 0) ? hi.x : lo.x, ((i & 2) != 0) ? hi.y : lo.y,
                                ((i & 4) != 0) ? hi.z : lo.z);
@@ -285,7 +308,9 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
             continue; // orig: 0x007AEF00 skips the group for movement and the camera alike
         }
         const auto& b = c.bounds;
-        if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) continue;
+        if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) {
+            continue;
+        }
         c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {
             const std::size_t i = face * 3;
             const bool hit = use == CollisionUse::Camera ? c.cameraCollides(face) : c.collides(face);
@@ -296,7 +321,9 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
                 const auto& p = c.positions[c.indices[i + k]];
                 return at.rotation * glm::vec3(p[0], p[1], p[2]) + shift;
             };
-            if (auto t = CollisionTriangle::make(world(0), world(1), world(2))) out.push_back(*t);
+            if (auto t = CollisionTriangle::make(world(0), world(1), world(2))) {
+                out.push_back(*t);
+            }
         });
     }
 }
@@ -306,12 +333,16 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
 M2Collision M2Collision::from(const formats::M2Model& m2) {
     M2Collision out;
     for (const auto i : m2.collisionIndices) {
-        if (i >= m2.collisionPositions.size()) return {}; // a broken mesh collides with nothing
+        if (i >= m2.collisionPositions.size()) {
+            return {}; // a broken mesh collides with nothing
+        }
         const auto& p = m2.collisionPositions[i];
         out.triangles.emplace_back(p[0], p[1], p[2]);
     }
     out.triangles.resize(out.triangles.size() / 3 * 3);
-    if (out.triangles.empty()) return out;
+    if (out.triangles.empty()) {
+        return out;
+    }
     out.boundsMin = out.boundsMax = out.triangles.front();
     for (const auto& v : out.triangles) {
         out.boundsMin = glm::min(out.boundsMin, v);
@@ -323,18 +354,26 @@ M2Collision M2Collision::from(const formats::M2Model& m2) {
 std::expected<M2Collision, std::string> loadM2Collision(const vfs::FileSystem& fs, std::string_view path) {
     const auto key = formats::m2Path(path);
     const auto bytes = fs.read(key);
-    if (!bytes) return std::unexpected(std::format("{} not found", key));
+    if (!bytes) {
+        return std::unexpected(std::format("{} not found", key));
+    }
     const auto m2 = formats::parseM2(*bytes);
-    if (!m2) return std::unexpected(std::format("{}: {}", key, m2.error()));
+    if (!m2) {
+        return std::unexpected(std::format("{}: {}", key, m2.error()));
+    }
     return M2Collision::from(*m2);
 }
 
 std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
                                  const glm::dvec3& point) {
-    if (m2.empty()) return std::nullopt;
+    if (m2.empty()) {
+        return std::nullopt;
+    }
     const auto [centre, radius] = sphereOf(m2.boundsMin, m2.boundsMax, position, rotationScale);
     const glm::dvec2 d(point.x - centre.x, point.y - centre.y);
-    if (glm::dot(d, d) > radius * radius || point.z < centre.z - radius) return std::nullopt;
+    if (glm::dot(d, d) > radius * radius || point.z < centre.z - radius) {
+        return std::nullopt;
+    }
     // Cast the downward ray in model space (placements may tilt and scale): Moller-Trumbore.
     const glm::mat3 inv = glm::inverse(rotationScale);
     const glm::vec3 origin = inv * glm::vec3(point - position);
@@ -342,20 +381,31 @@ std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& positi
     const auto& tri = m2.triangles;
     std::optional<double> best;
     for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
-        const glm::vec3 e1 = tri[i + 1] - tri[i], e2 = tri[i + 2] - tri[i];
+        const glm::vec3 e1 = tri[i + 1] - tri[i];
+        const glm::vec3 e2 = tri[i + 2] - tri[i];
         const glm::vec3 p = glm::cross(dir, e2);
         const float det = glm::dot(e1, p);
-        if (std::abs(det) < 1e-8f) continue;
+        if (std::abs(det) < 1e-8f) {
+            continue;
+        }
         const glm::vec3 s = origin - tri[i];
         const float u = glm::dot(s, p) / det;
-        if (u < 0.0f || u > 1.0f) continue;
+        if (u < 0.0f || u > 1.0f) {
+            continue;
+        }
         const glm::vec3 q = glm::cross(s, e1);
         const float v = glm::dot(dir, q) / det;
-        if (v < 0.0f || u + v > 1.0f) continue;
+        if (v < 0.0f || u + v > 1.0f) {
+            continue;
+        }
         const float t = glm::dot(e2, q) / det;
-        if (t < 0.0f) continue;
+        if (t < 0.0f) {
+            continue;
+        }
         const double z = point.z - t;
-        if (!best || z > *best) best = z;
+        if (!best || z > *best) {
+            best = z;
+        }
     }
     return best;
 }
@@ -363,17 +413,27 @@ std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& positi
 void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
                         const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                         std::vector<CollisionTriangle>& out) {
-    if (m2.empty()) return;
+    if (m2.empty()) {
+        return;
+    }
     const auto [centre, radius] = sphereOf(m2.boundsMin, m2.boundsMax, position, rotationScale);
-    if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) return;
+    if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) {
+        return;
+    }
     const glm::vec3 shift(position - origin);
     const auto& tri = m2.triangles;
     for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
-        const glm::vec3 a = rotationScale * tri[i] + shift, b = rotationScale * tri[i + 1] + shift,
-                        c = rotationScale * tri[i + 2] + shift;
-        const glm::vec3 tLo = glm::min(glm::min(a, b), c), tHi = glm::max(glm::max(a, b), c);
-        if (glm::any(glm::lessThan(tHi, lo)) || glm::any(glm::greaterThan(tLo, hi))) continue;
-        if (auto t = CollisionTriangle::make(a, b, c)) out.push_back(*t);
+        const glm::vec3 a = rotationScale * tri[i] + shift;
+        const glm::vec3 b = rotationScale * tri[i + 1] + shift;
+        const glm::vec3 c = rotationScale * tri[i + 2] + shift;
+        const glm::vec3 tLo = glm::min(glm::min(a, b), c);
+        const glm::vec3 tHi = glm::max(glm::max(a, b), c);
+        if (glm::any(glm::lessThan(tHi, lo)) || glm::any(glm::greaterThan(tLo, hi))) {
+            continue;
+        }
+        if (auto t = CollisionTriangle::make(a, b, c)) {
+            out.push_back(*t);
+        }
     }
 }
 
@@ -386,10 +446,11 @@ std::pair<glm::dvec3, double> collisionSphere(const M2Collision& m2, const glm::
 
 void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<Chunk> chunks(256);
-    for (const auto& c : adt.chunks)
+    for (const auto& c : adt.chunks) {
         if (c.indexX < 16 && c.indexY < 16) {
             chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes};
         }
+    }
     m_tiles[formats::TileCoord{.tx = tx, .ty = ty}.key()] = std::move(chunks);
 }
 
@@ -402,7 +463,9 @@ bool TerrainCollision::hasTileAt(double x, double y) const {
 std::optional<double> TerrainCollision::height(double x, double y) const {
     const auto at = formats::TileCoord::chunkAt(x, y);
     const auto it = m_tiles.find(at.tile.key());
-    if (it == m_tiles.end()) return std::nullopt;
+    if (it == m_tiles.end()) {
+        return std::nullopt;
+    }
     const auto& c = it->second[at.index()];
     const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
     return h ? std::optional<double>(*h) : std::nullopt;
@@ -410,8 +473,12 @@ std::optional<double> TerrainCollision::height(double x, double y) const {
 
 void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                           std::vector<CollisionTriangle>& out) const {
-    constexpr double kTile = 1600.0 / 3.0, kUnit = formats::kUnitSize;
-    const double x0 = origin.x + lo.x, x1 = origin.x + hi.x, y0 = origin.y + lo.y, y1 = origin.y + hi.y;
+    constexpr double kTile = 1600.0 / 3.0;
+    constexpr double kUnit = formats::kUnitSize;
+    const double x0 = origin.x + lo.x;
+    const double x1 = origin.x + hi.x;
+    const double y0 = origin.y + lo.y;
+    const double y1 = origin.y + hi.y;
     // Global chunk rows count down from the map's high x (rows) and high y (columns).
     constexpr int kLast = formats::kTilesPerRow * 16 - 1;
     const auto chunkIndex = [](double w) {
@@ -420,7 +487,9 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
     for (int row = std::max(chunkIndex(x1), 0); row <= std::min(chunkIndex(x0), kLast); ++row) {
         for (int col = std::max(chunkIndex(y1), 0); col <= std::min(chunkIndex(y0), kLast); ++col) {
             const auto it = m_tiles.find(formats::TileCoord{.tx = col / 16, .ty = row / 16}.key());
-            if (it == m_tiles.end()) continue;
+            if (it == m_tiles.end()) {
+                continue;
+            }
             const auto& c = it->second[static_cast<std::size_t>((row % 16) * 16 + col % 16)];
             const auto cell = [&](float corner, double w) {
                 return std::clamp(static_cast<int>(std::floor((corner - w) / kUnit)), 0, 7);
@@ -435,7 +504,8 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
                     if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
                         continue;
                     }
-                    const auto rf = static_cast<float>(r), qf = static_cast<float>(q);
+                    const auto rf = static_cast<float>(r);
+                    const auto qf = static_cast<float>(q);
                     const auto outer = [&](int dr, int dq) {
                         return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),
                                       static_cast<std::size_t>((r + dr) * 17 + q + dq));
@@ -444,8 +514,12 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
                     const std::array<glm::vec3, 4> ring{outer(0, 0), outer(0, 1), outer(1, 1), outer(1, 0)};
                     for (std::size_t k = 0; k < 4; ++k) {
                         auto t = CollisionTriangle::make(centre, ring[k], ring[(k + 1) % 4]);
-                        if (t && t->normal.z < 0.0f) t = CollisionTriangle::make(centre, ring[(k + 1) % 4], ring[k]);
-                        if (t) out.push_back(*t);
+                        if (t && t->normal.z < 0.0f) {
+                            t = CollisionTriangle::make(centre, ring[(k + 1) % 4], ring[k]);
+                        }
+                        if (t) {
+                            out.push_back(*t);
+                        }
                     }
                 }
             }

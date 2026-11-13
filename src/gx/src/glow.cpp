@@ -28,22 +28,26 @@ using Access = vk::AccessFlagBits2;
 
 vk::raii::Pipeline createPostPipeline(const vk::raii::Device& dev, vk::PipelineLayout layout, vk::Format format,
                                       std::span<const std::uint32_t> fragment) {
-    return createMeshPipeline(dev, {.vertexShader = kPostVert,
-                                    .fragmentShader = fragment,
-                                    .bindings = {},
-                                    .attributes = {},
-                                    .layout = layout,
-                                    .colorFormat = format,
-                                    .depthTest = false});
+    return createMeshPipeline(dev, {
+                                       .vertexShader = kPostVert,
+                                       .fragmentShader = fragment,
+                                       .bindings = {},
+                                       .attributes = {},
+                                       .layout = layout,
+                                       .colorFormat = format,
+                                       .depthTest = false,
+                                   });
 }
 
 // Draws one full-screen triangle into `target` (colour-attachment layout, contents discarded).
 template <typename Bind>
 void fullScreenPass(const vk::raii::CommandBuffer& cmd, vk::ImageView target, vk::Extent2D extent, const Bind& bind) {
-    const vk::RenderingAttachmentInfo color{.imageView = target,
-                                            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-                                            .loadOp = vk::AttachmentLoadOp::eDontCare,
-                                            .storeOp = vk::AttachmentStoreOp::eStore};
+    const vk::RenderingAttachmentInfo color{
+        .imageView = target,
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eDontCare,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
     cmd.beginRendering({
         .renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
         .layerCount = 1,
@@ -92,48 +96,63 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
     const auto usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled;
     auto scene =
         Image::create(device, {.format = format, .width = extent.width, .height = extent.height, .usage = usage});
-    if (!scene) return std::unexpected("glow: scene image: " + scene.error());
+    if (!scene) {
+        return std::unexpected("glow: scene image: " + scene.error());
+    }
     g->m_scene = std::move(*scene);
     for (Image* quarter : {&g->m_quarterA, &g->m_quarterB}) {
         auto img = Image::create(
             device, {.format = format, .width = g->m_quarter.width, .height = g->m_quarter.height, .usage = usage});
-        if (!img) return std::unexpected("glow: quarter image: " + img.error());
+        if (!img) {
+            return std::unexpected("glow: quarter image: " + img.error());
+        }
         *quarter = std::move(*img);
     }
 
     const auto& dev = device.device();
-    g->m_sampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
-                                                                .minFilter = vk::Filter::eLinear,
-                                                                .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-                                                                .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-                                                                .addressModeW = vk::SamplerAddressMode::eClampToEdge});
-    const vk::DescriptorSetLayoutBinding binding{.binding = 0,
-                                                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-                                                 .descriptorCount = 1,
-                                                 .stageFlags = vk::ShaderStageFlagBits::eFragment};
+    g->m_sampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{
+                                              .magFilter = vk::Filter::eLinear,
+                                              .minFilter = vk::Filter::eLinear,
+                                              .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+                                              .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+                                              .addressModeW = vk::SamplerAddressMode::eClampToEdge,
+                                          });
+    const vk::DescriptorSetLayoutBinding binding{
+        .binding = 0,
+        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+        .descriptorCount = 1,
+        .stageFlags = vk::ShaderStageFlagBits::eFragment,
+    };
     g->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
     const vk::DescriptorPoolSize poolSize{
         .type = vk::DescriptorType::eCombinedImageSampler,
         .descriptorCount = kSetCount,
     };
-    g->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                               .maxSets = kSetCount,
-                                               .poolSizeCount = 1,
-                                               .pPoolSizes = &poolSize});
+    g->m_pool = vk::raii::DescriptorPool(dev, {
+                                                  .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                  .maxSets = kSetCount,
+                                                  .poolSizeCount = 1,
+                                                  .pPoolSizes = &poolSize,
+                                              });
     const std::array layouts{*g->m_setLayout, *g->m_setLayout, *g->m_setLayout};
     auto sets = dev.allocateDescriptorSets(
         {.descriptorPool = *g->m_pool, .descriptorSetCount = kSetCount, .pSetLayouts = layouts.data()});
     const std::array<const Image*, kSetCount> sources{&g->m_scene, &g->m_quarterA, &g->m_quarterB};
     for (std::size_t i = 0; i < kSetCount; ++i) {
         g->m_sets[i] = std::move(sets[i]);
-        const vk::DescriptorImageInfo info{.sampler = *g->m_sampler,
-                                           .imageView = sources[i]->view(),
-                                           .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
-        dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *g->m_sets[i],
-                                                        .descriptorCount = 1,
-                                                        .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-                                                        .pImageInfo = &info},
-                                 nullptr);
+        const vk::DescriptorImageInfo info{
+            .sampler = *g->m_sampler,
+            .imageView = sources[i]->view(),
+            .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+        };
+        dev.updateDescriptorSets(
+            vk::WriteDescriptorSet{
+                .dstSet = *g->m_sets[i],
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                .pImageInfo = &info,
+            },
+            nullptr);
     }
 
     const vk::PushConstantRange gaussPush{.stageFlags = vk::ShaderStageFlagBits::eFragment, .size = 2 * sizeof(float)};
@@ -143,14 +162,18 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
     };
     const std::array compositeSets{*g->m_setLayout, *g->m_setLayout};
     g->m_boxLayout = vk::raii::PipelineLayout(dev, {.setLayoutCount = 1, .pSetLayouts = &*g->m_setLayout});
-    g->m_gaussLayout = vk::raii::PipelineLayout(dev, {.setLayoutCount = 1,
-                                                      .pSetLayouts = &*g->m_setLayout,
-                                                      .pushConstantRangeCount = 1,
-                                                      .pPushConstantRanges = &gaussPush});
-    g->m_compositeLayout = vk::raii::PipelineLayout(dev, {.setLayoutCount = compositeSets.size(),
-                                                          .pSetLayouts = compositeSets.data(),
-                                                          .pushConstantRangeCount = 1,
-                                                          .pPushConstantRanges = &compositePush});
+    g->m_gaussLayout = vk::raii::PipelineLayout(dev, {
+                                                         .setLayoutCount = 1,
+                                                         .pSetLayouts = &*g->m_setLayout,
+                                                         .pushConstantRangeCount = 1,
+                                                         .pPushConstantRanges = &gaussPush,
+                                                     });
+    g->m_compositeLayout = vk::raii::PipelineLayout(dev, {
+                                                             .setLayoutCount = compositeSets.size(),
+                                                             .pSetLayouts = compositeSets.data(),
+                                                             .pushConstantRangeCount = 1,
+                                                             .pPushConstantRanges = &compositePush,
+                                                         });
     g->m_box = createPostPipeline(dev, *g->m_boxLayout, format, kGlowBoxFrag);
     g->m_gauss = createPostPipeline(dev, *g->m_gaussLayout, format, kGlowGaussFrag);
     g->m_composite = createPostPipeline(dev, *g->m_compositeLayout, format, kGlowCompositeFrag);

@@ -31,7 +31,9 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     }
     auto world = world::World::create(m_renderer.device(), m_fs, m_db, m_renderer.colorFormat(),
                                       gx::Renderer::kDepthFormat, *m_randomTable);
-    if (!world) return std::unexpected(world.error());
+    if (!world) {
+        return std::unexpected(world.error());
+    }
     m_world = std::move(*world);
     m_world->timeOfDay = m_options.timeOfDay;
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
@@ -39,8 +41,12 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     m_world->setSpecular(m_options.specular);
     m_world->setStreamDistance(static_cast<float>(m_options.radius) * formats::kTileSize);
     auto loaded = m_world->loadAround(map, position.x, position.y);
-    if (!loaded) return std::unexpected(std::format("map {}: {}", map, loaded.error()));
-    if (*loaded == 0) log::warn("no terrain tiles around ({}, {})", position.x, position.y);
+    if (!loaded) {
+        return std::unexpected(std::format("map {}: {}", map, loaded.error()));
+    }
+    if (*loaded == 0) {
+        log::warn("no terrain tiles around ({}, {})", position.x, position.y);
+    }
 
     const auto& character = m_options.character;
     const auto& creature = m_options.creatureDisplay;
@@ -49,7 +55,9 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     }
     auto look = character ? m_world->characters()->character(*character, m_options.equipment)
                           : m_world->characters()->creature(*creature);
-    if (!look) return std::unexpected(look.error());
+    if (!look) {
+        return std::unexpected(look.error());
+    }
     const auto id = m_world->addUnit(*look);
     m_unitScale = look->scale;
     if (m_options.playerMode) {
@@ -57,10 +65,11 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
         // --pos is under the surface); online the server's height is right but may sit a little
         // under our ground. Collision is one-sided: a start beneath the terrain would fall forever.
         glm::dvec3 start = position;
-        if (const auto g = m_world->groundHeight(start, m_options.online() ? 1.0 : 0.0))
+        if (const auto g = m_world->groundHeight(start, m_options.online() ? 1.0 : 0.0)) {
             start.z = *g;
-        else if (const auto above = m_world->groundHeight(start, 10.0))
+        } else if (const auto above = m_world->groundHeight(start, 10.0)) {
             start.z = *above;
+        }
         m_player.emplace(start, yaw);
         m_player->setShape(look->collision);
         if (m_options.cameraPitch.has_value()) {
@@ -90,15 +99,18 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
         m_previewOrientation = static_cast<float>(at.w);
         m_settleUnit = !m_options.unitAt;
         settlePreviewUnit();
-        if (m_options.unitAnimation && !m_world->setUnitAnimation(id, *m_options.unitAnimation))
+        if (m_options.unitAnimation && !m_world->setUnitAnimation(id, *m_options.unitAnimation)) {
             log::warn("unit {}: no animation {}", id, *m_options.unitAnimation);
+        }
     }
     log::info("unit {}: {}", id, look->model);
     return {};
 }
 
 void Scene::settlePreviewUnit() {
-    if (m_previewUnit == 0 || !m_world || !m_settleUnit) return;
+    if (m_previewUnit == 0 || !m_world || !m_settleUnit) {
+        return;
+    }
     // As the player's start: the highest ground no higher than we were put. A z under the surface
     // has its floor above it, so then the highest ground within 10 yards up.
     auto ground =
@@ -111,19 +123,27 @@ void Scene::settlePreviewUnit() {
 }
 
 void Scene::updatePreview(const glm::dvec3& cameraPosition) {
-    if (!m_world) return;
+    if (!m_world) {
+        return;
+    }
     m_world->update(cameraPosition);
     settlePreviewUnit();
 }
 
 void Scene::setGhostLook(bool ghost) {
-    if (m_ghostLook == ghost) return;
+    if (m_ghostLook == ghost) {
+        return;
+    }
     m_ghostLook = ghost;
-    if (m_world) m_world->setUnitGhost(m_playerUnit, ghost);
+    if (m_world) {
+        m_world->setUnitGhost(m_playerUnit, ghost);
+    }
 }
 
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect) {
-    if (!m_world || !m_player) return;
+    if (!m_world || !m_player) {
+        return;
+    }
     const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                              std::vector<world::CollisionTriangle>& out) {
         return m_world->collisionTriangles(origin, lo, hi, out);
@@ -132,7 +152,8 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     // is no liquid at all, which the controller reads as "no water here".
     m_player->setLiquidFn(m_world ? [this](const glm::dvec2& xz) -> std::optional<float> {
                                const auto surface = m_world->liquidSurfaceAt(xz);
-                               if (!surface.has) return std::nullopt;
+                               if (!surface.has) { return std::nullopt;
+}
                                return surface.height;
                            }
                                          : world::PlayerController::LiquidFn{});
@@ -144,7 +165,8 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
     m_world->setUnitKeyBoneTwist(m_playerUnit, model.spineTwist, model.headTwist);
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
-    const float fovY = camera.fovY, farPlane = camera.farPlane;
+    const float fovY = camera.fovY;
+    const float farPlane = camera.farPlane;
     m_player->setCameraAspect(aspect);
     // The camera's probes take more of a WMO than movement does (render-only and detail faces; T-0235).
     const auto collideCamera = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,

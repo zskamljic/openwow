@@ -39,11 +39,15 @@ TEST_CASE("server spline: CMSG_MOVE_SPLINE_DONE is laid out as the original send
     const std::vector<std::uint8_t> captured{
         0x03, 0xec, 0x03, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0xec, 0xf1, 0x7a, 0x01, 0x80, 0x67, 0x0b, 0xc6, 0xdd,
         0x80, 0xed, 0xc2, 0x9d, 0x78, 0xa4, 0x42, 0xba, 0xfb, 0xb3, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0xd8, 0x70, 0x4a, 0x3f, 0x40, 0xb2, 0x1c, 0xbf, 0x00, 0x00, 0x00, 0x00, 0xb2, 0xc5, 0x18, 0x00};
+        0x00, 0xd8, 0x70, 0x4a, 0x3f, 0x40, 0xb2, 0x1c, 0xbf, 0x00, 0x00, 0x00, 0x00, 0xb2, 0xc5, 0x18, 0x00,
+    };
     CHECK(net::buildSplineDone(0x3EC, m, 0x18C5B2) == captured);
 }
 
 namespace {
+
+// No keys held (a named value: readability-trailing-comma misreads a `{}` argument before a comma).
+const world::PlayerInput kNoKeys{};
 
 // A ground spline for `guid` from (0, 0, 0) to (10, 0, 0) in 450 ms, as SMSG_MONSTER_MOVE carries it.
 std::vector<std::uint8_t> charge(std::uint64_t guid, std::uint32_t splineId) {
@@ -107,9 +111,14 @@ TEST_CASE("server spline: the controller follows it, ignores the keys, and falls
     const auto ground = [](const glm::dvec3& origin, const glm::vec3&, const glm::vec3&,
                            std::vector<world::CollisionTriangle>& out) {
         const glm::vec3 o(origin);
-        for (const auto& [a, b, c] : {std::array{glm::vec3(-50, -50, 0), glm::vec3(50, -50, 0), glm::vec3(50, 50, 0)},
-                                      std::array{glm::vec3(-50, -50, 0), glm::vec3(50, 50, 0), glm::vec3(-50, 50, 0)}})
-            if (auto t = world::CollisionTriangle::make(a - o, b - o, c - o)) out.push_back(*t);
+        for (const auto& [a, b, c] : {
+                 std::array{glm::vec3(-50, -50, 0), glm::vec3(50, -50, 0), glm::vec3(50, 50, 0)},
+                 std::array{glm::vec3(-50, -50, 0), glm::vec3(50, 50, 0), glm::vec3(-50, 50, 0)},
+             }) {
+            if (auto t = world::CollisionTriangle::make(a - o, b - o, c - o)) {
+                out.push_back(*t);
+            }
+        }
         return true;
     };
     world::PlayerInput keys;
@@ -126,7 +135,7 @@ TEST_CASE("server spline: the controller follows it, ignores the keys, and falls
     CHECK(pc.moveState().airborne);
     CHECK_FALSE(pc.moveState().jumped);
     CHECK(pc.moveState().takeoffAngle == doctest::Approx(0.5f));
-    pc.update(1.0f / 60.0f, {}, ground);
+    pc.update(1.0f / 60.0f, kNoKeys, ground);
     CHECK_FALSE(pc.airborne()); // the ground is right there
     CHECK(pc.position().x == doctest::Approx(10.0));
 }

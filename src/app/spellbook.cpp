@@ -49,10 +49,13 @@ char unescape(std::string_view line, std::size_t& i) {
     case 'v': return '\v';
     default: break;
     }
-    if (e < '0' || e > '9') return e;
+    if (e < '0' || e > '9') {
+        return e;
+    }
     int value = e - '0';
-    for (int digits = 1; digits < 3 && i + 1 < line.size() && line[i + 1] >= '0' && line[i + 1] <= '9'; ++digits)
+    for (int digits = 1; digits < 3 && i + 1 < line.size() && line[i + 1] >= '0' && line[i + 1] <= '9'; ++digits) {
         value = value * 10 + (line[++i] - '0');
+    }
     return static_cast<char>(value); // Lua refuses > 255 ("escape sequence too large"); the file has none
 }
 
@@ -63,11 +66,14 @@ std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view
     while (!lua.empty()) {
         const auto line = core::nextLine(lua);
         const auto eq = line.find(" = \"");
-        if (eq == std::string_view::npos || eq == 0) continue;
+        if (eq == std::string_view::npos || eq == 0) {
+            continue;
+        }
         const auto key = line.substr(0, eq);
         if (key.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") !=
-            std::string_view::npos)
+            std::string_view::npos) {
             continue;
+        }
         std::string text;
         bool closed = false;
         for (std::size_t i = eq + 4; i < line.size(); ++i) {
@@ -81,7 +87,9 @@ std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view
                 text += c;
             }
         }
-        if (closed) out.insert_or_assign(std::string(key), std::move(text));
+        if (closed) {
+            out.insert_or_assign(std::string(key), std::move(text));
+        }
     }
     return out;
 }
@@ -104,13 +112,50 @@ std::uint32_t Spellbook::categoryFlags(std::uint32_t category) const {
     return 0;
 }
 
+void Spellbook::readLinks(SpellInfo& info, const Links& links) const {
+    if (const auto times = m_db.table<schema::SpellCastTimes>()) {
+        if (const auto t = times->get().find(links.castTimes)) {
+            info.castTime = static_cast<std::uint32_t>(std::max(0, t->getInt32(schema::SpellCastTimes::kBase)));
+        }
+    }
+    if (const auto costs = m_db.table<schema::SpellRuneCost>()) {
+        if (const auto c = costs->get().find(links.runeCost)) {
+            using RC = schema::SpellRuneCost;
+            info.runeCost = {c->getUInt32(RC::kBlood), c->getUInt32(RC::kUnholy), c->getUInt32(RC::kFrost)};
+        }
+    }
+    if (const auto ranges = m_db.table<schema::SpellRange>()) {
+        if (const auto r = ranges->get().find(links.range)) {
+            info.minRange = r->getFloat(schema::SpellRange::kRangeMin0);
+            info.minRangeFriendly = r->getFloat(schema::SpellRange::kRangeMin0 + 4);
+            info.maxRange = r->getFloat(schema::SpellRange::kRangeMax0);
+            info.maxRangeFriendly = r->getFloat(schema::SpellRange::kRangeMax0 + 4);
+            info.rangeFlags = r->getUInt32(schema::SpellRange::kFlags);
+        }
+    }
+    if (const auto icons = m_db.table<schema::SpellIcon>()) {
+        if (const auto i = icons->get().find(links.icon)) {
+            info.icon = i->getString(schema::SpellIcon::kTextureFilename);
+        }
+        if (const auto i = info.activeIconId != 0 ? icons->get().find(info.activeIconId) : std::nullopt) {
+            info.activeIcon = i->getString(schema::SpellIcon::kTextureFilename);
+        }
+    }
+}
+
 const SpellInfo* Spellbook::find(std::uint32_t id) const {
-    if (const auto it = m_spells.find(id); it != m_spells.end()) return it->second ? &*it->second : nullptr;
+    if (const auto it = m_spells.find(id); it != m_spells.end()) {
+        return it->second ? &*it->second : nullptr;
+    }
     auto& slot = m_spells[id];
     const auto spells = m_db.table<schema::Spell>();
-    if (!spells) return nullptr;
+    if (!spells) {
+        return nullptr;
+    }
     const auto row = spells->get().find(id);
-    if (!row) return nullptr;
+    if (!row) {
+        return nullptr;
+    }
 
     using S = schema::Spell;
     SpellInfo info;
@@ -134,16 +179,18 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         const auto p = properties ? properties->get().find(row->getUInt32(S::kEffectMiscValueB0)) : std::nullopt;
         info.companion = p && p->getUInt32(schema::SummonProperties::kSlot) == kSummonSlotCompanion;
     }
-    for (std::uint32_t a = 0; a < info.attributes.size(); ++a)
+    for (std::uint32_t a = 0; a < info.attributes.size(); ++a) {
         info.attributes[a] = row->getUInt32(S::kAttributes + a * 4);
+    }
     const auto u64 = [&](std::uint32_t offset) {
         return row->getUInt32(offset) | (std::uint64_t{row->getUInt32(offset + 4)} << 32);
     };
     info.stances = u64(S::kStances);
     info.stancesNot = u64(S::kStancesNot);
     info.targets = row->getUInt32(S::kTargets);
-    for (std::size_t i = 0; i < info.totems.size(); ++i)
+    for (std::size_t i = 0; i < info.totems.size(); ++i) {
         info.totems[i] = row->getUInt32(S::kTotem0 + 4 * static_cast<std::uint32_t>(i));
+    }
     for (std::size_t i = 0; i < info.reagents.size(); ++i) {
         info.reagents[i] = row->getUInt32(S::kReagent0 + 4 * static_cast<std::uint32_t>(i));
         info.reagentCounts[i] = row->getUInt32(S::kReagentCount0 + 4 * static_cast<std::uint32_t>(i));
@@ -155,8 +202,9 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.equippedItemClass = static_cast<std::int32_t>(row->getUInt32(S::kEquippedItemClass));
     info.equippedItemSubClassMask = row->getUInt32(S::kEquippedItemSubClassMask);
     info.spellFamily = row->getUInt32(S::kSpellFamilyName);
-    for (std::size_t i = 0; i < info.spellFamilyFlags.size(); ++i)
+    for (std::size_t i = 0; i < info.spellFamilyFlags.size(); ++i) {
         info.spellFamilyFlags[i] = row->getUInt32(S::kSpellFamilyFlags0 + 4 * static_cast<std::uint32_t>(i));
+    }
     info.targetCreatureType = row->getUInt32(S::kTargetCreatureType);
     info.casterAuraState = row->getUInt32(S::kCasterAuraState);
     info.targetAuraState = row->getUInt32(S::kTargetAuraState);
@@ -190,35 +238,16 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         info.pointsPerLevel[e] = row->getFloat(S::kEffectRealPointsPerLevel0 + e * 4);
     }
     // The first effect that names a unit target decides; the others are what it does to it.
-    for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e)
+    for (std::uint32_t e = 0; e < 3 && info.target == SpellTarget::None; ++e) {
         info.target = targetOf(info.implicitTargetA[e]);
-    if (const auto times = m_db.table<schema::SpellCastTimes>())
-        if (const auto t = times->get().find(row->getUInt32(S::kCastingTimeIndex)))
-            info.castTime = static_cast<std::uint32_t>(std::max(0, t->getInt32(schema::SpellCastTimes::kBase)));
-    if (const auto costs = m_db.table<schema::SpellRuneCost>()) {
-        if (const auto c = costs->get().find(row->getUInt32(S::kRuneCostId))) {
-            using RC = schema::SpellRuneCost;
-            info.runeCost = {c->getUInt32(RC::kBlood), c->getUInt32(RC::kUnholy), c->getUInt32(RC::kFrost)};
-        }
-    }
-    if (const auto ranges = m_db.table<schema::SpellRange>()) {
-        if (const auto r = ranges->get().find(row->getUInt32(S::kRangeIndex))) {
-            info.minRange = r->getFloat(schema::SpellRange::kRangeMin0);
-            info.minRangeFriendly = r->getFloat(schema::SpellRange::kRangeMin0 + 4);
-            info.maxRange = r->getFloat(schema::SpellRange::kRangeMax0);
-            info.maxRangeFriendly = r->getFloat(schema::SpellRange::kRangeMax0 + 4);
-            info.rangeFlags = r->getUInt32(schema::SpellRange::kFlags);
-        }
     }
     info.activeIconId = row->getUInt32(S::kActiveIconId);
-    if (const auto icons = m_db.table<schema::SpellIcon>()) {
-        if (const auto i = icons->get().find(row->getUInt32(S::kSpellIconId))) {
-            info.icon = i->getString(schema::SpellIcon::kTextureFilename);
-        }
-        if (const auto i = info.activeIconId != 0 ? icons->get().find(info.activeIconId) : std::nullopt) {
-            info.activeIcon = i->getString(schema::SpellIcon::kTextureFilename);
-        }
-    }
+    readLinks(info, {
+                        .castTimes = row->getUInt32(S::kCastingTimeIndex),
+                        .runeCost = row->getUInt32(S::kRuneCostId),
+                        .range = row->getUInt32(S::kRangeIndex),
+                        .icon = row->getUInt32(S::kSpellIconId),
+                    });
     slot = std::move(info);
     return &*slot;
 }

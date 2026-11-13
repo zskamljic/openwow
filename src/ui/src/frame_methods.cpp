@@ -28,10 +28,11 @@ using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne,
 using lua::self, lua::frameSelf, lua::regionSelf, lua::displayName;
 
 void pushString(lua_State* L, std::string_view s) {
-    if (s.empty())
+    if (s.empty()) {
         lua_pushnil(L);
-    else
+    } else {
         lua_pushlstring(L, s.data(), s.size());
+    }
 }
 
 // --- every object ------------------------------------------------------------------------------
@@ -54,10 +55,11 @@ int isObjectType(lua_State* L) {
 }
 int getParent(lua_State* L) {
     ScriptObject const& object = self(L);
-    if (object.parent() == nullptr)
+    if (object.parent() == nullptr) {
         lua_pushnil(L);
-    else
+    } else {
         owner(L).push(*object.parent());
+    }
     return 1;
 }
 
@@ -72,8 +74,11 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     luaL_checkstack(L, 1, "frame tree too deep");
     auto* copy = static_cast<Frame**>(lua_newuserdata(L, count * sizeof(Frame*)));
     std::ranges::copy(frame.children(), copy);
-    for (std::size_t i = 0; i < count; ++i)
-        if (copy[i]->parent() == &frame && copy[i]->shown) visibilityChanged(script, *copy[i], nowVisible);
+    for (Frame* child : std::span(copy, count)) {
+        if (child->parent() == &frame && child->shown) {
+            visibilityChanged(script, *child, nowVisible);
+        }
+    }
     lua_pop(L, 1);
     // An edit box that hides with the keyboard focus loses it (OnEditFocusLost), after OnHide and its children
     // (orig: CSimpleEditBox::OnFrameHide @ 0x009655F0, vtable 0x00A9FD20 +0x74, after CSimpleFrame's
@@ -366,14 +371,17 @@ int getPoint(lua_State* L) {
 
 int setParent(lua_State* L) {
     ScriptObject& object = self(L);
-    if (!object.isFrame()) return 0; // a region keeps its frame until T-0114 moves regions
+    if (!object.isFrame()) {
+        return 0; // a region keeps its frame until T-0114 moves regions
+    }
     auto& frame = static_cast<Frame&>(object);
     ScriptObject* parent = objectArgument(L, 2);
     Frame* newParent = parent != nullptr && parent->isFrame() ? static_cast<Frame*>(parent) : nullptr;
     // orig: Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the frame.
-    if (!frame.reparent(newParent))
+    if (!frame.reparent(newParent)) {
         return luaL_error(L, "%s:SetParent(): Would create a loop parenting to %s", displayName(frame),
                           newParent != nullptr ? displayName(*newParent) : "nil"); // no parent never loops
+    }
     return 0;
 }
 
@@ -874,9 +882,10 @@ int isEventRegistered(lua_State* L) {
 int setScript(lua_State* L) {
     Frame& frame = frameSelf(L);
     const char* name = luaL_checkstring(L, 2);
-    if (!FrameScript::handlerFormat(frame.type(), name))
+    if (!FrameScript::handlerFormat(frame.type(), name)) {
         return luaL_error(L, "%s:SetScript(): %s doesn't have a \"%s\" script", displayName(frame),
                           frame.type().c_str(), name);
+    }
     int ref = 0;
     if (lua_isfunction(L, 3)) {
         lua_pushvalue(L, 3);
@@ -888,10 +897,11 @@ int setScript(lua_State* L) {
 int getScript(lua_State* L) {
     Frame const& frame = frameSelf(L);
     const int ref = frame.script(luaL_checkstring(L, 2));
-    if (ref == 0)
+    if (ref == 0) {
         lua_pushnil(L);
-    else
+    } else {
         lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
+    }
     return 1;
 }
 int hasScript(lua_State* L) {
@@ -904,7 +914,9 @@ int hookedHandler(lua_State* L) {
     const int n = lua_gettop(L);
     for (int which = 1; which <= 2; ++which) {
         lua_pushvalue(L, lua_upvalueindex(which));
-        for (int i = 1; i <= n; ++i) lua_pushvalue(L, i);
+        for (int i = 1; i <= n; ++i) {
+            lua_pushvalue(L, i);
+        }
         lua_call(L, n, 0);
     }
     return 0;
@@ -913,9 +925,10 @@ int hookScript(lua_State* L) {
     Frame& frame = frameSelf(L);
     const char* name = luaL_checkstring(L, 2);
     luaL_checktype(L, 3, LUA_TFUNCTION);
-    if (!FrameScript::handlerFormat(frame.type(), name))
+    if (!FrameScript::handlerFormat(frame.type(), name)) {
         return luaL_error(L, "%s:HookScript(): %s doesn't have a \"%s\" script", displayName(frame),
                           frame.type().c_str(), name);
+    }
     const int old = frame.script(name);
     if (old == 0) {
         lua_pushvalue(L, 3);
@@ -1001,7 +1014,9 @@ int getChildren(lua_State* L) {
     FrameScript const& script = owner(L);
     const auto children = frame.children();
     lua_checkstack(L, static_cast<int>(children.size()) + 1);
-    for (Frame* child : children) script.push(*child);
+    for (Frame* child : children) {
+        script.push(*child);
+    }
     return static_cast<int>(children.size());
 }
 int getRegions(lua_State* L) {
@@ -1009,7 +1024,9 @@ int getRegions(lua_State* L) {
     FrameScript const& script = owner(L);
     const auto regions = frame.regions();
     lua_checkstack(L, static_cast<int>(regions.size()) + 1);
-    for (Region* region : regions) script.push(*region);
+    for (Region* region : regions) {
+        script.push(*region);
+    }
     return static_cast<int>(regions.size());
 }
 // SetFrameStrata("strata") (orig: 0x0049E880): the frame and its children.
@@ -1407,7 +1424,9 @@ int isEnabled(lua_State* L) {
 // Click([button[, down]]): PreClick, OnClick, PostClick on an enabled button.
 int click(lua_State* L) {
     Frame& frame = frameSelf(L);
-    if (!frame.enabled) return 0;
+    if (!frame.enabled) {
+        return 0;
+    }
     FrameScript& script = owner(L);
     const char* button = luaL_optstring(L, 2, "LeftButton");
     const bool down = lua_toboolean(L, 3) != 0;
@@ -1473,20 +1492,23 @@ template <bool Locked> int lockHighlight(lua_State* L) {
     return 0;
 }
 int getChecked(lua_State* L) {
-    if (frameSelf(L).value != 0)
+    if (frameSelf(L).value != 0) {
         lua_pushnumber(L, 1);
-    else
+    } else {
         lua_pushnil(L);
+    }
     return 1;
 }
 
 // The part getters: GetNormalTexture, GetFontString, GetThumbTexture, ... (nil without that part).
 template <const char* Role> int getPart(lua_State* L) {
     Frame const& frame = frameSelf(L);
-    if (Region* region = frame.part(Role))
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay) Role names a static char array
+    if (Region* region = frame.part(Role)) {
         owner(L).push(*region);
-    else
+    } else {
         lua_pushnil(L);
+    }
     return 1;
 }
 // SetNormalTexture and friends (orig: 0x00977A70(state, name)): a path makes the part's texture if the
@@ -1803,7 +1825,9 @@ int setValue(lua_State* L) {
     Frame& frame = frameSelf(L);
     const float value = std::clamp(static_cast<float>(luaL_checknumber(L, 2)), frame.minValue,
                                    std::max(frame.minValue, frame.maxValue));
-    if (value == frame.value) return 0;
+    if (value == frame.value) {
+        return 0;
+    }
     frame.value = value;
     lua_pushnumber(L, value);
     owner(L).run(frame, "OnValueChanged", 1);
@@ -2224,8 +2248,12 @@ void FrameScript::setShown(Frame& frame, bool shown) {
 
 void FrameScript::installMethods() {
     lua_State* L = state();
-    const std::span<const luaL_Reg> object = kObjectMethods, frame = kFrameMethods, button = kButtonMethods,
-                                    value = kValueMethods, message = kMessageFrameMethods, model = kModelMethods;
+    const std::span<const luaL_Reg> object = kObjectMethods;
+    const std::span<const luaL_Reg> frame = kFrameMethods;
+    const std::span<const luaL_Reg> button = kButtonMethods;
+    const std::span<const luaL_Reg> value = kValueMethods;
+    const std::span<const luaL_Reg> message = kMessageFrameMethods;
+    const std::span<const luaL_Reg> model = kModelMethods;
     const std::span<const luaL_Reg> messageLog = lua::messageLogMethods();  // named to keep its row one line
     const std::span<const luaL_Reg> tooltip = lua::tooltipContentMethods(); // likewise
     const std::array<TypeMethods, 25> types{
@@ -2259,7 +2287,9 @@ void FrameScript::installMethods() {
         lua_newtable(L); // the metatable
         lua_newtable(L); // its __index: the methods
         const int methods = lua_gettop(L);
-        for (const auto& table : t.tables) lua::setFunctions(L, methods, *this, table);
+        for (const auto& table : t.tables) {
+            lua::setFunctions(L, methods, *this, table);
+        }
         lua_setfield(L, -2, "__index");
         lua_setfield(L, LUA_REGISTRYINDEX, std::format("ow.mt.{}", t.type).c_str());
     }

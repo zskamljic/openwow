@@ -29,7 +29,9 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<TileLiquid> liquids;
     liquids.reserve(adt.liquids.size());
     for (const auto& l : adt.liquids) {
-        if (l.chunk >= adt.chunks.size() || l.type == 0) continue; // 0 = a type the client could not resolve
+        if (l.chunk >= adt.chunks.size() || l.type == 0) {
+            continue; // 0 = a type the client could not resolve
+        }
         const auto& chunk = adt.chunks[l.chunk];
         TileLiquid copy;
         copy.chunkOrigin = {static_cast<double>(chunk.position[0]), static_cast<double>(chunk.position[1])};
@@ -53,17 +55,20 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
         log::debug("liquid: tile {},{} instance type {} at chunk ({:.0f}, {:.0f}), heights {:.1f}..{:.1f}", tx, ty,
                    l.type, l.chunkOrigin.x, l.chunkOrigin.y, low, high);
     }
-    if (liquids.empty())
+    if (liquids.empty()) {
         m_tiles.erase(tileKey(tx, ty));
-    else
+    } else {
         m_tiles[tileKey(tx, ty)] = std::move(liquids);
+    }
 }
 
 void LiquidGrid::removeTile(int tx, int ty) { m_tiles.erase(tileKey(tx, ty)); }
 
 void LiquidGrid::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
                               const glm::mat3& rotation, std::uint32_t owner) {
-    if (liquid.tiles.empty() || type == 0) return;
+    if (liquid.tiles.empty() || type == 0) {
+        return;
+    }
     WmoGrid grid;
     grid.xVerts = liquid.xVerts;
     grid.yVerts = liquid.yVerts;
@@ -93,10 +98,15 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
         const glm::dvec3 local = Placement{.position = g.position, .rotation = g.rotation}.toModel({xz.x, xz.y, 0.0});
         const double gx = (local.x - g.corner[0]) / unit;
         const double gy = (local.y - g.corner[1]) / unit;
-        const int column = static_cast<int>(std::floor(gx)), row = static_cast<int>(std::floor(gy));
-        if (column < 0 || row < 0 || column >= static_cast<int>(g.xTiles) || row >= static_cast<int>(g.yTiles))
+        const int column = static_cast<int>(std::floor(gx));
+        const int row = static_cast<int>(std::floor(gy));
+        if (column < 0 || row < 0 || std::cmp_greater_equal(column, g.xTiles) ||
+            std::cmp_greater_equal(row, g.yTiles)) {
             continue;
-        if (!g.hasTile(static_cast<std::uint32_t>(column), static_cast<std::uint32_t>(row))) continue;
+        }
+        if (!g.hasTile(static_cast<std::uint32_t>(column), static_cast<std::uint32_t>(row))) {
+            continue;
+        }
         const float height = interpolate(g.heights, static_cast<int>(g.xVerts), row, column,
                                          static_cast<float>(gy - row), static_cast<float>(gx - column)) +
                              static_cast<float>(g.position.z);
@@ -113,14 +123,22 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
         for (const auto& l : it->second) {
             const double r = (l.chunkOrigin.x - xz.x) / unit - l.y;
             const double c = (l.chunkOrigin.y - xz.y) / unit - l.x;
-            if (r < 0.0 || c < 0.0) continue;
-            const int row = static_cast<int>(std::floor(r)), column = static_cast<int>(std::floor(c));
-            if (column >= l.width || row >= l.height) continue;
-            if (!l.hasCell(column, row)) continue;
+            if (r < 0.0 || c < 0.0) {
+                continue;
+            }
+            const int row = static_cast<int>(std::floor(r));
+            const int column = static_cast<int>(std::floor(c));
+            if (std::cmp_greater_equal(column, l.width) || std::cmp_greater_equal(row, l.height)) {
+                continue;
+            }
+            if (!l.hasCell(column, row)) {
+                continue;
+            }
             float height = l.minHeight;
-            if (l.vertexFormat != 2)
+            if (l.vertexFormat != 2) {
                 height = interpolate(l.heights, l.width + 1, row, column, static_cast<float>(r - row),
                                      static_cast<float>(c - column));
+            }
             if (!best.has || height > best.height) {
                 best = {.has = true, .height = height, .wmo = false, .type = l.type};
             }

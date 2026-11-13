@@ -51,7 +51,9 @@ TEST_CASE("core: writeFile reports cannot create branch on bad path") {
 
 // /dev/full opens, and fails every write with ENOSPC.
 TEST_CASE("core: writeFile reports cannot write branch on un-writable stream") {
-    if (!std::filesystem::exists("/dev/full")) return;
+    if (!std::filesystem::exists("/dev/full")) {
+        return;
+    }
     const std::vector<std::uint8_t> data{1, 2, 3, 4};
     const auto result = core::writeFile("/dev/full", data);
     REQUIRE_FALSE(result.has_value());
@@ -59,7 +61,9 @@ TEST_CASE("core: writeFile reports cannot write branch on un-writable stream") {
 }
 
 TEST_CASE("net: a capture whose header cannot be written is not created") {
-    if (!std::filesystem::exists("/dev/full")) return;
+    if (!std::filesystem::exists("/dev/full")) {
+        return;
+    }
     const auto writer = net::CaptureFileWriter::create("/dev/full");
     REQUIRE_FALSE(writer.has_value());
     CHECK(writer.error().starts_with("cannot write "));

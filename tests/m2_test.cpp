@@ -27,31 +27,41 @@ TEST_CASE("m2: animation data of Elwynn doodads" * doctest::skip(!ow::test::clie
     auto adt = parseAdt(*fs.read(adtPath("Azeroth", 32, 48)), false);
     REQUIRE(adt.has_value());
     std::set<std::string> models;
-    for (const auto& d : adt->doodads) models.insert(m2Path(d.model));
+    for (const auto& d : adt->doodads) {
+        models.insert(m2Path(d.model));
+    }
     for (const auto& path : models) {
         auto m = parseM2(*fs.read(path));
         REQUIRE_MESSAGE(m.has_value(), path, ": ", (m ? "" : m.error()));
         CHECK_MESSAGE(m->findSequence(0).has_value(), path); // every doodad has a Stand
-        for (const auto& v : m->vertices)
-            for (int k = 0; k < 4; ++k)
-                if (v.boneWeights[k] != 0) CHECK(v.boneIndices[k] < m->bones.size());
-        for (std::size_t i = 0; i < m->bones.size(); ++i) CHECK(m->bones[i].parent < static_cast<int>(i));
-        for (const auto& b : m->bones)
+        for (const auto& v : m->vertices) {
+            for (int k = 0; k < 4; ++k) {
+                if (v.boneWeights[k] != 0) {
+                    CHECK(v.boneIndices[k] < m->bones.size());
+                }
+            }
+        }
+        for (std::size_t i = 0; i < m->bones.size(); ++i) {
+            CHECK(m->bones[i].parent < static_cast<int>(i));
+        }
+        for (const auto& b : m->bones) {
             for (const auto& keys : b.rotation.sequences) {
                 CHECK(std::ranges::is_sorted(keys.times));
-                for (const auto& q : keys.values)
+                for (const auto& q : keys.values) {
                     CHECK(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] == doctest::Approx(1.0).epsilon(0.01));
+                }
             }
+        }
     }
 
     // The lamp post: two billboarded bones (one spherical, one cylindrical) and a global loop.
-    auto lamp = parseM2(*fs.read("World\\Azeroth\\Elwynn\\PassiveDoodads\\LampPost\\LampPost.m2"));
+    auto lamp = parseM2(*fs.read(R"(World\Azeroth\Elwynn\PassiveDoodads\LampPost\LampPost.m2)"));
     REQUIRE(lamp.has_value());
     CHECK(lamp->bones.size() == 6);
     CHECK(std::ranges::count_if(lamp->bones, [](const M2Bone& b) { return (b.flags & 0x78) != 0; }) == 2);
     CHECK(lamp->globalLoops.size() == 1);
     // The waterfall scrolls its texture with two texture transforms.
-    auto fall = parseM2(*fs.read("World\\Azeroth\\Elwynn\\PassiveDoodads\\Waterfall\\ElwynnTallWaterfall01.m2"));
+    auto fall = parseM2(*fs.read(R"(World\Azeroth\Elwynn\PassiveDoodads\Waterfall\ElwynnTallWaterfall01.m2)"));
     REQUIRE(fall.has_value());
     CHECK(fall->textureTransforms.size() == 2);
     CHECK_FALSE(fall->textureTransforms[0].translation.empty());
@@ -60,7 +70,7 @@ TEST_CASE("m2: animation data of Elwynn doodads" * doctest::skip(!ow::test::clie
 TEST_CASE("m2: external .anim sequences of HumanMale" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const std::string path = "Character\\Human\\Male\\HumanMale.m2";
+    const std::string path = R"(Character\Human\Male\HumanMale.m2)";
     const auto bytes = fs.read(path);
     REQUIRE(bytes.has_value());
     auto m = parseM2(*bytes);
@@ -186,14 +196,16 @@ TEST_CASE("m2: blending two poses") {
 TEST_CASE("m2: attachment points of HumanFemale" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const auto bytes = fs.read("Character\\Human\\Female\\HumanFemale.m2");
+    const auto bytes = fs.read(R"(Character\Human\Female\HumanFemale.m2)");
     REQUIRE(bytes.has_value());
     const auto m = parseM2(*bytes);
     REQUIRE(m.has_value());
     REQUIRE_FALSE(m->attachments.empty());
     // The lookup table and the records agree, and every bone exists: the 40-byte layout is right.
     for (std::size_t id = 0; id < m->attachmentLookup.size(); ++id) {
-        if (m->attachmentLookup[id] < 0) continue;
+        if (m->attachmentLookup[id] < 0) {
+            continue;
+        }
         const auto* a = m->findAttachment(static_cast<std::uint32_t>(id));
         REQUIRE(a != nullptr);
         CHECK(a->id == id);
@@ -215,7 +227,7 @@ TEST_CASE("m2: attachment points of HumanFemale" * doctest::skip(!ow::test::clie
 TEST_CASE("m2: particle emitters of the Stormwind brazier" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const auto bytes = fs.read("World\\GENERIC\\DWARF\\PASSIVE DOODADS\\Braziers\\StormwindDwarfBrazier.m2");
+    const auto bytes = fs.read(R"(World\GENERIC\DWARF\PASSIVE DOODADS\Braziers\StormwindDwarfBrazier.m2)");
     REQUIRE(bytes.has_value());
     const auto m = parseM2(*bytes);
     REQUIRE(m.has_value());
@@ -324,12 +336,17 @@ TEST_CASE("m2: every spell model's ribbons are in range" * doctest::skip(!ow::te
     std::vector<std::string> names;
     fs.list("Spells\\*.m2", [&](std::string_view name) { names.emplace_back(name); });
     REQUIRE(names.size() > 100);
-    std::size_t ribbons = 0, bad = 0;
+    std::size_t ribbons = 0;
+    std::size_t bad = 0;
     for (const auto& name : names) {
         const auto bytes = fs.read(name);
-        if (!bytes) continue;
+        if (!bytes) {
+            continue;
+        }
         const auto m = parseM2(*bytes);
-        if (!m) continue;
+        if (!m) {
+            continue;
+        }
         for (const auto& r : m->ribbons) {
             ++ribbons;
             const auto inUnit = [](float v) { return v >= 0.0f && v <= 1.0f; };
@@ -353,7 +370,9 @@ TEST_CASE("m2: every spell model's ribbons are in range" * doctest::skip(!ow::te
                 trackIn(
                     r.heightBelow, [](float v) { return std::abs(v) <= 100.0f; }) &&
                 trackIn(r.visible, [](std::uint8_t v) { return v <= 1; });
-            if (!good && ++bad <= 5) FAIL_CHECK("ribbon out of range in ", name); // name the first few
+            if (!good && ++bad <= 5) {
+                FAIL_CHECK("ribbon out of range in ", name); // name the first few
+            }
         }
     }
     CHECK(ribbons > 100);
@@ -375,16 +394,20 @@ TEST_CASE("m2: skin vertices in the skin's order, bones outside the skeleton dro
     ow::formats::M2Model m2;
     m2.bones.resize(2);
     m2.vertices.resize(2);
-    m2.vertices[0] = {.position = {0.0f, 1.0f, 2.0f},
-                      .boneWeights = {128, 127, 1, 0},
-                      .boneIndices = {0, 1, 2, 0}, // index 2 is past the two bones
-                      .normal = {0.0f, 1.0f, 0.0f},
-                      .uv0 = {0.25f, 0.5f}};
-    m2.vertices[1] = {.position = {3.0f, 4.0f, 5.0f},
-                      .boneWeights = {255, 0, 0, 0},
-                      .boneIndices = {1, 0, 0, 0},
-                      .normal = {0.0f, 0.0f, 1.0f},
-                      .uv0 = {1.0f, 0.0f}};
+    m2.vertices[0] = {
+        .position = {0.0f, 1.0f, 2.0f},
+        .boneWeights = {128, 127, 1, 0},
+        .boneIndices = {0, 1, 2, 0}, // index 2 is past the two bones
+        .normal = {0.0f, 1.0f, 0.0f},
+        .uv0 = {0.25f, 0.5f},
+    };
+    m2.vertices[1] = {
+        .position = {3.0f, 4.0f, 5.0f},
+        .boneWeights = {255, 0, 0, 0},
+        .boneIndices = {1, 0, 0, 0},
+        .normal = {0.0f, 0.0f, 1.0f},
+        .uv0 = {1.0f, 0.0f},
+    };
     ow::formats::M2Skin skin;
     skin.vertices = {1, 0}; // the skin's order is the model's backwards
 

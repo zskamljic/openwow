@@ -175,6 +175,11 @@ public:
     [[nodiscard]] std::vector<std::uint32_t> forms(std::span<const std::uint32_t> known) const;
 
 private:
+    // The rows a Spell.dbc row points at, read into `info` by find(): cast time, rune cost, range, icon.
+    struct Links {
+        std::uint32_t castTimes = 0, runeCost = 0, range = 0, icon = 0;
+    };
+    void readLinks(SpellInfo& info, const Links& links) const;
     // The spell's SkillLineAbility row indices (built on first use).
     [[nodiscard]] std::vector<std::uint32_t> abilityRows(std::uint32_t spellId) const;
     // The spellbook tab of `spellId`: its skill line when SkillRaceClassInfo has a row for (race, cls, skill) without

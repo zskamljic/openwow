@@ -72,16 +72,19 @@ struct WmoRenderer::Model {
 WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                          const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat)
     : m_device(device), m_fs(fs), m_textures(textures), m_uniforms(uniforms) {
-    const vk::PushConstantRange push{.stageFlags =
-                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
-                                     .offset = 0,
-                                     .size = sizeof(PushConstants)};
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+        .offset = 0,
+        .size = sizeof(PushConstants),
+    };
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout()};
     m_layout =
-        vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
-                                                   .pSetLayouts = setLayouts.data(),
-                                                   .pushConstantRangeCount = 1,
-                                                   .pPushConstantRanges = &push});
+        vk::raii::PipelineLayout(device.device(), {
+                                                      .setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                      .pSetLayouts = setLayouts.data(),
+                                                      .pushConstantRangeCount = 1,
+                                                      .pPushConstantRanges = &push,
+                                                  });
     m_opaque = createPipeline(colorFormat, depthFormat, false);
     m_blended = createPipeline(colorFormat, depthFormat, true);
 }
@@ -215,15 +218,18 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
 
     model->collision = WmoCollision(*root);
-    for (auto& g : p.groups)
+    for (auto& g : p.groups) {
         if (!addGroup(*root, g, materialTextures, *model, uploader)) {
             return failed();
         }
+    }
     for (const auto& set : root->doodadSets) {
         auto& out = model->doodadSets.emplace_back();
         for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
             const auto& d = root->doodads[i];
-            if (d.nameOffset >= root->doodadNames.size()) continue;
+            if (d.nameOffset >= root->doodadNames.size()) {
+                continue;
+            }
             const std::string name(root->doodadNames.data() + d.nameOffset);
             out.push_back({
                 .path = formats::m2Path(name),
@@ -256,7 +262,9 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
 
 void WmoRenderer::remove(std::uint32_t uniqueId) {
     std::erase_if(m_instances, [&](const Instance& i) {
-        if (i.uniqueId != uniqueId) return false;
+        if (i.uniqueId != uniqueId) {
+            return false;
+        }
         m_residency.release(i.model->key, m_device.frame());
         return true;
     });
@@ -518,9 +526,12 @@ std::optional<WmoFogSample> WmoRenderer::fogAt(const glm::dvec3& point) const {
 
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
     std::optional<double> best;
-    for (const auto& inst : m_instances)
-        if (const auto z = world::floorBelow(inst.model->collision, inst.placement, point); z && (!best || *z > *best))
+    for (const auto& inst : m_instances) {
+        if (const auto z = world::floorBelow(inst.model->collision, inst.placement, point);
+            z && (!best || *z > *best)) {
             best = z;
+        }
+    }
     return best;
 }
 
@@ -539,9 +550,13 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
     PushConstants pc{};
     std::optional<vk::CullModeFlags> cull; // set before the first draw (dynamic state)
     for (const auto& inst : m_instances) {
-        if (glm::length(inst.centre - camera.position) - inst.radius > camera.farPlane) continue;
-        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position), static_cast<float>(inst.radius)))
+        if (glm::length(inst.centre - camera.position) - inst.radius > camera.farPlane) {
             continue;
+        }
+        if (!camera.frustum.intersectsSphere(glm::vec3(inst.centre - camera.position),
+                                             static_cast<float>(inst.radius))) {
+            continue;
+        }
         const glm::vec3 offset(inst.placement.position - camera.position);
         pc.model = glm::mat4(inst.placement.rotation);
         pc.model[3] = glm::vec4(offset, 1.0f);
@@ -551,13 +566,17 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
             }
             const auto& g = inst.model->groups[gi];
             const auto& gb = g.bounds;
-            const glm::vec3 lo(gb[0], gb[1], gb[2]), hi(gb[3], gb[4], gb[5]);
+            const glm::vec3 lo(gb[0], gb[1], gb[2]);
+            const glm::vec3 hi(gb[3], gb[4], gb[5]);
             if (!camera.frustum.intersectsSphere(offset + inst.placement.rotation * ((lo + hi) * 0.5f),
-                                                 glm::length(hi - lo) * 0.5f))
+                                                 glm::length(hi - lo) * 0.5f)) {
                 continue;
+            }
             bool bound = false;
             for (const auto& b : g.batches) {
-                if ((b.blendMode >= 2) != blended || b.indexCount == 0) continue;
+                if ((b.blendMode >= 2) != blended || b.indexCount == 0) {
+                    continue;
+                }
                 if (!bound) {
                     cmd.bindVertexBuffers(0, {g.vertices.handle()}, {0});
                     cmd.bindIndexBuffer(g.indices.handle(), 0, vk::IndexType::eUint16);

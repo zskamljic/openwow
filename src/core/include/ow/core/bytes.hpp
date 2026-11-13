@@ -81,8 +81,8 @@ public:
         std::memcpy(m_data.data() + offset, &value, sizeof(T));
     }
 
-    std::size_t size() const { return m_data.size(); }
-    const std::vector<std::uint8_t>& data() const& { return m_data; }
+    [[nodiscard]] std::size_t size() const { return m_data.size(); }
+    [[nodiscard]] const std::vector<std::uint8_t>& data() const& { return m_data; }
     std::vector<std::uint8_t>&& data() && { return std::move(m_data); }
 
 private:
@@ -171,11 +171,11 @@ public:
 
     bool skip(std::size_t n) { return need(n) && (m_pos += n, true); }
 
-    bool ok() const { return m_ok; }
-    std::size_t remaining() const { return m_data.size() - m_pos; }
-    std::size_t position() const { return m_pos; }
+    [[nodiscard]] bool ok() const { return m_ok; }
+    [[nodiscard]] std::size_t remaining() const { return m_data.size() - m_pos; }
+    [[nodiscard]] std::size_t position() const { return m_pos; }
     // The span being read, from the cursor onwards. Useful for handing a sub-parser its tail.
-    std::span<const std::uint8_t> rest() const { return m_data.subspan(m_pos); }
+    [[nodiscard]] std::span<const std::uint8_t> rest() const { return m_data.subspan(m_pos); }
 
 private:
     bool need(std::size_t n) {

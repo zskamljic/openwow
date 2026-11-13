@@ -80,8 +80,8 @@ public:
     [[nodiscard]] static std::expected<std::unique_ptr<FrameUniforms>, std::string> create(const gx::Device& device);
     ~FrameUniforms();
     void update(std::uint32_t frameSlot, const SceneUniformData& data);
-    vk::DescriptorSetLayout layout() const { return *m_layout; }
-    vk::DescriptorSet set(std::uint32_t frameSlot) const { return *m_frames[frameSlot].set; }
+    [[nodiscard]] vk::DescriptorSetLayout layout() const { return *m_layout; }
+    [[nodiscard]] vk::DescriptorSet set(std::uint32_t frameSlot) const { return *m_frames[frameSlot].set; }
 
 private:
     struct Frame {

@@ -56,9 +56,11 @@ void Device::beginFrame(std::uint64_t frame, std::uint32_t framesInFlight) const
 }
 
 Device::~Device() {
-    if (*m_device) m_device.waitIdle(); // lint: allow(wait-idle) shutdown
-    m_retired.clear();                  // retired buffers/images need the allocator
-    m_allocator.reset();                // before the vk::raii::Device member is destroyed
+    if (*m_device) {
+        m_device.waitIdle(); // lint: allow(wait-idle) shutdown
+    }
+    m_retired.clear();   // retired buffers/images need the allocator
+    m_allocator.reset(); // before the vk::raii::Device member is destroyed
 }
 
 std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* window,
@@ -84,11 +86,13 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
         extensions.push_back(vk::EXTDebugUtilsExtensionName);
     }
 
-    const vk::ApplicationInfo appInfo{.pApplicationName = options.applicationName.c_str(),
-                                      .applicationVersion = 1,
-                                      .pEngineName = "openwow",
-                                      .engineVersion = 1,
-                                      .apiVersion = vk::ApiVersion13};
+    const vk::ApplicationInfo appInfo{
+        .pApplicationName = options.applicationName.c_str(),
+        .applicationVersion = 1,
+        .pEngineName = "openwow",
+        .engineVersion = 1,
+        .apiVersion = vk::ApiVersion13,
+    };
     d->m_instance =
         vk::raii::Instance(d->m_context, vk::InstanceCreateInfo{
                                              .pApplicationInfo = &appInfo,
@@ -110,8 +114,9 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
 
     // --- surface -----------------------------------------------------------------
     VkSurfaceKHR rawSurface = VK_NULL_HANDLE;
-    if (!SDL_Vulkan_CreateSurface(window, *d->m_instance, nullptr, &rawSurface))
+    if (!SDL_Vulkan_CreateSurface(window, *d->m_instance, nullptr, &rawSurface)) {
         return std::unexpected(std::format("SDL_Vulkan_CreateSurface: {}", SDL_GetError()));
+    }
     d->m_surface = vk::raii::SurfaceKHR(d->m_instance, rawSurface);
 
     // --- physical device: prefer discrete GPUs with Vulkan 1.3 + present support ---
@@ -119,10 +124,14 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     int bestScore = -1;
     for (auto const& gpu : d->m_instance.enumeratePhysicalDevices()) {
         const auto props = gpu.getProperties();
-        if (props.apiVersion < vk::ApiVersion13 || !hasExtension(gpu, swapchainExt)) continue;
+        if (props.apiVersion < vk::ApiVersion13 || !hasExtension(gpu, swapchainExt)) {
+            continue;
+        }
         const auto families = gpu.getQueueFamilyProperties();
         for (std::uint32_t i = 0; i < families.size(); ++i) {
-            if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) continue;
+            if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) {
+                continue;
+            }
             if (gpu.getSurfaceSupportKHR(i, *d->m_surface) == 0u) {
                 continue;
             }
@@ -138,12 +147,17 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
             break;
         }
     }
-    if (bestScore < 0) return std::unexpected("no Vulkan 1.3 GPU with graphics+present support found");
+    if (bestScore < 0) {
+        return std::unexpected("no Vulkan 1.3 GPU with graphics+present support found");
+    }
 
     // --- logical device -------------------------------------------------------------
     const float priority = 1.0f;
     const vk::DeviceQueueCreateInfo queueInfo{
-        .queueFamilyIndex = d->m_queueFamily, .queueCount = 1, .pQueuePriorities = &priority};
+        .queueFamilyIndex = d->m_queueFamily,
+        .queueCount = 1,
+        .pQueuePriorities = &priority,
+    };
     // Required features fail device creation with a clear message; optional ones are enabled when present.
     const auto supported =
         d->m_physicalDevice.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan12Features,
@@ -205,7 +219,9 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     allocInfo.instance = *d->m_instance;
     allocInfo.pVulkanFunctions = &functions;
     VmaAllocator allocator = nullptr;
-    if (vmaCreateAllocator(&allocInfo, &allocator) != VK_SUCCESS) return std::unexpected("vmaCreateAllocator failed");
+    if (vmaCreateAllocator(&allocInfo, &allocator) != VK_SUCCESS) {
+        return std::unexpected("vmaCreateAllocator failed");
+    }
     d->m_allocator.reset(allocator);
 
     log::info("gx: using {} (Vulkan {}.{}, validation {})", d->m_name,

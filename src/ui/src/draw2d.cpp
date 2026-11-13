@@ -94,7 +94,9 @@ std::uint32_t Draw2d::pack(glm::vec4 color) {
 }
 
 const Font::Glyph* Font::glyph(char32_t c) const {
-    if (c < m_ascii.size()) return m_ascii[c].advance > 0.0f || m_ascii[c].w > 0.0f ? &m_ascii[c] : nullptr;
+    if (c < m_ascii.size()) {
+        return m_ascii[c].advance > 0.0f || m_ascii[c].w > 0.0f ? &m_ascii[c] : nullptr;
+    }
     const auto it = m_other.find(c);
     return it == m_other.end() ? nullptr : &it->second;
 }
@@ -106,7 +108,9 @@ float Font::width(std::string_view text, float scale) const {
     for (std::size_t at = 0; at < text.size();) {
         const auto c = core::decodeUtf8(text, at);
         at += c.length;
-        if (const Glyph* g = glyph(c.value)) total += g->advance;
+        if (const Glyph* g = glyph(c.value)) {
+            total += g->advance;
+        }
     }
     return total * scale;
 }
@@ -116,13 +120,16 @@ GlyphAtlas::GlyphAtlas() : m_pixels(static_cast<std::size_t>(kSize) * kSize, 0) 
 }
 
 bool GlyphAtlas::pack(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY) {
-    const std::uint32_t paddedW = w + kGlyphPadding, paddedH = h + kGlyphPadding;
+    const std::uint32_t paddedW = w + kGlyphPadding;
+    const std::uint32_t paddedH = h + kGlyphPadding;
     if (m_penX + paddedW > kSize) { // next shelf
         m_penX = 0;
         m_penY += m_rowHeight;
         m_rowHeight = 0;
     }
-    if (m_penY + paddedH > kSize) return false;
+    if (m_penY + paddedH > kSize) {
+        return false;
+    }
     outX = m_penX;
     outY = m_penY;
     m_penX += paddedW;
@@ -136,17 +143,21 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
 
 std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> ttf, float pixelSize,
                                                      FontOptions options) {
-    if (ttf.empty()) return std::unexpected("draw2d: the font file is empty");
+    if (ttf.empty()) {
+        return std::unexpected("draw2d: the font file is empty");
+    }
     FtLibrary const library;
     if (library.handle == nullptr) {
         return std::unexpected("draw2d: FT_Init_FreeType failed");
     }
     FtFace face;
     if (FT_New_Memory_Face(library.handle, reinterpret_cast<const FT_Byte*>(ttf.data()),
-                           static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0)
+                           static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0) {
         return std::unexpected("draw2d: FreeType cannot read the font");
-    if (FT_Set_Pixel_Sizes(face.handle, 0, static_cast<FT_UInt>(std::lround(pixelSize))) != 0)
+    }
+    if (FT_Set_Pixel_Sizes(face.handle, 0, static_cast<FT_UInt>(std::lround(pixelSize))) != 0) {
         return std::unexpected("draw2d: FreeType cannot set the pixel size");
+    }
 
     Font font;
     font.m_pixelSize = pixelSize;
@@ -199,13 +210,16 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
             glyph.uw = glyph.w / kAtlasSize;
             glyph.vh = glyph.h / kAtlasSize;
         }
-        if (c < font.m_ascii.size())
+        if (c < font.m_ascii.size()) {
             font.m_ascii[c] = glyph;
-        else
+        } else {
             other.emplace_back(static_cast<char32_t>(c), glyph);
+        }
     }
     std::ranges::sort(other, {}, &std::pair<char32_t, Font::Glyph>::first);
-    for (auto& [c, glyph] : other) font.m_other.emplace_hint(font.m_other.end(), c, glyph);
+    for (auto& [c, glyph] : other) {
+        font.m_other.emplace_hint(font.m_other.end(), c, glyph);
+    }
     return font;
 }
 
@@ -214,13 +228,15 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
     std::unique_ptr<Draw2d> draw(new Draw2d());
     draw->m_device = &device;
     const auto& dev = device.device();
-    draw->m_sampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{.magFilter = vk::Filter::eLinear,
-                                                                   .minFilter = vk::Filter::eLinear,
-                                                                   .mipmapMode = vk::SamplerMipmapMode::eLinear,
-                                                                   .addressModeU = vk::SamplerAddressMode::eClampToEdge,
-                                                                   .addressModeV = vk::SamplerAddressMode::eClampToEdge,
-                                                                   .addressModeW = vk::SamplerAddressMode::eClampToEdge,
-                                                                   .maxLod = vk::LodClampNone}); // icons are mipmapped
+    draw->m_sampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{
+                                                 .magFilter = vk::Filter::eLinear,
+                                                 .minFilter = vk::Filter::eLinear,
+                                                 .mipmapMode = vk::SamplerMipmapMode::eLinear,
+                                                 .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+                                                 .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+                                                 .addressModeW = vk::SamplerAddressMode::eClampToEdge,
+                                                 .maxLod = vk::LodClampNone,
+                                             }); // icons are mipmapped
     draw->m_repeatSampler = vk::raii::Sampler(dev, vk::SamplerCreateInfo{
                                                        .magFilter = vk::Filter::eLinear,
                                                        .minFilter = vk::Filter::eLinear,
@@ -241,18 +257,21 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
         .type = vk::DescriptorType::eCombinedImageSampler,
         .descriptorCount = 2 * kMaxImages,
     };
-    draw->m_imagePool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                                       .maxSets = 2 * kMaxImages, // clamped and repeating
-                                                       .poolSizeCount = 1,
-                                                       .pPoolSizes = &imageSize});
+    draw->m_imagePool = vk::raii::DescriptorPool(dev, {
+                                                          .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                          .maxSets = 2 * kMaxImages, // clamped and repeating
+                                                          .poolSizeCount = 1,
+                                                          .pPoolSizes = &imageSize,
+                                                      });
     if (auto atlas = draw->createAtlas(); !atlas) {
         return std::unexpected(atlas.error());
     }
     const vk::DescriptorSetLayout layout = *draw->m_setLayout;
 
-    const vk::PushConstantRange push{.stageFlags =
-                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
-                                     .size = sizeof(PushConstants)};
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+        .size = sizeof(PushConstants),
+    };
     draw->m_layout = vk::raii::PipelineLayout(
         dev, {.setLayoutCount = 1, .pSetLayouts = &layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push});
     const std::array bindings = {
@@ -300,7 +319,9 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
     for (auto& buffer : draw->m_buffers) {
         auto created =
             gx::Buffer::create(device, kMaxVertices * sizeof(Vertex), vk::BufferUsageFlagBits::eVertexBuffer, true);
-        if (!created) return std::unexpected("draw2d: vertex buffer: " + created.error());
+        if (!created) {
+            return std::unexpected("draw2d: vertex buffer: " + created.error());
+        }
         buffer = std::move(*created);
     }
     return draw;
@@ -365,24 +386,34 @@ std::expected<void, std::string> Draw2d::clearFonts() {
 
 std::expected<Font, std::string> Draw2d::addFont(std::span<const std::byte> ttf, float pixelSize,
                                                  GlyphAtlas::FontOptions options) {
-    if (m_built) return std::unexpected("draw2d: the atlas is already built");
+    if (m_built) {
+        return std::unexpected("draw2d: the atlas is already built");
+    }
     return m_glyphs.addFont(ttf, pixelSize, options);
 }
 
 std::expected<void, std::string> Draw2d::build(gx::Uploader& uploader) {
-    if (m_built) return {};
+    if (m_built) {
+        return {};
+    }
     const auto pixels = m_glyphs.pixels();
     const gx::Uploader::Region region{.offset = 0, .size = pixels.size()};
     uploader.upload(m_atlas, pixels, std::span(&region, 1));
     uploader.flush();
-    if (!uploader.ok()) return std::unexpected("draw2d: atlas upload: " + uploader.error());
+    if (!uploader.ok()) {
+        return std::unexpected("draw2d: atlas upload: " + uploader.error());
+    }
     m_built = true;
     return {};
 }
 
 std::expected<ImageId, std::string> Draw2d::addImage(gx::Image image) try {
-    if (!image) return std::unexpected("draw2d: no image");
-    if (m_images.size() >= kMaxImages) return std::unexpected(std::format("draw2d: over {} images", kMaxImages));
+    if (!image) {
+        return std::unexpected("draw2d: no image");
+    }
+    if (m_images.size() >= kMaxImages) {
+        return std::unexpected(std::format("draw2d: over {} images", kMaxImages));
+    }
     const auto& dev = m_device->device();
     const vk::DescriptorSetLayout layout = *m_setLayout;
     ImageEntry entry{.image = std::move(image), .set = {nullptr}, .repeatSet = {nullptr}};
@@ -413,9 +444,13 @@ std::expected<ImageId, std::string> Draw2d::addImage(gx::Image image) try {
 
 void Draw2d::release(const gx::Device& device) {
     m_built = false;
-    if (!m_atlas) return;            // never built
+    if (!m_atlas) {
+        return; // never built
+    }
     device.retire(std::move(m_set)); // refers to the pool and the layout: first
-    for (auto& entry : m_images) device.retire(std::move(entry));
+    for (auto& entry : m_images) {
+        device.retire(std::move(entry));
+    }
     m_images.clear();
     device.retire(std::move(m_pool));
     device.retire(std::move(m_imagePool));
@@ -425,7 +460,9 @@ void Draw2d::release(const gx::Device& device) {
     device.retire(std::move(m_setLayout));
     device.retire(std::move(m_sampler));
     device.retire(std::move(m_repeatSampler));
-    for (auto& buffer : m_buffers) device.retire(std::move(buffer));
+    for (auto& buffer : m_buffers) {
+        device.retire(std::move(buffer));
+    }
     device.retire(std::move(m_atlas));
 }
 
@@ -472,7 +509,9 @@ void Draw2d::fan(std::span<const glm::vec2> points, glm::vec4 color) {
 void Draw2d::line(glm::vec2 a, glm::vec2 b, float thickness, glm::vec4 color) {
     const glm::vec2 along = b - a;
     const float length = glm::length(along);
-    if (length <= 0.0f) return;
+    if (length <= 0.0f) {
+        return;
+    }
     use(0);
     const glm::vec2 side = glm::vec2(-along.y, along.x) * (thickness * 0.5f / length);
     quad({a + side, b + side, b - side, a - side}, pack(color));
@@ -504,7 +543,9 @@ void Draw2d::centred(const Font& font, Rect box, std::string_view text, glm::vec
 }
 
 void Draw2d::image(Rect r, ImageId image, glm::vec4 tint) {
-    if (image == 0 || image > m_images.size()) return;
+    if (image == 0 || image > m_images.size()) {
+        return;
+    }
     use(image);
     quad(r.x, r.y, r.w, r.h, 0.0f, 0.0f, 1.0f, 1.0f, pack(tint));
 }
@@ -545,7 +586,9 @@ void Draw2d::glyph(const Font& font, float x, float baselineY, char32_t c, glm::
 
 void Draw2d::quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color) {
     if (m_vertices.size() + 6 > kMaxVertices) {
-        if (!m_overflowed) log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        if (!m_overflowed) {
+            log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        }
         m_overflowed = true;
         return;
     }
@@ -553,12 +596,16 @@ void Draw2d::quad(float x, float y, float w, float h, float u, float v, float uw
     const Vertex b{.position = {x + w, y}, .uv = {u + uw, v}, .color = color};
     const Vertex c{.position = {x + w, y + h}, .uv = {u + uw, v + vh}, .color = color};
     const Vertex d{.position = {x, y + h}, .uv = {u, v + vh}, .color = color};
-    for (const Vertex* v4 : {&a, &b, &c, &a, &c, &d}) m_vertices.push_back(*v4);
+    for (const Vertex* v4 : {&a, &b, &c, &a, &c, &d}) {
+        m_vertices.push_back(*v4);
+    }
 }
 
 void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) {
     if (m_vertices.size() + 6 > kMaxVertices) {
-        if (!m_overflowed) log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        if (!m_overflowed) {
+            log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        }
         m_overflowed = true;
         return;
     }
@@ -569,10 +616,14 @@ void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) 
 }
 
 void Draw2d::end() {
-    if (!m_built || m_frame == nullptr || m_vertices.empty()) return;
+    if (!m_built || m_frame == nullptr || m_vertices.empty()) {
+        return;
+    }
     const gx::FrameContext& frame = *m_frame;
     auto const& buffer = m_buffers[frame.frameSlot];
-    if (buffer.size() < m_vertices.size() * sizeof(Vertex)) return; // create() sizes it; never smaller
+    if (buffer.size() < m_vertices.size() * sizeof(Vertex)) {
+        return; // create() sizes it; never smaller
+    }
     std::memcpy(buffer.mapped().data(), m_vertices.data(), m_vertices.size() * sizeof(Vertex));
 
     const auto& cmd = frame.cmd;
@@ -584,7 +635,9 @@ void Draw2d::end() {
     for (std::size_t i = 0; i < m_batches.size(); ++i) {
         const Batch& batch = m_batches[i];
         const std::uint32_t last = i + 1 < m_batches.size() ? m_batches[i + 1].first : total;
-        if (last == batch.first) continue; // its quads were dropped (over kMaxVertices)
+        if (last == batch.first) {
+            continue; // its quads were dropped (over kMaxVertices)
+        }
         if (batch.style.additive != additive) {
             additive = batch.style.additive;
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, additive ? *m_additivePipeline : *m_pipeline);

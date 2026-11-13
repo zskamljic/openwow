@@ -73,8 +73,8 @@ public:
 
     std::expected<std::vector<Realm>, AuthError> requestRealmList();
 
-    const SessionKey& sessionKey() const { return m_sessionKey; }
-    const std::string& username() const { return m_username; }
+    [[nodiscard]] const SessionKey& sessionKey() const { return m_sessionKey; }
+    [[nodiscard]] const std::string& username() const { return m_username; }
 
 private:
     AuthClient(TcpStream stream, std::string username, SessionKey key)

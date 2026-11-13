@@ -38,7 +38,9 @@ TEST_CASE("residency: a user taking an idle key back keeps it") {
 
 TEST_CASE("residency: under pressure the oldest go early, but never while a frame in flight may use them") {
     Residency<int> r;
-    for (int k = 1; k <= 4; ++k) r.acquire(k);
+    for (int k = 1; k <= 4; ++k) {
+        r.acquire(k);
+    }
     r.release(3, 20);
     r.release(1, 21);
     r.release(2, 22);

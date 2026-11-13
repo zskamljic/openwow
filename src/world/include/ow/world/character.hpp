@@ -60,18 +60,20 @@ struct BodyRect {
     std::uint32_t x, y, width, height;
 };
 inline constexpr std::uint32_t kBodyTextureSize = 512;
-inline constexpr std::array<BodyRect, 10> kBodyRegions{{
-    {.x = 0, .y = 0, .width = 256, .height = 128},     // ArmUpper
-    {.x = 0, .y = 128, .width = 256, .height = 128},   // ArmLower
-    {.x = 0, .y = 256, .width = 256, .height = 64},    // Hand
-    {.x = 256, .y = 0, .width = 256, .height = 128},   // TorsoUpper
-    {.x = 256, .y = 128, .width = 256, .height = 64},  // TorsoLower
-    {.x = 256, .y = 192, .width = 256, .height = 128}, // LegUpper
-    {.x = 256, .y = 320, .width = 256, .height = 128}, // LegLower
-    {.x = 256, .y = 448, .width = 256, .height = 64},  // Foot
-    {.x = 0, .y = 320, .width = 256, .height = 64},    // FaceUpper
-    {.x = 0, .y = 384, .width = 256, .height = 128},   // FaceLower
-}};
+inline constexpr std::array<BodyRect, 10> kBodyRegions{
+    {
+        {.x = 0, .y = 0, .width = 256, .height = 128},     // ArmUpper
+        {.x = 0, .y = 128, .width = 256, .height = 128},   // ArmLower
+        {.x = 0, .y = 256, .width = 256, .height = 64},    // Hand
+        {.x = 256, .y = 0, .width = 256, .height = 128},   // TorsoUpper
+        {.x = 256, .y = 128, .width = 256, .height = 64},  // TorsoLower
+        {.x = 256, .y = 192, .width = 256, .height = 128}, // LegUpper
+        {.x = 256, .y = 320, .width = 256, .height = 128}, // LegLower
+        {.x = 256, .y = 448, .width = 256, .height = 64},  // Foot
+        {.x = 0, .y = 320, .width = 256, .height = 64},    // FaceUpper
+        {.x = 0, .y = 384, .width = 256, .height = 128},   // FaceLower
+    },
+};
 
 // One image drawn into the body texture: the whole texture (no region) or one region, scaled to fit.
 struct BodyLayer {
@@ -113,8 +115,11 @@ private:
     struct Section {
         std::array<std::string, 3> textures;
     };
-    std::optional<Section> section(const CharacterAppearance& a, std::uint32_t type, std::uint32_t variation,
-                                   std::uint32_t color) const;
+    [[nodiscard]] std::optional<Section> section(const CharacterAppearance& a, std::uint32_t type,
+                                                 std::uint32_t variation, std::uint32_t color) const;
+    // Hair and facial-hair geoset groups for the appearance (from CharHairGeosets and
+    // CharacterFacialHairStyles); bald is the scalp cap (geoset 1).
+    void applyHairGeosets(GeosetSelection& geosets, const CharacterAppearance& a) const;
 
     using CharSectionsTable = db::DbcStore<db::schema::CharSections>;
     using HairGeosetsTable = db::DbcStore<db::schema::CharHairGeosets>;

@@ -14,7 +14,9 @@ std::expected<MirrorTimerStart, std::string> parseStartMirrorTimer(std::span<con
     out.scale = r.getOr<std::int32_t>(0);
     out.paused = r.getOr<std::uint8_t>(0);
     out.spellId = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated start mirror timer");
+    if (!r.ok()) {
+        return std::unexpected("truncated start mirror timer");
+    }
     return out;
 }
 
@@ -23,14 +25,18 @@ std::expected<MirrorTimerPause, std::string> parsePauseMirrorTimer(std::span<con
     MirrorTimerPause out;
     out.type = r.getOr<std::uint32_t>(0);
     out.paused = r.getOr<std::uint8_t>(0);
-    if (!r.ok()) return std::unexpected("truncated pause mirror timer");
+    if (!r.ok()) {
+        return std::unexpected("truncated pause mirror timer");
+    }
     return out;
 }
 
 std::expected<std::uint32_t, std::string> parseStopMirrorTimer(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto type = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated stop mirror timer");
+    if (!r.ok()) {
+        return std::unexpected("truncated stop mirror timer");
+    }
     return type;
 }
 

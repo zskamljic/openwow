@@ -31,7 +31,7 @@ public:
     // Reads at least one byte (up to `max`), or fails on timeout/disconnect.
     std::expected<std::vector<std::uint8_t>, std::string> recvSome(std::size_t max) const;
 
-    bool isOpen() const { return m_fd >= 0; }
+    [[nodiscard]] bool isOpen() const { return m_fd >= 0; }
     void close();
     // Shuts both directions down without closing the descriptor, which wakes a thread blocked
     // in recv on this stream (it then fails with "connection closed by peer").

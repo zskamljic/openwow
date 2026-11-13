@@ -78,8 +78,8 @@ public:
     // Full rotation (a missile: its facing and pitch).
     virtual void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) = 0;
     // ms of the unit's current sequence (0 if unknown).
-    virtual std::uint32_t unitAnimationDuration(std::uint32_t id) const = 0;
-    virtual std::optional<glm::dvec3> chestOf(std::uint32_t unit) const = 0;
+    [[nodiscard]] virtual std::uint32_t unitAnimationDuration(std::uint32_t id) const = 0;
+    [[nodiscard]] virtual std::optional<glm::dvec3> chestOf(std::uint32_t unit) const = 0;
 };
 
 // The real catalog: SpellVisual.dbc and friends, cached by id (the cache also holds misses, so a
@@ -109,8 +109,8 @@ public:
     std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model) override;
     void removeUnit(std::uint32_t id) override;
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) override;
-    std::uint32_t unitAnimationDuration(std::uint32_t id) const override;
-    std::optional<glm::dvec3> chestOf(std::uint32_t unit) const override;
+    [[nodiscard]] std::uint32_t unitAnimationDuration(std::uint32_t id) const override;
+    [[nodiscard]] std::optional<glm::dvec3> chestOf(std::uint32_t unit) const override;
 
 private:
     world::World& m_world;
@@ -160,6 +160,8 @@ private:
                        ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
     void endPrecast(std::uint64_t caster, ModelHost& world);
     void impact(std::uint32_t spellId, std::uint64_t target, ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
+    // update()'s missiles: each a step nearer its target's chest; one that arrives lands (impact).
+    void flyMissiles(ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
     // The guid's unit's chest (the missile's start and end point); nullopt when the unit is gone.
     std::optional<glm::dvec3> chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) const;
 

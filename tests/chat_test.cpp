@@ -229,8 +229,9 @@ TEST_CASE("net: SMSG_MESSAGECHAT, an achievement carries its id at the end") {
 TEST_CASE("net: a truncated chat message is rejected") {
     CHECK_FALSE(parseChatMessage({}).has_value());
     // A say whose text is missing.
-    const std::vector<std::uint8_t> headOnly = {0x01, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                                0,    0,    0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const std::vector<std::uint8_t> headOnly = {
+        0x01, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    };
     CHECK_FALSE(parseChatMessage(headOnly).has_value());
 }
 

@@ -22,33 +22,33 @@ class Object {
 public:
     Object(std::uint64_t guid, ObjectTypeId type);
 
-    std::uint64_t guid() const { return m_guid; }
-    ObjectTypeId type() const { return m_type; }
+    [[nodiscard]] std::uint64_t guid() const { return m_guid; }
+    [[nodiscard]] ObjectTypeId type() const { return m_type; }
 
-    std::uint32_t u32(std::uint16_t index) const { return index < m_fields.size() ? m_fields[index] : 0; }
-    float f32(std::uint16_t index) const {
+    [[nodiscard]] std::uint32_t u32(std::uint16_t index) const { return index < m_fields.size() ? m_fields[index] : 0; }
+    [[nodiscard]] float f32(std::uint16_t index) const {
         const auto v = u32(index);
         float f;
         std::memcpy(&f, &v, sizeof f);
         return f;
     }
-    std::uint64_t u64(std::uint16_t index) const {
+    [[nodiscard]] std::uint64_t u64(std::uint16_t index) const {
         return u32(index) | (static_cast<std::uint64_t>(u32(static_cast<std::uint16_t>(index + 1))) << 32);
     }
-    std::uint8_t byte(std::uint16_t index, int which) const {
+    [[nodiscard]] std::uint8_t byte(std::uint16_t index, int which) const {
         return static_cast<std::uint8_t>(u32(index) >> (8 * which));
     }
-    std::span<const std::uint32_t> fields() const { return m_fields; }
+    [[nodiscard]] std::span<const std::uint32_t> fields() const { return m_fields; }
     // Bumped by every applyValues(): observers that derive state from the update fields (the
     // model a unit is drawn with) recompute only when this changed.
-    std::uint32_t valuesVersion() const { return m_valuesVersion; }
+    [[nodiscard]] std::uint32_t valuesVersion() const { return m_valuesVersion; }
 
     // Last known movement state (create/movement blocks).
-    const net::Vec3& position() const { return m_position; }
-    float orientation() const { return m_orientation; }
-    const std::optional<net::MovementInfo>& movement() const { return m_movement; }
+    [[nodiscard]] const net::Vec3& position() const { return m_position; }
+    [[nodiscard]] float orientation() const { return m_orientation; }
+    [[nodiscard]] const std::optional<net::MovementInfo>& movement() const { return m_movement; }
     // Gameobjects: the full rotation from the create block (UPDATEFLAG_ROTATION), if it had one.
-    const std::optional<net::Quaternion>& rotation() const { return m_rotation; }
+    [[nodiscard]] const std::optional<net::Quaternion>& rotation() const { return m_rotation; }
     // Transports (types 11 and 15): the time base from UPDATEFLAG_TRANSPORT (GO+0x200, transport time - local receive
     // time).
     [[nodiscard]] std::uint32_t transportTime(std::uint32_t now) const {
@@ -57,7 +57,7 @@ public:
     }
     [[nodiscard]] std::optional<std::int32_t> transportTimeBase() const { return m_transportTimeBase; }
     // Only set on LIVING objects; the client defaults otherwise (ow/net/move_speeds.hpp).
-    const net::MoveSpeeds& speeds() const { return m_speeds; }
+    [[nodiscard]] const net::MoveSpeeds& speeds() const { return m_speeds; }
     // Takes a member pointer (see speedChange in client/session.cpp), so the caller names the
     // field it means: `o->setSpeed(&net::MoveSpeeds::run, 7.0f)`.
     void setSpeed(float net::MoveSpeeds::* field, float value) { m_speeds.*field = value; }

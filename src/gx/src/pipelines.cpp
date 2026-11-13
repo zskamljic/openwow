@@ -11,28 +11,36 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
     const std::array stages = {
         vk::PipelineShaderStageCreateInfo{.stage = vk::ShaderStageFlagBits::eVertex, .module = *vert, .pName = "main"},
         vk::PipelineShaderStageCreateInfo{
-            .stage = vk::ShaderStageFlagBits::eFragment, .module = *frag, .pName = "main"},
+            .stage = vk::ShaderStageFlagBits::eFragment,
+            .module = *frag,
+            .pName = "main",
+        },
     };
     const vk::PipelineVertexInputStateCreateInfo vertexInput{
         .vertexBindingDescriptionCount = static_cast<std::uint32_t>(d.bindings.size()),
         .pVertexBindingDescriptions = d.bindings.data(),
         .vertexAttributeDescriptionCount = static_cast<std::uint32_t>(d.attributes.size()),
-        .pVertexAttributeDescriptions = d.attributes.data()};
+        .pVertexAttributeDescriptions = d.attributes.data(),
+    };
     const vk::PipelineInputAssemblyStateCreateInfo inputAssembly{.topology = vk::PrimitiveTopology::eTriangleList};
     const vk::PipelineViewportStateCreateInfo viewport{.viewportCount = 1, .scissorCount = 1};
-    const vk::PipelineRasterizationStateCreateInfo raster{.polygonMode = vk::PolygonMode::eFill,
-                                                          .cullMode = d.cullMode,
-                                                          .frontFace = vk::FrontFace::eCounterClockwise,
-                                                          .lineWidth = 1.0f};
+    const vk::PipelineRasterizationStateCreateInfo raster{
+        .polygonMode = vk::PolygonMode::eFill,
+        .cullMode = d.cullMode,
+        .frontFace = vk::FrontFace::eCounterClockwise,
+        .lineWidth = 1.0f,
+    };
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
     const bool opaque = d.blend == BlendKind::Opaque;
-    const vk::PipelineDepthStencilStateCreateInfo depth{.depthTestEnable = d.depthTest ? vk::True : vk::False,
-                                                        .depthWriteEnable =
-                                                            (opaque && d.depthTest) ? vk::True : vk::False,
-                                                        .depthCompareOp = vk::CompareOp::eLessOrEqual};
+    const vk::PipelineDepthStencilStateCreateInfo depth{
+        .depthTestEnable = d.depthTest ? vk::True : vk::False,
+        .depthWriteEnable = (opaque && d.depthTest) ? vk::True : vk::False,
+        .depthCompareOp = vk::CompareOp::eLessOrEqual,
+    };
     vk::PipelineColorBlendAttachmentState blendAttachment{
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA};
+                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
+    };
     if (!opaque) {
         blendAttachment.blendEnable = vk::True;
         blendAttachment.srcColorBlendFactor = vk::BlendFactor::eSrcAlpha;
@@ -54,20 +62,25 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
         .pDynamicStates = dynamicStates.data(),
     };
     const vk::PipelineRenderingCreateInfo rendering{
-        .colorAttachmentCount = 1, .pColorAttachmentFormats = &d.colorFormat, .depthAttachmentFormat = d.depthFormat};
+        .colorAttachmentCount = 1,
+        .pColorAttachmentFormats = &d.colorFormat,
+        .depthAttachmentFormat = d.depthFormat,
+    };
     return vk::raii::Pipeline(dev, nullptr,
-                              vk::GraphicsPipelineCreateInfo{.pNext = &rendering,
-                                                             .stageCount = stages.size(),
-                                                             .pStages = stages.data(),
-                                                             .pVertexInputState = &vertexInput,
-                                                             .pInputAssemblyState = &inputAssembly,
-                                                             .pViewportState = &viewport,
-                                                             .pRasterizationState = &raster,
-                                                             .pMultisampleState = &multisample,
-                                                             .pDepthStencilState = &depth,
-                                                             .pColorBlendState = &blend,
-                                                             .pDynamicState = &dynamic,
-                                                             .layout = d.layout});
+                              vk::GraphicsPipelineCreateInfo{
+                                  .pNext = &rendering,
+                                  .stageCount = stages.size(),
+                                  .pStages = stages.data(),
+                                  .pVertexInputState = &vertexInput,
+                                  .pInputAssemblyState = &inputAssembly,
+                                  .pViewportState = &viewport,
+                                  .pRasterizationState = &raster,
+                                  .pMultisampleState = &multisample,
+                                  .pDepthStencilState = &depth,
+                                  .pColorBlendState = &blend,
+                                  .pDynamicState = &dynamic,
+                                  .layout = d.layout,
+                              });
 }
 
 } // namespace ow::gx

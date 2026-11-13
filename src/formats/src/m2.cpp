@@ -30,7 +30,9 @@ template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, 
     std::vector<T> out;
     // `fits` is true for an empty array, and then memcpy's arguments would have to be valid for length
     // 0 - but an empty vector's data() is null (UBSan flagged it in readAttachments, from a shipped .m2).
-    if (a.count == 0 || !fits(d, a, sizeof(T))) return out;
+    if (a.count == 0 || !fits(d, a, sizeof(T))) {
+        return out;
+    }
     out.resize(a.count);
     std::memcpy(out.data(), d.data() + a.offset, out.size() * sizeof(T));
     return out;
@@ -56,8 +58,8 @@ public:
     TrackReader(std::span<const std::uint8_t> m2, std::size_t sequence, std::span<const std::uint8_t> anim)
         : m_m2(m2), m_only(sequence), m_anim(anim) {}
 
-    bool initial() const { return !m_only; }
-    std::size_t errors() const { return m_errors; }
+    [[nodiscard]] bool initial() const { return !m_only; }
+    [[nodiscard]] std::size_t errors() const { return m_errors; }
 
     // `spline`: the keys are M2SplineKey (value, in-tangent, out-tangent) whatever the interpolation, as
     // the cameras' are; other tracks have tangents only when they interpolate with them.
@@ -75,14 +77,18 @@ public:
             return;
         }
         const std::size_t count = std::min(times.count, values.count);
-        if (initial()) track.sequences.resize(count);
+        if (initial()) {
+            track.sequences.resize(count);
+        }
         // Spline keys store value, in-tangent, out-tangent; only the value is kept.
         const std::size_t stride = elementSize * (spline || track.interpolation >= 2 ? 3 : 1);
         const std::size_t first = m_only.value_or(0);
         const std::size_t last = m_only ? *m_only + 1 : count;
         for (std::size_t s = first; s < std::min(last, count); ++s) {
             const auto src = source(s);
-            if (src.empty() || s >= track.sequences.size()) continue;
+            if (src.empty() || s >= track.sequences.size()) {
+                continue;
+            }
             const auto t = arrayAt(m_m2, times.offset + s * 8);
             const auto v = arrayAt(m_m2, values.offset + s * 8);
             if (!fits(src, t, 4) || !fits(src, v, stride)) {
@@ -117,9 +123,13 @@ public:
     }
 
 private:
-    std::span<const std::uint8_t> source(std::size_t s) const {
-        if (m_only) return s == *m_only ? m_anim : std::span<const std::uint8_t>{};
-        if (s < m_sequences->size() && ((*m_sequences)[s].flags & kSequenceInM2) == 0) return {};
+    [[nodiscard]] std::span<const std::uint8_t> source(std::size_t s) const {
+        if (m_only) {
+            return s == *m_only ? m_anim : std::span<const std::uint8_t>{};
+        }
+        if (s < m_sequences->size() && ((*m_sequences)[s].flags & kSequenceInM2) == 0) {
+            return {};
+        }
         return m_m2;
     }
 
@@ -134,8 +144,11 @@ private:
 template <typename T, typename Decode>
 M2LifeCurve<T> readLifeCurve(std::span<const std::uint8_t> d, std::size_t o, std::size_t elementSize, Decode decode) {
     M2LifeCurve<T> c;
-    const auto times = arrayAt(d, o), values = arrayAt(d, o + 8);
-    if (!fits(d, times, 2) || !fits(d, values, elementSize)) return c;
+    const auto times = arrayAt(d, o);
+    const auto values = arrayAt(d, o + 8);
+    if (!fits(d, times, 2) || !fits(d, values, elementSize)) {
+        return c;
+    }
     const std::size_t n = std::min(times.count, values.count);
     for (std::size_t i = 0; i < n; ++i) {
         c.times.push_back(static_cast<float>(core::readAt<std::uint16_t>(d, times.offset + i * 2)) / 32767.0f);
@@ -188,14 +201,20 @@ void readParticleStatic(M2ParticleEmitter& p, std::span<const std::uint8_t> d, s
     p.baseSpinVariation = core::readAt<float>(d, o + 0x17C);
     p.spin = core::readAt<float>(d, o + 0x180);
     p.spinVariation = core::readAt<float>(d, o + 0x184);
-    for (std::size_t k = 0; k < 6; ++k) p.tumble[k] = core::readAt<float>(d, o + 0x188 + k * 4);
+    for (std::size_t k = 0; k < 6; ++k) {
+        p.tumble[k] = core::readAt<float>(d, o + 0x188 + k * 4);
+    }
     p.wind = core::readVec3At<M2Vec3>(d, o + 0x1A0);
     p.windTime = core::readAt<float>(d, o + 0x1AC);
-    for (std::size_t k = 0; k < 4; ++k) p.follow[k] = core::readAt<float>(d, o + 0x1B0 + k * 4);
+    for (std::size_t k = 0; k < 4; ++k) {
+        p.follow[k] = core::readAt<float>(d, o + 0x1B0 + k * 4);
+    }
     const auto spline = arrayAt(d, o + 0x1C0);
-    if (fits(d, spline, 12))
-        for (std::size_t i = 0; i < spline.count; ++i)
+    if (fits(d, spline, 12)) {
+        for (std::size_t i = 0; i < spline.count; ++i) {
             p.splinePoints.push_back(core::readVec3At<M2Vec3>(d, spline.offset + i * 12));
+        }
+    }
 }
 
 // M2Ribbon (176 bytes): the static fields.
@@ -254,7 +273,9 @@ void readEmitters(M2Model& m, std::span<const std::uint8_t> d, TrackReader& trac
     for (std::size_t i = 0; i < ribbons.count; ++i) {
         const std::size_t o = ribbons.offset + i * kRibbonSize;
         auto& r = m.ribbons[i];
-        if (tracks.initial()) readRibbonStatic(r, d, o);
+        if (tracks.initial()) {
+            readRibbonStatic(r, d, o);
+        }
         tracks.vec3(o + 0x24, r.color);
         tracks.fixed16(o + 0x38, r.alpha);
         tracks.real(o + 0x4C, r.heightAbove);
@@ -265,7 +286,9 @@ void readEmitters(M2Model& m, std::span<const std::uint8_t> d, TrackReader& trac
     for (std::size_t i = 0; i < particles.count; ++i) {
         const std::size_t o = particles.offset + i * kParticleSize;
         auto& p = m.particleEmitters[i];
-        if (tracks.initial()) readParticleStatic(p, d, o);
+        if (tracks.initial()) {
+            readParticleStatic(p, d, o);
+        }
         tracks.real(o + 0x34, p.speed);
         tracks.real(o + 0x48, p.speedVariation);
         tracks.real(o + 0x5C, p.verticalRange);
@@ -328,8 +351,11 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         tracks.vec3(o + 16, b.translation);
         tracks(o + 36, b.rotation, 8, [](auto src, std::size_t q) {
             return M2Quat{
-                decompress(core::readAt<std::int16_t>(src, q)), decompress(core::readAt<std::int16_t>(src, q + 2)),
-                decompress(core::readAt<std::int16_t>(src, q + 4)), decompress(core::readAt<std::int16_t>(src, q + 6))};
+                decompress(core::readAt<std::int16_t>(src, q)),
+                decompress(core::readAt<std::int16_t>(src, q + 2)),
+                decompress(core::readAt<std::int16_t>(src, q + 4)),
+                decompress(core::readAt<std::int16_t>(src, q + 6)),
+            };
         });
         tracks.vec3(o + 56, b.scale);
     }
@@ -338,21 +364,28 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
         tracks.vec3(o, m.colors[i].color);
         tracks.fixed16(o + 20, m.colors[i].alpha);
     }
-    for (std::size_t i = 0; i < transparency.count; ++i)
+    for (std::size_t i = 0; i < transparency.count; ++i) {
         tracks.fixed16(transparency.offset + i * 20, m.transparency[i]);
+    }
     for (std::size_t i = 0; i < transforms.count; ++i) {
         const std::size_t o = transforms.offset + i * 60;
         auto& t = m.textureTransforms[i];
         tracks.vec3(o, t.translation);
         tracks(o + 20, t.rotation, 16, [](auto src, std::size_t q) {
-            return M2Quat{core::readAt<float>(src, q), core::readAt<float>(src, q + 4), core::readAt<float>(src, q + 8),
-                          core::readAt<float>(src, q + 12)};
+            return M2Quat{
+                core::readAt<float>(src, q),
+                core::readAt<float>(src, q + 4),
+                core::readAt<float>(src, q + 8),
+                core::readAt<float>(src, q + 12),
+            };
         });
         tracks.vec3(o + 40, t.scale);
     }
     readLightsAndCameras(m, d, tracks, lights, cameras);
     readEmitters(m, d, tracks, ribbons, particles);
-    if (tracks.errors() > 0) return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
+    if (tracks.errors() > 0) {
+        return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
+    }
     return {};
 }
 
@@ -362,13 +395,16 @@ std::size_t M2Model::dataSequence(std::size_t sequence) const {
     // orig: CM2Shared sequence load @ 0x83DA10 follows the same chain to pick the .anim file.
     for (std::size_t guard = 0;
          sequence < sequences.size() && (sequences[sequence].flags & kSequenceAlias) != 0 && guard < sequences.size();
-         ++guard)
+         ++guard) {
         sequence = sequences[sequence].aliasNext;
+    }
     return sequence;
 }
 
 const M2Attachment* M2Model::findAttachment(std::uint32_t id) const {
-    if (id >= attachmentLookup.size()) return nullptr;
+    if (id >= attachmentLookup.size()) {
+        return nullptr;
+    }
     const auto index = attachmentLookup[id];
     return index >= 0 && static_cast<std::size_t>(index) < attachments.size() ? &attachments[index] : nullptr;
 }
@@ -387,11 +423,16 @@ std::optional<std::size_t> M2Model::findKeyBone(std::uint32_t id) const {
 std::optional<std::size_t> M2Model::findSequence(std::uint16_t id) const {
     if (id < sequenceLookup.size()) {
         const auto i = sequenceLookup[id];
-        if (i >= 0 && static_cast<std::size_t>(i) < sequences.size()) return static_cast<std::size_t>(i);
+        if (i >= 0 && static_cast<std::size_t>(i) < sequences.size()) {
+            return static_cast<std::size_t>(i);
+        }
         return std::nullopt;
     }
-    for (std::size_t i = 0; i < sequences.size(); ++i) // models without a lookup table
-        if (sequences[i].id == id) return i;
+    for (std::size_t i = 0; i < sequences.size(); ++i) { // models without a lookup table
+        if (sequences[i].id == id) {
+            return i;
+        }
+    }
     return std::nullopt;
 }
 
@@ -404,17 +445,31 @@ namespace {
 // M2Vertex (48 bytes): position, 4 bone weights, 4 bone indices, normal, two uv sets.
 std::expected<void, std::string> readVertices(M2Model& m, std::span<const std::uint8_t> d) {
     const auto vertices = arrayAt(d, 0x3C);
-    if (!fits(d, vertices, 48)) return std::unexpected("M2 vertex array out of range");
+    if (!fits(d, vertices, 48)) {
+        return std::unexpected("M2 vertex array out of range");
+    }
     m.vertices.resize(vertices.count);
     for (std::uint32_t i = 0; i < vertices.count; ++i) {
         const std::size_t o = vertices.offset + std::size_t(i) * 48;
         auto& v = m.vertices[i];
-        for (std::size_t k = 0; k < 3; ++k) v.position[k] = core::readAt<float>(d, o + k * 4);
-        for (std::size_t k = 0; k < 4; ++k) v.boneWeights[k] = core::readAt<std::uint8_t>(d, o + 12 + k);
-        for (std::size_t k = 0; k < 4; ++k) v.boneIndices[k] = core::readAt<std::uint8_t>(d, o + 16 + k);
-        for (std::size_t k = 0; k < 3; ++k) v.normal[k] = core::readAt<float>(d, o + 20 + k * 4);
-        for (std::size_t k = 0; k < 2; ++k) v.uv0[k] = core::readAt<float>(d, o + 32 + k * 4);
-        for (std::size_t k = 0; k < 2; ++k) v.uv1[k] = core::readAt<float>(d, o + 40 + k * 4);
+        for (std::size_t k = 0; k < 3; ++k) {
+            v.position[k] = core::readAt<float>(d, o + k * 4);
+        }
+        for (std::size_t k = 0; k < 4; ++k) {
+            v.boneWeights[k] = core::readAt<std::uint8_t>(d, o + 12 + k);
+        }
+        for (std::size_t k = 0; k < 4; ++k) {
+            v.boneIndices[k] = core::readAt<std::uint8_t>(d, o + 16 + k);
+        }
+        for (std::size_t k = 0; k < 3; ++k) {
+            v.normal[k] = core::readAt<float>(d, o + 20 + k * 4);
+        }
+        for (std::size_t k = 0; k < 2; ++k) {
+            v.uv0[k] = core::readAt<float>(d, o + 32 + k * 4);
+        }
+        for (std::size_t k = 0; k < 2; ++k) {
+            v.uv1[k] = core::readAt<float>(d, o + 40 + k * 4);
+        }
     }
     return {};
 }
@@ -422,7 +477,9 @@ std::expected<void, std::string> readVertices(M2Model& m, std::span<const std::u
 // Textures (16 bytes: type, flags, filename array), render flags/blend modes, the texture lookup.
 std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<const std::uint8_t> d) {
     const auto textures = arrayAt(d, 0x50);
-    if (!fits(d, textures, 16)) return std::unexpected("M2 texture array out of range");
+    if (!fits(d, textures, 16)) {
+        return std::unexpected("M2 texture array out of range");
+    }
     for (std::uint32_t i = 0; i < textures.count; ++i) {
         const std::size_t o = textures.offset + std::size_t(i) * 16;
         M2Texture t;
@@ -432,12 +489,16 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
             .count = core::readAt<std::uint32_t>(d, o + 8),
             .offset = core::readAt<std::uint32_t>(d, o + 12),
         };
-        if (fn.count > 0 && fits(d, fn, 1)) t.filename = stringAt(d.subspan(fn.offset, fn.count), 0);
+        if (fn.count > 0 && fits(d, fn, 1)) {
+            t.filename = stringAt(d.subspan(fn.offset, fn.count), 0);
+        }
         m.textures.push_back(std::move(t));
     }
 
     const auto materials = arrayAt(d, 0x70);
-    if (!fits(d, materials, 4)) return std::unexpected("M2 material array out of range");
+    if (!fits(d, materials, 4)) {
+        return std::unexpected("M2 material array out of range");
+    }
     for (std::uint32_t i = 0; i < materials.count; ++i) {
         const std::size_t o = materials.offset + std::size_t(i) * 4;
         m.materials.push_back(
@@ -445,23 +506,32 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
     }
 
     const auto texLookup = arrayAt(d, 0x80);
-    if (!fits(d, texLookup, 2)) return std::unexpected("M2 texture lookup out of range");
-    for (std::uint32_t i = 0; i < texLookup.count; ++i)
+    if (!fits(d, texLookup, 2)) {
+        return std::unexpected("M2 texture lookup out of range");
+    }
+    for (std::uint32_t i = 0; i < texLookup.count; ++i) {
         m.textureLookup.push_back(core::readAt<std::int16_t>(d, texLookup.offset + std::size_t(i) * 2));
+    }
     return {};
 }
 
 // The collision mesh; triangles with out-of-range indices are dropped.
 void readCollision(M2Model& m, std::span<const std::uint8_t> d) {
-    const auto idx = arrayAt(d, 0xD8), pos = arrayAt(d, 0xE0);
-    if (!fits(d, pos, 12)) return;
-    for (std::uint32_t i = 0; i < pos.count; ++i)
+    const auto idx = arrayAt(d, 0xD8);
+    const auto pos = arrayAt(d, 0xE0);
+    if (!fits(d, pos, 12)) {
+        return;
+    }
+    for (std::uint32_t i = 0; i < pos.count; ++i) {
         m.collisionPositions.push_back(core::readVec3At<M2Vec3>(d, pos.offset + i * 12));
+    }
     const auto raw = readArray<std::uint16_t>(d, idx);
-    for (std::size_t i = 0; i + 2 < raw.size(); i += 3)
-        if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count)
+    for (std::size_t i = 0; i + 2 < raw.size(); i += 3) {
+        if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count) {
             m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + static_cast<std::ptrdiff_t>(i),
                                       raw.begin() + static_cast<std::ptrdiff_t>(i + 3));
+        }
+    }
 }
 
 // Attachment points (40 bytes: id, bone, unknown, position, animated track) and their lookup.
@@ -485,7 +555,9 @@ void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
 std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::uint8_t> d) {
     m.globalLoops = readArray<std::uint32_t>(d, arrayAt(d, 0x14));
     const auto sequences = arrayAt(d, 0x1C);
-    if (!fits(d, sequences, 64)) return std::unexpected("M2 sequence array out of range");
+    if (!fits(d, sequences, 64)) {
+        return std::unexpected("M2 sequence array out of range");
+    }
     for (std::uint32_t i = 0; i < sequences.count; ++i) {
         const std::size_t o = sequences.offset + std::size_t(i) * 64;
         M2Sequence q;
@@ -498,7 +570,9 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
         q.replayMin = core::readAt<std::uint32_t>(d, o + 20);
         q.replayMax = core::readAt<std::uint32_t>(d, o + 24);
         q.blendTime = core::readAt<std::uint32_t>(d, o + 28);
-        for (std::size_t k = 0; k < 6; ++k) q.bounds[k] = core::readAt<float>(d, o + 32 + k * 4);
+        for (std::size_t k = 0; k < 6; ++k) {
+            q.bounds[k] = core::readAt<float>(d, o + 32 + k * 4);
+        }
         q.boundsRadius = core::readAt<float>(d, o + 56);
         q.variationNext = core::readAt<std::int16_t>(d, o + 60);
         q.aliasNext = core::readAt<std::uint16_t>(d, o + 62);
@@ -554,7 +628,9 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes)
 
 std::expected<void, std::string> loadM2Anim(M2Model& model, std::span<const std::uint8_t> m2Bytes, std::size_t sequence,
                                             std::span<const std::uint8_t> animBytes) {
-    if (sequence >= model.sequences.size()) return std::unexpected("sequence index out of range");
+    if (sequence >= model.sequences.size()) {
+        return std::unexpected("sequence index out of range");
+    }
     TrackReader tracks(m2Bytes, sequence, animBytes);
     return readAnimated(model, m2Bytes, tracks);
 }
@@ -588,8 +664,9 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> byt
         sec.vertexCount = core::readAt<std::uint16_t>(bytes, o + 6);
         sec.indexStart = core::readAt<std::uint16_t>(bytes, o + 8) + (level << 16);
         sec.indexCount = core::readAt<std::uint16_t>(bytes, o + 10);
-        if (static_cast<std::uint64_t>(sec.indexStart) + sec.indexCount > s.indices.size())
+        if (static_cast<std::uint64_t>(sec.indexStart) + sec.indexCount > s.indices.size()) {
             return std::unexpected("M2 skin section indexes past the index list");
+        }
         s.sections.push_back(sec);
     }
     for (std::uint32_t i = 0; i < batches.count; ++i) {
@@ -616,7 +693,9 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> byt
 std::string m2Path(std::string_view path) {
     std::string out(path);
     const auto dot = out.rfind('.');
-    if (dot != std::string::npos) out.resize(dot);
+    if (dot != std::string::npos) {
+        out.resize(dot);
+    }
     return out + ".m2";
 }
 

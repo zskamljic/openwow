@@ -43,9 +43,12 @@ std::expected<std::vector<CharacterInfo>, std::string> parseCharEnum(std::span<c
         }
         out.push_back(std::move(c));
     }
-    if (!r.ok()) return std::unexpected("truncated SMSG_CHAR_ENUM");
-    if (r.remaining() != 0)
+    if (!r.ok()) {
+        return std::unexpected("truncated SMSG_CHAR_ENUM");
+    }
+    if (r.remaining() != 0) {
         return std::unexpected(std::format("{} unexpected trailing bytes in SMSG_CHAR_ENUM", r.remaining()));
+    }
     return out;
 }
 
@@ -53,8 +56,9 @@ std::vector<std::uint8_t> buildCharCreate(const NewCharacter& c) {
     core::ByteWriter w;
     w.cstring(c.name);
     for (const std::uint8_t b :
-         {c.race, c.cls, c.gender, c.skin, c.face, c.hairStyle, c.hairColor, c.facialHair, c.outfit})
+         {c.race, c.cls, c.gender, c.skin, c.face, c.hairStyle, c.hairColor, c.facialHair, c.outfit}) {
         w.put(b);
+    }
     return std::move(w).data();
 }
 

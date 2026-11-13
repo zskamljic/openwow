@@ -78,6 +78,8 @@ void writePixel(std::uint8_t* out, const Rgb888& c, std::uint8_t a) {
 // per pixel, pixel 0 in the *lowest* bits. With a0 > a1 there are six interpolated
 // entries stepping over 7 intervals; with a0 <= a1 there are four over 5 intervals,
 // followed by the explicit 0 and 255 at indices 6 and 7.
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) the 8-byte BC4/BC5 alpha block and the
+// 16-pixel alpha plane are bounded by the caller's block decode (bounds checked at the parse boundary)
 void decodeAlphaIndices(const std::uint8_t* alpha8, std::uint8_t* out16) {
     const std::uint8_t a0 = alpha8[0];
     const std::uint8_t a1 = alpha8[1];
@@ -96,9 +98,14 @@ void decodeAlphaIndices(const std::uint8_t* alpha8, std::uint8_t* out16) {
         pal[7] = 255;
     }
     std::uint64_t bits = 0;
-    for (int i = 0; i < 6; ++i) bits |= static_cast<std::uint64_t>(alpha8[2 + i]) << (i * 8);
-    for (int i = 0; i < 16; ++i) out16[i] = pal[static_cast<std::size_t>((bits >> (i * 3)) & 0x7)];
+    for (int i = 0; i < 6; ++i) {
+        bits |= static_cast<std::uint64_t>(alpha8[2 + i]) << (i * 8);
+    }
+    for (int i = 0; i < 16; ++i) {
+        out16[i] = pal[static_cast<std::size_t>((bits >> (i * 3)) & 0x7)];
+    }
 }
+// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
 } // namespace
 

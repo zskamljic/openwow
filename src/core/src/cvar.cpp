@@ -39,9 +39,15 @@ float parseFloat(std::string_view v) noexcept {
 
 bool parseBool(std::string_view v) noexcept {
     // 0/1, and the spellings the client accepts for cvars set from the console.
-    if (v.empty()) return false;
-    if (v == "0" || v == "false" || v == "FALSE") return false;
-    if (v == "1" || v == "true" || v == "TRUE") return true;
+    if (v.empty()) {
+        return false;
+    }
+    if (v == "0" || v == "false" || v == "FALSE") {
+        return false;
+    }
+    if (v == "1" || v == "true" || v == "TRUE") {
+        return true;
+    }
     return parseFloat(v) != 0.0f;
 }
 
@@ -79,14 +85,18 @@ CVar& CVarRegistry::add(std::string name, std::string description, CVarType type
         // Re-registration: keep the current value, and only replace bits 4-5 of the flag word,
         // exactly as the original does (orig: `puVar3[7] = puVar3[7] & 0xffffffcf | param_3`).
         existing->reRegister(flags);
-        if (callback) existing->setCallback(std::move(callback));
+        if (callback) {
+            existing->setCallback(std::move(callback));
+        }
         return *existing;
     }
     // Build the CVar first and insert it. Constructing it in place does not work here: both
     // try_emplace and emplace(piecewise_construct, ...) route through a std::pair constructor
     // that treats the first argument as the key, leaving CVar one argument short.
     CVar var{std::move(name), std::move(description), type, flags};
-    if (callback) var.setCallback(std::move(callback));
+    if (callback) {
+        var.setCallback(std::move(callback));
+    }
     auto [it, _] = m_vars.insert_or_assign(std::string(var.name()), std::move(var));
     CVar& inserted = it->second;
     m_order.push_back(&inserted);
@@ -109,7 +119,9 @@ bool CVarRegistry::set(std::string_view name, std::string_view value) {
         return false;
     }
     // A refusal leaves the old value and does not mark the config dirty.
-    if (!var->acceptChange(value)) return false;
+    if (!var->acceptChange(value)) {
+        return false;
+    }
     var->setRaw(value);
     m_dirty = true;
     return true;
@@ -157,31 +169,45 @@ std::expected<std::string, std::string> CVarRegistry::getString(std::string_view
 
 void CVarRegistry::forEachInGroup(std::uint32_t group, std::uint32_t exclude, const std::function<void(CVar&)>& fn) {
     for (CVar* var : m_order) {
-        if (var->belongsInGroup(group, exclude)) fn(*var);
+        if (var->belongsInGroup(group, exclude)) {
+            fn(*var);
+        }
     }
 }
 
 std::expected<void, std::string> CVarRegistry::saveGroupFile(const std::filesystem::path& path,
                                                              std::uint32_t group) const {
     std::error_code ec;
-    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
 
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) return std::unexpected("cannot open " + path.string() + " for writing");
+    if (!out) {
+        return std::unexpected("cannot open " + path.string() + " for writing");
+    }
 
     // orig: FUN_0076f070(buf, 0x104, "SET %s \"%s\"\n", name, value)
     for (const CVar* var : m_order) {
-        if (!var->belongsInGroup(group)) continue;
+        if (!var->belongsInGroup(group)) {
+            continue;
+        }
         out << "SET " << var->name() << " \"" << var->value() << "\"\n";
     }
-    if (!out) return std::unexpected("failed writing " + path.string());
+    if (!out) {
+        return std::unexpected("failed writing " + path.string());
+    }
     return {};
 }
 
 std::expected<void, std::string> CVarRegistry::saveConfigFile(const std::filesystem::path& path) {
     // orig: FUN_00767100 returns early when the dirty flag is clear.
-    if (!m_dirty) return {};
-    if (auto r = saveGroupFile(path, kCVarGroupConfig); !r) return std::unexpected(r.error());
+    if (!m_dirty) {
+        return {};
+    }
+    if (auto r = saveGroupFile(path, kCVarGroupConfig); !r) {
+        return std::unexpected(r.error());
+    }
     m_dirty = false;
     return {};
 }
@@ -257,7 +283,9 @@ std::expected<std::pair<std::string, std::string>, std::string> CVarRegistry::pa
 
 std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::filesystem::path& path) {
     std::ifstream const in(path, std::ios::binary);
-    if (!in) return std::unexpected("cannot open " + path.string());
+    if (!in) {
+        return std::unexpected("cannot open " + path.string());
+    }
     std::ostringstream buf;
     buf << in.rdbuf();
     std::string text = buf.str();
@@ -273,17 +301,23 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::
     std::size_t applied = 0;
     for (std::string_view rest = text; !rest.empty();) {
         const auto line = nextLine(rest);
-        if (line.empty()) continue;
+        if (line.empty()) {
+            continue;
+        }
 
         auto parsed = parseLine(line);
-        if (!parsed) continue; // not a SET line: the original ignores it too
+        if (!parsed) {
+            continue; // not a SET line: the original ignores it too
+        }
         // A name the client does not know yet is registered with the value as its default, savable in this
         // file (orig: Script_Command_cvar -> ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0, 0)), so it
         // survives the next save; a later registration keeps the value.
         if (!contains(parsed->first)) {
             add(parsed->first, "", CVarType::String).setDefault(parsed->second);
         }
-        if (set(parsed->first, parsed->second)) ++applied;
+        if (set(parsed->first, parsed->second)) {
+            ++applied;
+        }
     }
     // Loading is not a pending change: the file now matches what is on disk.
     m_dirty = false;

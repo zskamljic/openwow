@@ -5,7 +5,9 @@ namespace {
 
 // Once, the first time `t` reaches `at`.
 bool once(const std::optional<float>& at, float t, bool& done) {
-    if (!at || done || t < *at) return false;
+    if (!at || done || t < *at) {
+        return false;
+    }
     done = true;
     return true;
 }
@@ -93,7 +95,9 @@ ScriptedRun::Due ScriptedRun::due(float t) {
 }
 
 std::optional<float> ScriptedRun::faceOnce() {
-    if (!m_options->face || m_faced) return std::nullopt;
+    if (!m_options->face || m_faced) {
+        return std::nullopt;
+    }
     m_faced = true;
     return m_options->face;
 }

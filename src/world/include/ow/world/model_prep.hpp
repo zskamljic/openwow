@@ -92,7 +92,9 @@ struct TileAssets {
     template <typename T>
     static std::optional<T> take(std::unordered_map<std::string, T>& from, const std::string& key) {
         const auto it = from.find(key);
-        if (it == from.end()) return std::nullopt;
+        if (it == from.end()) {
+            return std::nullopt;
+        }
         std::optional<T> out(std::move(it->second));
         from.erase(it);
         return out;

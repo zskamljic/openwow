@@ -40,10 +40,13 @@ inline const char* toString(StoreError e) {
 // Reads DBFilesClient\<Schema::kDbcFile> and checks it against the schema.
 template <typename Schema> std::expected<DbcStore<Schema>, std::string> loadDbc(const vfs::FileSystem& fs) {
     auto bytes = fs.read(std::string("DBFilesClient\\") + Schema::kDbcFile);
-    if (!bytes) return std::unexpected(std::format("{} not found", Schema::kDbcFile));
+    if (!bytes) {
+        return std::unexpected(std::format("{} not found", Schema::kDbcFile));
+    }
     DbcStore<Schema> store;
-    if (auto r = store.load(std::move(*bytes)); !r)
+    if (auto r = store.load(std::move(*bytes)); !r) {
         return std::unexpected(std::format("{} {}", Schema::kDbcFile, toString(r.error())));
+    }
     return store;
 }
 
@@ -62,12 +65,15 @@ public:
         auto [it, inserted] = m_tables.try_emplace(std::type_index(typeid(Schema)));
         Entry& entry = it->second;
         if (inserted) {
-            if (auto store = loadDbc<Schema>(m_fs))
+            if (auto store = loadDbc<Schema>(m_fs)) {
                 entry.table = std::make_unique<Table<Schema>>(std::move(*store));
-            else
+            } else {
                 entry.error = std::move(store.error());
+            }
         }
-        if (!entry.table) return std::unexpected(entry.error);
+        if (!entry.table) {
+            return std::unexpected(entry.error);
+        }
         return std::cref(static_cast<const Table<Schema>&>(*entry.table).store);
     }
 
@@ -77,13 +83,17 @@ public:
         const auto get = [&]<typename S>() -> const DbcStore<S>* {
             auto t = table<S>();
             if (!t) {
-                if (error.empty()) error = std::move(t.error());
+                if (error.empty()) {
+                    error = std::move(t.error());
+                }
                 return nullptr;
             }
             return &t->get();
         };
         std::tuple<const DbcStore<Schemas>*...> found{get.template operator()<Schemas>()...};
-        if (!error.empty()) return std::unexpected(std::move(error));
+        if (!error.empty()) {
+            return std::unexpected(std::move(error));
+        }
         return std::apply([](const auto*... p) { return std::tuple<const DbcStore<Schemas>&...>(*p...); }, found);
     }
 

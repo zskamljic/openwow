@@ -24,13 +24,15 @@ std::expected<Buffer, std::string> Buffer::create(const Device& device, vk::Devi
     info.usage = static_cast<VkBufferUsageFlags>(usage);
     VmaAllocationCreateInfo alloc{};
     alloc.usage = VMA_MEMORY_USAGE_AUTO;
-    if (hostVisible)
+    if (hostVisible) {
         alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    }
     VmaAllocationInfo result{};
     VkBuffer raw = VK_NULL_HANDLE;
     VmaAllocation allocation = nullptr;
-    if (vmaCreateBuffer(device.allocator(), &info, &alloc, &raw, &allocation, &result) != VK_SUCCESS)
+    if (vmaCreateBuffer(device.allocator(), &info, &alloc, &raw, &allocation, &result) != VK_SUCCESS) {
         return std::unexpected(std::format("buffer allocation failed ({} bytes)", size));
+    }
     Buffer b;
     b.m_allocation = {allocation, {.allocator = device.allocator(), .buffer = raw}};
     b.m_size = size;
@@ -62,8 +64,9 @@ std::expected<Image, std::string> Image::create(const Device& device, const Imag
     alloc.usage = VMA_MEMORY_USAGE_AUTO;
     VkImage raw = VK_NULL_HANDLE;
     VmaAllocation allocation = nullptr;
-    if (vmaCreateImage(device.allocator(), &info, &alloc, &raw, &allocation, nullptr) != VK_SUCCESS)
+    if (vmaCreateImage(device.allocator(), &info, &alloc, &raw, &allocation, nullptr) != VK_SUCCESS) {
         return std::unexpected(std::format("image allocation failed ({}x{})", desc.width, desc.height));
+    }
     Image img;
     img.m_allocation = {allocation, {.allocator = device.allocator(), .image = raw}};
     img.m_desc = desc;
@@ -87,12 +90,16 @@ std::expected<Image, std::string> Image::create(const Device& device, const Imag
 // --- Uploader -------------------------------------------------------------------
 
 Uploader::Uploader(const Device& device) : m_device(device) {
-    m_pool = vk::raii::CommandPool(device.device(), {.flags = vk::CommandPoolCreateFlagBits::eTransient,
-                                                     .queueFamilyIndex = device.queueFamily()});
+    m_pool = vk::raii::CommandPool(device.device(), {
+                                                        .flags = vk::CommandPoolCreateFlagBits::eTransient,
+                                                        .queueFamilyIndex = device.queueFamily(),
+                                                    });
 }
 
 void Uploader::begin() {
-    if (m_recording) return;
+    if (m_recording) {
+        return;
+    }
     m_cmd = std::move(vk::raii::CommandBuffers(
         m_device.device(),
         {.commandPool = *m_pool, .level = vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1})[0]);
@@ -177,7 +184,9 @@ void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std:
 }
 
 void Uploader::flush() {
-    if (!m_recording) return;
+    if (!m_recording) {
+        return;
+    }
     m_cmd.end();
     vk::raii::Fence const fence(m_device.device(), vk::FenceCreateInfo{});
     const vk::CommandBufferSubmitInfo cmdInfo{.commandBuffer = *m_cmd};

@@ -50,13 +50,16 @@ std::expected<TcpStream, std::string> TcpStream::connect(const std::string& host
         setsockopt(stream.m_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
         int one = 1;
         setsockopt(stream.m_fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-        if (::connect(stream.m_fd, ai->ai_addr, ai->ai_addrlen) == 0) return stream;
+        if (::connect(stream.m_fd, ai->ai_addr, ai->ai_addrlen) == 0) {
+            return stream;
+        }
         // A blocking connect that runs into SO_SNDTIMEO fails with EINPROGRESS ("Operation now in
         // progress"), which reads like anything but a timeout.
-        if (errno == EINPROGRESS)
+        if (errno == EINPROGRESS) {
             lastError = std::format("connect {}:{}: no answer within {} ms", host, port, timeout.count());
-        else
+        } else {
             lastError = errnoText(std::format("connect {}:{}", host, port).c_str());
+        }
     }
     return std::unexpected(lastError);
 }
@@ -74,18 +77,24 @@ TcpStream& TcpStream::operator=(TcpStream&& other) noexcept {
 TcpStream::~TcpStream() { close(); }
 
 void TcpStream::close() {
-    if (m_fd >= 0) ::close(std::exchange(m_fd, -1));
+    if (m_fd >= 0) {
+        ::close(std::exchange(m_fd, -1));
+    }
 }
 
 void TcpStream::shutdown() const {
-    if (m_fd >= 0) ::shutdown(m_fd, SHUT_RDWR);
+    if (m_fd >= 0) {
+        ::shutdown(m_fd, SHUT_RDWR);
+    }
 }
 
 std::expected<void, std::string> TcpStream::sendAll(std::span<const std::uint8_t> data) const {
     while (!data.empty()) {
         const auto n = ::send(m_fd, data.data(), data.size(), MSG_NOSIGNAL);
         if (n < 0) {
-            if (errno == EINTR) continue;
+            if (errno == EINTR) {
+                continue;
+            }
             return std::unexpected(errnoText("send"));
         }
         data = data.subspan(static_cast<std::size_t>(n));
@@ -98,10 +107,16 @@ std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvExact(std::
     std::size_t got = 0;
     while (got < n) {
         const auto r = ::recv(m_fd, out.data() + got, n - got, 0);
-        if (r == 0) return std::unexpected("connection closed by peer");
+        if (r == 0) {
+            return std::unexpected("connection closed by peer");
+        }
         if (r < 0) {
-            if (errno == EINTR) continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return std::unexpected(std::string(kReceiveTimedOut));
+            if (errno == EINTR) {
+                continue;
+            }
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                return std::unexpected(std::string(kReceiveTimedOut));
+            }
             return std::unexpected(errnoText("recv"));
         }
         got += static_cast<std::size_t>(r);
@@ -113,10 +128,16 @@ std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvSome(std::s
     std::vector<std::uint8_t> out(max);
     for (;;) {
         const auto r = ::recv(m_fd, out.data(), max, 0);
-        if (r == 0) return std::unexpected("connection closed by peer");
+        if (r == 0) {
+            return std::unexpected("connection closed by peer");
+        }
         if (r < 0) {
-            if (errno == EINTR) continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return std::unexpected(std::string(kReceiveTimedOut));
+            if (errno == EINTR) {
+                continue;
+            }
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                return std::unexpected(std::string(kReceiveTimedOut));
+            }
             return std::unexpected(errnoText("recv"));
         }
         out.resize(static_cast<std::size_t>(r));

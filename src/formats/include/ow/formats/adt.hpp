@@ -88,7 +88,9 @@ struct TileCoord {
     [[nodiscard]] constexpr bool operator==(const TileCoord&) const noexcept = default;
     // Row-major, so a std::map of tiles iterates in a predictable order.
     [[nodiscard]] constexpr std::strong_ordering operator<=>(const TileCoord& o) const noexcept {
-        if (const auto c = ty <=> o.ty; c != 0) return c;
+        if (const auto c = ty <=> o.ty; c != nullptr) {
+            return c;
+        }
         return tx <=> o.tx;
     }
 };
@@ -119,9 +121,11 @@ struct WdtFile {
     std::array<std::uint32_t, 64UZ * 64> tiles{}; // MAIN flags, indexed [ty * 64 + tx]; bit 0 = ADT exists
     std::string globalWmo;                        // MWMO: set for WMO-only maps (instances)
 
-    bool hasTile(int tx, int ty) const { return (tiles[static_cast<std::size_t>(ty * 64 + tx)] & 1) != 0; }
+    [[nodiscard]] bool hasTile(int tx, int ty) const {
+        return (tiles[static_cast<std::size_t>(ty) * 64 + tx] & 1) != 0;
+    }
     // MPHD flag 0x4: alpha maps are 8-bit (4096 bytes per layer) instead of 4-bit.
-    bool bigAlpha() const { return (flags & 0x4) != 0; }
+    [[nodiscard]] bool bigAlpha() const { return (flags & 0x4) != 0; }
 };
 
 struct AdtLayer {
@@ -159,10 +163,12 @@ struct AdtChunk {
     std::optional<std::array<std::array<std::uint8_t, 4>, kChunkVertices>> vertexColors;
 
     // World position of vertex `i` (0..144) in the 9/8 alternating layout.
-    std::array<float, 3> vertexPosition(int i) const;
+    [[nodiscard]] std::array<float, 3> vertexPosition(int i) const;
     // Terrain height at world (x, y) on this chunk's triangles (4 per cell, around the inner
     // vertex), or nullopt outside the chunk or in a hole.
-    std::optional<float> heightAt(float x, float y) const { return terrainHeight(position, heights, holes, x, y); }
+    [[nodiscard]] std::optional<float> heightAt(float x, float y) const {
+        return terrainHeight(position, heights, holes, x, y);
+    }
 };
 
 // MODF entry: a WMO placed in the tile. Position/rotation are in "placement" space

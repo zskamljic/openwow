@@ -104,7 +104,7 @@ struct M2Renderer::Model {
     std::uint64_t poseFrame = ~std::uint64_t{0}, stateFrame = ~std::uint64_t{0};
     std::int32_t boneOffset = -1;
 
-    AnimTime timeAt(std::uint64_t globalMs) const {
+    [[nodiscard]] AnimTime timeAt(std::uint64_t globalMs) const {
         const auto duration = sequence < anim.sequences.size() ? anim.sequences[sequence].duration : 0;
         return {
             .sequence = sequence,
@@ -123,8 +123,9 @@ struct M2Renderer::Model {
                 st.color =
                     glm::vec4(sampleTrack(c.color, t, loops, glm::vec3(1.0f)), sampleTrack(c.alpha, t, loops, 1.0f));
             }
-            if (b.transparency >= 0)
+            if (b.transparency >= 0) {
                 st.color.a *= sampleTrack(anim.transparency[static_cast<std::size_t>(b.transparency)], t, loops, 1.0f);
+            }
             if (b.transform >= 0) {
                 const glm::mat4 m =
                     textureMatrix(anim.textureTransforms[static_cast<std::size_t>(b.transform)], t, loops);
@@ -149,9 +150,12 @@ struct M2Renderer::Model {
         });
         state.resize(batches.size());
         sequenceKeys.resize(m2.sequences.size());
-        for (std::size_t i = 0; i < m2.sequences.size(); ++i)
+        for (std::size_t i = 0; i < m2.sequences.size(); ++i) {
             sequenceKeys[i] = m2.isExternal(i) ? Keys::Missing : Keys::Loaded;
-        if (sequence < sequenceKeys.size()) sequenceKeys[sequence] = sequenceKeysLoaded ? Keys::Loaded : Keys::Failed;
+        }
+        if (sequence < sequenceKeys.size()) {
+            sequenceKeys[sequence] = sequenceKeysLoaded ? Keys::Loaded : Keys::Failed;
+        }
         collision = M2Collision::from(m2);
         m2.collisionIndices = {};
         m2.collisionPositions = {};
@@ -197,7 +201,9 @@ private:
             Request next;
             {
                 std::unique_lock lock(m_mutex);
-                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) return;
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) {
+                    return;
+                }
                 next = std::move(m_requests.front());
                 m_requests.pop_front();
             }
@@ -227,16 +233,19 @@ std::expected<std::unique_ptr<M2Renderer>, std::string>
 M2Renderer::create(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                    const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat) {
     auto renderer = std::unique_ptr<M2Renderer>(new M2Renderer(device, fs, textures, uniforms));
-    if (auto ok = renderer->init(colorFormat, depthFormat); !ok) return std::unexpected(std::move(ok.error()));
+    if (auto ok = renderer->init(colorFormat, depthFormat); !ok) {
+        return std::unexpected(std::move(ok.error()));
+    }
     return renderer;
 }
 
 std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Format depthFormat) {
     const auto& device = m_device;
-    const vk::PushConstantRange push{.stageFlags =
-                                         vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
-                                     .offset = 0,
-                                     .size = sizeof(PushConstants)};
+    const vk::PushConstantRange push{
+        .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+        .offset = 0,
+        .size = sizeof(PushConstants),
+    };
     const auto& dev = device.device();
     const vk::DescriptorSetLayoutBinding boneBinding{
         .binding = 0,
@@ -249,34 +258,43 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
         .type = vk::DescriptorType::eStorageBuffer,
         .descriptorCount = gx::Renderer::kFramesInFlight,
     };
-    m_bonePool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                                .maxSets = gx::Renderer::kFramesInFlight,
-                                                .poolSizeCount = 1,
-                                                .pPoolSizes = &poolSize});
+    m_bonePool = vk::raii::DescriptorPool(dev, {
+                                                   .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                   .maxSets = gx::Renderer::kFramesInFlight,
+                                                   .poolSizeCount = 1,
+                                                   .pPoolSizes = &poolSize,
+                                               });
     for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
         BoneFrame f;
         auto boneBuf = gx::Buffer::create(device, kMaxBoneMatrices * sizeof(glm::mat4),
                                           vk::BufferUsageFlagBits::eStorageBuffer, true);
-        if (!boneBuf) return std::unexpected(std::format("bone buffer (frame {}): {}", i, boneBuf.error()));
+        if (!boneBuf) {
+            return std::unexpected(std::format("bone buffer (frame {}): {}", i, boneBuf.error()));
+        }
         f.buffer = std::move(*boneBuf);
         const vk::DescriptorSetLayout layout = *m_boneLayout;
         f.set = std::move(vk::raii::DescriptorSets(
             dev, {.descriptorPool = *m_bonePool, .descriptorSetCount = 1, .pSetLayouts = &layout})[0]);
         const vk::DescriptorBufferInfo info{.buffer = f.buffer.handle(), .offset = 0, .range = f.buffer.size()};
-        dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *f.set,
-                                                        .dstBinding = 0,
-                                                        .descriptorCount = 1,
-                                                        .descriptorType = vk::DescriptorType::eStorageBuffer,
-                                                        .pBufferInfo = &info},
-                                 {});
+        dev.updateDescriptorSets(
+            vk::WriteDescriptorSet{
+                .dstSet = *f.set,
+                .dstBinding = 0,
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eStorageBuffer,
+                .pBufferInfo = &info,
+            },
+            {});
         m_boneFrames.push_back(std::move(f));
     }
     const std::array setLayouts = {m_uniforms.layout(), m_textures.layout(), *m_boneLayout};
     m_layout =
-        vk::raii::PipelineLayout(device.device(), {.setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
-                                                   .pSetLayouts = setLayouts.data(),
-                                                   .pushConstantRangeCount = 1,
-                                                   .pPushConstantRanges = &push});
+        vk::raii::PipelineLayout(device.device(), {
+                                                      .setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                      .pSetLayouts = setLayouts.data(),
+                                                      .pushConstantRangeCount = 1,
+                                                      .pPushConstantRanges = &push,
+                                                  });
     const std::array bindings = {
         vk::VertexInputBindingDescription{
             .binding = 0,
@@ -318,19 +336,22 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
     };
     const std::array kinds{gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
     for (std::size_t i = 0; i < 3; ++i) {
-        m_pipelines[i] = gx::createMeshPipeline(device.device(), {.vertexShader = kM2Vert,
-                                                                  .fragmentShader = kM2Frag,
-                                                                  .bindings = bindings,
-                                                                  .attributes = attributes,
-                                                                  .layout = *m_layout,
-                                                                  .colorFormat = colorFormat,
-                                                                  .depthFormat = depthFormat,
-                                                                  .blend = kinds[i]});
+        m_pipelines[i] = gx::createMeshPipeline(device.device(), {
+                                                                     .vertexShader = kM2Vert,
+                                                                     .fragmentShader = kM2Frag,
+                                                                     .bindings = bindings,
+                                                                     .attributes = attributes,
+                                                                     .layout = *m_layout,
+                                                                     .colorFormat = colorFormat,
+                                                                     .depthFormat = depthFormat,
+                                                                     .blend = kinds[i],
+                                                                 });
     }
-    if (auto particles = ParticleSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); particles)
+    if (auto particles = ParticleSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); particles) {
         m_particles = std::move(*particles);
-    else
+    } else {
         log::warn("m2: particles disabled: {}", particles.error());
+    }
     return {};
 }
 
@@ -343,7 +364,9 @@ namespace {
 
 // An index into one of the model's tables through its lookup table, or -1.
 int lookupIndex(const std::vector<std::int16_t>& table, std::size_t i, std::size_t count) {
-    if (i >= table.size() || table[i] < 0 || static_cast<std::size_t>(table[i]) >= count) return -1;
+    if (i >= table.size() || table[i] < 0 || std::cmp_greater_equal(table[i], count)) {
+        return -1;
+    }
     return static_cast<int>(table[i]);
 }
 
@@ -354,7 +377,9 @@ int lookupIndex(const std::vector<std::int16_t>& table, std::size_t i, std::size
 void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const formats::M2Skin& skin,
                             gx::Uploader& uploader) {
     for (const auto& b : skin.batches) {
-        if (b.skinSectionIndex >= skin.sections.size()) continue;
+        if (b.skinSectionIndex >= skin.sections.size()) {
+            continue;
+        }
         const auto& section = skin.sections[b.skinSectionIndex];
         Model::Batch batch;
         batch.firstIndex = section.indexStart;
@@ -487,7 +512,9 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
 
 void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader) {
     for (const auto& p : placements) {
-        if (!m_placedIds.insert(p.uniqueId).second) continue;
+        if (!m_placedIds.insert(p.uniqueId).second) {
+            continue;
+        }
         const auto placement = placementToWorld(p.position, p.rotation);
         add(
             {
@@ -548,12 +575,16 @@ void M2Renderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& l
 
 void M2Renderer::remove(std::uint64_t owner) {
     std::erase_if(m_instances, [&](const Instance& i) {
-        if (i.owner != owner) return false;
+        if (i.owner != owner) {
+            return false;
+        }
         m_residency.release(i.model->path, m_device.frame());
         return true;
     });
     m_collisionStale = true;
-    if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
+    if (owner >> 32 == 0) {
+        m_placedIds.erase(static_cast<std::uint32_t>(owner));
+    }
 }
 
 void M2Renderer::setOwnerPlacement(std::uint64_t owner, const Placement& placement) {
@@ -599,7 +630,9 @@ void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, float o
 
 void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, const glm::quat& rotation, float scale) {
     const auto it = m_units.find(id);
-    if (it == m_units.end()) return;
+    if (it == m_units.end()) {
+        return;
+    }
     auto& inst = it->second;
     inst.position = position;
     inst.rotationScale = glm::mat3_cast(rotation) * scale;
@@ -610,19 +643,22 @@ void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, const g
 
 std::optional<UnitBounds> M2Renderer::unitBounds(UnitId id) const {
     const auto it = m_units.find(id);
-    if (it == m_units.end()) return std::nullopt;
+    if (it == m_units.end()) {
+        return std::nullopt;
+    }
     const Instance& inst = it->second;
     // The current sequence's box: the header's covers every animation (a human's is 4 yards tall).
     const auto& sequences = inst.model->anim.sequences;
     if (inst.animator.isPlaying() && inst.animator.sequence() < sequences.size()) {
         const auto& b = sequences[inst.animator.sequence()].bounds;
-        if (b[3] > b[0] && b[5] > b[2])
+        if (b[3] > b[0] && b[5] > b[2]) {
             return UnitBounds{
                 .position = inst.position,
                 .axes = inst.rotationScale,
                 .min = glm::vec3(b[0], b[1], b[2]),
                 .max = glm::vec3(b[3], b[4], b[5]),
             };
+        }
     }
     return UnitBounds{
         .position = inst.position,
@@ -636,11 +672,14 @@ void M2Renderer::removeUnit(UnitId id) {
     if (const auto it = m_children.find(id); it != m_children.end()) {
         const auto children = std::move(it->second);
         m_children.erase(it);
-        for (const auto child : children) removeUnit(child);
+        for (const auto child : children) {
+            removeUnit(child);
+        }
     }
     if (const auto it = m_attached.find(id); it != m_attached.end()) {
-        if (const auto siblings = m_children.find(it->second.parent); siblings != m_children.end())
+        if (const auto siblings = m_children.find(it->second.parent); siblings != m_children.end()) {
             std::erase(siblings->second, id);
+        }
         m_attached.erase(it);
     }
     if (const auto it = m_units.find(id); it != m_units.end()) {
@@ -661,7 +700,9 @@ UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const s
         return 0;
     }
     const auto id = addUnit(path, std::move(appearance), uploader);
-    if (id == 0) return 0;
+    if (id == 0) {
+        return 0;
+    }
     m_attached.emplace(id, Attached{.parent = parent, .attachmentId = attachmentId});
     m_children[parent].push_back(id);
     return id;
@@ -672,7 +713,9 @@ UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const s
 // position, in the parent's world transform. Uses the parent's bones from m_boneScratch.
 void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
     const auto it = m_children.find(parent);
-    if (it == m_children.end()) return;
+    if (it == m_children.end()) {
+        return;
+    }
     for (const auto child : it->second) {
         auto& attached = m_attached.at(child);
         const auto* point = parentInst.model->anim.findAttachment(attached.attachmentId);
@@ -714,9 +757,13 @@ std::optional<glm::dvec3> M2Renderer::unitNamePoint(UnitId id) const {
 }
 
 M2Renderer::Keys M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
-    if (sequence >= model.sequenceKeys.size()) return Keys::Failed;
+    if (sequence >= model.sequenceKeys.size()) {
+        return Keys::Failed;
+    }
     auto& keys = model.sequenceKeys[sequence];
-    if (keys != Keys::Missing) return keys;
+    if (keys != Keys::Missing) {
+        return keys;
+    }
     keys = Keys::Loading; // asked once
     const auto& seq = model.anim.sequences[sequence];
     m_animReader->request({
@@ -730,7 +777,9 @@ M2Renderer::Keys M2Renderer::ensureSequence(Model& model, std::size_t sequence) 
 void M2Renderer::applyAnimFiles() {
     for (auto& r : m_animReader->poll()) {
         const auto it = m_models.find(r.request.model);
-        if (it == m_models.end() || !it->second) continue; // freed meanwhile: asked again if it comes back
+        if (it == m_models.end() || !it->second) {
+            continue; // freed meanwhile: asked again if it comes back
+        }
         auto& model = *it->second;
         if (r.request.sequence >= model.sequenceKeys.size()) { // as ensureSequence bounds it
             continue;
@@ -740,12 +789,13 @@ void M2Renderer::applyAnimFiles() {
             continue;
         }
         keys = Keys::Failed;
-        if (!r.m2 || !r.anim)
+        if (!r.m2 || !r.anim) {
             log::warn("m2: {} not found", r.request.animPath);
-        else if (auto loaded = formats::loadM2Anim(model.anim, *r.m2, r.request.sequence, *r.anim); !loaded)
+        } else if (auto loaded = formats::loadM2Anim(model.anim, *r.m2, r.request.sequence, *r.anim); !loaded) {
             log::warn("m2: {}: {}", r.request.animPath, loaded.error());
-        else
+        } else {
             keys = Keys::Loaded;
+        }
         log::debug("m2: {} read off the main thread", r.request.animPath);
     }
     for (auto& [id, inst] : m_units) {
@@ -864,15 +914,18 @@ bool M2Renderer::unitAnimationFinished(UnitId id) const {
 }
 
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
-    for (const auto& d : instances) add(d, false, uploader);
+    for (const auto& d : instances) {
+        add(d, false, uploader);
+    }
 }
 
 std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
                                     const UnitAnimator* animator, std::span<const BoneRotation> extra) {
     const auto count = static_cast<std::uint32_t>(model.anim.bones.size());
     if (m_boneCursor + count > kMaxBoneMatrices) {
-        if (!m_boneOverflowLogged)
+        if (!m_boneOverflowLogged) {
             log::warn("m2: bone buffer full ({} matrices); drawing the rest in bind pose", kMaxBoneMatrices);
+        }
         m_boneOverflowLogged = true;
         return -1;
     }
@@ -1000,8 +1053,9 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         }
         Model& m = *inst.model;
         const std::int32_t offset = bonesFor(frame, inst, cameraBasis);
-        if (m_particles && !m.anim.particleEmitters.empty())
+        if (m_particles && !m.anim.particleEmitters.empty()) {
             updateParticles(inst, offset, camera, globalMs, static_cast<float>(dtMs / 1000.0));
+        }
         if (m.animatedBatches && m.stateFrame != m_frameId) {
             m.updateState(m.timeAt(globalMs));
             m.stateFrame = m_frameId;
@@ -1009,12 +1063,16 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         m_visible.push_back({.instance = &inst, .boneOffset = offset});
     };
     advanceUnitAnimations(dtMs);
-    for (const auto& inst : m_instances) visit(inst);
+    for (const auto& inst : m_instances) {
+        visit(inst);
+    }
     // Units, then what is attached to them: a parent's bones are in m_boneScratch right after its
     // visit, which is when its children are placed.
     for (auto& [id, inst] : m_units) {
         inst.namePoint.reset();
-        if (m_attached.contains(id)) continue;
+        if (m_attached.contains(id)) {
+            continue;
+        }
         const auto before = m_visible.size();
         visit(inst);
         if (m_visible.size() == before) {
@@ -1026,9 +1084,14 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         }
         inst.namePoint = attachmentPoint(inst, kNameAttachment, posed);
     }
-    for (const auto& [id, attached] : m_attached)
-        if (attached.placedFrame == m_frameId) visit(m_units.at(id));
-    if (m_particles) m_particles->prepare(frame, camera);
+    for (const auto& [id, attached] : m_attached) {
+        if (attached.placedFrame == m_frameId) {
+            visit(m_units.at(id));
+        }
+    }
+    if (m_particles) {
+        m_particles->prepare(frame, camera);
+    }
 }
 
 void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, int pass) const {
@@ -1047,13 +1110,17 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
             // A ghost is translucent, so even its opaque batches belong in the alpha-blend pass.
             const bool translucent = inst.tint.a < 1.0f;
             const auto batchPass = inst.ghost || translucent ? std::max(b.pass, 1) : b.pass;
-            if (batchPass != pass || b.indexCount == 0) continue;
+            if (batchPass != pass || b.indexCount == 0) {
+                continue;
+            }
             const auto* look = inst.appearance.get();
             if ((look != nullptr) && look->geosets && !look->geosets->visible(b.section)) {
                 continue;
             }
             const auto& st = inst.model->state[i];
-            if (st.color.a <= 0.0f) continue; // faded out (animated transparency)
+            if (st.color.a <= 0.0f) {
+                continue; // faded out (animated transparency)
+            }
             if (!bound) {
                 cmd.bindVertexBuffers(0, {inst.model->vertices.handle()}, {0});
                 cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
@@ -1061,8 +1128,9 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
             }
             int texture = b.texture;
             if (b.textureType != 0 && (look != nullptr) && b.textureType < look->textures.size() &&
-                look->textures[b.textureType] != 0)
+                look->textures[b.textureType] != 0) {
                 texture = static_cast<int>(look->textures[b.textureType]);
+            }
             // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
             const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) |
                                        (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
@@ -1084,7 +1152,9 @@ void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool 
     } else {
         drawPass(frame, camera, 1);
         drawPass(frame, camera, 2);
-        if (m_particles) m_particles->draw(frame);
+        if (m_particles) {
+            m_particles->draw(frame);
+        }
     }
 }
 

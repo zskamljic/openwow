@@ -16,6 +16,7 @@
 #include <map>
 #include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 using namespace ow::formats;
@@ -35,7 +36,9 @@ std::vector<std::uint8_t> syntheticAdt(std::uint32_t chunkFlags, const std::vect
                                        std::span<const std::uint8_t> mcal, bool withShadow,
                                        std::span<const std::uint8_t> shadow) {
     const auto put32 = [](std::vector<std::uint8_t>& v, std::size_t at, std::uint32_t x) {
-        for (unsigned k = 0; k < 4; ++k) v[at + k] = static_cast<std::uint8_t>(x >> (k * 8));
+        for (unsigned k = 0; k < 4; ++k) {
+            v[at + k] = static_cast<std::uint8_t>(x >> (k * 8));
+        }
     };
     const auto put16 = [](std::vector<std::uint8_t>& v, std::size_t at, std::uint16_t x) {
         v[at] = static_cast<std::uint8_t>(x & 0xFF);
@@ -55,7 +58,9 @@ std::vector<std::uint8_t> syntheticAdt(std::uint32_t chunkFlags, const std::vect
     };
     const std::array<float, kChunkVertices> heights = [] {
         std::array<float, kChunkVertices> h{};
-        for (std::size_t i = 0; i < h.size(); ++i) h[i] = static_cast<float>(i % 7) - 3.0f;
+        for (std::size_t i = 0; i < h.size(); ++i) {
+            h[i] = static_cast<float>(i % 7) - 3.0f;
+        }
         return h;
     }();
     put32(chunk, 8 + 0x00, chunkFlags);
@@ -80,7 +85,9 @@ std::vector<std::uint8_t> syntheticAdt(std::uint32_t chunkFlags, const std::vect
     put32(chunk, 4, static_cast<std::uint32_t>(chunk.size() - 8)); // the chunk's declared size
 
     std::vector<std::uint8_t> adt;
-    for (int i = 0; i < 256; ++i) adt.insert(adt.end(), chunk.begin(), chunk.end());
+    for (int i = 0; i < 256; ++i) {
+        adt.insert(adt.end(), chunk.begin(), chunk.end());
+    }
     return adt;
 }
 
@@ -96,35 +103,44 @@ std::vector<std::uint8_t> fourBitAlpha() {
 
 std::vector<std::uint8_t> rleAlpha() {
     // 10 texels of 7, raw copies {1, 2, 3, 244, 17}, then 1 texel of 90; the rest stays 0.
-    return std::vector<std::uint8_t>{static_cast<std::uint8_t>(0x80 | 10), 7, 5, 1, 2, 3, 244, 17,
-                                     static_cast<std::uint8_t>(0x80 | 1),  90};
+    return std::vector<std::uint8_t>{
+        static_cast<std::uint8_t>(0x80 | 10), 7, 5, 1, 2, 3, 244, 17, static_cast<std::uint8_t>(0x80 | 1), 90,
+    };
 }
 
 std::vector<std::uint8_t> bigAlpha() {
     std::vector<std::uint8_t> a(4096);
-    for (std::size_t i = 0; i < a.size(); ++i) a[i] = static_cast<std::uint8_t>(i * 7 % 251 + 1);
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        a[i] = static_cast<std::uint8_t>(i * 7 % 251 + 1);
+    }
     return a;
 }
 
 // Fix alpha's shape: column 63 repeats column 62 in every row, and row 63 repeats row 62.
 bool fixedEdges(const std::array<std::uint8_t, 64UZ * 64>& a) {
-    for (std::size_t i = 0; i < 64; ++i)
+    for (std::size_t i = 0; i < 64; ++i) {
         if (a[i * 64 + 63] != a[i * 64 + 62] || a[(63UZ * 64) + i] != a[(62UZ * 64) + i]) {
             return false;
         }
+    }
     return true;
 }
 
 std::vector<AdtLayer> theLayers() {
-    return {{.textureId = 0, .flags = 0},
-            {.textureId = 1, .flags = 0x100, .alphaOffset = 0},
-            {.textureId = 2, .flags = 0x100 | 0x200, .alphaOffset = 2048}};
+    return {
+        {.textureId = 0, .flags = 0},
+        {.textureId = 1, .flags = 0x100, .alphaOffset = 0},
+        {.textureId = 2, .flags = 0x100 | 0x200, .alphaOffset = 2048},
+    };
 }
 
 } // namespace
 
 TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
-    const auto fourBit = fourBitAlpha(), rle = rleAlpha(), big = bigAlpha(), shadowBytes = [] {
+    const auto fourBit = fourBitAlpha();
+    const auto rle = rleAlpha();
+    const auto big = bigAlpha();
+    const auto shadowBytes = [] {
         std::vector<std::uint8_t> s(512, 0);
         s[0] = 0x01;   // texel 0
         s[9] = 0x08;   // texel 75 (72 + bit 3): LSB first within the byte, row-major layout
@@ -152,7 +168,9 @@ TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
 
         // A layer's texture id comes through the MCLY stride.
         REQUIRE(c.layers.size() == 3);
-        for (std::size_t l = 0; l < 3; ++l) CHECK(c.layers[l].textureId == l);
+        for (std::size_t l = 0; l < 3; ++l) {
+            CHECK(c.layers[l].textureId == l);
+        }
 
         // Layer 0 is opaque regardless of MCAL; the parser also fills back it fully.
         CHECK(std::ranges::count(c.alpha[0], 255) == 4096);
@@ -171,7 +189,9 @@ TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
 
         // RLE: three runs as coded above; the 64x64 map is filled to the end with 0.
         const auto& r = c.alpha[2];
-        for (std::size_t t = 0; t < 10; ++t) CHECK(r[t] == 7);
+        for (std::size_t t = 0; t < 10; ++t) {
+            CHECK(r[t] == 7);
+        }
         CHECK(r[10] == 1);
         CHECK(r[11] == 2);
         CHECK(r[12] == 3);
@@ -185,10 +205,14 @@ TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
         REQUIRE(c.shadow.has_value());
         const auto& sh = *c.shadow;
         CHECK(sh[0] == 255);
-        for (std::size_t t = 1; t < 8; ++t) CHECK(sh[t] == 0);
+        for (std::size_t t = 1; t < 8; ++t) {
+            CHECK(sh[t] == 0);
+        }
         CHECK(sh[75] == 255); // texel 72 + 3, from byte 9's bit 3
         CHECK(sh[76] == 0);   // MSB first within the byte would light this one instead
-        for (std::size_t t = 2400; t <= 2407; ++t) CHECK(sh[t] == 255); // byte 300 is all ones
+        for (std::size_t t = 2400; t <= 2407; ++t) {
+            CHECK(sh[t] == 255); // byte 300 is all ones
+        }
         CHECK(sh[2408] == 0);
         CHECK(std::ranges::all_of(sh, [](int v) { return v == 0 || v == 255; }));
     }
@@ -207,8 +231,10 @@ TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
     }
 
     SUBCASE("8-bit maps when the WDT says big alpha") {
-        const std::vector<AdtLayer> layers{{.textureId = 0, .flags = 0},
-                                           {.textureId = 1, .flags = 0x100, .alphaOffset = 0}};
+        const std::vector<AdtLayer> layers{
+            {.textureId = 0, .flags = 0},
+            {.textureId = 1, .flags = 0x100, .alphaOffset = 0},
+        };
         const auto adt = parseAdt(syntheticAdt(0, layers, big, false, {}), true);
         REQUIRE(adt.has_value());
         const auto& a = adt->chunks[0].alpha[1];
@@ -256,7 +282,9 @@ TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::tes
         REQUIRE(c.layers.size() >= 1);
         REQUIRE(c.layers.size() <= 4);
         CHECK(c.alpha.size() == c.layers.size());
-        for (const auto& l : c.layers) CHECK(l.textureId < adt->textures.size());
+        for (const auto& l : c.layers) {
+            CHECK(l.textureId < adt->textures.size());
+        }
         for (float const h : c.heights) {
             CHECK(std::isfinite(h));
         }
@@ -284,7 +312,9 @@ TEST_CASE("adt: Elwynn tile 32_48 from the real client" * doctest::skip(!ow::tes
         }
         // Shadow: present exactly when the chunk has flag 0x1, and 0 or 255 per texel.
         CHECK(c.shadow.has_value() == ((c.flags & 0x1) != 0));
-        if (c.shadow) CHECK(std::ranges::all_of(*c.shadow, [](int v) { return v == 0 || v == 255; }));
+        if (c.shadow) {
+            CHECK(std::ranges::all_of(*c.shadow, [](int v) { return v == 0 || v == 255; }));
+        }
     }
     // Neighbouring chunks share their border vertices exactly.
     const auto& a = adt->chunks[0];
@@ -322,13 +352,19 @@ TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::ski
         for (int r = 0; r <= l.height; ++r) {
             for (int c = 0; c <= l.width; ++c) {
                 bool used = false;
-                for (int dr = -1; dr <= 0; ++dr)
+                for (int dr = -1; dr <= 0; ++dr) {
                     for (int dc = -1; dc <= 0; ++dc) {
-                        const int cr = r + dr, cc = c + dc;
-                        if (cr >= 0 && cc >= 0 && cr < l.height && cc < l.width && l.hasCell(l.x + cc, l.y + cr))
+                        const int cr = r + dr;
+                        const int cc = c + dc;
+                        if (cr >= 0 && cc >= 0 && std::cmp_less(cr, l.height) && std::cmp_less(cc, l.width) &&
+                            l.hasCell(l.x + cc, l.y + cr)) {
                             used = true;
+                        }
                     }
-                if (!used) continue;
+                }
+                if (!used) {
+                    continue;
+                }
                 const float h = l.heights[static_cast<std::size_t>(r * (l.width + 1) + c)];
                 CHECK(h >= l.minHeight - 0.1f);
                 CHECK(h <= l.maxHeight + 0.1f);
@@ -337,8 +373,9 @@ TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::ski
         // Crystal Lake's surface sits at z 57.6 around (-9417, -150).
         const auto& c = adt->chunks[l.chunk];
         if (std::abs(c.position[0] - -9400.0f) < 34.0f && std::abs(c.position[1] - -133.3f) < 34.0f &&
-            std::abs(l.minHeight - 57.6f) < 0.1f)
+            std::abs(l.minHeight - 57.6f) < 0.1f) {
             lake = true;
+        }
     }
     CHECK(lake);
 }
@@ -349,15 +386,18 @@ TEST_CASE("adt: every Azeroth tile parses" * doctest::skip(!ow::test::clientDir(
     auto wdt = parseWdt(*fs.read(wdtPath("Azeroth")));
     REQUIRE(wdt.has_value());
     int tiles = 0;
-    for (int ty = 0; ty < 64; ++ty)
+    for (int ty = 0; ty < 64; ++ty) {
         for (int tx = 0; tx < 64; ++tx) {
-            if (!wdt->hasTile(tx, ty)) continue;
+            if (!wdt->hasTile(tx, ty)) {
+                continue;
+            }
             auto bytes = fs.read(adtPath("Azeroth", tx, ty));
             REQUIRE_MESSAGE(bytes.has_value(), adtPath("Azeroth", tx, ty));
             auto adt = parseAdt(*bytes, wdt->bigAlpha());
             REQUIRE_MESSAGE(adt.has_value(), adtPath("Azeroth", tx, ty), " ", (adt ? "" : adt.error()));
             ++tiles;
         }
+    }
     CHECK(tiles > 600);
 }
 
@@ -376,7 +416,9 @@ TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test:
     CHECK(root->groupCount > 0);
     CHECK(root->groups.size() == root->groupCount);
     CHECK_FALSE(root->materials.empty());
-    for (const auto& m : root->materials) CHECK_FALSE(m.texture1.empty());
+    for (const auto& m : root->materials) {
+        CHECK_FALSE(m.texture1.empty());
+    }
 
     for (std::uint32_t i = 0; i < root->groupCount; ++i) {
         auto bytes = fs.read(wmoGroupPath(it->model, i));
@@ -385,7 +427,9 @@ TEST_CASE("wmo: Northshire Abbey placement and model" * doctest::skip(!ow::test:
         REQUIRE_MESSAGE(group.has_value(), wmoGroupPath(it->model, i), ": ", (group ? "" : group.error()));
         CHECK(group->batches.size() ==
               std::size_t(group->transBatchCount) + group->intBatchCount + group->extBatchCount);
-        for (const auto& b : group->batches) CHECK(b.material < root->materials.size());
+        for (const auto& b : group->batches) {
+            CHECK(b.material < root->materials.size());
+        }
     }
 }
 
@@ -398,7 +442,9 @@ TEST_CASE("m2: Elwynn doodads from tile 32_48 parse with their skins" * doctest:
     CHECK(adt->doodads.front().scale == doctest::Approx(1.0f));
 
     std::set<std::string> models;
-    for (const auto& d : adt->doodads) models.insert(m2Path(d.model));
+    for (const auto& d : adt->doodads) {
+        models.insert(m2Path(d.model));
+    }
     CHECK(models.size() == 75);
     for (const auto& path : models) {
         auto bytes = fs.read(path);
@@ -455,7 +501,7 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
         return std::pair{root->flags, std::move(*group)};
     };
 
-    const auto [swFlags, canal] = load("World\\wmo\\Azeroth\\Buildings\\Stormwind\\Stormwind.wmo", 281);
+    const auto [swFlags, canal] = load(R"(World\wmo\Azeroth\Buildings\Stormwind\Stormwind.wmo)", 281);
     const auto& l = *canal.liquid;
     CHECK(canal.groupLiquid == 5);
     CHECK(wmoLiquidType(swFlags, canal) == 13);
@@ -467,10 +513,13 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
     CHECK(l.heights.size() == 53u * 47u);
     CHECK(l.tiles.size() == 52u * 46u);
     std::size_t wet = 0;
-    float minHeight = 1e9f, maxHeight = -1e9f;
+    float minHeight = 1e9f;
+    float maxHeight = -1e9f;
     for (std::uint32_t y = 0; y < l.yTiles; ++y) {
         for (std::uint32_t x = 0; x < l.xTiles; ++x) {
-            if (!l.hasTile(x, y)) continue;
+            if (!l.hasTile(x, y)) {
+                continue;
+            }
             ++wet;
             const float h = l.heights[y * l.xVerts + x]; // a corner of a cell with water
             minHeight = std::min(minHeight, h);
@@ -481,7 +530,7 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
     CHECK(maxHeight - minHeight < 0.5f); // a flat canal surface
     CHECK(minHeight == doctest::Approx(-6.5f).epsilon(0.05));
 
-    const auto [ifFlags, lava] = load("World\\wmo\\KhazModan\\Cities\\Ironforge\\ironforge.wmo", 8);
+    const auto [ifFlags, lava] = load(R"(World\wmo\KhazModan\Cities\Ironforge\ironforge.wmo)", 8);
     CHECK(lava.groupLiquid == 3);
     CHECK(wmoLiquidType(ifFlags, lava) == 19); // WMO Magma
 }
@@ -489,7 +538,7 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
 TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const std::string path = "World\\wmo\\KhazModan\\Cities\\Ironforge\\ironforge.wmo";
+    const std::string path = R"(World\wmo\KhazModan\Cities\Ironforge\ironforge.wmo)";
     auto root = parseWmoRoot(*fs.read(path));
     REQUIRE(root.has_value());
     CHECK_FALSE(root->portalRefs.empty());
@@ -604,7 +653,8 @@ TEST_CASE("adt: TileCoord::distanceTo and chunkAt agree with the tile's span") {
     CHECK(last.index() == 255);
     // Outside: the distance to the nearest edge. The corner in double: origin() is float, and its
     // rounding (~2e-4 yards here) is exactly what distanceTo avoids.
-    const double hx = (32.0 - c.ty) * 1600.0 / 3.0, hy = (32.0 - c.tx) * 1600.0 / 3.0;
+    const double hx = (32.0 - c.ty) * 1600.0 / 3.0;
+    const double hy = (32.0 - c.tx) * 1600.0 / 3.0;
     CHECK(c.distanceTo(hx + 100.0, hy - 10.0) == doctest::Approx(100.0));
     CHECK(c.distanceTo(hx + 3.0, hy + 4.0) == doctest::Approx(5.0)); // diagonal from the corner
     CHECK(TileCoord{-1, 5}.inMap() == false);

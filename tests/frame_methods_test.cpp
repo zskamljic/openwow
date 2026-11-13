@@ -28,7 +28,9 @@ void loadXml(UiFixture& ui, std::string xml) {
 
 std::string errors(const UiFixture& ui) {
     std::string out;
-    for (const auto& e : ui.vm.errors()) out += e + "\n";
+    for (const auto& e : ui.vm.errors()) {
+        out += e + "\n";
+    }
     return out;
 }
 

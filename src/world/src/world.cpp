@@ -44,7 +44,9 @@ namespace {
 // one with plenty of VRAM. Documented in docs/TESTING.md; unset in normal use.
 std::optional<std::string> testForcedFailure(std::string_view stage) {
     const char* wanted = std::getenv("OW_FORCE_WORLD_FAILURE");
-    if (wanted == nullptr || *wanted == '\0' || std::string_view(wanted) != stage) return std::nullopt;
+    if (wanted == nullptr || *wanted == '\0' || std::string_view(wanted) != stage) {
+        return std::nullopt;
+    }
     return std::format("forced failure at '{}' (OW_FORCE_WORLD_FAILURE)", stage);
 }
 
@@ -52,12 +54,20 @@ std::optional<std::string> testForcedFailure(std::string_view stage) {
 // thread only parses and uploads them. `once(path)` is false for a path already read. Loader threads.
 template <class Once> void prefetchM2(const vfs::FileSystem& fs, const std::string& modelPath, Once&& once) {
     const auto path = formats::m2Path(modelPath);
-    if (!once(path)) return;
+    if (!once(path)) {
+        return;
+    }
     auto bytes = fs.read(path);
-    if (!bytes) return;
-    if (auto model = formats::parseM2(*bytes))
-        for (const auto& t : model->textures)
-            if (once(t.filename)) fs.prefetch(t.filename);
+    if (!bytes) {
+        return;
+    }
+    if (auto model = formats::parseM2(*bytes)) {
+        for (const auto& t : model->textures) {
+            if (once(t.filename)) {
+                fs.prefetch(t.filename);
+            }
+        }
+    }
     fs.keep(path, std::move(*bytes));
     fs.prefetch(formats::m2SkinPath(path, 0));
 }
@@ -79,15 +89,19 @@ std::expected<std::unique_ptr<FrameUniforms>, std::string> FrameUniforms::create
         .type = vk::DescriptorType::eUniformBuffer,
         .descriptorCount = gx::Renderer::kFramesInFlight,
     };
-    uniforms->m_pool = vk::raii::DescriptorPool(dev, {.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                                      .maxSets = gx::Renderer::kFramesInFlight,
-                                                      .poolSizeCount = 1,
-                                                      .pPoolSizes = &size});
+    uniforms->m_pool = vk::raii::DescriptorPool(dev, {
+                                                         .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
+                                                         .maxSets = gx::Renderer::kFramesInFlight,
+                                                         .poolSizeCount = 1,
+                                                         .pPoolSizes = &size,
+                                                     });
     for (std::uint32_t i = 0; i < gx::Renderer::kFramesInFlight; ++i) {
         Frame f;
         auto uniform =
             gx::Buffer::create(device, sizeof(SceneUniformData), vk::BufferUsageFlagBits::eUniformBuffer, true);
-        if (!uniform) return std::unexpected(std::format("frame {} uniform buffer: {}", i, uniform.error()));
+        if (!uniform) {
+            return std::unexpected(std::format("frame {} uniform buffer: {}", i, uniform.error()));
+        }
         f.buffer = std::move(*uniform);
         const vk::DescriptorSetLayout layout = *uniforms->m_layout;
         f.set = std::move(vk::raii::DescriptorSets(
@@ -97,12 +111,15 @@ std::expected<std::unique_ptr<FrameUniforms>, std::string> FrameUniforms::create
             .offset = 0,
             .range = sizeof(SceneUniformData),
         };
-        dev.updateDescriptorSets(vk::WriteDescriptorSet{.dstSet = *f.set,
-                                                        .dstBinding = 0,
-                                                        .descriptorCount = 1,
-                                                        .descriptorType = vk::DescriptorType::eUniformBuffer,
-                                                        .pBufferInfo = &info},
-                                 {});
+        dev.updateDescriptorSets(
+            vk::WriteDescriptorSet{
+                .dstSet = *f.set,
+                .dstBinding = 0,
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eUniformBuffer,
+                .pBufferInfo = &info,
+            },
+            {});
         uniforms->m_frames.push_back(std::move(f));
     }
     return uniforms;
@@ -123,15 +140,27 @@ std::expected<std::unique_ptr<World>, std::string> World::create(const gx::Devic
                                                                  const db::Database& db, vk::Format colorFormat,
                                                                  vk::Format depthFormat,
                                                                  const core::RandomTable& randomTable) {
-    if (auto forced = testForcedFailure("textures")) return std::unexpected(std::format("texture cache: {}", *forced));
+    if (auto forced = testForcedFailure("textures")) {
+        return std::unexpected(std::format("texture cache: {}", *forced));
+    }
     auto textures = TextureCache::create(device, fs);
-    if (!textures) return std::unexpected(std::format("texture cache: {}", textures.error()));
-    if (auto forced = testForcedFailure("uniforms")) return std::unexpected(std::format("frame uniforms: {}", *forced));
+    if (!textures) {
+        return std::unexpected(std::format("texture cache: {}", textures.error()));
+    }
+    if (auto forced = testForcedFailure("uniforms")) {
+        return std::unexpected(std::format("frame uniforms: {}", *forced));
+    }
     auto uniforms = FrameUniforms::create(device);
-    if (!uniforms) return std::unexpected(std::format("frame uniforms: {}", uniforms.error()));
-    if (auto forced = testForcedFailure("m2")) return std::unexpected(std::format("m2: {}", *forced));
+    if (!uniforms) {
+        return std::unexpected(std::format("frame uniforms: {}", uniforms.error()));
+    }
+    if (auto forced = testForcedFailure("m2")) {
+        return std::unexpected(std::format("m2: {}", *forced));
+    }
     auto m2s = M2Renderer::create(device, fs, **textures, **uniforms, colorFormat, depthFormat);
-    if (!m2s) return std::unexpected(std::format("m2: {}", m2s.error()));
+    if (!m2s) {
+        return std::unexpected(std::format("m2: {}", m2s.error()));
+    }
     return std::unique_ptr<World>(new World(device, fs, db, colorFormat, depthFormat, randomTable, std::move(*textures),
                                             std::move(*uniforms), std::move(*m2s)));
 }
@@ -169,7 +198,9 @@ struct World::Streamer {
     }
     std::optional<Result> poll() {
         std::scoped_lock const lock(m_mutex);
-        if (m_done.empty()) return std::nullopt;
+        if (m_done.empty()) {
+            return std::nullopt;
+        }
         Result r = std::move(m_done.front());
         m_done.pop_front();
         return r;
@@ -192,7 +223,9 @@ struct World::Streamer {
         // A stop (the map unloads) refuses the work left: the result is never integrated.
         if (r.adt && !stop.stop_requested()) {
             r.terrain = buildTerrainMesh(*r.adt, tx, ty);
-            for (const auto& c : r.adt->chunks) r.details.push_back(DetailChunk::from(c, tx, ty));
+            for (const auto& c : r.adt->chunks) {
+                r.details.push_back(DetailChunk::from(c, tx, ty));
+            }
             if (stop.stop_requested()) {
                 return r;
             }
@@ -206,7 +239,9 @@ struct World::Streamer {
             std::pair<int, int> next;
             {
                 std::unique_lock lock(m_mutex);
-                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) return;
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) {
+                    return;
+                }
                 next = m_requests.front();
                 m_requests.pop_front();
             }
@@ -237,38 +272,56 @@ private:
         // Set 0 is always placed, plus the placement's own (WmoRenderer::addPlacements).
         const auto doodads = [&](const formats::WmoRoot& root, std::uint32_t placementSet) {
             for (std::size_t set = 0; set < root.doodadSets.size(); ++set) {
-                if (set != 0 && set != placementSet) continue;
+                if (set != 0 && set != placementSet) {
+                    continue;
+                }
                 const auto& range = root.doodadSets[set];
-                for (std::uint32_t i = range.first; i < range.first + range.count && i < root.doodads.size(); ++i)
-                    if (const auto offset = root.doodads[i].nameOffset; offset < root.doodadNames.size())
+                for (std::uint32_t i = range.first; i < range.first + range.count && i < root.doodads.size(); ++i) {
+                    if (const auto offset = root.doodads[i].nameOffset; offset < root.doodadNames.size()) {
                         m2(std::string_view(root.doodadNames.data() + offset));
+                    }
+                }
             }
         };
         for (const auto& p : adt.wmos) {
-            if (stop.stop_requested()) return;
+            if (stop.stop_requested()) {
+                return;
+            }
             auto key = core::toLowerAscii(p.model);
             if (out.wmos.contains(key) || failed(key)) { // a failed WMO places no doodads either
                 continue;
             }
             if (loaded(key)) { // its doodads may still be new (another set, or freed): the root names them
-                if (const auto bytes = fs.read(p.model))
-                    if (const auto root = formats::parseWmoRoot(*bytes)) doodads(*root, p.doodadSet);
+                if (const auto bytes = fs.read(p.model)) {
+                    if (const auto root = formats::parseWmoRoot(*bytes)) {
+                        doodads(*root, p.doodadSet);
+                    }
+                }
                 continue;
             }
             auto prepared = prepareWmo(fs, p.model);
             if (prepared) {
-                for (const auto& m : prepared->root.materials) texture(m.texture1);
+                for (const auto& m : prepared->root.materials) {
+                    texture(m.texture1);
+                }
                 doodads(prepared->root, p.doodadSet);
             }
             out.wmos.emplace(std::move(key), std::move(prepared));
         }
-        for (const auto& p : adt.doodads) m2(p.model);
+        for (const auto& p : adt.doodads) {
+            m2(p.model);
+        }
         // A liquid type's animation frames, the first time it shows (LiquidRenderer::animation).
         if (config.liquids != nullptr) {
             std::set<std::uint32_t> types;
-            for (const auto& l : adt.liquids) types.insert(l.type);
-            for (const auto type : types)
-                for (const auto& path : liquidFramePaths(fs, config.liquids->find(type))) texture(path);
+            for (const auto& l : adt.liquids) {
+                types.insert(l.type);
+            }
+            for (const auto type : types) {
+                for (const auto& path : liquidFramePaths(fs, config.liquids->find(type))) {
+                    texture(path);
+                }
+            }
         }
     }
 
@@ -291,8 +344,12 @@ struct World::ModelLoader {
     bool ready(const std::string& key) {
         {
             std::scoped_lock const lock(m_mutex);
-            if (m_done.contains(key)) return true;
-            if (!m_asked.insert(key).second) return false;
+            if (m_done.contains(key)) {
+                return true;
+            }
+            if (!m_asked.insert(key).second) {
+                return false;
+            }
             m_requests.push_back(key);
         }
         m_wake.notify_one();
@@ -308,7 +365,9 @@ private:
             std::string key;
             {
                 std::unique_lock lock(m_mutex);
-                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) return;
+                if (!m_wake.wait(lock, stop, [&] { return !m_requests.empty(); })) {
+                    return;
+                }
                 key = std::move(m_requests.front());
                 m_requests.pop_front();
             }
@@ -417,30 +476,34 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
     : m_device(device), m_fs(fs), m_textures(std::move(textures)), m_uniforms(std::move(uniforms)),
       m_m2s(std::move(m2s)), m_modelLoader(std::make_unique<ModelLoader>(fs)),
       m_unitLoader(std::make_unique<UnitLoader>(fs, m_resident)) {
-    if (auto lights = LightSystem::load(db))
+    if (auto lights = LightSystem::load(db)) {
         m_lights = std::make_unique<LightSystem>(std::move(*lights));
-    else
+    } else {
         log::warn("world: {}; using fallback lighting", lights.error());
+    }
     m_sky = std::make_unique<SkyRenderer>(device, *m_uniforms, *m_textures, colorFormat, depthFormat);
     m_terrain = std::make_unique<TerrainRenderer>(device, *m_textures, *m_uniforms, colorFormat, depthFormat);
     m_wmos = std::make_unique<WmoRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat);
     m_textures->setResidentKeys(&m_resident);
     m_wmos->setResidentKeys(&m_resident);
     m_m2s->setResidentKeys(&m_resident);
-    if (auto effects = GroundEffects::load(db))
+    if (auto effects = GroundEffects::load(db)) {
         m_details = std::make_unique<DetailDoodadRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat,
                                                            depthFormat, std::move(*effects), randomTable);
-    else
+    } else {
         log::warn("world: {}; no ground clutter", effects.error());
-    if (auto types = LiquidTypes::load(db))
+    }
+    if (auto types = LiquidTypes::load(db)) {
         m_liquids = std::make_unique<LiquidRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat, depthFormat,
                                                      std::move(*types));
-    else
+    } else {
         log::warn("world: {}; no liquids", types.error());
-    if (auto chars = CharacterLibrary::load(db))
+    }
+    if (auto chars = CharacterLibrary::load(db)) {
         m_characters = std::make_unique<CharacterLibrary>(*chars); // tables are references: move == copy
-    else
+    } else {
         log::warn("world: {}; no characters", chars.error());
+    }
 }
 
 World::~World() { // NOLINT(bugprone-exception-escape) Vulkan teardown: nothing left to do if a destruction call throws
@@ -463,17 +526,25 @@ bool World::wanted(formats::TileCoord tile, const glm::dvec3& p, double distance
 
 std::expected<std::size_t, std::string> World::loadAround(std::string_view mapDirectory, double x, double y) {
     auto wdtBytes = m_fs.read(formats::wdtPath(mapDirectory));
-    if (!wdtBytes) return std::unexpected(std::format("{} not found", formats::wdtPath(mapDirectory)));
+    if (!wdtBytes) {
+        return std::unexpected(std::format("{} not found", formats::wdtPath(mapDirectory)));
+    }
     auto wdt = formats::parseWdt(*wdtBytes);
-    if (!wdt) return std::unexpected(wdt.error());
+    if (!wdt) {
+        return std::unexpected(wdt.error());
+    }
 
     m_device.device().waitIdle(); // lint: allow(wait-idle) (re)loading a map, not per frame
     m_streamer.reset();
-    for (auto it = m_tiles.begin(); it != m_tiles.end();) removeTile((it++)->first);
+    for (auto it = m_tiles.begin(); it != m_tiles.end();) {
+        removeTile((it++)->first);
+    }
     m_device.destroyRetired(); // idle already: no need to keep the old tiles for frames in flight
     m_mapDirectory = mapDirectory;
     m_wdt = std::make_unique<formats::WdtFile>(std::move(*wdt));
-    if (m_lights) m_mapId = m_lights->mapId(mapDirectory).value_or(0);
+    if (m_lights) {
+        m_mapId = m_lights->mapId(mapDirectory).value_or(0);
+    }
     const Streamer::Config config{
         .mapDirectory = m_mapDirectory,
         .bigAlpha = m_wdt->bigAlpha(),
@@ -520,8 +591,9 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
                 skin->textures[std::to_underlying(TextureType::ObjectSkin)] = skin->held.back().slot();
             }
             const auto point = std::to_underlying(item.attachment);
-            if (m_m2s->attachUnit(id, point, item.model, std::move(skin), uploader) == 0)
+            if (m_m2s->attachUnit(id, point, item.model, std::move(skin), uploader) == 0) {
                 log::debug("world: {} not attached (point {})", item.model, point);
+            }
         }
     }
     uploader.flush();
@@ -670,8 +742,11 @@ std::optional<double> World::groundHeight(const glm::dvec3& position, double ste
         best = h;
     }
     for (const auto floor :
-         {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})})
-        if (floor && (!best || *floor > *best)) best = floor;
+         {m_wmos->floorBelow({position.x, position.y, top}), m_m2s->floorBelow({position.x, position.y, top})}) {
+        if (floor && (!best || *floor > *best)) {
+            best = floor;
+        }
+    }
     return best;
 }
 
@@ -698,26 +773,34 @@ bool World::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, co
 }
 
 void World::update(const glm::dvec3& position) {
-    if (!m_streamer) return;
+    if (!m_streamer) {
+        return;
+    }
     // Drop tiles well out of range (the margin keeps a tile on a boundary from flickering in and out).
     constexpr double kUnloadMargin = 200.0;
     std::vector<int> drop;
     for (const auto& [key, tileState] : m_tiles) {
         const auto tile = formats::TileCoord::fromKey(key);
-        if (!wanted(tile, position, m_streamDistance + kUnloadMargin)) drop.push_back(key);
+        if (!wanted(tile, position, m_streamDistance + kUnloadMargin)) {
+            drop.push_back(key);
+        }
     }
-    for (const int key : drop) removeTile(key); // GPU data is retired, not freed: frames in flight may use it
+    for (const int key : drop) {
+        removeTile(key); // GPU data is retired, not freed: frames in flight may use it
+    }
 
     // Request what's missing, nearest first.
     const auto centre = formats::TileCoord::at(static_cast<float>(position.x), static_cast<float>(position.y));
     const int reach = static_cast<int>(m_streamDistance / formats::kTileSize) + 1;
     std::vector<formats::TileCoord> missing;
-    for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty)
-        for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx)
+    for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty) {
+        for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx) {
             if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending.contains(tileKey(tx, ty)) &&
                 wanted({.tx = tx, .ty = ty}, position, m_streamDistance)) {
                 missing.emplace_back(tx, ty);
             }
+        }
+    }
     // Nearest to the centre first, so the tile under the camera arrives before its neighbours.
     std::ranges::sort(missing, {}, [&](const formats::TileCoord& t) {
         return std::abs(t.tx - centre.tx) + std::abs(t.ty - centre.ty);
@@ -771,12 +854,22 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     }
     TileState tile;
     m_ground.addTile(tx, ty, adt);
-    for (const auto& p : adt.wmos)
-        if (std::ranges::find(tile.wmoIds, p.uniqueId) == tile.wmoIds.end()) tile.wmoIds.push_back(p.uniqueId);
-    for (const auto& p : adt.doodads)
-        if (std::ranges::find(tile.m2Ids, p.uniqueId) == tile.m2Ids.end()) tile.m2Ids.push_back(p.uniqueId);
-    for (const auto id : tile.wmoIds) ++m_wmoRefs[id];
-    for (const auto id : tile.m2Ids) ++m_m2Refs[id];
+    for (const auto& p : adt.wmos) {
+        if (std::ranges::find(tile.wmoIds, p.uniqueId) == tile.wmoIds.end()) {
+            tile.wmoIds.push_back(p.uniqueId);
+        }
+    }
+    for (const auto& p : adt.doodads) {
+        if (std::ranges::find(tile.m2Ids, p.uniqueId) == tile.m2Ids.end()) {
+            tile.m2Ids.push_back(p.uniqueId);
+        }
+    }
+    for (const auto id : tile.wmoIds) {
+        ++m_wmoRefs[id];
+    }
+    for (const auto id : tile.m2Ids) {
+        ++m_m2Refs[id];
+    }
 
     lap(0);
     // The renderers skip placements that are already there (listed by a neighbouring tile).
@@ -785,16 +878,19 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     m_m2s->addInstances(wmos.doodads, uploader);
     m_m2s->addPlacements(adt.doodads, uploader);
     lap(2);
-    if (m_details) m_details->addTile(adt, tx, ty, uploader, details);
+    if (m_details) {
+        m_details->addTile(adt, tx, ty, uploader, details);
+    }
     lap(3);
     // The liquid grid answers "how deep is it here" every frame for swimming, so it is filled with the
     // same values the renderer draws from (the renderer's own copy lives on the GPU).
     m_liquidGrid.addTile(tx, ty, adt);
-    for (const auto& l : wmos.liquids)
+    for (const auto& l : wmos.liquids) {
         m_liquidGrid.addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId);
+    }
     if (m_liquids) {
         m_liquids->addTile(adt, tx, ty, uploader);
-        for (const auto& l : wmos.liquids)
+        for (const auto& l : wmos.liquids) {
             m_liquids->addWmoLiquid(*l.liquid, l.type,
                                     {
                                         .position = l.placement.position,
@@ -806,6 +902,7 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
                                         .materialColor = l.materialColor,
                                     },
                                     uploader);
+        }
     }
     lap(4);
     uploader.flush();
@@ -818,24 +915,36 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
 // The caller makes sure the GPU is no longer using the tile's resources.
 void World::removeTile(int key) {
     const auto it = m_tiles.find(key);
-    if (it == m_tiles.end()) return;
+    if (it == m_tiles.end()) {
+        return;
+    }
     const auto tile = formats::TileCoord::fromKey(key);
     m_terrain->removeTile(tile.tx, tile.ty);
-    if (m_details) m_details->removeTile(tile.tx, tile.ty);
+    if (m_details) {
+        m_details->removeTile(tile.tx, tile.ty);
+    }
     m_liquidGrid.removeTile(tile.tx, tile.ty);
     m_ground.removeTile(tile.tx, tile.ty);
-    if (m_liquids) m_liquids->removeTile(tile.tx, tile.ty);
+    if (m_liquids) {
+        m_liquids->removeTile(tile.tx, tile.ty);
+    }
     // A placement goes when the last tile listing it does.
     for (const auto id : it->second.wmoIds) {
-        if (--m_wmoRefs[id] > 0) continue;
+        if (--m_wmoRefs[id] > 0) {
+            continue;
+        }
         m_wmoRefs.erase(id);
         m_wmos->remove(id);
         m_m2s->remove(wmoDoodadOwner(id));
         m_liquidGrid.removeWmo(id);
-        if (m_liquids) m_liquids->removeWmo(id);
+        if (m_liquids) {
+            m_liquids->removeWmo(id);
+        }
     }
     for (const auto id : it->second.m2Ids) {
-        if (--m_m2Refs[id] > 0) continue;
+        if (--m_m2Refs[id] > 0) {
+            continue;
+        }
         m_m2Refs.erase(id);
         m_m2s->remove(id);
     }
@@ -843,7 +952,9 @@ void World::removeTile(int key) {
 }
 
 void World::setGroundEffects(std::uint32_t density, float distance) {
-    if (!m_details) return;
+    if (!m_details) {
+        return;
+    }
     m_details->setDensity(density);
     m_details->setDistance(distance);
 }
@@ -908,8 +1019,9 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);
     u.fogColor = glm::vec4(light.color(LightColor::Fog), 0);
     u.fogRange = glm::vec4(light.fogStart, light.fogEnd, 0, 0);
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 5; ++i) {
         u.sky[i] = glm::vec4(light.colors[std::to_underlying(LightColor::SkyTop) + static_cast<std::size_t>(i)], 0);
+    }
     u.sunColor = glm::vec4(light.color(LightColor::Sun), 0);
     u.sunHaloColor = glm::vec4(light.color(LightColor::SunHalo), 0);
     // Terrain specular: the client's c27 is the Sun band with a hardcoded exponent (T-0106). Zeroed
@@ -935,21 +1047,29 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         m_outdoor = outdoor;
     }
     if (!outdoor) {
-        for (auto& sky : u.sky) sky = u.fogColor;
+        for (auto& sky : u.sky) {
+            sky = u.fogColor;
+        }
         u.sunColor = u.fogColor;
         u.sunHaloColor = glm::vec4(0.0f);
     }
     m_uniforms->update(frame.frameSlot, u);
 
-    if (m_skyVisible) m_sky->draw(frame, light);
-    if (outdoor) m_terrain->draw(frame, camera);
+    if (m_skyVisible) {
+        m_sky->draw(frame, light);
+    }
+    if (outdoor) {
+        m_terrain->draw(frame, camera);
+    }
     m_wmos->draw(frame, camera, false);
     const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
         return m_wmos->doodadVisible(static_cast<std::uint32_t>(owner), modd);
     };
     m_m2s->prepare(frame, camera, outdoor, &wmoDoodads);
     m_m2s->draw(frame, camera, false);
-    if (m_details && outdoor) m_details->draw(frame, camera);
+    if (m_details && outdoor) {
+        m_details->draw(frame, camera);
+    }
     const LiquidRenderer::WmoGroupFilter wmoGroups = [this](std::uint32_t owner, std::uint32_t group) {
         return m_wmos->groupVisible(owner, group);
     };

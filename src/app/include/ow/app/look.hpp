@@ -46,12 +46,12 @@ public:
     // and leave equipment (Item.dbc) or gameobjects (GameObjectDisplayInfo.dbc) undrawn.
     explicit LookResolver(const db::Database& db);
 
-    Look of(const object::Object& o) const;
+    [[nodiscard]] Look of(const object::Object& o) const;
 
     // A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries; Item.dbc gives
     // their display ids and inventory types (a shield hangs on its own attachment point). Items the
     // client's Item.dbc lacks need an item query (T-0078).
-    world::Equipment visibleEquipment(const object::Object& o) const;
+    [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o) const;
     // A corpse's equipment: CORPSE_FIELD_ITEM holds ItemDisplayInfo ids (low 24 bits) and the inventory
     // type (top byte), less the helm and cloak its flags hide and the ranged slot, which the client
     // does not hang on a corpse (CGCorpse_C_BuildModel, 0x00705B20).
@@ -59,7 +59,7 @@ public:
 
     // The skeleton the client draws for bones of this race and gender (CORPSE_FIELD_BYTES_1 bytes 1, 2);
     // nullopt for a race ChrRaces.dbc does not have.
-    std::optional<std::string> bonesModel(std::uint8_t race, std::uint8_t gender) const;
+    [[nodiscard]] std::optional<std::string> bonesModel(std::uint8_t race, std::uint8_t gender) const;
 
     // The model, textures and geosets to draw for a look (not for Kind::None).
     static std::expected<world::CharacterLook, std::string> resolve(const Look& look,

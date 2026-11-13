@@ -98,19 +98,26 @@ TEST_CASE("spellbook: parseGlobalStrings reads the shipped file as Lua does" * d
     REQUIRE(vm);
     lua_State* L = vm->state();
     std::set<std::string> before;
-    for (lua_pushnil(L); lua_next(L, LUA_GLOBALSINDEX) != 0; lua_pop(L, 1))
-        if (lua_type(L, -2) == LUA_TSTRING) before.emplace(lua_tostring(L, -2));
-    REQUIRE(vm->run(text, "@GlobalStrings.lua"));
-    std::size_t strings = 0, mismatches = 0;
     for (lua_pushnil(L); lua_next(L, LUA_GLOBALSINDEX) != 0; lua_pop(L, 1)) {
-        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING || before.contains(lua_tostring(L, -2)))
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            before.emplace(lua_tostring(L, -2));
+        }
+    }
+    REQUIRE(vm->run(text, "@GlobalStrings.lua"));
+    std::size_t strings = 0;
+    std::size_t mismatches = 0;
+    for (lua_pushnil(L); lua_next(L, LUA_GLOBALSINDEX) != 0; lua_pop(L, 1)) {
+        if (lua_type(L, -2) != LUA_TSTRING || lua_type(L, -1) != LUA_TSTRING || before.contains(lua_tostring(L, -2))) {
             continue;
+        }
         ++strings;
         std::size_t length = 0;
         const char* value = lua_tolstring(L, -1, &length);
         const auto it = ours.find(lua_tostring(L, -2));
         if (it == ours.end() || it->second != std::string_view(value, length)) {
-            if (++mismatches <= 5) MESSAGE("differs: " << lua_tostring(L, -2));
+            if (++mismatches <= 5) {
+                MESSAGE("differs: " << lua_tostring(L, -2));
+            }
         }
     }
     MESSAGE(strings << " strings in GlobalStrings.lua");

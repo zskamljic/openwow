@@ -80,14 +80,14 @@ public:
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat&) override {
         positionOf[id] = position;
     }
-    std::uint32_t unitAnimationDuration(std::uint32_t) const override { return duration; }
-    std::optional<glm::dvec3> chestOf(std::uint32_t unit) const override {
+    [[nodiscard]] std::uint32_t unitAnimationDuration(std::uint32_t) const override { return duration; }
+    [[nodiscard]] std::optional<glm::dvec3> chestOf(std::uint32_t unit) const override {
         const auto it = chestOfUnit.find(unit);
         return it == chestOfUnit.end() ? std::nullopt : std::optional{it->second};
     }
 
     // How many of `model` ended up on `parentUnit` and were not taken away again.
-    int placed(std::uint32_t parentUnit, std::string_view model) const {
+    [[nodiscard]] int placed(std::uint32_t parentUnit, std::string_view model) const {
         return static_cast<int>(std::ranges::count_if(attached, [&](const Attachment& a) {
             return a.parentUnit == parentUnit && std::string_view(a.model) == model &&
                    std::ranges::find(removed, a.id) == removed.end();
@@ -200,7 +200,9 @@ TEST_CASE("spell visuals: ready() asks for every model of a kit, and a ready kit
 
     // Every model of the cast kit (both hands and the world effect) and the impact kit was asked;
     // the ask is what starts the read, so a model never asked never becomes ready.
-    for (const auto* model : {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"}) CHECK(askedFor(s.world, model));
+    for (const auto* model : {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"}) {
+        CHECK(askedFor(s.world, model));
+    }
     CHECK_EQ(s.world.placed(kCasterUnit, "FireHand.m2"), 2);
     CHECK_EQ(addedCount(s.world, "FlameBase.m2"), 1); // the world effect stands alone, at the chest
     CHECK_EQ(s.world.placed(kTargetUnit, "CombatWound.m2"), 1);
@@ -350,8 +352,9 @@ TEST_CASE("spell visuals: the start of a cast warms the models of every kit and 
     step(v, s.world, {startCast(kCaster, 101, 1500)}, 0, {{kCaster, true}});
     // The precast was asked (and placed when not ready: waiting), the cast and impact kits and the
     // missile were asked by warm(), so they are read while the cast runs.
-    for (const auto* model : {"FireHand.m2", "FlameBase.m2", "CombatWound.m2", "FireMissile.m2"})
+    for (const auto* model : {"FireHand.m2", "FlameBase.m2", "CombatWound.m2", "FireMissile.m2"}) {
         CHECK(askedFor(s.world, model));
+    }
 }
 
 TEST_CASE("spell visuals: clear() forgets everything (a map change)") {

@@ -42,10 +42,18 @@ public:
         int c2 = static_cast<int>(m_cursors >> 16 & 0xFF) - 0x0C;
         int c1 = static_cast<int>(m_cursors >> 8 & 0xFF) - 0x18;
         int c0 = static_cast<int>(m_cursors & 0xFF) - 0x1C;
-        if (c3 < 0) c3 += 0xBC;
-        if (c2 < 0) c2 += 0xD4;
-        if (c1 < 0) c1 += 0xEC;
-        if (c0 < 0) c0 += 0xF4;
+        if (c3 < 0) {
+            c3 += 0xBC;
+        }
+        if (c2 < 0) {
+            c2 += 0xD4;
+        }
+        if (c1 < 0) {
+            c1 += 0xEC;
+        }
+        if (c0 < 0) {
+            c0 += 0xF4;
+        }
         m_acc += std::rotl(at(c1), 3) ^ std::rotl(at(c2), 2) ^ at(c0) ^ std::rotl(at(c3), 1);
         m_cursors = static_cast<std::uint32_t>(c3) << 24 | static_cast<std::uint32_t>(c2) << 16 |
                     static_cast<std::uint32_t>(c1) << 8 | static_cast<std::uint32_t>(c0);
@@ -61,7 +69,9 @@ public:
     }
 
 private:
-    std::uint32_t at(int byteOffset) const { return (*m_table)[static_cast<std::size_t>(byteOffset) / 4]; }
+    [[nodiscard]] std::uint32_t at(int byteOffset) const {
+        return (*m_table)[static_cast<std::size_t>(byteOffset) / 4];
+    }
 
     const RandomTable* m_table;
     std::uint32_t m_acc = 0;

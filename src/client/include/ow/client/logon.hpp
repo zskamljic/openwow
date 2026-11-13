@@ -43,9 +43,9 @@ public:
     // A failed realm list request is an error without a result, as a failed login.
     static std::expected<Logon, net::AuthError> login(const LoginOptions& options);
 
-    std::span<const net::Realm> realms() const { return m_realms; }
+    [[nodiscard]] std::span<const net::Realm> realms() const { return m_realms; }
     // The account name as the server knows it (upper case), for the screens' status line.
-    std::string_view account() const { return m_auth.username(); }
+    [[nodiscard]] std::string_view account() const { return m_auth.username(); }
 
     // The index of the realm options.realm names, else 0 (the first). An error if the name is unknown.
     std::expected<std::size_t, std::string> defaultRealm(const LoginOptions& options) const;

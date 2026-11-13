@@ -9,9 +9,13 @@ using core::isUtf8Continuation;
 
 // The longest prefix of `text` within `maxLength` bytes that does not end inside a code point.
 std::size_t clampToCodePoint(std::string_view text, std::size_t maxLength) {
-    if (text.size() <= maxLength) return text.size();
+    if (text.size() <= maxLength) {
+        return text.size();
+    }
     std::size_t cut = maxLength;
-    while (cut > 0 && isUtf8Continuation(text[cut])) --cut;
+    while (cut > 0 && isUtf8Continuation(text[cut])) {
+        --cut;
+    }
     return cut;
 }
 
@@ -29,7 +33,9 @@ void TextField::insert(std::string_view utf8) {
         const auto lead = static_cast<unsigned char>(utf8[at]);
         // Control bytes: Tab and Enter are the screen's, not the field's.
         if (lead >= 0x20 && lead != 0x7F) {
-            if (m_text.size() + length > m_maxLength) break; // whole code points only
+            if (m_text.size() + length > m_maxLength) {
+                break; // whole code points only
+            }
             m_text.append(utf8.substr(at, length));
         }
         at += length;
@@ -38,17 +44,25 @@ void TextField::insert(std::string_view utf8) {
 }
 
 void TextField::backspace() {
-    if (m_text.empty()) return;
+    if (m_text.empty()) {
+        return;
+    }
     std::size_t cut = m_text.size() - 1;
-    while (cut > 0 && isUtf8Continuation(m_text[cut])) --cut;
+    while (cut > 0 && isUtf8Continuation(m_text[cut])) {
+        --cut;
+    }
     m_text.erase(cut);
     edited();
 }
 
 void TextField::edited() {
-    if (!m_masked) return;
+    if (!m_masked) {
+        return;
+    }
     std::size_t codePoints = 0;
-    for (const char c : m_text) codePoints += isUtf8Continuation(c) ? 0 : 1;
+    for (const char c : m_text) {
+        codePoints += isUtf8Continuation(c) ? 0 : 1;
+    }
     m_stars.assign(codePoints, '*');
 }
 

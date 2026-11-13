@@ -30,8 +30,12 @@ std::vector<std::string> readLines(const std::filesystem::path& p) {
     std::ifstream in(p, std::ios::binary);
     std::string line;
     while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (!line.empty()) out.push_back(line);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (!line.empty()) {
+            out.push_back(line);
+        }
     }
     return out;
 }
@@ -329,7 +333,9 @@ TEST_CASE("cvar: parses the client's own WTF files" * doctest::skip(!ow::test::c
     // does not know about alone; here nothing is registered yet, so we only check the syntax.
     std::size_t lines = 0;
     for (const auto& raw : readLines(config)) {
-        if (raw.empty()) continue;
+        if (raw.empty()) {
+            continue;
+        }
         ++lines;
         auto const parsed = CVarRegistry::parseLine(raw);
         CHECK_MESSAGE(parsed.has_value(), "unparsed WTF line: " << raw);
@@ -354,7 +360,9 @@ TEST_CASE("cvar: the client's files round trip through our writer byte for byte"
     const auto config = client / "WTF" / "Config.wtf";
     CVarRegistry reg;
     for (const auto& line : readLines(config)) {
-        if (auto p = CVarRegistry::parseLine(line)) reg.add(p->first, "", CVarType::String, 0);
+        if (auto p = CVarRegistry::parseLine(line)) {
+            reg.add(p->first, "", CVarType::String, 0);
+        }
     }
     CHECK(reg.size() > 0);
     REQUIRE(reg.loadConfigFile(config).has_value());

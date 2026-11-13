@@ -129,7 +129,7 @@ struct MirrorTimer {
     // The value now, in ms. orig: Script_GetMirrorTimerProgress @ 0x00517AA0 - value + scale *
     // elapsed, not clamped (the status bar clamps). A paused timer holds the value it paused at, as
     // MirrorTimerFrame's OnUpdate stops reading while paused.
-    std::int64_t progressAt(std::uint32_t now) const {
+    [[nodiscard]] std::int64_t progressAt(std::uint32_t now) const {
         if (paused) {
             return value;
         }
@@ -275,10 +275,10 @@ public:
     // from a spirit healer clears the flag and health in two steps.
     struct LifeEvent {
         enum class Kind {
-            Died,     // our health reached 0
-            Health,   // our health is back (a released spirit counts too)
-            Ghost,    // PLAYER_FLAGS ghost bit set: we are a spirit at the graveyard
-            Resurrect // the ghost bit is gone: we are properly back
+            Died,      // our health reached 0
+            Health,    // our health is back (a released spirit counts too)
+            Ghost,     // PLAYER_FLAGS ghost bit set: we are a spirit at the graveyard
+            Resurrect, // the ghost bit is gone: we are properly back
         };
         Kind kind;
         std::uint32_t at = 0; // the client clock
@@ -595,6 +595,7 @@ private:
     static void addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     static void addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     static void addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void handle(const net::WorldPacket& packet);
     void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
     template <typename Parser, typename Destination, typename Transform>

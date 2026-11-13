@@ -20,7 +20,9 @@ inline bool isUnit(const Object& o) { return o.type() == ObjectTypeId::Unit || o
 // only feign). The client also sees through it for its pet and group members (0x0052D310); there are
 // no groups here yet. orig: Script_UnitIsDead @ 0x0060F480 -> 0x00512A30.
 inline bool isDead(const Object& o, std::uint64_t self = 0) {
-    if (static_cast<std::int32_t>(o.u32(net::uf::UNIT_FIELD_HEALTH)) <= 0) return true;
+    if (static_cast<std::int32_t>(o.u32(net::uf::UNIT_FIELD_HEALTH)) <= 0) {
+        return true;
+    }
     return (o.u32(net::uf::UNIT_DYNAMIC_FLAGS) & kDynamicFlagDead) != 0 && o.guid() != self;
 }
 

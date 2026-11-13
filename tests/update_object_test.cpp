@@ -21,7 +21,9 @@ TEST_CASE("update object: create (living, self) + values, then out of range") {
     w.put(std::uint32_t{0}).put(std::uint16_t{0}).put(std::uint32_t{1234}); // flags, flags2, time
     w.put(1.0f).put(2.0f).put(3.0f).put(0.5f);                              // position, orientation
     w.put(std::uint32_t{0});                                                // fall time
-    for (int i = 0; i < 9; ++i) w.put(7.0f);                                // speeds
+    for (int i = 0; i < 9; ++i) {
+        w.put(7.0f); // speeds
+    }
     // values: health (0x18) = 100 → mask block 0 bit 24
     w.put(std::uint8_t{1}).put(std::uint32_t{1u << uf::UNIT_FIELD_HEALTH}).put(std::uint32_t{100});
     // block 2: OUT_OF_RANGE with one guid

@@ -4,6 +4,7 @@
 // and their external .anim sequence files. docs/formats/m2.md.
 // Model space: x forward, y left, z up (same handedness as the world).
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -29,10 +30,8 @@ template <typename T> struct M2Track {
     std::int16_t globalSequence = -1;
     std::vector<Keys> sequences; // indexed like M2Model::sequences
 
-    bool empty() const {
-        for (const auto& k : sequences)
-            if (!k.values.empty()) return false;
-        return true;
+    [[nodiscard]] bool empty() const {
+        return std::ranges::all_of(sequences, [](const Keys& k) { return k.values.empty(); });
     }
 };
 
@@ -213,13 +212,13 @@ struct M2Model {
     std::vector<std::int16_t> textureTransformLookup; // batch textureTransformComboIndex -> transform (-1 none)
 
     // Index of the sequence that holds `sequence`'s data, following the 0x40 alias chain.
-    std::size_t dataSequence(std::size_t sequence) const;
+    [[nodiscard]] std::size_t dataSequence(std::size_t sequence) const;
     // Index of the bone with key bone id `id` (via keyBoneLookup), or nullopt (orig: CM2Model 0x008264B0).
     [[nodiscard]] std::optional<std::size_t> findKeyBone(std::uint32_t id) const;
     // First sequence index of animation `id` (via sequenceLookup), or nullopt.
-    std::optional<std::size_t> findSequence(std::uint16_t id) const;
+    [[nodiscard]] std::optional<std::size_t> findSequence(std::uint16_t id) const;
     // True if sequence `index` keeps its keys in an external .anim file (see loadM2Anim()).
-    bool isExternal(std::size_t index) const;
+    [[nodiscard]] bool isExternal(std::size_t index) const;
     std::array<float, 6> bounds{}; // min xyz, max xyz
     float boundsRadius = 0;
     // Collision mesh (0xD8 indices, 0xE0 positions): what units walk on and bump into.
@@ -232,7 +231,7 @@ struct M2Model {
     std::vector<M2Ribbon> ribbons;                   // 0x120
     std::vector<M2ParticleEmitter> particleEmitters; // 0x128
     // The attachment with this id, or null.
-    const M2Attachment* findAttachment(std::uint32_t id) const;
+    [[nodiscard]] const M2Attachment* findAttachment(std::uint32_t id) const;
 };
 
 struct M2SkinSection {

@@ -16,9 +16,15 @@ constexpr glm::vec4 kFriendlyPlayer{0.35f, 0.6f, 1.0f, 1.0f};
 } // namespace
 
 glm::vec4 reactionColor(int reaction, bool player) {
-    if (reaction <= kReactionHostile) return kHostile;
-    if (reaction == kReactionUnfriendly) return kUnfriendly;
-    if (reaction == kReactionNeutral) return kNeutral;
+    if (reaction <= kReactionHostile) {
+        return kHostile;
+    }
+    if (reaction == kReactionUnfriendly) {
+        return kUnfriendly;
+    }
+    if (reaction == kReactionNeutral) {
+        return kNeutral;
+    }
     return player ? kFriendlyPlayer : kFriendly;
 }
 

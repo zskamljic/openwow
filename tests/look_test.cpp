@@ -26,11 +26,13 @@ std::uint16_t visibleItem(std::size_t slot) {
 // A human male in his own form (display 49 is the human male model).
 Object player() {
     Object o(0x1, ow::object::ObjectTypeId::Player);
-    o.applyValues({{uf::UNIT_FIELD_DISPLAYID, 49},
-                   {uf::UNIT_FIELD_NATIVEDISPLAYID, 49},
-                   {uf::UNIT_FIELD_BYTES_0, 0x00000101}, // race 1, class 1, gender 0
-                   {uf::PLAYER_BYTES, 0x02030405},
-                   {uf::PLAYER_BYTES_2, 0x00000006}});
+    o.applyValues({
+        {uf::UNIT_FIELD_DISPLAYID, 49},
+        {uf::UNIT_FIELD_NATIVEDISPLAYID, 49},
+        {uf::UNIT_FIELD_BYTES_0, 0x00000101}, // race 1, class 1, gender 0
+        {uf::PLAYER_BYTES, 0x02030405},
+        {uf::PLAYER_BYTES_2, 0x00000006},
+    });
     return o;
 }
 
@@ -89,14 +91,16 @@ TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * d
     // What the server writes (Player::CreateCorpse): BYTES_1 = 0, race, gender, skin; BYTES_2 = face,
     // hair style, hair colour, facial hair; ITEM[i] = ItemDisplayInfo id | inventory type << 24.
     Object corpse(0x3, ow::object::ObjectTypeId::Corpse);
-    corpse.applyValues({{uf::CORPSE_FIELD_DISPLAY_ID, 49}, // human male: a character model (flag 4)
-                        {uf::CORPSE_FIELD_BYTES_1, 0x05000100},
-                        {uf::CORPSE_FIELD_BYTES_2, 0x06030204},
-                        {uf::CORPSE_FIELD_ITEM + 0, 1000 | (1u << 24)},     // a helm
-                        {uf::CORPSE_FIELD_ITEM + 14, 2000 | (16u << 24)},   // a cloak
-                        {uf::CORPSE_FIELD_ITEM + 15, 1542 | (21u << 24)},   // the Worn Shortsword
-                        {uf::CORPSE_FIELD_ITEM + 16, 1684 | (14u << 24)},   // a shield
-                        {uf::CORPSE_FIELD_ITEM + 17, 3000 | (15u << 24)}}); // a bow: not on a corpse
+    corpse.applyValues({
+        {uf::CORPSE_FIELD_DISPLAY_ID, 49}, // human male: a character model (flag 4)
+        {uf::CORPSE_FIELD_BYTES_1, 0x05000100},
+        {uf::CORPSE_FIELD_BYTES_2, 0x06030204},
+        {uf::CORPSE_FIELD_ITEM + 0, 1000 | (1u << 24)},   // a helm
+        {uf::CORPSE_FIELD_ITEM + 14, 2000 | (16u << 24)}, // a cloak
+        {uf::CORPSE_FIELD_ITEM + 15, 1542 | (21u << 24)}, // the Worn Shortsword
+        {uf::CORPSE_FIELD_ITEM + 16, 1684 | (14u << 24)}, // a shield
+        {uf::CORPSE_FIELD_ITEM + 17, 3000 | (15u << 24)},
+    }); // a bow: not on a corpse
     const auto look = looks.of(corpse);
     REQUIRE(look.kind == Look::Kind::Character);
     CHECK(look.character == ow::world::CharacterAppearance{1, 0, 5, 4, 2, 3, 6});
@@ -123,12 +127,13 @@ TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * d
     const auto bones = looks.of(corpse);
     REQUIRE(bones.kind == Look::Kind::Model);
     CHECK(bones.model == "World\\Generic\\PassiveDoodads\\DeathSkeletons\\HumanMaleDeathSkeleton.mdx");
-    for (std::uint8_t race : {1, 2, 3, 4, 5, 6, 7, 8, 10, 11})
+    for (std::uint8_t race : {1, 2, 3, 4, 5, 6, 7, 8, 10, 11}) {
         for (std::uint8_t gender : {0, 1}) {
             const auto model = looks.bonesModel(race, gender);
             REQUIRE(model);
             CHECK_MESSAGE(fs.exists(ow::formats::m2Path(*model)), *model);
         }
+    }
     CHECK_FALSE(looks.bonesModel(200, 0));
 }
 

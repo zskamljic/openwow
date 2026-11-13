@@ -28,10 +28,14 @@ struct Chunk {
 };
 
 inline std::optional<Chunk> chunkAt(std::span<const std::uint8_t> d, std::size_t off) {
-    if (off + 8 > d.size()) return std::nullopt;
+    if (off + 8 > d.size()) {
+        return std::nullopt;
+    }
     const auto magic = core::readAt<std::uint32_t>(d, off);
     auto size = static_cast<std::size_t>(core::readAt<std::uint32_t>(d, off + 4));
-    if (off + 8 + size > d.size()) size = d.size() - off - 8; // tolerate a short final chunk
+    if (off + 8 + size > d.size()) {
+        size = d.size() - off - 8; // tolerate a short final chunk
+    }
     return Chunk{.magic = magic, .data = d.subspan(off + 8, size), .offset = off};
 }
 
@@ -53,7 +57,9 @@ inline std::vector<std::string> splitStrings(std::span<const std::uint8_t> d) {
     std::size_t start = 0;
     for (std::size_t i = 0; i < d.size(); ++i) {
         if (d[i] == 0) {
-            if (i > start) out.emplace_back(core::asChars(d.subspan(start, i - start)));
+            if (i > start) {
+                out.emplace_back(core::asChars(d.subspan(start, i - start)));
+            }
             start = i + 1;
         }
     }
@@ -62,7 +68,9 @@ inline std::vector<std::string> splitStrings(std::span<const std::uint8_t> d) {
 
 // Null-terminated string at `offset` inside a string block (MOTX, MODN, ...).
 inline std::string stringAt(std::span<const std::uint8_t> block, std::size_t offset) {
-    if (offset >= block.size()) return {};
+    if (offset >= block.size()) {
+        return {};
+    }
     const auto rest = core::asChars(block.subspan(offset));
     return std::string(rest.substr(0, rest.find('\0')));
 }

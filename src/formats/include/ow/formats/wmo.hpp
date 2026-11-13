@@ -122,7 +122,7 @@ struct WmoBspNode {
     std::uint32_t firstFace = 0;
     float distance = 0.0f;
 
-    bool leaf() const { return (flags & 0x4) != 0; }
+    [[nodiscard]] bool leaf() const { return (flags & 0x4) != 0; }
 };
 
 struct WmoBatch {
@@ -147,9 +147,11 @@ struct WmoLiquid {
     // clipped against portals by the original.
     std::vector<std::uint8_t> tiles;
 
-    bool hasTile(std::uint32_t x, std::uint32_t y) const { return (tiles[y * xTiles + x] & 0x0F) != 0x0F; }
+    [[nodiscard]] bool hasTile(std::uint32_t x, std::uint32_t y) const {
+        return (tiles[y * xTiles + x] & 0x0F) != 0x0F;
+    }
     // Magma/slime texture coordinate of vertex i, in texture repeats (s16 / 256).
-    std::array<float, 2> uv(std::size_t i) const;
+    [[nodiscard]] std::array<float, 2> uv(std::size_t i) const;
 };
 
 struct WmoGroup {
@@ -187,7 +189,7 @@ struct WmoGroup {
 
     // Height of the highest triangle straight below `point` (model space), searched through the BSP
     // tree, or nullopt if there is none. Used to find the group that contains a point.
-    std::optional<float> floorBelow(const std::array<float, 3>& point) const;
+    [[nodiscard]] std::optional<float> floorBelow(const std::array<float, 3>& point) const;
     // Calls f(face) for the triangles in BSP leaves that overlap the box [lo, hi] (model space). A
     // triangle may be reported more than once (it can sit in several leaves).
     template <typename F>
@@ -200,22 +202,35 @@ struct WmoGroup {
 template <typename F>
 void WmoGroup::forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F&& f) const {
     if (bspNodes.empty()) {
-        for (std::size_t face = 0; face < indices.size() / 3; ++face) f(face);
+        for (std::size_t face = 0; face < indices.size() / 3; ++face) {
+            f(face);
+        }
         return;
     }
     constexpr int kMaxDepth = 64;
     const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
-        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) return;
+        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) {
+            return;
+        }
         const auto& n = bspNodes[static_cast<std::size_t>(index)];
         if (n.leaf()) {
-            for (std::uint32_t k = 0; k < n.faceCount; ++k)
-                if (const std::size_t i = std::size_t{n.firstFace} + k; i < bspFaces.size()) f(bspFaces[i]);
+            for (std::uint32_t k = 0; k < n.faceCount; ++k) {
+                if (const std::size_t i = std::size_t{n.firstFace} + k; i < bspFaces.size()) {
+                    f(bspFaces[i]);
+                }
+            }
             return;
         }
         const auto axis = static_cast<std::size_t>(n.flags & 0x3);
-        if (axis > 2) return;
-        if (lo[axis] <= n.distance) self(n.negative, depth + 1);
-        if (hi[axis] >= n.distance) self(n.positive, depth + 1);
+        if (axis > 2) {
+            return;
+        }
+        if (lo[axis] <= n.distance) {
+            self(n.negative, depth + 1);
+        }
+        if (hi[axis] >= n.distance) {
+            self(n.positive, depth + 1);
+        }
     };
     walk(0, 0);
 }

@@ -13,6 +13,9 @@ namespace cr = ow::net::cast_result;
 
 namespace {
 
+// A unit in no particular state (a named value: readability-trailing-comma misreads a `{}` argument before a comma).
+const UnitState kNoState{};
+
 constexpr std::uint32_t kRune = 17031; // Rune of Teleportation
 constexpr std::int32_t kWeapon = 2;
 constexpr std::uint32_t kDagger = 15, kSword = 7, kBow = 2;
@@ -89,18 +92,18 @@ TEST_CASE("item rules: totems are carried, not used up, and come before the reag
     SpellInfo spell = teleport();
     spell.totems[0] = 5175; // Earth Totem
     CarriedItems items;
-    const auto r = checkItems(spell, UnitState{}, items);
+    const auto r = checkItems(spell, kNoState, items);
     REQUIRE(r);
     CHECK(r->result == cr::Totems);
     CHECK(r->arg1 == 5175);
     items.bags = {{.entry = 5175, .count = 1}};
-    CHECK(ow::test::requireValue(checkItems(spell, UnitState{}, items)).result == cr::Reagents);
+    CHECK(ow::test::requireValue(checkItems(spell, kNoState, items)).result == cr::Reagents);
 }
 
 TEST_CASE("item rules: the equipped weapon, by class and subclass, and which hand") {
     const auto daggers = needsWeapon(1u << kDagger);
-    CHECK_FALSE(checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kDagger)));
-    const auto none = checkItems(daggers, UnitState{}, wearing(kMainHandSlot, kSword));
+    CHECK_FALSE(checkItems(daggers, kNoState, wearing(kMainHandSlot, kDagger)));
+    const auto none = checkItems(daggers, kNoState, wearing(kMainHandSlot, kSword));
     REQUIRE(none);
     CHECK(none->result == cr::EquippedItemClass);
     CHECK(none->arg1 == kWeapon);
@@ -147,17 +150,17 @@ TEST_CASE("item rules: a tool category is covered by carried tools of its type")
     CHECK(missing.result == cr::TotemCategory);
     CHECK(missing.arg1 == 2);
     items.tools = {{.type = 2, .mask = 2}}; // an air totem is not an earth totem
-    CHECK(checkItems(spell, UnitState{}, items));
+    CHECK(checkItems(spell, kNoState, items));
     items.tools = {{.type = 3, .mask = 1}}; // nor is mask 1 of another type
-    CHECK(checkItems(spell, UnitState{}, items));
+    CHECK(checkItems(spell, kNoState, items));
     items.tools = {{.type = 2, .mask = 0xF}};
-    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+    CHECK_FALSE(checkItems(spell, kNoState, items));
 
     spell.toolCategories[0].mask = 3; // needs both bits
     items.tools = {{.type = 2, .mask = 1}};
-    CHECK(checkItems(spell, UnitState{}, items));
+    CHECK(checkItems(spell, kNoState, items));
     items.tools.push_back({.type = 2, .mask = 2});
-    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+    CHECK_FALSE(checkItems(spell, kNoState, items));
 }
 
 TEST_CASE("item rules: a reagent that casts the spell itself needs one more") {
@@ -165,11 +168,11 @@ TEST_CASE("item rules: a reagent that casts the spell itself needs one more") {
     spell.id = 1234;
     CarriedItems items;
     items.bags = {{.entry = kRune, .count = 1, .chargedSpells = {1234}}};
-    CHECK(checkItems(spell, UnitState{}, items).value_or(kAllowed).result == cr::Reagents);
+    CHECK(checkItems(spell, kNoState, items).value_or(kAllowed).result == cr::Reagents);
     items.bags[0].count = 2;
-    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+    CHECK_FALSE(checkItems(spell, kNoState, items));
     items.bags[0] = {.entry = kRune, .count = 1, .chargedSpells = {999}}; // another spell's charges don't count
-    CHECK_FALSE(checkItems(spell, UnitState{}, items));
+    CHECK_FALSE(checkItems(spell, kNoState, items));
 }
 
 TEST_CASE("item rules: a ranged weapon needs its ammo in the ammo slot and in the bags") {

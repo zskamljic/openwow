@@ -31,12 +31,17 @@ struct Lerp {
 };
 Lerp keyframes(const std::vector<std::uint32_t>& times, std::uint32_t now) {
     const std::size_t n = times.size();
-    if (n <= 1) return {};
+    if (n <= 1) {
+        return {};
+    }
     std::size_t next = 0;
-    while (next < n && times[next] <= now) ++next;
+    while (next < n && times[next] <= now) {
+        ++next;
+    }
     const std::size_t a = (next + n - 1) % n;
     const std::size_t b = next % n;
-    const std::uint32_t ta = times[a], tb = times[b];
+    const std::uint32_t ta = times[a];
+    const std::uint32_t tb = times[b];
     const std::uint32_t span = (tb + kDayHalfMinutes - ta) % kDayHalfMinutes;
     const std::uint32_t into = (now + kDayHalfMinutes - ta) % kDayHalfMinutes;
     return {.a = a, .b = b, .t = span == 0 ? 0.0f : static_cast<float>(into) / static_cast<float>(span)};
@@ -66,13 +71,19 @@ struct Key {
 float sampleDay(std::span<const Key> keys, float t) {
     t = std::clamp(t, 0.0f, 1.0f);
     std::size_t next = 0;
-    while (next < keys.size() && keys[next].time <= t) ++next;
+    while (next < keys.size() && keys[next].time <= t) {
+        ++next;
+    }
     const std::size_t a = (next + keys.size() - 1) % keys.size();
     const std::size_t b = next % keys.size();
     float span = keys[b].time - keys[a].time;
-    if (span < 0.0f) span += 1.0f;
+    if (span < 0.0f) {
+        span += 1.0f;
+    }
     float into = t - keys[a].time;
-    if (into < 0.0f) into += 1.0f;
+    if (into < 0.0f) {
+        into += 1.0f;
+    }
     return span > 1e-6f ? keys[a].value + (keys[b].value - keys[a].value) * (into / span) : keys[a].value;
 }
 
@@ -138,7 +149,9 @@ glm::vec3 lightDirection(float t) {
 std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db) {
     auto t = db.tables<db::schema::Light, db::schema::LightParams, db::schema::LightIntBand, db::schema::LightFloatBand,
                        db::schema::Map>();
-    if (!t) return std::unexpected(t.error());
+    if (!t) {
+        return std::unexpected(t.error());
+    }
     const auto& [lights, params, ints, floats, maps] = *t;
 
     LightSystem sys;
@@ -151,8 +164,9 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
         Light l;
         l.id = row.getUInt32(L::kId);
         // Placement space (x, y = up, z) in 1/36 yards, like ADT placements.
-        const double px = row.getFloat(L::kX) / kUnitsPerYard, py = row.getFloat(L::kY) / kUnitsPerYard,
-                     pz = row.getFloat(L::kZ) / kUnitsPerYard;
+        const double px = row.getFloat(L::kX) / kUnitsPerYard;
+        const double py = row.getFloat(L::kY) / kUnitsPerYard;
+        const double pz = row.getFloat(L::kZ) / kUnitsPerYard;
         l.position = {kMapHalf - pz, kMapHalf - px, py};
         l.inner = row.getFloat(L::kFalloffStart) / kUnitsPerYard;
         l.outer = row.getFloat(L::kFalloffEnd) / kUnitsPerYard;
@@ -165,7 +179,9 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
         Params p;
         for (std::size_t b = 0; b < kLightColorCount; ++b) {
             auto rec = ints.find(id * kLightColorCount - (kLightColorCount - 1) + static_cast<std::uint32_t>(b));
-            if (!rec) continue;
+            if (!rec) {
+                continue;
+            }
             const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
             for (std::size_t k = 0; k < n; ++k) {
                 p.colors[b].times.push_back(rec->getUInt32(kBandTimesOffset + k * 4));
@@ -174,7 +190,9 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
         }
         for (std::size_t b = 0; b < kLightFloatCount; ++b) {
             auto rec = floats.find(id * kLightFloatCount - (kLightFloatCount - 1) + static_cast<std::uint32_t>(b));
-            if (!rec) continue;
+            if (!rec) {
+                continue;
+            }
             const auto n = std::min<std::uint32_t>(rec->getUInt32(kBandCountOffset), 16);
             for (std::size_t k = 0; k < n; ++k) {
                 p.floats[b].times.push_back(rec->getUInt32(kBandTimesOffset + k * 4));
@@ -182,8 +200,12 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
             }
         }
         using P = db::schema::LightParams;
-        p.waterAlpha = {row.getFloat(P::kWaterShallowAlpha), row.getFloat(P::kWaterDeepAlpha),
-                        row.getFloat(P::kOceanShallowAlpha), row.getFloat(P::kOceanDeepAlpha)};
+        p.waterAlpha = {
+            row.getFloat(P::kWaterShallowAlpha),
+            row.getFloat(P::kWaterDeepAlpha),
+            row.getFloat(P::kOceanShallowAlpha),
+            row.getFloat(P::kOceanDeepAlpha),
+        };
         p.glow = row.getFloat(P::kGlow);
         sys.m_params.emplace(id, std::move(p));
     }
@@ -193,24 +215,32 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
 
 std::optional<std::uint32_t> LightSystem::mapId(std::string_view directory) const {
     auto const it = m_mapIds.find(core::toLowerAscii(directory));
-    if (it == m_mapIds.end()) return std::nullopt;
+    if (it == m_mapIds.end()) {
+        return std::nullopt;
+    }
     return it->second;
 }
 
 LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t halfMinutes) const {
     LightState s;
     auto const it = m_params.find(paramsId);
-    if (it == m_params.end()) return s;
+    if (it == m_params.end()) {
+        return s;
+    }
     const auto& p = it->second;
     for (std::size_t b = 0; b < kLightColorCount; ++b) {
         const auto& band = p.colors[b];
-        if (band.colors.empty()) continue;
+        if (band.colors.empty()) {
+            continue;
+        }
         const auto l = keyframes(band.times, halfMinutes);
         s.colors[b] = glm::mix(band.colors[l.a], band.colors[l.b], l.t);
     }
     auto const value = [&](LightFloat f, float fallback) {
         const auto& band = p.floats[static_cast<std::size_t>(f)];
-        if (band.values.empty()) return fallback;
+        if (band.values.empty()) {
+            return fallback;
+        }
         const auto l = keyframes(band.times, halfMinutes);
         return std::lerp(band.values[l.a], band.values[l.b], l.t);
     };
@@ -246,15 +276,21 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
                 continue;
             }
             const double d = glm::length(position - l.position);
-            if (d >= l.outer) continue;
+            if (d >= l.outer) {
+                continue;
+            }
             float w = d <= l.inner ? 1.0f : static_cast<float>((l.outer - d) / (l.outer - l.inner));
             w = std::min(w, 1.0f - total);
-            if (w <= 0) continue;
+            if (w <= 0) {
+                continue;
+            }
             weighted.emplace_back(l.params, w);
             total += w;
         }
     }
-    if (total < 1.0f) weighted.emplace_back(defaultParams, 1.0f - total);
+    if (total < 1.0f) {
+        weighted.emplace_back(defaultParams, 1.0f - total);
+    }
 
     LightState out;
     out.colors.fill(glm::vec3(0));
@@ -262,11 +298,15 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
     out.waterAlpha.fill(0.0f);
     for (const auto& [params, w] : weighted) {
         const auto s = evaluateParams(params, now);
-        for (std::size_t b = 0; b < kLightColorCount; ++b) out.colors[b] += s.colors[b] * w;
+        for (std::size_t b = 0; b < kLightColorCount; ++b) {
+            out.colors[b] += s.colors[b] * w;
+        }
         out.fogEnd += s.fogEnd * w;
         out.fogStart += s.fogStart * w;
         out.cloudDensity += s.cloudDensity * w;
-        for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) out.waterAlpha[k] += s.waterAlpha[k] * w;
+        for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) {
+            out.waterAlpha[k] += s.waterAlpha[k] * w;
+        }
         out.glow += s.glow * w;
     }
     const auto bodies = skyBodies(timeOfDay);

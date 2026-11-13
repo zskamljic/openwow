@@ -23,7 +23,8 @@ TEST_CASE("liquid: depth tables match the client's (0x79E3C0)") {
 }
 
 TEST_CASE("liquid: depth ramp rows (0x8A2BF0)") {
-    const glm::vec4 close(0.2f, 0.4f, 0.6f, 0.5f), far(0.0f, 0.2f, 0.4f, 1.0f);
+    const glm::vec4 close(0.2f, 0.4f, 0.6f, 0.5f);
+    const glm::vec4 far(0.0f, 0.2f, 0.4f, 1.0f);
     CHECK(liquidRampRow(close, far, 0, false) == close);
     // Steps of 1/64, so the last row stops one step short of the far colour...
     const auto last = liquidRampRow(close, far, 63, false);

@@ -16,7 +16,7 @@ struct Frustum {
     std::array<glm::vec4, 6> planes{}; // xyz = inward normal, w = distance; left, right, bottom, top, near, far
 
     static Frustum fromViewProjection(const glm::mat4& viewProj); // Vulkan clip space (depth 0..1)
-    bool intersectsSphere(const glm::vec3& centre, float radius) const {
+    [[nodiscard]] bool intersectsSphere(const glm::vec3& centre, float radius) const {
         return std::ranges::all_of(planes,
                                    [&](const glm::vec4& p) { return glm::dot(glm::vec3(p), centre) + p.w >= -radius; });
     }
@@ -31,10 +31,10 @@ struct Camera {
     float farPlane = 1500.0f;
     Frustum frustum; // set by World::draw each frame for the current aspect ratio
 
-    glm::vec3 forward() const;
-    glm::vec3 right() const;
+    [[nodiscard]] glm::vec3 forward() const;
+    [[nodiscard]] glm::vec3 right() const;
     // Projection * view with the camera at the origin (Vulkan clip space, depth 0..1, y down).
-    glm::mat4 viewProjection(float aspect) const;
+    [[nodiscard]] glm::mat4 viewProjection(float aspect) const;
 };
 
 } // namespace ow::world

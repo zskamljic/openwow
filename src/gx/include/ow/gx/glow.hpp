@@ -38,7 +38,7 @@ public:
     create(const Device& device, vk::Format format, vk::Extent2D extent);
 
     // The colour target the scene is rendered into (format and size as given to create()).
-    const Image& sceneImage() const { return m_scene; }
+    [[nodiscard]] const Image& sceneImage() const { return m_scene; }
 
     // Records the three passes (the last one the glow's or the death's, by params.effect). Expects the scene image in
     // colour-attachment layout with the scene written, and `target` in colour-attachment layout; leaves the scene image
@@ -51,7 +51,8 @@ private:
     // Indices into m_sets: which image a descriptor set samples.
     static constexpr std::size_t kSceneSet = 0, kQuarterASet = 1, kQuarterBSet = 2, kSetCount = 3;
 
-    vk::Extent2D m_extent{}, m_quarter{};
+    vk::Extent2D m_extent{};
+    vk::Extent2D m_quarter{};
     Image m_scene, m_quarterA, m_quarterB;
     vk::raii::Sampler m_sampler{nullptr};
     vk::raii::DescriptorSetLayout m_setLayout{nullptr};

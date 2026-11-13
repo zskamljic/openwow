@@ -28,16 +28,21 @@ int createFrame(lua_State* L) {
     Frame* parent = nullptr;
     if (!lua_isnoneornil(L, 3)) {
         ScriptObject* object = FrameScript::toObject(L, 3);
-        if (object == nullptr || !object->isFrame())
+        if (object == nullptr || !object->isFrame()) {
             return luaL_error(L, "CreateFrame: Couldn't find 'this' in parent object");
+        }
         parent = static_cast<Frame*>(object);
     }
     const char* inherits = luaL_optstring(L, 4, "");
-    if (script.registry().frameType(type).empty()) return luaL_error(L, "CreateFrame: Unknown frame type '%s'", type);
+    if (script.registry().frameType(type).empty()) {
+        return lua::raise(L, "CreateFrame: Unknown frame type '{}'", type);
+    }
     Frame* frame = script.frameFactory != nullptr
                        ? script.frameFactory->createFrameFromLua(type, name, parent, inherits)
                        : nullptr;
-    if (frame == nullptr) return luaL_error(L, "CreateFrame: couldn't create a %s", type);
+    if (frame == nullptr) {
+        return lua::raise(L, "CreateFrame: couldn't create a {}", type);
+    }
     script.push(*frame);
     return 1;
 }
@@ -100,18 +105,23 @@ int getCVarBool(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     core::CVarRegistry const* cvars = owner(L).environment.cvars;
     const auto value = cvars != nullptr ? cvars->getBool(name) : std::unexpected(std::string{});
-    if (!value) log::warn("ui: MISSINGCVAR {}", name);
-    if (value && *value)
+    if (!value) {
+        log::warn("ui: MISSINGCVAR {}", name);
+    }
+    if (value && *value) {
         lua_pushnumber(L, 1);
-    else
+    } else {
         lua_pushnil(L);
+    }
     return 1;
 }
 int setCVar(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     const char* value = luaL_checkstring(L, 2);
     core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr || !cvars->set(name, value)) log::warn("ui: MISSINGCVAR {}", name);
+    if (cvars == nullptr || !cvars->set(name, value)) {
+        log::warn("ui: MISSINGCVAR {}", name);
+    }
     return 0;
 }
 // GetCVarDefault (orig: 0x004DDE10): the client's answer is the value the CVar was *registered*

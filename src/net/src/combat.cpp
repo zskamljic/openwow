@@ -51,30 +51,44 @@ std::expected<AttackerStateUpdate, std::string> parseAttackerStateUpdate(std::sp
 
     // The client's arrays hold six schools; a hostile count is rejected rather than read past.
     const auto count = r.getOr<std::uint8_t>(0);
-    if (count > kMaxSchools) return std::unexpected(std::format("{} schools in one swing", count));
+    if (count > kMaxSchools) {
+        return std::unexpected(std::format("{} schools in one swing", count));
+    }
     out.schoolCount = count;
     for (std::size_t i = 0; i < count; ++i) {
         out.schools[i].mask = r.getOr<std::uint32_t>(0);
         out.schools[i].damage = r.getOr<float>(0.0f);
         out.schools[i].amount = r.getOr<std::uint32_t>(0);
     }
-    if (out.hit(hit_flag::FullAbsorb) || out.hit(hit_flag::PartialAbsorb))
-        for (std::size_t i = 0; i < count; ++i) out.absorbed[i] = r.getOr<std::uint32_t>(0);
-    if (out.hit(hit_flag::FullResist) || out.hit(hit_flag::PartialResist))
-        for (std::size_t i = 0; i < count; ++i) out.resisted[i] = r.getOr<std::uint32_t>(0);
+    if (out.hit(hit_flag::FullAbsorb) || out.hit(hit_flag::PartialAbsorb)) {
+        for (std::size_t i = 0; i < count; ++i) {
+            out.absorbed[i] = r.getOr<std::uint32_t>(0);
+        }
+    }
+    if (out.hit(hit_flag::FullResist) || out.hit(hit_flag::PartialResist)) {
+        for (std::size_t i = 0; i < count; ++i) {
+            out.resisted[i] = r.getOr<std::uint32_t>(0);
+        }
+    }
 
     out.victimState = r.getOr<std::uint8_t>(0);
     out.attackerState = r.getOr<std::uint32_t>(0);
     out.meleeSpellId = r.getOr<std::uint32_t>(0);
-    if (out.hit(hit_flag::Block)) out.blocked = r.getOr<std::uint32_t>(0);
-    if (out.hit(hit_flag::RageGain)) out.rageGain = r.getOr<std::uint32_t>(0);
+    if (out.hit(hit_flag::Block)) {
+        out.blocked = r.getOr<std::uint32_t>(0);
+    }
+    if (out.hit(hit_flag::RageGain)) {
+        out.rageGain = r.getOr<std::uint32_t>(0);
+    }
     if (out.hit(hit_flag::Debug)) {
         // u32, twelve floats (eight roll chances then four miss reasons) and a u32: the client's
         // debug tail. Nothing in it is read beyond being consumed. AzerothCore writes thirteen
         // floats here and says so itself ("probably used for debugging purposes, as it is not
         // known to appear on retail servers"); the client wins, and the flag is not seen live.
         (void)r.getOr<std::uint32_t>(0);
-        for (int i = 0; i < 12; ++i) (void)r.getOr<float>(0.0f);
+        for (int i = 0; i < 12; ++i) {
+            (void)r.getOr<float>(0.0f);
+        }
         (void)r.getOr<std::uint32_t>(0);
     }
     return finishPacket(r, out, "attacker state update");

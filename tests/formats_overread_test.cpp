@@ -38,17 +38,23 @@ TEST_CASE("formats: parsing real data never reads past a buffer" *
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
 
     core::resetReadOverruns();
-    std::size_t adts = 0, wmos = 0, groups = 0, m2s = 0;
+    std::size_t adts = 0;
+    std::size_t wmos = 0;
+    std::size_t groups = 0;
+    std::size_t m2s = 0;
 
-    fs.list("World\\Maps\\Azeroth\\*.adt", [&](std::string_view p) {
+    fs.list(R"(World\Maps\Azeroth\*.adt)", [&](std::string_view p) {
         if (auto bytes = fs.read(p)) {
-            if (parseAdt(*bytes, false)) ++adts;
+            if (parseAdt(*bytes, false)) {
+                ++adts;
+            }
         }
     });
     // "*.wmo" lists the roots and their groups (Name_NNN.wmo); each goes to its own parser. Nine
     // group files are 0 bytes, all numbered past their root's MOHD group count (Ulduar_Ext01 has 7
     // groups, _007 and _008 are empty): the client never opens them.
-    std::size_t emptyGroups = 0, badGroups = 0;
+    std::size_t emptyGroups = 0;
+    std::size_t badGroups = 0;
     const auto isGroup = [](std::string_view p) {
         return p.size() > 8 && p[p.size() - 8] == '_' &&
                std::ranges::all_of(p.substr(p.size() - 7, 3), [](char c) { return c >= '0' && c <= '9'; });
@@ -56,7 +62,9 @@ TEST_CASE("formats: parsing real data never reads past a buffer" *
     fs.list("*.wmo", [&](std::string_view p) {
         if (auto bytes = fs.read(p)) {
             if (!isGroup(p)) {
-                if (parseWmoRoot(*bytes)) ++wmos;
+                if (parseWmoRoot(*bytes)) {
+                    ++wmos;
+                }
             } else if (bytes->empty()) {
                 ++emptyGroups;
             } else if (auto group = parseWmoGroup(*bytes)) {
@@ -69,7 +77,9 @@ TEST_CASE("formats: parsing real data never reads past a buffer" *
     });
     fs.list("*.m2", [&](std::string_view p) {
         if (auto bytes = fs.read(p)) {
-            if (parseM2(*bytes)) ++m2s;
+            if (parseM2(*bytes)) {
+                ++m2s;
+            }
         }
     });
 

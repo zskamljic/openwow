@@ -50,8 +50,9 @@ std::string_view missWord(std::uint32_t victimState) {
 }
 
 CombatText combatText(const client::CombatEvent& event, std::uint64_t self) {
-    if (const auto word = missWord(event.victimState); !word.empty() && event.damage == 0)
+    if (const auto word = missWord(event.victimState); !word.empty() && event.damage == 0) {
         return {.guid = event.target, .text = std::string(word), .color = kMissWord};
+    }
     if (event.kind == client::CombatEvent::Kind::Heal || event.kind == client::CombatEvent::Kind::PeriodicHeal ||
         event.kind == client::CombatEvent::Kind::Energize) {
         return {.guid = event.target, .text = std::format("+{}", event.damage), .color = kHeal};
@@ -120,25 +121,35 @@ void ChatEntry::style() {
 std::optional<PowerShown> powerShown(const object::Object& o) {
     PowerShown shown;
     shown.type = o.byte(uf::UNIT_FIELD_BYTES_0, 3);
-    if (shown.type >= kPowerTypes) return std::nullopt;
+    if (shown.type >= kPowerTypes) {
+        return std::nullopt;
+    }
     shown.current = o.u32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + shown.type));
     shown.max = o.u32(static_cast<std::uint16_t>(uf::UNIT_FIELD_MAXPOWER1 + shown.type));
     if (powerInTenths(shown.type)) {
         shown.current /= 10;
         shown.max /= 10;
     }
-    if (shown.max == 0) return std::nullopt;
+    if (shown.max == 0) {
+        return std::nullopt;
+    }
     return shown;
 }
 
 std::string_view levelText(std::uint32_t level, std::uint32_t rank, UnitTextBuffer& buf) {
-    if (rank == 3) return "??";
-    if (rank == 1 || rank == 2) return core::formatTo(buf, "{}+", level);
+    if (rank == 3) {
+        return "??";
+    }
+    if (rank == 1 || rank == 2) {
+        return core::formatTo(buf, "{}+", level);
+    }
     return core::formatTo(buf, "{}", level);
 }
 
 std::string_view healthText(const object::Object& o, UnitTextBuffer& buf) {
-    if (object::isDead(o)) return "Dead";
+    if (object::isDead(o)) {
+        return "Dead";
+    }
     return core::formatTo(buf, "{} / {}", o.u32(uf::UNIT_FIELD_HEALTH), o.u32(uf::UNIT_FIELD_MAXHEALTH));
 }
 
@@ -166,7 +177,9 @@ vec4 mirrorTimerColor(std::uint32_t type) {
 }
 
 float mirrorTimerFill(const client::MirrorTimer& timer, std::uint32_t now) {
-    if (timer.max == 0) return 0.0f;
+    if (timer.max == 0) {
+        return 0.0f;
+    }
     const auto value = std::clamp<std::int64_t>(timer.progressAt(now), 0, timer.max);
     return static_cast<float>(value) / static_cast<float>(timer.max);
 }

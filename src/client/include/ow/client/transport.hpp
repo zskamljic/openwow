@@ -23,7 +23,7 @@ public:
     // the caller asks again), or another error once the connection is gone.
     virtual std::expected<net::WorldPacket, std::string> receive() = 0;
     // A failed receive left the stream unusable (net::WorldSession::broken).
-    virtual bool broken() const = 0;
+    [[nodiscard]] virtual bool broken() const = 0;
     // Wakes a receive() blocked on another thread and makes it fail; the transport is unusable after.
     virtual void shutdown() = 0;
 };

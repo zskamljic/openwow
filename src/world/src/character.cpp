@@ -32,7 +32,9 @@ std::string directoryOf(std::string_view path) {
 UnitShape collisionShape(const db::RecordView& modelData, float scale) {
     const float width = modelData.getFloat(CreatureModelData::kCollisionWidth);
     const float height = modelData.getFloat(CreatureModelData::kCollisionHeight);
-    if (!(width > 1e-6f) || !(height > 1e-6f)) return {};
+    if (!(width > 1e-6f) || !(height > 1e-6f)) {
+        return {};
+    }
     return UnitShape::fromModel(width, height, scale);
 }
 
@@ -43,15 +45,21 @@ std::optional<formats::Image> loadImage(const vfs::FileSystem& fs, const std::st
         return std::nullopt;
     }
     auto blp = formats::BlpFile::parse(*bytes);
-    if (!blp) return std::nullopt;
+    if (!blp) {
+        return std::nullopt;
+    }
     auto image = formats::decodeImage(*blp);
-    if (!image) return std::nullopt;
+    if (!image) {
+        return std::nullopt;
+    }
     return std::move(*image);
 }
 
 // Draws `src` scaled (bilinear) into the rectangle of `dst`, alpha-blended.
 void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
-    if (src.empty()) return;
+    if (src.empty()) {
+        return;
+    }
     for (std::uint32_t y = 0; y < r.height; ++y) {
         const float sy = std::max(
             0.0f,
@@ -150,7 +158,9 @@ HeldDisplays heldDisplays(const db::DbcStore<db::schema::ItemDisplayInfo>& table
 
 GeosetSelection GeosetSelection::naked() {
     GeosetSelection g;
-    for (std::size_t group = 1; group < g.values.size(); ++group) g.values[group] = 1;
+    for (std::size_t group = 1; group < g.values.size(); ++group) {
+        g.values[group] = 1;
+    }
     g[GeosetGroup::Ears] = 2;
     g[GeosetGroup::FacialExtra1] = 0; // these two come from CharacterFacialHairStyles
     g[GeosetGroup::FacialExtra2] = 0;
@@ -161,16 +171,20 @@ std::expected<CharacterLibrary, std::string> CharacterLibrary::load(const db::Da
     using namespace db::schema;
     auto t = db.tables<CharSections, CharHairGeosets, CharacterFacialHairStyles, ChrRaces, CreatureDisplayInfo,
                        CreatureDisplayInfoExtra, CreatureModelData, ItemDisplayInfo, HelmetGeosetVisData>();
-    if (!t) return std::unexpected(t.error());
+    if (!t) {
+        return std::unexpected(t.error());
+    }
     return std::apply([](const auto&... tables) { return CharacterLibrary(tables...); }, *t);
 }
 
 std::expected<std::string, std::string> CharacterLibrary::raceModel(std::uint8_t race, std::uint8_t gender) const {
     const auto rec = m_races.find(race);
-    if (!rec) return std::unexpected(std::format("unknown race {}", race));
+    if (!rec) {
+        return std::unexpected(std::format("unknown race {}", race));
+    }
     const std::string name(rec->getString(ChrRaces::kClientFileString));
     const char* sex = gender == 0 ? "Male" : "Female";
-    return std::format("Character\\{}\\{}\\{}{}.m2", name, sex, name, sex);
+    return std::format(R"(Character\{}\{}\{}{}.m2)", name, sex, name, sex);
 }
 
 std::optional<CharacterLibrary::Section> CharacterLibrary::section(const CharacterAppearance& a, std::uint32_t type,
@@ -179,11 +193,16 @@ std::optional<CharacterLibrary::Section> CharacterLibrary::section(const Charact
         if (rec.getUInt32(CharSections::kRaceId) != a.race || rec.getUInt32(CharSections::kSexId) != a.gender ||
             rec.getUInt32(CharSections::kBaseSection) != type ||
             rec.getUInt32(CharSections::kVariationIndex) != variation ||
-            rec.getUInt32(CharSections::kColorIndex) != color)
+            rec.getUInt32(CharSections::kColorIndex) != color) {
             continue;
-        return Section{{std::string(rec.getString(CharSections::kTextureName0)),
-                        std::string(rec.getString(CharSections::kTextureName1)),
-                        std::string(rec.getString(CharSections::kTextureName2))}};
+        }
+        return Section{
+            {
+                std::string(rec.getString(CharSections::kTextureName0)),
+                std::string(rec.getString(CharSections::kTextureName1)),
+                std::string(rec.getString(CharSections::kTextureName2)),
+            },
+        };
     }
     return std::nullopt;
 }
@@ -191,15 +210,19 @@ std::optional<CharacterLibrary::Section> CharacterLibrary::section(const Charact
 std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a,
                                                                       const Equipment& equipment) const {
     auto model = raceModel(a.race, a.gender);
-    if (!model) return std::unexpected(model.error());
+    if (!model) {
+        return std::unexpected(model.error());
+    }
     CharacterLook look;
     look.model = *model;
     // The race's display: ChrRaces male/female display -> CreatureDisplayInfo -> CreatureModelData.
     if (const auto race = m_races.find(a.race)) {
         const auto display = race->getUInt32(a.gender == 0 ? ChrRaces::kMaleDisplayId : ChrRaces::kFemaleDisplayId);
-        if (const auto info = m_displayInfo.find(display))
-            if (const auto modelData = m_modelData.find(info->getUInt32(CreatureDisplayInfo::kModelId)))
+        if (const auto info = m_displayInfo.find(display)) {
+            if (const auto modelData = m_modelData.find(info->getUInt32(CreatureDisplayInfo::kModelId))) {
                 look.collision = collisionShape(*modelData, 1.0f);
+            }
+        }
     }
 
     // Missing combinations fall back to style/colour 0.
@@ -213,7 +236,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         return s;
     };
     const auto skin = find(kSkin, 0, a.skin);
-    if (!skin || skin->textures[0].empty()) return std::unexpected("no skin texture for this race/gender");
+    if (!skin || skin->textures[0].empty()) {
+        return std::unexpected("no skin texture for this race/gender");
+    }
     // Composite order: skin, underwear, face, facial hair, scalp (CCharacterComponent).
     look.body.push_back({.texture = skin->textures[0], .region = std::nullopt, .fallback = {}});
     look.skinExtra = skin->textures[1];
@@ -279,18 +304,22 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     // Weapons hang on the hands, the quiver on the back (no body component slot).
     const HeldDisplays held = heldDisplays(m_itemDisplay, equipment);
     const HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
-    if (const auto race = m_races.find(a.race))
+    if (const auto race = m_races.find(a.race)) {
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
+    }
     applyEquipmentGeosets(geosets, dressed);
     if (const ItemDisplay* helm = dressed[ComponentSlot::Head]) {
         if (const auto vis = m_helmetVis.find(helm->helmetVis[a.gender == 0 ? 0 : 1])) {
             std::array<std::uint32_t, 7> masks{};
-            for (std::size_t i = 0; i < masks.size(); ++i)
+            for (std::size_t i = 0; i < masks.size(); ++i) {
                 masks[i] = vis->getUInt32(HelmetGeosetVisData::kHide0 + i * 4);
+            }
             applyHelmGeosets(geosets, masks, a.race);
         }
     }
-    for (auto& item : equipmentBodyLayers(dressed, a.gender)) look.body.push_back(std::move(item));
+    for (auto& item : equipmentBodyLayers(dressed, a.gender)) {
+        look.body.push_back(std::move(item));
+    }
     look.cape = capeTexture(dressed);
 
     look.geosets = geosets;
@@ -299,14 +328,20 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
 
 std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32_t displayId) const {
     const auto info = m_displayInfo.find(displayId);
-    if (!info) return std::unexpected(std::format("unknown creature display {}", displayId));
+    if (!info) {
+        return std::unexpected(std::format("unknown creature display {}", displayId));
+    }
     const auto modelData = m_modelData.find(info->getUInt32(CreatureDisplayInfo::kModelId));
-    if (!modelData) return std::unexpected(std::format("display {}: unknown model", displayId));
+    if (!modelData) {
+        return std::unexpected(std::format("display {}: unknown model", displayId));
+    }
 
     CharacterLook look;
     if (const auto extraId = info->getUInt32(CreatureDisplayInfo::kExtendedDisplayId); extraId != 0) {
         const auto extra = m_displayExtra.find(extraId);
-        if (!extra) return std::unexpected(std::format("display {}: unknown extra {}", displayId, extraId));
+        if (!extra) {
+            return std::unexpected(std::format("display {}: unknown extra {}", displayId, extraId));
+        }
         const auto byte = [&](std::size_t off) { return static_cast<std::uint8_t>(extra->getUInt32(off)); };
         const CharacterAppearance a{
             .race = byte(CreatureDisplayInfoExtra::kDisplayRaceId),
@@ -318,7 +353,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
             .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId),
         };
         auto base = character(a);
-        if (!base) return std::unexpected(base.error());
+        if (!base) {
+            return std::unexpected(base.error());
+        }
         look = std::move(*base);
         // Humanoid NPCs ship their body (skin + equipment) pre-composited.
         if (const auto bake = extra->getString(CreatureDisplayInfoExtra::kBakeName); !bake.empty()) {
@@ -340,7 +377,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
         }
     }
     look.scale = info->getFloat(CreatureDisplayInfo::kCreatureModelScale);
-    if (!(look.scale > 0.0f)) look.scale = 1.0f;
+    if (!(look.scale > 0.0f)) {
+        look.scale = 1.0f;
+    }
     look.collision = collisionShape(*modelData, look.scale);
     return look;
 }
@@ -353,7 +392,9 @@ formats::Image compositeBody(const vfs::FileSystem& fs, std::span<const BodyLaye
         // a missing first choice is normal when there is a fallback.
         const bool useFallback = !layer.fallback.empty() && !fs.exists(layer.texture);
         const auto image = loadImage(fs, useFallback ? layer.fallback : layer.texture);
-        if (!image) continue;
+        if (!image) {
+            continue;
+        }
         const BodyRect rect = layer.region
                                   ? kBodyRegions[static_cast<std::size_t>(*layer.region)]
                                   : BodyRect{.x = 0, .y = 0, .width = kBodyTextureSize, .height = kBodyTextureSize};
@@ -407,13 +448,21 @@ ModelAppearance realizeLook(const CharacterLook& look, const vfs::FileSystem& fs
         set(TextureType::Body,
             textures.acquire(bodyCompositeKey(look.body), [&] { return compositeBody(fs, look.body); }, uploader));
     }
-    if (!look.hair.empty()) set(TextureType::Hair, textures.acquire(look.hair, uploader));
-    if (!look.cape.empty()) set(TextureType::ObjectSkin, textures.acquire(look.cape, uploader));
-    if (!look.skinExtra.empty()) set(TextureType::SkinExtra, textures.acquire(look.skinExtra, uploader));
-    for (std::size_t i = 0; i < 3; ++i)
-        if (!look.monster[i].empty())
+    if (!look.hair.empty()) {
+        set(TextureType::Hair, textures.acquire(look.hair, uploader));
+    }
+    if (!look.cape.empty()) {
+        set(TextureType::ObjectSkin, textures.acquire(look.cape, uploader));
+    }
+    if (!look.skinExtra.empty()) {
+        set(TextureType::SkinExtra, textures.acquire(look.skinExtra, uploader));
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (!look.monster[i].empty()) {
             set(static_cast<TextureType>(std::to_underlying(TextureType::Monster1) + i),
                 textures.acquire(look.monster[i], uploader));
+        }
+    }
     return out;
 }
 

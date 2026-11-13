@@ -18,7 +18,9 @@ ItemDisplay item(std::array<std::uint32_t, 3> groups, std::array<std::string, 8>
 
 Dressed wearing(std::initializer_list<std::pair<ComponentSlot, const ItemDisplay*>> items) {
     Dressed d;
-    for (const auto& [slot, it] : items) d[slot] = it;
+    for (const auto& [slot, it] : items) {
+        d[slot] = it;
+    }
     return d;
 }
 
@@ -96,8 +98,11 @@ TEST_CASE("equipment: body texture layers follow the client's table and exceptio
         wearing({{ComponentSlot::Shirt, &shirt}, {ComponentSlot::Hands, &gloves}, {ComponentSlot::Chest, &chest}}), 1);
 
     std::vector<std::string> armLower;
-    for (const auto& l : layers)
-        if (l.region == BodyRegion::ArmLower) armLower.push_back(l.texture);
+    for (const auto& l : layers) {
+        if (l.region == BodyRegion::ArmLower) {
+            armLower.push_back(l.texture);
+        }
+    }
     // shirt (0), chest (1), gloves with a geoset group (6 instead of 3): drawn in that order.
     REQUIRE(armLower.size() == 3);
     CHECK(armLower[0] == "Item\\TextureComponents\\ArmLowerTexture\\ShirtAL_U.blp");

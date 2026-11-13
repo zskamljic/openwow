@@ -118,14 +118,20 @@ std::expected<Logon, net::AuthError> Logon::login(const LoginOptions& o) {
 }
 
 std::expected<std::size_t, std::string> Logon::defaultRealm(const LoginOptions& o) const {
-    if (o.realm.empty()) return 0;
+    if (o.realm.empty()) {
+        return 0;
+    }
     const auto it = std::ranges::find(m_realms, o.realm, &net::Realm::name);
-    if (it == m_realms.end()) return std::unexpected(std::format("no realm named '{}'", o.realm));
+    if (it == m_realms.end()) {
+        return std::unexpected(std::format("no realm named '{}'", o.realm));
+    }
     return static_cast<std::size_t>(std::distance(m_realms.begin(), it));
 }
 
 std::expected<std::unique_ptr<Session>, std::string> Logon::connectTo(std::size_t index, const LoginOptions& o) const {
-    if (index >= m_realms.size()) return std::unexpected(std::format("realm {} is not in the realm list", index));
+    if (index >= m_realms.size()) {
+        return std::unexpected(std::format("realm {} is not in the realm list", index));
+    }
     const net::Realm& realm = m_realms[index];
     log::info("session: realm '{}' at {}", realm.name, realm.address);
 
@@ -134,7 +140,9 @@ std::expected<std::unique_ptr<Session>, std::string> Logon::connectTo(std::size_
     worldOptions.timeout = o.timeout;
     worldOptions.capturePath = o.capturePath;
     auto world = net::WorldSession::connect(realm.address, m_auth.username(), m_auth.sessionKey(), worldOptions);
-    if (!world) return std::unexpected(std::format("world: {}", world.error()));
+    if (!world) {
+        return std::unexpected(std::format("world: {}", world.error()));
+    }
 
     return Session::overTransport(worldTransport(std::move(*world)), o.timeout);
 }

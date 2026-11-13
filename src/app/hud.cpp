@@ -122,14 +122,18 @@ std::unique_ptr<SDL_Cursor, Hud::CursorDeleter> loadCursor(const vfs::FileSystem
 Hud::Hud(const gx::Device& device) : m_device(&device) {}
 
 Hud::~Hud() {
-    if (m_draw) m_draw->release(*m_device); // frames in flight may still read the 2D layer
+    if (m_draw) {
+        m_draw->release(*m_device); // frames in flight may still read the 2D layer
+    }
 }
 
 std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& device, vk::Format colorFormat,
                                                              const vfs::FileSystem& fs, const db::Database& db) {
     std::unique_ptr<Hud> hud(new Hud(device));
     auto draw = ui::Draw2d::create(device, colorFormat);
-    if (!draw) return std::unexpected(draw.error());
+    if (!draw) {
+        return std::unexpected(draw.error());
+    }
     hud->m_draw = std::move(*draw);
     // The client's font: the HUD only runs online, which needs the client data mounted.
     const auto ttf = fs.read("Fonts\\FRIZQT__.TTF");
@@ -137,10 +141,14 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
         return std::unexpected("hud: no font: cannot read Fonts\\FRIZQT__.TTF");
     }
     auto body = hud->m_draw->addFont(std::as_bytes(std::span(*ttf)), 15.0f);
-    if (!body) return std::unexpected(body.error());
+    if (!body) {
+        return std::unexpected(body.error());
+    }
     hud->m_body = *body;
     gx::Uploader uploader(device);
-    if (auto built = hud->m_draw->build(uploader); !built) return std::unexpected(built.error());
+    if (auto built = hud->m_draw->build(uploader); !built) {
+        return std::unexpected(built.error());
+    }
     hud->m_factions = Factions::load(db);
     hud->m_icons = std::make_unique<IconCache>(device, fs, *hud->m_draw);
     hud->m_spellBar = std::make_unique<SpellBar>(db, fs);
@@ -157,10 +165,14 @@ bool Hud::handle(const SDL_Event& e) {
         m_mouseX = e.motion.x;
         m_mouseY = e.motion.y;
         m_mouseMoved = true;
-        if (m_pressed) m_dragged += std::abs(e.motion.xrel) + std::abs(e.motion.yrel);
+        if (m_pressed) {
+            m_dragged += std::abs(e.motion.xrel) + std::abs(e.motion.yrel);
+        }
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (e.button.button != SDL_BUTTON_LEFT && e.button.button != SDL_BUTTON_RIGHT) return true;
+        if (e.button.button != SDL_BUTTON_LEFT && e.button.button != SDL_BUTTON_RIGHT) {
+            return true;
+        }
         m_pressed = true;
         m_pressX = e.button.x;
         m_pressY = e.button.y;
@@ -181,8 +193,9 @@ bool Hud::handle(const SDL_Event& e) {
                 m_rightRelease = std::pair{m_pressX, m_pressY};
             }
         }
-        if (m_pressed && m_dragged <= kClickSlop && e.button.button == SDL_BUTTON_LEFT)
+        if (m_pressed && m_dragged <= kClickSlop && e.button.button == SDL_BUTTON_LEFT) {
             m_click = std::pair{m_pressX, m_pressY};
+        }
         m_pressed = false;
         return true;
     case SDL_EVENT_TEXT_INPUT: {
@@ -192,7 +205,9 @@ bool Hud::handle(const SDL_Event& e) {
         if (typed.empty() || !m_drawn) {
             return true;
         }
-        if (!m_chatOpen) openChat();
+        if (!m_chatOpen) {
+            openChat();
+        }
         m_chatInput.insert(typed);
         return true;
     }
@@ -240,8 +255,9 @@ bool Hud::handle(const SDL_Event& e) {
             return true;
         }
         // 1..9, 0, -, =: the bar's buttons; with Shift, 1..6 and Up/Down: its pages.
-        if (m_spellBar->key(e.key.key, (e.key.mod & SDL_KMOD_SHIFT) != 0, (e.key.mod & SDL_KMOD_CTRL) != 0))
+        if (m_spellBar->key(e.key.key, (e.key.mod & SDL_KMOD_SHIFT) != 0, (e.key.mod & SDL_KMOD_CTRL) != 0)) {
             return true;
+        }
         if (e.key.key == SDLK_ESCAPE && m_casting) { // the client's Escape stops a cast first...
             m_cancelCastPressed = true;
             return true;
@@ -258,8 +274,12 @@ bool Hud::handle(const SDL_Event& e) {
 // The name to show for a sender: the packet carries one only for the types that have no name of
 // their own, so the rest come from the name cache (which asks the server once per guid).
 std::string_view Hud::nameOf(std::uint64_t guid, client::Session& session) const {
-    if (guid == session.playerGuid()) return session.character().name;
-    if (const auto* n = session.playerName(guid)) return n->name;
+    if (guid == session.playerGuid()) {
+        return session.character().name;
+    }
+    if (const auto* n = session.playerName(guid)) {
+        return n->name;
+    }
     return {};
 }
 
@@ -273,7 +293,9 @@ void Hud::openChat() {
 // into the packet it asks for.
 void Hud::say(client::Session& session, const std::string& text) {
     const auto command = net::parseChatCommand(text);
-    if (!command) return; // empty, or a "/w" without a name or a message: the client refuses those
+    if (!command) {
+        return; // empty, or a "/w" without a name or a message: the client refuses those
+    }
     switch (command->kind) {
     case net::ChatCommand::Kind::Say: session.say(command->text); break;
     case net::ChatCommand::Kind::Yell: session.say(command->text, net::ChatType::Yell); break;
@@ -302,7 +324,9 @@ void Hud::sendChat(client::Session& session) {
 }
 
 void Hud::setTarget(client::Session& session, std::uint64_t guid) {
-    if (guid == m_target) return;
+    if (guid == m_target) {
+        return;
+    }
     m_target = guid;
     session.setSelection(guid);
     log::debug("hud: target {:#x}", guid);
@@ -310,15 +334,21 @@ void Hud::setTarget(client::Session& session, std::uint64_t guid) {
 
 std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, const world::World& world,
                           const ObjectPresenter& presenter, const world::Camera& camera) const {
-    if (m_width <= 0 || m_height <= 0 || x < 0 || y < 0) return 0;
+    if (m_width <= 0 || m_height <= 0 || x < 0 || y < 0) {
+        return 0;
+    }
     const Ray ray = screenRay(camera, x, y, m_width, m_height);
     std::uint64_t best = 0;
     double bestDistance = camera.farPlane;
     session.objects().forEach([&](const object::Object& o) {
-        if (!isUnit(o) || o.guid() == session.playerGuid() || (o.u32(uf::UNIT_FIELD_FLAGS) & kNotSelectable)) return;
+        if (!isUnit(o) || o.guid() == session.playerGuid() || (o.u32(uf::UNIT_FIELD_FLAGS) & kNotSelectable)) {
+            return;
+        }
         const auto unit = presenter.unitOf(o.guid());
         const auto bounds = unit ? world.unitBounds(unit) : std::nullopt;
-        if (!bounds) return;
+        if (!bounds) {
+            return;
+        }
         if (const auto d = rayBoxDistance(ray, *bounds); d && *d < bestDistance) {
             bestDistance = *d;
             best = o.guid();
@@ -334,7 +364,9 @@ bool Hud::canAttack(const object::Object& o, const client::Session& session) con
     if ((self == nullptr) || o.guid() == self->guid()) {
         return false;
     }
-    if (!isUnit(o) || isDead(o)) return false;
+    if (!isUnit(o) || isDead(o)) {
+        return false;
+    }
     if ((o.u32(uf::UNIT_FIELD_FLAGS) & kNoAttackFlags) != 0u) {
         return false;
     }
@@ -372,17 +404,24 @@ const object::Object* Hud::nearestAttackable(const client::Session& session) con
     const auto here = self->estimate(session.now()).position;
     const object::Object* best = nullptr;
     double bestSq = kReach * kReach;
-    int units = 0, refused = 0;
+    int units = 0;
+    int refused = 0;
     session.objects().forEach([&](const object::Object& o) {
-        if (!isUnit(o) || o.guid() == self->guid()) return;
+        if (!isUnit(o) || o.guid() == self->guid()) {
+            return;
+        }
         ++units;
         if (m_refused.contains(o.guid())) {
             ++refused;
             return;
         }
-        if (!canAttack(o, session)) return;
+        if (!canAttack(o, session)) {
+            return;
+        }
         const auto p = o.estimate(session.now()).position;
-        const double dx = p.x - here.x, dy = p.y - here.y, dz = p.z - here.z;
+        const double dx = p.x - here.x;
+        const double dy = p.y - here.y;
+        const double dz = p.z - here.z;
         if (const double sq = dx * dx + dy * dy + dz * dz; sq < bestSq) {
             bestSq = sq;
             best = &o;
@@ -410,9 +449,13 @@ void Hud::tab(client::Session& session, bool reverse) {
     const auto collect = [&] {
         std::vector<TabCandidate> out;
         session.objects().forEach([&](const object::Object& o) {
-            if (!canAttack(o, session)) return;
+            if (!canAttack(o, session)) {
+                return;
+            }
             const auto p = o.estimate(session.now()).position;
-            if (auto c = tabCandidate(o.guid(), from, here.orientation, glm::vec3(p.x, p.y, p.z))) out.push_back(*c);
+            if (auto c = tabCandidate(o.guid(), from, here.orientation, glm::vec3(p.x, p.y, p.z))) {
+                out.push_back(*c);
+            }
         });
         return out;
     };
@@ -421,10 +464,11 @@ void Hud::tab(client::Session& session, bool reverse) {
         return o && canAttack(*o, session);
     };
     if (const auto next = m_tab.next(reverse, session.now(), m_target, collect, valid)) {
-        if (const auto* o = session.objects().find(*next))
+        if (const auto* o = session.objects().find(*next)) {
             log::debug("hud: tab -> {:#x} (template {} vs our {}, reaction {})", *next,
                        o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), selfTemplate,
                        m_factions.reactionFromPlayer(selfTemplate, o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE)));
+        }
         setTarget(session, *next);
     }
 }
@@ -457,7 +501,9 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
 }
 
 void Hud::stopAttack(client::Session& session) {
-    if (m_attacking == 0) return;
+    if (m_attacking == 0) {
+        return;
+    }
     m_attacking = 0;
     session.stopAttack();
     log::debug("hud: stopped attacking");
@@ -504,7 +550,9 @@ void Hud::retryAttack(client::Session& session, world::PlayerController* player)
     // we *reached* it, not from the last ask - asking again every half second would keep pushing that
     // moment away for ever, which is how this got stuck in the first place.)
     if (away <= kInReachForRefusal) {
-        if (m_inReachSince == 0) m_inReachSince = now;
+        if (m_inReachSince == 0) {
+            m_inReachSince = now;
+        }
         if (!session.attacking() && now - m_inReachSince >= kServerRefusalMs) {
             log::debug("hud: the server will not fight {:#x} at {:.1f} y, moving on", m_attacking, away);
             refuseTarget(session);
@@ -513,8 +561,12 @@ void Hud::retryAttack(client::Session& session, world::PlayerController* player)
     } else {
         m_inReachSince = 0;
     }
-    if (away > kAskSwingRange) return; // still walking over there; nothing to ask yet
-    if (now < m_lastSwingAsk + kRetrySwingMs) return;
+    if (away > kAskSwingRange) {
+        return; // still walking over there; nothing to ask yet
+    }
+    if (now < m_lastSwingAsk + kRetrySwingMs) {
+        return;
+    }
     m_lastSwingAsk = now;
     session.attack(m_attacking);
     log::debug("hud: asking for a swing at {:#x} ({:.1f} y)", m_attacking, away);
@@ -527,13 +579,18 @@ void Hud::collectCombatText(client::Session& session) {
     std::erase_if(m_floating, [&](const FloatingText& f) { return now - f.born >= kFloatMs; });
     const auto push = [&](CombatText text) {
         float offset = 0.0f;
-        for (const auto& f : m_floating)
-            if (f.guid == text.guid && now - f.born < 400) offset += kFloatStack;
+        for (const auto& f : m_floating) {
+            if (f.guid == text.guid && now - f.born < 400) {
+                offset += kFloatStack;
+            }
+        }
         m_floating.push_back(
             {.guid = text.guid, .text = std::move(text.text), .color = text.color, .born = now, .offset = offset});
     };
     for (const auto& event : session.takeCombatEvents()) {
-        if (event.target == m_attacking) ++m_hitsOnTarget; // it is being hit after all
+        if (event.target == m_attacking) {
+            ++m_hitsOnTarget; // it is being hit after all
+        }
         auto text = combatText(event, session.playerGuid());
         log::debug("hud: {:#x} -> {:#x}: {}{} at {:.1f}s", event.attacker, event.target, event.crit ? "critical " : "",
                    text.text, event.at / 1000.0);
@@ -543,7 +600,9 @@ void Hud::collectCombatText(client::Session& session) {
         push(swingErrorText(error));
         // Out of range and wrong facing are not refusals of the target, only of the moment: we are
         // walking towards it and asking again. "Cannot attack" and "dead target" are about the target.
-        if (error == net::SwingError::CantAttack || error == net::SwingError::DeadTarget) refuseTarget(session);
+        if (error == net::SwingError::CantAttack || error == net::SwingError::DeadTarget) {
+            refuseTarget(session);
+        }
     }
 }
 
@@ -551,12 +610,16 @@ void Hud::collectCombatText(client::Session& session) {
 // reaction is not the server's (T-0122), so a rabbit or a turkey can look hostile here and be
 // refused there - exactly what happens in the client when you try to attack one.
 void Hud::refuseTarget(client::Session& session) {
-    if (m_attacking == 0 || m_refused.contains(m_attacking)) return;
+    if (m_attacking == 0 || m_refused.contains(m_attacking)) {
+        return;
+    }
     const auto guid = m_attacking;
     m_refused.insert(guid);
     stopAttack(session);
     log::debug("hud: the server refused {:#x}, not trying it again", guid);
-    if (m_rightDown) m_attackNearest = true; // keep looking while the button is still held
+    if (m_rightDown) {
+        m_attackNearest = true; // keep looking while the button is still held
+    }
 }
 
 // Death, ghost and the requests around them, and the X key. Nothing else in the HUD applies while we
@@ -596,7 +659,9 @@ void Hud::updateLife(client::Session& session) {
         m_sitStandPressed = false;
         // orig: Script_SitStandOrDescendStart @ 0x0051B1D0 - sit when standing, else stand (not while
         // flying, where the key descends).
-        if (!session.dead()) session.requestStandState(session.standState() == 0 ? 1 : 0);
+        if (!session.dead()) {
+            session.requestStandState(session.standState() == 0 ? 1 : 0);
+        }
     }
 }
 
@@ -627,8 +692,9 @@ void Hud::runMacro(client::Session& session, world::PlayerController* player, st
         case Kind::Target: setTarget(session, unitNamed(session, line.arg)); break;
         case Kind::ClearTarget: setTarget(session, 0); break;
         case Kind::StartAttack:
-            if (const auto* o = m_target ? session.objects().find(m_target) : nullptr; o && canAttack(*o, session))
+            if (const auto* o = m_target ? session.objects().find(m_target) : nullptr; o && canAttack(*o, session)) {
                 attack(session, player, *o);
+            }
             break;
         case Kind::StopAttack: stopAttack(session); break;
         case Kind::Chat: say(session, line.arg); break;
@@ -645,12 +711,18 @@ std::uint64_t Hud::unitNamed(client::Session& session, std::string_view name) co
         return 0;
     }
     const auto at = me->position();
-    std::uint64_t exact = 0, prefix = 0;
-    double exactD = 1e30, prefixD = 1e30;
+    std::uint64_t exact = 0;
+    std::uint64_t prefix = 0;
+    double exactD = 1e30;
+    double prefixD = 1e30;
     session.objects().forEach([&](const object::Object& o) {
-        if (!object::isUnit(o) || o.guid() == session.playerGuid()) return;
+        if (!object::isUnit(o) || o.guid() == session.playerGuid()) {
+            return;
+        }
         const auto n = nameOf(o, session);
-        if (n.empty()) return;
+        if (n.empty()) {
+            return;
+        }
         const auto& p = o.position();
         const double d = (p.x - at.x) * (p.x - at.x) + (p.y - at.y) * (p.y - at.y) + (p.z - at.z) * (p.z - at.z);
         if (core::iequals(n, name) && d < exactD) {
@@ -748,7 +820,9 @@ void Hud::updateTargeting(client::Session& session, world::PlayerController* pla
             m_rightRelease.reset();
         }
     }
-    if (m_cancelCastPressed) m_spellBar->cancel(session);
+    if (m_cancelCastPressed) {
+        m_spellBar->cancel(session);
+    }
     m_cancelCastPressed = false;
     m_spellBar->update(session, player, spellTargetOf(session));
     // The targeting cursor follows the place under the mouse, graded at the mouse-over pick's pace.
@@ -768,8 +842,12 @@ void Hud::updateTargeting(client::Session& session, world::PlayerController* pla
 
 void Hud::updateSelection(client::Session& session, world::PlayerController* player, const world::World& world,
                           const ObjectPresenter& presenter, const world::Camera& camera) {
-    if (m_clearPressed) setTarget(session, 0);
-    if (m_tabPressed && !session.dead()) tab(session, m_tabReverse);
+    if (m_clearPressed) {
+        setTarget(session, 0);
+    }
+    if (m_tabPressed && !session.dead()) {
+        tab(session, m_tabReverse);
+    }
     if (m_click && !session.dead()) {
         log::debug("hud: click at ({:.0f}, {:.0f})", m_click->first, m_click->second);
         // A click on nothing clears the target, as in the client.
@@ -803,7 +881,9 @@ void Hud::updateCombat(client::Session& session, world::PlayerController* player
     if (m_attackNearest && !session.dead()) {
         m_attackNearest = false;
         m_rightDown = true;
-        if (const auto* o = nearestAttackable(session)) attack(session, player, *o);
+        if (const auto* o = nearestAttackable(session)) {
+            attack(session, player, *o);
+        }
     }
     if ((m_rightClick || m_attackPressed != 0) && !session.dead()) {
         auto press = m_attackPressed;
@@ -814,17 +894,23 @@ void Hud::updateCombat(client::Session& session, world::PlayerController* player
     }
     rightClickGround(session, player, world, presenter, camera);
     updateInteractions(session, player);
-    if (!m_rightDown && m_attacking != 0) stopAttack(session);
+    if (!m_rightDown && m_attacking != 0) {
+        stopAttack(session);
+    }
     // Not attacking (any more): the controller stops walking at the target. Without this a stopped attack left the
     // walk on, and the controller turned every step away from the corpse back into a run at it.
     if (m_attacking == 0 && player != nullptr) {
         player->setCombatTarget(std::nullopt);
     }
-    if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
+    if (m_attacking != 0 && !session.attacking()) {
+        retryAttack(session, player);
+    }
 }
 
 void Hud::updateSpellBar(client::Session& session, world::PlayerController* player) {
-    if (const auto macro = m_spellBar->takeMacro()) runMacro(session, player, *macro);
+    if (const auto macro = m_spellBar->takeMacro()) {
+        runMacro(session, player, *macro);
+    }
     if (m_spellBar->takeAttackToggle()) {
         // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
         if (m_attacking != 0) {
@@ -1471,9 +1557,13 @@ int Hud::reaction(const object::Object& unit, const object::Object& other, const
 }
 
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) const {
-    if (o.guid() == session.playerGuid()) return session.character().name;
+    if (o.guid() == session.playerGuid()) {
+        return session.character().name;
+    }
     if (o.type() == net::ObjectTypeId::Player) {
-        if (const auto* name = session.playerName(o.guid())) return name->name;
+        if (const auto* name = session.playerName(o.guid())) {
+            return name->name;
+        }
     } else if (const auto* creature = session.creatureName(o.u32(uf::OBJECT_FIELD_ENTRY), o.guid())) {
         return creature->name;
     }
@@ -1496,14 +1586,18 @@ void Hud::drawUnitFrame(float x, float y, const object::Object& o, client::Sessi
     const std::string_view name = nameOf(o, session);
     shadowed(m_body, x + 8, y + 4, name.empty() ? "..." : name, kText);
     std::uint32_t rank = 0;
-    if (o.type() == net::ObjectTypeId::Unit)
-        if (const auto* c = session.creatureName(o.u32(uf::OBJECT_FIELD_ENTRY), o.guid())) rank = c->rank;
+    if (o.type() == net::ObjectTypeId::Unit) {
+        if (const auto* c = session.creatureName(o.u32(uf::OBJECT_FIELD_ENTRY), o.guid())) {
+            rank = c->rank;
+        }
+    }
     UnitTextBuffer buf;
     const std::string_view level = levelText(o.u32(uf::UNIT_FIELD_LEVEL), rank, buf);
     shadowed(m_body, x + kFrameW - 8 - m_body.width(level), y + 4, level, kGold);
 
     const ui::Rect healthBar{.x = x + 8, .y = y + 26, .w = kFrameW - 16, .h = 14};
-    const auto health = o.u32(uf::UNIT_FIELD_HEALTH), maxHealth = o.u32(uf::UNIT_FIELD_MAXHEALTH);
+    const auto health = o.u32(uf::UNIT_FIELD_HEALTH);
+    const auto maxHealth = o.u32(uf::UNIT_FIELD_MAXHEALTH);
     m_draw->rect(healthBar, kBarBack);
     if (maxHealth > 0) {
         const float f = std::clamp(static_cast<float>(health) / static_cast<float>(maxHealth), 0.0f, 1.0f);
@@ -1526,18 +1620,30 @@ void Hud::drawUnitFrame(float x, float y, const object::Object& o, client::Sessi
 void Hud::drawNames(client::Session& session, const world::World& world, const ObjectPresenter& presenter,
                     const world::Camera& camera) {
     session.objects().forEach([&](const object::Object& o) {
-        if (!isUnit(o) || o.guid() == session.playerGuid()) return;
+        if (!isUnit(o) || o.guid() == session.playerGuid()) {
+            return;
+        }
         const bool player = o.type() == net::ObjectTypeId::Player;
-        if (!player && o.guid() != m_target && o.guid() != m_mouseOver) return;
+        if (!player && o.guid() != m_target && o.guid() != m_mouseOver) {
+            return;
+        }
         const auto unit = presenter.unitOf(o.guid());
         const auto bounds = unit ? world.unitBounds(unit) : std::nullopt;
-        if (!bounds) return;
+        if (!bounds) {
+            return;
+        }
         const glm::dvec3 top = boundsTop(*bounds) + glm::dvec3(0.0, 0.0, 0.4);
-        if (glm::distance(top, camera.position) > 100.0) return; // the client's name distance is a CVar too
+        if (glm::distance(top, camera.position) > 100.0) {
+            return; // the client's name distance is a CVar too
+        }
         const auto at = projectToScreen(camera, top, m_width, m_height);
-        if (!at || at->x < 0 || at->y < 0 || at->x > m_width || at->y > m_height) return;
+        if (!at || at->x < 0 || at->y < 0 || at->x > m_width || at->y > m_height) {
+            return;
+        }
         const std::string_view name = nameOf(o, session);
-        if (name.empty()) return;
+        if (name.empty()) {
+            return;
+        }
         const vec4 color = isDead(o) ? kDead : reactionColor(reactionOf(o, session), player);
         const float w = m_body.width(name);
         shadowed(m_body, at->x - w * 0.5f, at->y - m_body.lineHeight(), name, color);
@@ -1626,7 +1732,9 @@ void Hud::drawSelectionRing(const object::Object& target, const client::Session&
                             const ObjectPresenter& presenter, const world::Camera& camera) {
     const auto unit = presenter.unitOf(target.guid());
     const auto bounds = (unit != 0u) ? world.unitBounds(unit) : std::nullopt;
-    if (!bounds) return;
+    if (!bounds) {
+        return;
+    }
     const glm::vec3 extent = bounds->max - bounds->min;
     const float scale = glm::length(bounds->axes[0]);
     const double radius = std::max(0.6, 0.5 * std::max(extent.x, extent.y) * scale);
@@ -1638,7 +1746,9 @@ void Hud::drawSelectionRing(const object::Object& target, const client::Session&
         const double a = 2.0 * std::numbers::pi * i / kRingSegments;
         const auto at = projectToScreen(camera, centre + glm::dvec3(std::cos(a) * radius, std::sin(a) * radius, 0.0),
                                         m_width, m_height);
-        if (at && previous) m_draw->line(*previous, *at, 2.0f, color);
+        if (at && previous) {
+            m_draw->line(*previous, *at, 2.0f, color);
+        }
         previous = at;
     }
 }
@@ -1663,11 +1773,15 @@ void Hud::drawCombatText(client::Session& session, const world::World& world, co
         } else {
             const auto unit = presenter.unitOf(f.guid);
             const auto bounds = (unit != 0u) ? world.unitBounds(unit) : std::nullopt;
-            if (!bounds) continue;
+            if (!bounds) {
+                continue;
+            }
             top = boundsTop(*bounds) + glm::dvec3(0.0, 0.0, 0.2);
         }
         const auto at = projectToScreen(camera, top, m_width, m_height);
-        if (!at) continue;
+        if (!at) {
+            continue;
+        }
         const float t = static_cast<float>(now - f.born) / kFloatMs;
         const float rise = t * kFloatRise;
         const auto age = now - f.born;
@@ -1701,8 +1815,9 @@ void Hud::draw(const gx::FrameContext& frame, client::Session& session, const wo
     }
     drawNames(session, world, presenter, camera);
     drawCombatText(session, world, presenter, camera);
-    if (const auto* self = session.objects().find(session.playerGuid()))
+    if (const auto* self = session.objects().find(session.playerGuid())) {
         drawUnitFrame(kMargin, kMargin, *self, session, false);
+    }
     if (target != nullptr) {
         drawUnitFrame(kMargin * 2 + kFrameW, kMargin, *target, session, true);
         m_spellBar->drawTarget(*m_draw, m_body, *m_icons, session, target->guid(), kMargin * 2 + kFrameW,
@@ -1735,8 +1850,11 @@ void Hud::drawChat(client::Session& session) {
         // The name of a sender that the packet did not carry comes from the session's cache, which
         // asks the server for it - so the line is built again (and the name appears) as soon as the
         // answer is in, as long as it is still in the box. That is what the client does too.
-        if (entry.needsName())
-            if (const auto name = nameOf(entry.sender, session); !name.empty()) entry.setName(name);
+        if (entry.needsName()) {
+            if (const auto name = nameOf(entry.sender, session); !name.empty()) {
+                entry.setName(name);
+            }
+        }
         shadowed(m_body, kMargin + 6.0f, y, entry.line, entry.color);
         y += line;
     }
@@ -1793,8 +1911,9 @@ void Hud::drawMirrorTimers(const client::Session& session) {
             continue;
         }
         auto it = std::ranges::find(m_mirrorBars, std::optional{type}, &MirrorBar::type);
-        if (it == m_mirrorBars.end())
+        if (it == m_mirrorBars.end()) {
             it = std::ranges::find(m_mirrorBars, std::optional<std::uint32_t>{}, &MirrorBar::type);
+        }
         if (it->type == type && it->spellId == timer->spellId && !it->label.empty()) {
             continue;
         }

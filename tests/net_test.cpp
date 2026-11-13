@@ -16,8 +16,10 @@ using namespace ow::net;
 TEST_CASE("net: SHA-1 known answer") {
     const std::string_view abc = "abc";
     const auto d = sha1({reinterpret_cast<const std::uint8_t*>(abc.data()), abc.size()});
-    const Sha1Digest expected = {0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e,
-                                 0x25, 0x71, 0x78, 0x50, 0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d};
+    const Sha1Digest expected = {
+        0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e,
+        0x25, 0x71, 0x78, 0x50, 0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d,
+    };
     CHECK(d == expected);
 }
 
@@ -56,7 +58,9 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
     SrpChallenge ch;
     ch.g = 7;
     ch.N = toKey(N.get());
-    for (std::size_t i = 0; i < ch.salt.size(); ++i) ch.salt[i] = static_cast<std::uint8_t>(i * 7 + 1);
+    for (std::size_t i = 0; i < ch.salt.size(); ++i) {
+        ch.salt[i] = static_cast<std::uint8_t>(i * 7 + 1);
+    }
 
     const auto v = srp6Verifier("OPENWOW", "OPENWOW", ch.salt, ch.g, ch.N);
     REQUIRE(v.has_value());
@@ -102,7 +106,8 @@ TEST_CASE("net: SRP6 client proof matches an independent server computation") {
 }
 
 TEST_CASE("net: RC4 known answer (Key/Plaintext)") {
-    const std::string_view key = "Key", plain = "Plaintext";
+    const std::string_view key = "Key";
+    const std::string_view plain = "Plaintext";
     std::vector<std::uint8_t> data(plain.begin(), plain.end());
     Rc4 rc4({reinterpret_cast<const std::uint8_t*>(key.data()), key.size()});
     rc4.apply(data);
@@ -111,11 +116,14 @@ TEST_CASE("net: RC4 known answer (Key/Plaintext)") {
 }
 
 TEST_CASE("net: HMAC-SHA1 known answer (RFC 2202 case 2)") {
-    const std::string_view key = "Jefe", data = "what do ya want for nothing?";
+    const std::string_view key = "Jefe";
+    const std::string_view data = "what do ya want for nothing?";
     const auto mac = hmacSha1({reinterpret_cast<const std::uint8_t*>(key.data()), key.size()},
                               {reinterpret_cast<const std::uint8_t*>(data.data()), data.size()});
-    const Sha1Digest expected = {0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
-                                 0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79};
+    const Sha1Digest expected = {
+        0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
+        0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79,
+    };
     CHECK(mac == expected);
 }
 
@@ -190,7 +198,9 @@ TEST_CASE("net: name and creature query responses") {
     REQUIRE(parseCreatureQueryResponse(bytes));
     for (std::size_t n = 0; n < bytes.size(); ++n) {
         const auto parsed = parseCreatureQueryResponse(std::span<const std::uint8_t>(bytes.data(), n));
-        if (!parsed) continue;
+        if (!parsed) {
+            continue;
+        }
         CHECK_MESSAGE(!parsed->found, "a truncated response must not report a creature at ", n, " bytes");
         CHECK_MESSAGE(parsed->name.empty(), "a truncated response must not report a name at ", n, " bytes");
     }
@@ -236,8 +246,9 @@ ow::core::ByteWriter charEnumRecord(std::uint64_t guid, std::string_view name) {
 std::vector<std::uint8_t> charEnumPayload(std::size_t records) {
     ow::core::ByteWriter w;
     w.put(static_cast<std::uint8_t>(records));
-    for (std::size_t i = 0; i < records; ++i)
+    for (std::size_t i = 0; i < records; ++i) {
         w.bytes(std::move(charEnumRecord(0x2A + i, (i != 0) ? "Owtwo" : "Owshield")).data());
+    }
     return std::move(w).data();
 }
 

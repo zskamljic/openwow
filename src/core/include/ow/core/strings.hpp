@@ -35,22 +35,30 @@ namespace ow::core {
 
 [[nodiscard]] constexpr std::string toLowerAscii(std::string_view s) {
     std::string out(s);
-    for (char& c : out) c = toLowerAscii(c);
+    for (char& c : out) {
+        c = toLowerAscii(c);
+    }
     return out;
 }
 
 [[nodiscard]] constexpr std::string toUpperAscii(std::string_view s) {
     std::string out(s);
-    for (char& c : out) c = toUpperAscii(c);
+    for (char& c : out) {
+        c = toUpperAscii(c);
+    }
     return out;
 }
 
 // ASCII case-insensitive equality. Not std::ranges::equal with a tolower predicate:
 // that one passes a plain char to std::tolower, which is undefined for c >= 0x80.
 [[nodiscard]] constexpr bool iequals(std::string_view a, std::string_view b) noexcept {
-    if (a.size() != b.size()) return false;
+    if (a.size() != b.size()) {
+        return false;
+    }
     for (std::size_t i = 0; i < a.size(); ++i) {
-        if (toLowerAscii(a[i]) != toLowerAscii(b[i])) return false;
+        if (toLowerAscii(a[i]) != toLowerAscii(b[i])) {
+            return false;
+        }
     }
     return true;
 }
@@ -64,7 +72,9 @@ namespace ow::core {
 // `s` without leading and trailing spaces and tabs.
 [[nodiscard]] constexpr std::string_view trim(std::string_view s) noexcept {
     const auto first = s.find_first_not_of(" \t");
-    if (first == std::string_view::npos) return {};
+    if (first == std::string_view::npos) {
+        return {};
+    }
     return s.substr(first, s.find_last_not_of(" \t") - first + 1);
 }
 
@@ -115,7 +125,9 @@ template <class T> [[nodiscard]] std::optional<T> parseNumber(std::string_view s
     for (std::size_t i = 0; i < n; ++i) {
         const auto ca = toLowerAscii(a[i]);
         const auto cb = toLowerAscii(b[i]);
-        if (ca != cb) return ca <=> cb;
+        if (ca != cb) {
+            return ca <=> cb;
+        }
     }
     return a.size() <=> b.size();
 }
@@ -126,7 +138,9 @@ template <class T> [[nodiscard]] std::optional<T> parseNumber(std::string_view s
 // map already stores folded keys.
 [[nodiscard]] inline std::string foldPath(std::string_view path) {
     std::string out(path);
-    for (char& c : out) c = (c == '/') ? '\\' : toLowerAscii(c);
+    for (char& c : out) {
+        c = (c == '/') ? '\\' : toLowerAscii(c);
+    }
     return out;
 }
 
@@ -137,7 +151,9 @@ struct CaseInsensitiveHash {
     using is_transparent = void;
     [[nodiscard]] std::size_t operator()(std::string_view s) const noexcept {
         std::uint64_t h = 0xcbf29ce484222325ull;
-        for (const char c : s) h = (h ^ static_cast<unsigned char>(toLowerAscii(c))) * 0x100000001b3ull;
+        for (const char c : s) {
+            h = (h ^ static_cast<unsigned char>(toLowerAscii(c))) * 0x100000001b3ull;
+        }
         return static_cast<std::size_t>(h);
     }
 };

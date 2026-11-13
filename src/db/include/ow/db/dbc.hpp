@@ -40,7 +40,7 @@ enum class Locale : std::uint8_t {
     Unknown13 = 13,
     Unknown14 = 14,
     Unknown15 = 15,
-    Count = 16
+    Count = 16,
 };
 
 /// Number of uint32 fields a localised string occupies: 16 locales + 1 flags.

@@ -71,8 +71,9 @@ TEST_CASE("pet: a zero guid is no pet, and a cut-off bar is refused") {
     REQUIRE(gone);
     CHECK(gone->pet == 0);
     auto bytes = impSpells();
-    for (std::size_t n = 0; n < bytes.size(); ++n)
+    for (std::size_t n = 0; n < bytes.size(); ++n) {
         CHECK_MESSAGE(!parsePetSpells(std::span<const std::uint8_t>(bytes.data(), n)), "accepted ", n, " bytes");
+    }
 }
 
 TEST_CASE("pet: CMSG_PET_ACTION is the pet, the slot as it is, the target") {

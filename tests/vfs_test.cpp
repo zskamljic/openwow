@@ -55,13 +55,13 @@ TEST_CASE("vfs: a patch's delete marker removes the file" * doctest::skip(!ow::t
     // Creature\Dragon). The client's lookup stops at the marker (SFile_LookupFile 0x0045FA10).
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    for (const auto* gone : {"World\\Maps\\Kalimdor\\Kalimdor_47_14.adt", "Creature\\Nefarian\\DragonNefarian.m2"}) {
+    for (const auto* gone : {R"(World\Maps\Kalimdor\Kalimdor_47_14.adt)", "Creature\\Nefarian\\DragonNefarian.m2"}) {
         CAPTURE(gone);
         CHECK_FALSE(fs.exists(gone));
         CHECK(fs.read(gone).error() == ow::vfs::ReadError::NotFound);
     }
     std::size_t listed = 0;
-    fs.list("World\\Maps\\Kalimdor\\Kalimdor_4?_1?.adt", [&](std::string_view name) {
+    fs.list(R"(World\Maps\Kalimdor\Kalimdor_4?_1?.adt)", [&](std::string_view name) {
         ++listed;
         CHECK(name.find("Kalimdor_47_14") == std::string_view::npos);
     });
@@ -113,7 +113,9 @@ TEST_CASE("vfs: prefetched bytes are handed to the next read") {
 
     // The cache is bounded: old entries go first.
     const std::vector<std::uint8_t> big(ow::vfs::FileSystem::kPrefetchBudget / 4, 7);
-    for (int i = 0; i < 5; ++i) fs.keep("big" + std::to_string(i), big);
+    for (int i = 0; i < 5; ++i) {
+        fs.keep("big" + std::to_string(i), big);
+    }
     CHECK_FALSE(fs.read("big0").has_value());
     CHECK(fs.read("big4").has_value());
 }

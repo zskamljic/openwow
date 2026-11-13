@@ -46,7 +46,9 @@ world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
     constexpr std::uint16_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
     for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
         const auto entry = o.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + slot * kStride));
-        if (entry == 0) continue;
+        if (entry == 0) {
+            continue;
+        }
         if (const auto row = m_items->find(entry)) {
             equipment.displayIds[slot] = row->getUInt32(db::schema::Item::kDisplayInfoId);
             equipment.inventoryTypes[slot] =
@@ -62,9 +64,15 @@ world::Equipment LookResolver::corpseEquipment(const object::Object& o) {
     const auto flags = o.u32(uf::CORPSE_FIELD_FLAGS);
     for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
         const auto s = static_cast<EquipmentSlot>(slot);
-        if (s == EquipmentSlot::Ranged) continue;
-        if (s == EquipmentSlot::Head && (flags & kCorpseHideHelm) != 0) continue;
-        if (s == EquipmentSlot::Back && (flags & kCorpseHideCloak) != 0) continue;
+        if (s == EquipmentSlot::Ranged) {
+            continue;
+        }
+        if (s == EquipmentSlot::Head && (flags & kCorpseHideHelm) != 0) {
+            continue;
+        }
+        if (s == EquipmentSlot::Back && (flags & kCorpseHideCloak) != 0) {
+            continue;
+        }
         const auto item = o.u32(static_cast<std::uint16_t>(uf::CORPSE_FIELD_ITEM + slot));
         equipment.displayIds[slot] = item & 0xFFFFFF;
         equipment.inventoryTypes[slot] = static_cast<std::uint8_t>(item >> 24);
@@ -78,7 +86,9 @@ Look LookResolver::of(const object::Object& o) const {
     case net::ObjectTypeId::Player:
     case net::ObjectTypeId::Unit: {
         const auto display = o.u32(uf::UNIT_FIELD_DISPLAYID);
-        if (display == 0) return look;
+        if (display == 0) {
+            return look;
+        }
         if (o.type() == net::ObjectTypeId::Player && display == o.u32(uf::UNIT_FIELD_NATIVEDISPLAYID)) {
             look.kind = Look::Kind::Character;
             look.character = {
@@ -103,7 +113,9 @@ Look LookResolver::of(const object::Object& o) const {
         }
         const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
         const auto row = m_gameObjectDisplays->find(display);
-        if (!row) return look;
+        if (!row) {
+            return look;
+        }
         std::string model(row->getString(db::schema::GameObjectDisplayInfo::kModel));
         if (model.empty()) {
             return look;
@@ -134,7 +146,9 @@ Look LookResolver::of(const object::Object& o) const {
             return look;
         }
         const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
-        if (display == 0) return look;
+        if (display == 0) {
+            return look;
+        }
         const auto info = (m_creatureDisplays != nullptr) ? m_creatureDisplays->find(display) : std::nullopt;
         const auto model = info && (m_creatureModels != nullptr)
                                ? m_creatureModels->find(info->getUInt32(db::schema::CreatureDisplayInfo::kModelId))
@@ -166,10 +180,14 @@ Look LookResolver::of(const object::Object& o) const {
 // 0x00AD6628) in World\Generic\PassiveDoodads\DeathSkeletons\. A race ChrRaces lacks gets nothing.
 std::optional<std::string> LookResolver::bonesModel(std::uint8_t race, std::uint8_t gender) const {
     const auto row = (m_races != nullptr) ? m_races->find(race) : std::nullopt;
-    if (!row) return std::nullopt;
+    if (!row) {
+        return std::nullopt;
+    }
     const auto name = row->getString(db::schema::ChrRaces::kClientFileString);
-    if (name.empty()) return std::nullopt;
-    return std::format("World\\Generic\\PassiveDoodads\\DeathSkeletons\\{}{}DeathSkeleton.mdx", name,
+    if (name.empty()) {
+        return std::nullopt;
+    }
+    return std::format(R"(World\Generic\PassiveDoodads\DeathSkeletons\{}{}DeathSkeleton.mdx)", name,
                        gender == 0 ? "Male" : "Female");
 }
 

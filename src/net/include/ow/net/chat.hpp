@@ -165,7 +165,7 @@ struct ChatCommand {
         Whisper, // "/w name text" -> target
         Channel, // "/1 text" -> channelIndex, the channel's name filled in by the caller
         Join,    // "/join General" -> target
-        Leave    // "/leave General" -> target
+        Leave,   // "/leave General" -> target
     };
     Kind kind = Kind::Say;
     std::string target;
@@ -233,7 +233,7 @@ struct ChannelNotice {
         WrongPassword, // 0x04
         NotMember,     // 0x05 the answer to a list query for a channel we are not on
         NotModerator,  // 0x06
-        Other          // the rest (0x07..0x17): moderation and ownership, not chat
+        Other,         // the rest (0x07..0x17): moderation and ownership, not chat
     };
     Kind kind = Kind::Other;
     std::string name;

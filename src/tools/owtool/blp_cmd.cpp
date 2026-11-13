@@ -40,9 +40,13 @@ int readBlp(const ow::vfs::FileSystem& fs, const std::string& path, std::vector<
 }
 
 int runInfo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.size() != 1) return 2;
+    if (args.size() != 1) {
+        return 2;
+    }
     std::vector<std::uint8_t> data;
-    if (readBlp(fs, args[0], data) != 0) return 1;
+    if (readBlp(fs, args[0], data) != 0) {
+        return 1;
+    }
 
     auto parsed = fmt::BlpFile::parse(data);
     if (!parsed) {
@@ -62,16 +66,19 @@ int runInfo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
 }
 
 int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.size() < 2) return 2;
+    if (args.size() < 2) {
+        return 2;
+    }
     const std::string& path = args[0];
     const std::string& outPath = args[1];
     std::size_t level = 0;
     ow::core::ArgParser p{std::span{args}.subspan(2), "owtool blp topng"};
     while (p.next()) {
-        if (p.is("--level"))
+        if (p.is("--level")) {
             level = p.asUInt(level); // from_chars junk/overflow rejection handled by ArgParser
-        else
+        } else {
             p.fail("unknown option");
+        }
     }
     if (p.failed()) {
         ow::log::error("owtool blp topng: {}", p.what());
@@ -79,7 +86,9 @@ int runTopng(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args
     }
 
     std::vector<std::uint8_t> data;
-    if (readBlp(fs, path, data) != 0) return 1;
+    if (readBlp(fs, path, data) != 0) {
+        return 1;
+    }
     auto parsed = fmt::BlpFile::parse(data);
     if (!parsed) {
         std::println(stderr, "{}: {}", path, parsed.error());
@@ -103,10 +112,11 @@ std::optional<std::size_t> parseLimit(std::span<const std::string> args) {
     std::size_t limit = 0;
     ow::core::ArgParser p{args, "owtool blp scan"};
     while (p.next()) {
-        if (p.is("--limit"))
+        if (p.is("--limit")) {
             limit = p.asUInt(limit);
-        else
+        } else {
             p.fail("unknown option");
+        }
     }
     if (p.failed()) {
         ow::log::error("owtool blp scan: {}", p.what());
@@ -139,7 +149,9 @@ struct BlpScan {
         const auto& b = *parsed;
         ++levelCounts[b.levelCount()];
         for (std::size_t i = 0; i < b.levelCount(); ++i) {
-            if (b.storedLevelSize(i) == b.expectedLevelSize(i)) continue;
+            if (b.storedLevelSize(i) == b.expectedLevelSize(i)) {
+                continue;
+            }
             ++mismatchedSizes;
             if (shown < 5) {
                 std::println("  size differs: {} level {} stored {} expected {} ({}x{}, {} levels)", name, i,
@@ -152,36 +164,48 @@ struct BlpScan {
         ++combinations[key];
         examples.try_emplace(key, std::string(name));
         // Decode level 0 to catch anything the header scan alone would miss.
-        if (auto img = fmt::decodeMip(b, 0); !img) ++failures[std::format("level 0: {}", img.error())];
+        if (auto img = fmt::decodeMip(b, 0); !img) {
+            ++failures[std::format("level 0: {}", img.error())];
+        }
     }
 
     void print(const std::string& mask) {
         std::println("scanned {} files matching {}", seen, mask);
         std::println("\nheader combinations:");
-        for (const auto& [key, count] : combinations | std::views::reverse)
+        for (const auto& [key, count] : combinations | std::views::reverse) {
             std::println("  {:>7}  {:<52} e.g. {}", count, key, examples[key]);
+        }
         if (!failures.empty()) {
             std::println("\nfailures:");
-            for (const auto& [key, count] : failures) std::println("  {:>7}  {}", count, key);
+            for (const auto& [key, count] : failures) {
+                std::println("  {:>7}  {}", count, key);
+            }
         }
         std::println("\nlevels per file:");
-        for (const auto& [count, files] : levelCounts) std::println("  {:>7} files have {} levels", files, count);
+        for (const auto& [count, files] : levelCounts) {
+            std::println("  {:>7} files have {} levels", files, count);
+        }
         std::println("\nlevels whose stored size differs from the computed one: {}", mismatchedSizes);
     }
 };
 
 int runScan(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.empty()) return 2;
+    if (args.empty()) {
+        return 2;
+    }
     const auto limit = parseLimit(std::span(args).subspan(1));
-    if (!limit) return 2;
+    if (!limit) {
+        return 2;
+    }
     BlpScan scan;
     fs.list(
         args[0],
         [&](std::string_view name) {
-            if (auto data = fs.read(name))
+            if (auto data = fs.read(name)) {
                 scan.add(name, *data);
-            else
+            } else {
                 ++scan.failures["read failed"];
+            }
         },
         *limit);
     scan.print(args[0]);
@@ -191,11 +215,19 @@ int runScan(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
 } // namespace
 
 int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.empty()) return 2;
+    if (args.empty()) {
+        return 2;
+    }
     const auto& cmd = args[0];
     const std::vector<std::string> rest{args.begin() + 1, args.end()};
-    if (cmd == "info") return runInfo(fs, rest);
-    if (cmd == "topng") return runTopng(fs, rest);
-    if (cmd == "scan") return runScan(fs, rest);
+    if (cmd == "info") {
+        return runInfo(fs, rest);
+    }
+    if (cmd == "topng") {
+        return runTopng(fs, rest);
+    }
+    if (cmd == "scan") {
+        return runScan(fs, rest);
+    }
     return 2;
 }

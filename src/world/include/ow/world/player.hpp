@@ -83,7 +83,7 @@ public:
     // so the stand state may. `finished`: the one-shot the unit is playing has reached its end. Returns
     // the animation to play while idle; nullopt means stand (or what else is playing).
     std::optional<StandAnimation> update(std::uint8_t state, bool idle, bool finished);
-    std::uint8_t state() const { return m_state.value_or(stand::kStand); }
+    [[nodiscard]] std::uint8_t state() const { return m_state.value_or(stand::kStand); }
     // Whether update() has run: before it, state() is a default, not something the server said.
     [[nodiscard]] bool known() const { return m_state.has_value(); }
 
@@ -137,7 +137,7 @@ enum class SwimState {
     Land,    // no liquid under us
     Wade,    // the surface above the feet, shallow enough to walk in it
     Surface, // swimming, at the surface: SwimIdle, bobbing
-    Under    // swimming, below the surface
+    Under,   // swimming, below the surface
 };
 
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per session; members grouped by what they do
@@ -239,14 +239,18 @@ public:
     // ghost the server turns us into afterwards is a separate thing and does walk - setDead(false)
     // for it, with the server's (slower) speeds.
     void setDead(bool dead) {
-        if (m_dead == dead) return;
+        if (m_dead == dead) {
+            return;
+        }
         m_dead = dead;
-        if (!dead) return;
+        if (!dead) {
+            return;
+        }
         m_combat = false;
         m_combatTarget.reset();
         m_animation = anim::kDeath; // a one-shot; animationLoops() knows it does not loop
     }
-    bool dead() const { return m_dead; }
+    [[nodiscard]] bool dead() const { return m_dead; }
     // What our model has to twist (key bones 4 SpineLow, 6 Head) and whether we ride: the model yaw lags the
     // facing only on a model with either bone, and a mount takes no spine twist (UnitModelYaw).
     void setModel(bool hasSpine, bool hasHead, bool mounted) {
@@ -262,29 +266,35 @@ public:
     // A ghost, for the look: the client draws it with the model's ghost (GhostModel.dbc) instead of
     // the character itself. Only the app's renderer cares.
     void setGhost(bool ghost) { m_ghost = ghost; }
-    bool ghost() const { return m_ghost; }
+    [[nodiscard]] bool ghost() const { return m_ghost; }
 
-    const MoveState& moveState() const { return m_move; }
+    [[nodiscard]] const MoveState& moveState() const { return m_move; }
     // Swimming (T-0125): the state, the surface height it is compared against, and the bob the
     // client applies at the surface.
-    SwimState swimState() const { return m_swim; }
-    bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
+    [[nodiscard]] SwimState swimState() const { return m_swim; }
+    [[nodiscard]] bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
     // Flying (MovementFlag Flying 0x2000000): taken off with canFly (CMovement_StartFlying 0x00989890).
     [[nodiscard]] bool flying() const { return m_flying; }
-    std::optional<float> liquidHeight() const { return m_liquidHeight; }
-    float swimBob() const { return m_swimBob; }
+    [[nodiscard]] std::optional<float> liquidHeight() const { return m_liquidHeight; }
+    [[nodiscard]] float swimBob() const { return m_swimBob; }
     // The pitch we swim along (radians, positive up): the view's while steering with the mouse, level at the
     // surface while the view looks less than 18 degrees down (cameraDive).
     [[nodiscard]] float swimPitch() const { return m_swimPitch; }
-    const glm::dvec3& position() const { return m_position; }
-    float orientation() const { return m_orientation; }
-    bool airborne() const { return m_airborne; }
-    std::uint16_t animation() const { return m_animation; }
+    [[nodiscard]] const glm::dvec3& position() const { return m_position; }
+    [[nodiscard]] float orientation() const { return m_orientation; }
+    [[nodiscard]] bool airborne() const { return m_airborne; }
+    [[nodiscard]] std::uint16_t animation() const { return m_animation; }
     // The one-shots that play once and hold their last frame until something else starts.
-    bool animationLoops() const {
-        if (m_dead) return false; // lying there is the end of the death animation
-        if (m_spellAnimation && m_animation == *m_spellAnimation) return m_spellLoop;
-        if (m_standAnimation && m_animation == m_standAnimation->animation) return m_standAnimation->loop;
+    [[nodiscard]] bool animationLoops() const {
+        if (m_dead) {
+            return false; // lying there is the end of the death animation
+        }
+        if (m_spellAnimation && m_animation == *m_spellAnimation) {
+            return m_spellLoop;
+        }
+        if (m_standAnimation && m_animation == m_standAnimation->animation) {
+            return m_standAnimation->loop;
+        }
         return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
     }
     // Any of the common set's melee swings (they are one-shots, and only the two we are playing
@@ -293,11 +303,11 @@ public:
         return animation == anim::kAttackUnarmed || animation == anim::kAttack1 || animation == anim::kAttack2;
     }
     // The next swing this controller will play, in seconds from now (0 when it is not fighting).
-    float nextSwingIn() const { return m_nextSwing; }
+    [[nodiscard]] float nextSwingIn() const { return m_nextSwing; }
 
     // The collision size (CreatureModelData of the player's model); defaults to a human's.
     void setShape(const UnitShape& shape);
-    const UnitShape& shape() const { return m_shape; }
+    [[nodiscard]] const UnitShape& shape() const { return m_shape; }
 
     // Third-person camera orbiting the head (eyeHeight above the feet), as the client collides it: the
     // pivot drops under a low ceiling, and the camera stops short of walls and the ground behind.
@@ -312,7 +322,7 @@ public:
 private:
     // The steps of update().
     void steer(float dt, const PlayerInput& in);
-    glm::vec2 groundVelocity(float fwd, float side, bool walk) const;
+    [[nodiscard]] glm::vec2 groundVelocity(float fwd, float side, bool walk) const;
     void move(float dt, const glm::vec2& step, const CollisionFn& collide);
     void updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
                          bool wasAirborne, bool airStart, float dt);

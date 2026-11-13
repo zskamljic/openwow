@@ -200,16 +200,25 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),
                  registry.templateCount(), log.problemCount(), vm->errors().size());
-    for (const auto& error : vm->errors()) std::println(stderr, "lua: {}", error);
+    for (const auto& error : vm->errors()) {
+        std::println(stderr, "lua: {}", error);
+    }
     if (listFrames) {
         // The names, for the diff against the original's frame list (T-0146). Sorted so the diff does
         // not depend on creation order.
         std::vector<std::pair<std::string, bool>> names; // name, isFrame
-        for (const auto& frame : registry.frames()) names.emplace_back(std::string(frame->name()), true);
-        for (const auto& frame : registry.frames())
-            for (const auto* region : frame->regions()) names.emplace_back(std::string(region->name()), false);
+        for (const auto& frame : registry.frames()) {
+            names.emplace_back(std::string(frame->name()), true);
+        }
+        for (const auto& frame : registry.frames()) {
+            for (const auto* region : frame->regions()) {
+                names.emplace_back(std::string(region->name()), false);
+            }
+        }
         std::ranges::sort(names);
-        for (const auto& [name, isFrame] : names) std::println("{} {}", isFrame ? "frame" : "region", name);
+        for (const auto& [name, isFrame] : names) {
+            std::println("{} {}", isFrame ? "frame" : "region", name);
+        }
     }
     if (!luaFile.empty()) {
         if (!runLuaFile(*vm, luaFile)) {
@@ -225,7 +234,9 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
 } // namespace
 
 int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.size() >= 2 && args[0] == "load") return runLoad(fs, {args.begin() + 1, args.end()});
+    if (args.size() >= 2 && args[0] == "load") {
+        return runLoad(fs, {args.begin() + 1, args.end()});
+    }
     std::println(stderr, "usage: owtool ui load <toc> [--debug N] [--game]");
     return 2;
 }

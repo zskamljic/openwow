@@ -56,7 +56,9 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
     CHECK(look->geosets->hair == 11);
     CHECK(look->geosets->values[3] == 4);
     CHECK(look->geosets->values[1] == 0);
-    for (const auto& layer : look->body) CHECK_MESSAGE(fs.read(layer.texture).has_value(), layer.texture);
+    for (const auto& layer : look->body) {
+        CHECK_MESSAGE(fs.read(layer.texture).has_value(), layer.texture);
+    }
 
     const auto image = compositeBody(fs, look->body);
     CHECK(image.width == kBodyTextureSize);

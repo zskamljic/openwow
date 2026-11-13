@@ -74,10 +74,14 @@ int usage() {
 }
 
 int runMpq(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.empty()) return usage();
+    if (args.empty()) {
+        return usage();
+    }
     const auto& cmd = args[0];
     if (cmd == "archives") {
-        for (const auto& p : fs.mountedArchives()) std::println("{}", p.string());
+        for (const auto& p : fs.mountedArchives()) {
+            std::println("{}", p.string());
+        }
         return 0;
     }
     if (cmd == "ls" && args.size() == 2) {
@@ -108,7 +112,8 @@ int runMpq(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 
 void hexdump(const std::vector<std::uint8_t>& bytes) {
     for (std::size_t row = 0; row < bytes.size(); row += 16) {
-        std::string hex, ascii;
+        std::string hex;
+        std::string ascii;
         for (std::size_t i = row; i < row + 16; ++i) {
             if (i < bytes.size()) {
                 hex += std::format("{:02x} ", bytes[i]);
@@ -129,11 +134,14 @@ int runPktUpdates(const std::string& path) {
     }
     namespace op = ow::net::opcode;
     ow::object::ObjectManager objects;
-    std::size_t packets = 0, blocks = 0, failures = 0;
+    std::size_t packets = 0;
+    std::size_t blocks = 0;
+    std::size_t failures = 0;
     for (const auto& p : capture->packets) {
         if (p.direction != ow::net::Direction::ServerToClient ||
-            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT))
+            (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT)) {
             continue;
+        }
         ++packets;
         auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
         if (!parsed) {
@@ -184,9 +192,13 @@ int runPktGameObjects(const std::string& path) {
             continue;
         }
         auto parsed = ow::net::parseUpdatePacket(p.opcode, p.payload);
-        if (!parsed) continue;
+        if (!parsed) {
+            continue;
+        }
         for (const auto& b : *parsed) {
-            if (b.objectType != ow::net::ObjectTypeId::GameObject || !b.movement) continue;
+            if (b.objectType != ow::net::ObjectTypeId::GameObject || !b.movement) {
+                continue;
+            }
             ow::object::Object o(b.guid, b.objectType);
             o.applyValues(b.values);
             const auto& m = *b.movement;
@@ -272,15 +284,21 @@ int runPktObjects(const std::string& path) {
 }
 
 int runPkt(const std::vector<std::string>& args) {
-    if (args.size() == 2 && args[0] == "updates") return runPktUpdates(args[1]);
+    if (args.size() == 2 && args[0] == "updates") {
+        return runPktUpdates(args[1]);
+    }
     if (args.size() == 2 && args[0] == "objects") {
         return runPktObjects(args[1]);
     }
-    if (args.size() == 2 && args[0] == "gameobjects") return runPktGameObjects(args[1]);
+    if (args.size() == 2 && args[0] == "gameobjects") {
+        return runPktGameObjects(args[1]);
+    }
     if (args.size() == 2 && args[0] == "items") {
         return runPktItems(args[1]);
     }
-    if (args.size() < 2 || args[0] != "dump") return usage();
+    if (args.size() < 2 || args[0] != "dump") {
+        return usage();
+    }
     bool hex = false;
     const char* env = std::getenv("OPENWOW_OPCODES_H");
     const char* home = std::getenv("HOME"); // NOLINT(concurrency-mt-unsafe) a command-line tool, one thread
@@ -289,12 +307,13 @@ int runPkt(const std::vector<std::string>& args) {
                                   : std::string(home != nullptr ? home : "") +
                                         "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--hex")
+        if (args[i] == "--hex") {
             hex = true;
-        else if (args[i] == "--opcodes" && i + 1 < args.size())
+        } else if (args[i] == "--opcodes" && i + 1 < args.size()) {
             opcodesPath = args[++i];
-        else
+        } else {
             return usage();
+        }
     }
 
     auto capture = ow::net::readCapture(args[1]);
@@ -303,7 +322,9 @@ int runPkt(const std::vector<std::string>& args) {
         return 1;
     }
     auto names = ow::net::loadOpcodeNames(opcodesPath);
-    if (!names) ow::log::warn("opcode names unavailable ({}): {}", opcodesPath, names.error());
+    if (!names) {
+        ow::log::warn("opcode names unavailable ({}): {}", opcodesPath, names.error());
+    }
 
     std::println("# build {}, {} packets", capture->build, capture->packets.size());
     for (const auto& p : capture->packets) {
@@ -316,34 +337,41 @@ int runPkt(const std::vector<std::string>& args) {
         std::println("{:>9.3f}s {} 0x{:03X} {:<40} {:>6} bytes", p.timeMs / 1000.0,
                      p.direction == ow::net::Direction::ClientToServer ? "C>S" : "S>C", p.opcode, name,
                      p.payload.size());
-        if (hex) hexdump(p.payload);
+        if (hex) {
+            hexdump(p.payload);
+        }
     }
     return 0;
 }
 
 int runAuth(const std::vector<std::string>& args) {
-    std::string host = "127.0.0.1", user, pass;
+    std::string host = "127.0.0.1";
+    std::string user;
+    std::string pass;
     std::uint16_t port = 3724;
     // The span entry point also catches a flag with no value, which the old `args.size() % 2` guard
     // only caught by accident of parity.
     ow::core::ArgParser p{args, "owtool auth"};
     while (p.next()) {
-        if (p.is("--host"))
+        if (p.is("--host")) {
             host = p.text();
-        else if (p.is("--port"))
+        } else if (p.is("--port")) {
             port = p.asPort(port);
-        else if (p.is("--user"))
+        } else if (p.is("--user")) {
             user = p.text();
-        else if (p.is("--pass"))
+        } else if (p.is("--pass")) {
             pass = p.text();
-        else
+        } else {
             p.fail("unknown option");
+        }
     }
     if (p.failed()) {
         ow::log::error("{}", p.what());
         return usage();
     }
-    if (user.empty()) return usage();
+    if (user.empty()) {
+        return usage();
+    }
 
     auto client = ow::net::AuthClient::login(host, port, user, pass);
     if (!client) {
@@ -405,7 +433,9 @@ int dbcHeaders(const ow::vfs::FileSystem& fs) {
             continue;
         }
         std::string shortName = path;
-        if (shortName.starts_with("DBFilesClient\\")) shortName = shortName.substr(14);
+        if (shortName.starts_with("DBFilesClient\\")) {
+            shortName = shortName.substr(14);
+        }
         std::println("{:<45} {:>8} {:>6} {:>8} {:>10}", shortName, dbc->recordCount(), dbc->fieldCount(),
                      dbc->recordSize(), dbc->stringBlockSize());
     }
@@ -420,8 +450,14 @@ int dbcInfo(const ow::vfs::FileSystem& fs, std::string_view name) {
         return 1;
     }
     std::println("File: {}, size: {} bytes", path, data->size());
-    if (data->size() < 20) return 0;
-    uint32_t magic, recCount, fCount, rSize, strSize;
+    if (data->size() < 20) {
+        return 0;
+    }
+    uint32_t magic = 0;
+    uint32_t recCount = 0;
+    uint32_t fCount = 0;
+    uint32_t rSize = 0;
+    uint32_t strSize = 0;
     std::memcpy(&magic, data->data(), 4);
     std::memcpy(&recCount, data->data() + 4, 4);
     std::memcpy(&fCount, data->data() + 8, 4);
@@ -473,14 +509,19 @@ void printField(const ow::db::RecordView& rec, std::uint32_t field, ow::db::Colu
 void dumpRecord(const ow::db::DbcFile& dbc, std::span<const ow::db::ColumnType> types, uint32_t i, bool csv) {
     const auto rec = dbc.record(i);
     const char* separator = csv ? "," : "\t";
-    if (!csv) std::print("{}", i);
+    if (!csv) {
+        std::print("{}", i);
+    }
     const auto fields = types.empty() ? rec.size() : types.size();
     for (std::size_t f = 0; f < fields; ++f) {
-        if (!csv || f > 0) std::print("{}", separator);
-        if (types.empty())
+        if (!csv || f > 0) {
+            std::print("{}", separator);
+        }
+        if (types.empty()) {
             std::print("{:02x}", rec.raw()[f]);
-        else
+        } else {
             printField(rec, static_cast<std::uint32_t>(f), types[f]);
+        }
     }
     std::println("");
 }
@@ -502,38 +543,54 @@ std::optional<ow::db::DbcFile> loadDbc(const ow::vfs::FileSystem& fs, std::strin
 
 int dbcDump(const ow::vfs::FileSystem& fs, std::string_view name, bool csv) {
     const auto dbc = loadDbc(fs, name);
-    if (!dbc) return 1;
+    if (!dbc) {
+        return 1;
+    }
     const auto types = ow::db::columnTypes(*dbc, normalizeDbcPath(name));
     if (!csv) {
         std::println("# {}: {} records, {} fields, {} bytes/record, {} string block", normalizeDbcPath(name),
                      dbc->recordCount(), dbc->fieldCount(), dbc->recordSize(), dbc->stringBlockSize());
     }
-    for (uint32_t i = 0; i < dbc->recordCount(); ++i) dumpRecord(*dbc, types, i, csv);
+    for (uint32_t i = 0; i < dbc->recordCount(); ++i) {
+        dumpRecord(*dbc, types, i, csv);
+    }
     return 0;
 }
 
 // The inferred type of each column with its byte offset (what `db::schema` constants are).
 int dbcColumns(const ow::vfs::FileSystem& fs, std::string_view name) {
     const auto dbc = loadDbc(fs, name);
-    if (!dbc) return 1;
+    if (!dbc) {
+        return 1;
+    }
     const auto types = ow::db::columnTypes(*dbc, normalizeDbcPath(name));
     if (types.empty()) {
         std::println("{}: records are not {} 4-byte fields", normalizeDbcPath(name), dbc->fieldCount());
         return 0;
     }
-    for (std::size_t f = 0; f < types.size(); ++f)
+    for (std::size_t f = 0; f < types.size(); ++f) {
         std::println("{}\t{}\t{}", f, f * 4, ow::db::columnTypeName(types[f]));
+    }
     return 0;
 }
 
 int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
-    if (args.empty()) return usage();
+    if (args.empty()) {
+        return usage();
+    }
     const auto& cmd = args[0];
-    if (cmd == "headers") return dbcHeaders(fs);
-    if (cmd == "info" && args.size() == 2) return dbcInfo(fs, args[1]);
-    if (cmd == "columns" && args.size() == 2) return dbcColumns(fs, args[1]);
-    if (cmd == "dump" && (args.size() == 2 || (args.size() == 3 && args[2] == "--csv")))
+    if (cmd == "headers") {
+        return dbcHeaders(fs);
+    }
+    if (cmd == "info" && args.size() == 2) {
+        return dbcInfo(fs, args[1]);
+    }
+    if (cmd == "columns" && args.size() == 2) {
+        return dbcColumns(fs, args[1]);
+    }
+    if (cmd == "dump" && (args.size() == 2 || (args.size() == 3 && args[2] == "--csv"))) {
         return dbcDump(fs, args[1], args.size() == 3);
+    }
     return usage();
 }
 
@@ -551,32 +608,53 @@ int main(int argc, char** argv) {
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "--client" && i + 1 < argc)
+        if (a == "--client" && i + 1 < argc) {
             clientDir = argv[++i];
-        else if (a == "-v")
+        } else if (a == "-v") {
             ow::log::setLevel(ow::log::Level::Debug);
-        else
+        } else {
             args.push_back(std::move(a));
+        }
     }
-    if (args.empty()) return usage();
-    if (args[0] == "pkt") return runPkt({args.begin() + 1, args.end()});
-    if (args[0] == "auth") return runAuth({args.begin() + 1, args.end()});
+    if (args.empty()) {
+        return usage();
+    }
+    if (args[0] == "pkt") {
+        return runPkt({args.begin() + 1, args.end()});
+    }
+    if (args[0] == "auth") {
+        return runAuth({args.begin() + 1, args.end()});
+    }
     if (clientDir.empty()) {
         ow::log::error("no client directory: pass --client or set OPENWOW_CLIENT_DIR");
         return 2;
     }
 
     ow::vfs::FileSystem fs;
-    if (fs.mountClient(clientDir) == 0) return 1;
+    if (fs.mountClient(clientDir) == 0) {
+        return 1;
+    }
 
-    if (args[0] == "mpq") return runMpq(fs, {args.begin() + 1, args.end()});
-    if (args[0] == "blp") return runBlp(fs, {args.begin() + 1, args.end()});
-    if (args[0] == "dbc") return runDbc(fs, {args.begin() + 1, args.end()});
-    if (args[0] == "m2") return runM2(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "mpq") {
+        return runMpq(fs, {args.begin() + 1, args.end()});
+    }
+    if (args[0] == "blp") {
+        return runBlp(fs, {args.begin() + 1, args.end()});
+    }
+    if (args[0] == "dbc") {
+        return runDbc(fs, {args.begin() + 1, args.end()});
+    }
+    if (args[0] == "m2") {
+        return runM2(fs, {args.begin() + 1, args.end()});
+    }
     if (args[0] == "wmo") {
         return ow::tools::runWmo(fs, {args.begin() + 1, args.end()});
     }
-    if (args[0] == "adt") return runAdt(fs, {args.begin() + 1, args.end()});
-    if (args[0] == "ui") return runUi(fs, {args.begin() + 1, args.end()});
+    if (args[0] == "adt") {
+        return runAdt(fs, {args.begin() + 1, args.end()});
+    }
+    if (args[0] == "ui") {
+        return runUi(fs, {args.begin() + 1, args.end()});
+    }
     return usage();
 }

@@ -55,8 +55,8 @@ struct Equipment {
     // pouch (the character screen's, orig: 0x004E3CD0 -> 0x004F2640 component slot 11). Empty in the world.
     std::array<std::uint32_t, 4> bagDisplayIds{};
 
-    std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
-    std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
+    [[nodiscard]] std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
+    [[nodiscard]] std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
 
     bool operator==(const Equipment&) const = default;
 };

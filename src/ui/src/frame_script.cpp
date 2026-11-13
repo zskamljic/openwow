@@ -150,14 +150,20 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         TypeHandlers{.type = "DressUpModel", .handlers = kModelHandlers},
         TypeHandlers{.type = "TabardModel", .handlers = kModelHandlers},
     };
-    for (const auto& entry : kTable)
-        if (core::iequals(entry.type, type)) return entry.handlers;
+    for (const auto& entry : kTable) {
+        if (core::iequals(entry.type, type)) {
+            return entry.handlers;
+        }
+    }
     return {};
 }
 
 std::optional<std::string_view> find(std::span<const Handler> handlers, std::string_view script) {
-    for (const auto& h : handlers)
-        if (core::iequals(h.name, script)) return h.format.empty() ? kDefaultFormat : h.format;
+    for (const auto& h : handlers) {
+        if (core::iequals(h.name, script)) {
+            return h.format.empty() ? kDefaultFormat : h.format;
+        }
+    }
     return std::nullopt;
 }
 
@@ -184,14 +190,25 @@ void restoreGlobal(lua_State* L, const char* name, int savedIndex) {
 } // namespace
 
 bool isObjectType(std::string_view type, std::string_view query) {
-    if (core::iequals(type, query)) return true;
+    if (core::iequals(type, query)) {
+        return true;
+    }
     const auto is = [&](std::string_view t) { return core::iequals(type, t); };
-    if (is("Texture") || is("FontString")) return core::iequals(query, "Region");
-    if (core::iequals(query, "Frame")) return true; // every other object here is a frame
-    if (core::iequals(query, "Button")) return is("CheckButton");
-    if (core::iequals(query, "Model"))
+    if (is("Texture") || is("FontString")) {
+        return core::iequals(query, "Region");
+    }
+    if (core::iequals(query, "Frame")) {
+        return true; // every other object here is a frame
+    }
+    if (core::iequals(query, "Button")) {
+        return is("CheckButton");
+    }
+    if (core::iequals(query, "Model")) {
         return is("ModelFFX") || is("PlayerModel") || is("DressUpModel") || is("TabardModel");
-    if (core::iequals(query, "PlayerModel")) return is("DressUpModel") || is("TabardModel");
+    }
+    if (core::iequals(query, "PlayerModel")) {
+        return is("DressUpModel") || is("TabardModel");
+    }
     return false;
 }
 
@@ -206,16 +223,19 @@ FrameScript::~FrameScript() = default;
 
 void FrameScript::bind(ScriptObject& object) const {
     lua_State* L = state();
-    if (object.luaRef != 0) return;
+    if (object.luaRef != 0) {
+        return;
+    }
     lua_newtable(L);
     lua_pushinteger(L, 0);
     lua_pushlightuserdata(L, &object);
     lua_rawset(L, -3);
     lua_getfield(L, LUA_REGISTRYINDEX, std::format("ow.mt.{}", object.type()).c_str());
-    if (lua_istable(L, -1))
+    if (lua_istable(L, -1)) {
         lua_setmetatable(L, -2);
-    else
+    } else {
         lua_pop(L, 1);
+    }
     if (!object.name().empty()) {
         lua_getfield(L, LUA_GLOBALSINDEX, object.name().c_str());
         const bool free = lua_isnil(L, -1);
@@ -248,7 +268,9 @@ void FrameScript::destroyRegion(Region& region) const {
 
 void FrameScript::setParentKey(ScriptObject& object, std::string_view key) const {
     Frame* parent = object.parent();
-    if (parent == nullptr || key.empty()) return;
+    if (parent == nullptr || key.empty()) {
+        return;
+    }
     lua_State* L = state();
     push(*parent);
     lua_pushlstring(L, key.data(), key.size());
@@ -507,7 +529,9 @@ void FrameScript::updateEditLook(Frame& edit) const {
 }
 
 ScriptObject* FrameScript::toObject(lua_State* L, int index) {
-    if (!lua_istable(L, index)) return nullptr;
+    if (!lua_istable(L, index)) {
+        return nullptr;
+    }
     lua_rawgeti(L, index, 0);
     auto* object = static_cast<ScriptObject*>(lua_touserdata(L, -1));
     lua_pop(L, 1);
@@ -515,10 +539,17 @@ ScriptObject* FrameScript::toObject(lua_State* L, int index) {
 }
 
 std::optional<std::string_view> FrameScript::handlerFormat(std::string_view frameType, std::string_view script) {
-    if (auto f = find(typeHandlers(frameType), script)) return f;
-    if (core::iequals(frameType, "ScrollingMessageFrame"))
-        if (auto f = find(kScrollingMessageHandlers, script)) return f;
-    if (auto f = find(kFrameHandlers, script)) return f;
+    if (auto f = find(typeHandlers(frameType), script)) {
+        return f;
+    }
+    if (core::iequals(frameType, "ScrollingMessageFrame")) {
+        if (auto f = find(kScrollingMessageHandlers, script)) {
+            return f;
+        }
+    }
+    if (auto f = find(kFrameHandlers, script)) {
+        return f;
+    }
     return find(kObjectHandlers, script);
 }
 
@@ -526,14 +557,18 @@ std::expected<int, std::string> FrameScript::compileHandler(std::string_view scr
                                                             std::string_view code) {
     lua_State* L = state();
     std::string source(format);
-    if (const auto at = source.find("%s"); at != std::string::npos) source.replace(at, 2, code);
+    if (const auto at = source.find("%s"); at != std::string::npos) {
+        source.replace(at, 2, code);
+    }
     const std::string chunk = std::format("*:{}", script);
     if (luaL_loadbuffer(L, source.data(), source.size(), chunk.c_str()) != 0) {
         std::string message = lua_tostring(L, -1) != nullptr ? lua_tostring(L, -1) : "?";
         lua_pop(L, 1);
         return std::unexpected(std::move(message));
     }
-    if (!m_vm.call(0, 1)) return std::unexpected(m_vm.errors().back());
+    if (!m_vm.call(0, 1)) {
+        return std::unexpected(m_vm.errors().back());
+    }
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 1);
         return std::unexpected(std::format("{}: not a function", chunk));
@@ -552,7 +587,9 @@ int FrameScript::globalFunction(std::string_view name) const {
 }
 
 int FrameScript::copyRef(int ref) const {
-    if (ref == 0) return 0;
+    if (ref == 0) {
+        return 0;
+    }
     lua_State* L = state();
     lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
     return luaL_ref(L, LUA_REGISTRYINDEX);
@@ -564,7 +601,9 @@ void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) con
     if (core::iequals(script, "OnUpdate")) {
         m_registry.setUpdating(frame, ref != 0);
     }
-    if (old != 0 && old != ref) luaL_unref(state(), LUA_REGISTRYINDEX, old);
+    if (old != 0 && old != ref) {
+        luaL_unref(state(), LUA_REGISTRYINDEX, old);
+    }
 }
 
 bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
@@ -606,13 +645,19 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
 
     lua_rawgeti(L, LUA_REGISTRYINDEX, function);
     lua_pushvalue(L, self);
-    for (int i = 0; i < nargs; ++i) lua_pushvalue(L, first + i);
+    for (int i = 0; i < nargs; ++i) {
+        lua_pushvalue(L, first + i);
+    }
     const auto scope = ow_taint_begin(L);
     const bool ok = m_vm.call(nargs + 1, 0);
     ow_taint_end(L, scope);
 
-    for (int i = argCount; i-- > 0;) restoreGlobal(L, argName(i + 1), oldArgs + i);
-    if (isEvent) restoreGlobal(L, "event", oldEvent);
+    for (int i = argCount; i-- > 0;) {
+        restoreGlobal(L, argName(i + 1), oldArgs + i);
+    }
+    if (isEvent) {
+        restoreGlobal(L, "event", oldEvent);
+    }
     restoreGlobal(L, "this", oldThis);
     lua_settop(L, first - 1);
     return ok;
@@ -620,7 +665,9 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
 
 void FrameScript::fireEvent(std::string_view event, std::span<const std::string> args) {
     const auto it = m_eventFrames.find(event);
-    if (it == m_eventFrames.end()) return;
+    if (it == m_eventFrames.end()) {
+        return;
+    }
     // A snapshot: a handler may register or unregister frames (or fire another event) while we go.
     // It goes on the end of m_dispatch, so a nested event stacks its own above ours and the vector's
     // capacity is reused instead of a new allocation per event. By index, as a nested event may
@@ -632,7 +679,9 @@ void FrameScript::fireEvent(std::string_view event, std::span<const std::string>
     lua_State* L = state();
     for (std::size_t i = base; i < end; ++i) {
         lua_pushlstring(L, event.data(), event.size());
-        for (const auto& a : args) lua_pushlstring(L, a.data(), a.size());
+        for (const auto& a : args) {
+            lua_pushlstring(L, a.data(), a.size());
+        }
         run(*m_dispatch[i], "OnEvent", static_cast<int>(args.size()) + 1);
     }
     m_dispatch.resize(base);
@@ -665,21 +714,32 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
 }
 
 void FrameScript::registerEvent(Frame& frame, std::string_view event) {
-    if (std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); })) return;
+    if (std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); })) {
+        return;
+    }
     frame.events.emplace_back(event);
     auto it = m_eventFrames.find(event);
-    if (it == m_eventFrames.end()) it = m_eventFrames.emplace(std::string(event), std::vector<Frame*>{}).first;
+    if (it == m_eventFrames.end()) {
+        it = m_eventFrames.emplace(std::string(event), std::vector<Frame*>{}).first;
+    }
     it->second.push_back(&frame);
 }
 
 void FrameScript::unregisterEvent(Frame& frame, std::string_view event) {
-    if (std::erase_if(frame.events, [&](const std::string& e) { return core::iequals(e, event); }) == 0) return;
-    if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) std::erase(it->second, &frame);
+    if (std::erase_if(frame.events, [&](const std::string& e) { return core::iequals(e, event); }) == 0) {
+        return;
+    }
+    if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) {
+        std::erase(it->second, &frame);
+    }
 }
 
 void FrameScript::unregisterAllEvents(Frame& frame) {
-    for (const auto& event : frame.events)
-        if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) std::erase(it->second, &frame);
+    for (const auto& event : frame.events) {
+        if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) {
+            std::erase(it->second, &frame);
+        }
+    }
     frame.events.clear();
 }
 

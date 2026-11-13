@@ -35,10 +35,12 @@ void SpellState::actionButtons(const net::ActionButtons& buttons) {
         return;
     }
     m_actions = buttons.slots;
-    for (std::size_t i = 0; i < net::kSlotsPerBar; ++i) // the main bar
-        if (m_actions[i] != 0)
+    for (std::size_t i = 0; i < net::kSlotsPerBar; ++i) { // the main bar
+        if (m_actions[i] != 0) {
             log::debug("spells: action slot {}: {:#x} {}", i + 1, net::actionType(m_actions[i]),
                        net::actionId(m_actions[i]));
+        }
+    }
 }
 
 bool SpellState::knows(std::uint32_t spellId) const { return std::ranges::binary_search(m_known, spellId); }
@@ -77,7 +79,7 @@ void SpellState::spendRunes(const net::SpellCast& cast, std::uint32_t now) {
 void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
     const bool ours = cast.caster == m_self;
     spendRunes(cast, now); // orig: 0x00806700 -> 0x005EE240
-    if (cast.castTime != 0)
+    if (cast.castTime != 0) {
         m_casts.insert_or_assign(cast.caster, UnitCast{
                                                   .spellId = cast.spellId,
                                                   .target = cast.targets.unit,
@@ -85,6 +87,7 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
                                                   .duration = cast.castTime,
                                                   .castCount = cast.castCount,
                                               });
+    }
     m_events.push_back({
         .kind = SpellEvent::Kind::Start,
         .caster = cast.caster,
@@ -150,7 +153,9 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
     // Both SMSG_SPELL_FAILURE and _FAILED_OTHER arrive for one interruption; the second finds
     // nothing left to end and is not an event of its own.
     const auto it = m_casts.find(failure.caster);
-    if (it == m_casts.end() || it->second.spellId != failure.spellId) return;
+    if (it == m_casts.end() || it->second.spellId != failure.spellId) {
+        return;
+    }
     m_casts.erase(it);
     m_events.push_back({
         .kind = SpellEvent::Kind::Interrupted,
@@ -259,7 +264,9 @@ void SpellState::spellDelayed(const net::CastTimeChange& delay, std::uint32_t no
 }
 
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {
-    if (cooldown.guid != m_self) return; // our pet's: no pet bar yet
+    if (cooldown.guid != m_self) {
+        return; // our pet's: no pet bar yet
+    }
     ++m_cooldownChanges;
     for (const auto& s : cooldown.spells) {
         if ((cooldown.flags & 0x1) != 0) {
@@ -305,7 +312,9 @@ void SpellState::startCooldown(std::uint32_t spellId, const StartedCooldown& coo
 }
 
 void SpellState::clearCooldown(const net::CooldownEvent& event) {
-    if (event.guid != m_self) return;
+    if (event.guid != m_self) {
+        return;
+    }
     ++m_cooldownChanges;
     m_cooldowns.erase(event.spellId);
     m_deferred.erase(event.spellId);
@@ -335,7 +344,9 @@ void SpellState::forget(std::uint64_t guid) {
 }
 
 std::uint8_t SpellState::nextCastCount() {
-    if (++m_castCount == 0) m_castCount = 1;
+    if (++m_castCount == 0) {
+        m_castCount = 1;
+    }
     return m_castCount;
 }
 

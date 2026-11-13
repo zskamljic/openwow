@@ -50,11 +50,15 @@ std::uint8_t readAlpha(const std::span<const std::uint8_t>& plane, std::size_t i
 
 std::expected<Image, BlpError> decodePalette(const BlpFile& blp, std::size_t level, const Palette& palette) {
     auto raw = blp.mipData(level);
-    if (!raw) return std::unexpected(raw.error());
+    if (!raw) {
+        return std::unexpected(raw.error());
+    }
 
     const std::size_t pixels = blp.levelWidth(level) * static_cast<std::size_t>(blp.levelHeight(level));
     const std::size_t alphaBytes = alphaPlaneSize(blp, pixels);
-    if (raw->size() < pixels + alphaBytes) return std::unexpected(BlpError::Truncated);
+    if (raw->size() < pixels + alphaBytes) {
+        return std::unexpected(BlpError::Truncated);
+    }
 
     Image img = Image::create(blp.levelWidth(level), blp.levelHeight(level));
     const std::span<const std::uint8_t> indices = raw->first(pixels);
@@ -72,10 +76,14 @@ std::expected<Image, BlpError> decodePalette(const BlpFile& blp, std::size_t lev
 
 std::expected<Image, BlpError> decodeBgra(const BlpFile& blp, std::size_t level) {
     auto raw = blp.mipData(level);
-    if (!raw) return std::unexpected(raw.error());
+    if (!raw) {
+        return std::unexpected(raw.error());
+    }
 
     const std::size_t pixels = blp.levelWidth(level) * static_cast<std::size_t>(blp.levelHeight(level));
-    if (raw->size() < pixels * 4) return std::unexpected(BlpError::Truncated);
+    if (raw->size() < pixels * 4) {
+        return std::unexpected(BlpError::Truncated);
+    }
 
     Image img = Image::create(blp.levelWidth(level), blp.levelHeight(level));
     for (std::size_t i = 0; i < pixels; ++i) {
@@ -93,16 +101,22 @@ std::expected<Image, BlpError> decodeDxt(const BlpFile& blp, std::size_t level) 
     const bool isDxt1 = blp.pixelFormat() == BlpPixelFormat::Dxt1;
     const bool isDxt3 = blp.pixelFormat() == BlpPixelFormat::Dxt3;
     const bool isDxt5 = blp.pixelFormat() == BlpPixelFormat::Dxt5;
-    if (!isDxt1 && !isDxt3 && !isDxt5) return std::unexpected(BlpError::UnsupportedDxt);
+    if (!isDxt1 && !isDxt3 && !isDxt5) {
+        return std::unexpected(BlpError::UnsupportedDxt);
+    }
 
     auto raw = blp.mipData(level);
-    if (!raw) return std::unexpected(raw.error());
+    if (!raw) {
+        return std::unexpected(raw.error());
+    }
 
     const std::size_t w = blp.levelWidth(level);
     const std::size_t h = blp.levelHeight(level);
     const std::size_t blockBytes = isDxt1 ? kBc1BlockBytes : kBc2345BlockBytes;
     const std::size_t blocksWide = (w + 3) / 4;
-    if (raw->size() < blocksWide * ((h + 3) / 4) * blockBytes) return std::unexpected(BlpError::Truncated);
+    if (raw->size() < blocksWide * ((h + 3) / 4) * blockBytes) {
+        return std::unexpected(BlpError::Truncated);
+    }
 
     Image img = Image::create(static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h));
     std::array<std::uint8_t, 64> pixels{};

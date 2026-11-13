@@ -32,7 +32,9 @@ public:
     // Unknown keys are ignored.
     void release(const Key& key, std::uint64_t frame) {
         const auto it = m_entries.find(key);
-        if (it == m_entries.end() || it->second.refs == 0) return;
+        if (it == m_entries.end() || it->second.refs == 0) {
+            return;
+        }
         if (--it->second.refs == 0) {
             it->second.idle = true;
             it->second.idleSince = frame;
@@ -47,10 +49,16 @@ public:
         std::vector<Key> out;
         for (auto it = m_idle.begin(); it != m_idle.end();) {
             const auto since = it->first;
-            if (since + framesInFlight > now) break; // newer ones are not finished either
+            if (since + framesInFlight > now) {
+                break; // newer ones are not finished either
+            }
             const bool expired = since + grace <= now;
-            if (!expired && pressure == 0) break;
-            if (!expired) --pressure;
+            if (!expired && pressure == 0) {
+                break;
+            }
+            if (!expired) {
+                --pressure;
+            }
             out.push_back(it->second);
             m_entries.erase(it->second);
             it = m_idle.erase(it);

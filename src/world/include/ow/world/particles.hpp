@@ -77,8 +77,8 @@ public:
     void update(const formats::M2ParticleEmitter& emitter, const EmitterParams& params, const glm::mat4& emitterToSpace,
                 float dt, float cameraDistance);
 
-    std::span<const Particle> particles() const { return m_particles; }
-    bool modelSpace() const { return m_modelSpace; }
+    [[nodiscard]] std::span<const Particle> particles() const { return m_particles; }
+    [[nodiscard]] bool modelSpace() const { return m_modelSpace; }
 
     // Random helpers shared with the vertex builder (same generator as the client: a 23-bit
     // mantissa in [1, 2)): rand01 in [0, 1), randSigned in (-1, 1).

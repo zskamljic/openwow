@@ -17,7 +17,9 @@ namespace {
 // the error, empty when it worked.
 std::string readInto(core::ByteReader& r, std::string& out) {
     auto s = r.sizedString();
-    if (!s) return "truncated chat string";
+    if (!s) {
+        return "truncated chat string";
+    }
     out = std::move(*s);
     return {};
 }
@@ -34,7 +36,9 @@ constexpr std::uint32_t kNoNameType = 0xF0400000u;     // that type: pets (high 
 
 bool wantsReceiverName(std::uint64_t guid) {
     const auto high = static_cast<std::uint32_t>(guid >> 32);
-    if (guid == 0 || high == 0) return false; // nobody, or a player
+    if (guid == 0 || high == 0) {
+        return false; // nobody, or a player
+    }
     return (high & kGuidTypeMask) != 0 && (high & kNoNameTypeMask) != kNoNameType;
 }
 
@@ -46,19 +50,25 @@ bool wantsReceiverName(std::uint64_t guid) {
 // A receiver guid, plus the name a non-player non-pet receiver brings along.
 std::string receiverNameIfAny(core::ByteReader& r, ChatMessage& out) {
     out.receiver = r.getOr<std::uint64_t>(0);
-    if (wantsReceiverName(out.receiver)) return readInto(r, out.receiverName);
+    if (wantsReceiverName(out.receiver)) {
+        return readInto(r, out.receiverName);
+    }
     return {};
 }
 
 // A creature (or Battle.net speaker) that names its sender, then a receiver that may name itself.
 std::string namedSenderThenReceiver(core::ByteReader& r, ChatMessage& out) {
-    if (auto e = readInto(r, out.senderName); !e.empty()) return e;
+    if (auto e = readInto(r, out.senderName); !e.empty()) {
+        return e;
+    }
     return receiverNameIfAny(r, out);
 }
 
 // A whisper from another realm: its sender, then the receiver guid.
 std::string foreignWhisperSender(core::ByteReader& r, ChatMessage& out) {
-    if (auto e = readInto(r, out.senderName); !e.empty()) return e;
+    if (auto e = readInto(r, out.senderName); !e.empty()) {
+        return e;
+    }
     out.receiver = r.getOr<std::uint64_t>(0);
     return {};
 }
@@ -70,11 +80,16 @@ std::string bgReceiver(core::ByteReader& r, ChatMessage& out) { return receiverN
 // channel message, which names the channel (a plain null-terminated string, not a sized one: the
 // client reads it into a 0x80-byte stack buffer).
 std::string gmSenderOrChannelName(core::ByteReader& r, ChatMessage& out, bool gmMessage) {
-    if (gmMessage)
-        if (auto e = readInto(r, out.senderName); !e.empty()) return e;
+    if (gmMessage) {
+        if (auto e = readInto(r, out.senderName); !e.empty()) {
+            return e;
+        }
+    }
     if (out.type == ChatType::Channel) {
         const auto name = r.cstring();
-        if (!name) return "truncated chat channel name";
+        if (!name) {
+            return "truncated chat channel name";
+        }
         out.channelName = *name;
     }
     out.receiver = r.getOr<std::uint64_t>(0);
@@ -87,7 +102,9 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
     core::ByteReader r(payload);
     ChatMessage out;
     const auto type = r.get<std::uint8_t>();
-    if (!type) return std::unexpected("truncated chat message");
+    if (!type) {
+        return std::unexpected("truncated chat message");
+    }
     out.type = static_cast<ChatType>(*type);
     out.languageId = r.getOr<std::uint32_t>(language::kUniversal);
     out.sender = r.getOr<std::uint64_t>(0);
@@ -112,22 +129,29 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
     case ChatType::GuildAchievement: out.receiver = r.getOr<std::uint64_t>(0); break;
     default: error = gmSenderOrChannelName(r, out, gmMessage); break;
     }
-    if (!error.empty()) return std::unexpected(error);
+    if (!error.empty()) {
+        return std::unexpected(error);
+    }
 
     if (auto const e = readInto(r, out.text); !e.empty()) {
         return std::unexpected(e);
     }
     out.chatTag = r.getOr<std::uint8_t>(0);
-    if (out.type == ChatType::Achievement || out.type == ChatType::GuildAchievement)
+    if (out.type == ChatType::Achievement || out.type == ChatType::GuildAchievement) {
         out.achievementId = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("truncated chat message");
+    }
+    if (!r.ok()) {
+        return std::unexpected("truncated chat message");
+    }
     return out;
 }
 
 std::expected<std::string, std::string> parseNotification(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto text = r.cstring();
-    if (!text) return std::unexpected("truncated notification");
+    if (!text) {
+        return std::unexpected("truncated notification");
+    }
     return *text;
 }
 
@@ -196,7 +220,9 @@ std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode, st
     case opcode::SMSG_CHAT_PLAYER_NOT_FOUND:
     case opcode::SMSG_CHAT_PLAYER_AMBIGUOUS: {
         const auto name = r.cstring();
-        if (!name) return std::unexpected("truncated chat notice");
+        if (!name) {
+            return std::unexpected("truncated chat notice");
+        }
         // The client shows its own ERR_PLAYER_NOT_FOUND (0x100) / ERR_PLAYER_AMBIGUOUS (0x101)
         // boxes with the name in them; a line of text is the same thing for us.
         return opcode == opcode::SMSG_CHAT_PLAYER_NOT_FOUND ? "Player " + *name + " not found."
@@ -205,7 +231,9 @@ std::expected<std::string, std::string> parseChatNotice(std::uint32_t opcode, st
     case opcode::SMSG_CHAT_WRONG_FACTION: return std::string{"You cannot whisper across factions."};
     case opcode::SMSG_CHAT_RESTRICTED: {
         const auto kind = r.get<std::uint8_t>();
-        if (!kind) return std::unexpected("truncated chat restriction");
+        if (!kind) {
+            return std::unexpected("truncated chat restriction");
+        }
         switch (*kind) {
         case 0: return std::string{"You cannot chat while in combat."};
         case 1: return std::string{"You cannot use that while silenced."};
@@ -259,7 +287,9 @@ std::vector<std::uint8_t> buildChatMessage(const ChatRequest& request) {
     core::ByteWriter w;
     w.put(std::uint32_t{request.type});
     w.put(request.languageId);
-    if (chatHasTarget(request.type)) w.cstring(request.target);
+    if (chatHasTarget(request.type)) {
+        w.cstring(request.target);
+    }
     w.cstring(request.text);
     return std::move(w).data();
 }
@@ -332,14 +362,20 @@ std::expected<ChannelList, std::string> parseChannelList(std::span<const std::ui
     core::ByteReader r(payload);
     ChannelList out;
     const auto type = r.get<std::uint8_t>();
-    if (!type) return std::unexpected("truncated channel list");
+    if (!type) {
+        return std::unexpected("truncated channel list");
+    }
     out.type = *type;
     const auto name = r.cstring();
-    if (!name) return std::unexpected("truncated channel list");
+    if (!name) {
+        return std::unexpected("truncated channel list");
+    }
     out.name = *name;
     const auto flags = r.get<std::uint8_t>();
     const auto count = r.get<std::uint32_t>();
-    if (!flags || !count) return std::unexpected("truncated channel list");
+    if (!flags || !count) {
+        return std::unexpected("truncated channel list");
+    }
     out.flags = *flags;
     // Bound by what is left, not by the count: a count that does not fit is a broken packet, and
     // the members are only names anyway (the AGENTS lesson about loop counts).
@@ -348,7 +384,9 @@ std::expected<ChannelList, std::string> parseChannelList(std::span<const std::ui
     for (std::uint32_t i = 0; i < n; ++i) {
         const auto guid = r.get<std::uint64_t>();
         const auto memberFlags = r.get<std::uint8_t>();
-        if (!guid || !memberFlags) return std::unexpected("truncated channel member");
+        if (!guid || !memberFlags) {
+            return std::unexpected("truncated channel member");
+        }
         out.members.push_back({.guid = *guid, .flags = *memberFlags});
     }
     return out;
@@ -357,9 +395,13 @@ std::expected<ChannelList, std::string> parseChannelList(std::span<const std::ui
 std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto kind = r.get<std::uint8_t>();
-    if (!kind) return std::unexpected("truncated channel notice");
+    if (!kind) {
+        return std::unexpected("truncated channel notice");
+    }
     const auto name = r.cstring();
-    if (!name) return std::unexpected("truncated channel notice");
+    if (!name) {
+        return std::unexpected("truncated channel notice");
+    }
     ChannelNotice out;
     out.name = *name;
     switch (*kind) {
@@ -369,7 +411,9 @@ std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std
         // The notice is about a member: the reader (FUN_0050E120) takes the guid, so a packet
         // without one is a broken packet, not "we joined a channel nobody joined".
         const auto guid = r.get<std::uint64_t>();
-        if (!guid) return std::unexpected("truncated channel notice");
+        if (!guid) {
+            return std::unexpected("truncated channel notice");
+        }
         out.guid = *guid;
         break;
     }
@@ -377,7 +421,9 @@ std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std
         out.kind = ChannelNotice::Kind::YouJoined;
         const auto flags = r.get<std::uint8_t>();
         const auto channelId = r.get<std::uint32_t>();
-        if (!flags || !channelId) return std::unexpected("truncated channel notice");
+        if (!flags || !channelId) {
+            return std::unexpected("truncated channel notice");
+        }
         out.flags = *flags;
         out.channelId = *channelId;
         break;
@@ -385,7 +431,9 @@ std::expected<ChannelNotice, std::string> parseChannelNotice(std::span<const std
     case 0x03: {
         out.kind = ChannelNotice::Kind::YouLeft;
         const auto channelId = r.get<std::uint32_t>();
-        if (!channelId) return std::unexpected("truncated channel notice");
+        if (!channelId) {
+            return std::unexpected("truncated channel notice");
+        }
         out.channelId = *channelId;
         break;
     }
@@ -438,8 +486,12 @@ bool isChatCommand(std::string_view word) noexcept {
 // "/y", "/w", "/1".."/4" and "/join" the same way; everything else is a say, so a server command
 // like ".tele" and an emote like "/dance" need nothing here.
 std::optional<ChatCommand> parseChatCommand(std::string_view line) {
-    if (!line.empty() && line.front() == ' ') line.remove_prefix(1); // the client's own leading space
-    if (line.empty()) return std::nullopt;
+    if (!line.empty() && line.front() == ' ') {
+        line.remove_prefix(1); // the client's own leading space
+    }
+    if (line.empty()) {
+        return std::nullopt;
+    }
 
     ChatCommand out;
     // A line without a command word is said.
@@ -451,7 +503,9 @@ std::optional<ChatCommand> parseChatCommand(std::string_view line) {
         out.text = std::string(rest);
     } else if (is(kWhisper)) {
         const auto nameEnd = rest.find(' ');
-        if (nameEnd == std::string_view::npos || nameEnd == 0) return std::nullopt; // no name or no text
+        if (nameEnd == std::string_view::npos || nameEnd == 0) {
+            return std::nullopt; // no name or no text
+        }
         out.kind = ChatCommand::Kind::Whisper;
         out.target = std::string(rest.substr(0, nameEnd));
         out.text = std::string(rest.substr(nameEnd + 1));
@@ -475,11 +529,13 @@ std::optional<ChatCommand> parseChatCommand(std::string_view line) {
         out.text = std::string(line);
     }
     if (out.text.empty() && (out.kind == ChatCommand::Kind::Say || out.kind == ChatCommand::Kind::Yell ||
-                             out.kind == ChatCommand::Kind::Channel))
+                             out.kind == ChatCommand::Kind::Channel)) {
         return std::nullopt; // the client refuses to send an empty message
+    }
     if (out.target.empty() && (out.kind == ChatCommand::Kind::Whisper || out.kind == ChatCommand::Kind::Join ||
-                               out.kind == ChatCommand::Kind::Leave))
+                               out.kind == ChatCommand::Kind::Leave)) {
         return std::nullopt;
+    }
     return out;
 }
 
@@ -489,10 +545,14 @@ std::string stripChatCodes(std::string_view text) {
     bool hidden = false; // inside the hidden half of a hyperlink
     for (std::size_t i = 0; i < text.size(); ++i) {
         if (text[i] != '|') {
-            if (!hidden) out += text[i];
+            if (!hidden) {
+                out += text[i];
+            }
             continue;
         }
-        if (i + 1 >= text.size()) break; // a trailing '|' is just a '|'
+        if (i + 1 >= text.size()) {
+            break; // a trailing '|' is just a '|'
+        }
         switch (const char code = text[i + 1]; code) {
         case 'c': {
             // |cAARRGGBB: the bar, the 'c' and eight hex digits. The client's own remover matches
@@ -500,10 +560,11 @@ std::string stripChatCodes(std::string_view text) {
             const auto hex8 = i + 9 < text.size() && std::all_of(text.data() + i + 2, text.data() + i + 10, [](char c) {
                                   return std::isxdigit(static_cast<unsigned char>(c)) != 0;
                               });
-            if (hex8)
+            if (hex8) {
                 i += 9;
-            else
+            } else {
                 out += text[i];
+            }
             break;
         }
         case 'T': // |T: the text of an item link, which is shown
@@ -536,7 +597,9 @@ std::string stripChatCodes(std::string_view text) {
             out += text[i]; // not a code we know: leave the bar alone
             break;
         }
-        if (i >= text.size()) break;
+        if (i >= text.size()) {
+            break;
+        }
     }
     return out;
 }

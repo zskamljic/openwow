@@ -54,7 +54,9 @@ void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
     if (block.transportTime) {
         m_transportTimeBase = static_cast<std::int32_t>(*block.transportTime - now);
     }
-    if (block.rotation) m_rotation = net::unpackRotation(*block.rotation);
+    if (block.rotation) {
+        m_rotation = net::unpackRotation(*block.rotation);
+    }
     if (block.movement) {
         m_speeds = block.speeds;
         applyMovement(*block.movement, now);
@@ -110,7 +112,9 @@ void Object::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {
         m_spline = move;
         m_splineStart = now;
     }
-    if (move.facingAngle) m_orientation = *move.facingAngle;
+    if (move.facingAngle) {
+        m_orientation = *move.facingAngle;
+    }
 }
 
 namespace {
@@ -135,18 +139,22 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
                     [&] { // slower than half the run speed: the server sent a walk
                         float length = 0;
                         for (std::size_t i = 1; i < m_spline->path.size(); ++i) {
-                            const auto &a = m_spline->path[i - 1], &b = m_spline->path[i];
+                            const auto& a = m_spline->path[i - 1];
+                            const auto& b = m_spline->path[i];
                             length += std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
                         }
                         return length / (static_cast<float>(m_spline->duration) / 1000.0f) < m_speeds.run * 0.6f;
                     }();
-        if (m_spline->facingAngle && at.finished)
+        if (m_spline->facingAngle && at.finished) {
             e.orientation = *m_spline->facingAngle;
-        else if (e.moving || !m_spline->facingAngle)
+        } else if (e.moving || !m_spline->facingAngle) {
             e.orientation = at.facing;
+        }
         return e;
     }
-    if (!m_movement) return e;
+    if (!m_movement) {
+        return e;
+    }
     const auto flags = m_movement->flags;
     e.flags = flags;
     const float dt = static_cast<float>(std::min(elapsedSince(now, m_movementTime), kMaxExtrapolationMs)) / 1000.0f;
@@ -178,7 +186,8 @@ Object::Estimate Object::estimate(std::uint32_t now) const {
         speed = swimming ? m_speeds.swimBack : m_speeds.runBack;
     }
     // Use the facing at the start of the interval (turning while moving curves slightly; ignored).
-    const float c = std::cos(m_orientation), s = std::sin(m_orientation);
+    const float c = std::cos(m_orientation);
+    const float s = std::sin(m_orientation);
     e.position.x += (c * fwd - s * side) * speed * dt;
     e.position.y += (s * fwd + c * side) * speed * dt;
     e.moving = true;

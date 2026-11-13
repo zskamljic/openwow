@@ -32,16 +32,20 @@ public:
         // Leaves the object empty on failure; the caller checks ok(). See the error policy in
         // docs/ARCHITECTURE.md - this used to throw from inside renderFrame.
         m_ok = vmaCreateBuffer(allocator, &info, &alloc, &m_buffer, &m_allocation, &result) == VK_SUCCESS;
-        if (m_ok) m_mapped = result.pMappedData;
+        if (m_ok) {
+            m_mapped = result.pMappedData;
+        }
     }
     [[nodiscard]] bool ok() const { return m_ok; }
     ~ReadbackBuffer() {
-        if (m_ok) vmaDestroyBuffer(m_allocator, m_buffer, m_allocation);
+        if (m_ok) {
+            vmaDestroyBuffer(m_allocator, m_buffer, m_allocation);
+        }
     }
     ReadbackBuffer(const ReadbackBuffer&) = delete;
     ReadbackBuffer& operator=(const ReadbackBuffer&) = delete;
 
-    vk::Buffer buffer() const { return m_buffer; }
+    [[nodiscard]] vk::Buffer buffer() const { return m_buffer; }
     const void* data() {
         vmaInvalidateAllocation(m_allocator, m_allocation, 0, VK_WHOLE_SIZE);
         return m_mapped;
@@ -58,7 +62,9 @@ private:
 } // namespace
 
 Renderer::~Renderer() {
-    if (m_device) m_device->device().waitIdle(); // lint: allow(wait-idle) shutdown
+    if (m_device) {
+        m_device->device().waitIdle(); // lint: allow(wait-idle) shutdown
+    }
 }
 
 std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Window* window,
@@ -67,19 +73,25 @@ std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Windo
     r->m_window = window;
     r->m_options = options;
     auto device = Device::create(window, options.device);
-    if (!device) return std::unexpected(device.error());
+    if (!device) {
+        return std::unexpected(device.error());
+    }
     r->m_device = std::move(*device);
 
     const auto& dev = r->m_device->device();
     for (auto& f : r->m_frames) {
-        f.pool = vk::raii::CommandPool(dev, {.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
-                                             .queueFamilyIndex = r->m_device->queueFamily()});
+        f.pool = vk::raii::CommandPool(dev, {
+                                                .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
+                                                .queueFamilyIndex = r->m_device->queueFamily(),
+                                            });
         f.cmd = std::move(vk::raii::CommandBuffers(
             dev, {.commandPool = *f.pool, .level = vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1})[0]);
         f.imageAvailable = vk::raii::Semaphore(dev, vk::SemaphoreCreateInfo{});
         f.inFlight = vk::raii::Fence(dev, {.flags = vk::FenceCreateFlagBits::eSignaled});
     }
-    if (auto rc = r->recreateSwapchain(); !rc) return std::unexpected(rc.error());
+    if (auto rc = r->recreateSwapchain(); !rc) {
+        return std::unexpected(rc.error());
+    }
     r->createPipeline();
     return r;
 } catch (const std::exception& e) {
@@ -87,32 +99,39 @@ std::expected<std::unique_ptr<Renderer>, std::string> Renderer::create(SDL_Windo
 }
 
 std::expected<void, std::string> Renderer::recreateSwapchain() {
-    int w = 0, h = 0;
+    int w = 0;
+    int h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     m_device->device().waitIdle(); // lint: allow(wait-idle) the swapchain is being replaced
     auto next = std::make_unique<Swapchain>(
         *m_device, vk::Extent2D{.width = static_cast<std::uint32_t>(w), .height = static_cast<std::uint32_t>(h)},
         m_options.vsync, m_swapchain.get());
     m_swapchain = std::move(next);
-    auto depth = Image::create(*m_device, ImageDesc{.format = kDepthFormat,
-                                                    .width = m_swapchain->extent().width,
-                                                    .height = m_swapchain->extent().height,
-                                                    .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
-                                                    .aspect = vk::ImageAspectFlagBits::eDepth});
-    if (!depth) return std::unexpected("swapchain: depth image allocation failed: " + depth.error());
+    auto depth = Image::create(*m_device, ImageDesc{
+                                              .format = kDepthFormat,
+                                              .width = m_swapchain->extent().width,
+                                              .height = m_swapchain->extent().height,
+                                              .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment,
+                                              .aspect = vk::ImageAspectFlagBits::eDepth,
+                                          });
+    if (!depth) {
+        return std::unexpected("swapchain: depth image allocation failed: " + depth.error());
+    }
     m_depth = std::make_unique<Image>(std::move(*depth));
     m_glow.reset();
     if (m_options.glow) {
         // The glow is an effect, not a requirement: without its images the scene renders straight to
         // the swapchain as with --no-glow.
-        if (auto glow = Glow::create(*m_device, m_swapchain->format(), m_swapchain->extent()))
+        if (auto glow = Glow::create(*m_device, m_swapchain->format(), m_swapchain->extent())) {
             m_glow = std::move(*glow);
-        else
+        } else {
             log::warn("gx: glow disabled: {}", glow.error());
+        }
     }
     m_renderFinished.clear();
-    for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i)
+    for (std::uint32_t i = 0; i < m_swapchain->imageCount(); ++i) {
         m_renderFinished.emplace_back(m_device->device(), vk::SemaphoreCreateInfo{});
+    }
     m_resized = false;
     log::debug("gx: swapchain {}x{}, {} images, present mode {}", m_swapchain->extent().width,
                m_swapchain->extent().height, m_swapchain->imageCount(), vk::to_string(m_swapchain->presentMode()));
@@ -122,34 +141,43 @@ std::expected<void, std::string> Renderer::recreateSwapchain() {
 void Renderer::createPipeline() {
     const auto& dev = m_device->device();
     const vk::PushConstantRange push{
-        .stageFlags = vk::ShaderStageFlagBits::eVertex, .offset = 0, .size = sizeof(float)};
+        .stageFlags = vk::ShaderStageFlagBits::eVertex,
+        .offset = 0,
+        .size = sizeof(float),
+    };
     m_pipelineLayout = vk::raii::PipelineLayout(dev, {.pushConstantRangeCount = 1, .pPushConstantRanges = &push});
-    m_pipeline = createMeshPipeline(dev, {.vertexShader = kTriangleVert,
-                                          .fragmentShader = kTriangleFrag,
-                                          .bindings = {},
-                                          .attributes = {},
-                                          .layout = *m_pipelineLayout,
-                                          .colorFormat = m_swapchain->format(),
-                                          .depthFormat = kDepthFormat,
-                                          .depthTest = false}); // test triangle: no depth test
+    m_pipeline = createMeshPipeline(dev, {
+                                             .vertexShader = kTriangleVert,
+                                             .fragmentShader = kTriangleFrag,
+                                             .bindings = {},
+                                             .attributes = {},
+                                             .layout = *m_pipelineLayout,
+                                             .colorFormat = m_swapchain->format(),
+                                             .depthFormat = kDepthFormat,
+                                             .depthTest = false,
+                                         }); // test triangle: no depth test
 }
 
 std::expected<void, std::string> Renderer::renderFrame(float time, const RecordFn& record) try {
     // A minimised window has a 0x0 surface; no swapchain can exist then. Skip frames.
-    int w = 0, h = 0;
+    int w = 0;
+    int h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     if (w == 0 || h == 0 || ((SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED) != 0)) {
         m_resized = true;
         return {};
     }
     if (m_resized) {
-        if (auto rc = recreateSwapchain(); !rc) return std::unexpected(rc.error());
+        if (auto rc = recreateSwapchain(); !rc) {
+            return std::unexpected(rc.error());
+        }
     }
     auto const& frame = m_frames[m_frameIndex % kFramesInFlight];
     const auto& dev = m_device->device();
 
-    if (dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX) != vk::Result::eSuccess)
+    if (dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX) != vk::Result::eSuccess) {
         return std::unexpected("fence wait failed");
+    }
     m_device->beginFrame(m_frameIndex, kFramesInFlight); // frees what earlier frames retired
 
     // In the background a compositor that thinks the window is hidden may hand out an image about once a
@@ -158,7 +186,9 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     const bool block = !m_nonBlocking || m_screenshotPath.has_value();
     auto [acquire, imageIndex] = m_swapchain->handle().acquireNextImage(block ? UINT64_MAX : 0, *frame.imageAvailable);
     if (acquire == vk::Result::eErrorOutOfDateKHR) {
-        if (auto rc = recreateSwapchain(); !rc) return std::unexpected(rc.error());
+        if (auto rc = recreateSwapchain(); !rc) {
+            return std::unexpected(rc.error());
+        }
         return {};
     }
     if (acquire == vk::Result::eNotReady || acquire == vk::Result::eTimeout) {
@@ -173,7 +203,9 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     if (m_screenshotPath) {
         readback = std::make_unique<ReadbackBuffer>(m_device->allocator(),
                                                     static_cast<vk::DeviceSize>(extent.width) * extent.height * 4);
-        if (!readback->ok()) return std::unexpected("screenshot: readback buffer allocation failed");
+        if (!readback->ok()) {
+            return std::unexpected("screenshot: readback buffer allocation failed");
+        }
     }
 
     const auto& cmd = frame.cmd;
@@ -206,13 +238,15 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
 
     GlowParams glow; // filled in by the scene's record callback
     auto clear = m_options.clearColor;
-    if (!record)
+    if (!record) {
         clear[1] += 0.05f * (0.5f + 0.5f * std::sin(time * 0.5f)); // test scene: pulsing, so a frozen frame shows
-    if (m_glow) // the scene goes to the glow's input; the swapchain image is written by the composite
+    }
+    if (m_glow) { // the scene goes to the glow's input; the swapchain image is written by the composite
         transitionImage(cmd, m_glow->sceneImage().handle(), vk::ImageLayout::eUndefined,
                         vk::ImageLayout::eColorAttachmentOptimal,
                         Stage::eFragmentShader | Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput,
                         Access::eColorAttachmentWrite);
+    }
     const vk::RenderingAttachmentInfo color{
         .imageView = m_glow ? m_glow->sceneImage().view() : *m_swapchain->view(imageIndex),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -227,11 +261,13 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         .storeOp = m_glow ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare, // kept for the UI
         .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{.depth = 1.0f, .stencil = 0}},
     };
-    cmd.beginRendering({.renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
-                        .layerCount = 1,
-                        .colorAttachmentCount = 1,
-                        .pColorAttachments = &color,
-                        .pDepthAttachment = &depthAttachment});
+    cmd.beginRendering({
+        .renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+        .pDepthAttachment = &depthAttachment,
+    });
     cmd.setViewport(0, vk::Viewport{
                            .x = 0,
                            .y = 0,
@@ -325,22 +361,29 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     const vk::SemaphoreSubmitInfo wait{.semaphore = *frame.imageAvailable, .stageMask = Stage::eColorAttachmentOutput};
     const vk::SemaphoreSubmitInfo signal{.semaphore = *m_renderFinished[imageIndex], .stageMask = Stage::eAllGraphics};
     const vk::CommandBufferSubmitInfo cmdInfo{.commandBuffer = *cmd};
-    m_device->queue().submit2(vk::SubmitInfo2{.waitSemaphoreInfoCount = 1,
-                                              .pWaitSemaphoreInfos = &wait,
-                                              .commandBufferInfoCount = 1,
-                                              .pCommandBufferInfos = &cmdInfo,
-                                              .signalSemaphoreInfoCount = 1,
-                                              .pSignalSemaphoreInfos = &signal},
-                              *frame.inFlight);
+    m_device->queue().submit2(
+        vk::SubmitInfo2{
+            .waitSemaphoreInfoCount = 1,
+            .pWaitSemaphoreInfos = &wait,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &cmdInfo,
+            .signalSemaphoreInfoCount = 1,
+            .pSignalSemaphoreInfos = &signal,
+        },
+        *frame.inFlight);
 
     const vk::SwapchainKHR swapchain = *m_swapchain->handle();
     const vk::Semaphore renderFinished = *m_renderFinished[imageIndex];
-    const auto present = m_device->queue().presentKHR({.waitSemaphoreCount = 1,
-                                                       .pWaitSemaphores = &renderFinished,
-                                                       .swapchainCount = 1,
-                                                       .pSwapchains = &swapchain,
-                                                       .pImageIndices = &imageIndex});
-    if (present == vk::Result::eErrorOutOfDateKHR || present == vk::Result::eSuboptimalKHR) m_resized = true;
+    const auto present = m_device->queue().presentKHR({
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores = &renderFinished,
+        .swapchainCount = 1,
+        .pSwapchains = &swapchain,
+        .pImageIndices = &imageIndex,
+    });
+    if (present == vk::Result::eErrorOutOfDateKHR || present == vk::Result::eSuboptimalKHR) {
+        m_resized = true;
+    }
 
     if (readback) {
         (void)dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX);

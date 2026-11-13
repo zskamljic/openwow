@@ -31,7 +31,9 @@ void PlayerController::followServerPath(const glm::dvec3& position, float orient
 }
 
 void PlayerController::endServerPath() {
-    if (!m_onServerPath) return;
+    if (!m_onServerPath) {
+        return;
+    }
     m_onServerPath = false;
     startFalling();
     // A fall from a standstill: no horizontal speed, the jump block's direction the facing, the fall time 0.
@@ -117,24 +119,32 @@ std::optional<StandAnimation> standAnimation(std::uint8_t state, std::uint8_t pr
 }
 
 std::optional<StandAnimation> StandAnimator::update(std::uint8_t state, bool idle, bool finished) {
-    if (!m_state) m_state = state; // first sight: the held animation, as for a unit already sitting
+    if (!m_state) {
+        m_state = state; // first sight: the held animation, as for a unit already sitting
+    }
     if (state != *m_state) {
         // A change: the transition from where we were. The previous state is the new one from now on,
         // as in the client, so once the one-shot is done the held animation follows.
         m_transition = standAnimation(state, *m_state);
         // Busy (running off, swinging) the moment passes unseen: the client picks the other animation
         // and still remembers the new state.
-        if (m_transition && (m_transition->loop || !idle)) m_transition.reset();
+        if (m_transition && (m_transition->loop || !idle)) {
+            m_transition.reset();
+        }
         m_state = state;
     } else if (m_transition && (finished || !idle)) {
         m_transition.reset(); // played out, or something else took over and the moment has passed
     }
-    if (!idle) return std::nullopt;
+    if (!idle) {
+        return std::nullopt;
+    }
     return m_transition ? m_transition : standAnimation(state, state);
 }
 
 void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1, std::uint16_t swing2) {
-    if (attacking == m_combat && attacking && swing1 == m_swingNext && swing2 == m_swingAnim) return;
+    if (attacking == m_combat && attacking && swing1 == m_swingNext && swing2 == m_swingAnim) {
+        return;
+    }
     m_combat = attacking;
     m_swingNext = swing1; // the first swing played is swing1
     m_swingAnim = swing2;
@@ -154,6 +164,11 @@ void PlayerController::setShape(const UnitShape& shape) {
 }
 
 namespace {
+
+// No keys and no key motion, for the move state of a dead or server-moved player (named values:
+// readability-trailing-comma misreads a `{}` argument before a comma).
+const PlayerInput kNoKeys{};
+const MoveState::Motion kNoMotion{};
 
 // Mouse look: radians per pixel of mouse movement, and how far the camera may pitch up or down.
 constexpr float kMouseRadiansPerPixel = 0.005f;
@@ -235,7 +250,9 @@ void PlayerController::setCombatTarget(std::optional<glm::dvec3> position) { m_c
 void PlayerController::update(float dt, const PlayerInput& input, const CollisionFn& collide) {
     dt = std::clamp(dt, 0.0f, kMaxFrameTime);
     PlayerInput in = input;
-    if (rooted) in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
+    if (rooted) {
+        in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
+    }
     // Dead: we lie where we fell and nothing moves us. The ghost the server makes of us afterwards
     // is a different thing - it walks, slowly - so only the death itself takes the keys away.
     if (m_dead) {
@@ -243,7 +260,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         in.jump = false;
         m_airborne = m_jumped = false;
         m_verticalSpeed = 0.0f;
-        updateMoveState(in, {}, glm::vec2(0.0f), false, false, dt);
+        updateMoveState(in, kNoMotion, glm::vec2(0.0f), false, false, dt);
         updateModelYaw(dt, in);
         // No updateAnimation() call: the death pose stays until we are back on our feet.
         updateCombat(dt);
@@ -251,7 +268,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     }
     // On a server spline the server moves us: no keys, just the run (the app places us every frame).
     if (m_onServerPath) {
-        updateMoveState({}, {}, glm::vec2(0.0f), false, false, dt);
+        updateMoveState(kNoKeys, kNoMotion, glm::vec2(0.0f), false, false, dt);
         updateModelYaw(dt, {});
         m_animation = anim::kRun;
         updateCombat(dt);
@@ -368,7 +385,8 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
         const bool atSurface = static_cast<float>(m_position.z) > surface - kSwimDepth * 1.25f;
         m_swim = atSurface ? SwimState::Surface : SwimState::Under;
         // Downward positive, like the packets and like the jump speed the client sends.
-        const bool rise = in.jump, sink = in.sink;
+        const bool rise = in.jump;
+        const bool sink = in.sink;
         // The swim speeds: forward (and up and down) at the swim speed, backward at the swim-back speed (the
         // original: 4.72 yards/s each way, 2.36 per 0.5 s heartbeat; T-0203).
         if (velocity != glm::vec2(0.0f)) {
@@ -399,8 +417,9 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
         constexpr float kStopMargin = 0.01f;
         const float highest =
             std::min(surface - kSwimDepth + m_swimBob, surface - (swimHeight - kSwimStop) - kStopMargin);
-        if (m_verticalSpeed < 0.0f)
+        if (m_verticalSpeed < 0.0f) {
             m_verticalSpeed = std::max(m_verticalSpeed, -(highest - static_cast<float>(m_position.z)) / dt);
+        }
         m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
         in.jump = false;               // a jump while swimming is a swim up, not a jump
         m_move.swimming = true;
@@ -473,7 +492,9 @@ void PlayerController::updateSwimPitch(const PlayerInput& in) {
 }
 
 void PlayerController::updateSwimAnimation(bool moving) {
-    if (!swimming()) return;
+    if (!swimming()) {
+        return;
+    }
     // Idle at the surface, else the swim direction the client picks from the flags (moveAnimation: a
     // strafe, straight or diagonal, swims left or right; otherwise backwards or forwards).
     const auto animation = moving ? moveAnimation(movementFlags(), 0.0f, 0.0f) : std::nullopt;
@@ -523,7 +544,9 @@ void PlayerController::updateModelYaw(float dt, const PlayerInput& in) {
 // movement animation while it plays: the client draws a swing there too, though it keeps walking
 // either way (only the animation is overridden here, not the movement).
 void PlayerController::updateCombat(float dt) {
-    if (!m_combat) return;
+    if (!m_combat) {
+        return;
+    }
     m_nextSwing -= dt;
     m_swingHold = std::max(0.0f, m_swingHold - dt);
     if (m_nextSwing <= 0.0f) { // a new swing starts now
@@ -558,10 +581,13 @@ void PlayerController::steer(float dt, const PlayerInput& in) {
 // facing is forward, +y (left) strafes left.
 glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) const {
     glm::vec2 dir(fwd, side);
-    if (dir == glm::vec2(0.0f)) return dir;
+    if (dir == glm::vec2(0.0f)) {
+        return dir;
+    }
     dir = glm::normalize(dir);
     const float speed = walk ? walkSpeed : fwd < 0.0f ? backwardSpeed : runSpeed;
-    const float c = std::cos(m_orientation), s = std::sin(m_orientation);
+    const float c = std::cos(m_orientation);
+    const float s = std::sin(m_orientation);
     return glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;
 }
 
@@ -577,10 +603,11 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         m_triangles.clear();
         glm::vec3 p(0.0f);
         if (collide(m_position, {-reach, -reach, std::min(dz, 0.0f) - kGatherMargin},
-                    {reach, reach, m_shape.height + std::max(dz, 0.0f) + kGatherMargin}, m_triangles))
+                    {reach, reach, m_shape.height + std::max(dz, 0.0f) + kGatherMargin}, m_triangles)) {
             moveSwimming(p, glm::vec3(step, dz));
-        else
+        } else {
             p = glm::vec3(step, 0.0f);
+        }
         m_position += glm::dvec3(p);
         return;
     }
@@ -626,9 +653,13 @@ void PlayerController::updateMoveState(const PlayerInput& in, const MoveState::M
     if (m_airborne && (!wasAirborne || airStart)) {
         m_move.takeoffVelocity = velocity;
         m_move.takeoffAngle = moving ? std::atan2(velocity.y, velocity.x) : m_orientation;
-        if (!airStart) m_move.airTime = 0.0f;
+        if (!airStart) {
+            m_move.airTime = 0.0f;
+        }
     }
-    if (wasAirborne) m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
+    if (wasAirborne) {
+        m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
+    }
     m_move.airborne = m_airborne;
     m_move.jumped = m_airborne && m_jumped;
     m_move.motion = m_airborne ? m_airMotion : keys;
@@ -1129,7 +1160,9 @@ void PlayerController::moveSwimming(glm::vec3& p, glm::vec3 motion) const {
     constexpr float kPushOff = 0.001f;
     for (int i = 0; i < kMaxContacts; ++i) {
         const float length = glm::length(motion);
-        if (length < 1e-6f) break;
+        if (length < 1e-6f) {
+            break;
+        }
         const glm::vec3 dir = motion / length;
         const auto hit = sweep(m_convex, p, dir, length, m_triangles);
         if (!hit) {
@@ -1149,7 +1182,9 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
     constexpr int kMaxContacts = 4;
     for (int i = 0; i < kMaxContacts; ++i) {
         const float length = glm::length(motion);
-        if (length < 1e-5f) break;
+        if (length < 1e-5f) {
+            break;
+        }
         const glm::vec3 dir = motion / length;
         const auto hit = sweep(m_convex, p, dir, length, m_triangles);
         if (!hit) {
@@ -1164,7 +1199,9 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
             break;
         }
         motion -= glm::dot(motion, n) * n;
-        if (n.z < -0.5f && m_verticalSpeed > 0.0f) m_verticalSpeed = 0.0f;
+        if (n.z < -0.5f && m_verticalSpeed > 0.0f) {
+            m_verticalSpeed = 0.0f;
+        }
     }
 }
 

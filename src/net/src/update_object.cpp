@@ -71,7 +71,9 @@ MovementInfo readMovementInfo(core::ByteReader& r) {
 }
 
 SplineInfo readSpline(core::ByteReader& r) {
-    constexpr std::uint32_t kFinalPoint = 0x00008000, kFinalTarget = 0x00010000, kFinalAngle = 0x00020000;
+    constexpr std::uint32_t kFinalPoint = 0x00008000;
+    constexpr std::uint32_t kFinalTarget = 0x00010000;
+    constexpr std::uint32_t kFinalAngle = 0x00020000;
     SplineInfo s;
     s.flags = r.getOr<std::uint32_t>(0);
     if ((s.flags & kFinalAngle) != 0u) {
@@ -94,7 +96,9 @@ SplineInfo readSpline(core::ByteReader& r) {
         return s;
     }
     s.points.reserve(count);
-    for (std::uint32_t i = 0; i < count; ++i) s.points.push_back(readVec3(r));
+    for (std::uint32_t i = 0; i < count; ++i) {
+        s.points.push_back(readVec3(r));
+    }
     s.mode = r.getOr<std::uint8_t>(0);
     s.finalDestination = readVec3(r);
     return s;
@@ -109,7 +113,9 @@ MovementBlock readMovementBlock(core::ByteReader& r) {
     const auto f = b.updateFlags;
     if ((f & Living) != 0) {
         b.movement = readMovementInfo(r);
-        for (std::size_t i = 0; i < net::MoveSpeeds::kCount; ++i) b.speeds.setAt(i, r.getOr<float>(0));
+        for (std::size_t i = 0; i < net::MoveSpeeds::kCount; ++i) {
+            b.speeds.setAt(i, r.getOr<float>(0));
+        }
         if ((b.movement->flags & movement_flag::SplineEnabled) != 0u) {
             b.spline = readSpline(r);
         }
@@ -150,7 +156,9 @@ ValuesUpdate readValues(core::ByteReader& r) {
     ValuesUpdate out;
     const auto blocks = r.getOr<std::uint8_t>(0);
     std::vector<std::uint32_t> mask(blocks);
-    for (auto& m : mask) m = r.getOr<std::uint32_t>(0);
+    for (auto& m : mask) {
+        m = r.getOr<std::uint32_t>(0);
+    }
     for (std::size_t b = 0; b < mask.size(); ++b) {
         for (auto bits = mask[b]; bits != 0u; bits &= bits - 1) {
             const auto index = static_cast<std::uint16_t>(b * 32 + static_cast<std::size_t>(std::countr_zero(bits)));
@@ -169,7 +177,9 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span
     for (std::uint32_t i = 0; i < count && r.ok(); ++i) {
         UpdateBlock b;
         const auto rawType = r.getOr<std::uint8_t>(0xFF);
-        if (rawType > 5) return std::unexpected(std::format("block {}: unknown update type {}", i, rawType));
+        if (rawType > 5) {
+            return std::unexpected(std::format("block {}: unknown update type {}", i, rawType));
+        }
         b.type = static_cast<UpdateType>(rawType);
         switch (b.type) {
         case UpdateType::Values:
@@ -190,32 +200,47 @@ std::expected<std::vector<UpdateBlock>, std::string> parseUpdateObject(std::span
         case UpdateType::OutOfRange:
         case UpdateType::NearObjects: {
             const auto n = r.getOr<std::uint32_t>(0);
-            if (n > r.remaining()) return std::unexpected(std::format("block {}: bad guid count {}", i, n));
-            for (std::uint32_t k = 0; k < n; ++k) b.guids.push_back(readPackedGuid(r));
+            if (n > r.remaining()) {
+                return std::unexpected(std::format("block {}: bad guid count {}", i, n));
+            }
+            for (std::uint32_t k = 0; k < n; ++k) {
+                b.guids.push_back(readPackedGuid(r));
+            }
             break;
         }
         }
-        if (!r.ok()) return std::unexpected(std::format("block {} (type {}) is truncated", i, rawType));
+        if (!r.ok()) {
+            return std::unexpected(std::format("block {} (type {}) is truncated", i, rawType));
+        }
         blocks.push_back(std::move(b));
     }
-    if (!r.ok()) return std::unexpected("truncated update object");
-    if (r.remaining() != 0)
+    if (!r.ok()) {
+        return std::unexpected("truncated update object");
+    }
+    if (r.remaining() != 0) {
         return std::unexpected(std::format("{} trailing bytes after {} blocks", r.remaining(), count));
+    }
     return blocks;
 }
 
 std::expected<std::vector<std::uint8_t>, std::string> inflateUpdateObject(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto size = r.getOr<std::uint32_t>(0);
-    if (!r.ok()) return std::unexpected("bad compressed update size");
+    if (!r.ok()) {
+        return std::unexpected("bad compressed update size");
+    }
     return inflateExact(payload.subspan(4), size, 16UZ * 1024 * 1024);
 }
 
 std::expected<std::vector<UpdateBlock>, std::string> parseUpdatePacket(std::uint32_t op,
                                                                        std::span<const std::uint8_t> payload) {
-    if (op != opcode::SMSG_COMPRESSED_UPDATE_OBJECT) return parseUpdateObject(payload);
+    if (op != opcode::SMSG_COMPRESSED_UPDATE_OBJECT) {
+        return parseUpdateObject(payload);
+    }
     auto inflated = inflateUpdateObject(payload);
-    if (!inflated) return std::unexpected(std::format("inflate: {}", inflated.error()));
+    if (!inflated) {
+        return std::unexpected(std::format("inflate: {}", inflated.error()));
+    }
     return parseUpdateObject(*inflated);
 }
 

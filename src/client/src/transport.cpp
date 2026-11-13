@@ -10,7 +10,7 @@ public:
         return m_session.send(opcode, payload);
     }
     std::expected<net::WorldPacket, std::string> receive() override { return m_session.receive(); }
-    bool broken() const override { return m_session.broken(); }
+    [[nodiscard]] bool broken() const override { return m_session.broken(); }
     void shutdown() override { m_session.shutdown(); }
 
 private:

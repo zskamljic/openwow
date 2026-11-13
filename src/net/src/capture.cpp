@@ -18,15 +18,25 @@ std::expected<Capture, std::string> parseCapture(const std::vector<std::uint8_t>
     core::ByteReader r(bytes);
     Capture capture;
     const auto magic = r.get<std::uint32_t>();
-    if (!magic) return std::unexpected("truncated header");
-    if (*magic != kCaptureMagic) return std::unexpected("not an .owpk file (bad magic)");
+    if (!magic) {
+        return std::unexpected("truncated header");
+    }
+    if (*magic != kCaptureMagic) {
+        return std::unexpected("not an .owpk file (bad magic)");
+    }
     const auto version = r.get<std::uint16_t>();
-    if (!version) return std::unexpected("truncated header");
-    if (*version != kCaptureVersion) return std::unexpected(std::format("unsupported .owpk version {}", *version));
+    if (!version) {
+        return std::unexpected("truncated header");
+    }
+    if (*version != kCaptureVersion) {
+        return std::unexpected(std::format("unsupported .owpk version {}", *version));
+    }
     const auto reserved = r.get<std::uint16_t>();
     const auto build = r.get<std::uint32_t>();
     const auto startUnixTime = r.get<std::uint32_t>();
-    if (!reserved || !build || !startUnixTime) return std::unexpected("truncated header");
+    if (!reserved || !build || !startUnixTime) {
+        return std::unexpected("truncated header");
+    }
     capture.build = *build;
     capture.startUnixTime = *startUnixTime;
 
@@ -40,7 +50,9 @@ std::expected<Capture, std::string> parseCapture(const std::vector<std::uint8_t>
         const auto payload = size ? r.bytes(*size) : std::optional<std::span<const std::uint8_t>>{};
         if (!direction || !pad || !timeMs || !opcode || !size || !payload) {
             // A capture cut off by a crash still yields every complete record.
-            if (capture.packets.empty()) return std::unexpected(std::format("truncated record at {}", recordStart));
+            if (capture.packets.empty()) {
+                return std::unexpected(std::format("truncated record at {}", recordStart));
+            }
             break;
         }
         CapturedPacket p{};
@@ -55,7 +67,9 @@ std::expected<Capture, std::string> parseCapture(const std::vector<std::uint8_t>
 
 std::expected<Capture, std::string> readCapture(const std::filesystem::path& path) {
     const auto bytes = core::readFile(path);
-    if (!bytes) return std::unexpected(bytes.error());
+    if (!bytes) {
+        return std::unexpected(bytes.error());
+    }
     return parseCapture(*bytes);
 }
 
@@ -92,20 +106,27 @@ std::expected<CaptureFileWriter, std::string> CaptureFileWriter::create(const st
                                                                         std::uint32_t build) {
     auto impl = std::make_unique<Impl>();
     std::error_code ec; // a directory that can't be made shows as the open failing below
-    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+    }
     impl->out.open(path, std::ios::binary | std::ios::trunc);
-    if (!impl->out) return std::unexpected(std::format("cannot create {}", path.string()));
+    if (!impl->out) {
+        return std::unexpected(std::format("cannot create {}", path.string()));
+    }
     Capture header;
     header.build = build;
     header.startUnixTime = static_cast<std::uint32_t>(std::time(nullptr));
     const auto bytes = serializeCapture(header);
-    if (!core::writeBytes(impl->out, bytes) || !impl->out.flush())
+    if (!core::writeBytes(impl->out, bytes) || !impl->out.flush()) {
         return std::unexpected(std::format("cannot write {}", path.string()));
+    }
     return CaptureFileWriter(std::move(impl));
 }
 
 void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::span<const std::uint8_t> payload) {
-    if (m_impl->failed) return;
+    if (m_impl->failed) {
+        return;
+    }
     core::ByteWriter record;
     const auto ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_impl->start);
@@ -124,7 +145,9 @@ void CaptureFileWriter::append(Direction direction, std::uint32_t opcode, std::s
 
 std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::path& header) {
     std::ifstream in(header);
-    if (!in) return std::unexpected(std::format("cannot open {}", header.string()));
+    if (!in) {
+        return std::unexpected(std::format("cannot open {}", header.string()));
+    }
     // At most 8 hex digits, so from_chars cannot overflow; a longer value is not an opcode.
     static const std::regex line(R"(^\s*((?:C|S|U)?MSG_\w+)\s*=\s*0x([0-9A-Fa-f]{1,8})\b)");
     OpcodeNames names;
@@ -139,7 +162,9 @@ std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::p
             names.emplace(opcode, m[1].str());
         }
     }
-    if (names.empty()) return std::unexpected("no opcode definitions found");
+    if (names.empty()) {
+        return std::unexpected("no opcode definitions found");
+    }
     return names;
 }
 
