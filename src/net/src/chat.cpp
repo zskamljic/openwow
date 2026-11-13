@@ -15,6 +15,8 @@ namespace {
 
 // Reads a length-prefixed string into `out` (core::ByteReader::sizedString); the returned text is
 // the error, empty when it worked.
+// The callers propagate this as the owning error type of std::expected.
+// NOLINTNEXTLINE(modernize-use-string-view) the error is returned to callers
 std::string readInto(core::ByteReader& r, std::string& out) {
     auto s = r.sizedString();
     if (!s) {
@@ -178,7 +180,7 @@ std::string_view chatTypeName(ChatType type) {
     case ChatType::ChannelJoin: return "Joined channel";
     case ChatType::ChannelLeave: return "Left channel";
     case ChatType::ChannelList: return "Channel list";
-    case ChatType::ChannelNotice: return "Channel notice";
+    case ChatType::ChannelNotice:
     case ChatType::ChannelNoticeUser: return "Channel notice";
     case ChatType::Afk: return "AFK";
     case ChatType::Dnd: return "DND";
@@ -557,9 +559,9 @@ std::string stripChatCodes(std::string_view text) {
         case 'c': {
             // |cAARRGGBB: the bar, the 'c' and eight hex digits. The client's own remover matches
             // "|c%x%x%x%x%x%x%x%x" in Lua, so a bar code without eight hex digits stays literal.
-            const auto hex8 = i + 9 < text.size() && std::all_of(text.data() + i + 2, text.data() + i + 10, [](char c) {
-                                  return std::isxdigit(static_cast<unsigned char>(c)) != 0;
-                              });
+            const auto hex8 = i + 9 < text.size() &&
+                              std::all_of(text.substr(i + 2, 8).begin(), text.substr(i + 2, 8).end(),
+                                          [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
             if (hex8) {
                 i += 9;
             } else {
@@ -572,9 +574,6 @@ std::string stripChatCodes(std::string_view text) {
             i += 1;
             break;
         case 't': // |t: and then its url, which is not
-            hidden = true;
-            i += 1;
-            break;
         case 'H': // |H: a hyperlink's url, which is not
             hidden = true;
             i += 1;
