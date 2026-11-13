@@ -174,7 +174,7 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
         if (FT_Load_Glyph(face.handle, index, flags) != 0) {
             continue;
         }
-        const FT_GlyphSlot slot = face.handle->glyph;
+        const auto* slot = face.handle->glyph;
         Font::Glyph glyph;
         glyph.advance = static_cast<float>(slot->advance.x) / 64.0f;
         if (slot->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY && slot->bitmap.width != 0 && slot->bitmap.rows != 0) {
