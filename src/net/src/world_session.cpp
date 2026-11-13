@@ -7,6 +7,7 @@
 
 #include <charconv>
 #include <memory>
+#include <span>
 
 namespace ow::net {
 namespace {
@@ -97,8 +98,8 @@ std::expected<std::vector<std::uint8_t>, std::string> encodeAddonInfo(const std:
     std::vector<std::uint8_t> out(4 + compressedSize);
     const auto rawSize = static_cast<std::uint32_t>(raw.size());
     std::memcpy(out.data(), &rawSize, 4);
-    if (const int rc = compress2(out.data() + 4, &compressedSize, raw.data().data(), static_cast<uLong>(raw.size()),
-                                 Z_DEFAULT_COMPRESSION);
+    if (const int rc = compress2(std::span{out}.subspan(4).data(), &compressedSize, raw.data().data(),
+                                 static_cast<uLong>(raw.size()), Z_DEFAULT_COMPRESSION);
         rc != Z_OK) {
         return std::unexpected(std::format("zlib compress failed ({})", rc));
     }
@@ -206,7 +207,7 @@ std::expected<WorldSession, std::string> WorldSession::connect(const std::string
     if (!crypt) {
         return std::unexpected(crypt.error());
     }
-    session.m_crypt = std::make_unique<HeaderCrypt>(std::move(*crypt));
+    session.m_crypt = std::make_unique<HeaderCrypt>(*crypt);
 
     // Wait for SMSG_AUTH_RESPONSE; Warden data may arrive first.
     for (;;) {
@@ -243,7 +244,7 @@ std::expected<void, std::string> WorldSession::send(std::uint32_t opcode, std::s
     const auto size = static_cast<std::uint16_t>(payload.size() + 4);
     header[0] = static_cast<std::uint8_t>(size >> 8);
     header[1] = static_cast<std::uint8_t>(size);
-    std::memcpy(header.data() + 2, &opcode, 4);
+    std::memcpy(std::span{header}.subspan(2, sizeof(opcode)).data(), &opcode, sizeof(opcode));
     if (m_crypt) {
         m_crypt->encryptClientHeader(header);
     }
