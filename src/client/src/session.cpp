@@ -51,6 +51,26 @@ template <bool All> std::expected<net::AuraUpdate, std::string> parseAuraUpdate(
     return net::parseAuraUpdate(payload, All);
 }
 
+template <class Cache, class Key, class Send>
+auto cachedQuery(Cache& cache, Key key, Send send) -> const Cache::mapped_type::value_type* {
+    const auto [it, inserted] = cache.try_emplace(key);
+    if (inserted) {
+        send();
+    }
+    return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+template <class Cache, class Packet, class Parser, class Key, class Report>
+void cacheQueryResponse(Cache& cache, const Packet& packet, Parser parser, Key key, Report report,
+                        std::string_view queryName) {
+    auto value = parser(packet.payload);
+    if (!value) {
+        report(packet, queryName, value.error());
+        return;
+    }
+    cache[key(*value)] = std::move(*value);
+}
+
 // Which speed a speed-change opcode refers to, as a member pointer rather than an index:
 // `speedChange(op)` returns a `float MoveSpeeds::*` or nullopt. The field is then named at the
 // call site (`m_moverSpeeds.*field`) and a wrong index cannot be written at all.
@@ -544,27 +564,20 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
 
 const net::PlayerName* Session::playerName(std::uint64_t guid) {
     if (guid == 0) return nullptr;
-    const auto [it, inserted] = m_playerNames.try_emplace(guid);
-    if (inserted) send(opcode::CMSG_NAME_QUERY, net::buildNameQuery(guid));
-    return it->second && it->second->found ? &*it->second : nullptr;
+    return cachedQuery(m_playerNames, guid, [&] { send(opcode::CMSG_NAME_QUERY, net::buildNameQuery(guid)); });
 }
 
 const net::CreatureName* Session::creatureName(std::uint32_t entry, std::uint64_t guid) {
     if (entry == 0) return nullptr;
-    const auto [it, inserted] = m_creatureNames.try_emplace(entry);
-    if (inserted) send(opcode::CMSG_CREATURE_QUERY, net::buildCreatureQuery(entry, guid));
-    return it->second && it->second->found ? &*it->second : nullptr;
+    return cachedQuery(m_creatureNames, entry,
+                       [&] { send(opcode::CMSG_CREATURE_QUERY, net::buildCreatureQuery(entry, guid)); });
 }
 
 const net::ItemStats* Session::itemStats(std::uint32_t entry) {
     if (entry == 0) {
         return nullptr;
     }
-    const auto [it, inserted] = m_items.try_emplace(entry);
-    if (inserted) {
-        send(opcode::CMSG_ITEM_QUERY_SINGLE, net::buildItemQuery(entry));
-    }
-    return it->second && it->second->found ? &*it->second : nullptr;
+    return cachedQuery(m_items, entry, [&] { send(opcode::CMSG_ITEM_QUERY_SINGLE, net::buildItemQuery(entry)); });
 }
 
 bool Session::itemQueryPending(std::uint32_t entry) const {
@@ -581,84 +594,65 @@ const net::GameObjectStats* Session::gameObjectStats(std::uint32_t entry, std::u
     if (entry == 0) {
         return nullptr;
     }
-    const auto [it, inserted] = m_gameObjectStats.try_emplace(entry);
-    if (inserted) {
-        send(opcode::CMSG_GAMEOBJECT_QUERY, net::buildGameObjectQuery(entry, guid));
-    }
-    return it->second && it->second->found ? &*it->second : nullptr;
+    return cachedQuery(m_gameObjectStats, entry,
+                       [&] { send(opcode::CMSG_GAMEOBJECT_QUERY, net::buildGameObjectQuery(entry, guid)); });
 }
 
 const net::GuildInfo* Session::guildInfo(std::uint32_t guildId) {
     if (guildId == 0) {
         return nullptr;
     }
-    const auto [it, inserted] = m_guildInfos.try_emplace(guildId);
-    if (inserted) {
-        send(opcode::CMSG_GUILD_QUERY, net::buildGuildQuery(guildId));
-    }
-    return it->second && it->second->found ? &*it->second : nullptr;
+    return cachedQuery(m_guildInfos, guildId, [&] { send(opcode::CMSG_GUILD_QUERY, net::buildGuildQuery(guildId)); });
 }
 
 const net::PetName* Session::petName(std::uint32_t petNumber, std::uint64_t guid) {
     if (petNumber == 0) {
         return nullptr;
     }
-    const auto [it, inserted] = m_petNames.try_emplace(petNumber);
-    if (inserted) {
-        send(opcode::CMSG_PET_NAME_QUERY, net::buildPetNameQuery(petNumber, guid));
-    }
-    return it->second && it->second->found ? &*it->second : nullptr;
+    return cachedQuery(m_petNames, petNumber,
+                       [&] { send(opcode::CMSG_PET_NAME_QUERY, net::buildPetNameQuery(petNumber, guid)); });
 }
 
 void Session::setSelection(std::uint64_t guid) { send(opcode::CMSG_SET_SELECTION, net::buildSetSelection(guid)); }
 
 void Session::onNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto name = net::parseNameQueryResponse(p.payload);
-    if (!name) return parseError(p, "name query", name.error());
-    m_playerNames[name->guid] = std::move(*name);
+    cacheQueryResponse(
+        m_playerNames, p, net::parseNameQueryResponse, [](const auto& value) { return value.guid; },
+        [this](const auto& packet, auto name, const auto& error) { parseError(packet, name, error); }, "name query");
 }
 
 void Session::onCreatureQueryResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto creature = net::parseCreatureQueryResponse(p.payload);
-    if (!creature) return parseError(p, "creature query", creature.error());
-    m_creatureNames[creature->entry] = std::move(*creature);
+    cacheQueryResponse(
+        m_creatureNames, p, net::parseCreatureQueryResponse, [](const auto& value) { return value.entry; },
+        [this](const auto& packet, auto name, const auto& error) { parseError(packet, name, error); },
+        "creature query");
 }
 
 // orig: 0x006354D0 -> ItemStats::Read @ 0x0098D910.
 void Session::onItemQueryResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto item = net::parseItemQueryResponse(p.payload);
-    if (!item) {
-        parseError(p, "item query", item.error());
-        return;
-    }
-    m_items[item->entry] = std::move(*item);
+    cacheQueryResponse(
+        m_items, p, net::parseItemQueryResponse, [](const auto& value) { return value.entry; },
+        [this](const auto& packet, auto name, const auto& error) { parseError(packet, name, error); }, "item query");
 }
 
 void Session::onGameObjectQueryResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto stats = net::parseGameObjectQueryResponse(p.payload);
-    if (!stats) {
-        parseError(p, "gameobject query", stats.error());
-        return;
-    }
-    m_gameObjectStats[stats->entry] = std::move(*stats);
+    cacheQueryResponse(
+        m_gameObjectStats, p, net::parseGameObjectQueryResponse, [](const auto& value) { return value.entry; },
+        [this](const auto& packet, auto name, const auto& error) { parseError(packet, name, error); },
+        "gameobject query");
 }
 
 void Session::onGuildQueryResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto info = net::parseGuildQueryResponse(p.payload);
-    if (!info) {
-        parseError(p, "guild query", info.error());
-        return;
-    }
-    m_guildInfos[info->id] = std::move(*info);
+    cacheQueryResponse(
+        m_guildInfos, p, net::parseGuildQueryResponse, [](const auto& value) { return value.id; },
+        [this](const auto& packet, auto name, const auto& error) { parseError(packet, name, error); }, "guild query");
 }
 
 void Session::onPetNameQueryResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto name = net::parsePetNameQueryResponse(p.payload);
-    if (!name) {
-        parseError(p, "pet name query", name.error());
-        return;
-    }
-    m_petNames[name->number] = std::move(*name);
+    cacheQueryResponse(
+        m_petNames, p, net::parsePetNameQueryResponse, [](const auto& value) { return value.number; },
+        [this](const auto& packet, auto name, const auto& error) { parseError(packet, name, error); },
+        "pet name query");
 }
 
 // The original stores the status on the object (0x00744400, +0x90), so a guid it cannot find, or an object

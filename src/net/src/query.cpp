@@ -201,60 +201,54 @@ std::vector<std::uint8_t> buildGameObjectQuery(std::uint32_t entry, std::uint64_
     return std::move(w).data();
 }
 
+namespace {
+
+constexpr std::uint32_t kQueryNotFound = 0x80000000u;
+constexpr std::uint32_t kQueryEntryMask = 0x7FFFFFFFu;
+
+bool queryNotFound(std::uint32_t responseId) { return (responseId & kQueryNotFound) != 0; }
+
+std::uint32_t queryEntry(std::uint32_t responseId) { return responseId & kQueryEntryMask; }
+
+} // namespace
+
 // orig: NetClient_HandleGameObjectQueryResponse @ 0x006351B0; GameObjectStats::Read @ 0x0098D750
 // (docs/protocol/world.md).
 std::expected<GameObjectStats, std::string> parseGameObjectQueryResponse(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
-    const auto entry = r.get<std::uint32_t>();
-    if (!entry) {
+    const auto responseId = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) {
         return std::unexpected("gameobject query response: truncated");
     }
     GameObjectStats out;
-    out.entry = *entry & 0x7FFFFFFFu;
-    if ((*entry & 0x80000000u) != 0) {
+    out.entry = queryEntry(responseId);
+    if (queryNotFound(responseId)) {
         return out;
     }
-    const auto type = r.get<std::uint32_t>();
-    const auto displayId = r.get<std::uint32_t>();
-    if (!type || !displayId) {
-        return std::unexpected("gameobject query response: truncated");
-    }
-    out.type = *type;
-    out.displayId = *displayId;
+    out.type = r.getOr<std::uint32_t>(0);
+    out.displayId = r.getOr<std::uint32_t>(0);
     for (auto& name : out.names) {
-        auto value = r.cstring();
-        if (!value || value->size() > 0x60) {
+        auto value = r.cstring().value_or("");
+        if (value.size() > 0x60) {
             return std::unexpected("gameobject query response: invalid name");
         }
-        name = std::move(*value);
+        name = std::move(value);
     }
-    auto icon = r.cstring();
-    auto caption = r.cstring();
-    auto unknown = r.cstring();
-    if (!icon || !caption || !unknown || icon->size() > 0x60 || caption->size() > 0x60 || unknown->size() > 0x60) {
+    out.icon = r.cstring().value_or("");
+    out.castBarCaption = r.cstring().value_or("");
+    out.unknown = r.cstring().value_or("");
+    if (out.icon.size() > 0x60 || out.castBarCaption.size() > 0x60 || out.unknown.size() > 0x60) {
         return std::unexpected("gameobject query response: invalid strings");
     }
-    out.icon = std::move(*icon);
-    out.castBarCaption = std::move(*caption);
-    out.unknown = std::move(*unknown);
     for (auto& value : out.data) {
-        const auto field = r.get<std::uint32_t>();
-        if (!field) {
-            return std::unexpected("gameobject query response: truncated data");
-        }
-        value = *field;
+        value = r.getOr<std::uint32_t>(0);
     }
-    const auto size = r.get<float>();
-    if (!size) {
-        return std::unexpected("gameobject query response: truncated size");
-    }
-    out.size = *size;
+    out.size = r.getOr<float>(0.0f);
     for (auto& value : out.questItems) {
-        const auto field = r.get<std::uint32_t>();
-        if (!field) {
-            return std::unexpected("gameobject query response: truncated quest items");
-        }
-        value = *field;
+        value = r.getOr<std::uint32_t>(0);
+    }
+    if (!r.ok()) {
+        return std::unexpected("gameobject query response: truncated");
     }
     out.found = true;
     return out;
@@ -269,43 +263,39 @@ std::vector<std::uint8_t> buildGuildQuery(std::uint32_t guildId) {
 // orig: NetClient_HandleGuildQueryResponse @ 0x006359E0 -> reader 0x0075B3E0 (docs/protocol/world.md).
 std::expected<GuildInfo, std::string> parseGuildQueryResponse(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
-    const auto id = r.get<std::uint32_t>();
-    if (!id) {
+    const auto responseId = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) {
         return std::unexpected("guild query response: truncated id");
     }
     GuildInfo out;
-    out.id = *id & 0x7FFFFFFFu;
-    if ((*id & 0x80000000u) != 0) {
+    out.id = queryEntry(responseId);
+    if (queryNotFound(responseId)) {
         return out;
     }
-    auto name = r.cstring();
-    if (!name || name->size() > 0x60) {
+    auto name = r.cstring().value_or("");
+    if (name.size() > 0x60) {
         return std::unexpected("guild query response: invalid name");
     }
-    out.name = std::move(*name);
+    out.name = std::move(name);
     for (auto& rank : out.ranks) {
-        auto value = r.cstring();
-        if (!value || value->size() > 0x40) {
+        auto value = r.cstring().value_or("");
+        if (value.size() > 0x40) {
             return std::unexpected("guild query response: invalid rank");
         }
-        rank = std::move(*value);
+        rank = std::move(value);
     }
-    const auto emblemStyle = r.get<std::uint32_t>();
-    const auto emblemColour = r.get<std::uint32_t>();
-    const auto borderStyle = r.get<std::uint32_t>();
-    const auto borderColour = r.get<std::uint32_t>();
-    const auto backgroundColour = r.get<std::uint32_t>();
-    const auto rankCount = r.get<std::uint32_t>();
-    if (!emblemStyle || !emblemColour || !borderStyle || !borderColour || !backgroundColour || !rankCount ||
-        *rankCount > 10) {
+    out.emblemStyle = r.getOr<std::uint32_t>(0);
+    out.emblemColour = r.getOr<std::uint32_t>(0);
+    out.borderStyle = r.getOr<std::uint32_t>(0);
+    out.borderColour = r.getOr<std::uint32_t>(0);
+    out.backgroundColour = r.getOr<std::uint32_t>(0);
+    out.rankCount = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) {
+        return std::unexpected("guild query response: truncated");
+    }
+    if (out.rankCount > 10) {
         return std::unexpected("guild query response: invalid emblem or rank count");
     }
-    out.emblemStyle = *emblemStyle;
-    out.emblemColour = *emblemColour;
-    out.borderStyle = *borderStyle;
-    out.borderColour = *borderColour;
-    out.backgroundColour = *backgroundColour;
-    out.rankCount = *rankCount;
     out.found = true;
     return out;
 }
@@ -319,33 +309,36 @@ std::vector<std::uint8_t> buildPetNameQuery(std::uint32_t petNumber, std::uint64
 // orig: NetClient_HandlePetNameQueryResponse @ 0x006352C0 (docs/protocol/world.md).
 std::expected<PetName, std::string> parsePetNameQueryResponse(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
-    const auto number = r.get<std::uint32_t>();
-    if (!number) {
+    const auto responseId = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) {
         return std::unexpected("pet name query response: truncated number");
     }
     PetName out;
-    out.number = *number & 0x7FFFFFFFu;
-    if ((*number & 0x80000000u) != 0) {
+    out.number = queryEntry(responseId);
+    if (queryNotFound(responseId)) {
         return out;
     }
-    auto name = r.cstring();
-    const auto timestamp = r.get<std::uint32_t>();
-    const auto declined = r.get<std::uint8_t>();
-    if (!name || !timestamp || !declined || name->size() > 0x50 || *declined > 1) {
+    auto name = r.cstring().value_or("");
+    const auto timestamp = r.getOr<std::uint32_t>(0);
+    const auto declined = r.getOr<std::uint8_t>(0);
+    if (name.size() > 0x50 || declined > 1) {
         return std::unexpected("pet name query response: invalid header");
     }
-    out.name = std::move(*name);
-    out.timestamp = *timestamp;
+    out.name = std::move(name);
+    out.timestamp = timestamp;
     out.found = !out.name.empty();
-    out.hasDeclinedNames = *declined != 0;
+    out.hasDeclinedNames = declined != 0;
     if (out.hasDeclinedNames) {
         for (auto& declinedName : out.declinedNames) {
-            auto value = r.cstring();
-            if (!value || value->size() > 0x60) {
+            auto value = r.cstring().value_or("");
+            if (value.size() > 0x60) {
                 return std::unexpected("pet name query response: invalid declined name");
             }
-            declinedName = std::move(*value);
+            declinedName = std::move(value);
         }
+    }
+    if (!r.ok()) {
+        return std::unexpected("pet name query response: truncated");
     }
     return out;
 }

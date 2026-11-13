@@ -57,7 +57,7 @@ std::vector<std::uint8_t> petResponse() {
 
 } // namespace
 
-TEST_CASE("gameobject query response parses captured bytes") {
+TEST_CASE("net: gameobject query response parses captured bytes") {
     using namespace ow;
     const auto built = gameObjectResponse();
     const auto object = net::parseGameObjectQueryResponse(built);
@@ -82,7 +82,7 @@ TEST_CASE("gameobject query response parses captured bytes") {
     CHECK(capturedObject->names[0] == "upperLdoor");
 }
 
-TEST_CASE("guild and pet query response parsers") {
+TEST_CASE("net: guild and pet query response parsers") {
     using namespace ow;
     const auto guild = guildResponse();
     const auto info = net::parseGuildQueryResponse(guild);
@@ -99,7 +99,7 @@ TEST_CASE("guild and pet query response parsers") {
     CHECK(name->hasDeclinedNames);
 }
 
-TEST_CASE("query builders and unknown-entry responses") {
+TEST_CASE("net: query builders and unknown-entry responses") {
     using namespace ow;
     CHECK(net::buildGameObjectQuery(0x50aa, 0x1122334455667788) ==
           std::vector<std::uint8_t>{0xaa, 0x50, 0, 0, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11});
@@ -120,7 +120,7 @@ TEST_CASE("query builders and unknown-entry responses") {
     CHECK_FALSE(pet->found);
 }
 
-TEST_CASE("Session caches and sends gameobject, guild and pet queries once") {
+TEST_CASE("client: Session caches and sends gameobject, guild and pet queries once") {
     using namespace ow;
     test::SessionFixture fixture;
     auto& session = fixture.session();
