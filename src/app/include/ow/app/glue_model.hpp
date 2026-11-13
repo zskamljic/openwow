@@ -29,6 +29,9 @@
 #include <string>
 #include <vector>
 
+namespace ow::core {
+class CVarRegistry;
+}
 namespace ow::db {
 class Database;
 }
@@ -73,7 +76,8 @@ public:
     void setCharacter(const net::CharacterInfo* character, float facing);
     // Draws the scene in `area` (pixels) of the frame being recorded and ends the frame's 3D scene (the glow or the
     // ghost's death effect is applied to what was drawn so far: FrameContext::endScene). Call before the 2D layer.
-    void draw(const gx::FrameContext& frame, const vk::Rect2D& area);
+    // `cvars` holds ffxDeath, which turns the ghost's effect off.
+    void draw(const gx::FrameContext& frame, const vk::Rect2D& area, const core::CVarRegistry& cvars);
 
 private:
     GlueModelScene(const vfs::FileSystem& fs, const db::Database& db, std::unique_ptr<world::World> world);
@@ -89,6 +93,7 @@ private:
     void dressGhost(std::uint32_t unit);
     [[nodiscard]] std::optional<world::ModelLight> modelLight(const ui::Frame::ModelScene& model,
                                                               ui::Frame::ModelScene::LightSetId live) const;
+    [[nodiscard]] bool modelFog(const ui::Frame::ModelScene& model, ui::Frame::ModelScene::LightSetId live) const;
     void load(const std::string& file);
     void removeCharacter();
     [[nodiscard]] world::AnimTime animTime() const;

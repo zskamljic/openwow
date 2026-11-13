@@ -1,6 +1,7 @@
 #include "ow/app/glue_model.hpp"
 
 #include "ow/app/online_helpers.hpp"
+#include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/ui/widget.hpp"
@@ -50,8 +51,9 @@ std::optional<world::ModelLight> setLight(const ui::Frame::ModelScene::LightSet&
 // The model's lights at `t`, the way the glue backgrounds use them: their ambient and diffuse summed
 // (ResetLights' "default lights for the background", GlueParent.lua), unless the background's light set had a light
 // added. The model lights' direction is not read; the glue backgrounds' diffuse intensity is 0.
+// `fog` false: the light set's fog was cleared (a ghost's default light, see GlueModelScene::modelFog).
 world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& t, const ui::Frame::ModelScene& model,
-                             const std::optional<world::ModelLight>& set) {
+                             const std::optional<world::ModelLight>& set, bool fog) {
     world::LightState light;
     glm::vec3 ambient(0.0f);
     glm::vec3 direct(0.0f);
@@ -73,8 +75,8 @@ world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& 
         light.lightDirection = set->towards;
     }
     light.colors[std::to_underlying(world::LightColor::Fog)] = glm::vec3(model.fogColor);
-    light.fogStart = model.fog ? model.fogNear : kNoFog;
-    light.fogEnd = model.fog ? model.fogFar : kNoFog + 1.0f;
+    light.fogStart = fog && model.fog ? model.fogNear : kNoFog;
+    light.fogEnd = fog && model.fog ? model.fogFar : kNoFog + 1.0f;
     light.glow = model.glow;
     return light;
 }
@@ -205,6 +207,15 @@ std::optional<world::ModelLight> GlueModelScene::modelLight(const ui::Frame::Mod
     return m_ghostLight;
 }
 
+// Whether the model keeps the frame's fog. The ghost's default light (0x004E3A20, no ghost set added) starts from a
+// zeroed light set (0x00834900 clears all 0xD4 bytes, the fog +0xA8..+0xC0 with them) and returns before the fog is
+// set, so a ghost's background has none. GlueXML never adds a ghost set (GlueParent.lua's SetLighting adds
+// LIGHT_LIVE only); with one, the callback clears the lights only and leaves the fog as it was, kept here.
+bool GlueModelScene::modelFog(const ui::Frame::ModelScene& model, ui::Frame::ModelScene::LightSetId live) const {
+    const auto ghost = static_cast<ui::Frame::ModelScene::LightSetId>(std::to_underlying(live) + 1);
+    return !m_ghost || model.lightSet(ghost).added;
+}
+
 void GlueModelScene::removeCharacter() {
     m_character.remove(*m_world);
     m_pet.remove(*m_world);
@@ -300,7 +311,7 @@ void GlueModelScene::place(Hung& hung, std::uint32_t attachment, float facing, s
     m_world->setUnitTransform(hung.unit, glm::dvec3(position), turn * local, boneScale * hung.scale);
 }
 
-void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area) {
+void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area, const core::CVarRegistry& cvars) {
     if (m_frame == nullptr || m_unit == 0 || !m_m2 || area.extent.width == 0 || area.extent.height == 0) {
         return;
     }
@@ -314,7 +325,8 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
     const world::Camera camera =
         world::m2CameraView(m_m2->cameras[static_cast<std::size_t>(model.camera)], t, m_m2->globalLoops, aspect);
     using SetId = ui::Frame::ModelScene::LightSetId;
-    m_world->setSceneLight(sceneLight(*m_m2, t, model, modelLight(model, SetId::Background)));
+    m_world->setSceneLight(
+        sceneLight(*m_m2, t, model, modelLight(model, SetId::Background), modelFog(model, SetId::Background)));
     // The character's and the pet's sets (AddCharacterLight, AddPetLight); without one, lit as the background.
     m_world->setUnitLight(0, modelLight(model, SetId::Character));
     m_world->setUnitLight(1, modelLight(model, SetId::Pet));
@@ -353,11 +365,18 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
     // A ghost's frame turns grey and pale blue (orig: 0x004E3CD0 switches the glue screens' effect from the glow,
     // *0x00B6A188, to ffxDeath, *0x00B6A184, and writes 0.15 (0x00AC4420) as its glow; the glow pass (0x004E6190)
     // is the model frame's own glow). The effect covers the model and what was drawn below it; the frames above
-    // are drawn after it.
+    // are drawn after it. With ffxDeath 0 the death effect is disabled (its vtable +4, 0x008C1270, needs the CVar's
+    // value non-zero) and FFX_BeginScene/EndScene (0x008C1770/0x008C1010) apply no effect at all, not the glow.
     if (m_ghost) {
         constexpr float kGhostGlow = 0.15f;
-        frame.glow->effect = gx::ScreenEffect::Death;
-        frame.glow->glow = kGhostGlow;
+        if (cvars.getInt("ffxDeath").value_or(1) != 0) {
+            frame.glow->effect = gx::ScreenEffect::Death;
+            frame.glow->glow = kGhostGlow;
+        } else {
+            frame.glow->effect = gx::ScreenEffect::Glow;
+            frame.glow->glow = 0.0f; // out = scene
+            frame.glow->blurAmount = 0.0f;
+        }
     }
     (*frame.endScene)();
     cmd.setViewport(0, vk::Viewport{

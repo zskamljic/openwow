@@ -69,6 +69,10 @@ a grey picture, tinted pale blue in the mid-tones. openwow: `gx::ScreenEffect::D
   openwow does the ghost row's effect only (`app::Scene::screenEffect`); the slot, the sounds, the auras and the
   other types are T-0407.
 
+- **Off:** an effect is enabled (`0x008C1270`, its vtable +4) only when every pass is supported and its CVar's value
+  is non-zero; `FFX_BeginScene`/`FFX_EndScene` apply nothing otherwise. So with `ffxDeath 0` a ghost's frame gets no
+  effect at all, not the glow. openwow: `app::GlueModelScene::draw` reads `ffxDeath` (T-0408); the world does not yet.
+
 Verified (T-0406): the original's glue screen with a ghost selected, captured with `SetCVar("ffxDeath", "0")` and
 `"1"`; the formula above applied to the first predicts the second within 1–5 levels on still patches (wall
 (28,51,68) → predicted (99,138,151), captured (100,139,152)).

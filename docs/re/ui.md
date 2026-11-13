@@ -721,6 +721,14 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   (26,56,85). Not modelled: the ghost's screen effect - 0x004E3CD0 switches the glow effect to 0x00B6A184 with
   0.15 instead of 0.4 (0x00AC4420/0x00AC441C into 0x007ECEF0()+0x12C), which bleaches the whole frame, sky
   included (T-0406); without it our ghost reads darker than the original's (compared with Owlooter released).
+  **No fog for a ghost** (T-0408): the ghost's default light starts from a zeroed light set (CGxLightSet_Init
+  0x00834900, fog included) and 0x004E3A20 returns before its fog block, so the background (and the character) of a
+  ghost has none; ours did, which made the background hazy. The fog block runs only for a set with byte +0x1B5,
+  which SetCharSelectBackground (0x004E3C10) and SetCharCustomizeBackground set on the background's live set; byte
+  +0x1BC (set only by the customize screen, 0x004E0040, and its character 0x004E13A0) keeps a set out of the ghost
+  branch. Compared with the original (Owlooter, ffxDeath 0 and 1, region means): within about 10/255, sky aside
+  (T-0299). The ghost's translucent body is still covered by the background's blended batches (ground layer,
+  clouds) drawn after it: blended batches are not sorted back to front (T-0298).
   The glow effect object (0x008C02E0) itself is not modelled either.
 - **The light sets** (T-0390). A ModelFFX keeps six (frame +0x368 + n x 0x1C0: background, character, pet, each
   live then ghost): a count, four CGxLights of 0x6C bytes and an "added" byte (+0x1B4). ResetLights (0x004E6BE0)
