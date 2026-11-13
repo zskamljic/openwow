@@ -20,6 +20,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
                                              const world::Camera& camera) {
     m_world.reset(); // waits for the GPU and frees the old map before the new one is built
     m_player.reset();
+    m_passenger.reset();
     m_previewUnit = 0;
     m_settleUnit = false;
     if (!m_randomTable) {
@@ -199,6 +200,15 @@ void Scene::FrameEffect::apply(gx::GlowParams& params) const {
     params.special = special;
 }
 
+void Scene::placePlayerUnit() {
+    if (!m_world || !m_player) {
+        return;
+    }
+    const auto& model = m_player->modelPose(); // the yaw lags the facing, the spine and head keep to it
+    m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
+    m_world->setUnitKeyBoneTwist(m_playerUnit, model.spineTwist, model.headTwist);
+}
+
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect) {
     if (!m_world || !m_player) {
         return;
@@ -220,9 +230,7 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
         [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                std::vector<world::CollisionTriangle>& out) { m_world->liquidTriangles(origin, lo, hi, out); });
     m_player->update(dt, input, collide);
-    const auto& model = m_player->modelPose(); // the yaw lags the facing, the spine and head keep to it
-    m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
-    m_world->setUnitKeyBoneTwist(m_playerUnit, model.spineTwist, model.headTwist);
+    placePlayerUnit();
     m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
     const float fovY = camera.fovY;
     const float farPlane = camera.farPlane;

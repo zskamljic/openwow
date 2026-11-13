@@ -679,6 +679,10 @@ void World::setMovableWmoTransform(std::uint32_t id, const glm::dvec3& position,
     m_m2s->setOwnerPlacement(wmoDoodadOwner(id), placement);
 }
 
+std::optional<bool> World::insideMovableWmo(std::uint32_t id, const glm::vec3& local) {
+    return m_wmos->insideConvexVolume(id, local);
+}
+
 void World::removeMovableWmo(std::uint32_t id) {
     if (m_wmos) {
         m_wmos->remove(id);

@@ -111,6 +111,10 @@ struct WmoRoot {
     std::vector<WmoPortal> portals;
     std::vector<std::array<float, 3>> portalVertices; // MOPV
     std::vector<WmoFog> fogs;
+    // MCVP, the convex volume planes (16 bytes each: normal, d; orig: CMapObj+0x15C, count +0x198 = size / 16, read
+    // at 0x007D76DB). A transport's passenger who is off its floor stays aboard while inside all of them
+    // (0x007AEA10: normal . p + d <= 0 for each; docs/re/transports.md).
+    std::vector<std::array<float, 4>> convexVolumePlanes;
 };
 
 // MOBN: a node of a group's BSP tree over its triangles.

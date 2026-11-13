@@ -181,6 +181,15 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             }
         } else if (c.magic == fourcc("MFOG")) {
             readFogs(root, c.data);
+        } else if (c.magic == fourcc("MCVP")) {
+            for (std::size_t o = 0; o + 16 <= c.data.size(); o += 16) {
+                root.convexVolumePlanes.push_back({
+                    core::readAt<float>(c.data, o),
+                    core::readAt<float>(c.data, o + 4),
+                    core::readAt<float>(c.data, o + 8),
+                    core::readAt<float>(c.data, o + 12),
+                });
+            }
         } else if (c.magic == fourcc("MODD")) {
             for (std::size_t o = 0; o + 40 <= c.data.size(); o += 40) {
                 WmoDoodadDef d;

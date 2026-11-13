@@ -74,6 +74,19 @@ public:
     // sync, so the units are there.
     void fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit);
     std::size_t count() const { return m_shown.size(); }
+    // A transport gameobject drawn as a movable WMO, as sync last placed it: the frame its passengers live in (the
+    // client's GO+0x1A8 matrix, Transport_GetMatrix 0x0074B430) and its own time, which our movement packets carry
+    // while we ride it (the type handler's slot +0xA4: FUN_007F7810 for a ship, the time modulo its period;
+    // TransportAnimation_LocalTime for an elevator).
+    struct TransportFrame {
+        glm::dvec3 position{0.0};
+        glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
+        std::uint32_t time = 0;
+        std::uint32_t wmo = 0; // World::addMovableWmo's id
+    };
+    [[nodiscard]] std::optional<TransportFrame> transportFrame(std::uint64_t guid) const;
+    // The GUID of the gameobject a movable WMO draws (CollisionTriangle::owner); 0 for none.
+    [[nodiscard]] std::uint64_t movableWmoOwner(std::uint32_t wmo) const;
     // The world unit drawing `guid`; 0 when it has none.
     std::uint32_t unitOf(std::uint64_t guid) const {
         const auto it = m_shown.find(guid);
@@ -111,6 +124,8 @@ private:
         // A transport's motion (transportPose), built once: monostate until then, TransportNone when it has none.
         std::variant<std::monostate, TransportNone, world::TransportPath, world::TransportAnimation> transport;
         std::optional<std::pair<glm::dvec3, glm::quat>> transportPose; // type 15: its last pose on our map
+        std::uint32_t transportOwnTime = 0;  // transportPose: the time TransportFrame::time says
+        std::optional<TransportFrame> frame; // a transport's movable WMO, as last placed
     };
     void fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world, std::uint32_t now);
     struct Pose {

@@ -5,6 +5,7 @@
 // player and its camera each frame. A map change is another load().
 
 #include "ow/app/options.hpp"
+#include "ow/app/passenger.hpp"
 #include "ow/app/screen_effect.hpp"
 #include "ow/core/random.hpp"
 #include "ow/gx/glow.hpp"
@@ -52,6 +53,10 @@ public:
 
     world::World* world() { return m_world.get(); }                               // null before load()
     world::PlayerController* player() { return m_player ? &*m_player : nullptr; } // null unless player mode
+    // The transport the player rides, if any (T-0358); reset by load().
+    Passenger& passenger() { return m_passenger; }
+    // Draws our unit where the controller is now (after Passenger::carry moved it with a transport).
+    void placePlayerUnit();
     // The unit we are drawn as (the player's), so the app can change how it looks - dead, ghost.
     [[nodiscard]] std::uint32_t playerUnit() const { return m_playerUnit; }
     // Draws our own unit as a spirit (translucent, World::setUnitGhost). Remembered, so the renderer
@@ -96,6 +101,7 @@ private:
     std::optional<core::RandomTable> m_randomTable; // from the player's own Wow.exe, read on first load
     std::unique_ptr<world::World> m_world;
     std::optional<world::PlayerController> m_player;
+    Passenger m_passenger;
     glm::dvec3 m_loggedCamera{0.0};
     std::uint32_t m_playerUnit = 0;
     // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5

@@ -90,6 +90,15 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     m.time = time;
     m.position = s.position;
     m.orientation = s.orientation;
+    // orig FUN_00987140: OnTransport and the block come from the transport GUID alone (FUN_006E90E0 masks the flag
+    // out of the CMovement's own flags first).
+    if (s.transport) {
+        m.flags |= OnTransport;
+        m.transport = s.transport;
+        if (s.transport->time2) {
+            m.flags2 |= net::movement_flag::InterpolatedMovement2;
+        }
+    }
     if (s.swimming || s.flying) {
         m.pitch = s.pitch;
     }
@@ -116,8 +125,12 @@ void MovementSender::reset(const MoverState& state, std::uint32_t time) {
     m_last = state;
     m_haveLast = true;
     m_lastSend = m_lastFacingSend = time;
-    m_sentOrientation = state.orientation;
+    m_sentOrientation = facing(state);
     m_sentPitch = state.swimming || state.flying ? state.pitch : 0.0f;
+}
+
+float MovementSender::facing(const MoverState& state) {
+    return state.transport ? state.transport->orientation : state.orientation;
 }
 
 void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
@@ -138,7 +151,7 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
     const auto emitAs = [&](std::uint32_t op, const MoverState& state) {
         out.push_back({.opcode = op, .movement = movementInfo(state, time)});
         m_lastSend = time;
-        m_sentOrientation = state.orientation;
+        m_sentOrientation = facing(state);
         m_sentPitch = state.swimming || state.flying ? state.pitch : 0.0f;
     };
     const auto emit = [&](std::uint32_t op) { emitAs(op, grounded); };
@@ -209,7 +222,7 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         // heartbeat idle in the water, at the surface or under it, nor hovering in the air (T-0203).
         const bool moving =
             s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne || s.rising || s.sinking;
-        if (!turning && angleDelta(s.orientation, m_sentOrientation) > kFacingThreshold &&
+        if (!turning && angleDelta(facing(s), m_sentOrientation) > kFacingThreshold &&
             time - m_lastFacingSend >= kFacingIntervalMs) {
             emitAs(MSG_MOVE_SET_FACING, s);
             m_lastFacingSend = time;

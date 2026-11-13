@@ -177,9 +177,12 @@ std::optional<float> characterSelectPetScale(const db::Database& db, const net::
     return scale;
 }
 
-client::MoverState moverState(const world::PlayerController& player) {
+client::MoverState moverState(const world::PlayerController& player, const Passenger* passenger) {
     const auto& m = player.moveState();
     client::MoverState s;
+    if (passenger != nullptr) {
+        s.transport = passenger->transportInfo();
+    }
     s.position = {
         .x = static_cast<float>(player.position().x),
         .y = static_cast<float>(player.position().y),

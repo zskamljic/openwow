@@ -66,6 +66,9 @@ public:
     // its placement in the WMO, DoodadInstance::local). nullopt if the id is taken or the model fails to load.
     std::optional<Placed> addMovable(std::uint32_t uniqueId, const std::string& path, const Placement& placement,
                                      gx::Uploader& uploader);
+    // Whether `local` (in the WMO's own frame) is inside the model's MCVP convex volume (true without planes);
+    // nullopt for an unknown uniqueId.
+    std::optional<bool> insideConvexVolume(std::uint32_t uniqueId, const glm::vec3& local);
     // Moves a placement (a movable WMO's); its doodads move with M2Renderer::setOwnerPlacement.
     void setPlacement(std::uint32_t uniqueId, const Placement& placement);
     // Removes the placement with this MODF uniqueId (its doodads and liquids live in the M2 and
@@ -114,6 +117,7 @@ private:
         glm::dvec3 centre{0.0}; // world-space bounding-sphere centre for distance culling
         double radius = 0.0;
         std::uint32_t uniqueId = 0;
+        bool movable = false;      // addMovable: its collision triangles carry uniqueId as their owner
         std::vector<bool> visible; // per group, set by cull(); empty draws nothing
         std::vector<bool> doodads; // per MODD index: listed by a visible group (cull())
     };

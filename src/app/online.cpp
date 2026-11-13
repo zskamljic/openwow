@@ -146,6 +146,19 @@ bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, s
     return true;
 }
 
+std::optional<ObjectPresenter::TransportFrame> ObjectPresenter::transportFrame(std::uint64_t guid) const {
+    const auto it = m_shown.find(guid);
+    return it == m_shown.end() ? std::nullopt : it->second.frame;
+}
+
+std::uint64_t ObjectPresenter::movableWmoOwner(std::uint32_t wmo) const {
+    if (wmo == 0) {
+        return 0;
+    }
+    const auto it = std::ranges::find_if(m_shown, [&](const auto& entry) { return entry.second.wmo == wmo; });
+    return it == m_shown.end() ? 0 : it->first;
+}
+
 bool ObjectPresenter::transportPose(const object::Object& o, Shown& shown, std::uint32_t now, Pose& pose) const {
     namespace uf = net::uf;
     const auto type = o.byte(uf::GAMEOBJECT_BYTES_1, 1);
@@ -182,7 +195,8 @@ bool ObjectPresenter::elevatorPose(const object::Object& o, Shown& shown, std::u
     }
     const glm::quat parent(o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.f32(uf::GAMEOBJECT_PARENTROTATION),
                            o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2));
-    const auto at = anim->at(anim->loopTime(time), parent);
+    shown.transportOwnTime = anim->loopTime(time);
+    const auto at = anim->at(shown.transportOwnTime, parent);
     pose.position += glm::dvec3(at.offset);
     if (at.rotation) {
         pose.rotation = *at.rotation;
@@ -244,6 +258,8 @@ bool ObjectPresenter::shipPose(const object::Object& o, Shown& shown, std::uint3
     if (!at) {
         return false;
     }
+    // orig: FUN_007F7810 (slot +0xA4 through 0x00714240): 0 without a period; the stoppable pause is not done.
+    shown.transportOwnTime = path->period() != 0 ? time % path->period() : 0;
     // orig: MoTransport_Place @ 0x007134A0: translate to the path's point, turn about z by its facing (the
     // TransportPhysics pitch and roll are not done). On another map than ours nothing moves: the last pose stays.
     if (m_session != nullptr && at->map != m_session->mapId()) {
@@ -333,6 +349,8 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
         .tint = Tint{.unit = 0, .alpha = 1.0f},
         .transport = {},
         .transportPose = std::nullopt,
+        .transportOwnTime = 0,
+        .frame = std::nullopt,
     };
     // A WMO (a transport's) is placed by sync() once its first pose is known.
     if (shown.look.kind != Look::Kind::None && shown.look.kind != Look::Kind::Wmo) {
@@ -412,6 +430,14 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                 shown.wmoFailed = shown.wmo == 0; // tried again when the look changes
             } else if (shown.wmo != 0) {
                 world.setMovableWmoTransform(shown.wmo, pose.position, pose.rotation);
+            }
+            if (shown.wmo != 0) {
+                shown.frame = TransportFrame{
+                    .position = pose.position,
+                    .rotation = pose.rotation,
+                    .time = shown.transportOwnTime,
+                    .wmo = shown.wmo,
+                };
             }
             return;
         }
@@ -592,7 +618,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
             player->followServerPath({at.position.x, at.position.y, at.position.z}, at.orientation);
             if (!at.moving) {
                 player->endServerPath();
-                session.finishServerSpline(moverState(*player));
+                session.finishServerSpline(moverState(*player, &scene.passenger()));
             }
         }
     }
@@ -600,7 +626,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
     if (auto kb = session.takeKnockBack()) {
         if (auto* player = scene.player()) {
             player->knockBack({kb->cosAngle, kb->sinAngle}, kb->horizontalSpeed, kb->verticalSpeed);
-            session.finishKnockBack(moverState(*player));
+            session.finishKnockBack(moverState(*player, &scene.passenger()));
         }
     }
     if (auto* player = scene.player()) {
@@ -619,6 +645,32 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
     }
     return {};
 }
+
+namespace {
+
+// Passenger's view of the transports the presenter shows.
+class PresentedTransports final : public Passenger::Transports {
+public:
+    PresentedTransports(const ObjectPresenter& objects, world::World& world) : m_objects(&objects), m_world(&world) {}
+    [[nodiscard]] std::uint64_t guidOf(std::uint32_t owner) const override { return m_objects->movableWmoOwner(owner); }
+    [[nodiscard]] std::optional<Passenger::Frame> frameOf(std::uint64_t guid) const override {
+        const auto frame = m_objects->transportFrame(guid);
+        if (!frame) {
+            return std::nullopt;
+        }
+        return Passenger::Frame{.position = frame->position, .rotation = frame->rotation, .time = frame->time};
+    }
+    [[nodiscard]] std::optional<bool> inside(std::uint64_t guid, const glm::vec3& local) const override {
+        const auto frame = m_objects->transportFrame(guid);
+        return frame ? m_world->insideMovableWmo(frame->wmo, local) : std::nullopt;
+    }
+
+private:
+    const ObjectPresenter* m_objects;
+    world::World* m_world;
+};
+
+} // namespace
 
 void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book) {
     namespace uf = net::uf;
@@ -662,8 +714,19 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     const auto [swing1, swing2] = scene.swingAnimations();
     player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1,
                       swing2);
-    session.updateMover(moverState(*player));
+    // Boarding or leaving a transport by where the move went (T-0358), before the move's packets go out.
+    const PresentedTransports transports{objects, *world};
+    auto& passenger = scene.passenger();
+    passenger.afterMove(*player, transports);
+    const auto sentBefore = session.stats().moveSent;
+    session.updateMover(moverState(*player, &passenger));
+    if (session.stats().moveSent != sentBefore) {
+        passenger.sent();
+    }
     objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks(), &session);
+    // The transports moved: so do we, with ours.
+    passenger.carry(*player, transports);
+    scene.placePlayerUnit();
     objects.fadeUnits(session, *world, scene.playerUnit());
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.

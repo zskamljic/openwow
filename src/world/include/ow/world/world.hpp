@@ -201,6 +201,9 @@ public:
     std::uint32_t addMovableWmo(std::string_view path, const glm::dvec3& position, const glm::quat& rotation);
     void setMovableWmoTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation);
     void removeMovableWmo(std::uint32_t id);
+    // Whether `local` (in the movable WMO's frame) is inside its model's MCVP convex volume: a transport's passenger
+    // off its floor stays aboard while it is (docs/re/transports.md). nullopt for an unknown id.
+    std::optional<bool> insideMovableWmo(std::uint32_t id, const glm::vec3& local);
     // A unit whose files are read and decoded on a worker thread first (T-0398), as the original loads a
     // unit's model asynchronously and handles the unit's model only once it has loaded
     // (CGUnit_C_OnModelLoaded 0x0073E840, through the CM2Model loaded callback 0x008251B0). requestUnit

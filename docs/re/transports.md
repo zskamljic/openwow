@@ -149,8 +149,69 @@ original after a debug world load (the packets wait in the queue meanwhile). Che
 -0.5 to 4.0 s in the original at the same moments (14 frames, 2 s apart). The Orgrimmar zeppelin (164871)
 seen docked at the Tirisfal tower for its 60 s stop and leaving (ours only).
 
+## Riding them (T-0358)
+
+A unit's `CMovement` keeps its transport GUID at `+0x8` (seat `+0x4A`); while it is set, the position `+0x10` and
+facing `+0x20` are in the transport's frame (the gameobject's matrix GO+0x1A8). `Passenger_LocalToWorld` (0x004F4460)
+gives the world position, `FUN_004F42A0` the world facing (the transport's facing, `FUN_0074B590`, plus ours,
+normalized by `FUN_004C5090`).
+
+**Collision.** `CMovement_GatherMoveCollision` (0x0075FF90) on a transport turns the position and the motion into the
+world, queries the world there, and turns the cache's triangles back into the transport's frame (the inverted matrix
+`FUN_004C2FC0`); the moves run in that frame. The cache (0x00ADBA34) keeps a GUID per triangle beside it (`+0x18`,
+0x00ADBA4C): a map object's triangles get the WMO def's GUID (`+0x148`, by `FUN_00782740` from `FUN_007A55E0`), a
+doodad's the M2 def's (`+0xB8`, `FUN_007A4AF0`); the static world's are 0.
+
+**Boarding and leaving.** `CMovement_UpdateTransport` (0x006EC7B0) acts for the mover the client controls only
+(`DAT_00CA1238`) and not in a vehicle seat. Given GUID 0 while on a transport it asks the transport's type handler
+(GO vtable +0xF0 `0x00712E90` -> handler slot +0x6C `0x0070B360` -> `0x0077FFB0`) whether the position is inside it,
+and stays when it is: for a WMO (`0x007AEA10`) inside means behind every plane of the root's **MCVP** chunk
+(CMapObj+0x15C, count +0x198 = size / 16, read at 0x007D76DB; no planes is inside, a model not loaded is outside);
+for an M2 it is the model's bounding box, reaching lower by 1.64 + 1/72 yards. Otherwise it calls
+`CMovement_SetTransport` (0x006EC400; guid, seat 0xFF, force 0). Its callers:
+- `CMovement_GroundStep` (0x007620F0) at its end, with the GUID of the triangle its last contact was against (the
+  ground under the unit): walking onto a deck boards the ship, walking onto the dock (GUID 0) leaves it;
+- `CMovement_FallStep` (0x007618B0) first of all while on a transport, with 0: a jump or fall leaves unless still
+  inside, and then the step ends there;
+- `CMovement_FallMove` (0x007612B0) with the GUID of the floor a fall lands on, only when it is not 0;
+- `CMovement_SwimStep` and `CMovement_HoverStep` likewise (ours: not yet).
+
+`CMovement_SetTransport` (string `CMovementData_C::ForceSetTransportInt()`) refuses an unknown GUID
+(`FUN_0074B3F0`); leaving converts the position and facing back into the world, boarding into the new frame
+(`FUN_0098BA20`); boarding also stops swimming (`CMovement_StopSwim`) and, when switching from one transport straight
+to another, marks the previous transport time for the next packet (ClntObjMgr+0x134); with Ascending/Descending
+(0xC00000) set it begins a fall. No packet goes out for it: the next movement packet carries the change.
+
+**The packets.** `FUN_00987140` fills the MovementInfo a movement packet carries (`FUN_006E90E0` masks
+0x77FFFDFF out of the flags first): the position and facing up front are the **world's**; with a transport GUID it
+sets OnTransport 0x200 and the block: GUID, local position and facing, the transport time (ClntObjMgr+0x130), the
+seat, and once, when +0x134 is set, `time2` = the previous time (+0x138) with MovementFlags2 0x400. `FUN_006E8F70`
+sets the times (+0x138 = +0x130, +0x130 = t); `MoTransport_Place` calls it each frame while the active mover rides
+that transport (0x0071355A) with the handler's `+0x3C`, which is its slot +0xA4 of the transport's time: for a ship
+`FUN_007F7810` (`(time + path+0x38) % period`, 0 without a period; the stoppable pause +0x3D/+0x34 overrides it),
+for an elevator `TransportAnimation_LocalTime`. The elevator's place (`0x00760720`, called from
+`Transport_Place`) also sweeps its passenger along its motion and drops them off it at a contact.
+
+openwow (`ow::app::Passenger`): `CollisionTriangle::owner` is a movable WMO's id (`World::addMovableWmo`; doodads of
+a moving WMO are not in the collision yet), `PlayerController::transportContact` reports what each move would hand
+`CMovement_UpdateTransport`, and `Passenger` keeps the GUID with the local position and facing. Our controller moves
+in world space; each frame after the move `Passenger::afterMove` boards or leaves and takes the local position from
+the world one, and after `ObjectPresenter::sync` moved the transports `Passenger::carry` puts the controller back at
+the local position on the transport's new pose (our camera turns with us). With the transport turning only about z
+the world-space moves are the client's local-space moves. `MovementSender` adds the block and judges facing changes
+by the facing on the transport.
+
+**Checked in game (2026-11-13).** Owcastbar `.go xyz -3905.2 -585.8 12 0` onto the Menethil-Theramore ship (176231,
+TaxiPath 292, period 230246 ms) while it lay at the Menethil dock (its own time ~30-92 s): the fall landed on the deck
+and boarded it (local (-0.55, 0.29, 8.88), facing 4.60); after a jump the server's `.gps` said "Transport offset:
+-0.55, 0.29, 8.88, 4.60"; we stayed on the deck (local z 8.879) as it left and sailed until the end of its map-0
+segment, where the server moved us to Kalimdor with it (SMSG_TRANSFER_PENDING) and we came back in the sea (T-0423).
+
 ## Not done
 
-Our mover riding a transport (the MovementInfo transport block, SMSG_MONSTER_MOVE_TRANSPORT), vehicles, the
+Riding: the swim and hover steps' UpdateTransport, an M2 transport's collision (Undercity's cars), a
+moving WMO's doodads in the collision, the elevator's passenger sweep (0x00760720), a knockback on a transport
+(0x006E9FF0's rotation), the move-event drops while 0x200 is set (0x006EF860), the map change with the ship, our
+teleport or worldport onto a transport (the server's MovementInfo; all T-0423), SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles, the
 stop-driven elevator mode, the TransportPhysics rock, stoppable ships (data8), the path events, the 250 ms
 step back for passengers, which doodad set a gameobject WMO shows. See the tasks filed from T-0355.

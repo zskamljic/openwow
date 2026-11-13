@@ -28,6 +28,10 @@ enum class CollisionUse : std::uint8_t {
 struct CollisionTriangle {
     std::array<glm::vec3, 3> v;
     glm::vec3 normal; // unit length, (v1 - v0) x (v2 - v0)
+    // Whose triangle it is: a movable WMO's id (World::addMovableWmo), 0 for the static world. The client keeps a
+    // GUID per triangle beside its collision cache (+0x18, from the WMO def +0x148 or the M2 def +0xB8; filled by
+    // 0x00782740 and 0x007A4AF0): the ground step boards the transport that owns the ground (docs/re/transports.md).
+    std::uint32_t owner = 0;
 
     // nullopt for a degenerate (zero-area) triangle.
     static std::optional<CollisionTriangle> make(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ow/app/passenger.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/world/character.hpp"
@@ -63,6 +64,7 @@ world::Equipment characterSelectEquipment(const net::CharacterInfo& c);
 std::optional<float> characterSelectPetScale(const db::Database& db, const net::CharacterInfo& c);
 
 // The player controller's state in network terms.
-client::MoverState moverState(const world::PlayerController& player);
+// `passenger`: the transport we ride, whose block (Passenger::transportInfo) every packet then carries.
+client::MoverState moverState(const world::PlayerController& player, const Passenger* passenger = nullptr);
 
 } // namespace ow::app

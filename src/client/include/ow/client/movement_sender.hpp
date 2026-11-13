@@ -45,6 +45,9 @@ struct MoverState {
     // Flags the server imposed on our mover (Session::moverFlags): Root, CanFly, WaterWalking, Hover.
     // Merged into every MovementInfo we send, whatever the app's own state says.
     std::uint32_t serverFlags = 0;
+    // On a transport (T-0358): its block, which sets OnTransport (orig FUN_00987140); `position` and `orientation`
+    // stay the world's. Facing changes are judged by the facing on the transport (the client's CMovement +0x20).
+    std::optional<net::TransportInfo> transport;
 };
 
 class MovementSender {
@@ -71,12 +74,15 @@ public:
     void reset(const MoverState& state, std::uint32_t time);
 
 private:
+    // The facing a change is judged by: on a transport the one in its frame, else the world's.
+    [[nodiscard]] static float facing(const MoverState& state);
+
     MoverState m_last;
     bool m_haveLast = false;
     std::uint32_t m_lastSend = 0;
     std::uint32_t m_lastFacingSend = 0;
-    float m_sentOrientation = 0;
-    float m_sentPitch = 0; // the swim pitch the last packet carried
+    float m_sentOrientation = 0; // facing()
+    float m_sentPitch = 0;       // the swim pitch the last packet carried
 };
 
 } // namespace ow::client

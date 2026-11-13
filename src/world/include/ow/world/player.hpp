@@ -188,6 +188,20 @@ public:
     void knockBack(glm::vec2 direction, float horizontalSpeed, float verticalSpeed);
     [[nodiscard]] bool onServerPath() const { return m_onServerPath; }
 
+    // What this frame's move hands the client's CMovement_UpdateTransport (0x006EC7B0, docs/re/transports.md):
+    // `airStep`, a jump or fall step ran (CMovement_FallStep 0x007618B0 asks to leave a transport first); `ground`,
+    // the owner (CollisionTriangle::owner) of the ground a ground step ended on (CMovement_GroundStep 0x007620F0 at its
+    // end), or of a transport's floor a fall landed on (CMovement_FallMove 0x007612B0 skips a GUID of 0). Swimming and
+    // flying report nothing (not done: the swim and hover steps call it too).
+    struct TransportContact {
+        bool airStep = false;
+        std::optional<std::uint32_t> ground;
+    };
+    [[nodiscard]] const TransportContact& transportContact() const { return m_transportContact; }
+    // Moves us with a transport (the client keeps a passenger's position in the transport's frame, so the world
+    // position follows it): position and facing change, nothing else (speeds, the fall, the camera's own angle).
+    void carry(const glm::dvec3& position, float orientation);
+
     // Turn the character to `angle` (as orientation(), radians) and leave the camera where it is:
     // what the client does when a swing starts (MSG_MOVE_SET_FACING goes out on the next frame).
     void faceToward(float angle);
@@ -392,6 +406,7 @@ private:
     // Dead or a ghost: see setDead()/setGhost().
     bool m_dead = false, m_ghost = false;
     bool m_onServerPath = false;
+    TransportContact m_transportContact; // move(): this frame's
     std::uint16_t m_animation = anim::kStand;
     std::optional<std::uint16_t> m_spellAnimation; // setSpellAnimation
     bool m_spellLoop = true;

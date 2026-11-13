@@ -22,6 +22,13 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     ++m_teleports;
 }
 
+void PlayerController::carry(const glm::dvec3& position, float orientation) {
+    m_position = position;
+    // The camera turns with us: our camera yaw is a world angle, and mouse steering sets the facing from it.
+    m_cameraYaw += orientation - m_orientation;
+    m_orientation = orientation;
+}
+
 void PlayerController::followServerPath(const glm::dvec3& position, float orientation) {
     m_onServerPath = true;
     m_position = position;
@@ -594,6 +601,7 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
 // The frame's movement against the triangles it can reach, gathered relative to the start position
 // (the client gathers them the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
 void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& collide) {
+    m_transportContact = {};
     const float reach = glm::length(step) + m_shape.radius + kGatherMargin;
     // While swimming there is no gravity and no ground to follow: one swept move along the frame's
     // whole motion, horizontal and vertical (updateSwim's speed, downward positive), as the client's
@@ -1069,7 +1077,9 @@ void PlayerController::followGround(glm::vec3& p, float length, const glm::vec2&
         m_stepping = false;
     } else if (!m_stepping || glm::dot(glm::vec2(below.normal), heading) > kIntoSlope) {
         startFalling();
+        return;
     }
+    m_transportContact.ground = below.owner; // orig: CMovement_GroundStep's last CMovement_UpdateTransport
 }
 
 // The forward probe of stepUpProbe met walkable ground at `q` after `moved` of `probe`: climb along it
@@ -1180,6 +1190,7 @@ void PlayerController::moveSwimming(glm::vec3& p, glm::vec3 motion) const {
 // ceiling stops the rise.
 void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
     constexpr int kMaxContacts = 4;
+    m_transportContact.airStep = true;
     for (int i = 0; i < kMaxContacts; ++i) {
         const float length = glm::length(motion);
         if (length < 1e-5f) {
@@ -1196,6 +1207,10 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
         const auto& n = hit->normal;
         if (m_verticalSpeed <= 0.0f && n.z > 0.05f && walkable(m_triangles[hit->triangle])) {
             land();
+            // orig: CMovement_FallMove 0x007612B0 hands the landing's GUID on only when it is not 0.
+            if (m_triangles[hit->triangle].owner != 0) {
+                m_transportContact.ground = m_triangles[hit->triangle].owner;
+            }
             break;
         }
         motion -= glm::dot(motion, n) * n;

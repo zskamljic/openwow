@@ -65,8 +65,9 @@ struct WmoRenderer::Model {
         std::uint32_t materialColor;       // MOMT[liquid.material].color2, white when out of range
     };
     std::vector<Liquid> liquids;
-    std::vector<TextureRef> textures; // the materials'
-    std::string key;                  // m_models' key
+    std::vector<std::array<float, 4>> convexVolumePlanes; // MCVP
+    std::vector<TextureRef> textures;                     // the materials'
+    std::string key;                                      // m_models' key
 };
 
 WmoRenderer::WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -218,6 +219,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
     }
 
     model->collision = WmoCollision(*root);
+    model->convexVolumePlanes = root->convexVolumePlanes;
     for (auto& g : p.groups) {
         if (!addGroup(*root, g, materialTextures, *model, uploader)) {
             return failed();
@@ -358,10 +360,26 @@ std::optional<WmoRenderer::Placed> WmoRenderer::addMovable(std::uint32_t uniqueI
     inst.model = m;
     inst.placement = placement;
     inst.uniqueId = uniqueId;
+    inst.movable = true;
     // Set 0 only: which set the client shows for a gameobject's WMO is not read yet.
     place(std::move(inst), 0, true, placed);
     placed.skippedLiquids = m->liquids.size();
     return placed;
+}
+
+std::optional<bool> WmoRenderer::insideConvexVolume(std::uint32_t uniqueId, const glm::vec3& local) {
+    if (m_indexDirty) {
+        reindex();
+    }
+    const auto it = m_indexOf.find(uniqueId);
+    if (it == m_indexOf.end() || it->second >= m_instances.size()) {
+        return std::nullopt;
+    }
+    // orig: 0x007AEA10 (the type handler's 0x0070B360 through 0x0077FFB0 for a WMO): outside as soon as one plane
+    // has the point in front of it; no planes is inside.
+    return std::ranges::none_of(m_instances[it->second].model->convexVolumePlanes, [&](const auto& plane) {
+        return plane[0] * local.x + plane[1] * local.y + plane[2] * local.z + plane[3] > 0.0f;
+    });
 }
 
 void WmoRenderer::setPlacement(std::uint32_t uniqueId, const Placement& placement) {
@@ -538,7 +556,13 @@ std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
 void WmoRenderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                      std::vector<CollisionTriangle>& out, CollisionUse use) const {
     for (const auto& inst : m_instances) {
+        const std::size_t first = out.size();
         world::collisionTriangles(inst.model->collision, inst.placement, origin, lo, hi, out, use);
+        if (inst.movable) {
+            for (std::size_t i = first; i < out.size(); ++i) {
+                out[i].owner = inst.uniqueId;
+            }
+        }
     }
 }
 

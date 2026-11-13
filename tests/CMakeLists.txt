@@ -84,6 +84,7 @@ add_executable(ow_tests
     object_test.cpp
     online_helpers_test.cpp
     particles_test.cpp
+    passenger_test.cpp
     player_test.cpp
     reaction_test.cpp
     spell_rules_helpers_test.cpp
