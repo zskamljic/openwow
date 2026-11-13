@@ -135,6 +135,11 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
     if (options.cvars == nullptr) {
         core::registerClientCVars(m_ownCVars, m_script->environment.locale);
     }
+    // The rest the client registers once the world is entered (the game UI's 0x0051D9B0, the camera, the
+    // full-screen effects ...), before FrameXML loads; the glue screens do not know them. A second world keeps them.
+    if (options.game) {
+        core::registerWorldCVars(*m_cvars, m_script->environment.locale);
+    }
     m_script->environment.cvars = m_cvars;
     // A texture's image size, from its BLP header (".blp" when the path has none).
     m_script->imageSize = [this](std::string_view path) -> std::optional<std::pair<float, float>> {

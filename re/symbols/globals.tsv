@@ -686,6 +686,7 @@ address	name	status	type	notes
 0x00B2F048	g_pendingWorldMap	named	int	map id of the world to load next; written by the LOGIN_VERIFY_WORLD and NEW_WORLD handlers
 0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
+0x00B499A8	g_simpleTop	guess	CSimpleTop*	the frame manager: read by most Script_ frame methods, InCombatLockdown (0x00511CC0), CanChangeProtectedState; written by 0x00495EB0 and 0x00496170; +0x124C == 0 is combat lockdown (protected SetCVar refused); T-0416
 0x00B6A184	g_glueDeathEffect	named	EffectDeath*	glue screens' ffxDeath effect, active while the selected character is a ghost (0x004E3CD0) (T-0406)
 0x00B6A188	g_glueGlowEffect	named	EffectGlow*	glue screens' EffectGlow (CGlueMgr.cpp) (T-0104)
 0x00B6AFF8	g_glueEventNames	named	const char*[]	the glue screens' event names (0x004DBC70); FRAMES_LOADED is 22

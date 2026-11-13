@@ -311,6 +311,13 @@ TEST_CASE("cvar: load applies SET lines and skips everything else") {
     REQUIRE(reg.find("noSuchCVar") != nullptr);
     CHECK(reg.find("noSuchCVar")->value() == "1");
     CHECK(reg.find("noSuchCVar")->belongsInGroup(core::kCVarGroupConfig)); // kept by the next save
+    // ... but the scripts cannot find it (orig: ConsoleVar_Find 0x00767460 wants bit 31 or 7, which the 'set'
+    // command's registration leaves clear) until something registers it, which keeps the value (T-0416).
+    CHECK(reg.lookup("noSuchCVar") == nullptr);
+    CHECK(reg.lookup("CombatDamage") != nullptr);
+    reg.add("noSuchCVar", "", CVarType::String);
+    REQUIRE(reg.lookup("noSuchCVar") != nullptr);
+    CHECK(reg.lookup("noSuchCVar")->value() == "1");
     // Loading matches the file, so nothing is pending.
     CHECK_FALSE(reg.dirty());
 }

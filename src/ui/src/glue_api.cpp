@@ -87,17 +87,17 @@ int getScreenHeight(lua_State* L) { return lua::screenDimension(L, true, false);
 int getCVar(lua_State* L) { return lua::getCVarValue(L, false, true); }
 // GetCVarBool(name) (orig: 0x004DDD90): 1 or nil, and nil for an unknown name.
 int getCVarBool(lua_State* L) { return lua::getCVarBool(L, false); }
+// SetCVar("cvar", value) (orig: 0x004DCE70): an unknown CVar is an error, a 0x04 one read-only; a value that is
+// not a string or number sets "" (0x009E14A0). Unlike the game's it knows no hidden, 0x100 or protected CVars and
+// ignores argument 3.
 int setCVar(lua_State* L) {
     const char* name = lua::checkString(L, 1, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
     const core::CVar* var = lua::findCVar(L, name, false, true);
     if ((var->flags() & 0x04U) != 0) {
         return lua::raise(L, "\"{}\" is read-only", name);
     }
-    const char* value = lua::checkString(L, 2, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars != nullptr) {
-        (void)cvars->set(name, value);
-    }
+    const char* value = lua_tostring(L, 2);
+    (void)owner(L).environment.cvars->set(name, value != nullptr ? value : "");
     return 0;
 }
 // GetCVarDefault (orig: 0x004DDE10): the value the CVar was registered with, not its current value.

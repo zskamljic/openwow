@@ -90,6 +90,12 @@ public:
     [[nodiscard]] bool noSave() const noexcept { return (m_flags & kCVarNoSave) != 0; }
     [[nodiscard]] bool hidden() const noexcept { return (m_flags & kCVarHidden) != 0; }
     [[nodiscard]] std::uint32_t saveGroup() const noexcept { return (m_flags & kCVarGroupMask) >> kCVarGroupShift; }
+    // Whether ConsoleVar_Find (0x00767460, the scripts' lookup) returns it: the client asks for flag bit 31 or bit
+    // 7, which a ConsoleVar_Register call site sets (its argument 7 is 0, or argument 9 is not) and a Config.wtf
+    // line for a name not registered yet does not (ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0, 0)). We keep
+    // it apart from the flag word, whose bits 31 and 7 the registry does not model.
+    [[nodiscard]] bool findable() const noexcept { return m_findable; }
+    void setFindable(bool findable) noexcept { m_findable = findable; }
 
     // The original's filter in ConsoleVar_WalkForSave, expressed once:
     // registered, bit 31 clear, and the save group must match the file being written.
@@ -122,18 +128,24 @@ private:
     std::string m_default;
     CVarType m_type;
     std::uint32_t m_flags;
+    bool m_findable = true;
     CVarCallback m_callback;
 };
 
 class CVarRegistry {
 public:
-    // Registers a variable. Re-registering an existing name keeps the current value and only
-    // replaces bits 4-5, matching `flags & 0xffffffcf | arg3`.
+    // Registers a variable, findable by lookup(). Re-registering an existing name keeps the current value and only
+    // replaces bits 4-5, matching `flags & 0xffffffcf | arg3`; it makes one known only from Config.wtf findable.
     CVar& add(std::string name, std::string description, CVarType type, std::uint32_t flags = 0,
               CVarCallback callback = {});
 
     [[nodiscard]] CVar* find(std::string_view name);
     [[nodiscard]] const CVar* find(std::string_view name) const;
+    // The scripts' lookup (orig: ConsoleVar_Find 0x00767460): find(), but nothing for a CVar known only from a
+    // Config.wtf line (CVar::findable). find() is the hash table itself (0x0055F4D0), which the client's own code
+    // and the 'set' command use.
+    [[nodiscard]] CVar* lookup(std::string_view name);
+    [[nodiscard]] const CVar* lookup(std::string_view name) const;
     [[nodiscard]] std::size_t size() const noexcept { return m_order.size(); }
     [[nodiscard]] bool contains(std::string_view name) const { return find(name) != nullptr; }
 
@@ -171,7 +183,8 @@ public:
     // Applies every `SET ` line in the file (parseLine says which). A UTF-8 BOM is skipped and both CRLF and
     // bare LF end a line, because the original writes LF and other tools rewrite the file with CRLF.
     // Returns the number of cvars applied; a name not registered yet is registered as a string cvar (saved in
-    // Config.wtf) with the value, as the client's 'set' command does, so register first and then load.
+    // Config.wtf) with the value, as the client's 'set' command does, so register first and then load. Such a
+    // CVar is not findable by lookup() until something registers it (CVar::findable).
     std::expected<std::size_t, std::string> loadConfigFile(const std::filesystem::path& path);
 
     // Parses one WTF line as the client's console reads it: `SET name "value"` (what the client writes), any
@@ -187,8 +200,12 @@ private:
     bool m_dirty = false;
 };
 
-// Registers every CVar the client registers at start-up, at its default for `locale` (a few defaults
-// depend on it). orig: the ConsoleVar_Register call sites; src/core/src/client_cvars.cpp.
+// Registers every CVar the client registers at start-up, at its default for `locale` (gxWindow's
+// depends on it). orig: the ConsoleVar_Register call sites; src/core/src/client_cvars.cpp.
 void registerClientCVars(CVarRegistry& cvars, std::string_view locale);
+// Registers the CVars the client registers only once the world is entered (the game UI, the camera, the
+// full-screen effects ...; at the glue screen GetCVar does not know them). Call after registerClientCVars and
+// Config.wtf: a CVar known from the file keeps its value. src/core/src/client_cvars.cpp.
+void registerWorldCVars(CVarRegistry& cvars, std::string_view locale);
 
 } // namespace ow::core

@@ -273,6 +273,9 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     UiFixture ui;
     ow::core::CVarRegistry cvars;
     cvars.add("Sound_EnableAllSound", "", ow::core::CVarType::Bool);
+    cvars.add("owReadOnly", "", ow::core::CVarType::String, 0x04).setRaw("a");
+    cvars.add("owHidden", "", ow::core::CVarType::String, 0x140).setRaw("a");     // the game's hidden and 0x100
+    cvars.add("owConfigOnly", "", ow::core::CVarType::String).setFindable(false); // a Config.wtf line's
     ui.script->environment.cvars = &cvars;
     ui.script->registerGlueApi();
     loadXml(ui, R"(<Ui><Script>
@@ -284,6 +287,17 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     OFF = tostring(GetCVarBool("Sound_EnableAllSound"))
     UNKNOWN_GET = tostring(select(2, pcall(GetCVar, "Nope")))
     UNKNOWN_SET = tostring(select(2, pcall(SetCVar, "Nope", "1")))
+    -- orig 0x004DCE70 (T-0416): any value ("" when not a string or number), only 0x04 read-only, argument 3 ignored
+    SetCVar("Sound_EnableAllSound", nil, "x")
+    NILVALUE = "[" .. GetCVar("Sound_EnableAllSound") .. "]"
+    SetCVar("Sound_EnableAllSound", false)
+    BOOLVALUE = "[" .. GetCVar("Sound_EnableAllSound") .. "]"
+    SetCVar("Sound_EnableAllSound", 1)
+    NUMVALUE = GetCVar("Sound_EnableAllSound")
+    READONLY = tostring(select(2, pcall(SetCVar, "owReadOnly", "b"))) .. GetCVar("owReadOnly")
+    SetCVar("owHidden", "b")
+    HIDDEN = GetCVar("owHidden")
+    CONFIGONLY = tostring(select(2, pcall(SetCVar, "owConfigOnly", "b")))
   </Script></Ui>)");
     INFO(errors(ui));
     CHECK(ui.global("MISSING") == "nil");
@@ -293,6 +307,13 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     CHECK(ui.global("OFF") == "nil");
     CHECK(ui.global("UNKNOWN_GET").find("Couldn't find CVar named 'Nope'") != std::string::npos);
     CHECK(ui.global("UNKNOWN_SET").find("Couldn't find CVar named 'Nope'") != std::string::npos);
+    CHECK(ui.global("NILVALUE") == "[]");
+    CHECK(ui.global("BOOLVALUE") == "[]");
+    CHECK(ui.global("NUMVALUE") == "1");
+    CHECK(ui.global("READONLY").find("\"owReadOnly\" is read-only") != std::string::npos);
+    CHECK(ui.global("READONLY").ends_with('a'));
+    CHECK(ui.global("HIDDEN") == "b");
+    CHECK(ui.global("CONFIGONLY").find("Couldn't find CVar named 'owConfigOnly'") != std::string::npos);
     CHECK(ui.vm.errors().empty());
 }
 

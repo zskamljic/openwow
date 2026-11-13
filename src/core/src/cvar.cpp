@@ -85,6 +85,7 @@ CVar& CVarRegistry::add(std::string name, std::string description, CVarType type
         // Re-registration: keep the current value, and only replace bits 4-5 of the flag word,
         // exactly as the original does (orig: `puVar3[7] = puVar3[7] & 0xffffffcf | param_3`).
         existing->reRegister(flags);
+        existing->setFindable(true); // orig: re-registration sets bit 31 or bit 7 as a new one does
         if (callback) {
             existing->setCallback(std::move(callback));
         }
@@ -111,6 +112,16 @@ CVar* CVarRegistry::find(std::string_view name) {
 const CVar* CVarRegistry::find(std::string_view name) const {
     const auto it = m_vars.find(name);
     return it == m_vars.end() ? nullptr : &it->second;
+}
+
+CVar* CVarRegistry::lookup(std::string_view name) {
+    CVar* var = find(name);
+    return var != nullptr && var->findable() ? var : nullptr;
+}
+
+const CVar* CVarRegistry::lookup(std::string_view name) const {
+    const CVar* var = find(name);
+    return var != nullptr && var->findable() ? var : nullptr;
 }
 
 bool CVarRegistry::set(std::string_view name, std::string_view value) {
@@ -309,11 +320,12 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::
         if (!parsed) {
             continue; // not a SET line: the original ignores it too
         }
-        // A name the client does not know yet is registered with the value as its default, savable in this
-        // file (orig: Script_Command_cvar -> ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0, 0)), so it
-        // survives the next save; a later registration keeps the value.
+        // A name the client does not know yet is registered with the value, savable in this file (orig:
+        // Script_Command_cvar -> ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0, 0)), so it survives the next
+        // save; argument 7 is 1, so the value goes in but no default (0x007667B0) and the scripts cannot find it
+        // (0x00767460). A later registration keeps the value, sets the default and makes it findable.
         if (!contains(parsed->first)) {
-            add(parsed->first, "", CVarType::String).setDefault(parsed->second);
+            add(parsed->first, "", CVarType::String).setFindable(false);
         }
         if (set(parsed->first, parsed->second)) {
             ++applied;

@@ -56,21 +56,24 @@ int getCVarDefault(lua_State* L) { return lua::getCVarDefault(L, true); }
 // GetCVarMin/GetCVarMax (orig: 0x00514D40, 0x00514E30): share their limits with GlueXML but hide bit-0x40 CVars.
 int getCVarMin(lua_State* L) { return lua::cvarBound(L, false, true); }
 int getCVarMax(lua_State* L) { return lua::cvarBound(L, true, true); }
-// SetCVar("cvar", value[, "scriptCvar"]) (orig: 0x00514C10); an unknown CVar is an error.
+// SetCVar("cvar", value[, "scriptCvar"]) (orig: 0x00514C10): an unknown or hidden (0x40) CVar is an error, a
+// 0x04 or 0x100 one read-only; a value that is not a string or number sets "" (0x009E14A0). A protected one (0x08)
+// is refused in combat lockdown (CSimpleTop 0x00B499A8 +0x124C, what InCombatLockdown 0x00511CC0 reads) with the
+// blocked-action events of 0x00513530(0, 2); openwow has no combat lockdown (InCombatLockdown is nil), so it is
+// always set. A string argument 3 then fires CVAR_UPDATE (event 0x12A, "%s%s") with it and the value given.
 int setCVar(lua_State* L) {
     const char* name = checkString(L, 1, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
     const core::CVar* var = lua::findCVar(L, name, true, true);
-    if ((var->flags() & 0x04U) != 0) {
-        return lua::raise(L, "\"{}\" is read-only", name); // orig: Script_SetCVar tests flags bit 2
+    if ((var->flags() & (0x04U | 0x100U)) != 0) {
+        return lua::raise(L, "\"{}\" is read-only", name);
     }
-    if (lua_isstring(L, 2) == 0) {
-        return lua::raise(L, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
+    const char* given = lua_tostring(L, 2);
+    const std::string value = given != nullptr ? given : "";
+    (void)owner(L).environment.cvars->set(name, value); // a callback may refuse it; the client says nothing then
+    if (lua_isstring(L, 3) != 0) {
+        const std::array<std::string, 2> args{lua_tostring(L, 3), value};
+        owner(L).fireEvent("CVAR_UPDATE", args);
     }
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr) {
-        return lua::raise(L, "Couldn't find CVar named '{}'", name);
-    }
-    (void)cvars->set(name, lua_tostring(L, 2)); // a callback may refuse the value; the client says nothing then
     return 0;
 }
 // RegisterForSave("variable") (orig: 0x0052B470): saved with the character's SavedVariables.lua, which

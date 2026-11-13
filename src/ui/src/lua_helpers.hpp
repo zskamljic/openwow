@@ -91,7 +91,7 @@ template <typename... Args> int raise(lua_State* L, std::format_string<Args...> 
 /// returns nil for a missing GetCVar but errors for the other readers; the caller chooses that policy.
 inline const core::CVar* findCVar(lua_State* L, const char* name, bool scriptVisibleOnly, bool errorIfMissing) {
     const core::CVarRegistry* registry = owner(L).environment.cvars;
-    const core::CVar* var = registry != nullptr ? registry->find(name) : nullptr;
+    const core::CVar* var = registry != nullptr ? registry->lookup(name) : nullptr; // orig: ConsoleVar_Find 0x00767460
     if (scriptVisibleOnly && var != nullptr && (var->flags() & 0x40U) != 0) {
         var = nullptr;
     }

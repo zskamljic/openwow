@@ -22,6 +22,7 @@ struct GameUi : UiFixture {
     GameUi() {
         script->registerGameApi();
         ow::core::registerClientCVars(cvars, "enUS");
+        ow::core::registerWorldCVars(cvars, "enUS"); // the game UI exists only in the world
         script->environment.cvars = &cvars;
     }
     // Runs `code` and returns what it set the global `out` to ("<nil>" for nil), or the Lua error.
@@ -49,6 +50,68 @@ TEST_CASE("game API: the client's CVars answer with their defaults, whatever the
     CHECK(ui.eval("out = GetCVarDefault('noSuchCVar')").find("Couldn't find CVar named 'noSuchCVar'") !=
           std::string::npos);
     CHECK(ui.eval("out = tostring(GetCVarBool('scriptErrors'))") == "nil");
+}
+
+// orig: Script_SetCVar 0x00514C10 (T-0416).
+TEST_CASE("game API: SetCVar takes any value, honours the flags and fires CVAR_UPDATE") {
+    GameUi ui;
+    using ow::core::CVarType;
+    ui.cvars.add("owReadOnly", "", CVarType::String, 0x04).setRaw("a");
+    ui.cvars.add("owReadOnly100", "", CVarType::String, 0x100).setRaw("a");
+    ui.cvars.add("owProtected", "", CVarType::String, 0x08).setRaw("a");
+    // A value that is neither string nor number sets "" (0x009E14A0); a number its text. No usage error.
+    CHECK(ui.eval("SetCVar('chatStyle', nil) out = '[' .. GetCVar('chatStyle') .. ']'") == "[]");
+    CHECK(ui.eval("SetCVar('chatStyle', true) out = '[' .. GetCVar('chatStyle') .. ']'") == "[]");
+    CHECK(ui.eval("SetCVar('chatStyle', {}) out = '[' .. GetCVar('chatStyle') .. ']'") == "[]");
+    CHECK(ui.eval("SetCVar('chatStyle', 2.5) out = GetCVar('chatStyle')") == "2.5");
+    CHECK(ui.eval("out = select(2, pcall(SetCVar, nil, '1'))").find(R"(Usage: SetCVar("cvar", value)") !=
+          std::string::npos);
+    // Read-only: flags 0x04 or 0x100; hidden (0x40) is unknown.
+    CHECK(ui.eval("out = select(2, pcall(SetCVar, 'owReadOnly', 'b'))").find("\"owReadOnly\" is read-only") !=
+          std::string::npos);
+    CHECK(ui.eval("out = select(2, pcall(SetCVar, 'owReadOnly100', 'b'))").find("\"owReadOnly100\" is read-only") !=
+          std::string::npos);
+    CHECK(ui.cvars.getString("owReadOnly") == "a");
+    CHECK(ui.cvars.getString("owReadOnly100") == "a");
+    CHECK(ui.eval("out = select(2, pcall(SetCVar, 'accountName', 'b'))").find("Couldn't find CVar named") !=
+          std::string::npos);
+    // Protected (0x08): refused only in combat lockdown, which openwow does not have.
+    CHECK(ui.eval("SetCVar('owProtected', 'b') out = GetCVar('owProtected')") == "b");
+    // A string (or number) argument 3 fires CVAR_UPDATE with it and the value given, after the change.
+    ui.files["Empty.toc"] = "";
+    (void)ui.load("Empty.toc"); // a loader, which CreateFrame needs
+    CHECK(ui.eval("local f = CreateFrame('Frame') f:RegisterEvent('CVAR_UPDATE') out = 'none' "
+                  "f:SetScript('OnEvent', function(_, e, a, b) out = e .. ' ' .. a .. ' ' .. b .. ' ' "
+                  ".. GetCVar('chatStyle') end) SetCVar('chatStyle', 'classic', 'CHAT_STYLE')") ==
+          "CVAR_UPDATE CHAT_STYLE classic classic");
+    CHECK(ui.eval("out = 'none' SetCVar('chatStyle', 'im', 7) out = out") == "CVAR_UPDATE 7 im im");
+    CHECK(ui.eval("out = 'none' SetCVar('chatStyle', 'im') out = out") == "none");
+    CHECK(ui.eval("out = 'none' SetCVar('chatStyle', 'im', true) out = out") == "none");
+}
+
+// The client registers most CVars only once the world is entered (T-0416): the glue screens do not know them, and a
+// Config.wtf line for one does not make it known; registering keeps the file's value and adds the default.
+TEST_CASE("game API: CVars registered with the world") {
+    ow::core::CVarRegistry cvars;
+    ow::core::registerClientCVars(cvars, "enUS");
+    CHECK(cvars.lookup("ffxDeath") != nullptr); // 0x007EA260, at start-up (the glue ghost)
+    CHECK(cvars.lookup("farclip") != nullptr);
+    CHECK(cvars.lookup("ffxSpecial") == nullptr); // 0x007EA5F0, with the world's effects
+    CHECK(cvars.lookup("uiScale") == nullptr);    // 0x005238A0
+    CHECK(cvars.lookup("converted") == nullptr);  // behind a test this install fails, never
+    // gameTip from Config.wtf (as loadConfigFile registers a name it does not know): not findable by the scripts.
+    cvars.add("gameTip", "", ow::core::CVarType::String).setFindable(false);
+    REQUIRE(cvars.set("gameTip", "12"));
+    CHECK(cvars.lookup("gameTip") == nullptr);
+
+    ow::core::registerWorldCVars(cvars, "enUS");
+    REQUIRE(cvars.lookup("gameTip") != nullptr); // Glue_EnterWorld 0x004D9BD0
+    CHECK(cvars.lookup("gameTip")->value() == "12");
+    CHECK(cvars.lookup("gameTip")->defaultValue() == "0");
+    CHECK(cvars.lookup("ffxSpecial") != nullptr);
+    CHECK(cvars.lookup("uiScale")->value() == "1.0");
+    CHECK(cvars.lookup("timeMgrUseMilitaryTime")->value() == "0");
+    CHECK(cvars.lookup("converted") == nullptr);
 }
 
 TEST_CASE("game API: the pure functions") {

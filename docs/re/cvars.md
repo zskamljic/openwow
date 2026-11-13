@@ -373,3 +373,39 @@ hand in `client_cvars.cpp`; `core::registerClientCVars` registers both. The clie
 ignoring case (`0x00767460` → the hash table `0x0055F4D0`), and so does `CVarRegistry`. Note: almost every
 call site passes 0 as argument 7, yet those CVars are saved, so "bit 31 is set when argument 7 is 0" above
 cannot be the whole story; the registry keeps argument 3's bits only.
+
+## When each is registered, and which the scripts can find (T-0416)
+
+- **The scripts' lookup** is `ConsoleVar_Find` (`0x00767460`): the hash table (`0x0055F4D0`), then the CVar only
+  when its flag word has bit 31 or bit 7, which every registration call site sets (argument 7 is 0, or argument 9
+  is not). A Config.wtf line for a name not registered yet (`ConsoleVar_Register(name, "", 0, value, 0, 5, 1, 0,
+  0)`) sets neither: the value is kept and saved, but `GetCVar` does not know the name (gameTip, in the overlay's
+  Config.wtf, raised "Couldn't find CVar named 'gameTip'" at the glue screen). The registration that comes later
+  keeps the value, sets the default (`0x007667B0` writes +0x40 only when it is empty) and makes it findable.
+  openwow: `CVar::findable`, `CVarRegistry::lookup` (the Lua APIs) beside `find` (C++ and Config.wtf).
+- **Probed in the original** (every name in `client_cvars.inc` through `pcall(GetCVar, n)` at the glue screen,
+  `GetCVar(n) ~= nil` in the world as Owtwo): at the glue screen 265 are unknown; they are exactly the CVars of
+  `0x004D9BD0` (Glue_EnterWorld: gameTip, showGameTips), `0x0051D9B0` (the game UI's 183, with the locale ones
+  and serviceTypeFilter), `0x005238A0` (uiScale, useUiScale), `0x0052A980`, `0x005E71A0`, `0x005FD910` (the
+  camera's 41 and the computed camera ones), `0x006EC2C0`, `0x00715330`, `0x007460C0`, `0x00747860`,
+  `0x007E2250`, `0x007E6150`, `0x007EA470` (ffxNetherWorld), `0x007EA5F0` (ffxSpecial) and `0x007F2790`. Every
+  other function's CVars are known there (ffxDeath and ffxGlow too). In the world every one is known except
+  accountName (0x40, hidden from the game API) and the two never registered here: converted (`0x00401B60`, behind
+  `0x00422140`) and Sound_ChaosMode (`0x004D1600`, behind `0x0047B6F0(0x1B)`). A few (uiScale, SplineOpt,
+  ObjectSelectionCircle, FootstepSounds, SkyCloudLOD) appear a moment after UIParent shows, as the world loads.
+  After logging out they stay known at the glue screen.
+- openwow: `core::registerClientCVars` (start-up) and `core::registerWorldCVars` (called when the game UI is made,
+  before FrameXML loads), split by the registering function `client_cvars.inc` now records.
+
+## SetCVar (T-0416)
+
+| | glue `0x004DCE70` | game `0x00514C10` |
+|---|---|---|
+| arg 1 not a string/number | usage error | usage error |
+| not found (ConsoleVar_Find) | "Couldn't find CVar named '%s'" | the same, also for flags 0x40 |
+| read-only | flags 0x04 | flags 0x04 or 0x100 |
+| protected (0x08) | - | in combat lockdown (`*(0x00B499A8)+0x124C == 0`, what InCombatLockdown reads): `0x00513530(0, 2)` (blocked-action events 0x1AB/0x1AC by taint) and nothing set |
+| value | `tostring(arg 2)`, `""` (`0x009E14A0`) when not a string or number: no error | the same |
+| after | - | a string/number arg 3 fires event 0x12A `CVAR_UPDATE` (`"%s%s"`: arg 3, the value given) |
+
+openwow has no combat lockdown (InCombatLockdown answers nil), so a protected CVar is always set.

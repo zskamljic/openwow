@@ -55,6 +55,7 @@ address	name	status	signature	reimpl	notes
 0x00484080	CSimpleFontString_GetHeight	reimpl	float __thiscall(CLayoutFrame* this)	ow::ui::FrameScript::updateTextSize	layout vfunc +0x2C: the explicit height, else the string height, never below one unit
 0x00485F40	CSimpleTexture_LoadXML	understood	void __thiscall(CSimpleTexture* this, XMLNode* node, CStatus* status)	ow::ui (FrameXmlLoader::loadTextureLook)	inherits, hidden, horizTile/vertTile, file ("Texture %s: Unable to load texture file %s"), alphaMode, alpha (one byte with the vertex alpha), nonBlocking; <TexCoords> left/right/top/bottom or a <Rect> ULx..LRy, with the range and tile warnings; <Color> a texture of one colour (FUN_004B9550) when there is no file, else a tint; <Gradient>. docs/re/ui.md "Drawing"
 0x00487ED0	CSimpleRegion_SetFrame	named	void __thiscall(CSimpleRegion* this, CSimpleFrame* frame, int layer, int shown)		region +0x94 its frame, +0xCC low nibble the draw layer, bit 0x10 shown; adds it to the frame's region list (FUN_00490640). docs/re/ui.md "Drawing"
+0x004883B0	CSimpleTop_Get	guess	CSimpleTop* __cdecl(void)		returns the global 0x00B499A8 (the frame manager the Script_ frame methods and InCombatLockdown read); T-0416
 0x00488BE0	CLayoutFrame_EdgeFallback	understood	float __cdecl(float centre, float opposite, float signedSize)	ow::ui::layoutRect	Edge without a point of its side: opposite + signedSize when size != 0, else centre + size/2, else 2*centre - opposite; 0x00AC147C when unresolved
 0x00489070	CLayoutFrame_GetRightEdge	understood	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	First of TOPRIGHT/RIGHT/BOTTOMRIGHT (0x009EA854), else CLayoutFrame_EdgeFallback; in-progress flag 4
 0x00489100	CLayoutFrame_GetBottomEdge	named	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	As the left edge, for BOTTOMLEFT/BOTTOM/BOTTOMRIGHT
@@ -477,7 +478,7 @@ address	name	status	signature	reimpl	notes
 0x004DCE00	Script_IsScanDLLFinished	named	void __cdecl(void* L)		Lua registration entry "IsScanDLLFinished"; table 0x00ac3e00
 0x004DCE40	Script_IsWindowsClient	named	void __cdecl(void* L)		Lua registration entry "IsWindowsClient"; table 0x00ac3e00
 0x004DCE60	Script_CancelLogin	named	void __cdecl(void* L)		Lua registration entry "CancelLogin"; table 0x00ac3e00
-0x004DCE70	Script_SetCVar	named	void __cdecl(void* L)		Lua registration entry "SetCVar"; table 0x00ac3e00
+0x004DCE70	Script_SetCVar	reimpl	void __cdecl(void* L)	ow::ui glue_api setCVar	Lua registration entry "SetCVar"; table 0x00ac3e00; T-0416: isstring(1) else usage; ConsoleVar_Find else "Couldn't find CVar named"; flags 0x04 read-only; value tostring(2) or "" (0x009E14A0); ConsoleVar_ApplyValue(value,1,0,0,1); no 0x40/0x100/0x08, no event
 0x004DCF20	Script_AcceptChangedOptionWarnings	named	void __cdecl(void* L)		Lua registration entry "AcceptChangedOptionWarnings"; table 0x00ac3e00
 0x004DCF30	Script_ShowChangedOptionWarnings	reimpl	void __cdecl(void* L)	ow::ui (returnNil)	Lua registration entry "ShowChangedOptionWarnings"; table 0x00ac3e00 Answers nil at the defaults (checked live, T-0239).
 0x004DCF70	Script_GetNumDeclensionSets	named	void __cdecl(void* L)		Lua registration entry "GetNumDeclensionSets"; table 0x00ac3e00
@@ -825,7 +826,7 @@ address	name	status	signature	reimpl	notes
 0x00511B30	Script_IsAddOnLoaded	named	void __cdecl(void* L)		Lua registration entry "IsAddOnLoaded"; table 0x00ac80b0
 0x00511C40	Script_GetBillingTimeRested	named	void __cdecl(void* L)		Lua registration entry "GetBillingTimeRested"; table 0x00ac3e00
 0x00511C80	Script_GetExistingLocales	named	void __cdecl(void* L)		Lua registration entry "GetExistingLocales"; table 0x00ac80b0
-0x00511CC0	Script_InCombatLockdown	named	void __cdecl(void* L)		Lua registration entry "InCombatLockdown"; table 0x00ac80b0
+0x00511CC0	Script_InCombatLockdown	named	void __cdecl(void* L)		Lua registration entry "InCombatLockdown"; table 0x00ac80b0; T-0416: 1 when *(CSimpleTop 0x00B499A8 +0x124C) == 0, else nil (so +0x124C != 0 means protected changes are allowed)
 0x00511D20	Script_VoicePushToTalkStart	named	void __cdecl(void* L)		Lua registration entry "VoicePushToTalkStart"; also registered as "VoicePushToTalkStop"; table 0x00ac80b0
 0x00511D30	Script_GetSummonFriendCooldown	named	void __cdecl(void* L)		Lua registration entry "GetSummonFriendCooldown"; table 0x00ac80b0
 0x00511DD0	Script_GetNumDeclensionSets	named	void __cdecl(void* L)		Lua registration entry "GetNumDeclensionSets"; table 0x00ac80b0
@@ -841,6 +842,7 @@ address	name	status	signature	reimpl	notes
 0x005131D0	GameUI_TabCandidateCompare	reimpl	int __cdecl(const TabCandidate* a, const TabCandidate* b)	ow::app::sortTabCandidates	qsort comparator of the Tab list (16-byte entries: guid, distSq, inFront): inFront first, then distSq ascending. docs/re/targeting.md
 0x00513240	CGGameUI_SetUiParentScale	understood	void __cdecl(float scale)	ow::ui::Interface::enterWorld	at least 0.64 (0x009FF0AC); UIParent (0x00BD0778) SetScale, then event 0x211 UPDATE_FLOATING_CHAT_WINDOWS
 0x00513290	UI_ShowMessage	understood	void(const char* text, int error)	ow::ui::ChatState::lineEvents	UI_INFO_MESSAGE 0xBC, or UI_ERROR_MESSAGE 0xBB with error (T-0329)
+0x00513530	Script_SignalBlockedAction	guess	void __cdecl(void* unused, int kind)		reentry guard 0x00BD0C68; names the running script; kind 0: event 0x1A9 when Script_taintCurrent == *0x00AC804C else 0x1AA (with the taint), kind != 0: 0x1AB / 0x1AC; then the hook 0x00D413B0(…, kind == 2 ? 4 : 3, 0, taint). Game SetCVar calls it with (0, 2) for a protected CVar in combat lockdown. Event names not checked (ADDON_ACTION_FORBIDDEN/BLOCKED family?); T-0416
 0x00513700	GameUI_AutoLootThisClick	understood	bool __cdecl(void)	ow::app::Hud::rightClickLoot	autoLootDefault (0x00BD0914+0x30) flipped while IsModifiedClick("AUTOLOOTTOGGLE"); read by CGUnit_C_OnRightClick and the corpse/GO right-clicks (T-0331)
 0x00513740	Item_LockByGuid	understood	void __cdecl(uint64 item)		sets item +0x394 bit 0 (0x00706FE0: ITEM_LOCK_CHANGED 0x96, ITEM_LOCKED 0x27B) and refreshes the action slots (0x005AA470); not kept in ours (T-0368)
 0x00513770	Item_UnlockByGuid	understood	void __cdecl(uint64 item)		clears item +0x394 bit 0 (0x00707020: ITEM_LOCK_CHANGED 0x96, ITEM_UNLOCKED 0x27C); not kept in ours (T-0368)
@@ -859,7 +861,7 @@ address	name	status	signature	reimpl	notes
 0x00514820	Script_IsAltKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsAltKeyDown"; table 0x00ac80b0
 0x005148B0	Script_IsMouseButtonDown	named	void __cdecl(void* L)		Lua registration entry "IsMouseButtonDown"; table 0x00ac80b0
 0x00514BA0	Script_GetMouseButtonName	named	void __cdecl(void* L)		Lua registration entry "GetMouseButtonName"; table 0x00ac80b0
-0x00514C10	Script_SetCVar	named	void __cdecl(void* L)		Lua registration entry "SetCVar"; table 0x00ac80b0
+0x00514C10	Script_SetCVar	reimpl	void __cdecl(void* L)	ow::ui game_api setCVar	Lua registration entry "SetCVar"; table 0x00ac80b0; T-0416: as the glue one, plus flags 0x40 -> "Couldn't find"; 0x04 or 0x100 read-only; 0x08 protected: when CSimpleTop+0x124C == 0 (combat lockdown) Script_SignalBlockedAction(0,2) and nothing set; after the change a string arg 3 fires event 0x12A CVAR_UPDATE ("%s%s" 0x009E1AD0: arg3, the value given)
 0x00514D40	Script_GetCVarMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarMin"; table 0x00ac80b0
 0x00514E30	Script_GetCVarMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarMax"; table 0x00ac80b0
 0x00514F60	Script_GetCVarAbsoluteMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMin"; table 0x00ac80b0
@@ -3359,7 +3361,7 @@ address	name	status	signature	reimpl	notes
 0x00766400	ConsoleVar_ParseConfigFile	reimpl	int __cdecl(SFile* f)	ow::core::CVarRegistry::loadConfigFile	reads whole file, skips UTF-8 BOM EF BB BF, splits on CRLF (DAT_009f15f0), applies lines starting 'SET ' (DAT_00a3854c); .\ConsoleVar.cpp:0x11e; T-0391: the line goes to ConsoleExec, so 'SET ' is matched case-insensitively (_strnicmp 0x0076E780) and the 'set' command's tokenizer (0x0076F1E0) takes bare or quoted values: realmlist.wtf's `set realmlist localhost` applies
 0x00766530	ConsoleVar_LoadConfig	understood	int __cdecl(char* name)		tries name, then 'WTF\\%s'; .\ConsoleVar.cpp; callers: ConsoleVar_SetConfigFile (Config.wtf at start-up 0x004067F0), 0x006B0BF0 (realmlist.wtf) (T-0391); T-0393: openwow reads Config.wtf by its path only (CVarRegistry::loadConfigFile), no WTF\ fallback
 0x00766640	ConsoleVar_WriteCVarLine	understood	bool __cdecl(char* name, char* value, SFile* f)		sprintf(buf, "SET %s \"%s\"\n", name, value) at 0x00a38570, then SFileWriteFile
-0x007667B0	ConsoleVar_ApplyValueDefault	named	void __cdecl(void* storage, void* value, char a, char b, void* c, void* d)		the non-callback branch of ConsoleVar_ApplyValue; decompiler gave no type info for the args
+0x007667B0	ConsoleVar_ApplyValueDefault	named	void __cdecl(void* storage, void* value, char a, char b, void* c, void* d)		the non-callback branch of ConsoleVar_ApplyValue; decompiler gave no type info for the args; T-0416: (this=cvar, value, setValue, setReset +0x4C if empty, setDefault +0x40 if empty, markDirty); returns at once for a read-only (0x04) CVar
 0x007668C0	ConsoleVar_ApplyValue	understood	int __thiscall(void* storage, void* value, char hasCallback, char a, void* b, void* c)		runs the cvar callback at +0x68 (a 0 return rejects), bumps the modification counter at +0x34, and when flag bit 1 (0x02) is set writes through to the storage variable and sets the dirty flag DAT_00ca19f8
 0x00767030	ConsoleVar_WalkForSave	reimpl	int __cdecl(uint group, uint exclude, bool cb(char*,char*,void*), void* ctx)	ow::core::CVarRegistry::forEachInGroup	the config walker: requires flag bit0 set, bit31 clear, (flags&0x30)==group and (exclude&flags)==0; docs/re/cvars.md
 0x007670E0	ConsoleVar_SaveGroup	understood	void __cdecl(SFile* f, uint group, uint exclude)		ConsoleVar_WalkForSave(group, exclude, ConsoleVar_WriteCVarLine, f)
@@ -3367,6 +3369,7 @@ address	name	status	signature	reimpl	notes
 0x007671A0	ConsoleVar_WalkForCallback	understood	void __cdecl(void*, void*, uint group, uint exclude)		ConsoleVar_WalkForSave with ConsoleVar_WriteCVarLine replaced by FUN_007666b0
 0x00767220	Script_Command_cvarlist	named	void __cdecl(void* L)		console command cvarlist
 0x007673F0	ConsoleVar_Shutdown	named	void __cdecl(void)		ConsoleVar_SaveConfig, then unregisters the set/cvar_reset/cvar_default/cvarlist commands; called at exit via 0x00406B70 (T-0391)
+0x00767460	ConsoleVar_Find	understood	CVar* __cdecl(const char* name)	ow::core::CVarRegistry::lookup	the hash table 0x0055F4D0, then the CVar only when flags bit 31 or bit 7 is set (a registration call site sets one; a Config.wtf line for an unknown name, ConsoleVar_Register(name,"",0,value,0,5,1,0,0), sets neither, so the scripts cannot find it: gameTip at the glue screen, probed); T-0416
 0x00767840	Script_Command_cvar_reset	named	void __cdecl(void* L)		console command cvar_reset: set a CVar to its startup value
 0x007678F0	Script_Command_cvar_default	named	void __cdecl(void* L)		console command cvar_default: set a CVar to its coded default value
 0x00767FC0	ConsoleVar_Register	reimpl	CVar* __cdecl(char* name, char* desc, uint flags, void* storage, cb callback, uint type, char a7, uint a8, char a9)	ow::core::CVarRegistry::add	the CVar registration function. flags arg supplies bits 4-5 only (save group); bit0 always set, bit31 from a7==0, bit7 from a9. struct: +0x00 hash, +0x14 name, +0x18 type, +0x1c flags, +0x28 value, +0x40/+0x58 reset+default, +0x68 callback. docs/re/cvars.md
