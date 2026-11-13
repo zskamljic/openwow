@@ -119,7 +119,7 @@ private:
     NetherWorldMotion m_nether;
     SpecialMotion m_special;
     FrameEffect m_frameEffect;
-    std::pair<std::uint16_t, std::uint16_t> m_swingAnimations{};
+    std::pair<std::uint16_t, std::uint16_t> m_swingAnimations;
     float m_unitScale = 1.0f;
 };
 
