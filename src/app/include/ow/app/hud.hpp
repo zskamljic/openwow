@@ -254,6 +254,8 @@ private:
     void startFollow(client::Session& session, const world::PlayerController& player, std::uint64_t guid);
     // Queues AUTOFOLLOW_END when click-to-move's follow ended since the last call (orig: 0x007272C0).
     void noteFollowEnd();
+    void finishClickToMoveArrival(client::Session& session, world::PlayerController& player, bool moving);
+    [[nodiscard]] std::optional<glm::vec3> clickToMoveTargetPosition(client::Session& session) const;
     // The skinning branch of a right-click (orig: 0x00731260): the spell for the creature's kind, the skill it
     // needs ("Requires Skinning 100"), then skinUnit. Nothing without a spell, and nothing for a player's corpse.
     void rightClickSkin(client::Session& session, world::PlayerController* player, const object::Object& self,

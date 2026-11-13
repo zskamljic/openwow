@@ -1494,17 +1494,7 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
     // orig: 0x007413F0 - after a stop that leaves us standing (MovementFlags & 0xC010FF clear) the pending
     // action runs (0x0071B1E0). An arrival that stopped nothing (we were not walking) waits for the next stop.
     const bool moving = (session.moverMovementFlags() & client::Session::kNoLootWhileFlags) != 0;
-    const auto finishArrival = [&] {
-        if (m_arrived && m_wasMoving && !moving) {
-            if (const auto* self = session.objects().find(session.playerGuid())) {
-                m_selfPosition = ourPosition(session, &player, *self);
-            }
-            const ClickToMove::Arrival arrival = *m_arrived;
-            m_arrived.reset();
-            arrived(session, &player, arrival);
-        }
-    };
-    finishArrival();
+    finishClickToMoveArrival(session, player, moving);
     m_wasMoving = moving;
     if (const auto asked = std::exchange(m_followAsked, std::nullopt)) {
         startFollow(session, player, *asked);
@@ -1522,18 +1512,7 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
         noteFollowEnd();
         return;
     }
-    // orig: 0x007317A0's target - gone, on a taxi (UNIT_FIELD_FLAGS 0x100000), or dead when we came to talk.
-    std::optional<glm::vec3> at;
-    if (const auto* target = session.objects().find(m_clickToMove.target())) {
-        const bool unit = isUnit(*target);
-        const bool gone = unit && ((target->u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagTaxiFlight) != 0 ||
-                                   (static_cast<std::int32_t>(target->u32(uf::UNIT_FIELD_HEALTH)) < 1 &&
-                                    m_clickToMove.action() != ClickToMoveAction::Loot &&
-                                    m_clickToMove.action() != ClickToMoveAction::Skin));
-        if (!gone || m_clickToMove.fixedDestination()) { // 4 and 10 test nothing about it (0x007317A0)
-            at = positionOf(*target, session.now());
-        }
-    }
+    const auto at = clickToMoveTargetPosition(session);
     const auto action = m_clickToMove.action();
     const auto step = m_clickToMove.update(clickToMoveMover(session, player), at, session.now());
     noteFollowEnd();
@@ -1554,6 +1533,35 @@ void Hud::clickToMove(client::Session& session, world::PlayerController& player,
     } else if (!m_clickToMove.active()) {
         log::debug("hud: click-to-move {}", action == ClickToMoveAction::TurnOnly ? "turned" : "gave up");
     }
+}
+
+void Hud::finishClickToMoveArrival(client::Session& session, world::PlayerController& player, bool moving) {
+    if (!m_arrived || !m_wasMoving || moving) {
+        return;
+    }
+    if (const auto* self = session.objects().find(session.playerGuid())) {
+        m_selfPosition = ourPosition(session, &player, *self);
+    }
+    const ClickToMove::Arrival arrival = *m_arrived;
+    m_arrived.reset();
+    arrived(session, &player, arrival);
+}
+
+std::optional<glm::vec3> Hud::clickToMoveTargetPosition(client::Session& session) const {
+    // orig: 0x007317A0's target - gone, on a taxi (UNIT_FIELD_FLAGS 0x100000), or dead when we came to talk.
+    const auto* target = session.objects().find(m_clickToMove.target());
+    if (target == nullptr) {
+        return std::nullopt;
+    }
+    const bool unit = isUnit(*target);
+    const bool gone = unit && ((target->u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagTaxiFlight) != 0 ||
+                               (static_cast<std::int32_t>(target->u32(uf::UNIT_FIELD_HEALTH)) < 1 &&
+                                m_clickToMove.action() != ClickToMoveAction::Loot &&
+                                m_clickToMove.action() != ClickToMoveAction::Skin));
+    if (gone && !m_clickToMove.fixedDestination()) { // 4 and 10 test nothing about it (0x007317A0)
+        return std::nullopt;
+    }
+    return positionOf(*target, session.now());
 }
 
 int Hud::reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const {
