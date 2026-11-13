@@ -63,7 +63,14 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
         return std::unexpected(look.error());
     }
     const auto id = m_world->addUnit(*look);
-    m_unitScale = look->scale;
+    setupUnit(*look, id, position, yaw, camera);
+    log::info("unit {}: {}", id, look->model);
+    return {};
+}
+
+void Scene::setupUnit(const world::CharacterLook& look, std::uint32_t id, glm::dvec3 position, float yaw,
+                      const world::Camera& camera) {
+    m_unitScale = look.scale;
     if (m_options.playerMode) {
         // Offline the player starts on the highest ground below --pos (or a little above it, when
         // --pos is under the surface); online the server's height is right but may sit a little
@@ -75,7 +82,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
             start.z = *above;
         }
         m_player.emplace(start, yaw);
-        m_player->setShape(look->collision);
+        m_player->setShape(look.collision);
         if (m_options.cameraPitch.has_value()) {
             m_player->setCameraPitch(glm::radians(*m_options.cameraPitch));
         }
@@ -93,7 +100,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
                 ? *m_options.unitAt
                 : glm::dvec4(camera.position + glm::dvec3(camera.forward()) * 5.0 - glm::dvec3(0.0, 0.0, 1.7),
                              glm::degrees(camera.yaw) + 180.0);
-        m_world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look->scale);
+        m_world->setUnitTransform(id, glm::dvec3(at), glm::radians(static_cast<float>(at.w)), look.scale);
         // The tile under the unit may not have streamed in yet, so a z given here (today, the
         // default's camera.z - 1.7) can be waist-deep in the ground. The default placement settles
         // onto the terrain on the first frame that has its tile; an explicit --unit-at is the
@@ -107,8 +114,6 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
             log::warn("unit {}: no animation {}", id, *m_options.unitAnimation);
         }
     }
-    log::info("unit {}: {}", id, look->model);
-    return {};
 }
 
 void Scene::settlePreviewUnit() {

@@ -33,8 +33,9 @@ namespace ow::gx {
 class Renderer;
 }
 namespace ow::world {
+struct CharacterLook;
 class World;
-}
+} // namespace ow::world
 
 namespace ow::app {
 
@@ -91,6 +92,8 @@ public:
     void updatePreview(const glm::dvec3& cameraPosition);
 
 private:
+    void setupUnit(const world::CharacterLook& look, std::uint32_t id, glm::dvec3 position, float yaw,
+                   const world::Camera& camera);
     // The default preview placement happens in load(), when the tile under the unit may not have
     // arrived yet; updatePreview() finishes the job: it snaps the unit to the ground once the tile is in.
     void settlePreviewUnit();
