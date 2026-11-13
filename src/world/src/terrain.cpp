@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <span>
 
 namespace ow::world {
 namespace {
@@ -187,11 +188,11 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
         TerrainChunkDraw draw;
         glm::vec3 lo(1e9f);
         glm::vec3 hi(-1e9f);
-        for (auto i = base; i < vertices.size(); ++i) {
-            const glm::vec3 p(vertices[i].pos[0], vertices[i].pos[1], vertices[i].pos[2]);
+        std::ranges::for_each(std::span<const Vertex>{vertices}.subspan(base), [&](const Vertex& vertex) {
+            const glm::vec3 p(vertex.pos[0], vertex.pos[1], vertex.pos[2]);
             lo = glm::min(lo, p);
             hi = glm::max(hi, p);
-        }
+        });
         draw.centre = (lo + hi) * 0.5f;
         draw.radius = glm::length(hi - lo) * 0.5f;
         draw.firstIndex = static_cast<std::uint32_t>(indices.size());
