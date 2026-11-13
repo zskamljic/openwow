@@ -33,7 +33,13 @@ struct UnitCast {
             return 1.0f;
         }
         const auto done = static_cast<float>(now - start) / static_cast<float>(duration);
-        return done < 0.0f ? 0.0f : done > 1.0f ? 1.0f : done;
+        if (done < 0.0f) {
+            return 0.0f;
+        }
+        if (done > 1.0f) {
+            return 1.0f;
+        }
+        return done;
     }
 };
 

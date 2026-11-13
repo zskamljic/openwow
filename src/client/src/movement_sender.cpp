@@ -9,7 +9,25 @@ namespace ow::client {
 
 namespace {
 
-int direction(bool positive, bool negative) { return positive ? 1 : negative ? -1 : 0; }
+int direction(bool positive, bool negative) {
+    if (positive) {
+        return 1;
+    }
+    if (negative) {
+        return -1;
+    }
+    return 0;
+}
+
+std::uint32_t directionOpcode(int d, std::uint32_t positive, std::uint32_t negative, std::uint32_t stop) {
+    if (d > 0) {
+        return positive;
+    }
+    if (d < 0) {
+        return negative;
+    }
+    return stop;
+}
 
 float angleDelta(float a, float b) {
     float const d = std::remainder(a - b, 2.0f * std::numbers::pi_v<float>);
@@ -27,7 +45,10 @@ std::uint32_t pendingFlags(int keys, int motion, bool movingAtAll, std::uint32_t
     if (keys == 0) {
         return motion != 0 ? stop : 0;
     }
-    return movingAtAll ? (keys > 0 ? positive : negative) : 0;
+    if (!movingAtAll) {
+        return 0;
+    }
+    return keys > 0 ? positive : negative;
 }
 
 } // namespace
@@ -189,10 +210,10 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         grounded.sinking = p.sinking;
     }
     if (const int d = direction(s.forward, s.backward); d != direction(p.forward, p.backward)) {
-        emit(d > 0 ? MSG_MOVE_START_FORWARD : d < 0 ? MSG_MOVE_START_BACKWARD : MSG_MOVE_STOP);
+        emit(directionOpcode(d, MSG_MOVE_START_FORWARD, MSG_MOVE_START_BACKWARD, MSG_MOVE_STOP));
     }
     if (const int d = direction(s.strafeLeft, s.strafeRight); d != direction(p.strafeLeft, p.strafeRight)) {
-        emit(d > 0 ? MSG_MOVE_START_STRAFE_LEFT : d < 0 ? MSG_MOVE_START_STRAFE_RIGHT : MSG_MOVE_STOP_STRAFE);
+        emit(directionOpcode(d, MSG_MOVE_START_STRAFE_LEFT, MSG_MOVE_START_STRAFE_RIGHT, MSG_MOVE_STOP_STRAFE));
     }
     if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight)) {
         // A start carries the facing the turn starts from (the original: START_TURN_LEFT at 334 degrees,
@@ -201,7 +222,7 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         if (d != 0) {
             turn.orientation = p.orientation;
         }
-        emitAs(d > 0 ? MSG_MOVE_START_TURN_LEFT : d < 0 ? MSG_MOVE_START_TURN_RIGHT : MSG_MOVE_STOP_TURN, turn);
+        emitAs(directionOpcode(d, MSG_MOVE_START_TURN_LEFT, MSG_MOVE_START_TURN_RIGHT, MSG_MOVE_STOP_TURN), turn);
     }
     if (verticalChanged && vertical == 0) {
         emitAs(MSG_MOVE_STOP_ASCEND, s);

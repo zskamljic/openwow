@@ -135,9 +135,12 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
             if (gpu.getSurfaceSupportKHR(i, *d->m_surface) == 0u) {
                 continue;
             }
-            const int score = props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu     ? 2
-                              : props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu ? 1
-                                                                                           : 0;
+            int score = 0;
+            if (props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu) {
+                score = 2;
+            } else if (props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu) {
+                score = 1;
+            }
             if (score > bestScore) {
                 bestScore = score;
                 d->m_physicalDevice = gpu;

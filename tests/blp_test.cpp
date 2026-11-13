@@ -33,10 +33,14 @@ std::vector<std::uint8_t> makeBlp(BlpEncoding encoding, BlpPixelFormat format, s
         std::size_t size = 0;
         switch (encoding) {
         case BlpEncoding::Palette:
-            size = pixels + (alphaBits == 8   ? pixels
-                             : alphaBits == 4 ? (pixels + 1) / 2
-                             : alphaBits == 1 ? (pixels + 7) / 8
-                                              : 0);
+            size = pixels;
+            if (alphaBits == 8) {
+                size += pixels;
+            } else if (alphaBits == 4) {
+                size += (pixels + 1) / 2;
+            } else if (alphaBits == 1) {
+                size += (pixels + 7) / 8;
+            }
             break;
         case BlpEncoding::Bgra:
         case BlpEncoding::BgraDup: size = pixels * 4; break;

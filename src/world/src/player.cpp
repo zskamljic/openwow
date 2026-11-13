@@ -592,7 +592,12 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
         return dir;
     }
     dir = glm::normalize(dir);
-    const float speed = walk ? walkSpeed : fwd < 0.0f ? backwardSpeed : runSpeed;
+    float speed = runSpeed;
+    if (walk) {
+        speed = walkSpeed;
+    } else if (fwd < 0.0f) {
+        speed = backwardSpeed;
+    }
     const float c = std::cos(m_orientation);
     const float s = std::sin(m_orientation);
     return glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;

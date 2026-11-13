@@ -57,7 +57,12 @@ struct CodePoint {
     for (std::size_t i = 1; i < length; ++i) {
         value = value << 6 | (static_cast<unsigned char>(text[at + i]) & 0x3F);
     }
-    const char32_t minimum = expected == 3 ? 0x800 : expected == 4 ? 0x10000 : 0x80;
+    char32_t minimum = 0x80;
+    if (expected == 3) {
+        minimum = 0x800;
+    } else if (expected == 4) {
+        minimum = 0x10000;
+    }
     if (value < minimum || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
         return {.value = kReplacementCharacter, .length = length};
     }

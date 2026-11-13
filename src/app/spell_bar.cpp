@@ -45,6 +45,16 @@ constexpr vec4 kNoPower{0.5f, 0.5f, 1.0f, 1.0f};
 constexpr vec4 kUnusable{0.4f, 0.4f, 0.4f, 1.0f};
 constexpr vec4 kOutOfRange{1.0f, 0.1f, 0.1f, 1.0f};
 
+vec4 slotTint(const std::optional<std::uint8_t>& unusable) {
+    if (!unusable) {
+        return kUsable;
+    }
+    if (*unusable == net::cast_result::NoPower) {
+        return kNoPower;
+    }
+    return kUnusable;
+}
+
 constexpr float kSlotSize = 40.0f, kSlotGap = 4.0f, kMargin = 16.0f;
 constexpr float kPetSlotSize = 30.0f; // PetActionButton is smaller than an ActionButton
 // The pet commands' and modes' icons, by id (PET_<name>_TEXTURE in GlobalStrings.lua; the names are the
@@ -577,7 +587,15 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         }
         break;
     case SpellTarget::Friend: to = other && other->friendly && targetFits(*info, *other) ? &*other : &mine; break;
-    case SpellTarget::Any: to = !other ? &mine : targetFits(*info, *other) ? &*other : nullptr; break;
+    case SpellTarget::Any:
+        if (!other) {
+            to = &mine;
+        } else if (targetFits(*info, *other)) {
+            to = &*other;
+        } else {
+            to = nullptr;
+        }
+        break;
     }
     if ((to != nullptr) && !to->self) {
         if (const auto r = checkRange(*info, me, *to)) {
@@ -1034,9 +1052,7 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
             shadowed(draw, font, r.x + 2, r.y + r.h - font.lineHeight() * 0.6f - 1, macro->name, kText, 0.55f);
         }
         if (info != nullptr) {
-            const vec4 tint = !state.unusable                                ? kUsable
-                              : *state.unusable == net::cast_result::NoPower ? kNoPower
-                                                                             : kUnusable;
+            const vec4 tint = slotTint(state.unusable);
             if (const auto icon = icons.get(info->icon)) {
                 draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon, tint); // inside the border
             } else {

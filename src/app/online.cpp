@@ -87,7 +87,13 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         pose.animation = *moving; // by its flags (the client's choice, as for our player)
     } else if (e.moving) {
         // On a spline: no flags to go by, so the speed of the path says walk or run.
-        pose.animation = e.backward ? world::anim::kWalkBackwards : e.walking ? world::anim::kWalk : world::anim::kRun;
+        if (e.backward) {
+            pose.animation = world::anim::kWalkBackwards;
+        } else if (e.walking) {
+            pose.animation = world::anim::kWalk;
+        } else {
+            pose.animation = world::anim::kRun;
+        }
     } else if (shown.emote && (shown.animation != *shown.emote || !world.unitAnimationFinished(shown.unit))) {
         // SMSG_EMOTE's one-shot (startEmotes) until it plays out
         pose.animation = *shown.emote;

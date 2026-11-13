@@ -99,7 +99,10 @@ constexpr std::uint64_t kCaster = 1, kTarget = 2;
 constexpr std::uint32_t kCasterUnit = 7, kTargetUnit = 9;
 
 const app::SpellVisuals::UnitOf kUnitOf = [](std::uint64_t guid) {
-    return guid == kCaster ? kCasterUnit : guid == kTarget ? kTargetUnit : 0;
+    if (guid == kCaster) {
+        return kCasterUnit;
+    }
+    return guid == kTarget ? kTargetUnit : 0;
 };
 
 client::SpellEvent startCast(std::uint64_t caster, std::uint32_t spellId, std::uint32_t castTime) {
