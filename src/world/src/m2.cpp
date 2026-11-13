@@ -22,6 +22,7 @@
 #include <deque>
 #include <format>
 #include <mutex>
+#include <ranges>
 #include <stop_token>
 #include <thread>
 #include <utility>
@@ -743,22 +744,33 @@ std::optional<UnitBounds> M2Renderer::unitBounds(UnitId id) const {
 }
 
 void M2Renderer::removeUnit(UnitId id) {
-    if (const auto it = m_children.find(id); it != m_children.end()) {
-        const auto children = std::move(it->second);
-        m_children.erase(it);
-        for (const auto child : children) {
-            removeUnit(child);
+    std::vector<std::pair<UnitId, bool>> pending{{id, false}};
+    while (!pending.empty()) {
+        const auto [unit, postOrder] = pending.back();
+        pending.pop_back();
+        if (!postOrder) {
+            std::vector<UnitId> children;
+            if (const auto it = m_children.find(unit); it != m_children.end()) {
+                children = std::move(it->second);
+                m_children.erase(it);
+            }
+            pending.emplace_back(unit, true);
+            for (const auto child : std::views::reverse(children)) {
+                pending.emplace_back(child, false);
+            }
+            continue;
         }
-    }
-    if (const auto it = m_attached.find(id); it != m_attached.end()) {
-        if (const auto siblings = m_children.find(it->second.parent); siblings != m_children.end()) {
-            std::erase(siblings->second, id);
+
+        if (const auto it = m_attached.find(unit); it != m_attached.end()) {
+            if (const auto siblings = m_children.find(it->second.parent); siblings != m_children.end()) {
+                std::erase(siblings->second, unit);
+            }
+            m_attached.erase(it);
         }
-        m_attached.erase(it);
-    }
-    if (const auto it = m_units.find(id); it != m_units.end()) {
-        m_residency.release(it->second.model->path, m_device.frame());
-        m_units.erase(it);
+        if (const auto it = m_units.find(unit); it != m_units.end()) {
+            m_residency.release(it->second.model->path, m_device.frame());
+            m_units.erase(it);
+        }
     }
 }
 
