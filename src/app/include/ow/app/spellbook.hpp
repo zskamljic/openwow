@@ -28,7 +28,7 @@ namespace ow::app {
 // type in Spell_C (many more cases: area, cone, party, pet, ...); here a spell either wants a unit
 // we target, or is cast at nothing (the caster, the area around it) - which is enough to cast a
 // mage's or a priest's first spells, and is the part to replace when the client's own is read.
-enum class SpellTarget {
+enum class SpellTarget : std::uint8_t {
     None,   // no unit target: the server takes the caster (mask 0)
     Enemy,  // TARGET_UNIT_TARGET_ENEMY (6)
     Friend, // TARGET_UNIT_TARGET_ALLY / _PARTY / _RAID (21, 57, 61): ourselves when the target is not friendly

@@ -14,7 +14,7 @@ namespace ow::vfs {
 
 class Archive;
 
-enum class ReadError { NotFound, Corrupt };
+enum class ReadError : std::uint8_t { NotFound, Corrupt };
 
 // Read-only virtual file system over an ordered chain of MPQ archives.
 //

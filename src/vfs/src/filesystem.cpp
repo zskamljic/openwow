@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <ranges>
@@ -57,7 +58,7 @@ public:
     // patch archive puts over a file of a lower one) is the client's "this file is gone": its lookup
     // stops there and reports nothing (orig: FUN_0045F7D0 returns 4 on block flag 0x02000000, and
     // SFile_LookupFile @ 0x0045FA10 ends its archive walk on it; docs/re/vfs.md).
-    enum class Entry { Absent, File, Deleted };
+    enum class Entry : std::uint8_t { Absent, File, Deleted };
     Entry lookup(const std::string& path) const {
         std::scoped_lock const lock(m_mutex);
         HANDLE raw = nullptr;

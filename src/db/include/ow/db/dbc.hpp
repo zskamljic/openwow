@@ -49,7 +49,7 @@ inline constexpr std::size_t kLocStringFieldCount = 17;
 inline constexpr std::size_t kLocStringSize = kLocStringFieldCount * sizeof(std::uint32_t); // 68
 
 /// Errors that can occur when loading a DBC file.
-enum class DbcError {
+enum class DbcError : std::uint8_t {
     TooSmall,        ///< File is smaller than the 20-byte header.
     BadMagic,        ///< Magic bytes are not 'WDBC'.
     SizeMismatch,    ///< Total file size doesn't match header fields.

@@ -1,11 +1,12 @@
 #pragma once
 
+#include <cstdint>
 #include <format>
 #include <string_view>
 
 namespace ow::log {
 
-enum class Level { Trace, Debug, Info, Warn, Error };
+enum class Level : std::uint8_t { Trace, Debug, Info, Warn, Error };
 
 void setLevel(Level level);
 Level level();

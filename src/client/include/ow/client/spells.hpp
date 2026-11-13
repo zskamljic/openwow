@@ -62,7 +62,7 @@ using SpellShowLookup = std::function<std::optional<SpellShowFlags>(std::uint32_
 
 // Something that happened to a cast, for the app (visuals, the cast bar, error text).
 struct SpellEvent {
-    enum class Kind {
+    enum class Kind : std::uint8_t {
         Start,         // a cast began (castTime 0: an instant, the GO follows at once)
         Go,            // the spell went off: `hits` were hit
         Failed,        // the server refused our cast (SMSG_CAST_FAILED; `result` is a SpellCastResult)

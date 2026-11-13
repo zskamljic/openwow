@@ -133,7 +133,7 @@ struct MoveState {
 // UNIT_FIELD_FLAGS, AC's Unit::SetSwim). The depth test is the client's (0x00730D10, T-0236): swimming starts when
 // the water over the feet is deeper than 0.75 of the unit's height and stops 1/36 yard shallower; the character
 // floats with its head at the surface (player.cpp).
-enum class SwimState {
+enum class SwimState : std::uint8_t {
     Land,    // no liquid under us
     Wade,    // the surface above the feet, shallow enough to walk in it
     Surface, // swimming, at the surface: SwimIdle, bobbing

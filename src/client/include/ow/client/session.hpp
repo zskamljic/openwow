@@ -274,7 +274,7 @@ public:
     // health (the server gives the spirit a body it cannot hurt) and its own flag, so coming back
     // from a spirit healer clears the flag and health in two steps.
     struct LifeEvent {
-        enum class Kind {
+        enum class Kind : std::uint8_t {
             Died,      // our health reached 0
             Health,    // our health is back (a released spirit counts too)
             Ghost,     // PLAYER_FLAGS ghost bit set: we are a spirit at the graveyard

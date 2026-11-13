@@ -16,7 +16,7 @@ namespace ow::net {
 
 // The timer's index on the wire, also the client's slot (0x00BD0B80 + 28 * type) and the name the
 // UI gets ("EXHAUSTION", "BREATH", "FEIGNDEATH"; anything else is "UNKNOWN").
-enum class MirrorTimerType : std::uint32_t { Exhaustion = 0, Breath = 1, FeignDeath = 2 };
+enum class MirrorTimerType : std::uint8_t { Exhaustion = 0, Breath = 1, FeignDeath = 2 };
 inline constexpr std::size_t kMirrorTimerTypes = 3;
 
 // SMSG_START_MIRROR_TIMER: GetUInt32 type, value, max, scale, GetUInt8 paused, GetUInt32 spell.

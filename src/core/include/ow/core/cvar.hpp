@@ -56,7 +56,7 @@ inline constexpr std::uint32_t kCVarGroupConfig = 0x00;
 // Our value types. This is *not* the original's sixth argument: that code is a storage/sync class
 // (code 4 covers both booleans and integers), and its consumer was not identified. See
 // docs/re/cvars.md before assuming a correspondence.
-enum class CVarType {
+enum class CVarType : std::uint8_t {
     String,
     Bool,
     Int,

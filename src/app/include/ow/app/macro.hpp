@@ -17,7 +17,7 @@
 namespace ow::app {
 
 struct MacroLine {
-    enum class Kind {
+    enum class Kind : std::uint8_t {
         Skip,        // empty, or a "#" line (#show, #showtooltip: metadata for the button, not run)
         Cast,        // /cast, /use (a spell; items are T-0194): `arg` is "Name" or "Name(Rank N)"
         Target,      // /target NAME (also /tar)

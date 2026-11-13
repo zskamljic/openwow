@@ -104,7 +104,7 @@ std::string capeTexture(const Dressed& dressed);
 
 // M2 attachment point ids (the M2 attachment table's `id`; wowdev names). The sheathed points by
 // sheathe type are in docs/re/character.md (not drawn yet, T-0076).
-enum class AttachmentPoint : std::uint32_t {
+enum class AttachmentPoint : std::uint8_t {
     Shield = 0,
     HandRight = 1, // main hand
     HandLeft = 2,  // off hand

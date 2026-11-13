@@ -52,7 +52,7 @@ enum class BlpMipFlags : std::uint8_t {
     Unknown0x10 = 0x10,
 };
 
-enum class BlpError {
+enum class BlpError : std::uint8_t {
     Empty, // zero-length placeholder (the client ships thousands under Textures\Minimap)
     TooSmall,
     BadMagic,

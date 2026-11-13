@@ -159,7 +159,7 @@ struct ChatRequest {
 // `/dance`) goes out as a plain say, which is exactly what the client does with the ones the server
 // owns.
 struct ChatCommand {
-    enum class Kind {
+    enum class Kind : std::uint8_t {
         Say,
         Yell,    // "/y text"
         Whisper, // "/w name text" -> target
@@ -225,7 +225,7 @@ struct ChannelList {
 
 // SMSG_CHANNEL_NOTIFY (0x099): a notice about a channel (FUN_0050E120, Channel::MakeNotifyPacket).
 struct ChannelNotice {
-    enum class Kind {
+    enum class Kind : std::uint8_t {
         Joined,        // 0x00 somebody joined: a guid follows
         Left,          // 0x01 somebody left: a guid follows
         YouJoined,     // 0x02 we joined: flags, the channel id and a zero

@@ -47,7 +47,7 @@ struct AttackStop {
 
 // The swing errors, which carry no payload: the client shows the message and drops the swing
 // (FUN_006CEE70). DeadTarget and CantAttack are handled together (UnitCombat_C.cpp:0x66).
-enum class SwingError {
+enum class SwingError : std::uint8_t {
     NotInRange, // SMSG_ATTACKSWING_NOTINRANGE
     BadFacing,  // SMSG_ATTACKSWING_BADFACING
     DeadTarget, // SMSG_ATTACKSWING_DEADTARGET

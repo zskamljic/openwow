@@ -22,7 +22,7 @@
 namespace ow::db {
 
 /// Error type for store loading.
-enum class StoreError {
+enum class StoreError : std::uint8_t {
     ReadFailed,         ///< Could not read the file from VFS.
     LoadFailed,         ///< DbcFile::load failed.
     FieldCountMismatch, ///< Header field_count doesn't match schema.
