@@ -425,9 +425,9 @@ int getNumQuestLeaderBoards(lua_State* L) {
     GameWorld* world = lua::worldOf(L);
     int n = 0;
     if (world != nullptr && world->objects().find(world->player()) != nullptr) {
-        const std::uint32_t quest =
-            lua_isnumber(L, 1) != 0 ? logOf(L).questAt(lua::slotArg(L, 1, "Usage: GetQuestLogSelection(index)"))
-                                    : logOf(L).selection();
+        const std::uint32_t quest = lua_isnumber(L, 1) != 0
+                                        ? logOf(L).questAt(lua::slotArg(L, 1, "Usage: GetQuestLogSelection(index)"))
+                                        : logOf(L).selection();
         n = logOf(L).objectiveCount(*world, quest);
     }
     lua_pushnumber(L, n);
@@ -473,7 +473,8 @@ int addQuestWatch(lua_State* L) {
     const std::uint32_t quest = questArg(L);
     GameWorld* world = lua::worldOf(L);
     if (quest != 0 && world != nullptr) {
-        const int seconds = lua_isnumber(L, 2) != 0 ? lua::roundedArg(L, 2, "Usage: AddQuestWatch(questID[, seconds])") : 0;
+        const int seconds =
+            lua_isnumber(L, 2) != 0 ? lua::roundedArg(L, 2, "Usage: AddQuestWatch(questID[, seconds])") : 0;
         logOf(L).addWatch(*world, quest, seconds);
     }
     return 0;

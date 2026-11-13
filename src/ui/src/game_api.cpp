@@ -97,12 +97,8 @@ int getExpansionLevel(lua_State* L) {
     return 1;
 }
 // GetScreenWidth/GetScreenHeight (orig: 0x0051AEF0, 0x0051AF50): the screen in UIParent's units.
-int getScreenWidth(lua_State* L) {
-    return lua::screenDimension(L, false, true);
-}
-int getScreenHeight(lua_State* L) {
-    return lua::screenDimension(L, true, true);
-}
+int getScreenWidth(lua_State* L) { return lua::screenDimension(L, false, true); }
+int getScreenHeight(lua_State* L) { return lua::screenDimension(L, true, true); }
 // PlaySound("sound") (orig: 0x009858B0): a SoundEntries name; there is no sound yet (T-0127).
 int playSound(lua_State* L) { return lua::acceptString(L, 1, "Usage: PlaySound(\"sound\")"); }
 // TriggerTutorial("tutorial") (orig: 0x005308D0): tutorials are not shown.

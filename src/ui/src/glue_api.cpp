@@ -79,9 +79,7 @@ int getAccountExpansionLevel(lua_State* L) { // orig: 0x004DDC20: what the login
 int getScreenWidth(lua_State* L) { // orig: 0x004DCC20, in pixel units (unscaled, unlike the game API)
     return lua::screenDimension(L, false, false);
 }
-int getScreenHeight(lua_State* L) {
-    return lua::screenDimension(L, true, false);
-}
+int getScreenHeight(lua_State* L) { return lua::screenDimension(L, true, false); }
 
 // --- CVars ---------------------------------------------------------------------------------------
 
