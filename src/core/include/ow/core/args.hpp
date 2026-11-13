@@ -42,14 +42,13 @@ namespace ow::core {
 
 class ArgParser {
 public:
-    ArgParser(int argc, const char* const* argv) noexcept : m_argc(argc), m_argv(argv) {}
+    ArgParser(int argc, const char* const* argv) noexcept : m_argv(argv, static_cast<std::size_t>(argc)) {}
 
     // For callers that already have the arguments split into a vector (owtool's per-command
     // dispatch): the strings are copied (owned storage below) and a pointer array is built from
     // them, so the (argc, argv) parser below sees pointers that stay valid for this parser's
     // lifetime.
-    explicit ArgParser(std::span<const std::string> args, std::string_view program)
-        : m_argc(static_cast<int>(args.size()) + 1), m_i(1) {
+    explicit ArgParser(std::span<const std::string> args, std::string_view program) : m_i(1) {
         m_stringArgv.reserve(args.size() + 1);
         m_stringArgv.emplace_back(program);
         for (const auto& a : args) {
@@ -59,18 +58,19 @@ public:
         for (const auto& s : m_stringArgv) {
             m_stringPtrs.push_back(s.c_str());
         }
-        m_argv = m_stringPtrs.data();
+        m_argv = m_stringPtrs;
     }
 
     ArgParser(const ArgParser&) = delete; // the argv views alias m_stringArgv
     ArgParser& operator=(const ArgParser&) = delete;
     ArgParser(ArgParser&&) = delete;
     ArgParser& operator=(ArgParser&&) = delete;
+    ~ArgParser() = default;
 
     // Advances to the next option. False once the arguments are exhausted. Options consumed as
     // values by text()/asUInt()/... are stepped over, so the loop only ever sees flags.
     bool next() noexcept {
-        if (m_i >= m_argc) {
+        if (m_i >= m_argv.size()) {
             return false;
         }
         m_flag = m_argv[m_i++];
@@ -79,7 +79,7 @@ public:
 
     [[nodiscard]] std::string_view flag() const noexcept { return m_flag; }
     [[nodiscard]] bool is(std::string_view name) const noexcept { return m_flag == name; }
-    [[nodiscard]] bool hasValue() const noexcept { return m_i < m_argc; }
+    [[nodiscard]] bool hasValue() const noexcept { return m_i < m_argv.size(); }
 
     // --- values. Each records the first error and returns a fallback on failure. ---
 
@@ -314,9 +314,8 @@ private:
         m_error = std::move(message);
     }
 
-    int m_argc;
-    const char* const* m_argv;
-    int m_i = 1;
+    std::span<const char* const> m_argv;
+    std::size_t m_i = 0;
     std::string_view m_flag;
     std::string_view m_errorFlag;
     std::optional<std::string> m_error;
