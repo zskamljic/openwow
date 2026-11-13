@@ -96,6 +96,21 @@ const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
         if (auto model = effectModel(row->getUInt32(field)); !model.empty())
             k.effects.emplace_back(attachment, std::move(model));
     k.worldEffect = effectModel(row->getUInt32(schema::SpellVisualKit::kWorldEffect));
+    constexpr std::uint32_t kProcColor = 1;
+    constexpr std::uint32_t kProcAlpha = 14;
+    constexpr std::uint32_t kProcs = 4;
+    for (std::uint32_t i = 0; i < kProcs; ++i) {
+        const auto proc = row->getUInt32(schema::SpellVisualKit::kCharProc0 + (i * 4));
+        const float param = row->getFloat(schema::SpellVisualKit::kCharParamZero0 + (i * 4));
+        if (proc == kProcColor) {
+            const auto rgb = static_cast<std::uint32_t>(std::lround(param));
+            k.modelColor = glm::vec3(static_cast<float>((rgb >> 16) & 0xFFu), static_cast<float>((rgb >> 8) & 0xFFu),
+                                     static_cast<float>(rgb & 0xFFu)) /
+                           255.0f;
+        } else if (proc == kProcAlpha) {
+            k.modelAlpha = std::clamp(param, 0.0f, 1.0f);
+        }
+    }
     slot = std::move(k);
     return &*slot;
 }

@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <utility>
+
 using namespace ow::world;
 
 namespace {
@@ -140,6 +142,23 @@ TEST_CASE("equipment: helm, shoulder and weapon models") {
     CHECK(models[4].model.starts_with("Item\\ObjectComponents\\Shield\\"));
     CHECK(models[4].texture.empty());
 }
+
+// orig: 0x004EF250 / 0x004EF3B0: "Item\ObjectComponents\Quiver\" + the display's model 0 on point 26, its texture 0.
+// NOLINTBEGIN(readability-trailing-comma) doctest's CHECK expansion of a string comparison
+TEST_CASE("equipment: a quiver hangs on the back") {
+    ItemDisplay quiver;
+    quiver.models[0] = "Quiver_A_01.mdx";
+    quiver.modelTextures[0] = "Quiver_A_01Brown";
+    HeldItems held;
+    held.quiver = &quiver;
+    const auto models = equipmentModels(Dressed{}, held, "Or", 0);
+    REQUIRE(models.size() == 1);
+    CHECK(models[0].attachment == AttachmentPoint::Quiver);
+    CHECK(std::to_underlying(models[0].attachment) == 26);
+    CHECK(models[0].model == "Item\\ObjectComponents\\Quiver\\Quiver_A_01.mdx");
+    CHECK(models[0].texture == "Item\\ObjectComponents\\Quiver\\Quiver_A_01Brown.blp");
+}
+// NOLINTEND(readability-trailing-comma)
 
 TEST_CASE("equipment: a helm hides hair, facial hair and ears by race") {
     auto g = GeosetSelection::naked();

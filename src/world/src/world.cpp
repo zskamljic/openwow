@@ -599,7 +599,11 @@ std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t
 
 std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m2s->unitBounds(id); }
 
-void World::setUnitOwnLight(std::uint32_t id, bool own) { m_m2s->setUnitOwnLight(id, own); }
+void World::setUnitOwnLight(std::uint32_t id, std::optional<std::size_t> slot) { m_m2s->setUnitOwnLight(id, slot); }
+void World::setUnitTint(std::uint32_t id, const glm::vec4& tint) { m_m2s->setUnitTint(id, tint); }
+std::optional<LightState> World::lightParams(std::uint32_t paramsId, float dayTime) const {
+    return m_lights ? m_lights->params(paramsId, dayTime) : std::nullopt;
+}
 
 std::optional<glm::dvec3> World::unitNamePoint(std::uint32_t id) const { return m_m2s->unitNamePoint(id); }
 
@@ -857,14 +861,16 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     // Terrain specular: the client's c27 is the Sun band with a hardcoded exponent (T-0106). Zeroed
     // when the specular CVar is off, like the client's non-specular path, which adds no term at all.
     u.specular = m_specular ? glm::vec4(light.color(LightColor::Sun), kTerrainSpecularExponent) : glm::vec4(0.0f);
-    const ModelLight unitLight = m_unitLight.value_or(ModelLight{
-        .towards = light.lightDirection,
-        .direct = light.color(LightColor::Direct),
-        .ambient = light.color(LightColor::Ambient),
-    });
-    u.unitLightDirection = glm::vec4(unitLight.towards, 0);
-    u.unitDirectColor = glm::vec4(unitLight.direct, 0);
-    u.unitAmbientColor = glm::vec4(unitLight.ambient, 0);
+    for (std::size_t slot = 0; slot < kUnitLightSlots; ++slot) {
+        const ModelLight unitLight = m_unitLights.at(slot).value_or(ModelLight{
+            .towards = light.lightDirection,
+            .direct = light.color(LightColor::Direct),
+            .ambient = light.color(LightColor::Ambient),
+        });
+        u.unitLightDirection.at(slot) = glm::vec4(unitLight.towards, 0);
+        u.unitDirectColor.at(slot) = glm::vec4(unitLight.direct, 0);
+        u.unitAmbientColor.at(slot) = glm::vec4(unitLight.ambient, 0);
+    }
     // Inside a WMO with no way out in view the original draws no terrain, sky or outdoor doodads; whatever the WMO
     // doesn't cover shows the fog colour.
     const bool outdoor = !location.interior || location.outdoorVisible;

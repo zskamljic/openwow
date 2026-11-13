@@ -34,7 +34,8 @@ void main() {
         // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
         if (!gl_FrontFacing && (flags & 0x4) != 0) n = -n;
-        color *= (flags & 0x2000) != 0 ? unitLight(n) : sceneLight(n); // 0x2000: the unit's own light
+        // 0x2000, 0x4000: unit light 0 or 1 (M2Renderer::setUnitOwnLight)
+        color *= (flags & 0x2000) != 0 ? unitLight(n, 0) : (flags & 0x4000) != 0 ? unitLight(n, 1) : sceneLight(n);
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
     if ((flags & 0x1000) != 0) {
@@ -43,5 +44,7 @@ void main() {
         outColor = vec4(mix(color, kGhostTint, 0.75) * (0.5 + 0.5 * tex.a), kGhostAlpha);
         return;
     }
-    outColor = vec4(color, blendMode >= 2 ? tex.a * pc.color.a : 1.0);
+    // 0x8000: a translucent unit (M2Renderer::setUnitTint): its opaque batches blend by the tint's alpha too.
+    const float alpha = blendMode >= 2 ? tex.a * pc.color.a : ((flags & 0x8000) != 0 ? pc.color.a : 1.0);
+    outColor = vec4(color, alpha);
 }

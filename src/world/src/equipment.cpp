@@ -213,6 +213,9 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     if (held.mainHand != nullptr) {
         add(AttachmentPoint::HandRight, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
     }
+    if (held.quiver != nullptr) {
+        add(AttachmentPoint::Quiver, "Quiver", held.quiver->models[0], held.quiver->modelTextures[0]);
+    }
     if (held.offHand != nullptr) {
         if (held.offHandIsShield)
             add(AttachmentPoint::Shield, "Shield", held.offHand->models[0], held.offHand->modelTextures[0]);

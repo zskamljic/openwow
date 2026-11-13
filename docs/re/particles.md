@@ -134,3 +134,14 @@ distanceFactor = clamp(1 − (cameraDistance − 50) * 0.02, 0.25, 1)   unless r
   world to left-handed view), so in world terms that is the billboard's spin sense with right/up replaced by
   the emitter's X/Y axes (`detail::headAxes`). Tail quads ignore 0x4000. Example: the fishing schools'
   `SPELLS\WATERWAKE3` ripple (Tradeskill_FishSchool_*, flags 0x21139), which stood upright as a billboard.
+
+## Tracks keyed for one sequence (T-0405)
+
+CM2Model's emitter update (0x008309C0) copies a parameter (speed, variation, ranges, gravity, lifespan, rate, area,
+z source) from the animated values only for a track with more than one sequence sub-array (or exactly one, under a
+condition on the model's +0x90 not read yet); otherwise the emitter keeps the value it has. Many models key their
+emitters for sequence 0 only: Creature\Imp\Imp.m2's flames are keyed for its Walk (sequence 0) and burn while it
+stands (sequence 1) in the original's character screen. openwow's `sampleEmitter` reads such a track's first
+sequence when the playing one is past its sub-arrays - the same as keeping a value while sequence 0 is the only
+keyed one, the case seen.
+

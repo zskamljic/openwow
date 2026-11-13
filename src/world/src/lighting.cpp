@@ -222,6 +222,15 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t hal
     return s;
 }
 
+std::optional<LightState> LightSystem::params(std::uint32_t paramsId, float timeOfDay) const {
+    if (!m_params.contains(paramsId)) {
+        return std::nullopt;
+    }
+    const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
+                     kDayHalfMinutes;
+    return evaluateParams(paramsId, now);
+}
+
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
                      kDayHalfMinutes;

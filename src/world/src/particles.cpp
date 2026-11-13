@@ -116,20 +116,36 @@ float ParticleEmitterState::Random::randSigned() {
     return (r & 0x80000000u) != 0 ? 1.0f - f : f - 1.0f;
 }
 
+namespace {
+// An emitter track with keys for fewer sequences than the one playing reads its first sequence's: many models key
+// their emitters for sequence 0 only (the imp's flames, Creature\Imp\Imp.m2, keyed for its Walk only, burn in its
+// Stand in the original's character screen). orig: the emitter update 0x008309C0 copies a parameter from the
+// animated values only for a track with more than one sequence (or one, under a condition on the model's +0x90 not
+// read yet); otherwise the emitter keeps the value it has. openwow takes the first sequence's value instead of
+// keeping one: the same while that is the only keyed sequence, which is the case seen.
+template <typename T, typename R>
+R sampleEmitterTrack(const formats::M2Track<T>& track, AnimTime t, std::span<const std::uint32_t> loops, R fallback) {
+    if (track.globalSequence < 0 && t.sequence >= track.sequences.size() && !track.sequences.empty()) {
+        t.sequence = 0;
+    }
+    return sampleTrack(track, t, loops, fallback);
+}
+} // namespace
+
 EmitterParams sampleEmitter(const formats::M2ParticleEmitter& e, const AnimTime& t,
                             std::span<const std::uint32_t> loops) {
     EmitterParams p;
-    p.speed = sampleTrack(e.speed, t, loops, 0.0f);
-    p.speedVariation = sampleTrack(e.speedVariation, t, loops, 0.0f);
-    p.verticalRange = sampleTrack(e.verticalRange, t, loops, 0.0f);
-    p.horizontalRange = sampleTrack(e.horizontalRange, t, loops, 0.0f);
-    p.gravity = sampleTrack(e.gravity, t, loops, 0.0f);
-    p.lifespan = sampleTrack(e.lifespan, t, loops, 1.0f);
-    p.rate = sampleTrack(e.emissionRate, t, loops, 0.0f);
-    p.areaLength = sampleTrack(e.areaLength, t, loops, 0.0f);
-    p.areaWidth = sampleTrack(e.areaWidth, t, loops, 0.0f);
-    p.zSource = sampleTrack(e.zSource, t, loops, 0.0f);
-    p.enabled = sampleTrack(e.enabled, t, loops, std::uint8_t{1}) != 0;
+    p.speed = sampleEmitterTrack(e.speed, t, loops, 0.0f);
+    p.speedVariation = sampleEmitterTrack(e.speedVariation, t, loops, 0.0f);
+    p.verticalRange = sampleEmitterTrack(e.verticalRange, t, loops, 0.0f);
+    p.horizontalRange = sampleEmitterTrack(e.horizontalRange, t, loops, 0.0f);
+    p.gravity = sampleEmitterTrack(e.gravity, t, loops, 0.0f);
+    p.lifespan = sampleEmitterTrack(e.lifespan, t, loops, 1.0f);
+    p.rate = sampleEmitterTrack(e.emissionRate, t, loops, 0.0f);
+    p.areaLength = sampleEmitterTrack(e.areaLength, t, loops, 0.0f);
+    p.areaWidth = sampleEmitterTrack(e.areaWidth, t, loops, 0.0f);
+    p.zSource = sampleEmitterTrack(e.zSource, t, loops, 0.0f);
+    p.enabled = sampleEmitterTrack(e.enabled, t, loops, std::uint8_t{1}) != 0;
     return p;
 }
 

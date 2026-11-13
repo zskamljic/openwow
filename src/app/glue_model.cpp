@@ -50,7 +50,8 @@ std::optional<world::ModelLight> setLight(const ui::Frame::ModelScene::LightSet&
 // The model's lights at `t`, the way the glue backgrounds use them: their ambient and diffuse summed
 // (ResetLights' "default lights for the background", GlueParent.lua), unless the background's light set had a light
 // added. The model lights' direction is not read; the glue backgrounds' diffuse intensity is 0.
-world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& t, const ui::Frame::ModelScene& model) {
+world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& t, const ui::Frame::ModelScene& model,
+                             const std::optional<world::ModelLight>& set) {
     world::LightState light;
     glm::vec3 ambient(0.0f);
     glm::vec3 direct(0.0f);
@@ -66,8 +67,7 @@ world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& 
     light.colors[std::to_underlying(world::LightColor::Ambient)] = ambient;
     light.colors[std::to_underlying(world::LightColor::Direct)] = direct;
     // GlueParent.lua's SetLighting: the background's set (AddLight), when one was added, instead.
-    using SetId = ui::Frame::ModelScene::LightSetId;
-    if (const auto set = setLight(model.lightSet(SetId::Background))) {
+    if (set) {
         light.colors[std::to_underlying(world::LightColor::Ambient)] = set->ambient;
         light.colors[std::to_underlying(world::LightColor::Direct)] = set->direct;
         light.lightDirection = set->towards;
@@ -81,8 +81,17 @@ world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& 
 
 } // namespace
 
-GlueModelScene::GlueModelScene(const vfs::FileSystem& fs, std::unique_ptr<world::World> world)
-    : m_fs(&fs), m_world(std::move(world)) {}
+GlueModelScene::GlueModelScene(const vfs::FileSystem& fs, const db::Database& db, std::unique_ptr<world::World> world)
+    : m_fs(&fs), m_db(&db), m_world(std::move(world)), m_visuals(std::make_unique<DbVisualCatalog>(db)) {
+    constexpr std::uint32_t kGhostLightParams = 3;
+    if (const auto ghost = m_world->lightParams(kGhostLightParams, 0.0f)) {
+        m_ghostLight = world::ModelLight{
+            .towards = glm::vec3(0.0f, 0.0f, 1.0f),
+            .direct = ghost->color(world::LightColor::Direct),
+            .ambient = ghost->color(world::LightColor::Ambient),
+        };
+    }
+}
 
 // The World waits for the GPU before it frees its resources.
 GlueModelScene::~GlueModelScene() = default;
@@ -96,7 +105,7 @@ std::expected<std::unique_ptr<GlueModelScene>, std::string> GlueModelScene::crea
         return std::unexpected(world.error());
     }
     (*world)->setSkyVisible(false);
-    return std::unique_ptr<GlueModelScene>(new GlueModelScene(fs, std::move(*world)));
+    return std::unique_ptr<GlueModelScene>(new GlueModelScene(fs, db, std::move(*world)));
 }
 
 void GlueModelScene::load(const std::string& file) {
@@ -164,15 +173,41 @@ world::AnimTime GlueModelScene::animTime() const {
     };
 }
 
+void GlueModelScene::Hung::remove(world::World& world) {
+    if (ticket != 0) {
+        world.cancelUnit(ticket);
+    }
+    if (unit != 0) {
+        world.removeUnit(unit);
+    }
+    ticket = 0;
+    unit = 0;
+}
+
+void GlueModelScene::Hung::request(world::World& world, world::CharacterLook look, float lookScale) {
+    scale = lookScale;
+    ticket = world.requestUnit(std::move(look));
+}
+
+// The light a model of the scene gets (orig: the lighting callback 0x004E3A20): its live set's lights when one was
+// added; while the selected character is a ghost (flags 0x2000) its ghost set's instead, and without one a single
+// light straight down with LightParams 3's direct and ambient colours at midnight (0x0065C290(3) on the table at
+// 0x00AF4A1C, bands id * 18 - 17 + 0 and + 1 through 0x007EBF30 at time 0), which merges to just those colours.
+std::optional<world::ModelLight> GlueModelScene::modelLight(const ui::Frame::ModelScene& model,
+                                                            ui::Frame::ModelScene::LightSetId live) const {
+    if (!m_ghost) {
+        return setLight(model.lightSet(live));
+    }
+    const auto ghost = static_cast<ui::Frame::ModelScene::LightSetId>(std::to_underlying(live) + 1);
+    if (auto set = setLight(model.lightSet(ghost))) {
+        return set;
+    }
+    return m_ghostLight;
+}
+
 void GlueModelScene::removeCharacter() {
-    if (m_characterTicket != 0) {
-        m_world->cancelUnit(m_characterTicket);
-    }
-    if (m_characterUnit != 0) {
-        m_world->removeUnit(m_characterUnit);
-    }
-    m_characterTicket = 0;
-    m_characterUnit = 0;
+    m_character.remove(*m_world);
+    m_pet.remove(*m_world);
     m_characterGuid.reset();
 }
 
@@ -184,6 +219,8 @@ void GlueModelScene::setCharacter(const net::CharacterInfo* character, float fac
     }
     removeCharacter();
     m_characterGuid = wanted;
+    constexpr std::uint32_t kGhost = 0x2000;
+    m_ghost = character != nullptr && (character->flags & kGhost) != 0;
     if (character == nullptr || m_world->characters() == nullptr) {
         return;
     }
@@ -192,31 +229,62 @@ void GlueModelScene::setCharacter(const net::CharacterInfo* character, float fac
         log::warn("glue: character {}: {}", character->name, look.error());
         return;
     }
-    m_characterScale = look->scale;
-    m_characterTicket = m_world->requestUnit(std::move(*look));
+    const float scale = look->scale;
+    m_character.request(*m_world, std::move(*look), scale);
+    // The pet (orig: 0x004E3CD0, the character's +0x164..+0x16C): its display's model at the family's scale.
+    if (const auto petScale = characterSelectPetScale(*m_db, *character)) {
+        if (auto pet = m_world->characters()->creature(character->petDisplayId)) {
+            m_pet.request(*m_world, std::move(*pet), *petScale);
+        } else {
+            log::warn("glue: {}'s pet: {}", character->name, pet.error());
+        }
+    }
 }
 
-// The character on the background's attachment 0 at this moment: the attachment's bone, as the background is
-// placed (at the origin, unturned, the frame's scale), then the character's own facing and its look's scale.
-// Without that attachment (or a background) the client leaves the model unattached: at the scene's origin.
+// The models on the background's attachments at this moment: each attachment's bone, as the background is placed
+// (at the origin, unturned, the frame's scale), then the model's own turn and scale. The character (attachment 0)
+// turns by the facing (0x004E2E70 -> 0x008251D0); the pet (attachment 1) keeps the attachment's turn. Without its
+// attachment (or a background) the client leaves a model unattached: at the scene's origin.
 void GlueModelScene::placeCharacter() {
-    if (m_characterTicket != 0) {
-        if (const auto unit = m_world->takeUnit(m_characterTicket)) {
-            m_characterTicket = 0;
-            m_characterUnit = *unit;
-            if (m_characterUnit == 0) {
-                log::warn("glue: the character's model did not load");
+    place(m_character, 0, m_facing, 0);
+    place(m_pet, 1, 0.0f, 1);
+}
+
+// A ghost's look (orig: 0x004E3CD0 -> 0x004E2CE0): spell visual kit 989's effect models on the character's
+// attachment points (0x004E2C30, skipped where the model has none) and the model colour and alpha of its CharProcs.
+void GlueModelScene::dressGhost(std::uint32_t unit) {
+    constexpr std::uint32_t kGhostKit = 989;
+    const SpellKitData* kit = m_visuals->kitOf(kGhostKit);
+    if (kit == nullptr) {
+        return;
+    }
+    for (const auto& [attachment, effect] : kit->effects) {
+        m_world->attachModel(unit, attachment, effect);
+    }
+    m_world->setUnitTint(unit, glm::vec4(kit->modelColor.value_or(glm::vec3(1.0f)), kit->modelAlpha.value_or(1.0f)));
+}
+
+void GlueModelScene::place(Hung& hung, std::uint32_t attachment, float facing, std::size_t lightSlot) {
+    if (hung.ticket != 0) {
+        if (const auto unit = m_world->takeUnit(hung.ticket)) {
+            hung.ticket = 0;
+            hung.unit = *unit;
+            if (hung.unit == 0) {
+                log::warn("glue: a model on attachment {} did not load", attachment);
             } else {
-                m_world->setUnitOwnLight(m_characterUnit, true);
+                m_world->setUnitOwnLight(hung.unit, lightSlot);
+                if (&hung == &m_character && m_ghost) {
+                    dressGhost(hung.unit);
+                }
             }
         }
     }
-    if (m_characterUnit == 0) {
+    if (hung.unit == 0) {
         return;
     }
     glm::vec3 position(0.0f);
     glm::mat3 basis(1.0f);
-    const formats::M2Attachment* point = m_m2 ? m_m2->findAttachment(0) : nullptr;
+    const formats::M2Attachment* point = m_m2 ? m_m2->findAttachment(attachment) : nullptr;
     if (point != nullptr && point->bone < m_bones.size()) {
         world::computeBoneMatrices(*m_m2, animTime(), m_bones); // NOLINT(bugprone-unchecked-optional-access) point
         const glm::mat4& bone = m_bones[point->bone];
@@ -228,8 +296,8 @@ void GlueModelScene::placeCharacter() {
     // The bone's scale (uniform in the glue backgrounds) goes into the unit's scale, its rotation into the turn.
     const float boneScale = glm::length(basis[0]);
     const glm::quat turn = boneScale > 0.0f ? glm::quat_cast(basis / boneScale) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-    const glm::quat facing = glm::angleAxis(m_facing, glm::vec3(0.0f, 0.0f, 1.0f));
-    m_world->setUnitTransform(m_characterUnit, glm::dvec3(position), turn * facing, boneScale * m_characterScale);
+    const glm::quat local = glm::angleAxis(facing, glm::vec3(0.0f, 0.0f, 1.0f));
+    m_world->setUnitTransform(hung.unit, glm::dvec3(position), turn * local, boneScale * hung.scale);
 }
 
 void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area) {
@@ -245,9 +313,11 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area)
     }
     const world::Camera camera =
         world::m2CameraView(m_m2->cameras[static_cast<std::size_t>(model.camera)], t, m_m2->globalLoops, aspect);
-    m_world->setSceneLight(sceneLight(*m_m2, t, model));
-    // The character's set (AddCharacterLight); without one it is lit as the background.
-    m_world->setUnitLight(setLight(model.lightSet(ui::Frame::ModelScene::LightSetId::Character)));
+    using SetId = ui::Frame::ModelScene::LightSetId;
+    m_world->setSceneLight(sceneLight(*m_m2, t, model, modelLight(model, SetId::Background)));
+    // The character's and the pet's sets (AddCharacterLight, AddPetLight); without one, lit as the background.
+    m_world->setUnitLight(0, modelLight(model, SetId::Character));
+    m_world->setUnitLight(1, modelLight(model, SetId::Pet));
 
     const auto& cmd = frame.cmd;
     cmd.setViewport(0, vk::Viewport{

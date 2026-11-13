@@ -47,6 +47,10 @@ struct SpellKitData {
     std::optional<std::uint16_t> animation;
     std::vector<std::pair<std::uint32_t, std::string>> effects; // attachment id, model
     std::string worldEffect;
+    // The model's colour and alpha the kit sets (CharProc 1: CharParamZero as a packed 0xRRGGBB; CharProc 14: its
+    // alpha, held to 0..1; orig: 0x004E2CE0's loop over the four CharProcs). Not applied by SpellVisuals yet.
+    std::optional<glm::vec3> modelColor;
+    std::optional<float> modelAlpha;
 };
 
 // The DBC lookups SpellVisuals runs them through: a narrow seam so tests can feed synthetic kits

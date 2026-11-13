@@ -13,9 +13,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 sunColor;
     vec4 sunHaloColor;
     vec4 specular;     // rgb: specular colour (LightIntBand 9), w: exponent (20)
-    vec4 unitLightDirection; // a unit's own light (World::setUnitLight)
-    vec4 unitDirectColor;
-    vec4 unitAmbientColor;
+    vec4 unitLightDirection[2]; // the units' own lights (World::setUnitLight)
+    vec4 unitDirectColor[2];
+    vec4 unitAmbientColor[2];
 } scene;
 
 layout(set = 1, binding = 0) uniform sampler2D textures[4096];
@@ -32,7 +32,8 @@ vec3 sceneLight(vec3 n) {
 }
 
 // The same with the light of the units that have their own (World::setUnitOwnLight).
-vec3 unitLight(vec3 n) {
-    return min(scene.unitAmbientColor.rgb + scene.unitDirectColor.rgb * max(dot(n, scene.unitLightDirection.xyz), 0.0),
+vec3 unitLight(vec3 n, int slot) {
+    return min(scene.unitAmbientColor[slot].rgb +
+                   scene.unitDirectColor[slot].rgb * max(dot(n, scene.unitLightDirection[slot].xyz), 0.0),
                vec3(1.0));
 }

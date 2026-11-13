@@ -2,6 +2,8 @@
 
 #include "ow/app/spell_visuals.hpp"
 #include "ow/client/spells.hpp"
+#include "ow/db/database.hpp"
+#include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
@@ -366,3 +368,25 @@ TEST_CASE("spell visuals: clear() forgets everything (a map change)") {
     CHECK_EQ(s.world.attached.size(), 4ul); // two fresh hands, for the new placement
     CHECK_EQ(v.animationOf(kCaster, 1100), std::optional{std::pair{std::uint16_t{11}, true}});
 }
+
+// SpellVisualKit 989, the ghost (T-0405; orig: 0x004E2CE0): base effect 717 "Spells\Ghost_state.mdx" on attachment 19,
+// CharProc 1 with 9222653 (0x8CB9FD) and CharProc 14 with 0.5.
+// NOLINTBEGIN(bugprone-unchecked-optional-access) REQUIREd above each use
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("spell visuals: a kit's model colour and alpha from its CharProcs" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    ow::app::DbVisualCatalog catalog(db);
+    const auto* kit = catalog.kitOf(989);
+    REQUIRE(kit != nullptr);
+    REQUIRE(kit->modelColor.has_value());
+    CHECK(kit->modelColor->r == doctest::Approx(140.0f / 255.0f));
+    CHECK(kit->modelColor->g == doctest::Approx(185.0f / 255.0f));
+    CHECK(kit->modelColor->b == doctest::Approx(253.0f / 255.0f));
+    CHECK(kit->modelAlpha.value_or(1.0f) == doctest::Approx(0.5f));
+    REQUIRE(kit->effects.size() == 1);
+    CHECK(kit->effects[0].first == 19);
+    CHECK(kit->effects[0].second.find("Ghost_state") != std::string::npos);
+}
+// NOLINTEND(bugprone-unchecked-optional-access)

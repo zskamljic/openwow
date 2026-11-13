@@ -469,6 +469,10 @@ struct CreatureFamily {
     static constexpr std::uint32_t kRecordSize = 112;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kMinScale = 4;       // float (0x004E3CD0 +0x4)
+    static constexpr std::uint32_t kMinScaleLevel = 8;  // uint32 (+0x8)
+    static constexpr std::uint32_t kMaxScale = 12;      // float (+0xC)
+    static constexpr std::uint32_t kMaxScaleLevel = 16; // uint32 (+0x10)
 };
 
 /// CreatureModelData.dbc — 1331 records, 28 fields, 112 bytes/record.
@@ -481,6 +485,7 @@ struct CreatureModelData {
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kFlags = 4;
     static constexpr std::uint32_t kModelName = 8;        // string, .mdx path
+    static constexpr std::uint32_t kModelScale = 16;      // float (0x004E3CD0 +0x10)
     static constexpr std::uint32_t kCollisionWidth = 56;  // float (CGUnit_C_UpdateCollisionBox reads +0x38)
     static constexpr std::uint32_t kCollisionHeight = 60; // float (+0x3C)
     // The model's box (floats; after MountHeight at 64): 0x00717AD0 takes the height MaxZ - MinZ (+0x58 - +0x4C).

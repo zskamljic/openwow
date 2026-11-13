@@ -47,8 +47,10 @@ constexpr std::uint32_t kMaxBoneMatrices = 32768;
 // Batch flag bit we set for a ghost unit (the material's own flags use 0x1..0x4). The shader reads it
 // and draws the batch as a spirit: tinted towards the client's ghost blue and half transparent.
 constexpr std::int32_t kGhostFlag = 0x1000;
-// ... and the bit for a unit lit with its own light (setUnitOwnLight; m2.frag's unitLight).
-constexpr std::int32_t kOwnLightFlag = 0x2000;
+// ... and the bits for a unit lit with unit light 0 or 1 (setUnitOwnLight; m2.frag's unitLight).
+constexpr std::array<std::int32_t, 2> kOwnLightFlags{0x2000, 0x4000};
+// ... and the bit for a unit drawn translucent by its tint's alpha (setUnitTint; m2.frag).
+constexpr std::int32_t kTranslucentFlag = 0x8000;
 // The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
 
 } // namespace
@@ -768,13 +770,27 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     });
 }
 
-void M2Renderer::setUnitOwnLight(UnitId id, bool own) {
+void M2Renderer::setUnitTint(UnitId id, const glm::vec4& tint) {
     std::vector<UnitId> pending{id};
     while (!pending.empty()) {
         const UnitId unit = pending.back();
         pending.pop_back();
         if (const auto it = m_units.find(unit); it != m_units.end()) {
-            it->second.ownLight = own;
+            it->second.tint = tint;
+        }
+        if (const auto children = m_children.find(unit); children != m_children.end()) {
+            pending.insert(pending.end(), children->second.begin(), children->second.end());
+        }
+    }
+}
+
+void M2Renderer::setUnitOwnLight(UnitId id, std::optional<std::size_t> slot) {
+    std::vector<UnitId> pending{id};
+    while (!pending.empty()) {
+        const UnitId unit = pending.back();
+        pending.pop_back();
+        if (const auto it = m_units.find(unit); it != m_units.end()) {
+            it->second.lightSlot = slot;
         }
         if (const auto children = m_children.find(unit); children != m_children.end()) {
             pending.insert(pending.end(), children->second.begin(), children->second.end());
@@ -1016,7 +1032,8 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
         for (std::size_t i = 0; i < inst.model->batches.size(); ++i) {
             const auto& b = inst.model->batches[i];
             // A ghost is translucent, so even its opaque batches belong in the alpha-blend pass.
-            const auto batchPass = inst.ghost ? std::max(b.pass, 1) : b.pass;
+            const bool translucent = inst.tint.a < 1.0f;
+            const auto batchPass = inst.ghost || translucent ? std::max(b.pass, 1) : b.pass;
             if (batchPass != pass || b.indexCount == 0) continue;
             const auto* look = inst.appearance.get();
             if ((look != nullptr) && look->geosets && !look->geosets->visible(b.section)) {
@@ -1034,9 +1051,11 @@ void M2Renderer::drawPass(const gx::FrameContext& frame, const Camera& camera, i
                 look->textures[b.textureType] != 0)
                 texture = static_cast<int>(look->textures[b.textureType]);
             // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
-            const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) | (inst.ownLight ? kOwnLightFlag : 0);
+            const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) |
+                                       (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
+                                       (translucent ? kTranslucentFlag : 0);
             pc.params = glm::ivec4(texture, b.blendMode, flags, boneOffset);
-            pc.color = st.color;
+            pc.color = st.color * inst.tint;
             pc.uvRow0 = st.uvRow0;
             pc.uvRow1 = st.uvRow1;
             cmd.pushConstants<PushConstants>(

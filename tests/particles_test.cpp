@@ -44,6 +44,19 @@ TEST_CASE("particles: the emission rate over time") {
     CHECK(s.particles().size() <= 101);
 }
 
+// Creature\\Imp\\Imp.m2 keys its flames' tracks for sequence 0 (Walk) only and stands in sequence 1; the original's
+// imp burns standing (the character screen, T-0405): a track without keys for the sequence reads sequence 0's.
+TEST_CASE("particles: an emitter track keyed for sequence 0 only applies to every sequence") {
+    const auto e = fountain();
+    const auto standing = sampleEmitter(e, AnimTime{.sequence = 1, .time = 300, .global = 0}, {});
+    CHECK(standing.rate == doctest::Approx(10.0f));
+    CHECK(standing.lifespan == doctest::Approx(100.0f));
+
+    auto two = fountain(); // keyed in two sequences: the playing one's own keys
+    two.emissionRate.sequences.push_back({.times = {0}, .values = {4.0f}});
+    CHECK(sampleEmitter(two, AnimTime{.sequence = 1, .time = 0, .global = 0}, {}).rate == doctest::Approx(4.0f));
+}
+
 TEST_CASE("particles: emission stops with file flag 0x8000 and when the track says off") {
     auto e = fountain();
     e.flags |= 0x8000;

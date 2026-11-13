@@ -51,6 +51,9 @@ inline constexpr std::size_t kEquipmentSlots = 19;
 struct Equipment {
     std::array<std::uint32_t, kEquipmentSlots> displayIds{};
     std::array<std::uint8_t, kEquipmentSlots> inventoryTypes{}; // 14 = shield (off hand)
+    // The four bag slots (19..22); the last whose display has a model hangs on the back as the quiver or ammo
+    // pouch (the character screen's, orig: 0x004E3CD0 -> 0x004F2640 component slot 11). Empty in the world.
+    std::array<std::uint32_t, 4> bagDisplayIds{};
 
     std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
     std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
@@ -108,6 +111,7 @@ enum class AttachmentPoint : std::uint32_t {
     ShoulderRight = 5,
     ShoulderLeft = 6,
     Helm = 11,
+    Quiver = 26, // orig: 0x004EF3B0
 };
 
 // A model hung on the character: M2 attachment point, model path, its texture (type 2).
@@ -122,12 +126,14 @@ struct HeldItems {
     const ItemDisplay* mainHand = nullptr;
     const ItemDisplay* offHand = nullptr;
     bool offHandIsShield = false;
+    const ItemDisplay* quiver = nullptr; // a bag with a model (Equipment::bagDisplayIds)
 };
 
 // The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands
-// (a shield on its own point) as the character select shows them. `racePrefix` is ChrRaces' client prefix ("Hu").
-// orig: helm path FUN_004E7800, shoulders FUN_004EF4B0/FUN_004EF840, weapons FUN_004EACD0 (whose
-// sheathed attachment ids by sheathe type are documented in docs/re/character.md, not used yet).
+// (a shield on its own point) and the quiver on the back as the character select shows them. `racePrefix` is ChrRaces'
+// client prefix ("Hu"). orig: helm path FUN_004E7800, shoulders FUN_004EF4B0/FUN_004EF840, quiver 0x004EF250/0x004EF3B0
+// ("Quiver\\" + model 0 on point 26, its texture 0), weapons FUN_004EACD0 (whose sheathed attachment ids by sheathe
+// type are documented in docs/re/character.md, not used yet).
 std::vector<ItemModel> equipmentModels(const Dressed& dressed, const HeldItems& held, std::string_view racePrefix,
                                        std::uint8_t gender);
 

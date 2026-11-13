@@ -104,7 +104,8 @@ ItemDisplay itemDisplay(const db::RecordView& row) {
     return item;
 }
 
-// A weapon's ItemDisplayInfo row: only its first model and texture (it hangs on a hand, not on the body).
+// A held item's ItemDisplayInfo row (a weapon, a quiver): only its first model and texture (it hangs on a point, not
+// on the body).
 std::optional<ItemDisplay> heldDisplay(const db::DbcStore<db::schema::ItemDisplayInfo>& table, std::uint32_t id) {
     using db::schema::ItemDisplayInfo;
     const auto row = id != 0 ? table.find(id) : std::nullopt;
@@ -115,6 +116,34 @@ std::optional<ItemDisplay> heldDisplay(const db::DbcStore<db::schema::ItemDispla
     item.models[0] = std::string(row->getString(ItemDisplayInfo::kModelName0));
     item.modelTextures[0] = std::string(row->getString(ItemDisplayInfo::kModelTexture0));
     return item;
+}
+
+// The rows of what the character holds: the weapons in hand and the last bag with a model, the quiver (orig:
+// 0x004E3CD0 hands every bag to component slot 11 in slot order). They own the rows HeldItems points into.
+struct HeldDisplays {
+    std::optional<ItemDisplay> mainHand, offHand, quiver;
+    [[nodiscard]] HeldItems items(bool offHandIsShield) const {
+        const auto pointer = [](const std::optional<ItemDisplay>& d) { return d ? &*d : nullptr; };
+        return HeldItems{
+            .mainHand = pointer(mainHand),
+            .offHand = pointer(offHand),
+            .offHandIsShield = offHandIsShield,
+            .quiver = pointer(quiver),
+        };
+    }
+};
+HeldDisplays heldDisplays(const db::DbcStore<db::schema::ItemDisplayInfo>& table, const Equipment& equipment) {
+    HeldDisplays held{
+        .mainHand = heldDisplay(table, equipment.displayId(EquipmentSlot::MainHand)),
+        .offHand = heldDisplay(table, equipment.displayId(EquipmentSlot::OffHand)),
+        .quiver = std::nullopt,
+    };
+    for (const auto id : equipment.bagDisplayIds) {
+        if (auto bag = heldDisplay(table, id); bag && !bag->models[0].empty()) {
+            held.quiver = std::move(bag);
+        }
+    }
+    return held;
 }
 
 } // namespace
@@ -247,18 +276,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         stored = itemDisplay(*row);
         dressed[*component] = &*stored;
     }
-    // Weapons hang on the hands (no component slot).
-    constexpr std::array kHands{EquipmentSlot::MainHand, EquipmentSlot::OffHand};
-    std::array<std::optional<ItemDisplay>, kHands.size()> held;
-    for (std::size_t i = 0; i < kHands.size(); ++i) {
-        held[i] = heldDisplay(m_itemDisplay, equipment.displayId(kHands[i]));
-    }
-    const auto pointer = [](const std::optional<ItemDisplay>& d) { return d ? &*d : nullptr; };
-    const HeldItems hands{
-        .mainHand = pointer(held[0]),
-        .offHand = pointer(held[1]),
-        .offHandIsShield = equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield,
-    };
+    // Weapons hang on the hands, the quiver on the back (no body component slot).
+    const HeldDisplays held = heldDisplays(m_itemDisplay, equipment);
+    const HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
     if (const auto race = m_races.find(a.race))
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
     applyEquipmentGeosets(geosets, dressed);

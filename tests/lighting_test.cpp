@@ -112,3 +112,27 @@ TEST_CASE("lighting: directional lights merge into one as the client's light set
     CHECK(a.ambient.g == doctest::Approx(0.5f));
 }
 // NOLINTEND(readability-function-cognitive-complexity)
+
+// The glue character screen's ghost light (T-0405; orig: 0x004E3A20 reads LightParams 3's bands 37 and 38 at time 0):
+// LightIntBand 37 = 0x5E99C6, 38 = 0x1A3855, each a single key at 0.
+// NOLINTBEGIN(readability-function-cognitive-complexity,bugprone-unchecked-optional-access) doctest CHECKs; REQUIREd
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lights = LightSystem::load(db);
+    REQUIRE_MESSAGE(lights.has_value(), (lights ? "" : lights.error()));
+    const auto ghost = lights->params(3, 0.0f);
+    REQUIRE(ghost.has_value());
+    const glm::vec3 direct = ghost->color(LightColor::Direct) * 255.0f;
+    const glm::vec3 ambient = ghost->color(LightColor::Ambient) * 255.0f;
+    CHECK(direct.r == doctest::Approx(94.0f));
+    CHECK(direct.g == doctest::Approx(153.0f));
+    CHECK(direct.b == doctest::Approx(198.0f));
+    CHECK(ambient.r == doctest::Approx(26.0f));
+    CHECK(ambient.g == doctest::Approx(56.0f));
+    CHECK(ambient.b == doctest::Approx(85.0f));
+    CHECK_FALSE(lights->params(0xFFFFFF, 0.0f).has_value());
+}
+// NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)

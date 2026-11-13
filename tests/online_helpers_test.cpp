@@ -1,4 +1,5 @@
 #include "test_env.hpp"
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <utility>
@@ -222,5 +223,38 @@ TEST_CASE("app: the character screen hides helm and cloak by flag, and only a hu
     CHECK(e.displayId(EquipmentSlot::OffHand) == 50);
     CHECK(e.inventoryType(EquipmentSlot::OffHand) == 15);
     CHECK(e.displayId(EquipmentSlot::Ranged) == 0);
+    CHECK(e.bagDisplayIds == std::array<std::uint32_t, 4>{0, 0, 0, 0});
+
+    c.equipment[19] = {.displayId = 60, .inventoryType = 18};
+    c.equipment[22] = {.displayId = 70, .inventoryType = 18};
+    e = ow::app::characterSelectEquipment(c);
+    CHECK(e.bagDisplayIds == std::array<std::uint32_t, 4>{60, 0, 0, 70}); // slots 19..22
+}
+// NOLINTEND(readability-function-cognitive-complexity)
+
+// orig: 0x004E3CD0's pet scale. CreatureDisplayInfo 4449 (the imp: model 371 at scale 1, display scale 0.5);
+// CreatureFamily 23 Imp (0.5 at 1 .. 0.5 at 60), 1 Wolf (0.7 at 1 .. 1.0 at 60): 0.7 + 0.3 * 9 / 59 at level 10.
+// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+TEST_CASE("app: the character screen's pet is scaled by its display, or its family at its level" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    ow::net::CharacterInfo c{};
+    CHECK_FALSE(ow::app::characterSelectPetScale(db, c).has_value()); // no pet
+    c.petDisplayId = 4449;
+    c.petFamily = 0; // no family row: the display's scale times its model's
+    CHECK(ow::app::characterSelectPetScale(db, c).value_or(0.0f) == doctest::Approx(0.5f));
+    c.petFamily = 23;
+    c.petLevel = 1;
+    CHECK(ow::app::characterSelectPetScale(db, c).value_or(0.0f) == doctest::Approx(0.5f));
+    c.petFamily = 1;
+    c.petLevel = 10;
+    CHECK(ow::app::characterSelectPetScale(db, c).value_or(0.0f) == doctest::Approx(0.7f + (0.3f * 9.0f / 59.0f)));
+    c.petLevel = 80; // held to the family's top level
+    CHECK(ow::app::characterSelectPetScale(db, c).value_or(0.0f) == doctest::Approx(1.0f));
+    c.petDisplayId = 0xFFFFFF; // no display row: no pet
+    CHECK_FALSE(ow::app::characterSelectPetScale(db, c).has_value());
 }
 // NOLINTEND(readability-function-cognitive-complexity)

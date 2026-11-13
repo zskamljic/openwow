@@ -705,9 +705,23 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   (class 3) shows the ranged weapon (hand point 2, CCharacterComponent_WeaponAttachment slot 17 unsheathed) and
   no main or off hand, anyone else no ranged weapon. openwow (app::GlueModelScene, app::characterSelectEquipment)
   places the model each frame from the background's bones and the frame's scale; compared with the original
-  (Owtwo in UI_Human, facing 0 and 90; Owhunt in UI_Orc): same place, size, facing and weapons. Not yet: the
-  lights (T-0390), the pet, the quiver/ammo pouch from the bag slots (19..22, 0x004F2640), the ghost look
-  (0x004E2CE0: spell visual 0x3DD's colours) and the glow (0x008C02E0).
+  (Owtwo in UI_Human, facing 0 and 90; Owhunt in UI_Orc): same place, size, facing and weapons.
+- **Pet, quiver, ghost** (T-0405). The bag slots 19..22 go to character component 11 when their display has a
+  model (0x004F2640), the last one winning: `Item\ObjectComponents\Quiver\` + model 0 on attachment 26 with
+  texture 0 (0x004EF250, 0x004EF3B0) - Owhunt's quiver, as the original. The pet (CHAR_ENUM petDisplayId, level,
+  family at the character's +0x164..+0x16C): CreatureDisplayInfo -> CreatureModelData, scale = model scale x
+  display scale, or with a CreatureFamily row min + (max - min) x (level - minLevel) / (maxLevel - minLevel), the
+  level held to the range; hung on attachment 1 with no turn of its own, lit with the pet set (+0xA68) - Owlock's
+  imp, as the original (its flames needed T-0405's emitter fix, docs/re/particles.md). Its opacity
+  (CreatureDisplayInfo +0x14 into the model's +0x178) is not applied. A ghost (flags 0x2000): spell visual kit
+  989 (0x004E2CE0) hangs its effects through 0x004E2C30 (base effect 717 Spells\Ghost_state on attachment 19) and
+  sets the model colour from CharProc 1 (0x8CB9FD) and the alpha from CharProc 14 (0.5); every model's lighting
+  callback takes its ghost set, or without one a light straight down with LightParams 3's direct and ambient at
+  midnight (0x0065C290(3) on 0x00AF4A1C; band id x 18 - 17 + 0/1 via 0x007EBF30): direct (94,153,198), ambient
+  (26,56,85). Not modelled: the ghost's screen effect - 0x004E3CD0 switches the glow effect to 0x00B6A184 with
+  0.15 instead of 0.4 (0x00AC4420/0x00AC441C into 0x007ECEF0()+0x12C), which bleaches the whole frame, sky
+  included (T-0406); without it our ghost reads darker than the original's (compared with Owlooter released).
+  The glow effect object (0x008C02E0) itself is not modelled either.
 - **The light sets** (T-0390). A ModelFFX keeps six (frame +0x368 + n x 0x1C0: background, character, pet, each
   live then ghost): a count, four CGxLights of 0x6C bytes and an "added" byte (+0x1B4). ResetLights (0x004E6BE0)
   clears counts and flags; AddLight/AddCharacterLight/AddPetLight (0x004E6C60/0x004E6D60/0x004E6E60) pick the

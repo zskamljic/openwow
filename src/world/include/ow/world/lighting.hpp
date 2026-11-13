@@ -87,6 +87,8 @@ public:
 
     // Light at a world position on `mapId` at `timeOfDay` in [0, 1) (0 = midnight).
     LightState evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay) const;
+    // One LightParams row's light at `timeOfDay` (0..1); nullopt when there is no such row.
+    std::optional<LightState> params(std::uint32_t paramsId, float timeOfDay) const;
 
 private:
     struct Band {

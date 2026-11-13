@@ -7,6 +7,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -133,7 +134,43 @@ world::Equipment characterSelectEquipment(const net::CharacterInfo& c) {
             e.inventoryType(world::EquipmentSlot::Ranged);
     }
     clear(world::EquipmentSlot::Ranged);
+    constexpr std::size_t kFirstBag = 19;
+    for (std::size_t i = 0; i < e.bagDisplayIds.size(); ++i) {
+        e.bagDisplayIds.at(i) = c.equipment.at(kFirstBag + i).displayId;
+    }
     return e;
+}
+
+std::optional<float> characterSelectPetScale(const db::Database& db, const net::CharacterInfo& c) {
+    using db::schema::CreatureDisplayInfo;
+    using db::schema::CreatureFamily;
+    using db::schema::CreatureModelData;
+    const auto displays = db.table<CreatureDisplayInfo>();
+    const auto models = db.table<CreatureModelData>();
+    if (!displays || !models || c.petDisplayId == 0) {
+        return std::nullopt;
+    }
+    const auto display = displays->get().find(c.petDisplayId);
+    const auto model = display ? models->get().find(display->getUInt32(CreatureDisplayInfo::kModelId)) : std::nullopt;
+    if (!model) {
+        return std::nullopt;
+    }
+    float scale =
+        model->getFloat(CreatureModelData::kModelScale) * display->getFloat(CreatureDisplayInfo::kCreatureModelScale);
+    const auto families = db.table<CreatureFamily>();
+    const auto family = families ? families->get().find(c.petFamily) : std::nullopt;
+    if (family) {
+        const auto minLevel = static_cast<std::int64_t>(family->getUInt32(CreatureFamily::kMinScaleLevel));
+        const auto span = static_cast<std::int64_t>(family->getUInt32(CreatureFamily::kMaxScaleLevel)) - minLevel;
+        const float minScale = family->getFloat(CreatureFamily::kMinScale);
+        // The client divides by the span as it is; a family with none (0) would give it no number: the minimum here.
+        const std::int64_t into = std::clamp<std::int64_t>(static_cast<std::int64_t>(c.petLevel) - minLevel, 0,
+                                                           std::max<std::int64_t>(span, 0));
+        scale = span > 0 ? minScale + ((family->getFloat(CreatureFamily::kMaxScale) - minScale) *
+                                       (static_cast<float>(into) / static_cast<float>(span)))
+                         : minScale;
+    }
+    return scale;
 }
 
 client::MoverState moverState(const world::PlayerController& player) {

@@ -65,11 +65,12 @@ struct SceneUniformData {
     // w = the exponent (kTerrainSpecularExponent). Zero when the specular CVar is off, which is how
     // the client disables the highlight (Terrain_SetLightConstants 0x007CFBE0, docs/re/lighting.md).
     glm::vec4 specular;
-    // The light of the units drawn with a light of their own (World::setUnitLight; the glue character screen's
-    // character set): towards it, direct and ambient colours, as lightDirection/directColor/ambientColor.
-    glm::vec4 unitLightDirection;
-    glm::vec4 unitDirectColor;
-    glm::vec4 unitAmbientColor;
+    // The lights of the units drawn with a light of their own (World::setUnitLight, slot 0 then 1; the glue
+    // character's and its pet's sets): towards it, direct and ambient colours, as
+    // lightDirection/directColor/ambientColor.
+    std::array<glm::vec4, 2> unitLightDirection;
+    std::array<glm::vec4, 2> unitDirectColor;
+    std::array<glm::vec4, 2> unitAmbientColor;
 };
 
 class FrameUniforms {
@@ -145,8 +146,15 @@ public:
     // A second light for the units given it with setUnitOwnLight (with what is attached to them), as the client
     // lights a model through its own light set (the glue character, orig: 0x004E3A20 per model). Without one they
     // take the scene's light.
-    void setUnitLight(std::optional<ModelLight> light) { m_unitLight = light; }
-    void setUnitOwnLight(std::uint32_t id, bool own);
+    // Two slots (kUnitLightSlots): the glue character's and its pet's.
+    static constexpr std::size_t kUnitLightSlots = 2;
+    void setUnitLight(std::size_t slot, std::optional<ModelLight> light) { m_unitLights.at(slot) = light; }
+    // The unit's light slot; nullopt: the scene's light.
+    void setUnitOwnLight(std::uint32_t id, std::optional<std::size_t> slot);
+    void setUnitTint(std::uint32_t id, const glm::vec4& tint); // M2Renderer::setUnitTint
+    // The light of a LightParams row at a time of day (0..1), as the zone lights read it; nullopt without the light
+    // tables or that row.
+    [[nodiscard]] std::optional<LightState> lightParams(std::uint32_t paramsId, float dayTime) const;
 
     // Characters and creatures. characters() is null when the character DBCs are missing.
     const CharacterLibrary* characters() const { return m_characters.get(); }
@@ -260,8 +268,8 @@ private:
     bool m_outdoor = true;            // last frame's indoor culling state (for logging)
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
-    std::optional<LightState> m_sceneLight; // setSceneLight
-    std::optional<ModelLight> m_unitLight;  // setUnitLight
+    std::optional<LightState> m_sceneLight;                              // setSceneLight
+    std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight
 
     // Streaming state.
     std::string m_mapDirectory;

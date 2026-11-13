@@ -14,8 +14,11 @@
 // The background and the character are lit with the frame's light sets when AddLight / AddCharacterLight filled
 // them (T-0390).
 
+#include "ow/app/spell_visuals.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/ui/widget.hpp"
+#include "ow/world/lighting.hpp"
 
 #include <glm/mat4x4.hpp>
 
@@ -40,6 +43,7 @@ class FileSystem;
 }
 namespace ow::world {
 class World;
+struct CharacterLook;
 struct AnimTime;
 } // namespace ow::world
 
@@ -61,22 +65,36 @@ public:
     void update(const ui::Frame* frame, float elapsed);
     // The character the character screen shows (null: none), turned by `facing` (radians) on the background
     // model's attachment 0, as the client hangs the selected character's model there (orig: 0x004E3CD0 attaches
-    // it with CM2Model 0x00831630 to the background's attachment 0 - a pet, the character's +0x18C, to 1, not
-    // drawn here - and 0x004E2E70 -> 0x008251D0 sets its local transform: no offset, rotated about z by the
-    // facing, scale 1). Its model loads on the World's worker and shows once loaded. Call before update.
-    // Not modelled: a ghost's look (0x004E2CE0, spell visual 0x3DD's colours) and the glow (0x008C02E0).
+    // it with CM2Model 0x00831630 to the background's attachment 0 and its pet, the character's +0x18C, to 1;
+    // 0x004E2E70 -> 0x008251D0 sets the character's local transform: no offset, rotated about z by the facing,
+    // scale 1). The models load on the World's worker and show once loaded. Call before update.
+    // A ghost (flags 0x2000) gets spell visual kit 989 and the ghost lights (dressGhost, modelLight). Not modelled: the
+    // ghost's screen effect (the glow switched to 0x00B6A184 at 0.15, T-0406) and the pet's display opacity.
     void setCharacter(const net::CharacterInfo* character, float facing);
     // Draws the scene in `area` (pixels) of the frame being recorded. Call before the 2D layer.
     void draw(const gx::FrameContext& frame, const vk::Rect2D& area);
 
 private:
-    GlueModelScene(const vfs::FileSystem& fs, std::unique_ptr<world::World> world);
+    GlueModelScene(const vfs::FileSystem& fs, const db::Database& db, std::unique_ptr<world::World> world);
+    // A model hung on the background (the character, its pet): loading on the World's worker, then its unit.
+    struct Hung {
+        std::uint32_t ticket = 0; // World::requestUnit
+        std::uint32_t unit = 0;
+        float scale = 1.0f; // its own
+        void remove(world::World& world);
+        void request(world::World& world, world::CharacterLook look, float lookScale);
+    };
+    void place(Hung& hung, std::uint32_t attachment, float facing, std::size_t lightSlot);
+    void dressGhost(std::uint32_t unit);
+    [[nodiscard]] std::optional<world::ModelLight> modelLight(const ui::Frame::ModelScene& model,
+                                                              ui::Frame::ModelScene::LightSetId live) const;
     void load(const std::string& file);
     void removeCharacter();
     [[nodiscard]] world::AnimTime animTime() const;
     void placeCharacter();
 
     const vfs::FileSystem* m_fs; // never null
+    const db::Database* m_db;    // never null
     std::unique_ptr<world::World> m_world;
     const ui::Frame* m_frame = nullptr;   // the frame shown, as of the last update
     std::string m_file;                   // the model loaded (or that failed), as the frame named it
@@ -88,10 +106,12 @@ private:
     double m_globalMs = 0.0;        // the global sequences' clock
     std::vector<glm::mat4> m_bones; // the background's bones at animTime(), for its attachment
 
-    std::optional<std::uint64_t> m_characterGuid; // the character asked for
-    std::uint32_t m_characterTicket = 0;          // its model loading (World::requestUnit)
-    std::uint32_t m_characterUnit = 0;            // its model, once loaded
-    float m_characterScale = 1.0f;                // its look's scale
+    std::optional<std::uint64_t> m_characterGuid;  // the character asked for
+    Hung m_character;                              // on attachment 0, lit with unit light 0
+    Hung m_pet;                                    // on attachment 1, lit with unit light 1
+    bool m_ghost = false;                          // the character is a ghost (flags 0x2000)
+    std::unique_ptr<DbVisualCatalog> m_visuals;    // the ghost's spell visual kit
+    std::optional<world::ModelLight> m_ghostLight; // LightParams 3 at midnight (modelLight)
     float m_facing = 0.0f;
 };
 

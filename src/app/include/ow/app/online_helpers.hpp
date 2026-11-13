@@ -53,8 +53,14 @@ world::Equipment equipmentOf(const net::CharacterInfo& c);
 // with the "hide helm" flag (0x400), no cloak with "hide cloak" (0x800); a hunter (class 3) holds the ranged weapon
 // and no hand weapons, anyone else no ranged weapon. The client hangs the ranged item on hand point 2 from the
 // Weapon directory (CCharacterComponent_WeaponAttachment 0x004EACD0, slot 17 unsheathed), as it does a non-shield
-// off hand, so it is given here as the off hand.
+// off hand, so it is given here as the off hand. The bags (slots 19..22) go along for the quiver.
 world::Equipment characterSelectEquipment(const net::CharacterInfo& c);
+
+// The scale of the character screen's pet (orig: 0x004E3CD0): CreatureModelData's model scale times
+// CreatureDisplayInfo's for its display; with a CreatureFamily row for its family, instead that family's scale at
+// its level: min + (max - min) * (level - minLevel) / (maxLevel - minLevel), the level held to that range. nullopt
+// without a display or model row (the client draws no pet then).
+std::optional<float> characterSelectPetScale(const db::Database& db, const net::CharacterInfo& c);
 
 // The player controller's state in network terms.
 client::MoverState moverState(const world::PlayerController& player);

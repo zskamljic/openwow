@@ -126,8 +126,13 @@ public:
     // ghost with the character's own model in a translucent state (there is no ghost model in the
     // client data and no GhostModel.dbc in 3.3.5a), and the shader does the same with one flag bit.
     void setUnitGhost(UnitId id, bool ghost);
-    // Lights the unit and what hangs on it with World::setUnitLight's light instead of the scene's.
-    void setUnitOwnLight(UnitId id, bool own);
+    // Lights the unit and what hangs on it with World::setUnitLight's light in `slot` (0 or 1) instead of the
+    // scene's; nullopt: the scene's again.
+    void setUnitOwnLight(UnitId id, std::optional<std::size_t> slot);
+    // Multiplies the unit's colour (and what hangs on it) by `tint`; an alpha under 1 draws it translucent, every
+    // batch blended (the model colour and alpha a spell visual kit's CharProc 1 and 14 set, orig: 0x004E2CE0 into
+    // CM2Model +0x180 and +0x178).
+    void setUnitTint(UnitId id, const glm::vec4& tint);
     // Turns the unit's key bones 4 (SpineLow) and 6 (Head) about z by these angles (radians, counter-clockwise)
     // on top of the animation: the upper body keeping to the facing while the legs lag (UnitModelYaw).
     void setUnitKeyBoneTwist(UnitId id, float spine, float head);
@@ -172,11 +177,12 @@ private:
         std::uint32_t wmoDoodad = DoodadInstance::kNoWmoDoodad;
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
         UnitAnimator animator;
-        std::uint64_t id = 0;                      // stable identity (keys per-instance state such as particles)
-        bool ghost = false;                        // a spirit at the graveyard: drawn translucent (units only)
-        bool ownLight = false;                     // lit with the unit light (setUnitOwnLight)
-        float spineTwist = 0.0f, headTwist = 0.0f; // setUnitKeyBoneTwist
-        std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's attachment 18 this frame (unitNamePoint)
+        std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
+        bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
+        std::optional<std::size_t> lightSlot = std::nullopt; // lit with a unit light (setUnitOwnLight)
+        glm::vec4 tint{1.0f};                                // setUnitTint
+        float spineTwist = 0.0f, headTwist = 0.0f;           // setUnitKeyBoneTwist
+        std::optional<glm::dvec3> namePoint = std::nullopt;  // a unit's attachment 18 this frame (unitNamePoint)
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
