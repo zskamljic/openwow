@@ -53,9 +53,9 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
     CHECK(look->body[0].texture.find("HumanFemaleSkin00_09") != std::string::npos);
     CHECK(look->hair.find("Hair") != std::string::npos);
     REQUIRE(look->geosets.has_value());
-    CHECK(look->geosets->hair == 11);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 52.
-    CHECK(look->geosets->values[3] == 4); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 52.
-    CHECK(look->geosets->values[1] == 0); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 52.
+    CHECK(look->geosets->hair == 11);
+    CHECK(look->geosets->values[3] == 4);
+    CHECK(look->geosets->values[1] == 0);
     for (const auto& layer : look->body) CHECK_MESSAGE(fs.read(layer.texture).has_value(), layer.texture);
 
     const auto image = compositeBody(fs, look->body);

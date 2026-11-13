@@ -211,7 +211,6 @@ TEST_CASE("transport: the client's paths match the server's ships and zeppelins"
     auto data = fs.read("DBFilesClient\\TaxiPathNode.dbc");
     REQUIRE(data.has_value());
     ow::db::DbcStore<ow::db::schema::TaxiPathNode> nodes;
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) REQUIRE above.
     REQUIRE(nodes.load(std::move(*data)).has_value());
 
     const std::vector<Ship> ships{
@@ -295,10 +294,8 @@ TEST_CASE("transport: elevator keyframes in the client data" * doctest::skip(!ow
     REQUIRE(rot.has_value());
     ow::db::DbcStore<ow::db::schema::TransportAnimation> translation;
     ow::db::DbcStore<ow::db::schema::TransportRotation> rotation;
-    // NOLINTBEGIN(bugprone-unchecked-optional-access) REQUIREs above.
     REQUIRE(translation.load(std::move(*anim)).has_value());
     REQUIRE(rotation.load(std::move(*rot)).has_value());
-    // NOLINTEND(bugprone-unchecked-optional-access)
 
     std::vector<std::uint32_t> entries;
     entries.reserve(translation.size());

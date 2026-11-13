@@ -107,13 +107,9 @@ TEST_CASE("movement sender: a running jump and the landing") {
     CHECK(p[0].movement.flags == (mf::Forward | mf::Falling));
     CHECK(p[0].movement.fallTime == 0);
     REQUIRE(p[0].movement.jump.has_value());
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->zSpeed == doctest::Approx(-7.955547f));
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->cosAngle == doctest::Approx(std::cos(1.0f)));
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->sinAngle == doctest::Approx(std::sin(1.0f)));
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 109.
     CHECK(p[0].movement.jump->xySpeed == doctest::Approx(7.0f));
     // The packet survives the wire format (fall time and jump block are present).
     CHECK(net::parseMove(net::buildMovePacket(0x10, p[0].movement)).has_value());

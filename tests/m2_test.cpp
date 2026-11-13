@@ -69,43 +69,35 @@ TEST_CASE("m2: external .anim sequences of HumanMale" * doctest::skip(!ow::test:
     CHECK(m->sequences.size() == 156);
     const auto stand = m->findSequence(0);
     REQUIRE(stand.has_value());
-    CHECK_FALSE(m->isExternal(*stand)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 70.
+    CHECK_FALSE(m->isExternal(*stand));
     // Stand's own box is the man (2.13 yards tall); the header's covers every animation (3.38).
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 70.
     CHECK(m->sequences[*stand].bounds[5] == doctest::Approx(2.1292f));
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 70.
-    CHECK(m->sequences[*stand].bounds[2] ==
-          doctest::Approx(-0.0007f).epsilon(
-              0.01)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 70.
+    CHECK(m->sequences[*stand].bounds[2] == doctest::Approx(-0.0007f).epsilon(0.01));
     CHECK(m->bounds[5] == doctest::Approx(3.3836f));
 
     // Walk (4) is in the .m2; EmoteBow (66) lives in HumanMale0066-00.anim: no keys until it is loaded.
     REQUIRE(m->findSequence(4).has_value());
-    CHECK_FALSE(
-        m->isExternal(*m->findSequence(4))); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 82.
+    CHECK_FALSE(m->isExternal(*m->findSequence(4)));
     const auto bow = m->findSequence(66);
     REQUIRE(bow.has_value());
-    REQUIRE(m->isExternal(*bow)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 86.
+    REQUIRE(m->isExternal(*bow));
     const auto keyed = [&](std::size_t s) {
         return std::ranges::count_if(m->bones, [&](const M2Bone& b) {
             return s < b.rotation.sequences.size() && !b.rotation.sequences[s].values.empty();
         });
     };
-    CHECK(keyed(*stand) > 0);             // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 70.
-    CHECK(keyed(*bow) == 0);              // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 87.
-    const auto& seq = m->sequences[*bow]; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 87.
+    CHECK(keyed(*stand) > 0);
+    CHECK(keyed(*bow) == 0);
+    const auto& seq = m->sequences[*bow];
     const auto anim = fs.read(m2AnimPath(path, seq.id, seq.variation));
     REQUIRE(anim.has_value());
-    auto loaded =
-        loadM2Anim(*m, *bytes, *bow, *anim); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 97.
+    auto loaded = loadM2Anim(*m, *bytes, *bow, *anim);
     REQUIRE_MESSAGE(loaded.has_value(), (loaded ? "" : loaded.error()));
-    CHECK(keyed(*bow) > 20); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 87.
+    CHECK(keyed(*bow) > 20);
     for (const auto& b : m->bones) {
-        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 87.
         if (*bow < b.rotation.sequences.size()) {
-            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 87.
             for (const auto t : b.rotation.sequences[*bow].times) {
-                CHECK(t <= seq.duration); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE SKIP line 59.
+                CHECK(t <= seq.duration);
             }
         }
     }
@@ -398,8 +390,8 @@ TEST_CASE("m2: skin vertices in the skin's order, bones outside the skeleton dro
 
     const auto out = ow::world::skinVertices(m2, skin);
     REQUIRE(out.has_value());
-    REQUIRE(out->size() == 2);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 353.
-    const auto& first = (*out)[0]; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 354.
+    REQUIRE(out->size() == 2);
+    const auto& first = (*out)[0];
     CHECK(first.pos[0] == 3.0f);
     CHECK(first.pos[1] == 4.0f);
     CHECK(first.pos[2] == 5.0f);
@@ -408,7 +400,7 @@ TEST_CASE("m2: skin vertices in the skin's order, bones outside the skeleton dro
     CHECK(first.uv[1] == 0.0f);
     CHECK(first.bones[0] == 1);
     CHECK(first.weights[0] == 255);
-    const auto& second = (*out)[1]; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 354.
+    const auto& second = (*out)[1];
     CHECK(second.bones[0] == 0);
     CHECK(second.bones[1] == 1);
     CHECK(second.bones[2] == 0);

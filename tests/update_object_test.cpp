@@ -34,8 +34,7 @@ TEST_CASE("update object: create (living, self) + values, then out of range") {
     CHECK(b.guid == 0x3EA);
     CHECK(b.objectType == ObjectTypeId::Player);
     REQUIRE(b.movement.has_value());
-    REQUIRE(b.movement->movement.has_value()); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 36.
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 37.
+    REQUIRE(b.movement->movement.has_value());
     CHECK(b.movement->movement->position.y == doctest::Approx(2.0f));
     REQUIRE(b.values.size() == 1);
     CHECK(b.values[0].first == uf::UNIT_FIELD_HEALTH);

@@ -1,8 +1,10 @@
 # doctest expands TEST_CASE and CHECK macros into code that triggers these checks at the registration
 # site or counts assertions as complexity. Keep the exceptions scoped to tests instead of suppressing
-# each macro use.
+# each macro use. A failed doctest REQUIRE ends the test case, but clang-tidy does not model
+# that control flow for optional values; src/ keeps bugprone-unchecked-optional-access enabled.
 InheritParentConfig: true
 Checks: >
+  -bugprone-unchecked-optional-access,
   -bugprone-throwing-static-initialization,
   -cert-err58-cpp,
   -readability-function-cognitive-complexity

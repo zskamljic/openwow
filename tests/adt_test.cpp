@@ -183,7 +183,7 @@ TEST_CASE("adt: alpha maps and shadows decode exactly (synthetic tile)") {
 
         // Shadow: bit i of byte i/8 is texel i, LSB first, 0 or 255.
         REQUIRE(c.shadow.has_value());
-        const auto& sh = *c.shadow; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 183.
+        const auto& sh = *c.shadow;
         CHECK(sh[0] == 255);
         for (std::size_t t = 1; t < 8; ++t) CHECK(sh[t] == 0);
         CHECK(sh[75] == 255); // texel 72 + 3, from byte 9's bit 3
@@ -456,7 +456,7 @@ TEST_CASE("wmo: MLIQ of the Stormwind canals and Ironforge lava" * doctest::skip
     };
 
     const auto [swFlags, canal] = load("World\\wmo\\Azeroth\\Buildings\\Stormwind\\Stormwind.wmo", 281);
-    const auto& l = *canal.liquid; // NOLINT(bugprone-unchecked-optional-access) TEST_CASE SKIP line 436.
+    const auto& l = *canal.liquid;
     CHECK(canal.groupLiquid == 5);
     CHECK(wmoLiquidType(swFlags, canal) == 13);
     CHECK(l.xTiles == 52);
@@ -512,8 +512,7 @@ TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!o
         const auto slow = brute.floorBelow(p);
         REQUIRE(fast.has_value() == slow.has_value());
         if (fast) {
-            CHECK(*fast ==
-                  doctest::Approx(*slow)); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 505.
+            CHECK(*fast == doctest::Approx(*slow));
             ++hits;
         }
     }
@@ -521,7 +520,7 @@ TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!o
     // The camera point used for the indoor check (docs/formats/wmo.md#indoor-culling).
     const auto floor = group->floorBelow({-191.6f, 4.3f, 11.3f});
     REQUIRE(floor.has_value());
-    CHECK(*floor < 11.3f); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 515.
+    CHECK(*floor < 11.3f);
 }
 
 TEST_CASE("adt: TileCoord::at keeps WoW's tx-from-y transposition") {

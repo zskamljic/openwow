@@ -191,9 +191,7 @@ TEST_CASE("targeting: clicking a unit's box and projecting names") {
     CHECK(centre.direction.y == doctest::Approx(0.0).epsilon(1e-5));
     const auto onScreen = projectToScreen(camera, {10.0, 0.0, 0.0}, kW, kH);
     REQUIRE(onScreen);
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 167.
     CHECK(onScreen->x == doctest::Approx(kW / 2));
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 167.
     CHECK(onScreen->y == doctest::Approx(kH / 2));
     // West (+y) is on the left, up is up (y grows downwards on screen).
     CHECK(ow::test::requireValue(projectToScreen(camera, {10.0, 2.0, 0.0}, kW, kH)).x < kW / 2);

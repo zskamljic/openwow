@@ -111,7 +111,6 @@ TEST_CASE("lighting: directional lights merge into one as the client's light set
 
 // The glue character screen's ghost light (T-0405; orig: 0x004E3A20 reads LightParams 3's bands 37 and 38 at time 0):
 // LightIntBand 37 = 0x5E99C6, 38 = 0x1A3855, each a single key at 0.
-// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECKs; REQUIREd
 TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -130,4 +129,3 @@ TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip
     CHECK(ambient.b == doctest::Approx(85.0f));
     CHECK_FALSE(lights->params(0xFFFFFF, 0.0f).has_value());
 }
-// NOLINTEND(bugprone-unchecked-optional-access)

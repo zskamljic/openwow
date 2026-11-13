@@ -11,8 +11,6 @@
 
 using namespace ow::app;
 
-// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECK
-
 namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
@@ -296,5 +294,3 @@ TEST_CASE("click-to-move: turning only turns to the facing, never runs, and ends
     CHECK(w.mover.position == glm::vec3{});
     CHECK(frames < 10); // 90 degrees at 800 a second: 6 frames of 20 ms, the first at pi a second
 }
-
-// NOLINTEND(bugprone-unchecked-optional-access)

@@ -26,12 +26,9 @@ TEST_CASE("collision: a sweep stops short of a wall and reports its normal") {
     const auto shape = ConvexShape::unit({});
     const auto hit = sweep(shape, {0, 0, 0}, {1, 0, 0}, 5.0f, std::span(&facing, 1));
     REQUIRE(hit.has_value());
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 28.
     CHECK(hit->distance == doctest::Approx(2.0f - UnitShape{}.radius).epsilon(0.01));
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 28.
     CHECK(hit->normal.x == doctest::Approx(-1.0f));
     // One-sided: the back of the wall lets the shape through, and so does a short move.
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 23.
     CHECK_FALSE(sweep(shape, {0, 0, 0}, {1, 0, 0}, 5.0f, std::span(&*wall, 1)).has_value());
     CHECK_FALSE(sweep(shape, {0, 0, 0}, {1, 0, 0}, 1.0f, std::span(&facing, 1)).has_value());
 }

@@ -154,66 +154,39 @@ TEST_CASE("world-state parsers accept captured server payloads") {
     constexpr std::array<std::uint8_t, 8> kUpdateBytes{0x95, 0x07, 0x00, 0x00, 0, 0, 0, 0};
     const auto update = ow::net::parseUpdateWorldState(kUpdateBytes);
     REQUIRE(update);
-    if (!update) {
-        return;
-    }
     CHECK(update->id == 1941);
     constexpr std::array<std::uint8_t, 4> kTimerBytes{0x1B, 0x56, 0xE4, 0x6A};
     const auto timer = ow::net::parseWorldStateUiTimerUpdate(kTimerBytes);
     REQUIRE(timer);
-    if (!timer) {
-        return;
-    }
     CHECK(*timer == 0x6AE4561B);
     constexpr std::array<std::uint8_t, 9> kWeatherBytes{};
     const auto weather = ow::net::parseWeather(kWeatherBytes);
     REQUIRE(weather);
-    if (!weather) {
-        return;
-    }
     CHECK(weather->state == 0);
 
     constexpr std::array<std::uint8_t, 12> kLoginBytes{0x60, 0x6A, 0x97, 0x1A, 0x8A, 0x88, 0x88, 0x3C, 0, 0, 0, 0};
     const auto login = ow::net::parseLoginTimeSpeed(kLoginBytes);
     REQUIRE(login);
-    if (!login) {
-        return;
-    }
     CHECK(login->holidayOffset == 0);
     constexpr std::array<std::uint8_t, 8> kQueryBytes{0x1B, 0x56, 0xE4, 0x6A, 0xB5, 0x1F, 0x01, 0x00};
     const auto query = ow::net::parseQueryTimeResponse(kQueryBytes);
     REQUIRE(query);
-    if (!query) {
-        return;
-    }
     CHECK(query->secondsUntilDailyReset == 0x11FB5);
     constexpr std::array<std::uint8_t, 9> kPlayedBytes{0x24, 0x45, 0, 0, 0xB6, 0x20, 0, 0, 0};
     const auto played = ow::net::parsePlayedTime(kPlayedBytes);
     REQUIRE(played);
-    if (!played) {
-        return;
-    }
     CHECK(played->showInChat == 0);
     constexpr std::array<std::uint8_t, 8> kInstanceBytes{};
     const auto instance = ow::net::parseInstanceDifficulty(kInstanceBytes);
     REQUIRE(instance);
-    if (!instance) {
-        return;
-    }
     CHECK(instance->difficulty == 0);
     constexpr std::array<std::uint8_t, 12> kDungeonBytes{0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0};
     const auto dungeon = ow::net::parseDungeonDifficulty(kDungeonBytes);
     REQUIRE(dungeon);
-    if (!dungeon) {
-        return;
-    }
     CHECK(dungeon->unknown == 1);
     constexpr std::array<std::uint8_t, 4> kPhaseBytes{0xFF, 0xFF, 0xFF, 0xFF};
     const auto phase = ow::net::parsePhaseShift(kPhaseBytes);
     REQUIRE(phase);
-    if (!phase) {
-        return;
-    }
     CHECK(*phase == 0xFFFFFFFF);
     constexpr std::array<std::uint8_t, 12> kSoundBytes{0x6D, 0x02, 0, 0, 0x4E, 0x01, 0, 0, 0, 0, 0, 0};
     const auto sound = ow::net::parseObjectSound(kSoundBytes);

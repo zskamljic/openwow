@@ -336,8 +336,8 @@ TEST_CASE("spell rules: talents' spell modifiers on cost and range, for our clas
     mods.pct[at(1, kSpellModCost)] = -50;
     const auto cost = spellModifier(s, u, kSpellModCost);
     REQUIRE(cost);
-    CHECK(cost->first == -4);     // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 330.
-    CHECK(cost->second == 90);    // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 330.
+    CHECK(cost->first == -4);
+    CHECK(cost->second == 90);
     CHECK(powerCost(s, u) == 23); // (30 - 4) * 90 / 100, in integers
     mods.pct[at(0, kSpellModCost)] = -200;
     CHECK(ow::test::requireValue(spellModifier(s, u, kSpellModCost)).second == 0); // never below 0%

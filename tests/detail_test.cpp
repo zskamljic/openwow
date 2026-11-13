@@ -54,9 +54,7 @@ TEST_CASE("detail: generator on Elwynn (32_48)" * doctest::skip(!ow::test::clien
     std::vector<world::DetailPlacement> out, again;
     for (const auto& c : adt->chunks) {
         const auto chunk = world::DetailChunk::from(c, 32, 48);
-        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 42.
         world::generateDetailDoodads(chunk, *effects, 64, *table, out);
-        // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 42.
         world::generateDetailDoodads(chunk, *effects, 64, *table, again);
         REQUIRE(out.size() == again.size());
         const auto [minH, maxH] = std::ranges::minmax(chunk.heights);

@@ -37,9 +37,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_WORLD_STATE_UI_TIMER_UPDATE, std::move(timer).data());
     const auto timerTime = session.worldStateUiTimerTime();
     REQUIRE(timerTime.has_value());
-    if (!timerTime) {
-        return;
-    }
     CHECK(*timerTime == 1'700'000'000);
 
     ow::core::ByteWriter weather;
@@ -47,9 +44,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_WEATHER, std::move(weather).data());
     const auto currentWeather = session.weather();
     REQUIRE(currentWeather.has_value());
-    if (!currentWeather) {
-        return;
-    }
     CHECK(currentWeather->state == 3);
     CHECK(currentWeather->intensity == doctest::Approx(0.5f));
     CHECK(currentWeather->abrupt == 0);
@@ -60,9 +54,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_LOGIN_SETTIMESPEED, std::move(gameTime).data());
     const auto currentGameTime = session.gameTime();
     REQUIRE(currentGameTime.has_value());
-    if (!currentGameTime) {
-        return;
-    }
     CHECK(currentGameTime->date.year == 2024);
     CHECK(currentGameTime->date.month == 6);
     CHECK(currentGameTime->date.day == 5);
@@ -74,9 +65,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_QUERY_TIME_RESPONSE, std::move(queryTime).data());
     const auto currentQueryTime = session.queryTimeResponse();
     REQUIRE(currentQueryTime.has_value());
-    if (!currentQueryTime) {
-        return;
-    }
     CHECK(currentQueryTime->serverTime == 1'700'000'001);
     CHECK(currentQueryTime->secondsUntilDailyReset == 7200);
 
@@ -85,9 +73,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_PLAYED_TIME, std::move(played).data());
     const auto currentPlayedTime = session.playedTime();
     REQUIRE(currentPlayedTime.has_value());
-    if (!currentPlayedTime) {
-        return;
-    }
     CHECK(currentPlayedTime->totalSeconds == 50'000);
     CHECK(currentPlayedTime->levelSeconds == 10'000);
     CHECK(currentPlayedTime->showInChat == 1);
@@ -97,9 +82,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_INSTANCE_DIFFICULTY, std::move(instance).data());
     const auto currentInstanceDifficulty = session.instanceDifficulty();
     REQUIRE(currentInstanceDifficulty.has_value());
-    if (!currentInstanceDifficulty) {
-        return;
-    }
     CHECK(currentInstanceDifficulty->difficulty == 2);
     CHECK(currentInstanceDifficulty->dynamic == 1);
 
@@ -108,9 +90,6 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::MSG_SET_DUNGEON_DIFFICULTY, std::move(dungeon).data());
     const auto currentDungeonDifficulty = session.dungeonDifficulty();
     REQUIRE(currentDungeonDifficulty.has_value());
-    if (!currentDungeonDifficulty) {
-        return;
-    }
     CHECK(currentDungeonDifficulty->difficulty == 1);
     CHECK(currentDungeonDifficulty->inGroup == 0);
 

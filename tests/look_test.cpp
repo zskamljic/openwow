@@ -127,7 +127,6 @@ TEST_CASE("look: a player's corpse is dressed as its owner was (0x00705B20)" * d
         for (std::uint8_t gender : {0, 1}) {
             const auto model = looks.bonesModel(race, gender);
             REQUIRE(model);
-            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 129.
             CHECK_MESSAGE(fs.exists(ow::formats::m2Path(*model)), *model);
         }
     CHECK_FALSE(looks.bonesModel(200, 0));

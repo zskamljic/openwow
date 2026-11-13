@@ -12,7 +12,6 @@
 #include <bit>
 #include <vector>
 
-// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECK
 // expansions; every optional is behind a REQUIRE, which tidy does not see
 namespace {
 
@@ -341,4 +340,3 @@ TEST_CASE("client: the session's loot window follows the client's handlers") {
         CHECK(s.lootGuid() == kMob);
     }
 }
-// NOLINTEND(bugprone-unchecked-optional-access)

@@ -38,7 +38,6 @@ TEST_CASE("terrain: height interpolation on a chunk") {
         for (float const col : {0.0f, 0.7f, 2.5f, 6.1f, 8.0f}) {
             const auto z = ow::formats::terrainHeight(pos, h, 0, pos[0] - row * kUnitSize, pos[1] - col * kUnitSize);
             REQUIRE(z.has_value());
-            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 39.
             CHECK(*z == doctest::Approx(10.0f + 0.5f * row + 0.25f * col).epsilon(1e-4));
         }
     }
@@ -64,7 +63,6 @@ TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow
             const auto p = c.vertexPosition(i);
             const auto z = c.heightAt(p[0], p[1]);
             REQUIRE(z.has_value());
-            // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 64.
             CHECK(*z == doctest::Approx(p[2]).epsilon(1e-4));
         }
     }

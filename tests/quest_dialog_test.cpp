@@ -148,13 +148,11 @@ TEST_CASE("quest updates and the questcache record") {
     const auto r = ow::net::parseQuestQueryResponse(std::move(q).data());
     REQUIRE(r);
     REQUIRE(r->record);
-    // NOLINTBEGIN(bugprone-unchecked-optional-access) REQUIRE above
     CHECK(r->record->zoneOrSort == 12);
     CHECK(r->record->title == "Kobold Camp Cleanup");
     CHECK(r->record->completedText == "Done");
     CHECK(r->record->requiredNpcOrGo[0] == 6);
     CHECK(r->record->requiredNpcOrGoCount[0] == 10);
-    // NOLINTEND(bugprone-unchecked-optional-access)
 
     ByteWriter missing;
     missing.put(std::uint32_t{99999});

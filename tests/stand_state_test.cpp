@@ -27,9 +27,8 @@ TEST_CASE("stand state: the client's animation for each state and the one before
     // Going down and coming back up are one-shots.
     const auto down = standAnimation(stand::kSit, stand::kStand);
     REQUIRE(down);
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 29.
     CHECK(down->animation == anim::kSitGroundDown);
-    CHECK_FALSE(down->loop); // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 29.
+    CHECK_FALSE(down->loop);
     CHECK(ow::test::requireValue(standAnimation(stand::kStand, stand::kSit)).animation == anim::kSitGroundUp);
     CHECK(ow::test::requireValue(standAnimation(stand::kSleep, stand::kStand)).animation == anim::kSleepDown);
     CHECK(ow::test::requireValue(standAnimation(stand::kStand, stand::kSleep)).animation == anim::kSleepUp);
@@ -49,7 +48,6 @@ TEST_CASE("stand state: a change plays its transition to the end, then the held 
     CHECK_FALSE(a.update(stand::kStand, true, false));
     auto shown = a.update(stand::kSit, true, false);
     REQUIRE(shown);
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 51.
     CHECK(shown->animation == anim::kSitGroundDown);
     CHECK(ow::test::requireValue(a.update(stand::kSit, true, false)).animation ==
           anim::kSitGroundDown);                                                                    // still going down
