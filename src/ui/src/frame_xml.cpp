@@ -19,6 +19,7 @@
 #include <memory>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace ow::ui {
 
@@ -191,34 +192,65 @@ bool FrameXmlLoader::loadFile(std::string_view rawPath, LoadLog& log) {
         return runLua(path, log);
     }
 
-    // orig: 0x00812530. Both failures go to the including unit's log, not to a block of their own.
-    const auto text = m_reader(path);
-    if (!text) {
-        log.error(std::format("Couldn't open {}", path));
+    struct PendingFile {
+        std::string path;
+        const XmlNode* document = nullptr;
+        std::size_t nextChild = 0;
+        LoadLog log;
+    };
+    const auto readXml = [this](std::string_view filePath, LoadLog& destination) -> const XmlNode* {
+        // orig: 0x00812530. Both failures go to the including unit's log, not to a block of their own.
+        const auto text = m_reader(filePath);
+        if (!text) {
+            destination.error(std::format("Couldn't open {}", filePath));
+            return nullptr;
+        }
+        auto root = parseXml(*text);
+        if (!root) {
+            destination.error(std::format("Couldn't parse XML in {}", filePath));
+            return nullptr;
+        }
+        return &m_registry.keep(std::move(*root));
+    };
+
+    const XmlNode* document = readXml(path, log);
+    if (document == nullptr) {
         return false;
     }
-    auto root = parseXml(*text);
-    if (!root) {
-        log.error(std::format("Couldn't parse XML in {}", path));
-        return false;
+    std::vector<PendingFile> pending;
+    pending.push_back({.path = path, .document = document, .log = {}});
+    while (!pending.empty()) {
+        PendingFile& current = pending.back();
+        if (current.nextChild == current.document->children.size()) {
+            std::string completedPath = std::move(current.path);
+            LoadLog completedLog = std::move(current.log);
+            pending.pop_back();
+            LoadLog& destination = pending.empty() ? log : pending.back().log;
+            destination.append(std::move(completedLog), std::format("++ Loading file {}", completedPath), m_debugLevel);
+            continue;
+        }
+
+        const XmlNode& element = current.document->children[current.nextChild++];
+        if (element.is("Include")) {
+            if (const auto* file = element.attribute("file")) {
+                const std::string includePath = collapseDotDot(siblingPath(current.path, *file));
+                if (core::iendsWith(includePath, ".lua")) {
+                    runLua(includePath, current.log);
+                } else if (const XmlNode* included = readXml(includePath, current.log)) {
+                    pending.push_back({.path = includePath, .document = included, .log = {}});
+                }
+            } else {
+                current.log.error("Element 'Include' without file attribute");
+            }
+            continue;
+        }
+        loadTopLevel(element, current.path, current.log);
     }
-    const XmlNode& document = m_registry.keep(std::move(*root));
-    LoadLog fileLog;
-    for (const auto& element : document.children) {
-        loadTopLevel(element, path, fileLog);
-    }
-    log.append(std::move(fileLog), std::format("++ Loading file {}", path), m_debugLevel);
     return true;
 }
 
 void FrameXmlLoader::loadTopLevel(const XmlNode& element, std::string_view path, LoadLog& log) {
-    if (element.is("Include")) {
-        if (const auto* file = element.attribute("file")) {
-            loadFile(siblingPath(path, *file), log);
-        } else {
-            log.error("Element 'Include' without file attribute");
-        }
-    } else if (element.is("Script")) {
+    if (element.is("Script")) {
         if (const auto* file = element.attribute("file")) {
             runLua(siblingPath(path, *file), log);
         }
