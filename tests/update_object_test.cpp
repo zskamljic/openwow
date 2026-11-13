@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <span>
 
 using namespace ow::net;
 
@@ -72,8 +73,8 @@ TEST_CASE("update object: parseUpdatePacket takes either opcode") {
     std::vector<std::uint8_t> packed(4 + size);
     const auto rawSize = static_cast<std::uint32_t>(raw.size());
     std::memcpy(packed.data(), &rawSize, 4);
-    REQUIRE(compress2(packed.data() + 4, &size, raw.data(), static_cast<uLong>(raw.size()), Z_DEFAULT_COMPRESSION) ==
-            Z_OK);
+    REQUIRE(compress2(std::span{packed}.subspan(4, size).data(), &size, raw.data(), static_cast<uLong>(raw.size()),
+                      Z_DEFAULT_COMPRESSION) == Z_OK);
     packed.resize(4 + size);
     auto inflated = parseUpdatePacket(opcode::SMSG_COMPRESSED_UPDATE_OBJECT, packed);
     REQUIRE(inflated.has_value());
