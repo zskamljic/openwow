@@ -246,9 +246,9 @@ TEST_CASE("spell damage and periodic ticks") {
     p.put(std::uint32_t{133}).put(std::uint32_t{5});
     p.put(std::uint32_t{3}).put(std::uint32_t{2}).put(std::uint32_t{0}).put(std::uint32_t{4});
     p.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint8_t{0});
-    p.put(std::uint32_t{24}).put(std::uint32_t{0}).put(std::uint32_t{35});                  // energize: 35 mana
-    p.put(std::uint32_t{64}).put(std::uint32_t{0}).put(std::uint32_t{12}).put(float{0.5f}); // leech
-    p.put(std::uint32_t{99}).put(std::uint32_t{7});                                         // unknown: the end
+    p.put(std::uint32_t{24}).put(std::uint32_t{0}).put(std::uint32_t{35});           // energize: 35 mana
+    p.put(std::uint32_t{64}).put(std::uint32_t{0}).put(std::uint32_t{12}).put(0.5f); // leech
+    p.put(std::uint32_t{99}).put(std::uint32_t{7});                                  // unknown: the end
     auto t = parsePeriodicLog(p.data());
     REQUIRE(t);
     REQUIRE(t->ticks.size() == 3);
