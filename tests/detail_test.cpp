@@ -34,7 +34,6 @@ TEST_CASE("random: deterministic, signed floats in [-1, 1]") {
     CHECK(negative < 700);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("detail: generator on Elwynn (32_48)" * doctest::skip(!ow::test::clientDir())) {
     vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

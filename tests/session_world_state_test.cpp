@@ -10,7 +10,6 @@
 using ow::test::SessionFixture;
 namespace opcode = ow::net::opcode;
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) one fixture verifies the complete packet-to-session matrix.
 TEST_CASE("session: world-state, weather, clock and instance packets update state") {
     SessionFixture f;
     auto& session = f.session();

@@ -116,7 +116,6 @@ TEST_CASE("chat: a say's thirteen arguments are the original's (measured CHAT_MS
     CHECK(joined(events[0]) == "CHAT_MSG_SAY|hello there|Owtwo|||Owtwo||0|0||0|13|0x00000000000003EB|0");
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("chat: whispers, channels, notices, errors and the MOTD") {
     ChatWorld world;
     world.slots.push_back({.number = 1, .name = "General - Elwynn Forest", .zoneId = 1, .instance = 0, .active = true});

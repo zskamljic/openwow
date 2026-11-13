@@ -205,7 +205,6 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     CHECK(s->speed.value() == doctest::Approx(14.0f));
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("move: the forced state packets name one flag change and their own ack") {
     // SMSG_MOVE_SET_CAN_FLY from captures/2026-10-11-185601.owpk (1112.063 s): packed guid,
     // u32 counter, nothing else - the state is the opcode itself.
@@ -334,7 +333,6 @@ TEST_CASE("move: SMSG_DISMOUNT carries only the unit's guid") {
     CHECK_FALSE(parseDismount(std::vector<std::uint8_t>{}).has_value());
     CHECK_FALSE(parseDismount(std::vector<std::uint8_t>{0x01, 0xe7, 0x00}).has_value());
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("move: the builders round trip through the parsers") {
     MovementInfo m = simpleMove(7.25f, 8.5f, 9.75f, 0xDEADBEEF);
@@ -564,7 +562,6 @@ TEST_CASE("move: a spline claiming more points than the packet has is refused") 
 // MoveSpeeds by wire position (T-0251): each index is its own field, in wire order, and nothing past the ninth.
 // at()/setAt() used to index from &walk, which clang-analyzer flags as an out-of-bounds access (undefined
 // behaviour, whatever the layout); they go through member pointers now.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("movement: MoveSpeeds by wire position") {
     ow::net::MoveSpeeds s;
     for (std::size_t i = 0; i < ow::net::MoveSpeeds::kCount; ++i) {
@@ -584,4 +581,3 @@ TEST_CASE("movement: MoveSpeeds by wire position") {
     s.setAt(9, 42.0f); // dropped
     CHECK(s.pitchRate == 9.0f);
 }
-// NOLINTEND(readability-function-cognitive-complexity)

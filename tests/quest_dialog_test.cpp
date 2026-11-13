@@ -36,8 +36,6 @@ void rewardTail(ByteWriter& w, bool offer) {
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-
 TEST_CASE("quest list: greeting, emote, and the quests, a byte count kept to 32") {
     ByteWriter w;
     w.put(std::uint64_t{0xF130000337000325ull}).cstring("Greetings, $N.").put(std::uint32_t{0}).put(std::uint32_t{1});
@@ -171,4 +169,3 @@ TEST_CASE("quest invalid reasons map to the client's game errors") {
     CHECK(ow::net::questInvalidError(0x1A) == 0x22E);
     CHECK(ow::net::questInvalidError(999) == 0x9D);
 }
-// NOLINTEND(readability-function-cognitive-complexity)

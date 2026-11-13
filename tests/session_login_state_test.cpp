@@ -18,7 +18,6 @@
 using ow::test::SessionFixture;
 namespace opcode = ow::net::opcode;
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) exercise all login handlers in one Session
 TEST_CASE("session: login-time player state is kept") {
     SessionFixture f;
     auto& session = f.session();

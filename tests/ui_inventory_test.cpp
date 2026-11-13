@@ -363,7 +363,6 @@ TEST_CASE("bags: the inventory events") {
 
 // The client loads the add-ons that are not load-on-demand at start (0x005F84A0): of the shipped ones that is
 // Blizzard_TokenUI, whose TokenFrame CharacterFrame shows and hides (checked live: loaded at login).
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("bags: FrameXML in the world has the start-up add-ons" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);

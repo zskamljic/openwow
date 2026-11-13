@@ -67,7 +67,6 @@ TEST_CASE("tooltip: spell durations read as the client writes them") {
     CHECK(ow::ui::spellDurationText(1800000) == "30 min");
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("tooltip: spell descriptions match the original's" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);

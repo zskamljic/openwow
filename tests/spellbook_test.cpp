@@ -16,7 +16,6 @@
 
 using namespace ow::app;
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("spellbook: GlobalStrings lines, escapes, and what is not a string") {
     const auto s = parseGlobalStrings("SPELL_FAILED_OUT_OF_RANGE = \"Out of range\";\n"
                                       "QUOTED = \"say \\\"hi\\\"\\nnow\";\r\n"
@@ -121,7 +120,6 @@ TEST_CASE("spellbook: parseGlobalStrings reads the shipped file as Lua does" * d
 }
 
 // orig: 0x0071A670 -> 0x00812410: SkillLineAbility's SupercededBySpell, for the rows our race and class may use.
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -141,7 +139,6 @@ TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::tes
 // orig: 0x00731260's skinning branch. Skinning's ranks (8613, 8617, ...) all have SKINNING (0x5F) first with base
 // points 0 and 5 points a level, so the value is 1 + 5 * (skill / 5); Herb Gathering 32605, Mining 32606 and
 // Engineering 49383 are the spells for kinds 1, 2 and 3.
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("spell rules: the skinning spell and its value" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -168,8 +165,6 @@ TEST_CASE("spell rules: the skinning spell and its value" * doctest::skip(!ow::t
 // orig: 0x00542030 places each spell, 0x0053CA70 sorts: General first (Attack, Shoot and the racials), then the skill
 // lines by name; the trade skills and the hidden spells stay out. The spells are a level-1 human mage's
 // (AzerothCore's playercreateinfo_spell) plus Fireball 2 and Frost Armor 2.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("spellbook: the book's tabs and order, as the client pages it" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -232,5 +227,3 @@ TEST_CASE("spell rules: a toggled spell is on while a positive aura of it is (0x
     };
     CHECK_FALSE(ow::app::spellOn(bear, negative));
 }
-// NOLINTEND(readability-function-cognitive-complexity)
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

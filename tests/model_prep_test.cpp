@@ -26,8 +26,6 @@ ow::vfs::FileSystem clientFileSystem() {
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: prepareM2 builds Elwynn LampPost vertices" * doctest::skip(!ow::test::clientDir())) {
     const auto fs = clientFileSystem();
     constexpr auto kPath = R"(World\Azeroth\Elwynn\PassiveDoodads\LampPost\LampPost.m2)";
@@ -51,7 +49,6 @@ TEST_CASE("world: prepareM2 builds Elwynn LampPost vertices" * doctest::skip(!ow
     CHECK(first.uv[1] == doctest::Approx(source.uv0[1]));
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: prepareWmo builds Northshire Abbey group vertices" * doctest::skip(!ow::test::clientDir())) {
     const auto fs = clientFileSystem();
     auto adtBytes = fs.read(adtPath("Azeroth", 32, 48));
@@ -84,7 +81,6 @@ TEST_CASE("world: prepareWmo builds Northshire Abbey group vertices" * doctest::
     CHECK(group.vertices.front().color == group.group.colors.front());
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: buildTerrainMesh builds Elwynn tile geometry" * doctest::skip(!ow::test::clientDir())) {
     const auto fs = clientFileSystem();
     auto bytes = fs.read(adtPath("Azeroth", 32, 48));
@@ -111,7 +107,6 @@ TEST_CASE("world: buildTerrainMesh builds Elwynn tile geometry" * doctest::skip(
     CHECK(std::ranges::any_of(mesh.vertices, [](const TerrainVertex& v) { return std::isfinite(v.pos[2]); }));
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("world: liquidFramePaths finds Elwynn slow water frames" * doctest::skip(!ow::test::clientDir())) {
     const auto fs = clientFileSystem();
     const ow::db::Database db(fs);
@@ -128,4 +123,3 @@ TEST_CASE("world: liquidFramePaths finds Elwynn slow water frames" * doctest::sk
     CHECK(fs.exists(paths.front()));
     CHECK(fs.exists(paths.back()));
 }
-// NOLINTEND(readability-function-cognitive-complexity)

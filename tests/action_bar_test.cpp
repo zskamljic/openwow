@@ -44,7 +44,6 @@ TEST_CASE("action bar: no form, or no table, is no bonus bar") {
     CHECK(bonusBarOffset(17, nullptr) == 0);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("action bar: the forms' bonus bars from SpellShapeshiftForm.dbc" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

@@ -298,7 +298,6 @@ TEST_CASE("spell rules: range, with both combat reaches") {
     CHECK(spellRange(s, u, t).max == doctest::Approx(100.0f));
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("spell rules: a mage's first spells, read from the client's data" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -360,7 +359,6 @@ TEST_CASE("spell rules: talents' spell modifiers on cost and range, for our clas
 }
 
 // orig: Spell_C_GetCastTime @ 0x007FF180, Spell_C_HandleSpellCooldown @ 0x00806DD0 (T-0219).
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and haste") {
     ow::client::SpellModifiers mods;
     const auto at = [](std::size_t bit, std::uint8_t op) { return bit * ow::net::kSpellModifierOps + op; };
@@ -469,7 +467,6 @@ TEST_CASE("spell rules: a second pet, and a spell at a pet we do not have") {
 }
 
 // orig: Spell_C_CheckCast @ 0x00739650, its SPELL_EFFECT_LEARN_SPELL branch (T-0256).
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell rules: a spell that teaches one we know, or a rank above it") {
     auto tome = bolt(); // a tome or a trainer's teaching spell: effect 36 with the spell it teaches
     tome.effect = {36, 0, 0};

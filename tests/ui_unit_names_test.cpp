@@ -151,7 +151,6 @@ TitleScan scanTitles(const ow::db::Database& db) {
 
 } // namespace
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: who gets one with the default UnitName* CVars") {
     NameWorld world;
     constexpr auto kMask = un::kDefaultMask;
@@ -179,7 +178,6 @@ TEST_CASE("unit names: who gets one with the default UnitName* CVars") {
     CHECK_FALSE(ow::ui::unitShowsName(world, world.unit(kPet), kMask & ~un::kFriendlyPet));
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: the text - flags, guild, subname, the owner's line") {
     NameWorld world;
     CHECK(ow::ui::unitNameText(world, world.unit(kFriend), un::kDefaultMask, strings).text == "Jaina");
@@ -204,7 +202,6 @@ TEST_CASE("unit names: the text - flags, guild, subname, the owner's line") {
     CHECK(ow::ui::unitNameText(world, world.unit(kFoe), un::kDefaultMask, strings).text == "Unknown");
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: the colours of 0x00521BF0") {
     NameWorld world;
     constexpr UnitNameColor kBlue{.r = 0x60, .g = 0x60, .b = 0xFF};
@@ -220,7 +217,6 @@ TEST_CASE("unit names: the colours of 0x00521BF0") {
     CHECK(ow::ui::unitNameColor(world, world.unit(kWolf), std::uint8_t{64}) == UnitNameColor{.r = 0xFF, .g = 64});
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: the target's pulse ramps over 500 ms and turns") {
     ow::ui::AttackPulse pulse;
     CHECK(pulse.at(10000) == 0); // the first call turns it: rising from 0
@@ -230,7 +226,6 @@ TEST_CASE("unit names: the target's pulse ramps over 500 ms and turns") {
     CHECK(pulse.at(10750) == 64);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: titles from the client's tables" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -247,7 +242,6 @@ TEST_CASE("unit names: titles from the client's tables" * doctest::skip(!ow::tes
           "Jaina");
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: a woman's title from the client's tables" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -269,7 +263,6 @@ TEST_CASE("unit names: a woman's title from the client's tables" * doctest::skip
     CHECK(ow::ui::unitNameText(world, world.unit(kFriend), un::kDefaultMask, strings).text == "Patron Jaina");
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("unit names: creature types from the client's tables" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);

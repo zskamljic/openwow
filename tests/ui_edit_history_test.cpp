@@ -7,8 +7,6 @@
 #include <optional>
 #include <string_view>
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers the cases at start-up
-
 TEST_CASE("edit history: a ring of slots with one cursor") {
     using L = std::optional<std::string_view>;
     ow::ui::EditHistory history;
@@ -52,5 +50,3 @@ TEST_CASE("edit history: an empty line is a line; resize keeps the cursor inside
     history.clear();
     CHECK(history.next() == std::nullopt);
 }
-
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

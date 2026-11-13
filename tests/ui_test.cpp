@@ -200,7 +200,6 @@ TEST_CASE("ui: Lua files and scripts run, with the client's compat globals") {
     CHECK(ui.vm.errors()[0].contains("inline errors go to the error handler"));
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("ui: the VM keeps only the last Lua errors and counts them all (T-0400)") {
     auto vm = ow::ui::ScriptVm::create();
     REQUIRE(vm);
@@ -217,7 +216,6 @@ TEST_CASE("ui: the VM keeps only the last Lua errors and counts them all (T-0400
     CHECK(vm->run("X = 1", "=t"));
     CHECK(vm->errorCount() == kRuns);
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("ui: events reach the frames that registered them, in registration order") {
     UiFixture ui;
@@ -274,7 +272,6 @@ second:SetScript("OnEvent", function() COUNT = COUNT + 10 end)
 // The whole glue UI and the whole in-game FrameXML, measured against the original client's own logs
 // (Logs/GlueXML.log and FrameXML.log with FrameXML_Debug 1, docs/re/ui.md): the counts below are
 // what those logs list. The logs themselves are not in the repository (Blizzard frame names).
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

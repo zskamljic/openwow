@@ -280,6 +280,8 @@ STRUCTURAL_WHY = (
                         "them (see T-0280)"),
     ("client-dir-skip", "a test that reads the client data must skip itself when it is missing: declare the "
                         "TEST_CASE with * doctest::skip(!ow::test::clientDir()) (see T-0222)"),
+    ("doctest-nolint", "tests/.clang-tidy disables checks that report doctest macro expansions; don't suppress "
+                       "them at each TEST_CASE (see T-0404)"),
     ("array-count", "a std::array<T, N> with fewer initializers than N zero-fills the rest and no compiler warns: "
                     "spell out every entry (a zeroed luaL_Reg is a null func and segfaults, see T-0210)"),
     ("duplicate-body", "a function body copied into another file: move the helper where both can use it (a "
@@ -383,6 +385,9 @@ def structural_findings(rel: str, path: Path, lines: list[str]) -> list[Finding]
     # rule caught the first two, T-0222).
     if rel.startswith("tests/") and rel.endswith(".cpp"):
         text = "\n".join(lines)
+        for no, raw in enumerate(lines, 1):
+            if re.search(r"\bNOLINT(?:NEXTLINE|BEGIN|END)?\s*\([^)]*\b(?:bugprone-throwing-static-initialization|cert-err58-cpp|readability-function-cognitive-complexity)\b", raw):
+                out.append(Finding("doctest-nolint", rel, no, raw.strip()))
         if "clientDir()" in text and "doctest::skip" not in text:
             for no, raw in enumerate(lines, 1):
                 if "clientDir()" in raw:

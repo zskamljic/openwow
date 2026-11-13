@@ -24,7 +24,6 @@ ow::net::RuneList spend(std::uint8_t before, std::uint8_t after) {
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("runes: the rune packets") {
     ByteWriter resync;
     resync.put(std::uint32_t{6});
@@ -148,4 +147,3 @@ TEST_CASE("runes: the rune cost check") {
     dk.costModifier[0] = -100;                  // 0%
     CHECK(ow::app::hasPower(obliterate, dk));
 }
-// NOLINTEND(readability-function-cognitive-complexity) doctest CHECK expansions

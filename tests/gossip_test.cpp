@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-// NOLINTBEGIN(readability-function-cognitive-complexity,bugprone-unchecked-optional-access) doctest CHECK
+// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECK
 // expansions; every optional is behind a REQUIRE, which tidy does not see
 namespace {
 
@@ -181,4 +181,4 @@ TEST_CASE("client: the session queues the gossip packets and keeps the npccache"
     s.selectGossipOption(kNpc, 1290, 1, std::nullopt);
     CHECK(f.sent(opcode::CMSG_GOSSIP_SELECT_OPTION).size() == 1);
 }
-// NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)
+// NOLINTEND(bugprone-unchecked-optional-access)

@@ -366,7 +366,6 @@ TEST_CASE("spell state: SMSG_LEARNED_SPELL, SMSG_SUPERCEDED_SPELL and SMSG_REMOV
     CHECK(!ow::net::parseRemovedSpell({}));
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell state: SMSG_ACTION_BUTTONS fills the bars; state 2 clears them") {
     SpellState s;
     ActionButtons buttons;
@@ -517,7 +516,6 @@ TEST_CASE("spell state: SMSG_SPELL_DELAYED moves the cast in progress (0x00801B8
     CHECK(events[0].castCount == 9);
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("spell state: which casts the channel and delay handlers show") {
     SpellState s;
     s.setSelf(kMage);
@@ -560,7 +558,6 @@ TEST_CASE("spell state: which casts the channel and delay handlers show") {
     CHECK(delays(4)); // the delay handler does not test AttributesEx3
     CHECK_FALSE(delays(5));
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("spell state: cooldowns, deferred and cleared") {
     SpellState s;

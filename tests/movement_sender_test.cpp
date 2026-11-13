@@ -391,7 +391,6 @@ TEST_CASE("movement sender: a turn starts from the facing before it") {
 // Flying and the vertical packets, from the original (capture 2026-11-02-204223, T-0203): taking off sends
 // CMSG_MOVE_SET_FLY then MSG_MOVE_START_ASCEND at once; a descend's start goes before a forward start, its stop
 // (MSG_MOVE_STOP_ASCEND - there is no stop-descend) after the MSG_MOVE_STOP; hovering sends no heartbeats.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("movement sender: flying takes off with SET_FLY, then ascends and descends in the original's order") {
     Harness h;
     MoverState s;
@@ -449,4 +448,3 @@ TEST_CASE("movement sender: swimming idle sends no heartbeats") {
     REQUIRE(out.size() == 1);
     CHECK(out[0].opcode == op::MSG_MOVE_HEARTBEAT);
 }
-// NOLINTEND(readability-function-cognitive-complexity)

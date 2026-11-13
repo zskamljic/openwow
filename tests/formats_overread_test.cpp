@@ -32,7 +32,6 @@ inline bool fullSweep() {
     return (e != nullptr) && *e != '\0' && std::string_view(e) != "0";
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("formats: parsing real data never reads past a buffer" *
           doctest::skip(!ow::test::clientDir() || !fullSweep())) {
     vfs::FileSystem fs;

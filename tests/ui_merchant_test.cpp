@@ -199,7 +199,6 @@ net::ListInventory goods() {
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("merchant: a list opens the window; the rows as MerchantFrame reads them") {
     MerchantUi ui;
     ui.world.merchantInbox.emplace_back(goods());
@@ -380,7 +379,6 @@ TEST_CASE("trainer: a list nobody asked for is not taken; asking again closes th
     CHECK(ui.world.npcGuid == 0);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("trainer: a class trainer groups by skill line and refreshes the states" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -416,4 +414,3 @@ TEST_CASE("trainer: a class trainer groups by skill line and refreshes the state
     CHECK(ui.eval("out = select(3, GetTrainerServiceInfo(2))") == "unavailable");
     CHECK(ui.eval("out = GetNumTrainerServices()") == "6"); // Frostbolt is used: hidden
 }
-// NOLINTEND(readability-function-cognitive-complexity)

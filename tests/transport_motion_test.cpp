@@ -182,7 +182,6 @@ Ship ship(std::uint32_t entry, std::uint32_t path, std::uint32_t speed, std::uin
     };
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 void checkShip(const ow::db::DbcStore<ow::db::schema::TaxiPathNode>& nodes, const Ship& ship) {
     CAPTURE(ship.entry);
     const auto rows = ow::world::transportPathNodes(nodes, ship.path);
@@ -324,4 +323,3 @@ TEST_CASE("transport: elevator keyframes in the client data" * doctest::skip(!ow
     CHECK(kBaseZ + highest == doctest::Approx(55.4f).epsilon(0.01));
     CHECK(kBaseZ + lowest == doctest::Approx(-40.8f).epsilon(0.01));
 }
-// NOLINTEND(readability-function-cognitive-complexity)

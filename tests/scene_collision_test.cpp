@@ -77,7 +77,6 @@ bool close(const glm::vec3& a, const glm::vec3& b, float tol = 1e-4f) { return g
 
 } // namespace
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("scene collision: an ADT placement converts to the world's corner-origin convention") {
     // Placement space has the map corner at its origin with x/z south/east-ish; our world is
     // centred on the middle of the map: position (x, y = up, z) lands at
@@ -256,7 +255,6 @@ TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" 
     CHECK_FALSE(ground.height(c.position[0] - 1.0, c.position[1] - 1.0));
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("scene collision: Ironforge's fogs, blended for a camera inside" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -331,4 +329,3 @@ TEST_CASE("scene collision: units collide with every WMO face but the detail one
     CHECK(movement.size() == 3); // the first group's three non-detail faces
     CHECK(camera.size() == 4);   // ... and its detail face too; nothing from the 0x80 group
 }
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

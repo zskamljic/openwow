@@ -20,7 +20,6 @@ M2Model makeTestModel() {
 
 } // namespace
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: missing animation falls back to Stand") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -32,7 +31,6 @@ TEST_CASE("unit animator: missing animation falls back to Stand") {
     CHECK(animator.duration() == 1000);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: missing animation without Stand fails") {
     M2Model noStand;
     noStand.sequences.push_back(M2Sequence{.id = 4, .duration = 800});
@@ -42,7 +40,6 @@ TEST_CASE("unit animator: missing animation without Stand fails") {
     CHECK_FALSE(noStandAnim.isPlaying());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: advance tracks time") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -54,7 +51,6 @@ TEST_CASE("unit animator: advance tracks time") {
     CHECK(animator.rate() == 1.0f);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: same id updates loop and rate only") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -68,7 +64,6 @@ TEST_CASE("unit animator: same id updates loop and rate only") {
     CHECK(animator.blendWeight() == 0.0f);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: one-shot clamps and reports finished") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -85,7 +80,6 @@ TEST_CASE("unit animator: one-shot clamps and reports finished") {
     CHECK(animator.finished());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: loop wraps and does not finish") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -100,7 +94,6 @@ TEST_CASE("unit animator: loop wraps and does not finish") {
     CHECK_FALSE(animator.finished());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: blend weight runs down over blendTime") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -128,7 +121,6 @@ TEST_CASE("unit animator: blend weight runs down over blendTime") {
     CHECK_FALSE(animator.animBlend(0).has_value());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: swing animations with dual attacks") {
     M2Model m2;
     m2.sequences.push_back(M2Sequence{.id = anim::kAttack2});
@@ -142,7 +134,6 @@ TEST_CASE("unit animator: swing animations with dual attacks") {
     CHECK(aOnly2.swingAnimations() == std::pair<std::uint16_t, std::uint16_t>{anim::kAttack2, anim::kAttack2});
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: swing animations with single attack or none") {
     M2Model m1U;
     m1U.sequences.push_back(M2Sequence{.id = anim::kAttack1});
@@ -161,7 +152,6 @@ TEST_CASE("unit animator: swing animations with single attack or none") {
     CHECK(aNone.swingAnimations() == std::pair<std::uint16_t, std::uint16_t>{0, 0});
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: pending async key loading deferred") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);
@@ -183,7 +173,6 @@ TEST_CASE("unit animator: pending async key loading deferred") {
     CHECK_FALSE(animator.isPlaying());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("unit animator: pending async key loading starts on ready") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);

@@ -211,7 +211,6 @@ TEST_CASE("log lines: a formatted line fires its chat type's event with the fill
     CHECK(event == "CHAT_MSG_COMBAT_XP_GAIN");
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("log lines: the rested bonus and a discovered area, from the client's tables" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;

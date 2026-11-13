@@ -48,7 +48,6 @@ TEST_CASE("lighting: world light direction matches the original") {
     CHECK(lightDirection(0.25f).z < lightDirection(0.5f).z);                  // lowest at 06:00 and 18:00
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -77,8 +76,6 @@ TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test
 
 // GlueParent.lua's RaceLights.HUMAN as the original keeps them for the character (peeked at CharacterModelFrame
 // +0x6E8: colours quantised to bytes, times the intensity); the expected values worked out by hand from 0x00835280.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("lighting: directional lights merge into one as the client's light set does") {
     const std::array lights{
         GxDirectionalLight{.direction = {0.0f, 0.0f, -1.0f}, .ambient = glm::vec3(69.0f / 255.0f), .diffuse = {}},
@@ -111,12 +108,10 @@ TEST_CASE("lighting: directional lights merge into one as the client's light set
     CHECK(a.direct.r == doctest::Approx(0.0f));
     CHECK(a.ambient.g == doctest::Approx(0.5f));
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 // The glue character screen's ghost light (T-0405; orig: 0x004E3A20 reads LightParams 3's bands 37 and 38 at time 0):
 // LightIntBand 37 = 0x5E99C6, 38 = 0x1A3855, each a single key at 0.
-// NOLINTBEGIN(readability-function-cognitive-complexity,bugprone-unchecked-optional-access) doctest CHECKs; REQUIREd
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
+// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECKs; REQUIREd
 TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -135,4 +130,4 @@ TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip
     CHECK(ambient.b == doctest::Approx(85.0f));
     CHECK_FALSE(lights->params(0xFFFFFF, 0.0f).has_value());
 }
-// NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)
+// NOLINTEND(bugprone-unchecked-optional-access)

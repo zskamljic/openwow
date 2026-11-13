@@ -16,7 +16,6 @@
 
 using namespace ow::formats;
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("m2: anim paths") {
     CHECK(m2AnimPath("Character\\Human\\Male\\HumanMale.mdx", 4, 0) == "Character\\Human\\Male\\HumanMale0004-00.anim");
     CHECK(m2AnimPath("Foo.m2", 143, 12) == "Foo0143-12.anim");
@@ -285,7 +284,6 @@ TEST_CASE("m2: the ribbon of the rocket missile" * doctest::skip(!ow::test::clie
 // The login screen's background: its camera and light, decoded by hand from the file's bytes (python
 // struct over the 0x110 and 0x108 records). The camera's keys are spline triples although it interpolates
 // linearly; read with the value-only stride, every second key would be a tangent.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("m2: the login background's camera and light" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -325,7 +323,6 @@ TEST_CASE("m2: the login background's camera and light" * doctest::skip(!ow::tes
     CHECK(l.diffuseIntensity.sequences[0].values[0] == 0.0f);
     CHECK(l.attenuationEnd.sequences[0].values[0] == doctest::Approx(277.77777f));
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 // Every ribbon the spell models ship: the fields must be in range, which they are not when an
 // offset slips (the static floats would read neighbouring arrays' counts and offsets).
@@ -441,7 +438,6 @@ TEST_CASE("m2: resident keys keep a failed key apart and for good") {
 
 // The view through an M2 camera (T-0242): eye = base + track, looking at the target; the diagonal field of
 // view becomes a vertical one for the frame's aspect. Numbers of the login background's camera.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("m2: the view through a model's camera") {
     M2Camera c;
     c.fov = 2.0943952f;
@@ -467,5 +463,3 @@ TEST_CASE("m2: the view through a model's camera") {
     CHECK(risen.position.z == doctest::Approx(3.441488));
     CHECK(risen.pitch == doctest::Approx(-std::atan(1.0f / 21.401744f)).epsilon(1e-4));
 }
-// NOLINTEND(readability-function-cognitive-complexity)
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

@@ -394,7 +394,6 @@ TEST_CASE("frame methods: debugstack reports the caller's frames") {
 // The login screen's Model frame (T-0242): AccountLogin's XML and OnLoad, with the login background's header
 // box. Without a size of its own a model frame answers its model's box as a normalised size; the original
 // answered 317399 x 316498 at 1920x1200 (16:10, the UI 1228.8 x 768 wide).
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's box for its size") {
     UiFixture ui;
     ui.script->environment.screenWidth = 1228.8f;
@@ -442,11 +441,9 @@ TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's 
     CHECK(frame->model.glow == doctest::Approx(0.08f));
     CHECK(frame->model.sequence == 505);
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 // The ModelFFX light sets (orig: 0x004E6BE0..0x004E6E60, the parse 0x00960A10): RaceLights.HUMAN's lights as
 // SetLighting adds them, a ghost index, a fifth light dropped, a disabled light still a light, ResetLights.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("frame methods: a ModelFFX keeps the light sets GlueParent's SetLighting fills") {
     using SetId = ow::ui::Frame::ModelScene::LightSetId;
     UiFixture ui;
@@ -491,11 +488,9 @@ TEST_CASE("frame methods: a ModelFFX keeps the light sets GlueParent's SetLighti
         CHECK_FALSE(set.added);
     }
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 // SimpleHTML (T-0244): the text becomes one FontString per block, hung down the frame, as the client builds it
 // (0x0096D890 and its helpers; checked against the original's TOS, EULA and credits in docs/re/ui.md).
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     UiFixture ui;
     ui.script->environment.pixelHeight = 1200;
@@ -551,4 +546,3 @@ TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     REQUIRE(plain->html.content.size() == 1); // the old content is gone
     CHECK(plain->html.content[0]->text == "a");
 }
-// NOLINTEND(readability-function-cognitive-complexity)

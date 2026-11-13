@@ -132,7 +132,6 @@ TEST_CASE("object-sound parser reads sound id and full source guid") {
     CHECK(sound->source == 0xF130000000000123ull);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) verify every captured packet layout in one compact fixture.
 TEST_CASE("world-state parsers accept captured server payloads") {
     // Payloads from captures/2026-10-30-093204.owpk unless noted. Values are copied from
     // `owtool pkt dump <capture> --hex`; the object sound is from captures/owbot-first.owpk.

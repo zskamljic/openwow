@@ -36,7 +36,6 @@ TEST_CASE("liquid: depth ramp rows (0x8A2BF0)") {
     CHECK(liquidRampRow(close, far, 62, true) == liquidRampRow(close, far, 62, false));
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("liquid: LiquidType ramps and depth tables from the real client" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

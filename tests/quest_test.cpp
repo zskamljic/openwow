@@ -81,7 +81,6 @@ TEST_CASE("quest: a truncated or short status packet is an error") {
     CHECK(ow::net::parseQuestGiverStatus(longer).has_value());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("quest: SMSG_QUESTGIVER_STATUS_MULTIPLE from a capture") {
     const auto givers = ow::net::parseQuestGiverStatusMultiple(kMultiple);
     REQUIRE(givers.has_value());

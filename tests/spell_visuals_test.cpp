@@ -372,7 +372,6 @@ TEST_CASE("spell visuals: clear() forgets everything (a map change)") {
 // SpellVisualKit 989, the ghost (T-0405; orig: 0x004E2CE0): base effect 717 "Spells\Ghost_state.mdx" on attachment 19,
 // CharProc 1 with 9222653 (0x8CB9FD) and CharProc 14 with 0.5.
 // NOLINTBEGIN(bugprone-unchecked-optional-access) REQUIREd above each use
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("spell visuals: a kit's model colour and alpha from its CharProcs" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);

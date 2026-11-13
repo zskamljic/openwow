@@ -23,8 +23,6 @@
 #include <utility>
 #include <vector>
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-
 using ow::test::UiFixture;
 using ow::ui::InputControl;
 namespace uf = ow::net::uf;
@@ -305,7 +303,6 @@ TEST_CASE("movement: the assist test") {
 
 // FrameXML's bindings: W runs MOVEFORWARD's MoveForwardStart on the press and MoveForwardStop on the release;
 // Escape runs TOGGLEGAMEMENU, whose ToggleGameMenu clears the target first and opens the game menu after.
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("movement: W and Escape through FrameXML's bindings" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -349,5 +346,3 @@ TEST_CASE("movement: W and Escape through FrameXML's bindings" * doctest::skip(!
     }
     CHECK(ui.vm().errorCount() == errors);
 }
-
-// NOLINTEND(readability-function-cognitive-complexity)

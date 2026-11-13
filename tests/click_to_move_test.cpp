@@ -11,7 +11,7 @@
 
 using namespace ow::app;
 
-// NOLINTBEGIN(readability-function-cognitive-complexity,bugprone-unchecked-optional-access) doctest CHECK
+// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECK
 
 namespace {
 
@@ -297,4 +297,4 @@ TEST_CASE("click-to-move: turning only turns to the facing, never runs, and ends
     CHECK(frames < 10); // 90 degrees at 800 a second: 6 frames of 20 ms, the first at pi a second
 }
 
-// NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)
+// NOLINTEND(bugprone-unchecked-optional-access)

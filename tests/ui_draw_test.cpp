@@ -41,7 +41,6 @@ const ui::Frame& frame(const UiFixture& ui, const char* name) {
 
 } // namespace
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: strata and levels follow the parent, and a level change moves the children") {
     UiFixture ui;
     const std::string log = loadXml(ui, R"(<Ui>
@@ -79,8 +78,6 @@ TEST_CASE("ui draw: strata and levels follow the parent, and a level change move
 }
 
 // The login screen's account box, cut as the original cuts it (its GetTexCoord and GetPoint, T-0218).
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -129,9 +126,7 @@ TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's"
     CHECK(pieces[1]->layout.width == doctest::Approx(16.0f));
     CHECK(pieces[3]->layout.height == doctest::Approx(16.0f));
 }
-// NOLINTEND(readability-function-cognitive-complexity) doctest CHECK expansions
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: a button shows the texture for its state, a check button its check") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -167,7 +162,6 @@ TEST_CASE("ui draw: a button shows the texture for its state, a check button its
     CHECK(ui.global("CHECKS") == "1001");
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: the draw order is strata, level, creation, then layer with the textures first") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -208,7 +202,6 @@ TEST_CASE("ui draw: the draw order is strata, level, creation, then layer with t
           std::vector<std::string>{"LowArt", "LowText", "LowOver", "LowGlow", "ChildBack", "HighBack"});
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui draw: a region's look as the original keeps it") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>

@@ -105,7 +105,6 @@ ow::net::ItemStats parse(std::span<const std::uint8_t> bytes) {
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("item query: a weapon, an armour piece and a consumable as our server sends them") {
     const auto dagger = parse(kItem2092);
     CHECK(dagger.found);
@@ -145,7 +144,6 @@ TEST_CASE("item query: a weapon, an armour piece and a consumable as our server 
     CHECK(jerky.spells[0].categoryCooldown == 1000);
     CHECK(jerky.spells[1].id == 0);
 }
-// NOLINTEND(readability-function-cognitive-complexity) doctest CHECK expansions
 
 TEST_CASE("item query: an unknown entry, too many stats, a cut record, and the request") {
     ow::core::ByteWriter unknown;

@@ -48,7 +48,7 @@ bool ground(const glm::dvec3& origin, const glm::vec3&, const glm::vec3&, std::v
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity,bugprone-unchecked-optional-access) doctest CHECK expansions,
+// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECK expansions,
 // REQUIRE above
 TEST_CASE("knockback: the packet's four floats after the counter") {
     const auto bytes = knockBack(0x3EC, 5, 0.6f, -0.8f, 16.0f, -20.0f);
@@ -192,4 +192,4 @@ TEST_CASE("knockback: MSG_MOVE_KNOCK_BACK is a MovementInfo and the knockback af
     CHECK_FALSE(net::parseMove(bytes)); // the trailer is MSG_MOVE_KNOCK_BACK's alone
     CHECK_FALSE(net::parseMove(std::span(bytes).first(bytes.size() - 4), op::MSG_MOVE_KNOCK_BACK));
 }
-// NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)
+// NOLINTEND(bugprone-unchecked-optional-access)

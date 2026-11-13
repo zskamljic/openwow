@@ -109,7 +109,6 @@ std::array<std::uint32_t, 256> rampPalette() {
 
 } // namespace
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("blp: header fields are read from the documented offsets") {
     const auto bytes = makeBlp(BlpEncoding::Palette, BlpPixelFormat::Unspecified, 8, 4, 4,
                                std::vector<std::uint8_t>(kIndices.begin(), kIndices.end()), rampPalette());
@@ -585,4 +584,3 @@ TEST_CASE("blp: a shipped DXT3 texture decodes with 4-bit-quantised alpha" * doc
     CHECK(std::filesystem::exists(png));
     std::filesystem::remove(png);
 }
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

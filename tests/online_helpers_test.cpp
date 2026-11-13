@@ -109,7 +109,6 @@ TEST_CASE("app: moverState reports a jump and its takeoff speed") {
     CHECK(s.takeoffSpeed > 0.0f);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -120,8 +119,6 @@ TEST_CASE("app: mapDirectory reads Map.dbc and returns nullopt for a missing map
     CHECK_FALSE(ow::app::mapDirectory(db, 0xFFFFFFFFu).has_value());
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("app: raceLanguage reads ChrRaces.dbc's BaseLanguage: Common for a human, Orcish for an orc (T-0258)" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -190,11 +187,8 @@ TEST_CASE("app: --map takes a directory, a Map.dbc id or a map's English name (T
     CHECK_FALSE(ow::app::resolveMap(db, "99999").has_value());
     CHECK_FALSE(ow::app::resolveMap(db, "").has_value());
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 // orig: 0x004E3CD0's item loop; CCharacterComponent_WeaponAttachment 0x004EACD0 hangs slot 17 on hand point 2.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("app: the character screen hides helm and cloak by flag, and only a hunter holds the ranged weapon") {
     using ow::world::EquipmentSlot;
     ow::net::CharacterInfo c{};
@@ -230,12 +224,9 @@ TEST_CASE("app: the character screen hides helm and cloak by flag, and only a hu
     e = ow::app::characterSelectEquipment(c);
     CHECK(e.bagDisplayIds == std::array<std::uint32_t, 4>{60, 0, 0, 70}); // slots 19..22
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 // orig: 0x004E3CD0's pet scale. CreatureDisplayInfo 4449 (the imp: model 371 at scale 1, display scale 0.5);
 // CreatureFamily 23 Imp (0.5 at 1 .. 0.5 at 60), 1 Wolf (0.7 at 1 .. 1.0 at 60): 0.7 + 0.3 * 9 / 59 at level 10.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("app: the character screen's pet is scaled by its display, or its family at its level" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -257,4 +248,3 @@ TEST_CASE("app: the character screen's pet is scaled by its display, or its fami
     c.petDisplayId = 0xFFFFFF; // no display row: no pet
     CHECK_FALSE(ow::app::characterSelectPetScale(db, c).has_value());
 }
-// NOLINTEND(readability-function-cognitive-complexity)

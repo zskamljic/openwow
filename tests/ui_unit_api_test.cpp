@@ -265,7 +265,6 @@ TEST_CASE("unit events: a player's visible items changing is UNIT_INVENTORY_CHAN
     CHECK(events[0].unit == "player");
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("UnitAura, UnitBuff, UnitDebuff: the arguments 0x00608390 reads and the eleven answers") {
     UnitUi ui;
     ui.world.targetGuid = kWolf;
@@ -361,4 +360,3 @@ TEST_CASE("unit events: UNIT_AURA once a frame for each unit with an aura packet
     CHECK(events[0].unit == "target");
     CHECK(events[1].unit == "player");
 }
-// NOLINTEND(readability-function-cognitive-complexity)

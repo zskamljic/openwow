@@ -131,8 +131,7 @@ Q byName(std::string_view name, std::optional<std::string_view> rank = {}, std::
 
 } // namespace
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
-// NOLINTBEGIN(readability-function-cognitive-complexity,bugprone-unchecked-optional-access) doctest CHECK
+// NOLINTBEGIN(bugprone-unchecked-optional-access) doctest CHECK
 // expansions; REQUIREs before the uses
 TEST_CASE("auras: the player's first, then known spells', then the rest; new ones from the highest slot down") {
     World w;
@@ -358,5 +357,4 @@ TEST_CASE("auras: a mage's lists and SpellDispelType out of the client's data" *
     REQUIRE(book.find(1459));
     CHECK(book.find(1459)->dispel == 1);
 }
-// NOLINTEND(readability-function-cognitive-complexity,bugprone-unchecked-optional-access)
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)
+// NOLINTEND(bugprone-unchecked-optional-access)

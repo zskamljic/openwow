@@ -36,7 +36,6 @@ TEST_CASE("character: body regions tile the 512x512 texture without overlap") {
     CHECK(area == kBodyTextureSize * kBodyTextureSize);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -77,8 +76,6 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
 
 // What World's unit loader prepares on its thread (T-0398): the files realizeLook and M2Renderer::addUnit load, by
 // the keys they take them by, and nothing the renderers hold already.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("character: prepareLook prepares a unit's files" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -120,4 +117,3 @@ TEST_CASE("character: prepareLook prepares a unit's files" * doctest::skip(!ow::
     prepareLook(*look, once, third);
     CHECK(third.images.empty());
 }
-// NOLINTEND(readability-function-cognitive-complexity)

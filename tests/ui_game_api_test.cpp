@@ -104,8 +104,6 @@ TEST_CASE("game UI scale: the client's rule for UIParent") {
 // A resized window (orig: CSimpleTop's resize handler 0x004955E0 -> CGGameUI_UpdateUiScale 0x005240E0): UIParent's
 // scale follows the new pixel height, UPDATE_FLOATING_CHAT_WINDOWS and DISPLAY_SIZE_CHANGED fire again, and the
 // main menu bar stays at the bottom, centred (T-0342).
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("game UI scale: a resized window" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -143,4 +141,3 @@ TEST_CASE("game UI scale: a resized window" * doctest::skip(!ow::test::clientDir
     CHECK(number("MainMenuBar:GetBottom()") == doctest::Approx(0.0));
     CHECK(number("select(1, MainMenuBar:GetCenter())") == doctest::Approx(512.0));
 }
-// NOLINTEND(readability-function-cognitive-complexity)

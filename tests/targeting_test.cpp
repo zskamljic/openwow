@@ -64,7 +64,6 @@ TEST_CASE("targeting: faction template reaction (orig 0x00715440)") {
     CHECK(factions.reactionFromPlayer(1, 2) == kReactionHostile);
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("targeting: FactionTemplate.dbc reactions" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

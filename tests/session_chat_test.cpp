@@ -206,7 +206,6 @@ TEST_CASE("session: channel join and leave lines are what we know our channels b
     CHECK(s.takeChatLines().size() == 1); // the line is still shown
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: joinChannel and leaveChannel send the channel packets; the notify answers") {
     SessionFixture f;
     auto& s = f.session();
@@ -301,7 +300,6 @@ TEST_CASE("session: entering the world asks for every channel's list; SMSG_CHANN
     CHECK(s.joinedChannels().size() == 1);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: a chat that did not happen is a notification line, as a lost packet would not be") {
     SessionFixture f;
     auto& s = f.session();
@@ -335,7 +333,6 @@ TEST_CASE("session: a chat that did not happen is a notification line, as a lost
     CHECK(s.takeChatLines().empty()); // each shown once
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: the client's channel table numbers our channels; the notices carry the slot (T-0329)") {
     SessionFixture f;
     auto& s = f.session();

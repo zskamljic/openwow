@@ -23,7 +23,6 @@
 #include <string>
 #include <vector>
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 using ow::test::UiFixture;
 using ow::ui::EventArg;
 
@@ -473,7 +472,6 @@ TEST_CASE("bindings: Bindings.xml's commands and the keys bound to them") {
 // The action keys the client's way: Bindings.xml's ACTIONBUTTON2 runs ActionButtonDown(2) on the press and
 // ActionButtonUp(2) on the release, which clicks ActionButton2 (SecureActionButton_OnClick -> UseAction); the click
 // finds the button's type through GetAttribute's modifier form (0x0049F2D0: "*type1", ...).
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("actions: the 2 key uses action slot 2 through FrameXML" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -531,4 +529,3 @@ TEST_CASE("actions: Cooldown frames keep SetCooldown for the sweep") {
     CHECK(cd->cooldown.duration == 1.5);
     CHECK(ui.eval("out = select(2, pcall(Cd.SetCooldown, Cd))") == "Usage: Cd:SetCooldown(start, duration)");
 }
-// NOLINTEND(readability-function-cognitive-complexity)

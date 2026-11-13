@@ -53,8 +53,6 @@ ow::app::Options options(std::vector<std::string> args) {
 
 } // namespace
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers the cases at start-up
-
 TEST_CASE("config: what one run saves the next run loads") {
     const auto file = freshDir("round-trip") / "WTF" / "Config.wtf";
     {
@@ -152,5 +150,3 @@ TEST_CASE("config: an automated run starts from the defaults and saves nothing")
         CHECK(ow::app::configFileFor(options(args)).empty());
     }
 }
-
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

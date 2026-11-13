@@ -35,7 +35,6 @@ std::vector<std::uint8_t> listOf(std::uint8_t count, int rows) {
 
 } // namespace
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("merchant: SMSG_LIST_INVENTORY rows, and the error byte of an empty list") {
     const auto list = net::parseListInventory(listOf(2, 2));
     REQUIRE(list);
@@ -145,4 +144,3 @@ TEST_CASE("merchant: the requests' layouts") {
     CHECK(net::buildTrainerBuySpell(kVendor, 5143).size() == 12);
     CHECK(net::buildNpcGuid(kVendor).size() == 8);
 }
-// NOLINTEND(readability-function-cognitive-complexity)

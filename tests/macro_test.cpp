@@ -129,7 +129,6 @@ TEST_CASE("macros: what each line does") {
     CHECK(parseMacroLine("/dance").kind == MacroLine::Kind::Unsupported);
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("macros: a body runs line by line, in order, as Hud::runMacro takes it") {
     using Kind = ow::app::MacroLine::Kind;
     struct Ran {
@@ -164,9 +163,7 @@ TEST_CASE("macros: a body runs line by line, in order, as Hud::runMacro takes it
     ow::app::forEachMacroLine("", [&](std::string_view, const ow::app::MacroLine&) { ++calls; });
     CHECK(calls == 1);
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization) doctest registers each TEST_CASE as a static object
 TEST_CASE("macros: /cast picks the highest rank known, or the one named" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

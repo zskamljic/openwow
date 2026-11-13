@@ -226,7 +226,6 @@ TEST_CASE("session: SMSG_CANCEL_COMBAT stops our own swing (the client sends the
     CHECK(stops[0].empty());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: the login spell packets fill the spell book and the action bar") {
     SessionFixture f;
     const auto& s = f.session();
@@ -341,7 +340,6 @@ TEST_CASE("session: our cast's SMSG_SPELL_START and SMSG_SPELL_GO arrive as spel
     CHECK(s.spells().castOf(SessionFixture::kSelf) == nullptr); // the cast is over
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: MSG_CHANNEL_START and _UPDATE, only for a unit that is in the world") {
     SessionFixture f;
     const auto& s = f.session();
@@ -370,7 +368,6 @@ TEST_CASE("session: MSG_CHANNEL_START and _UPDATE, only for a unit that is in th
     REQUIRE(events.size() == 1);
     CHECK(events[0].kind == ow::client::SpellEvent::Kind::ChannelStop);
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("session: SMSG_CAST_FAILED refuses our cast; SMSG_SPELL_FAILURE interrupts another's") {
     SessionFixture f;
@@ -593,7 +590,6 @@ TEST_CASE("session: SMSG_SPELLNONMELEEDAMAGELOG and SMSG_PERIODICAURALOG are com
     CHECK(events[1].damage == 12);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)") {
     SessionFixture f;
     auto& s = f.session();
@@ -692,7 +688,6 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
     CHECK(s.corpseGuid() == 0xF120000000000011ull); // the new corpse, not the old one
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) packet setup and assertions
 TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state") {
     SessionFixture f;
     auto& s = f.session();
@@ -743,7 +738,6 @@ TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state"
     CHECK(sent[0].empty());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: mirror timers start, pause, resume, stop; types beyond 3 are ignored") {
     SessionFixture f;
     const auto& s = f.session();

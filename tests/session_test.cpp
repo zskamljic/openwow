@@ -133,7 +133,6 @@ TEST_CASE("session: SMSG_START_MIRROR_TIMER starts the breath bar") {
     CHECK(breath->scale == -1);  // NOLINT(bugprone-unchecked-optional-access) TEST_CASE REQUIRE line 130.
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: a root survives only as long as the server's own view of us says so (T-0074)") {
     SessionFixture f;
     auto const& s = f.session();
@@ -182,7 +181,6 @@ TEST_CASE("session: the server unroots us as it rooted us, ack included") {
     CHECK(a.remaining() == 0);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: a forced speed change is applied to our mover and answered") {
     SessionFixture f;
     const auto& s = f.session();
@@ -262,7 +260,6 @@ TEST_CASE("session: another unit's speed arrives through the movement opcodes (b
     f.deliver(opcode::SMSG_SPLINE_SET_RUN_SPEED, std::move(stray).data());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: MSG_MOVE_TELEPORT_ACK moves us (and echoes the ack); SMSG_NEW_WORLD clears the world") {
     SessionFixture f;
     auto& s = f.session();
@@ -313,7 +310,6 @@ TEST_CASE("session: MSG_MOVE_TELEPORT_ACK moves us (and echoes the ack); SMSG_NE
     CHECK(s.objects().find(kWolf) == nullptr);
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: the server's movement states ride on our mover and are acked") {
     SessionFixture f;
     auto& s = f.session();
@@ -402,7 +398,6 @@ TEST_CASE("session: the server's movement states ride on our mover and are acked
     CHECK_FALSE(s.moverHover());
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) doctest CHECK expansions
 TEST_CASE("session: another unit's spline move states land on that object") {
     SessionFixture f;
     auto& s = f.session();

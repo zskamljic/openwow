@@ -38,7 +38,6 @@ std::vector<std::string> readLines(const std::filesystem::path& p) {
 
 } // namespace
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 TEST_CASE("cvar: registration, lookup and defaults") {
     CVarRegistry reg;
     CHECK(reg.size() == 0);
@@ -398,4 +397,3 @@ TEST_CASE("cvar: save then load round trips every type") {
     // Group 1 is not written to Config.wtf, so it comes back unset.
     CHECK(reloaded.getString("inGroup1").value().empty());
 }
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)

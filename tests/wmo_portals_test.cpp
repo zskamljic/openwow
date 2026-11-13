@@ -95,8 +95,6 @@ TEST_CASE("wmo portals: a walk goes through a portal in view, and only from the 
     CHECK_FALSE(wrongSide.visible[1]);
 }
 
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("wmo portals: the camera's groups in Northshire Abbey, and what it sees from them" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -150,7 +148,6 @@ TEST_CASE("wmo portals: the camera's groups in Northshire Abbey, and what it see
     walkPortals(abbey, at, looking(sideRoom, sideRoom * 2.0 - out), side.slots[0], NdcRect(), true, away);
     CHECK_FALSE(away.exteriorSeen);
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
 TEST_CASE("wmo portals: a 0x80 liquid cell is cut by the portals into groups with liquid of their own") {
     // Group 0 (y > 0) has a 2x1 grid of cells from (-4.17, -2) - the second row straddles the portal at y = 0 - and

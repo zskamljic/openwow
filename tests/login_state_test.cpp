@@ -120,7 +120,6 @@ TEST_CASE("login state: SMSG_SET_PROFICIENCY is an item class and its subclass m
     CHECK(longPacket.error() == "trailing bytes after set proficiency");
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity) parser cases and captured-packet assertions
 TEST_CASE("login state: SMSG_INITIALIZE_FACTIONS is 128 standings") {
     const auto factions = ow::net::parseInitializeFactions(spanOf(kInitializeFactions));
     REQUIRE(factions.has_value());

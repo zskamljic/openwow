@@ -64,7 +64,6 @@ std::string box(float x, float y) {
 
 } // namespace
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: the frame under the mouse is the top mouse frame, inside its hit rect insets") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -106,7 +105,6 @@ TEST_CASE("ui input: the frame under the mouse is the top mouse frame, inside it
     CHECK(errors(ui).empty());
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: a button clicks on the release over it, for the clicks it registered") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -162,7 +160,6 @@ TEST_CASE("ui input: a button clicks on the release over it, for the clicks it r
     CHECK(errors(ui).empty());
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: the frame pressed first holds the mouse until every button is up") {
     // orig: CSimpleTop's mouse down 0x00495470 and up 0x004947A0, CSimpleButton's 0x0096FA80 and 0x0096FB60.
     UiFixture ui;
@@ -238,7 +235,6 @@ TEST_CASE("ui input: the frame pressed first holds the mouse until every button 
     CHECK(errors(ui).empty());
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -323,7 +319,6 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     CHECK(errors(ui).empty());
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: without an edit box's focus, keys go to the top keyboard frame") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -353,7 +348,6 @@ TEST_CASE("ui input: without an edit box's focus, keys go to the top keyboard fr
     CHECK(errors(ui).empty());
 }
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: DefaultServerLogin hands the account and password to the host") {
     UiFixture ui;
     ui.script->registerGlueApi();
@@ -372,8 +366,6 @@ TEST_CASE("ui input: DefaultServerLogin hands the account and password to the ho
 
 // The shipped login screen: the account box has the focus when the screen shows, Tab goes to the password,
 // and both Enter and the Login button log in with what was typed.
-// NOLINTBEGIN(readability-function-cognitive-complexity) doctest CHECK expansions
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
@@ -418,9 +410,7 @@ TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::sk
     }
     CHECK(glue.vm().errors().empty());
 }
-// NOLINTEND(readability-function-cognitive-complexity)
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui: OnUpdate runs once a frame on the visible frames") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -438,7 +428,6 @@ TEST_CASE("ui: OnUpdate runs once a frame on the visible frames") {
 
 // T-0399: only the frames with a handler are visited, still in the order they were made, and a handler that
 // sets, clears or creates handlers mid-update sees the same result the old scan of every frame gave.
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui: OnUpdate order is the order frames were made, whoever sets a handler when") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -471,7 +460,6 @@ TEST_CASE("ui: OnUpdate order is the order frames were made, whoever sets a hand
 }
 
 // orig: 0x00815400: the first letter decides, then "on"/"enabled".
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui: XML booleans read as the client reads them") {
     const auto read = [](const char* text) {
         const std::string value = text;
@@ -488,7 +476,6 @@ TEST_CASE("ui: XML booleans read as the client reads them") {
 
 // ChatFrameEditBoxTemplate's box: historyLines="32" ignoreArrows="true" (orig: CSimpleEditBox_LoadXML 0x00967290;
 // the key handler 0x00967760 hands a plain arrow on, Alt-Up/Down recall lines, 0x00966670/0x00966600).
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cert-err58-cpp) doctest registers it at start-up
 TEST_CASE("ui input: a chat edit box's history comes back with Alt-Up and Alt-Down") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>

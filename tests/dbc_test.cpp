@@ -70,7 +70,6 @@ std::vector<std::uint8_t> createSyntheticDbc() {
 
 } // namespace
 
-// NOLINTBEGIN(bugprone-throwing-static-initialization,cert-err58-cpp) doctest: TEST_CASEs are statics
 // A header can claim billions of fields with nothing behind them: recordCount 0, recordSize 0 and
 // fieldCount 0x40000000 still add up to the 20-byte header, so load() accepts the file (the size
 // check is what ties the records to the data). Comparing recordSize against fieldCount * 4 in 32-bit
@@ -703,4 +702,3 @@ TEST_CASE("dbc: the schema's declared layout wins for tables that have one") {
     CHECK(ow::db::findTableLayout("CHRCLASSES.dbc") == ow::db::findTableLayout("ChrClasses.dbc"));
     CHECK(ow::db::findTableLayout("DBFilesClientChrRaces.dbc") == nullptr);
 }
-// NOLINTEND(bugprone-throwing-static-initialization,cert-err58-cpp)
