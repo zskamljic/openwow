@@ -6,6 +6,9 @@
 #include "shaders/glowComposite_frag.hpp"
 #include "shaders/glowDeath_frag.hpp"
 #include "shaders/glowGauss_frag.hpp"
+#include "shaders/netherBlur_frag.hpp"
+#include "shaders/netherBlur_vert.hpp"
+#include "shaders/netherCombine_frag.hpp"
 #include "shaders/post_vert.hpp"
 
 #include <format>
@@ -23,13 +26,26 @@ struct CompositePush {
 // The original renders the glow at a quarter of the screen size (the 4x4 box pass, docs/re/glow.md).
 constexpr std::uint32_t kDownsample = 4;
 
+// netherBlur.vert's push constants.
+struct NetherBlurPush {
+    std::array<std::uint32_t, 12> grid;
+    std::array<float, 2> step;
+    float baseAngle;
+};
+// The nether blur's grid: 5x5 cells of two triangles (0x008C0F00(6, 6)).
+constexpr std::uint32_t kNetherGridVertices = 5 * 5 * 6;
+// One tap of the nether blur, in scene pixels: c1.x = 8 texels of the scene in 0x007E9B10 (in the RECT path the
+// same 8 pixels on both axes; the pow2 2D path scales the vertical step by its texture's height / width).
+constexpr float kNetherTapPixels = 8.0f;
+
 using Stage = vk::PipelineStageFlagBits2;
 using Access = vk::AccessFlagBits2;
 
 vk::raii::Pipeline createPostPipeline(const vk::raii::Device& dev, vk::PipelineLayout layout, vk::Format format,
-                                      std::span<const std::uint32_t> fragment) {
+                                      std::span<const std::uint32_t> fragment,
+                                      std::span<const std::uint32_t> vertex = kPostVert) {
     return createMeshPipeline(dev, {
-                                       .vertexShader = kPostVert,
+                                       .vertexShader = vertex,
                                        .fragmentShader = fragment,
                                        .bindings = {},
                                        .attributes = {},
@@ -39,9 +55,11 @@ vk::raii::Pipeline createPostPipeline(const vk::raii::Device& dev, vk::PipelineL
                                    });
 }
 
-// Draws one full-screen triangle into `target` (colour-attachment layout, contents discarded).
+// Draws one full-screen triangle (or `vertices` of the bound vertex shader's own) into `target` (colour-attachment
+// layout, contents discarded).
 template <typename Bind>
-void fullScreenPass(const vk::raii::CommandBuffer& cmd, vk::ImageView target, vk::Extent2D extent, const Bind& bind) {
+void fullScreenPass(const vk::raii::CommandBuffer& cmd, vk::ImageView target, vk::Extent2D extent, const Bind& bind,
+                    std::uint32_t vertices = 3) {
     const vk::RenderingAttachmentInfo color{
         .imageView = target,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -64,7 +82,7 @@ void fullScreenPass(const vk::raii::CommandBuffer& cmd, vk::ImageView target, vk
                        });
     cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
     bind();
-    cmd.draw(3, 1, 0, 0);
+    cmd.draw(vertices, 1, 0, 0);
     cmd.endRendering();
 }
 
@@ -178,6 +196,19 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
     g->m_gauss = createPostPipeline(dev, *g->m_gaussLayout, format, kGlowGaussFrag);
     g->m_composite = createPostPipeline(dev, *g->m_compositeLayout, format, kGlowCompositeFrag);
     g->m_death = createPostPipeline(dev, *g->m_compositeLayout, format, kGlowDeathFrag);
+    const vk::PushConstantRange netherPush{
+        .stageFlags = vk::ShaderStageFlagBits::eVertex,
+        .size = sizeof(NetherBlurPush),
+    };
+    g->m_netherBlurLayout = vk::raii::PipelineLayout(dev, {
+                                                              .setLayoutCount = 1,
+                                                              .pSetLayouts = &*g->m_setLayout,
+                                                              .pushConstantRangeCount = 1,
+                                                              .pPushConstantRanges = &netherPush,
+                                                          });
+    g->m_netherBlur = createPostPipeline(dev, *g->m_netherBlurLayout, format, kNetherBlurFrag, kNetherBlurVert);
+    // The combine takes the composite's two sets; its one push constant, alpha, sits where CompositePush::glow does.
+    g->m_netherCombine = createPostPipeline(dev, *g->m_compositeLayout, format, kNetherCombineFrag);
     return g;
 } catch (const vk::SystemError& e) {
     return std::unexpected(std::format("glow: {}", e.what()));
@@ -199,6 +230,10 @@ void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, cons
     };
 
     toShaderRead(cmd, m_scene);
+    if (params.effect == ScreenEffect::NetherWorld) {
+        recordNether(cmd, target, params.nether);
+        return;
+    }
     toAttachment(cmd, m_quarterA);
     fullScreenPass(cmd, m_quarterA.view(), m_quarter, [&] {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_box);
@@ -214,6 +249,43 @@ void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, cons
         bindSet(*m_compositeLayout, kQuarterASet, 1);
         cmd.pushConstants<CompositePush>(*m_compositeLayout, vk::ShaderStageFlagBits::eFragment, 0,
                                          CompositePush{.glow = params.glow, .blurAmount = params.blurAmount});
+    });
+}
+
+// orig: PassNetherBlur render @ 0x007E9B10, PassNetherCombine render @ 0x007E8C80 (docs/re/glow.md "Nether world"):
+// the scene blurred into quarter B, B blurred again into quarter A, then A combined with the scene. Expects the scene
+// image in shader-read layout.
+void Glow::recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const NetherParams& nether) const {
+    const NetherBlurPush push{
+        .grid = nether.grid,
+        .step =
+            {
+                kNetherTapPixels / static_cast<float>(m_extent.width),
+                kNetherTapPixels / static_cast<float>(m_extent.height),
+            },
+        .baseAngle = nether.baseAngle,
+    };
+    const auto blur = [&](std::size_t source, const Image& dest) {
+        toAttachment(cmd, dest);
+        fullScreenPass(
+            cmd, dest.view(), m_quarter,
+            [&] {
+                cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_netherBlur);
+                cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_netherBlurLayout, 0, *m_sets[source],
+                                       nullptr);
+                cmd.pushConstants<NetherBlurPush>(*m_netherBlurLayout, vk::ShaderStageFlagBits::eVertex, 0, push);
+            },
+            kNetherGridVertices);
+        toShaderRead(cmd, dest);
+    };
+    blur(kSceneSet, m_quarterB);
+    blur(kQuarterBSet, m_quarterA);
+    fullScreenPass(cmd, target, m_extent, [&] {
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_netherCombine);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_compositeLayout, 0, *m_sets[kSceneSet], nullptr);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_compositeLayout, 1, *m_sets[kQuarterASet], nullptr);
+        cmd.pushConstants<CompositePush>(*m_compositeLayout, vk::ShaderStageFlagBits::eFragment, 0,
+                                         CompositePush{.glow = nether.alpha, .blurAmount = 0.0f});
     });
 }
 

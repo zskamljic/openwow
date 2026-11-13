@@ -22,6 +22,9 @@
 namespace ow::vfs {
 class FileSystem;
 }
+namespace ow::core {
+class CVarRegistry;
+}
 namespace ow::db {
 class Database;
 }
@@ -57,7 +60,17 @@ public:
     // The player's ScreenEffect.dbc row (app::playerScreenEffect; 0 none): its full-screen effect over the world and
     // its LightParams slot for the world's light (orig: 0x004F7020, app::worldScreenEffect). Looked up when it changes.
     void setScreenEffect(std::uint32_t id);
-    [[nodiscard]] gx::ScreenEffect screenEffect() const { return m_screenEffect.effect; }
+    // This frame's full-screen effect: the row's, moved on by `dt` (the nether world's field and fade), or the glow
+    // with nothing to add when the row's effect is switched off by its CVar (screenEffectCVar).
+    void updateScreenEffect(float dt, const world::Camera& camera, const core::CVarRegistry& cvars);
+    // What updateScreenEffect decided; the glow until it runs.
+    struct FrameEffect {
+        gx::ScreenEffect effect = gx::ScreenEffect::Glow;
+        bool disabled = false; // the effect's CVar is 0: no effect at all (out = scene)
+        gx::NetherParams nether;
+        void apply(gx::GlowParams& params) const;
+    };
+    [[nodiscard]] const FrameEffect& frameEffect() const { return m_frameEffect; }
     // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);
     // {0, 0} when it has none. Read once, at load().
     [[nodiscard]] std::pair<std::uint16_t, std::uint16_t> swingAnimations() const { return m_swingAnimations; }
@@ -92,6 +105,8 @@ private:
     bool m_ghostLook = false;
     std::uint32_t m_screenEffectId = 0;
     WorldScreenEffect m_screenEffect; // the row's, applied to each world load() makes
+    NetherWorldMotion m_nether;
+    FrameEffect m_frameEffect;
     std::pair<std::uint16_t, std::uint16_t> m_swingAnimations{};
     float m_unitScale = 1.0f;
 };

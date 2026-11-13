@@ -53,6 +53,8 @@ struct FrameStats {
 
 class Renderer {
 public:
+    // Whether full-screen effects run (the glow pipeline exists: not --no-glow); the client's *(*0x00D45774 + 0x30).
+    [[nodiscard]] bool fullScreenEffects() const { return m_glow != nullptr; }
     static std::expected<std::unique_ptr<Renderer>, std::string> create(SDL_Window* window,
                                                                         const RendererOptions& options);
 

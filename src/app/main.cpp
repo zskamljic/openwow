@@ -425,9 +425,9 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                                         float t, HudView hud = {}) {
     ow::gx::RecordFn record;
     if (auto* world = scene.world()) {
-        record = [world, &camera, hud, effect = scene.screenEffect()](const ow::gx::FrameContext& frame) {
+        record = [world, &camera, hud, &effect = scene.frameEffect()](const ow::gx::FrameContext& frame) {
             world->draw(frame, camera);
-            frame.glow->effect = effect;
+            effect.apply(*frame.glow);
             (*frame.endScene)(); // the HUD and the UI are drawn over the effect
             if (hud.hud && hud.session && hud.presenter) {
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
@@ -754,6 +754,7 @@ private:
             }
             step = stepWorld(frame, options, m_window, scene, session.get(), presenter, *m_db, options.camera, wheel,
                              ui, phases);
+            scene.updateScreenEffect(frame.dt, options.camera, m_config->cvars());
             faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
             step = step.and_then([&] {
                 return phases.time(FramePhases::Phase::Render, [&] {

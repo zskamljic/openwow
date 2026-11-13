@@ -1,10 +1,12 @@
 #pragma once
 
-// Full-screen effects over the 3D scene (docs/re/glow.md): the original's ffxGlow, and its ffxDeath while the player is
-// a ghost. Both blur the same way:
+// Full-screen effects over the 3D scene (docs/re/glow.md): the original's ffxGlow, its ffxDeath while the player is
+// a ghost, and its ffxNetherWorld while invisible. The glow and the death effect blur the same way:
 //   blur  = gauss(box4x4(scene)) at a quarter of the screen size
 // glow:   out = mix(scene, blur, blurAmount) + blur^2 * glow
 // death:  L = luma(scene + blur^2 * glow); out = L + tint * saturate(4 L (1 - L))
+// nether world: two 4-tap blurs along a drifting direction field into the quarter images, then
+//         r = 0.5 scene + blur; out = mix(scene, (0.5 r + (r.r + r.g + r.b) / 6) * tint, alpha)
 // The scene is rendered into sceneImage(); record() then draws the result into the target.
 
 #include "ow/gx/device.hpp"
@@ -21,14 +23,26 @@ namespace ow::gx {
 
 // Which of the original's effects is active (orig: 0x008C02E0 sets it, *0x00D45780).
 enum class ScreenEffect : std::uint8_t {
-    Glow,  // EffectGlow (0x008BFE80)
-    Death, // the ghost's: ffxDeath (0x007EA260; ScreenEffect.dbc type 1 in the world, 0x004F7020)
+    Glow,        // EffectGlow (0x008BFE80)
+    Death,       // the ghost's: ffxDeath (0x007EA260; ScreenEffect.dbc type 1 in the world, 0x004F7020)
+    NetherWorld, // invisibility's: ffxNetherWorld (0x007EA470; ScreenEffect.dbc type 2)
+};
+
+// The nether world's per-frame state (orig: its blur pass 0x007E9B10 and combine pass 0x007E8C80), kept by the app.
+struct NetherParams {
+    static constexpr std::size_t kGridVertices = 36; // a 6x6 grid, row by row from the top
+    // Each vertex's byte of the direction field, round((v + 1) * 127.5) for v in [-1, 1], four to a word (the shader
+    // reads them as uvec4[3]).
+    std::array<std::uint32_t, 12> grid{};
+    float baseAngle = 0.0f; // radians: the camera's angle plus 0.5 cos T
+    float alpha = 0.0f;     // the combine's fade in, 0 .. 0.75
 };
 
 struct GlowParams {
     float glow = 0.0f;       // LightParams glow of the zone (0 = no glow); the death pass's blur^2 weight too
     float blurAmount = 0.0f; // lerp of the whole frame towards the blur (the drunk effect; not in the death pass)
     ScreenEffect effect = ScreenEffect::Glow;
+    NetherParams nether; // ScreenEffect::NetherWorld only
 };
 
 class Glow {
@@ -40,13 +54,15 @@ public:
     // The colour target the scene is rendered into (format and size as given to create()).
     [[nodiscard]] const Image& sceneImage() const { return m_scene; }
 
-    // Records the three passes (the last one the glow's or the death's, by params.effect). Expects the scene image in
+    // Records the passes of params.effect: box, two Gauss and the glow's or the death's composite; or the nether
+    // world's two blurs and its combine. Expects the scene image in
     // colour-attachment layout with the scene written, and `target` in colour-attachment layout; leaves the scene image
     // in shader-read layout and `target` written.
     void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const GlowParams& params) const;
 
 private:
     Glow() = default;
+    void recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const NetherParams& nether) const;
 
     // Indices into m_sets: which image a descriptor set samples.
     static constexpr std::size_t kSceneSet = 0, kQuarterASet = 1, kQuarterBSet = 2, kSetCount = 3;
@@ -59,7 +75,9 @@ private:
     vk::raii::DescriptorPool m_pool{nullptr};
     std::array<vk::raii::DescriptorSet, kSetCount> m_sets{nullptr, nullptr, nullptr};
     vk::raii::PipelineLayout m_boxLayout{nullptr}, m_gaussLayout{nullptr}, m_compositeLayout{nullptr};
+    vk::raii::PipelineLayout m_netherBlurLayout{nullptr};
     vk::raii::Pipeline m_box{nullptr}, m_gauss{nullptr}, m_composite{nullptr}, m_death{nullptr};
+    vk::raii::Pipeline m_netherBlur{nullptr}, m_netherCombine{nullptr};
 };
 
 } // namespace ow::gx

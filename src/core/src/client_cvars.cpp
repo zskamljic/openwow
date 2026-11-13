@@ -41,8 +41,10 @@ constexpr auto kComputedCVars = std::to_array<ClientCVar>({
     {.name = "mouseSpeed", .defaultValue = "1.0", .flags = 0},
     // 0x004D1600: 1 when the sound device has two or more outputs (0x0086B240); there is no sound device yet.
     {.name = "Sound_EnableDSPEffects", .defaultValue = "1", .flags = 0},
-    // The full-screen effects (0x007EA260, 0x007EA5F0, 0x008BFE80): 1 when the device supports them, as ours does.
+    // The full-screen effects (0x007EA260, 0x007EA470, 0x007EA5F0, 0x008BFE80): 1 when the device supports them, as
+    // ours does.
     {.name = "ffxDeath", .defaultValue = "1", .flags = 1},
+    {.name = "ffxNetherWorld", .defaultValue = "1", .flags = 1},
     {.name = "ffxSpecial", .defaultValue = "1", .flags = 1},
     {.name = "ffxGlow", .defaultValue = "1", .flags = 1},
     {.name = "gxMaximize", .defaultValue = "0", .flags = 3}, // 0x0076A630, as gxWindow

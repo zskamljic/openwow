@@ -3,6 +3,8 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
+#include <cmath>
+#include <numbers>
 #include <ranges>
 
 namespace ow::app {
@@ -55,21 +57,99 @@ std::uint32_t playerScreenEffect(const PlayerScreenState& state,
     return 0;
 }
 
-// orig: CGWorldFrame_SetScreenEffect @ 0x004F7020 (docs/re/glow.md). Not done here: type 2's fog (0x007ED870 with
-// the colour 0xFF4C4C63) and full-screen effect (ffxNetherWorld, *0x00B74360), type 3's (ffxSpecial, *0x00B7435C,
-// given the row's params), and the row's ambience and music (0x004C8FA0); those rows keep the glow (T-0410).
-WorldScreenEffect worldScreenEffect(const std::optional<ScreenEffectRow>& row) {
+// orig: CGWorldFrame_SetScreenEffect @ 0x004F7020 (docs/re/glow.md). Not done here: type 3 (ffxSpecial, *0x00B7435C,
+// given the row's params; T-0411) keeps the glow, as the client does on a device without it (0x00682D20); the row's
+// ambience and music (0x004C8FA0) are not played.
+WorldScreenEffect worldScreenEffect(const std::optional<ScreenEffectRow>& row, bool fullScreenEffects) {
     WorldScreenEffect out;
     if (!row) {
-        return out; // the glow, no light slot (0x007ECEE0)
+        return out; // the glow, the light's fog, no light slot (0x007ED820, 0x007ECEE0)
     }
     if (row->type == 1) {
         out.effect = gx::ScreenEffect::Death;
+    } else if (row->type == 2) {
+        // DayNight_OverrideFog(0.7 (0x009E2EC0), 150 (0x009F989C), colour, 0): white when the device runs full-screen
+        // effects (*(*0x00D45774 + 0x30)), else 0xFF4C4C63.
+        out.effect = gx::ScreenEffect::NetherWorld;
+        out.fog = world::FogOverride{
+            .color = fullScreenEffects ? glm::vec3(1.0f) : glm::vec3(0x4C, 0x4C, 0x63) / 255.0f,
+            .end = 150.0f,
+            .startScalar = 0.7f,
+        };
     }
     // DayNight_SetLightParamsSlot (0x007ECEC0): 0..7, anything else none.
     if (row->lightParamsSlot >= 0 && row->lightParamsSlot <= 7) {
         out.lightParamsSlot = static_cast<std::size_t>(row->lightParamsSlot);
     }
+    return out;
+}
+
+const char* screenEffectCVar(gx::ScreenEffect effect) {
+    switch (effect) {
+    case gx::ScreenEffect::Death: return "ffxDeath";             // 0x007EA260
+    case gx::ScreenEffect::NetherWorld: return "ffxNetherWorld"; // 0x007EA470
+    case gx::ScreenEffect::Glow: break;
+    }
+    return nullptr;
+}
+
+// orig: part of PassNetherBlur render @ 0x007E9B10
+float netherCameraAngle(const glm::vec3& right, const glm::vec3& up, const glm::vec3& forward) {
+    // Row 0 of the view matrix: the world's +x in view space. The client divides by z when |z| > 1e-4 (0x009E8CD0).
+    float x = right.x;
+    float y = up.x;
+    const float z = forward.x;
+    if (std::abs(z) > 1e-4f) {
+        x /= z;
+        y /= z;
+    }
+    const float length = std::hypot(x, y);
+    if (length == 0.0f) {
+        return 0.0f;
+    }
+    const float angle = std::acos(std::clamp(x / length, -1.0f, 1.0f));
+    return y / length < 0.0f ? 2.0f * std::numbers::pi_v<float> - angle : angle;
+}
+
+// orig: PassNetherBlur constructor @ 0x007E8990
+NetherWorldMotion::NetherWorldMotion() {
+    for (auto& keys : m_keys) {
+        refill(keys);
+    }
+}
+
+void NetherWorldMotion::refill(Keys& keys) {
+    // Uniform in (-1, 1) (0x007E8990: 1 - 2 (r - 1) for r in [1, 2), then fmod 1).
+    std::uniform_real_distribution<float> value(-1.0f, 1.0f);
+    for (float& v : keys) {
+        v = value(m_random);
+    }
+}
+
+// orig: PassNetherBlur render @ 0x007E9B10, PassNetherCombine render @ 0x007E8C80
+gx::NetherParams NetherWorldMotion::update(float dt, float cameraAngle) {
+    constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
+    constexpr float kKeyRate = 1.5f;   // key frames per second (0x00A41B18)
+    constexpr float kMaxAlpha = 0.75f; // 0x00A4179C
+    m_clock = std::fmod(m_clock + 2.0f * dt, kTwoPi);
+    gx::NetherParams out;
+    out.baseAngle = 0.5f * std::cos(m_clock) + cameraAngle;
+    if (m_t > 1.0f) { // the next key frame: from <- to <- next <- (from, refilled)
+        m_t = std::fmod(m_t, 1.0f);
+        m_order = {m_order[1], m_order[2], m_order[0]};
+        refill(m_keys.at(m_order[2]));
+    }
+    const Keys& from = m_keys.at(m_order[0]);
+    const Keys& to = m_keys.at(m_order[1]);
+    for (std::size_t i = 0; i < kValues; ++i) {
+        const float v = to.at(i) * m_t + (1.0f - m_t) * from.at(i);
+        // The vertex colour byte (0x008C0DE0: round((v + 1) * 127.5)).
+        const auto byte = static_cast<std::uint32_t>(std::lround(std::clamp((v + 1.0f) * 127.5f, 0.0f, 255.0f)));
+        out.grid.at(i / 4) |= byte << (8 * (i % 4));
+    }
+    m_t += dt * kKeyRate;
+    m_alpha = std::min(m_alpha + dt, kMaxAlpha);
+    out.alpha = m_alpha;
     return out;
 }
 

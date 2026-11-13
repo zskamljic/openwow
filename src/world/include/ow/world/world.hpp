@@ -149,6 +149,9 @@ public:
     void setLightParamsSlot(std::optional<std::size_t> slot) {
         m_lightParamsSlot = slot && *slot < 8 ? slot : std::nullopt;
     }
+    // A fog in place of the light's outdoor fog (a ScreenEffect row's, type 2); a WMO's fog still blends over it.
+    // nullopt puts the light's back (orig: DayNight_OverrideFog/RestoreFog @ 0x007ED870/0x007ED820).
+    void setFogOverride(std::optional<FogOverride> fog) { m_fogOverride = fog; }
     // A second light for the units given it with setUnitOwnLight (with what is attached to them), as the client
     // lights a model through its own light set (the glue character, orig: 0x004E3A20 per model). Without one they
     // take the scene's light.
@@ -282,6 +285,7 @@ private:
     bool m_skyVisible = true;
     std::optional<LightState> m_sceneLight;                              // setSceneLight
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
+    std::optional<FogOverride> m_fogOverride;                            // setFogOverride
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight
 
     // Streaming state.

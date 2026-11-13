@@ -964,6 +964,22 @@ void World::setSpecular(bool enabled) {
     m_terrain->setSpecular(enabled);
 }
 
+namespace {
+
+// An overriding fog replaces the outdoor one: its colour, its end (clipped to the far plane) and its start scalar
+// (orig: DayNight_UpdateFog @ 0x007F16F0 with *0x00D38AD0 set). Its fourth value (*0x00D38B98, 0x007ECD00) has no
+// counterpart in our fog.
+void applyFogOverride(LightState& light, const std::optional<FogOverride>& fog, float farPlane) {
+    if (!fog) {
+        return;
+    }
+    light.colors[std::to_underlying(LightColor::Fog)] = fog->color;
+    light.fogEnd = std::min(fog->end, farPlane);
+    light.fogStart = light.fogEnd * fog->startScalar;
+}
+
+} // namespace
+
 void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     // What nobody has used for the grace period goes: models first, so their textures go idle too.
     m_wmos->collect();
@@ -993,6 +1009,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
                               ? std::min(kCameraRay, static_cast<float>(camera.position.z - *ground))
                               : kCameraRay;
     const auto location = m_wmos->cull(camera, viewProj, maxDrop);
+    applyFogOverride(light, m_fogOverride, camera.farPlane);
     // Inside a WMO with fogs of its own, they take over from the outdoor fog by how far in we are
     // (orig: 0x007F16F0 lerps the day/night fog toward 0x007A1150's; docs/formats/wmo.md#fog).
     if (const auto wmoFog = m_wmos->fogAt(camera.position)) {

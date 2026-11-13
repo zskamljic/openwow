@@ -78,6 +78,14 @@ struct LightState {
     [[nodiscard]] glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
 };
 
+// A fog that takes the place of the light's outdoor fog (orig: DayNight_OverrideFog @ 0x007ED870, read by
+// DayNight_UpdateFog @ 0x007F16F0; ScreenEffect.dbc type 2 sets it, docs/re/lighting.md "Fog override").
+struct FogOverride {
+    glm::vec3 color{1.0f};
+    float end = 150.0f;       // yards, clipped to the far plane
+    float startScalar = 0.7f; // start = end * startScalar
+};
+
 class LightSystem {
 public:
     static std::expected<LightSystem, std::string> load(const db::Database& db);

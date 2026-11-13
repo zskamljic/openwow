@@ -565,6 +565,7 @@ address	name	status	type	notes
 0x00AF4680	typeid_PLAYERNAMEDESC	named	class TypeDescriptor	RTTI type descriptor .?AVPLAYERNAMEDESC@@
 0x00AF48D4	typeid_WORLDTEXTSTRING	named	struct TypeDescriptor	RTTI type descriptor .?AUWORLDTEXTSTRING@@
 0x00AF48F4	typeid_SWorldTextIcon	named	struct TypeDescriptor	RTTI type descriptor .?AUSWorldTextIcon@@
+0x00AF4940	g_netherCombineColor	named	float[4]	PassNetherCombine c0: (0.6, 0.6, 0.78, alpha) (T-0410)
 0x00AF4A4C	typeid_LightRef	named	struct TypeDescriptor	RTTI type descriptor .?AULightRef@@
 0x00AF4D1C	typeid_LightRec	named	class TypeDescriptor	RTTI type descriptor .?AVLightRec@@
 0x00AF4D34	typeid_AreaLightOverride	named	struct TypeDescriptor	RTTI type descriptor .?AUAreaLightOverride@@
@@ -814,6 +815,8 @@ address	name	status	type	notes
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
 0x00D31990	g_liquidInteriorLight	named	CGxLight	interior liquid's light, built once by 0x7D4F40: directional (0,0,-1), diffuse (1,1,1) (T-0121)
 0x00D380A0	g_unitNameMask	named	uint32	UnitName* CVar bits (0x007E60E0); docs/re/unit-names.md (T-0373)
+0x00D38150	g_netherClock	named	float	PassNetherBlur sway clock, fmod(T + 2dt, 2pi) (T-0410)
+0x00D38AD0	g_fogOverrideActive	named	int	set by DayNight_OverrideFog 0x007ED870, cleared by 0x007ED820; 0x007F16F0 then takes the override fog (T-0410)
 0x00D38B00	g_dayNight	named	DayNight	DayNight state (returned by 0x007ECEF0): +0x04 time of day 0..1, +0x19C world light direction (direction the light travels, unnormalised) (T-0103)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position
 0x00D38B58	g_lightParamsSlot	named	int32_t	LightParams slot of the light rows (0..7, -1 none), 0x007ECEC0 (T-0406)
@@ -835,3 +838,5 @@ address	name	status	type	notes
 0x00D43BD4	g_proceduralOceanDepthTex	named	CGxTex*	proceduralOceanDepthTex (0x8A2E20) (T-0098)
 0x00D43BD8	g_proceduralRiverDepthTex	named	CGxTex*	proceduralRiverDepthTex (0x8A2E20) (T-0098)
 0x00D45780	g_activeScreenEffect	understood	void*	the active full-screen effect (glow, death, ...), 0x008C02E0 (T-0406)
+0x00D45810	g_ffxQuarterA	named	FFXTexture	quarter-size FFX target (0x008C15F0); glow Gauss, nether blur output (T-0410)
+0x00D4582C	g_ffxQuarterB	named	FFXTexture	quarter-size FFX target (0x008C15F0); glow Gauss, nether blur intermediate (T-0410)

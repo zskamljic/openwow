@@ -1,4 +1,4 @@
-# Full-screen glow (`ffxGlow`) and the ghost's effect (`ffxDeath`)
+# Full-screen glow (`ffxGlow`), the ghost's effect (`ffxDeath`) and the nether world (`ffxNetherWorld`)
 
 Status: **reimplemented and verified (T-0104, 2026-10-14)** in `ow::gx::Glow` (`src/gx/src/glow.cpp`,
 shaders `src/gx/shaders/glow*.frag`), driven by `LightState::glow`.
@@ -68,16 +68,56 @@ a grey picture, tinted pale blue in the mid-tones. openwow: `gx::ScreenEffect::D
   the row also sets the light's LightParams slot (`0x007ECEC0`; the ghost's 4, docs/re/lighting.md "Light params
   slots") and ambience 462 / music 36. openwow (T-0407): `app::playerScreenEffect` picks the row as 0x004F88B0 does
   (auras first, walked from the last; no arena test, as no battlefield status is kept), `app::worldScreenEffect`
-  applies type 1 and the light slot. Types 2 (fog override 0x007ED870 and `ffxNetherWorld`, 0x007EA470) and 3
-  (`ffxSpecial`, 0x007EA5F0) keep the glow, and the ambience and music are not played: T-0410.
+  applies type 1 and the light slot; type 2 since T-0410 (next section). Type 3 (`ffxSpecial`, 0x007EA5F0) keeps the
+  glow (T-0411), and the ambience and music are not played (T-0127).
 
 - **Off:** an effect is enabled (`0x008C1270`, its vtable +4) only when every pass is supported and its CVar's value
   is non-zero; `FFX_BeginScene`/`FFX_EndScene` apply nothing otherwise. So with `ffxDeath 0` a ghost's frame gets no
-  effect at all, not the glow. openwow: `app::GlueModelScene::draw` reads `ffxDeath` (T-0408); the world does not yet.
+  effect at all, not the glow. openwow: `app::GlueModelScene::draw` reads `ffxDeath` (T-0408); the world reads
+  `ffxDeath` and `ffxNetherWorld` (`app::Scene::updateScreenEffect`, T-0410). `ffxGlow` is not read yet.
 
 Verified (T-0406): the original's glue screen with a ghost selected, captured with `SetCVar("ffxDeath", "0")` and
 `"1"`; the formula above applied to the first predicts the second within 1–5 levels on still patches (wall
 (28,51,68) → predicted (99,138,151), captured (100,139,152)).
+
+## The nether world (`ffxNetherWorld`, T-0410)
+
+ScreenEffect.dbc type 2 (81 "Invis Screen Effect", 121, 221, 342; spells with aura 260 and those misc values, e.g.
+44856, or the invisibility glow flag): `0x004F7020` overrides the fog (docs/re/lighting.md "Fog override") and
+activates `EffectNetherWorld` (`0x007EA470`, `*0x00B74360`, vtable `0x00A418EC`; CVar `ffxNetherWorld` "full screen
+nether world effect (for invisibility)", default 1). Two passes; shaders `FFXNetherBlur` (vertex and pixel) and
+`FFXNetherCombine` (arbfp1/arbvp1 text in the MPQs):
+
+| Pass | Constructor / render | What it does |
+|---|---|---|
+| NetherBlur | `0x007E8990` / `0x007E9B10` | drawn twice: scene → quarter B (`0x00D4582C`), B → quarter A (`0x00D45810`): the mean of 4 taps at `uv + k·step·(cos a, sin a)`, k = 0..3 |
+| NetherCombine | `0x007E8BD0` / `0x007E8C80` | `r = 0.5 s + b`, `w = (r.r + r.g + r.b)/6`, `out = mix(s, (0.5 r + w)·(0.6, 0.6, 0.78), alpha)` |
+
+- **The blur's direction field.** The blur quad is a 6×6 grid (`0x008C0740`; indices `0x008C0F00`: (i, i+7, i+6),
+  (i, i+1, i+7)). Each vertex's colour byte is `round((v + 1)·127.5)` (`0x008C0DE0`) of a value `v` in [-1, 1]; the
+  vertex shader turns it into `a = 3(2c − 1) + c0.x` and spreads the taps along `(cos a, sin a)`, so the direction is
+  interpolated across the triangles. `v = lerp(key A, key B, t)` over three key frames of 36 random values (uniform
+  in (-1, 1), `CRandom` seeded 0xABCDEF01 in the constructor); `t += 1.5 dt` (`0x00A41B18`), and past 1 the keys
+  rotate (A ← B ← C ← old A, C refilled) and `t = fmod(t, 1)`.
+- **c0.x** = `angle + 0.5 cos T`, `T = fmod(T + 2 dt, 2π)` (`*0x00D38150`); `angle` is the world's +x axis in view
+  space, row 0 of the view matrix (`*0x00B24AE0`, saved by `0x008C1890`): `(x, y)/z` (when |z| > 1e-4), normalised,
+  `acos(x)`, wrapped to `2π − acos(x)` for y < 0. The field turns with the camera.
+- **The step** (c1.x) is 8 texels of the scene texture (`8 · 1/width`, both axes in uv in the pow2 2D path; 8 scene
+  pixels per axis in the RECT path); the same uv step for the second draw. The vertex shader's `uv − (1/512, 1/384)`
+  is negligible in the RECT path (texel coordinates).
+- **The fade:** alpha (`+0x3C` of the combine pass) grows by dt a frame up to 0.75 (`0x00A4179C`); the effect's
+  deactivate (vtable 3, `0x007E8E20`, called by `FFX_SetActiveEffect` on the outgoing effect) zeroes it. The client
+  re-runs `0x004F88B0` → `0x004F7020` on aura and field updates, each time deactivating and reactivating the effect,
+  so an aura update restarts the fade.
+- **Render targets** (`0x008C15F0`): scene full size, two halves, two quarters; `0x008C1100` rounds to powers of two
+  unless the device uses RECT textures (`*0x00D45768`).
+
+openwow: `gx::ScreenEffect::NetherWorld` (`Glow::recordNether`, `netherBlur.vert/.frag`, `netherCombine.frag`), the
+state between frames in `app::NetherWorldMotion` (its own random sequence, not CRandom's; the fade restarts only
+when the row changes). Verified (T-0410, Owshield with aura 44856 at the Northshire graveyard): the combine formula
+applied to the original's `ffxNetherWorld 0` capture predicts its `1` capture within 0–2 levels on flat patches
+(wall (21,42,55) → predicted (25,38,55), captured (25,38,55)); openwow's off/on grass (21,33,8)/(19,26,14) against
+the original's (22,35,8)/(20,28,15).
 
 ## Verification
 

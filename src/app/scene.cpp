@@ -1,4 +1,5 @@
 #include "ow/app/scene.hpp"
+#include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/world/character.hpp"
@@ -40,6 +41,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
                               m_options.groundDistance);
     m_world->setSpecular(m_options.specular);
     m_world->setLightParamsSlot(m_screenEffect.lightParamsSlot);
+    m_world->setFogOverride(m_screenEffect.fog);
     m_world->setStreamDistance(static_cast<float>(m_options.radius) * formats::kTileSize);
     auto loaded = m_world->loadAround(map, position.x, position.y);
     if (!loaded) {
@@ -147,7 +149,14 @@ void Scene::setScreenEffect(std::uint32_t id) {
     }
     m_screenEffectId = id;
     const auto row = screenEffectRow(m_db, id);
-    m_screenEffect = worldScreenEffect(row);
+    const auto previous = m_screenEffect.effect;
+    m_screenEffect = worldScreenEffect(row, m_renderer.fullScreenEffects());
+    // FFX_SetActiveEffect (0x008C02E0) tells the previous effect it is no longer active; the nether world's fades in
+    // again next time (0x007E8E20). The client re-runs 0x004F7020 on aura and field updates even when the row stays
+    // the same, which restarts the fade; we run it on a change of row only.
+    if (previous == gx::ScreenEffect::NetherWorld) {
+        m_nether.deactivate();
+    }
     if (row) {
         log::debug("scene: screen effect {} (type {}, light params slot {})", id, row->type, row->lightParamsSlot);
     } else {
@@ -155,7 +164,32 @@ void Scene::setScreenEffect(std::uint32_t id) {
     }
     if (m_world) {
         m_world->setLightParamsSlot(m_screenEffect.lightParamsSlot);
+        m_world->setFogOverride(m_screenEffect.fog);
     }
+}
+
+void Scene::updateScreenEffect(float dt, const world::Camera& camera, const core::CVarRegistry& cvars) {
+    m_frameEffect.effect = m_screenEffect.effect;
+    const char* cvar = screenEffectCVar(m_frameEffect.effect);
+    // An effect is enabled only while its CVar is non-zero (0x008C1270); disabled, it does not run its passes.
+    m_frameEffect.disabled = cvar != nullptr && cvars.getInt(cvar).value_or(1) == 0;
+    if (m_frameEffect.effect == gx::ScreenEffect::NetherWorld && !m_frameEffect.disabled) {
+        const glm::vec3 forward = camera.forward();
+        const glm::vec3 right = camera.right();
+        m_frameEffect.nether = m_nether.update(dt, netherCameraAngle(right, glm::cross(right, forward), forward));
+    }
+}
+
+void Scene::FrameEffect::apply(gx::GlowParams& params) const {
+    if (disabled) {
+        // FFX_BeginScene/EndScene (0x008C1770/0x008C1010) apply nothing; the glow with nothing to add is the scene.
+        params.effect = gx::ScreenEffect::Glow;
+        params.glow = 0.0f;
+        params.blurAmount = 0.0f;
+        return;
+    }
+    params.effect = effect;
+    params.nether = nether;
 }
 
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect) {

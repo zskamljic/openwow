@@ -195,6 +195,18 @@ camera): the hue now matches (walls r:g:b about 0.68 : 0.92 : 1 in both; before,
 within 2-5 levels ((60,85,93) vs (58,82,90)); bright walls are about 1.5x brighter in the original, which was
 raining (weather particles and haze, not drawn by openwow): recheck in clear weather (T-0410).
 
+## Fog override (T-0410)
+
+`DayNight_OverrideFog` (`0x007ED870`, args end scalar, end, ARGB colour, int) saves the outdoor fog fields and sets
+`*0x00D38AD0`; `DayNight_RestoreFog` (`0x007ED820`) puts them back. While set, `DayNight_UpdateFog` (`0x007F16F0`)
+takes the outdoor fog from the override: end = min(end, far clip `*0x00D38B40`), start = end · scalar, the colour, and
+the fourth fog value `*0x00D38B98` = `0x007ECD00(scalar·end, end)` (`(1 − (end − start)/(min(700, far) − 200))·5.5 +
+1.5`; no counterpart in openwow's fog). A WMO's fog still blends over it as usual. ScreenEffect type 2 calls it with
+(0.7, 150, white when full-screen effects run (`*(*0x00D45774 + 0x30)`), else 0xFF4C4C63); every other row restores.
+openwow: `world::FogOverride`, `World::setFogOverride`, from `app::worldScreenEffect`.
+
+Ghost light recheck (T-0410), clear weather, Owshield at the Northshire graveyard 14:11: wall (82,116,126) original /
+(79,111,121) openwow, grass (63,89,97) / (62,87,96). The 1.5× gap of T-0407 was the original's rain.
 ## Sun and moon (verified, T-0039)
 
 `Sky_UpdateSunMoonPosition` (`0x007EECC0`) places three sky bodies each frame, 12 units from the camera
