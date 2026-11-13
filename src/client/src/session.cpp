@@ -1216,6 +1216,7 @@ void Session::onLogXpGain(const net::WorldPacket& p, std::uint32_t now) {
         return;
     }
     XpEvent e;
+    e.kind = gain->type == 0 ? XpEvent::Kind::Kill : XpEvent::Kind::Quest;
     e.victim = gain->victim;
     e.amount = gain->total;
     e.base = gain->base;
@@ -1235,7 +1236,7 @@ void Session::onExplorationExperience(const net::WorldPacket& p, std::uint32_t n
     XpEvent e;
     e.amount = discovery->xp;
     e.area = discovery->area;
-    e.exploration = true;
+    e.kind = XpEvent::Kind::Exploration;
     e.at = now;
     m_xpEvents.push_back(e);
 }
@@ -1251,9 +1252,9 @@ void Session::onEnvironmentalDamage(const net::WorldPacket& p, std::uint32_t now
         return;
     }
     CombatEvent e;
+    e.kind = CombatEvent::Kind::Environment;
     e.target = damage->victim; // the environment is nobody: no attacker
     e.damage = damage->damage;
-    e.environment = true;
     e.environmentType = damage->type;
     e.at = now;
     m_combatEvents.push_back(e);
@@ -1266,12 +1267,12 @@ void Session::onEnergizeLog(const net::WorldPacket& p, std::uint32_t now) {
         return;
     }
     m_combatEvents.push_back({
+        .kind = CombatEvent::Kind::Energize,
         .attacker = gain->caster,
         .target = gain->target,
         .damage = gain->amount,
         .at = now,
         .spellId = gain->spellId,
-        .energize = true,
         .powerType = gain->powerType,
     });
 }
@@ -1355,6 +1356,7 @@ void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t now) {
     auto d = net::parseSpellDamage(p.payload);
     if (!d) return parseError(p, "spell damage", d.error());
     CombatEvent e{
+        .kind = CombatEvent::Kind::Spell,
         .attacker = d->caster,
         .target = d->target,
         .damage = d->damage,
@@ -1373,6 +1375,7 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t now) {
     for (const auto& tick : log->ticks) {
         if (!tick.damage() && !tick.heal()) continue; // power gains are not combat text yet
         CombatEvent e{
+            .kind = tick.heal() ? CombatEvent::Kind::PeriodicHeal : CombatEvent::Kind::Periodic,
             .attacker = log->caster,
             .target = log->target,
             .damage = tick.amount,
@@ -1382,8 +1385,6 @@ void Session::onPeriodicLog(const net::WorldPacket& p, std::uint32_t now) {
         };
         e.spellId = log->spellId;
         e.school = tick.schoolMask;
-        e.periodic = true;
-        e.heal = tick.heal();
         m_combatEvents.push_back(e);
     }
 }

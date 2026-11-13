@@ -565,8 +565,7 @@ TEST_CASE("session: SMSG_SPELLNONMELEEDAMAGELOG and SMSG_PERIODICAURALOG are com
     CHECK(events[0].crit);
     CHECK(events[0].spellId == 133);
     CHECK(events[0].school == 4);
-    CHECK_FALSE(events[0].periodic);
-    CHECK_FALSE(events[0].heal);
+    CHECK(events[0].kind == ow::client::CombatEvent::Kind::Spell);
 
     // The rain of fire ticks (0x24E): damage and heal entries become combat events (a periodic heal
     // is marked), power gains do not (they are not combat text, as in the client's default).
@@ -584,9 +583,8 @@ TEST_CASE("session: SMSG_SPELLNONMELEEDAMAGELOG and SMSG_PERIODICAURALOG are com
     REQUIRE(events.size() == 2);
     CHECK(events[0].spellId == 133);
     CHECK(events[0].damage == 2);
-    CHECK(events[0].periodic);
-    CHECK_FALSE(events[0].heal);
-    CHECK(events[1].heal);
+    CHECK(events[0].kind == ow::client::CombatEvent::Kind::Periodic);
+    CHECK(events[1].kind == ow::client::CombatEvent::Kind::PeriodicHeal);
     CHECK(events[1].damage == 12);
 }
 

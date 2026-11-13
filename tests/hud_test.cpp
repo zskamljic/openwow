@@ -35,10 +35,20 @@ TEST_CASE("hud: combat text words, numbers and colours") {
     ow::client::CombatEvent const blocked{.attacker = kSelf, .target = kWolf, .damage = 4, .victimState = 4};
     CHECK(combatText(blocked, kSelf).text == "4");
 
-    ow::client::CombatEvent const heal{.attacker = kSelf, .target = kSelf, .damage = 30, .heal = true};
+    ow::client::CombatEvent const heal{
+        .kind = ow::client::CombatEvent::Kind::Heal,
+        .attacker = kSelf,
+        .target = kSelf,
+        .damage = 30,
+    };
     CHECK(combatText(heal, kSelf).text == "+30");
     // A power gain is a "+N" in the heal's colour too.
-    const ow::client::CombatEvent rage{.attacker = kSelf, .target = kSelf, .damage = 90, .energize = true};
+    const ow::client::CombatEvent rage{
+        .kind = ow::client::CombatEvent::Kind::Energize,
+        .attacker = kSelf,
+        .target = kSelf,
+        .damage = 90,
+    };
     CHECK(combatText(rage, kSelf).text == "+90");
     CHECK(combatText(rage, kSelf).color == combatText(heal, kSelf).color);
 

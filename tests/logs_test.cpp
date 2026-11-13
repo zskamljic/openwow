@@ -217,8 +217,8 @@ TEST_CASE("session: experience and discoveries queue up in arrival order") {
     CHECK(xp[0].base == 100);
     CHECK(xp[0].groupRate == 1.2f);
     CHECK(xp[0].type == 0);
-    CHECK_FALSE(xp[0].exploration);
-    CHECK(xp[1].exploration);
+    CHECK(xp[0].kind == ow::client::XpEvent::Kind::Kill);
+    CHECK(xp[1].kind == ow::client::XpEvent::Kind::Exploration);
     CHECK(xp[1].area == 87);
     CHECK(xp[1].amount == 45);
     CHECK(f.session().takeXpEvents().empty());
@@ -245,12 +245,12 @@ TEST_CASE("session: environment damage and a power gain become combat events") {
 
     const auto events = f.session().takeCombatEvents();
     REQUIRE(events.size() == 2);
-    CHECK(events[0].environment);
+    CHECK(events[0].kind == ow::client::CombatEvent::Kind::Environment);
     CHECK(events[0].environmentType == ow::net::environmentDamage::kFall);
     CHECK(events[0].attacker == 0);
     CHECK(events[0].target == SessionFixture::kSelf);
     CHECK(events[0].damage == 55);
-    CHECK(events[1].energize);
+    CHECK(events[1].kind == ow::client::CombatEvent::Kind::Energize);
     CHECK(events[1].powerType == ow::net::power::kRage);
     CHECK(events[1].attacker == SessionFixture::kSelf);
     CHECK(events[1].spellId == 34846);

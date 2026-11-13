@@ -80,6 +80,9 @@ struct Teleport {
 // numbers and the words over the victim; `at` is the client clock (Session::now) so the two ends of a
 // trade line up.
 struct CombatEvent {
+    enum class Kind : std::uint8_t { Swing, Spell, Periodic, Heal, PeriodicHeal, Energize, Environment };
+
+    Kind kind = Kind::Swing;
     std::uint64_t attacker = 0, target = 0;
     std::uint32_t damage = 0;
     std::uint32_t victimState = 0; // 2 dodged, 3 parried, 4/5 blocked, 6 missed (else hit)
@@ -87,21 +90,20 @@ struct CombatEvent {
     std::uint32_t at = 0;
     std::uint32_t spellId = 0; // 0 for a melee swing
     std::uint32_t school = 0;  // spells: the school mask (1 physical, 4 fire, 16 frost, ...)
-    bool periodic = false;     // an aura's tick (SMSG_PERIODICAURALOG)
-    bool heal = false;         // ... that healed
     // A power gain (SMSG_SPELLENERGIZELOG): `damage` is the amount gained, drawn as "+N" like a heal.
-    bool energize = false;
     std::uint8_t powerType = 0; // an energize's net::power value
     // Environmental damage (SMSG_ENVIRONMENTAL_DAMAGE_LOG): no attacker, the victim takes `damage`
     // from `environmentType` (a net::environmentDamage value: falling, drowning, lava, ...).
-    bool environment = false;
     std::uint8_t environmentType = 0;
 };
 
 // Experience since the last takeXpEvents(): an SMSG_LOG_XPGAIN (a kill or a quest turn-in) or a
 // discovered area (SMSG_EXPLORATION_EXPERIENCE). The client shows the gain and its "Discovered %s"
-// line; we keep both kinds in one list so the app sees them in arrival order.
+// line; we keep all three kinds in one list so the app sees them in arrival order.
 struct XpEvent {
+    enum class Kind : std::uint8_t { Kill, Quest, Exploration };
+
+    Kind kind = Kind::Quest;
     std::uint64_t victim = 0; // LOG_XPGAIN only: 0 for quest and exploration xp
     std::uint32_t amount = 0; // the total xp, or the exploration's xp
     std::uint32_t base = 0;   // LOG_XPGAIN type 0 only: the xp before the group bonus
@@ -109,7 +111,6 @@ struct XpEvent {
     std::uint32_t area = 0;   // EXPLORATION_EXPERIENCE only: the AreaTable id
     std::uint8_t type = 0;    // LOG_XPGAIN: 0 a kill, 1 quest/other
     bool recruitAFriend = false;
-    bool exploration = false;
     std::uint32_t at = 0; // the client clock
 };
 

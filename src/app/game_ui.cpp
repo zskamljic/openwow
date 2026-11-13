@@ -627,15 +627,16 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
     }
     // The logs' lines (T-0281): experience, discovered areas and items received.
     for (const auto& gain : m_session->takeXpEvents()) {
-        auto lines = gain.exploration ? ui::explorationLines(*this, gain.area, gain.amount)
-                                      : ui::xpGainLines(*this, {
-                                                                   .victim = gain.victim,
-                                                                   .total = gain.amount,
-                                                                   .base = gain.base,
-                                                                   .groupRate = gain.groupRate,
-                                                                   .type = gain.type,
-                                                                   .recruitAFriend = gain.recruitAFriend,
-                                                               });
+        auto lines = gain.kind == client::XpEvent::Kind::Exploration
+                         ? ui::explorationLines(*this, gain.area, gain.amount)
+                         : ui::xpGainLines(*this, {
+                                                      .victim = gain.victim,
+                                                      .total = gain.amount,
+                                                      .base = gain.base,
+                                                      .groupRate = gain.groupRate,
+                                                      .type = gain.type,
+                                                      .recruitAFriend = gain.recruitAFriend,
+                                                  });
         std::ranges::move(lines, std::back_inserter(out));
     }
     // A push waits for its item's record as the client's (the callback 0x00512B60); one the server lacks is dropped.
