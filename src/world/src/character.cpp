@@ -83,7 +83,7 @@ void blit(formats::Image& dst, const formats::Image& src, const BodyRect& r) {
                                      (static_cast<float>(src.pixel(x1, y1)[k]) * fx);
                 c[k] = top * (1 - fy) + bottom * fy;
             }
-            auto* d = dst.pixel(r.x + x, r.y + y);
+            const auto d = dst.pixel(r.x + x, r.y + y);
             const float a = c[3] / 255.0f;
             for (int k = 0; k < 3; ++k) {
                 d[k] = static_cast<std::uint8_t>(std::lround((c[k] * a) + (static_cast<float>(d[k]) * (1 - a))));

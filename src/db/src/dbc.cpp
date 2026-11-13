@@ -40,7 +40,7 @@ std::expected<DbcFile, DbcError> DbcFile::load(std::vector<std::uint8_t> data) {
 
 RecordView DbcFile::record(std::uint32_t i) const noexcept {
     const auto off = m_recordsOffset + static_cast<std::size_t>(i) * m_header.recordSize;
-    return RecordView(std::span<const std::uint8_t>(m_data.data() + off, m_header.recordSize), stringBlock());
+    return {std::span<const std::uint8_t>(m_data).subspan(off, m_header.recordSize), stringBlock()};
 }
 
 std::span<const char> DbcFile::stringBlock() const noexcept {

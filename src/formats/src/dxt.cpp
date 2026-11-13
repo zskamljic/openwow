@@ -11,16 +11,17 @@ struct Rgb888 {
     std::uint8_t r, g, b;
 };
 
-[[nodiscard]] std::uint16_t read16(const std::uint8_t* p) {
-    return static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[0]) | (static_cast<std::uint16_t>(p[1]) << 8));
+[[nodiscard]] std::uint16_t read16(std::span<const std::uint8_t, 2> bytes) {
+    return static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[0]) |
+                                      (static_cast<std::uint16_t>(bytes[1]) << 8));
 }
 
 // 5/6 bits to 8 by replicating the high bits, per the S3TC specification. This is also
 // what the GPU's fixed-function decoder does, so the CPU path matches texture upload.
 [[nodiscard]] Rgb888 unpack565(std::uint16_t v) {
-    const std::uint8_t r5 = static_cast<std::uint8_t>((v >> 11) & 0x1F);
-    const std::uint8_t g6 = static_cast<std::uint8_t>((v >> 5) & 0x3F);
-    const std::uint8_t b5 = static_cast<std::uint8_t>(v & 0x1F);
+    const auto r5 = static_cast<std::uint8_t>((v >> 11) & 0x1F);
+    const auto g6 = static_cast<std::uint8_t>((v >> 5) & 0x3F);
+    const auto b5 = static_cast<std::uint8_t>(v & 0x1F);
     return Rgb888{
         .r = static_cast<std::uint8_t>((r5 << 3) | (r5 >> 2)),
         .g = static_cast<std::uint8_t>((g6 << 2) | (g6 >> 4)),
@@ -34,9 +35,9 @@ struct Rgb888 {
 // compared in the "c0 <= c1" order and colour 3 becomes transparent black, leaving only
 // three usable colours. BC2 and BC3 store alpha separately and always use the plain
 // four-colour ramp, so callers pass punchThrough = true unconditionally there.
-void buildPalette(const std::uint8_t* colour8, std::array<Rgb888, 4>& pal, bool punchThrough) {
-    const Rgb888 c0 = unpack565(read16(colour8));
-    const Rgb888 c1 = unpack565(read16(colour8 + 2));
+void buildPalette(std::span<const std::uint8_t, 8> colour8, std::array<Rgb888, 4>& pal, bool punchThrough) {
+    const Rgb888 c0 = unpack565(read16(colour8.first<2>()));
+    const Rgb888 c1 = unpack565(read16(colour8.subspan<2, 2>()));
     pal[0] = c0;
     pal[1] = c1;
     if (punchThrough) {
@@ -62,12 +63,12 @@ void buildPalette(const std::uint8_t* colour8, std::array<Rgb888, 4>& pal, bool 
 
 // The 16 colour indices occupy colour8[4..7] as a little-endian u32, pixel 0 in the
 // lowest two bits.
-[[nodiscard]] std::uint32_t colourIndices(const std::uint8_t* colour8) {
+[[nodiscard]] std::uint32_t colourIndices(std::span<const std::uint8_t, 8> colour8) {
     return static_cast<std::uint32_t>(colour8[4]) | (static_cast<std::uint32_t>(colour8[5]) << 8) |
            (static_cast<std::uint32_t>(colour8[6]) << 16) | (static_cast<std::uint32_t>(colour8[7]) << 24);
 }
 
-void writePixel(std::uint8_t* out, const Rgb888& c, std::uint8_t a) {
+void writePixel(std::span<std::uint8_t> out, const Rgb888& c, std::uint8_t a) {
     out[0] = c.r;
     out[1] = c.g;
     out[2] = c.b;
@@ -78,9 +79,7 @@ void writePixel(std::uint8_t* out, const Rgb888& c, std::uint8_t a) {
 // per pixel, pixel 0 in the *lowest* bits. With a0 > a1 there are six interpolated
 // entries stepping over 7 intervals; with a0 <= a1 there are four over 5 intervals,
 // followed by the explicit 0 and 255 at indices 6 and 7.
-// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) the 8-byte BC4/BC5 alpha block and the
-// 16-pixel alpha plane are bounded by the caller's block decode (bounds checked at the parse boundary)
-void decodeAlphaIndices(const std::uint8_t* alpha8, std::uint8_t* out16) {
+void decodeAlphaIndices(std::span<const std::uint8_t, 8> alpha8, std::span<std::uint8_t, 16> out16) {
     const std::uint8_t a0 = alpha8[0];
     const std::uint8_t a1 = alpha8[1];
     std::array<std::uint8_t, 8> pal{};
@@ -105,31 +104,30 @@ void decodeAlphaIndices(const std::uint8_t* alpha8, std::uint8_t* out16) {
         out16[i] = pal[static_cast<std::size_t>((bits >> (i * 3)) & 0x7)];
     }
 }
-// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
 } // namespace
 
-// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) a 4x4 block's 16 RGBA pixels, sized by the caller
-void decodeBc1Block(const std::uint8_t* colour8, std::uint8_t* out16) {
-    const std::uint16_t c0 = read16(colour8);
-    const std::uint16_t c1 = read16(colour8 + 2);
+void decodeBc1Block(std::span<const std::uint8_t, 8> colour8, std::span<std::uint8_t, 64> out16) {
+    const std::uint16_t c0 = read16(colour8.first<2>());
+    const std::uint16_t c1 = read16(colour8.subspan<2, 2>());
     std::array<Rgb888, 4> pal{};
     buildPalette(colour8, pal, /*punchThrough=*/c0 > c1);
     const std::uint32_t code = colourIndices(colour8);
     const bool threeColours = c0 <= c1;
     for (int i = 0; i < 16; ++i) {
         const std::uint32_t idx = (code >> (i * 2)) & 0x3;
-        writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[idx],
+        writePixel(out16.subspan(static_cast<std::size_t>(i) * 4, 4), pal[idx],
                    (threeColours && idx == 3) ? std::uint8_t{0} : std::uint8_t{255});
     }
 }
 
-void decodeBc2Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std::uint8_t* out16) {
+void decodeBc2Block(std::span<const std::uint8_t, 8> alpha8, std::span<const std::uint8_t, 8> colour8,
+                    std::span<std::uint8_t, 64> out16) {
     std::array<Rgb888, 4> pal{};
     buildPalette(colour8, pal, /*punchThrough=*/true);
     const std::uint32_t code = colourIndices(colour8);
     for (int i = 0; i < 16; ++i) {
-        writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[(code >> (i * 2)) & 0x3], 255);
+        writePixel(out16.subspan(static_cast<std::size_t>(i) * 4, 4), pal[(code >> (i * 2)) & 0x3], 255);
     }
     // Two pixels per byte, low nibble first; a nibble expands to 8 bits by *17.
     for (int row = 0; row < 4; ++row) {
@@ -142,22 +140,21 @@ void decodeBc2Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std
     }
 }
 
-void decodeBc3Block(const std::uint8_t* alpha8, const std::uint8_t* colour8, std::uint8_t* out16) {
+void decodeBc3Block(std::span<const std::uint8_t, 8> alpha8, std::span<const std::uint8_t, 8> colour8,
+                    std::span<std::uint8_t, 64> out16) {
     std::array<Rgb888, 4> pal{};
     buildPalette(colour8, pal, /*punchThrough=*/true);
     const std::uint32_t code = colourIndices(colour8);
     std::array<std::uint8_t, 16> alpha{};
-    decodeAlphaIndices(alpha8, alpha.data());
+    decodeAlphaIndices(alpha8, alpha);
     for (int i = 0; i < 16; ++i) {
-        writePixel(out16 + (static_cast<std::ptrdiff_t>(i) * 4), pal[(code >> (i * 2)) & 0x3], alpha[i]);
+        writePixel(out16.subspan(static_cast<std::size_t>(i) * 4, 4), pal[(code >> (i * 2)) & 0x3], alpha[i]);
     }
 }
 
-// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-
-void decodeBc4Block(const std::uint8_t* alpha8, std::uint8_t* out16) {
+void decodeBc4Block(std::span<const std::uint8_t, 8> alpha8, std::span<std::uint8_t, 64> out16) {
     std::array<std::uint8_t, 16> alpha{};
-    decodeAlphaIndices(alpha8, alpha.data());
+    decodeAlphaIndices(alpha8, alpha);
     for (int i = 0; i < 16; ++i) {
         out16[i * 4 + 0] = alpha[i];
         out16[i * 4 + 1] = alpha[i];

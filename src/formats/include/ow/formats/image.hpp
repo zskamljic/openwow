@@ -19,15 +19,17 @@ struct Image {
 
     [[nodiscard]] std::span<std::uint8_t> row(std::size_t y) {
         const auto w = static_cast<std::size_t>(width) * 4;
-        return {pixels.data() + y * w, w};
+        return std::span(pixels).subspan(y * w, w);
     }
     [[nodiscard]] std::span<const std::uint8_t> row(std::size_t y) const {
         const auto w = static_cast<std::size_t>(width) * 4;
-        return {pixels.data() + y * w, w};
+        return std::span(pixels).subspan(y * w, w);
     }
-    [[nodiscard]] std::uint8_t* pixel(std::size_t x, std::size_t y) { return pixels.data() + (y * width + x) * 4; }
-    [[nodiscard]] const std::uint8_t* pixel(std::size_t x, std::size_t y) const {
-        return pixels.data() + (y * width + x) * 4;
+    [[nodiscard]] std::span<std::uint8_t, 4> pixel(std::size_t x, std::size_t y) {
+        return std::span<std::uint8_t, 4>(std::span(pixels).subspan((y * width + x) * 4, 4));
+    }
+    [[nodiscard]] std::span<const std::uint8_t, 4> pixel(std::size_t x, std::size_t y) const {
+        return std::span<const std::uint8_t, 4>(std::span(pixels).subspan((y * width + x) * 4, 4));
     }
     void fill(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a);
 };

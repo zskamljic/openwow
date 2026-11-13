@@ -17,7 +17,7 @@ using Palette = std::array<std::uint8_t, kBlpPaletteEntries * 4>;
 Palette readPaletteRgba(std::span<const std::uint8_t> raw) {
     Palette out{};
     for (std::size_t i = 0; i < kBlpPaletteEntries; ++i) {
-        const std::uint8_t* e = raw.data() + i * 4;
+        const auto e = raw.subspan(i * 4, 4);
         out[i * 4 + 0] = e[2];
         out[i * 4 + 1] = e[1];
         out[i * 4 + 2] = e[0];
@@ -64,8 +64,8 @@ std::expected<Image, BlpError> decodePalette(const BlpFile& blp, std::size_t lev
     const std::span<const std::uint8_t> indices = raw->first(pixels);
     const std::span<const std::uint8_t> alpha = raw->subspan(pixels, alphaBytes);
     for (std::size_t i = 0; i < pixels; ++i) {
-        const std::uint8_t* src = palette.data() + static_cast<std::size_t>(indices[i]) * 4;
-        std::uint8_t* dst = img.pixels.data() + i * 4;
+        const auto src = std::span<const std::uint8_t>(palette).subspan(static_cast<std::size_t>(indices[i]) * 4, 4);
+        const auto dst = std::span(img.pixels).subspan(i * 4, 4);
         dst[0] = src[0];
         dst[1] = src[1];
         dst[2] = src[2];
@@ -87,8 +87,8 @@ std::expected<Image, BlpError> decodeBgra(const BlpFile& blp, std::size_t level)
 
     Image img = Image::create(blp.levelWidth(level), blp.levelHeight(level));
     for (std::size_t i = 0; i < pixels; ++i) {
-        const std::uint8_t* src = raw->data() + i * 4;
-        std::uint8_t* dst = img.pixels.data() + i * 4;
+        const auto src = raw->subspan(i * 4, 4);
+        const auto dst = std::span(img.pixels).subspan(i * 4, 4);
         dst[0] = src[2];
         dst[1] = src[1];
         dst[2] = src[0];
@@ -122,20 +122,22 @@ std::expected<Image, BlpError> decodeDxt(const BlpFile& blp, std::size_t level) 
     std::array<std::uint8_t, 64> pixels{};
     for (std::size_t by = 0; by * 4 < h; ++by) {
         for (std::size_t bx = 0; bx * 4 < w; ++bx) {
-            const std::uint8_t* block = raw->data() + (by * blocksWide + bx) * blockBytes;
+            const auto block = raw->subspan((by * blocksWide + bx) * blockBytes, blockBytes);
             // Blizzard puts the alpha half first; see ow/formats/dxt.hpp.
             if (isDxt1) {
-                decodeBc1Block(block, pixels.data());
+                decodeBc1Block(std::span<const std::uint8_t, 8>(block), pixels);
             } else if (isDxt3) {
-                decodeBc2Block(block, block + 8, pixels.data());
+                decodeBc2Block(std::span<const std::uint8_t, 8>(block.first<8>()),
+                               std::span<const std::uint8_t, 8>(block.subspan<8, 8>()), pixels);
             } else {
-                decodeBc3Block(block, block + 8, pixels.data());
+                decodeBc3Block(std::span<const std::uint8_t, 8>(block.first<8>()),
+                               std::span<const std::uint8_t, 8>(block.subspan<8, 8>()), pixels);
             }
             // Copy the block's 4x4 pixels, clipping at the image edge.
             for (std::size_t y = 0; y < 4 && by * 4 + y < h; ++y) {
-                std::uint8_t* dst = img.pixels.data() + ((by * 4 + y) * w + bx * 4) * 4;
+                const auto dst = std::span(img.pixels).subspan(((by * 4 + y) * w + bx * 4) * 4);
                 const std::size_t copy = std::min<std::size_t>(4, w - bx * 4);
-                std::copy_n(pixels.data() + y * 16, copy * 4, dst);
+                std::copy_n(std::span(pixels).subspan(y * 16).begin(), copy * 4, dst.begin());
             }
         }
     }

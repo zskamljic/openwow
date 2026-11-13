@@ -214,7 +214,7 @@ TEST_CASE("blp: palettized pixels go through the BGRX palette") {
     const auto img = decodeImage(*blp);
     REQUIRE(img.has_value());
     REQUIRE(img->pixelCount() == 16);
-    const auto* p = img->pixel(7, 0);
+    const auto p = img->pixel(7, 0);
     CHECK(p[0] == 0x11); // red
     CHECK(p[1] == 0x22);
     CHECK(p[2] == 0x33);
@@ -296,7 +296,7 @@ TEST_CASE("dxt: BC1 interpolates between the two endpoints") {
         0xE4, 0x21, 0x00, 0x00, // pixel order 0,1,2,3,0,1,2,3 repeating (pixel 0 = lowest bits)
     };
     std::array<std::uint8_t, 64> out{};
-    decodeBc1Block(block.data(), out.data());
+    decodeBc1Block(block, out);
     CHECK(out[0] == 255); // r of c0
     CHECK(out[1] == 0);
     CHECK(out[2] == 0);
@@ -314,7 +314,7 @@ TEST_CASE("dxt: BC1 non-punch-through makes colour 3 transparent") {
     // c0 = blue (0), c1 = red (0xF800): c0 < c1, so index 3 is transparent black.
     const std::array<std::uint8_t, 8> block = {0x1F, 0x00, 0x00, 0xF8, 0xFF, 0xFF, 0xFF, 0xFF};
     std::array<std::uint8_t, 64> out{};
-    decodeBc1Block(block.data(), out.data());
+    decodeBc1Block(block, out);
     for (int i = 0; i < 16; ++i) {
         CHECK(out[i * 4 + 3] == 0);
     }
@@ -326,7 +326,7 @@ TEST_CASE("dxt: BC2 alpha nibbles are low-nibble-first") {
     const std::array<std::uint8_t, 8> alpha = {0x0F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
     std::array<std::uint8_t, 64> out{};
-    decodeBc2Block(alpha.data(), colour.data(), out.data());
+    decodeBc2Block(alpha, colour, out);
     CHECK(out[3] == 255);      // pixel 0: low nibble of alpha byte 0
     CHECK(out[4 + 3] == 0);    // pixel 1: high nibble of alpha byte 0
     CHECK(out[8 + 3] == 0);    // pixel 2: low nibble of alpha byte 1
@@ -340,7 +340,7 @@ TEST_CASE("dxt: BC2 always uses all four colours") {
     const std::array<std::uint8_t, 8> alpha = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     std::array<std::uint8_t, 64> out{};
-    decodeBc2Block(alpha.data(), colour.data(), out.data());
+    decodeBc2Block(alpha, colour, out);
     for (int i = 0; i < 16; ++i) {
         CHECK(out[i * 4 + 3] == 255);
     }
@@ -356,7 +356,7 @@ TEST_CASE("dxt: BC3 interpolates alpha from two endpoints") {
     const std::array<std::uint8_t, 8> alpha = {0x00, 0xFF, 0, 0, 0, 0, 0, 0};
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
     std::array<std::uint8_t, 64> out{};
-    decodeBc3Block(alpha.data(), colour.data(), out.data());
+    decodeBc3Block(alpha, colour, out);
     for (int i = 0; i < 16; ++i) {
         CHECK(out[i * 4 + 3] == 0);
     }
@@ -378,7 +378,7 @@ TEST_CASE("dxt: BC3 alpha indices are least-significant-first") {
         0, 255, 51, 102, 153, 204, 0, 255, 0, 255, 51, 102, 153, 204, 0, 255,
     };
     std::array<std::uint8_t, 64> out{};
-    decodeBc3Block(alpha.data(), colour.data(), out.data());
+    decodeBc3Block(alpha, colour, out);
     for (std::size_t i = 0; i < expected.size(); ++i) {
         CAPTURE(i);
         CHECK(out[i * 4 + 3] == expected[i]);
@@ -391,12 +391,12 @@ TEST_CASE("dxt: BC3 alpha interpolation divides by 7 and 5") {
     const std::array<std::uint8_t, 8> alpha = {0xFF, 0x00, 0b0000'0010, 0, 0, 0, 0, 0};
     const std::array<std::uint8_t, 8> colour = {0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
     std::array<std::uint8_t, 64> out{};
-    decodeBc3Block(alpha.data(), colour.data(), out.data());
+    decodeBc3Block(alpha, colour, out);
     CHECK(out[3] == (6 * 255 + 1 * 0) / 7);
 
     // a0 = 0, a1 = 255 gives a0 <= a1: entry 2 = (4*0 + 1*255) / 5 = 51.
     const std::array<std::uint8_t, 8> alpha2 = {0x00, 0xFF, 0b0000'0010, 0, 0, 0, 0, 0};
-    decodeBc3Block(alpha2.data(), colour.data(), out.data());
+    decodeBc3Block(alpha2, colour, out);
     CHECK(out[3] == (4 * 0 + 1 * 255) / 5);
 }
 
@@ -404,13 +404,13 @@ TEST_CASE("dxt: BC1 expands 565 endpoints by replicating the high bits") {
     // c0 = 0xF800 (red). Five-bit 31 expands to 255 by replicating the top three bits.
     const std::array<std::uint8_t, 8> block = {0x00, 0xF8, 0x00, 0x00, 0, 0, 0, 0};
     std::array<std::uint8_t, 64> out{};
-    decodeBc1Block(block.data(), out.data());
+    decodeBc1Block(block, out);
     CHECK(out[0] == 255);
     CHECK(out[1] == 0);
     CHECK(out[2] == 0);
     // 0x0810 read little-endian as 565 has b5 = 0b10000 = 16 -> 128 + (16 >> 2) = 132.
     const std::array<std::uint8_t, 8> block2 = {0x10, 0x08, 0x00, 0x00, 0, 0, 0, 0};
-    decodeBc1Block(block2.data(), out.data());
+    decodeBc1Block(block2, out);
     CHECK(out[2] == 132);
 }
 
