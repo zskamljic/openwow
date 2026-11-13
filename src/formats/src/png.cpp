@@ -6,6 +6,7 @@
 #include <zlib.h>
 
 #include <array>
+#include <string_view>
 #include <vector>
 
 namespace ow::formats {
@@ -40,14 +41,12 @@ void put32(std::vector<std::uint8_t>& out, std::uint32_t v) {
     out.push_back(static_cast<std::uint8_t>(v));
 }
 
-// Like fourcc: the reference binds the 4-character chunk type at the call site ("IHDR", ...) and
-// keeps its length known.
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) a string-literal reference, see the comment above
-void writeChunk(std::vector<std::uint8_t>& out, const char (&type)[5], std::span<const std::uint8_t> data,
+// Like fourcc: the call site supplies a 4-character chunk type ("IHDR", ...).
+void writeChunk(std::vector<std::uint8_t>& out, std::string_view type, std::span<const std::uint8_t> data,
                 const std::array<std::uint32_t, 256>& table) {
     put32(out, static_cast<std::uint32_t>(data.size()));
     const std::size_t crcStart = out.size();
-    out.insert(out.end(), type, type + 4);
+    out.insert(out.end(), type.begin(), type.end());
     out.insert(out.end(), data.begin(), data.end());
     put32(out, crc32(std::span{out}.subspan(crcStart), table));
 }
