@@ -120,10 +120,10 @@ int getCharacterInfo(lua_State* L) {
     // The client indexes a two-entry table with the sex byte; 2 + sex is that table for 0 and 1 (a larger
     // byte reads past it in the client).
     lua_pushnumber(L, 2 + c->sex);
-    lua_pushboolean(L, static_cast<int>((c->flags & kFlagGhost) != 0));
-    lua_pushboolean(L, static_cast<int>((c->customizeFlags & kCustomize) != 0));
-    lua_pushboolean(L, static_cast<int>((c->customizeFlags & kCustomizeRace) != 0));
-    lua_pushboolean(L, static_cast<int>((c->customizeFlags & kCustomizeFaction) != 0));
+    lua::pushBoolean(L, static_cast<int>((c->flags & kFlagGhost) != 0));
+    lua::pushBoolean(L, static_cast<int>((c->customizeFlags & kCustomize) != 0));
+    lua::pushBoolean(L, static_cast<int>((c->customizeFlags & kCustomizeRace) != 0));
+    lua::pushBoolean(L, static_cast<int>((c->customizeFlags & kCustomizeFaction) != 0));
     return 10;
 }
 

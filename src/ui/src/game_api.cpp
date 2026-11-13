@@ -41,91 +41,33 @@ void pushZeros(lua_State* L, int count) {
         lua_pushnumber(L, 0);
     }
 }
-/// 1 or nil, the client's usual boolean.
-void pushFlag(lua_State* L, bool value) {
-    if (value) {
-        lua_pushnumber(L, 1);
-    } else {
-        lua_pushnil(L);
-    }
-}
-/// The usage check most functions start with: raise `usage` unless argument 1 is a string (a number
-/// counts, as lua_isstring says).
-const char* checkString(lua_State* L, int index, const char* usage) {
-    if (lua_isstring(L, index) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return lua_tostring(L, index);
-}
-int checkInt(lua_State* L, int index, const char* usage) {
-    if (lua_isnumber(L, index) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, index)));
-}
+using lua::checkInt, lua::checkString, lua::pushFlag;
 
 bool isPlayer(std::string_view unit) { return core::iequals(unit, "player"); }
 
 // --- the client and its CVars --------------------------------------------------------------------
 
-// The CVar `name` as GetCVar sees it: a registered one without the 0x40 flag (hidden from scripts; orig:
-// the test `(flags >> 6 & 1) == 0` in 0x00510040), else none.
-const core::CVar* scriptCVar(lua_State* L, const char* name) {
-    const core::CVarRegistry* cvars = owner(L).environment.cvars;
-    const core::CVar* var = cvars != nullptr ? cvars->find(name) : nullptr;
-    return var != nullptr && (var->flags() & 0x40U) == 0 ? var : nullptr;
-}
 // GetCVar("cvar") (orig: 0x00510040): the value, nil for an unknown one.
-int getCVar(lua_State* L) {
-    const core::CVar* var = scriptCVar(L, checkString(L, 1, "Usage: GetCVar(\"cvar\")"));
-    if (var == nullptr) {
-        return returnNil(L);
-    }
-    lua_pushlstring(L, var->value().data(), var->value().size());
-    return 1;
-}
+int getCVar(lua_State* L) { return lua::getCVarValue(L, true, false); }
 // GetCVarBool("cvar") (orig: 0x005100C0): 1 when the value reads as true, else nil.
-int getCVarBool(lua_State* L) {
-    const core::CVar* var = scriptCVar(L, checkString(L, 1, "Usage: GetCVarBool(\"cvar\")"));
-    pushFlag(L, var != nullptr && var->getBool());
-    return 1;
-}
+int getCVarBool(lua_State* L) { return lua::getCVarBool(L, true); }
 // GetCVarDefault("cvar") (orig: 0x00510150): the registration's default; an unknown one is an error.
-int getCVarDefault(lua_State* L) {
-    const char* name = checkString(L, 1, "Usage: GetCVarDefault(\"cvar\")");
-    const core::CVar* var = scriptCVar(L, name);
-    if (var == nullptr) {
-        return lua::raise(L, "Couldn't find CVar named '{}'", name);
-    }
-    lua_pushlstring(L, var->defaultValue().data(), var->defaultValue().size());
-    return 1;
-}
-// GetCVarMin/GetCVarMax("cvar") (orig: 0x00514D40, 0x00514E30): only farclip has a range (177 to 1277) and
-// extShadowQuality a minimum (0); any other CVar answers nil, an unknown one is an error.
-int cvarBound(lua_State* L, const char* usage, bool maximum) {
-    const char* name = checkString(L, 1, usage);
-    if (scriptCVar(L, name) == nullptr) {
-        return lua::raise(L, "Couldn't find CVar named '{}'", name);
-    }
-    if (core::iequals(name, "farclip")) {
-        lua_pushnumber(L, maximum ? 1277.0 : 177.0);
-    } else if (core::iequals(name, "extShadowQuality") && !maximum) {
-        lua_pushnumber(L, 0.0);
-    } else {
-        lua_pushnil(L);
-    }
-    return 1;
-}
-int getCVarMin(lua_State* L) { return cvarBound(L, "Usage: GetCVarMin(\"cvar\")", false); }
-int getCVarMax(lua_State* L) { return cvarBound(L, "Usage: GetCVarMax(\"cvar\")", true); }
+int getCVarDefault(lua_State* L) { return lua::getCVarDefault(L, true); }
+// GetCVarMin/GetCVarMax (orig: 0x00514D40, 0x00514E30): share their limits with GlueXML but hide bit-0x40 CVars.
+int getCVarMin(lua_State* L) { return lua::cvarBound(L, false, true); }
+int getCVarMax(lua_State* L) { return lua::cvarBound(L, true, true); }
 // SetCVar("cvar", value[, "scriptCvar"]) (orig: 0x00514C10); an unknown CVar is an error.
 int setCVar(lua_State* L) {
     const char* name = checkString(L, 1, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
+    const core::CVar* var = lua::findCVar(L, name, true, true);
+    if ((var->flags() & 0x04U) != 0) {
+        return lua::raise(L, "\"{}\" is read-only", name); // orig: Script_SetCVar tests flags bit 2
+    }
     if (lua_isstring(L, 2) == 0) {
         return lua::raise(L, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
     }
     core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (scriptCVar(L, name) == nullptr || cvars == nullptr) {
+    if (cvars == nullptr) {
         return lua::raise(L, "Couldn't find CVar named '{}'", name);
     }
     (void)cvars->set(name, lua_tostring(L, 2)); // a callback may refuse the value; the client says nothing then
@@ -156,20 +98,13 @@ int getExpansionLevel(lua_State* L) {
 }
 // GetScreenWidth/GetScreenHeight (orig: 0x0051AEF0, 0x0051AF50): the screen in UIParent's units.
 int getScreenWidth(lua_State* L) {
-    const auto& environment = owner(L).environment;
-    lua_pushnumber(L, environment.screenWidth / environment.uiParentScale);
-    return 1;
+    return lua::screenDimension(L, false, true);
 }
 int getScreenHeight(lua_State* L) {
-    const auto& environment = owner(L).environment;
-    lua_pushnumber(L, environment.screenHeight / environment.uiParentScale);
-    return 1;
+    return lua::screenDimension(L, true, true);
 }
 // PlaySound("sound") (orig: 0x009858B0): a SoundEntries name; there is no sound yet (T-0127).
-int playSound(lua_State* L) {
-    checkString(L, 1, "Usage: PlaySound(\"sound\")");
-    return 0;
-}
+int playSound(lua_State* L) { return lua::acceptString(L, 1, "Usage: PlaySound(\"sound\")"); }
 // TriggerTutorial("tutorial") (orig: 0x005308D0): tutorials are not shown.
 int triggerTutorial(lua_State* L) {
     checkString(L, 1, "Usage: Trigger(\"tutorial\")");
@@ -335,7 +270,7 @@ int setPortraitTexture(lua_State* L) {
     if (auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 1))) {
         region->texture.clear();
     }
-    lua_pushboolean(L, 0);
+    lua::pushBoolean(L, 0);
     return 1;
 }
 // GetMoney (orig: 0x0060FBA0): the player's coins; 0 without the player.
@@ -387,7 +322,7 @@ int getTotemInfo(lua_State* L) {
     if (slot < 1 || slot > 4) {
         return lua::raise(L, "Totem slot must be in range of 1 to {}", 4);
     }
-    lua_pushboolean(L, 0);
+    lua::pushBoolean(L, 0);
     lua_pushstring(L, "");
     pushZeros(L, 2);
     lua_pushstring(L, "");
@@ -560,7 +495,7 @@ int getPartyMember(lua_State* L) {
 // (all clear): false five times, "", 0, 0, 0, 0.
 int getLFGInfoServer(lua_State* L) {
     for (int i = 0; i < 5; ++i) {
-        lua_pushboolean(L, 0);
+        lua::pushBoolean(L, 0);
     }
     lua_pushstring(L, "");
     pushZeros(L, 4);
@@ -568,7 +503,7 @@ int getLFGInfoServer(lua_State* L) {
 }
 // GetLFGRoleUpdate() (orig: 0x00554610): whether a role check is in progress (state 2), and two counts.
 int getLFGRoleUpdate(lua_State* L) {
-    lua_pushboolean(L, 0);
+    lua::pushBoolean(L, 0);
     pushZeros(L, 2);
     return 3;
 }
@@ -580,7 +515,7 @@ int nils4(lua_State* L) {
 // GetAvailableRoles() (orig: 0x005548F0): what the class can be (tank, healer, damage); no class: none.
 int getAvailableRoles(lua_State* L) {
     for (int i = 0; i < 3; ++i) {
-        lua_pushboolean(L, 0);
+        lua::pushBoolean(L, 0);
     }
     return 3;
 }
@@ -828,7 +763,7 @@ int zeros3(lua_State* L) {
 // UnitGroupRolesAssigned("unit") (orig: 0x0060C810): tank, healer, damage; false three times without the unit.
 int falses3(lua_State* L) {
     for (int i = 0; i < 3; ++i) {
-        lua_pushboolean(L, 0);
+        lua::pushBoolean(L, 0);
     }
     return 3;
 }

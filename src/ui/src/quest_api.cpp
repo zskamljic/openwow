@@ -16,56 +16,29 @@
 
 namespace ow::ui {
 
-namespace {
-
-using lua::owner;
-namespace uf = net::uf;
-
-/// How many levels under ours a quest turns grey, by our level / 5 (0x00A12FD0; 8 from level 100 on).
-constexpr std::array<int, 20> kGreyDiff{4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8};
-constexpr std::uint32_t kEffectLearnSpell = 36, kEffectLearnPetSpell = 57;
-constexpr double kMaxDailyQuests = 25.0; // 0x00A13578
-
-QuestFrame& questOf(lua_State* L) { return owner(L).environment.quest; }
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
-void fire(lua_State* L, const std::vector<QuestFrame::Event>& events) {
-    auto& script = owner(L);
-    for (const auto& e : events) {
-        script.fireEvent(e.name, std::span<const EventArg>(e.args));
-    }
-}
-
-void pushString(lua_State* L, const std::string& text) { lua_pushlstring(L, text.data(), text.size()); }
-
-/// orig: Quest_IsTrivialLevel 0x0058ABA0
-bool isTrivial(lua_State* L, std::int32_t level) {
-    const GameWorld* world = worldOf(L);
+bool lua::isTrivialQuestLevel(lua_State* L, std::int32_t level) {
+    // How many levels under ours a quest turns grey, by our level / 5 (0x00A12FD0; 8 from level 100 on).
+    constexpr std::array<int, 20> kGreyDiff{4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8};
+    const GameWorld* world = lua::worldOf(L);
     const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
     if (level == -1 || self == nullptr) {
         return false;
     }
-    const auto ours = static_cast<std::int32_t>(self->u32(uf::UNIT_FIELD_LEVEL));
+    const auto ours = static_cast<std::int32_t>(self->u32(net::uf::UNIT_FIELD_LEVEL));
     const auto step = static_cast<std::uint32_t>(ours / 5);
     const int diff = step < kGreyDiff.size() ? kGreyDiff[step] : 8;
     return diff + level < ours;
 }
 
-/// An index argument as lua_isnumber accepts it, else `usage` is raised; rounded as the client's FISTP does.
-int roundedIndex(lua_State* L, int arg, const char* usage) {
-    if (lua_isnumber(L, arg) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, arg)));
-}
+namespace {
 
-/// The same truncated (0x0088B9C0, or FISTP with the truncating control word).
-int truncatedIndex(lua_State* L, int arg, const char* usage) {
-    if (lua_isnumber(L, arg) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(lua_tonumber(L, arg));
-}
+using lua::owner;
+namespace uf = net::uf;
+
+constexpr std::uint32_t kEffectLearnSpell = 36, kEffectLearnPetSpell = 57;
+constexpr double kMaxDailyQuests = 25.0; // 0x00A13578
+
+QuestFrame& questOf(lua_State* L) { return owner(L).environment.quest; }
 
 const QuestFrame::ListQuest* listQuest(lua_State* L, int index, bool active) {
     const auto& list = active ? questOf(L).active() : questOf(L).available();
@@ -73,12 +46,12 @@ const QuestFrame::ListQuest* listQuest(lua_State* L, int index, bool active) {
 }
 
 // --- texts (0x0058BD10 .. 0x0058BDB0) ------------------------------------------------------------------------
-int getTitleText(lua_State* L) { return pushString(L, questOf(L).title()), 1; }
-int getGreetingText(lua_State* L) { return pushString(L, questOf(L).greeting()), 1; }
-int getQuestText(lua_State* L) { return pushString(L, questOf(L).questText()), 1; }
-int getObjectiveText(lua_State* L) { return pushString(L, questOf(L).objectives()), 1; }
-int getProgressText(lua_State* L) { return pushString(L, questOf(L).progressText()), 1; }
-int getRewardText(lua_State* L) { return pushString(L, questOf(L).rewardText()), 1; }
+int getTitleText(lua_State* L) { return lua::pushString(L, questOf(L).title()), 1; }
+int getGreetingText(lua_State* L) { return lua::pushString(L, questOf(L).greeting()), 1; }
+int getQuestText(lua_State* L) { return lua::pushString(L, questOf(L).questText()), 1; }
+int getObjectiveText(lua_State* L) { return lua::pushString(L, questOf(L).objectives()), 1; }
+int getProgressText(lua_State* L) { return lua::pushString(L, questOf(L).progressText()), 1; }
+int getRewardText(lua_State* L) { return lua::pushString(L, questOf(L).rewardText()), 1; }
 
 // --- the greeting's lists -------------------------------------------------------------------------------------
 int getNumAvailableQuests(lua_State* L) {
@@ -91,75 +64,73 @@ int getNumActiveQuests(lua_State* L) {
 }
 // GetAvailableTitle(index) (0x0058BE30): the title, nil past the list.
 int getAvailableTitle(lua_State* L) {
-    const auto* q = listQuest(L, roundedIndex(L, 1, "Usage: GetAvailableTitle(index)"), false);
+    const auto* q = listQuest(L, lua::roundedArg(L, 1, "Usage: GetAvailableTitle(index)"), false);
     if (q == nullptr) {
         lua_pushnil(L);
     } else {
-        pushString(L, q->title);
+        lua::pushString(L, q->title);
     }
     return 1;
 }
 // GetActiveTitle(index) (0x0058BED0): the title and whether the log has it complete (0x0058BCB0).
 int getActiveTitle(lua_State* L) {
-    const int index = roundedIndex(L, 1, "Usage: GetActiveTitle(index)");
+    const int index = lua::roundedArg(L, 1, "Usage: GetActiveTitle(index)");
     const auto* q = listQuest(L, index, true);
     if (q == nullptr) {
         lua_pushnil(L);
-        lua_pushboolean(L, 0);
+        lua::pushBoolean(L, 0);
         return 2;
     }
-    pushString(L, q->title);
+    lua::pushString(L, q->title);
     bool complete = false;
-    if (GameWorld* world = worldOf(L)) {
+    if (GameWorld* world = lua::worldOf(L)) {
         complete = owner(L).environment.questLog.readyToHandIn(*world, q->id);
     }
-    lua_pushboolean(L, complete ? 1 : 0);
+    lua::pushBoolean(L, complete ? 1 : 0);
     return 2;
 }
 // GetAvailableLevel / GetActiveLevel (0x0058BF70 / 0x0058C010): 0 past the list. The usage texts are the client's.
 int getAvailableLevel(lua_State* L) {
-    const auto* q = listQuest(L, roundedIndex(L, 1, "Usage: GetGetAvailableLevel(index)"), false);
+    const auto* q = listQuest(L, lua::roundedArg(L, 1, "Usage: GetGetAvailableLevel(index)"), false);
     lua_pushnumber(L, q != nullptr ? q->level : 0);
     return 1;
 }
 int getActiveLevel(lua_State* L) {
-    const auto* q = listQuest(L, roundedIndex(L, 1, "Usage: GetGetActiveLevel(index)"), true);
+    const auto* q = listQuest(L, lua::roundedArg(L, 1, "Usage: GetGetActiveLevel(index)"), true);
     lua_pushnumber(L, q != nullptr ? q->level : 0);
     return 1;
 }
 // IsAvailableQuestTrivial / IsActiveQuestTrivial (0x0058D370 / 0x0058D420): the level of the row (0 past the
 // list, which is trivial from level 5 on) under the grey line.
 int isAvailableQuestTrivial(lua_State* L) {
-    const auto* q = listQuest(L, truncatedIndex(L, 1, "Usage: IsAvailableQuestTrivial(index)"), false);
-    lua::pushFlag(L, isTrivial(L, q != nullptr ? q->level : 0));
+    const auto* q = listQuest(L, lua::truncatedArg(L, 1, "Usage: IsAvailableQuestTrivial(index)"), false);
+    lua::pushFlag(L, lua::isTrivialQuestLevel(L, q != nullptr ? q->level : 0));
     return 1;
 }
 int isActiveQuestTrivial(lua_State* L) {
-    const auto* q = listQuest(L, truncatedIndex(L, 1, "Usage: IsActiveQuestTrivial(index)"), true);
-    lua::pushFlag(L, isTrivial(L, q != nullptr ? q->level : 0));
+    const auto* q = listQuest(L, lua::truncatedArg(L, 1, "Usage: IsActiveQuestTrivial(index)"), true);
+    lua::pushFlag(L, lua::isTrivialQuestLevel(L, q != nullptr ? q->level : 0));
     return 1;
 }
 // GetAvailableQuestInfo(index) (0x0058DBC0): trivial, daily (flags 0x1000), repeatable.
 int getAvailableQuestInfo(lua_State* L) {
-    const int truncated = truncatedIndex(L, 1, "Usage: GetAvailableQuestInfo(index)");
+    const int truncated = lua::truncatedArg(L, 1, "Usage: GetAvailableQuestInfo(index)");
     const auto* t = listQuest(L, truncated, false);
-    lua::pushFlag(L, isTrivial(L, t != nullptr ? t->level : 0));
-    const auto* q = listQuest(L, static_cast<int>(std::lround(lua_tonumber(L, 1))), false);
+    lua::pushFlag(L, lua::isTrivialQuestLevel(L, t != nullptr ? t->level : 0));
+    const auto* q = listQuest(L, lua::roundedArg(L, 1, "Usage: GetAvailableQuestInfo(index)"), false);
     lua::pushFlag(L, q != nullptr && (q->flags & 0x1000) != 0);
     lua::pushFlag(L, q != nullptr && q->repeatable);
     return 3;
 }
 int selectAvailableQuest(lua_State* L) {
-    const int index = roundedIndex(L, 1, "Usage: SelectAvailableQuest(index)");
-    if (GameWorld* world = worldOf(L)) {
-        questOf(L).selectQuest(*world, index - 1, false);
+    if (GameWorld* world = lua::worldOf(L)) {
+        questOf(L).selectQuest(*world, lua::slotArg(L, 1, "Usage: SelectAvailableQuest(index)"), false);
     }
     return 0;
 }
 int selectActiveQuest(lua_State* L) {
-    const int index = roundedIndex(L, 1, "Usage: SelectActiveQuest(index)");
-    if (GameWorld* world = worldOf(L)) {
-        questOf(L).selectQuest(*world, index - 1, true);
+    if (GameWorld* world = lua::worldOf(L)) {
+        questOf(L).selectQuest(*world, lua::slotArg(L, 1, "Usage: SelectActiveQuest(index)"), true);
     }
     return 0;
 }
@@ -229,7 +200,7 @@ int getMaxDailyQuests(lua_State* L) {
 // GetDailyQuestsCompleted (0x0058DB30): the non-zero PLAYER_FIELD_DAILY_QUESTS.
 int getDailyQuestsCompleted(lua_State* L) {
     int n = 0;
-    if (const GameWorld* world = worldOf(L)) {
+    if (const GameWorld* world = lua::worldOf(L)) {
         if (const auto* self = world->objects().find(world->player())) {
             for (std::uint16_t i = 0; i < 25; ++i) {
                 n += self->u32(static_cast<std::uint16_t>(uf::PLAYER_FIELD_DAILY_QUESTS_1 + i)) != 0 ? 1 : 0;
@@ -245,16 +216,16 @@ int getQuestItemInfo(lua_State* L) {
     if (lua_isstring(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
         return lua::raise(L, "Invalid quest item in GetQuestItemInfo(\"type\", index)");
     }
-    const auto index = static_cast<int>(std::lround(lua_tonumber(L, 2))) - 1;
+    const auto index = lua::slotArg(L, 2, "Invalid quest item in GetQuestItemInfo(\"type\", index)");
     const auto* row = index >= 0 ? questOf(L).row(lua_tostring(L, 1), static_cast<std::size_t>(index)) : nullptr;
     if (row == nullptr) {
         return lua::raise(L, "Invalid quest item in GetQuestItemInfo(\"type\", index)");
     }
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* stats = world != nullptr && row->item != 0 ? world->item(row->item) : nullptr;
-    pushString(L, stats != nullptr ? stats->name : std::string());
+    lua::pushString(L, stats != nullptr ? stats->name : std::string());
     const std::string icon = world != nullptr ? world->itemIcon(row->displayId) : std::string();
-    pushString(L, std::format("Interface\\Icons\\{}", icon));
+    lua::pushString(L, std::format("Interface\\Icons\\{}", icon));
     lua_pushnumber(L, row->count);
     lua_pushnumber(L, stats != nullptr ? static_cast<double>(stats->quality) : 0.0);
     // isUsable (0x006DC3F0, the player may use the item): openwow has no item rules yet, so every item is.
@@ -266,15 +237,15 @@ int getQuestItemLink(lua_State* L) {
     if (lua_isstring(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
         return lua::raise(L, "Usage: GetQuestItemLink(\"type\", index)");
     }
-    const auto index = static_cast<int>(std::lround(lua_tonumber(L, 2))) - 1;
+    const auto index = lua::slotArg(L, 2, "Usage: GetQuestItemLink(\"type\", index)");
     const auto* row = index >= 0 ? questOf(L).row(lua_tostring(L, 1), static_cast<std::size_t>(index)) : nullptr;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* stats = row != nullptr && row->item != 0 && world != nullptr ? world->item(row->item) : nullptr;
     if (stats == nullptr) {
         lua_pushnil(L);
         return 1;
     }
-    pushString(L, itemLink(*stats, row->item, 0, 0, 0, 0));
+    lua::pushString(L, itemLink(*stats, row->item, 0, 0, 0, 0));
     return 1;
 }
 
@@ -297,7 +268,7 @@ bool teaches(const GameWorld& world, std::uint32_t id) {
 
 // GetRewardSpell() (0x0058D670): texture, name, isTradeskillSpell, isSpellLearned; nils without one.
 int getRewardSpell(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const std::uint32_t id = questOf(L).rewards().spell;
     const auto spell = world != nullptr && id != 0 ? world->spell(id) : std::nullopt;
     if (!spell) {
@@ -309,9 +280,9 @@ int getRewardSpell(lua_State* L) {
     if (spell->icon.empty()) {
         lua_pushnil(L);
     } else {
-        pushString(L, spell->icon);
+        lua::pushString(L, spell->icon);
     }
-    pushString(L, spell->name);
+    lua::pushString(L, spell->name);
     lua::pushFlag(L, spell->tradeSkill);
     const auto cast = static_cast<std::uint32_t>(questOf(L).rewards().spellCast);
     lua::pushFlag(L, cast != 0 && teaches(*world, cast));
@@ -319,19 +290,19 @@ int getRewardSpell(lua_State* L) {
 }
 // GetQuestSpellLink() (0x0058DAB0): the reward spell's link.
 int getQuestSpellLink(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const std::uint32_t id = questOf(L).rewards().spell;
     const auto spell = world != nullptr && id != 0 ? world->spell(id) : std::nullopt;
     if (!spell) {
         lua_pushnil(L);
         return 1;
     }
-    pushString(L, std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", id, spell->name)); // 0x0061E4B0
+    lua::pushString(L, std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", id, spell->name)); // 0x0061E4B0
     return 1;
 }
 // GetRewardTitle() (0x0058D810): CharTitles' name in the player's sex with the player's name in it.
 int getRewardTitle(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const db::Database* db = world != nullptr ? world->database() : nullptr;
     const auto titles = db != nullptr ? db->table<db::schema::CharTitles>() : std::unexpected(std::string());
     const auto row = titles ? titles->get().find(questOf(L).rewards().title) : std::nullopt;
@@ -349,7 +320,7 @@ int getRewardTitle(lua_State* L) {
         title = who.sex == 1 ? male : female;
     }
     const std::array args{who.name};
-    pushString(L, fillFormat(title, args));
+    lua::pushString(L, fillFormat(title, args));
     return 1;
 }
 // GetQuestBackgroundMaterial() (0x0058C990): the item's or game object's page material; nil for a creature.
@@ -360,31 +331,31 @@ int getQuestBackgroundMaterial(lua_State* L) {
 
 // --- buttons ----------------------------------------------------------------------------------------------------
 int acceptQuest(lua_State* L) {
-    if (GameWorld* world = worldOf(L)) {
-        fire(L, questOf(L).accept(*world, owner(L).environment.gossip));
+    if (GameWorld* world = lua::worldOf(L)) {
+        lua::fireEvents(L, questOf(L).accept(*world, owner(L).environment.gossip));
     }
     return 0;
 }
 int declineQuest(lua_State* L) {
-    if (GameWorld* world = worldOf(L)) {
-        fire(L, questOf(L).decline(*world, owner(L).environment.gossip));
+    if (GameWorld* world = lua::worldOf(L)) {
+        lua::fireEvents(L, questOf(L).decline(*world, owner(L).environment.gossip));
     }
     return 0;
 }
 int completeQuest(lua_State* L) {
-    if (GameWorld* world = worldOf(L)) {
+    if (GameWorld* world = lua::worldOf(L)) {
         questOf(L).complete(*world);
     }
     return 0;
 }
 int closeQuest(lua_State* L) {
-    if (GameWorld* world = worldOf(L)) {
-        fire(L, questOf(L).close(*world, owner(L).environment.gossip));
+    if (GameWorld* world = lua::worldOf(L)) {
+        lua::fireEvents(L, questOf(L).close(*world, owner(L).environment.gossip));
     }
     return 0;
 }
 int isQuestCompletable(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     lua::pushFlag(L, world != nullptr && questOf(L).completable(*world));
     return 1;
 }
@@ -394,7 +365,7 @@ int getQuestReward(lua_State* L) {
     if (lua_isnumber(L, 1) != 0) {
         choice = static_cast<int>(lua_tonumber(L, 1)) - 1;
     }
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (world != nullptr && !questOf(L).getReward(*world, choice)) {
         return lua::raise(L, "Invalid reward choice in GetQuestReward([choice])");
     }

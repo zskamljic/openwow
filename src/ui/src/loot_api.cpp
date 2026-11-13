@@ -20,21 +20,6 @@ namespace {
 
 using lua::owner;
 
-/// The slot argument as the client reads it (lua_isnumber, then rounded), 0-based; raises `usage` otherwise.
-int slotArg(lua_State* L, const char* usage) {
-    if (lua_isnumber(L, 1) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, 1))) - 1;
-}
-
-void fire(lua_State* L, const std::vector<LootFrame::Event>& events) {
-    auto& script = owner(L);
-    for (const auto& e : events) {
-        script.fireEvent(e.name, std::span<const EventArg>(e.args));
-    }
-}
-
 /// The coin icon for an amount of copper (orig: 0x007E7CC0).
 const char* coinIcon(std::int64_t copper) {
     struct Step {
@@ -82,8 +67,6 @@ std::string moneyText(lua_State* L, std::int64_t copper) {
     return text;
 }
 
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
 // GetNumLootItems() (orig: 0x00588540 -> 0x00588190).
 int getNumLootItems(lua_State* L) {
     lua_pushnumber(L, owner(L).environment.loot.count());
@@ -95,9 +78,9 @@ int getNumLootItems(lua_State* L) {
 // quality (-1 while the cache lacks it), and 1 for a locked row (slot type 3). The client's name also carries
 // the random property's suffix ("of the Bear"; ItemRandomProperties, not read yet).
 int getLootSlotInfo(lua_State* L) {
-    const int index = slotArg(L, "Usage: GetLootSlotInfo(slot)");
+    const int index = lua::slotArg(L, 1, "Usage: GetLootSlotInfo(slot)");
     const LootFrame& loot = owner(L).environment.loot;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     bool isMoney = false;
     const LootFrame::Row* row = loot.row(index, &isMoney);
     if (isMoney) {
@@ -137,8 +120,8 @@ int getLootSlotInfo(lua_State* L) {
 // GetLootSlotLink(slot) (orig: 0x005886D0 -> 0x0061E290): "|cff..|Hitem:id:0:0:0:0:0:property:suffix:level|h[name]|h|r"
 // in the quality's colour (0x00AD2A84; past 7 white); nil for the money, an empty row or an item not cached.
 int getLootSlotLink(lua_State* L) {
-    const int index = slotArg(L, "Usage: GetLootSlotLink(slot)");
-    const GameWorld* world = worldOf(L);
+    const int index = lua::slotArg(L, 1, "Usage: GetLootSlotLink(slot)");
+    const GameWorld* world = lua::worldOf(L);
     bool isMoney = false;
     const LootFrame::Row* row = owner(L).environment.loot.row(index, &isMoney);
     const net::ItemStats* item =
@@ -159,12 +142,12 @@ int getLootSlotLink(lua_State* L) {
 
 // LootSlotIsItem(slot) (orig: 0x00588750) and LootSlotIsCoin(slot) (orig: 0x00588810): 1 or nil.
 int lootSlotIsItem(lua_State* L) {
-    const LootFrame::Row* row = owner(L).environment.loot.row(slotArg(L, "Usage: LootSlotIsItem(slot)"));
+    const LootFrame::Row* row = owner(L).environment.loot.row(lua::slotArg(L, 1, "Usage: LootSlotIsItem(slot)"));
     lua::pushFlag(L, row != nullptr && row->itemId != 0);
     return 1;
 }
 int lootSlotIsCoin(lua_State* L) {
-    const int index = slotArg(L, "Usage: LootSlotIsCoin(slot)");
+    const int index = lua::slotArg(L, 1, "Usage: LootSlotIsCoin(slot)");
     const LootFrame& loot = owner(L).environment.loot;
     lua::pushFlag(L, loot.open() && loot.money() > 0 && index == 0);
     return 1;
@@ -173,15 +156,15 @@ int lootSlotIsCoin(lua_State* L) {
 // LootSlot(slot) (orig: 0x00589520 -> LootFrame_LootSlot 0x00589140) and ConfirmLootSlot(slot) (orig: 0x00589590,
 // whose usage text says LootSlot too).
 int lootSlot(lua_State* L) {
-    const int index = slotArg(L, "Usage: LootSlot(slot)");
-    if (GameWorld* world = worldOf(L)) {
-        fire(L, owner(L).environment.loot.take(*world, index));
+    const int index = lua::slotArg(L, 1, "Usage: LootSlot(slot)");
+    if (GameWorld* world = lua::worldOf(L)) {
+        lua::fireEvents(L, owner(L).environment.loot.take(*world, index));
     }
     return 0;
 }
 int confirmLootSlot(lua_State* L) {
-    const int index = slotArg(L, "Usage: LootSlot(slot)");
-    if (GameWorld* world = worldOf(L)) {
+    const int index = lua::slotArg(L, 1, "Usage: LootSlot(slot)");
+    if (GameWorld* world = lua::worldOf(L)) {
         owner(L).environment.loot.confirm(*world, index);
     }
     return 0;
@@ -190,9 +173,9 @@ int confirmLootSlot(lua_State* L) {
 // CloseLoot([errorCode]) (orig: 0x005888B0 -> LootFrame_Close(1, 0, error)): released and LOOT_CLOSED. The error
 // (0x90, "You are too far away") is not shown yet.
 int closeLoot(lua_State* L) {
-    if (GameWorld* world = worldOf(L)) {
+    if (GameWorld* world = lua::worldOf(L)) {
         log::debug("ui: CloseLoot()");
-        fire(L, owner(L).environment.loot.close(*world));
+        lua::fireEvents(L, owner(L).environment.loot.close(*world));
     }
     return 0;
 }

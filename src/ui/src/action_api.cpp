@@ -32,19 +32,10 @@ constexpr std::size_t kPossessLast = 131;
 constexpr std::uint32_t kTypeMask = 0xF0000000; // the client tests the top nibble (0x005A8160)
 constexpr std::uint32_t kMacro = 0x40000000;
 
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
-int intArg(lua_State* L, int index, const char* usage) {
-    if (lua_isnumber(L, index) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, index)));
-}
-
 /// The 0-based slot of an action function's first argument; nullopt outside 0..143 (every helper the client
 /// calls returns its "nothing" there).
 std::optional<std::size_t> slotArg(lua_State* L, const char* usage) {
-    const int slot = intArg(L, 1, usage) - 1;
+    const int slot = lua::slotArg(L, 1, usage);
     if (slot < 0 || std::cmp_greater_equal(slot, kSlots)) {
         return std::nullopt;
     }
@@ -53,7 +44,7 @@ std::optional<std::size_t> slotArg(lua_State* L, const char* usage) {
 
 /// What slot `slot` holds; 0 without a world.
 std::uint32_t actionAt(lua_State* L, std::size_t slot) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     return world != nullptr ? world->action(slot) : 0;
 }
 
@@ -61,16 +52,14 @@ std::uint32_t actionAt(lua_State* L, std::size_t slot) {
 std::uint32_t spellAt(std::uint32_t action) { return (action & 0xFF000000) == 0 ? action : 0; }
 
 std::optional<SpellView> spellOf(lua_State* L, std::uint32_t id) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     return world != nullptr && id != 0 ? world->spell(id) : std::nullopt;
 }
 
 ActionState stateAt(lua_State* L, std::size_t slot) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     return world != nullptr && actionAt(L, slot) != 0 ? world->actionState(slot) : ActionState{};
 }
-
-void fire(lua_State* L, const char* event) { owner(L).fireEvent(event); }
 
 // --- action slots -----------------------------------------------------------------------------------------
 
@@ -102,7 +91,7 @@ int getActionInfo(lua_State* L) {
     }
     lua_pushstring(L, "spell");
     std::size_t index = 0;
-    if (const SpellBook* book = worldOf(L)->spellBook()) {
+    if (const SpellBook* book = lua::worldOf(L)->spellBook()) {
         for (std::size_t i = 0; i < book->spells.size(); ++i) {
             if (book->spells[i] == action) {
                 index = i + 1;
@@ -123,7 +112,7 @@ int getActionTexture(lua_State* L) {
     std::string icon;
     if (const auto spell = spellOf(L, spellAt(action))) {
         icon = spell->icon;
-    } else if (const GameWorld* world = worldOf(L); world != nullptr && (action >> 24) == 0x80) {
+    } else if (const GameWorld* world = lua::worldOf(L); world != nullptr && (action >> 24) == 0x80) {
         if (const auto* item = world->item(action & 0x00FFFFFF)) {
             const std::string name = world->itemIcon(item->displayId);
             icon = name.empty() ? std::string() : "Interface\\Icons\\" + name;
@@ -204,7 +193,7 @@ int isAutoRepeatAction(lua_State* L) {
 // as the client does (a token that is no token does nothing); the cast goes at the world's target.
 int useAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: UseAction(slot, [, target] [, button])");
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (!slot || world == nullptr) {
         return 0;
     }
@@ -218,19 +207,19 @@ int useAction(lua_State* L) {
 /// Puts `action` in slot `slot` and whatever was there on the cursor (orig: 0x005AAE80 sets it and tells the server;
 /// 0x00520960/0x00520BE0 put a spell or macro on the cursor).
 void swapIntoSlot(lua_State* L, std::size_t slot, std::uint32_t action) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     auto& cursor = owner(L).environment.cursor;
     const std::uint32_t old = world->action(slot);
     world->setAction(slot, action);
     cursor.action = old;
-    fire(L, "CURSOR_UPDATE"); // ACTIONBAR_SLOT_CHANGED comes from ActionWatch, which sees the slot change
+    lua::fireEvent(L, "CURSOR_UPDATE"); // ACTIONBAR_SLOT_CHANGED comes from ActionWatch, which sees the slot change
 }
 
 // PickupAction(slot) (orig: 0x005AC090 -> 0x005ABE70): an empty cursor takes the slot's action (the slot empties);
 // with an action on the cursor it is PlaceAction. The possess bar's slots are left alone.
 int pickupAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PickupAction(slot)");
-    if (!slot || worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast)) {
+    if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast)) {
         return 0;
     }
     const auto& cursor = owner(L).environment.cursor;
@@ -252,7 +241,8 @@ int pickupAction(lua_State* L) {
 int placeAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PlaceAction(slot)");
     const auto& cursor = owner(L).environment.cursor;
-    if (!slot || worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast) || cursor.action == 0) {
+    if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast) ||
+        cursor.action == 0) {
         return 0;
     }
     if (const auto spell = spellOf(L, spellAt(cursor.action)); spell && spell->passive) {
@@ -265,7 +255,7 @@ int placeAction(lua_State* L) {
 // GetActionBarPage() (orig: 0x005A7FD0) and ChangeActionBarPage(page) (orig: 0x005A7F60: 1..6, else an error;
 // ACTIONBAR_PAGE_CHANGED when the page changes). GetBonusBarOffset() (orig: 0x005A7F20).
 int getActionBarPage(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     lua_pushnumber(L, world != nullptr ? world->actionPage() : 1);
     return 1;
 }
@@ -274,14 +264,14 @@ int changeActionBarPage(lua_State* L) {
     if (page < 1 || page > 6) {
         return lua::raise(L, "ChangeActionBarPage() needs a page in the range 1 to {}", 6);
     }
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (world != nullptr) {
         world->setActionPage(page); // ACTIONBAR_PAGE_CHANGED: ActionWatch, when it sees the page change
     }
     return 0;
 }
 int getBonusBarOffset(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     lua_pushnumber(L, world != nullptr ? world->bonusBarOffset() : 0);
     return 1;
 }
@@ -292,7 +282,7 @@ int getBonusBarOffset(lua_State* L) {
 /// or "pet"'s (no pet spells yet); a name ("Fireball", "Fireball(Rank 2)") is looked up in the book. The spell's
 /// id, 0 for none. A number outside 1..1024 is an error, as is a missing argument when `nameAllowed` is false.
 std::uint32_t spellArg(lua_State* L, const char* usage, bool nameAllowed = true) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
     if (lua_isnumber(L, 1) != 0) {
         const int index = static_cast<int>(lua_tonumber(L, 1) - 1.0);
@@ -331,14 +321,14 @@ std::uint32_t spellArg(lua_State* L, const char* usage, bool nameAllowed = true)
 // GetNumSpellTabs() (orig: 0x0053B5C0) and GetSpellTabInfo(tab) (orig: 0x0053BE70): name, icon, offset, count,
 // highest-rank offset and count; nil, nil, 0, 0, 0, 0 for a tab that does not exist.
 int getNumSpellTabs(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
     lua_pushnumber(L, book != nullptr ? static_cast<double>(book->tabs.size()) : 0.0);
     return 1;
 }
 int getSpellTabInfo(lua_State* L) {
-    const int index = intArg(L, 1, "Usage: GetSpellTabInfo(index)") - 1;
-    const GameWorld* world = worldOf(L);
+    const int index = lua::slotArg(L, 1, "Usage: GetSpellTabInfo(index)");
+    const GameWorld* world = lua::worldOf(L);
     const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
     if (book == nullptr || index < 0 || static_cast<std::size_t>(index) >= book->tabs.size()) {
         lua_pushnil(L);
@@ -372,7 +362,7 @@ int getSpellTabInfo(lua_State* L) {
 // for none.
 int getKnownSlotFromHighestRankSlot(lua_State* L) {
     const int slot = static_cast<int>(lua_tonumber(L, 1)) - 1;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
     std::size_t known = 0;
     if (book != nullptr && slot >= 0 && static_cast<std::size_t>(slot) < book->highest.size()) {
@@ -448,7 +438,7 @@ int getSpellCooldown(lua_State* L) {
     } else {
         id = spellArg(L, R"(Usage: GetSpellCooldown(index, "bookType") or GetSpellCooldown("name"))");
     }
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const SpellCooldown cd = world != nullptr && id != 0 ? world->spellCooldown(id) : SpellCooldown{};
     lua_pushnumber(L, cd.start);
     lua_pushnumber(L, cd.duration);
@@ -477,7 +467,7 @@ int pickupSpell(lua_State* L) {
     cursor.item.reset();
     cursor.action = same ? 0 : id;
     if (id != 0) {
-        fire(L, "CURSOR_UPDATE");
+        lua::fireEvent(L, "CURSOR_UPDATE");
     }
     return 0;
 }
@@ -492,7 +482,7 @@ int castSpell(lua_State* L) {
     }
     cursor.item.reset();
     cursor.action = 0;
-    if (GameWorld* world = worldOf(L); world != nullptr && id != 0) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr && id != 0) {
         world->castSpell(id);
     }
     return 0;
@@ -501,14 +491,14 @@ int castSpell(lua_State* L) {
 // CastSpellByName("name"[, target]) (orig: 0x00540310) and CastSpellByID(id) (orig: 0x0053E060).
 int castSpellByName(lua_State* L) {
     const std::uint32_t id = spellArg(L, R"(Usage: CastSpellByName("name"[, "target"]))");
-    if (GameWorld* world = worldOf(L); world != nullptr && id != 0) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr && id != 0) {
         world->castSpell(id);
     }
     return 0;
 }
 int castSpellById(lua_State* L) {
-    const int id = intArg(L, 1, R"(Usage: CastSpellByID(spellID[, "target"]))");
-    if (GameWorld* world = worldOf(L); world != nullptr && id > 0) {
+    const int id = lua::roundedArg(L, 1, R"(Usage: CastSpellByID(spellID[, "target"]))");
+    if (GameWorld* world = lua::worldOf(L); world != nullptr && id > 0) {
         world->castSpell(static_cast<std::uint32_t>(id));
     }
     return 0;
@@ -516,7 +506,7 @@ int castSpellById(lua_State* L) {
 
 // SpellStopCasting() (orig: 0x00809EA0): true when a cast was stopped.
 int spellStopCasting(lua_State* L) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     lua::pushFlag(L, world != nullptr && world->stopCasting());
     return 1;
 }
@@ -543,7 +533,7 @@ std::optional<UnitCastView> castArg(lua_State* L, const char* usage, bool channe
     if (lua_isstring(L, 1) == 0) {
         lua::raise(L, "{}", usage);
     }
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr) {
         return std::nullopt;
     }
@@ -579,11 +569,11 @@ int pushCast(lua_State* L, const UnitCastView& cast, bool channel) {
     lua_pushnumber(L, std::floor(cast.start * 1000.0));
     lua_pushnumber(L, std::floor(cast.end * 1000.0));
     // Both flags are booleans (0x0084E4D0 is lua_pushboolean; the original answered false, false for our Evocation).
-    lua_pushboolean(L, spell->tradeSkill ? 1 : 0);
+    lua::pushBoolean(L, spell->tradeSkill ? 1 : 0);
     if (!channel) {
         lua_pushnumber(L, cast.castId);
     }
-    lua_pushboolean(L, 0); // notInterruptible (0x0071AB20): not modelled, so never
+    lua::pushBoolean(L, 0); // notInterruptible (0x0071AB20): not modelled, so never
     return channel ? 8 : 9;
 }
 int unitCastingInfo(lua_State* L) {
@@ -617,8 +607,8 @@ std::span<const std::uint32_t> formsOf(const GameWorld* world) {
 
 /// The 0-based form of a forms function's first argument, nullopt past the list; a non-number raises `usage`.
 std::optional<std::size_t> formArg(lua_State* L, const char* usage) {
-    const int index = intArg(L, 1, usage) - 1;
-    if (index < 0 || std::cmp_greater_equal(index, formsOf(worldOf(L)).size())) {
+    const int index = lua::slotArg(L, 1, usage);
+    if (index < 0 || std::cmp_greater_equal(index, formsOf(lua::worldOf(L)).size())) {
         return std::nullopt;
     }
     return static_cast<std::size_t>(index);
@@ -640,7 +630,7 @@ bool flagArg(lua_State* L, int index) {
 
 // GetNumShapeshiftForms() (orig: 0x0053C0B0): the list's count.
 int getNumShapeshiftForms(lua_State* L) {
-    lua_pushnumber(L, static_cast<double>(formsOf(worldOf(L)).size()));
+    lua_pushnumber(L, static_cast<double>(formsOf(lua::worldOf(L)).size()));
     return 1;
 }
 
@@ -649,7 +639,7 @@ int getNumShapeshiftForms(lua_State* L) {
 // the power for it.
 int getShapeshiftFormInfo(lua_State* L) {
     const auto index = formArg(L, "Usage: GetShapeshiftFormInfo(index)");
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (!index || world->objects().find(world->player()) == nullptr) {
         return 0;
     }
@@ -674,7 +664,7 @@ int getShapeshiftFormInfo(lua_State* L) {
 // while the player's form byte is set (a form the bar does not have); else 0. With a true argument, 0 unless the form
 // byte is set.
 int getShapeshiftForm(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* me = world != nullptr ? world->objects().find(world->player()) : nullptr;
     if (me == nullptr) {
         lua_pushnumber(L, 0);
@@ -699,7 +689,7 @@ int getShapeshiftForm(lua_State* L) {
 // CastShapeshiftForm(index) (orig: 0x0053C0F0): casts the form's spell (Spell_C_CastSpellById) when it is in the list.
 int castShapeshiftForm(lua_State* L) {
     const auto index = formArg(L, "Usage: CastShapeshiftForm(index)");
-    if (GameWorld* world = worldOf(L); index && world != nullptr) {
+    if (GameWorld* world = lua::worldOf(L); index && world != nullptr) {
         world->castSpell(formsOf(world)[*index]);
     }
     return 0;
@@ -710,7 +700,7 @@ int castShapeshiftForm(lua_State* L) {
 int getShapeshiftFormCooldown(lua_State* L) {
     const auto index = formArg(L, "Usage: GetShapeshiftFormCooldown(index)");
     SpellCooldown cd;
-    if (const GameWorld* world = worldOf(L); index && world != nullptr) {
+    if (const GameWorld* world = lua::worldOf(L); index && world != nullptr) {
         cd = world->spellCooldown(formsOf(world)[*index]);
     }
     lua_pushnumber(L, cd.start);

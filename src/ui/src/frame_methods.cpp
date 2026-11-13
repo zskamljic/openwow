@@ -50,7 +50,7 @@ int getObjectType(lua_State* L) {
 }
 int isObjectType(lua_State* L) {
     const ScriptObject& object = self(L);
-    lua_pushboolean(L, static_cast<int>(ui::isObjectType(object.type(), luaL_checkstring(L, 2))));
+    lua::pushBoolean(L, static_cast<int>(ui::isObjectType(object.type(), luaL_checkstring(L, 2))));
     return 1;
 }
 int getParent(lua_State* L) {
@@ -111,14 +111,14 @@ int hide(lua_State* L) {
     return 0;
 }
 int isShown(lua_State* L) {
-    lua_pushboolean(L, static_cast<int>(self(L).shown));
+    lua::pushBoolean(L, static_cast<int>(self(L).shown));
     return 1;
 }
 int isVisible(lua_State* L) {
     ScriptObject& object = self(L);
     const bool visible = object.isFrame() ? static_cast<Frame&>(object).visible()
                                           : object.shown && (object.parent() == nullptr || object.parent()->visible());
-    lua_pushboolean(L, static_cast<int>(visible));
+    lua::pushBoolean(L, static_cast<int>(visible));
     return 1;
 }
 int setAlpha(lua_State* L) {
@@ -319,7 +319,7 @@ int isMouseOver(lua_State* L) {
     const auto rect = layout.screenRect(self(L));
     const bool over = rect && env.mouseX >= rect->left + offset(4) && env.mouseX <= rect->right + offset(5) &&
                       env.mouseY >= rect->bottom + offset(3) && env.mouseY <= rect->top + offset(2);
-    lua_pushboolean(L, over ? 1 : 0);
+    lua::pushBoolean(L, over ? 1 : 0);
     return 1;
 }
 int getRect(lua_State* L) { // orig: Script_GetRect @ 0x0049CE50: left, bottom, width, height
@@ -490,7 +490,7 @@ int setTexture(lua_State* L) {
         region.solidColor.reset();
         owner(L).setTexture(region, lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "");
     }
-    lua_pushboolean(L, 1);
+    lua::pushBoolean(L, 1);
     return 1;
 }
 int getTexture(lua_State* L) {
@@ -874,8 +874,8 @@ int unregisterAllEvents(lua_State* L) {
 int isEventRegistered(lua_State* L) {
     Frame& frame = frameSelf(L);
     const std::string_view event = luaL_checkstring(L, 2);
-    lua_pushboolean(L, static_cast<int>(std::ranges::any_of(
-                           frame.events, [&](const std::string& e) { return core::iequals(e, event); })));
+    lua::pushBoolean(L, static_cast<int>(std::ranges::any_of(
+                            frame.events, [&](const std::string& e) { return core::iequals(e, event); })));
     return 1;
 }
 
@@ -906,7 +906,7 @@ int getScript(lua_State* L) {
 }
 int hasScript(lua_State* L) {
     Frame const& frame = frameSelf(L);
-    lua_pushboolean(L, static_cast<int>(FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value()));
+    lua::pushBoolean(L, static_cast<int>(FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value()));
     return 1;
 }
 // HookScript: the old handler, then the hook, with the same arguments.
@@ -1069,7 +1069,7 @@ template <bool Frame::* Flag> int setFrameFlag(lua_State* L) {
     return 0;
 }
 template <bool Frame::* Flag> int getFrameFlag(lua_State* L) {
-    lua_pushboolean(L, frameSelf(L).*Flag ? 1 : 0);
+    lua::pushBoolean(L, frameSelf(L).*Flag ? 1 : 0);
     return 1;
 }
 int setToplevel(lua_State* L) {
@@ -1077,7 +1077,7 @@ int setToplevel(lua_State* L) {
     return 0;
 }
 int isToplevel(lua_State* L) {
-    lua_pushboolean(L, frameSelf(L).toplevel ? 1 : 0);
+    lua::pushBoolean(L, frameSelf(L).toplevel ? 1 : 0);
     return 1;
 }
 int setClampedToScreen(lua_State* L) {
@@ -1085,7 +1085,7 @@ int setClampedToScreen(lua_State* L) {
     return 0;
 }
 int isClampedToScreen(lua_State* L) {
-    lua_pushboolean(L, frameSelf(L).clampedToScreen ? 1 : 0);
+    lua::pushBoolean(L, frameSelf(L).clampedToScreen ? 1 : 0);
     return 1;
 }
 int setHitRectInsets(lua_State* L) {
@@ -1261,7 +1261,7 @@ int ignoreDepth(lua_State* L) {
     return 0;
 }
 int isIgnoringDepth(lua_State* L) {
-    lua_pushboolean(L, static_cast<int>(frameSelf(L).ignoreDepth));
+    lua::pushBoolean(L, static_cast<int>(frameSelf(L).ignoreDepth));
     return 1;
 }
 int setDepth(lua_State* L) {
@@ -1418,7 +1418,7 @@ int disable(lua_State* L) {
     return 0;
 }
 int isEnabled(lua_State* L) {
-    lua_pushboolean(L, static_cast<int>(frameSelf(L).enabled));
+    lua::pushBoolean(L, static_cast<int>(frameSelf(L).enabled));
     return 1;
 }
 // Click([button[, down]]): PreClick, OnClick, PostClick on an enabled button.
@@ -1432,7 +1432,7 @@ int click(lua_State* L) {
     const bool down = lua_toboolean(L, 3) != 0;
     for (const char* handler : {"PreClick", "OnClick", "PostClick"}) {
         lua_pushstring(L, button);
-        lua_pushboolean(L, static_cast<int>(down));
+        lua::pushBoolean(L, static_cast<int>(down));
         script.run(frame, handler, 2);
     }
     return 0;
@@ -1614,7 +1614,7 @@ int clearFocus(lua_State* L) {
 }
 int hasFocus(lua_State* L) {
     Frame& frame = frameSelf(L);
-    lua_pushboolean(L, static_cast<int>(owner(L).focus == &frame));
+    lua::pushBoolean(L, static_cast<int>(owner(L).focus == &frame));
     return 1;
 }
 // SetText on an edit box: the cursor goes to the end, then OnTextChanged with userInput false, as the
@@ -1664,7 +1664,7 @@ template <bool Frame::EditBox::* Flag> int setEditFlag(lua_State* L) {
     return 0;
 }
 template <bool Frame::EditBox::* Flag> int getEditFlag(lua_State* L) {
-    lua_pushboolean(L, frameSelf(L).edit.*Flag ? 1 : 0);
+    lua::pushBoolean(L, frameSelf(L).edit.*Flag ? 1 : 0);
     return 1;
 }
 // 1 or nil, as the client answers IsMultiLine (0x00975B80) and GetAltArrowKeyMode (0x009768E0).

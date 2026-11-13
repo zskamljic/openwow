@@ -3,6 +3,8 @@
 
 #include "ow/ui/frame_xml.hpp"
 
+#include "lua_helpers.hpp"
+
 #include "ow/core/strings.hpp"
 #include "ow/ui/toc.hpp"
 
@@ -1022,7 +1024,7 @@ void FrameXmlLoader::loadFrameAttributes(Frame& frame, const XmlNode& attributes
         } else if (core::iequals(kind, "number")) {
             lua_pushnumber(L, std::strtod(value->c_str(), nullptr));
         } else if (core::iequals(kind, "boolean")) {
-            lua_pushboolean(L, static_cast<int>(xmlTrue(value)));
+            lua::pushBoolean(L, static_cast<int>(xmlTrue(value)));
         } else {
             lua_pushstring(L, value->c_str());
         }

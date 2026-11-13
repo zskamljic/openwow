@@ -28,21 +28,11 @@ namespace uf = net::uf;
 namespace schema = db::schema;
 
 MerchantFrame& merchantOf(lua_State* L) { return owner(L).environment.merchant; }
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
 
 const object::Object* playerOf(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     return world != nullptr ? world->objects().find(world->player()) : nullptr;
 }
-
-void fire(lua_State* L, const std::vector<MerchantFrame::Event>& events) {
-    auto& script = owner(L);
-    for (const auto& e : events) {
-        script.fireEvent(e.name, std::span<const EventArg>(e.args));
-    }
-}
-
-void pushString(lua_State* L, const std::string& s) { lua_pushlstring(L, s.data(), s.size()); }
 
 std::string iconPath(const GameWorld& world, std::uint32_t displayId) {
     return std::format("Interface\\Icons\\{}", world.itemIcon(displayId));
@@ -78,7 +68,7 @@ int getMerchantItemInfo(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetMerchantItemInfo(index)") - 1;
     auto& merchant = merchantOf(L);
     const auto* row = merchant.item(index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (row == nullptr || world == nullptr) {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -91,11 +81,11 @@ int getMerchantItemInfo(lua_State* L) {
     }
     const auto* stats = merchant.lookup(*world, row->item);
     if (stats != nullptr) {
-        pushString(L, stats->name);
+        lua::pushString(L, stats->name);
     } else {
         lua_pushnil(L);
     }
-    pushString(L, iconPath(*world, row->displayId));
+    lua::pushString(L, iconPath(*world, row->displayId));
     lua_pushnumber(L, row->price);
     lua_pushnumber(L, row->buyCount);
     lua_pushnumber(L, static_cast<std::int32_t>(row->stock));
@@ -110,7 +100,7 @@ int getMerchantItemInfo(lua_State* L) {
 int getMerchantItemCostInfo(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetMerchantItemCostInfo(index)") - 1;
     const auto* row = merchantOf(L).item(index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto cost = row != nullptr && world != nullptr ? extendedCost(*world, row->extendedCost) : std::nullopt;
     if (!cost) {
         lua_pushnumber(L, 0);
@@ -138,7 +128,7 @@ int getMerchantItemCostItem(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, kUsage) - 1;
     const int wanted = lua::truncatedArg(L, 2, kUsage) - 1;
     const auto* row = merchantOf(L).item(index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto cost = row != nullptr && world != nullptr ? extendedCost(*world, row->extendedCost) : std::nullopt;
     int seen = 0;
     for (std::uint32_t i = 0; cost && i < 5; ++i) {
@@ -156,9 +146,9 @@ int getMerchantItemCostItem(lua_State* L) {
             lua_pushnumber(L, count);
             return 2;
         }
-        pushString(L, iconPath(*world, stats->displayId));
+        lua::pushString(L, iconPath(*world, stats->displayId));
         lua_pushnumber(L, count);
-        pushString(L, linkOf(L, *stats, entry));
+        lua::pushString(L, linkOf(L, *stats, entry));
         return 3;
     }
     lua_pushnil(L);
@@ -170,11 +160,11 @@ int getMerchantItemCostItem(lua_State* L) {
 int getMerchantItemLink(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetMerchantItemLink(index)") - 1;
     const auto* row = merchantOf(L).item(index);
-    const auto* stats = row != nullptr && worldOf(L) != nullptr ? worldOf(L)->item(row->item) : nullptr;
+    const auto* stats = row != nullptr && lua::worldOf(L) != nullptr ? lua::worldOf(L)->item(row->item) : nullptr;
     if (stats == nullptr) {
         return 0;
     }
-    pushString(L, linkOf(L, *stats, row->item));
+    lua::pushString(L, linkOf(L, *stats, row->item));
     return 1;
 }
 
@@ -182,8 +172,8 @@ int getMerchantItemLink(lua_State* L) {
 int getMerchantItemMaxStack(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetMerchantItemMaxStack(index)") - 1;
     const auto* row = merchantOf(L).item(index);
-    const auto* stats = row != nullptr && static_cast<std::int32_t>(row->buyCount) < 2 && worldOf(L) != nullptr
-                            ? worldOf(L)->item(row->item)
+    const auto* stats = row != nullptr && static_cast<std::int32_t>(row->buyCount) < 2 && lua::worldOf(L) != nullptr
+                            ? lua::worldOf(L)->item(row->item)
                             : nullptr;
     lua_pushnumber(L, stats != nullptr ? stats->stackable : 1);
     return 1;
@@ -197,7 +187,7 @@ int buybackSlot(lua_State* L, int slot) {
 }
 
 const object::Object* buybackItem(lua_State* L, int inventorySlot) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr || inventorySlot == 0) {
         return nullptr;
     }
@@ -208,7 +198,7 @@ const object::Object* buybackItem(lua_State* L, int inventorySlot) {
 int getBuybackItemInfo(lua_State* L) {
     const int slot = buybackSlot(L, lua::truncatedArg(L, 1, "Usage: GetBuybackItemInfo(slot)"));
     const auto* item = buybackItem(L, slot);
-    const auto* stats = item != nullptr ? worldOf(L)->item(item->u32(uf::OBJECT_FIELD_ENTRY)) : nullptr;
+    const auto* stats = item != nullptr ? lua::worldOf(L)->item(item->u32(uf::OBJECT_FIELD_ENTRY)) : nullptr;
     const auto* self = playerOf(L);
     if (stats == nullptr || self == nullptr) {
         lua_pushnil(L);
@@ -219,8 +209,8 @@ int getBuybackItemInfo(lua_State* L) {
         lua_pushnumber(L, 1);
         return 6;
     }
-    pushString(L, stats->name);
-    pushString(L, iconPath(*worldOf(L), stats->displayId));
+    lua::pushString(L, stats->name);
+    lua::pushString(L, iconPath(*lua::worldOf(L), stats->displayId));
     const auto price = self->u32(
         static_cast<std::uint16_t>(uf::PLAYER_FIELD_BUYBACK_PRICE_1 + slot - MerchantFrame::kFirstBuybackSlot));
     lua_pushnumber(L, price);
@@ -234,11 +224,11 @@ int getBuybackItemInfo(lua_State* L) {
 int getBuybackItemLink(lua_State* L) {
     const int slot = buybackSlot(L, lua::truncatedArg(L, 1, "Usage: GetBuybackItemLink(slot)"));
     const auto* item = buybackItem(L, slot);
-    const auto* stats = item != nullptr ? worldOf(L)->item(item->u32(uf::OBJECT_FIELD_ENTRY)) : nullptr;
+    const auto* stats = item != nullptr ? lua::worldOf(L)->item(item->u32(uf::OBJECT_FIELD_ENTRY)) : nullptr;
     if (stats == nullptr) {
         return 0;
     }
-    pushString(L, linkOf(L, *stats, item->u32(uf::OBJECT_FIELD_ENTRY)));
+    lua::pushString(L, linkOf(L, *stats, item->u32(uf::OBJECT_FIELD_ENTRY)));
     return 1;
 }
 
@@ -262,7 +252,7 @@ int buyMerchantItem(lua_State* L) {
     }
     const auto& merchant = merchantOf(L);
     if (const auto* row = merchant.item(index); row != nullptr) {
-        worldOf(L)->buyItem(merchant.vendor(), row->item, row->slot, static_cast<std::uint32_t>(count));
+        lua::worldOf(L)->buyItem(merchant.vendor(), row->item, row->slot, static_cast<std::uint32_t>(count));
     }
     return 0;
 }
@@ -273,7 +263,7 @@ int buybackItemLua(lua_State* L) {
     const std::uint64_t vendor = merchantOf(L).vendor();
     const int slot = buybackSlot(L, arg);
     if (vendor != 0 && playerOf(L) != nullptr && buybackItem(L, slot) != nullptr) {
-        worldOf(L)->buybackItem(vendor, static_cast<std::uint32_t>(slot));
+        lua::worldOf(L)->buybackItem(vendor, static_cast<std::uint32_t>(slot));
     }
     return 0;
 }
@@ -283,7 +273,7 @@ int buybackItemLua(lua_State* L) {
 // put down): not done yet.
 int pickupMerchantItem(lua_State* L) {
     auto& cursor = owner(L).environment.cursor;
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (world == nullptr || playerOf(L) == nullptr) {
         return 0;
     }
@@ -301,15 +291,15 @@ int pickupMerchantItem(lua_State* L) {
 
 // CloseMerchant() (orig: 0x005846D0 -> 0x00584600).
 int closeMerchant(lua_State* L) {
-    if (GameWorld* world = worldOf(L); world != nullptr) {
-        fire(L, merchantOf(L).close(*world));
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        lua::fireEvents(L, merchantOf(L).close(*world));
     }
     return 0;
 }
 
 // CanMerchantRepair() (orig: 0x005849F0).
 int canMerchantRepair(lua_State* L) {
-    lua::pushFlag(L, worldOf(L) != nullptr && canRepair(*worldOf(L), merchantOf(L).vendor()));
+    lua::pushFlag(L, lua::worldOf(L) != nullptr && canRepair(*lua::worldOf(L), merchantOf(L).vendor()));
     return 1;
 }
 
@@ -338,7 +328,7 @@ template <class F> void forEachCarried(const GameWorld& world, const F& f) {
 
 // GetRepairAllCost() (orig: 0x00585990): the cost and whether anything needs a repair.
 int getRepairAllCost(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const std::uint64_t vendor = merchantOf(L).vendor();
     if (world == nullptr || !canRepair(*world, vendor) || playerOf(L) == nullptr) {
         lua_pushnumber(L, 0); // the client pushes one value here
@@ -360,7 +350,7 @@ int getRepairAllCost(lua_State* L) {
 // RepairAllItems([guildBank]) (orig: 0x00585C90): CMSG_REPAIR_ITEM with item 0; paying ourselves, not enough money
 // is game error 0x28 and nothing is sent.
 int repairAllItems(lua_State* L) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     const std::uint64_t vendor = merchantOf(L).vendor();
     const auto* self = playerOf(L);
     if (world == nullptr || self == nullptr || !canRepair(*world, vendor)) {
@@ -390,7 +380,7 @@ int repairAllItems(lua_State* L) {
 // cursor (mode 0x11). HideRepairCursor() (orig: 0x00584390) turns it back. InRepairMode() (orig: 0x005843B0).
 int showRepairCursor(lua_State* L) {
     auto& cursor = owner(L).environment.cursor;
-    if (worldOf(L) != nullptr && canRepair(*worldOf(L), merchantOf(L).vendor())) {
+    if (lua::worldOf(L) != nullptr && canRepair(*lua::worldOf(L), merchantOf(L).vendor())) {
         cursor.item.reset();
         cursor.action = 0;
         cursor.repair = true;

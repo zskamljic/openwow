@@ -22,33 +22,17 @@ using lua::owner;
 namespace uf = net::uf;
 
 QuestLog& logOf(lua_State* L) { return owner(L).environment.questLog; }
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
-void pushString(lua_State* L, std::string_view text) { lua_pushlstring(L, text.data(), text.size()); }
-
-int truncated(lua_State* L, int arg, const char* usage) {
-    if (lua_isnumber(L, arg) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(lua_tonumber(L, arg));
-}
-int rounded(lua_State* L, int arg, const char* usage) {
-    if (lua_isnumber(L, arg) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, arg)));
-}
 
 /// The quest of the row given by an optional index argument, else the selection (the functions that take one).
 std::uint32_t questArg(lua_State* L) {
     if (lua_isnumber(L, 1) == 0) {
         return logOf(L).selection();
     }
-    return logOf(L).questAt(static_cast<int>(std::lround(lua_tonumber(L, 1))) - 1);
+    return logOf(L).questAt(lua::slotArg(L, 1, "Usage: GetQuestLogSelection(index)"));
 }
 
 const net::QuestRecord* recordOf(lua_State* L, std::uint32_t quest) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     return world != nullptr && quest != 0 ? logOf(L).record(*world, quest) : nullptr;
 }
 
@@ -68,8 +52,8 @@ int getNumQuestLogEntries(lua_State* L) {
 // GetQuestLogTitle(index) (0x005E5CC0): title, level, tag, suggestedGroup, isHeader, isCollapsed, isComplete (1, or
 // -1 failed), isDaily, questID. The tenth value (displayQuestID) comes only with that cvar on.
 int getQuestLogTitle(lua_State* L) {
-    const int index = truncated(L, 1, "Usage: GetQuestLogTitle(index)") - 1;
-    GameWorld* world = worldOf(L);
+    const int index = lua::truncatedSlotArg(L, 1, "Usage: GetQuestLogTitle(index)");
+    GameWorld* world = lua::worldOf(L);
     auto& log = logOf(L);
     const auto& entries = log.entries();
     const bool valid = index >= 0 && std::cmp_less(index, entries.size());
@@ -78,9 +62,9 @@ int getQuestLogTitle(lua_State* L) {
     const auto* q = recordOf(L, quest);
     // title
     if (valid && world != nullptr && header) {
-        pushString(L, QuestLog::headerTitle(*world, entries[static_cast<std::size_t>(index)].id));
+        lua::pushString(L, QuestLog::headerTitle(*world, entries[static_cast<std::size_t>(index)].id));
     } else if (valid && world != nullptr && q != nullptr) {
-        pushString(L, q->title);
+        lua::pushString(L, q->title);
     } else {
         lua_pushnil(L);
     }
@@ -96,7 +80,7 @@ int getQuestLogTitle(lua_State* L) {
         q != nullptr && db != nullptr ? db->table<db::schema::QuestInfo>() : std::unexpected(std::string());
     const auto info = infos ? infos->get().find(q->type) : std::nullopt;
     if (info) {
-        pushString(L, info->getLocString(db::schema::QuestInfo::kInfoName));
+        lua::pushString(L, info->getLocString(db::schema::QuestInfo::kInfoName));
     } else {
         lua_pushnil(L);
     }
@@ -125,7 +109,7 @@ int getQuestLogSelection(lua_State* L) {
     return 1;
 }
 int selectQuestLogEntry(lua_State* L) {
-    logOf(L).select(truncated(L, 1, "Usage: SelectQuestLogEntry(index)") - 1);
+    logOf(L).select(lua::truncatedSlotArg(L, 1, "Usage: SelectQuestLogEntry(index)"));
     return 0;
 }
 int setAbandonQuest(lua_State* L) {
@@ -137,12 +121,12 @@ int getAbandonQuestName(lua_State* L) {
     if (q == nullptr) {
         lua_pushnil(L);
     } else {
-        pushString(L, q->title);
+        lua::pushString(L, q->title);
     }
     return 1;
 }
 int abandonQuest(lua_State* L) {
-    if (GameWorld* world = worldOf(L)) {
+    if (GameWorld* world = lua::worldOf(L)) {
         logOf(L).abandon(*world);
     }
     return 0;
@@ -151,15 +135,15 @@ int abandonQuest(lua_State* L) {
 int getAbandonQuestItems(lua_State*) { return 0; }
 
 int collapseQuestHeader(lua_State* L) {
-    const int index = truncated(L, 1, "Usage: CollapseQuestHeader(index)") - 1;
-    if (GameWorld* world = worldOf(L)) {
+    const int index = lua::truncatedSlotArg(L, 1, "Usage: CollapseQuestHeader(index)");
+    if (GameWorld* world = lua::worldOf(L)) {
         logOf(L).setCollapsed(*world, index, true);
     }
     return 0;
 }
 int expandQuestHeader(lua_State* L) {
-    const int index = truncated(L, 1, "Usage: ExpandQuestHeader(index)") - 1;
-    if (GameWorld* world = worldOf(L)) {
+    const int index = lua::truncatedSlotArg(L, 1, "Usage: ExpandQuestHeader(index)");
+    if (GameWorld* world = lua::worldOf(L)) {
         logOf(L).setCollapsed(*world, index, false);
     }
     return 0;
@@ -175,8 +159,8 @@ int getQuestLogQuestText(lua_State* L) {
         return 2;
     }
     const auto who = questTextSubject(owner(L).environment);
-    pushString(L, expandQuestText(q->details, who));
-    pushString(L, expandQuestText(q->objectives, who));
+    lua::pushString(L, expandQuestText(q->details, who));
+    lua::pushString(L, expandQuestText(q->objectives, who));
     return 2;
 }
 // GetQuestLogCompletionText([index]) (0x005E06D0): the completed text, else (or with flag 0x40000) the objectives.
@@ -186,7 +170,7 @@ int getQuestLogCompletionText(lua_State* L) {
         return 0;
     }
     const auto& text = (q->flags & 0x40000) == 0 && !q->completedText.empty() ? q->completedText : q->objectives;
-    pushString(L, expandQuestText(text, questTextSubject(owner(L).environment)));
+    lua::pushString(L, expandQuestText(text, questTextSubject(owner(L).environment)));
     return 1;
 }
 int getQuestLogGroupNum(lua_State* L) {
@@ -231,17 +215,17 @@ int getNumQuestLogChoices(lua_State* L) {
 /// GetQuestLogRewardInfo / GetQuestLogChoiceInfo (0x005E4490 / 0x005E4660): name, texture, count, quality,
 /// isUsable; nil, nil, 1, 0, nil without the item.
 int itemInfo(lua_State* L, bool choice) {
-    const int index = truncated(L, 1, "Usage: GetQuestLogRewardInfo(index)") - 1;
+    const int index = lua::truncatedSlotArg(L, 1, "Usage: GetQuestLogRewardInfo(index)");
     const auto* q = recordOf(L, logOf(L).selection());
     const std::size_t cap = choice ? 6 : 4;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (q != nullptr && index >= 0 && std::cmp_less(index, cap)) {
         const auto i = static_cast<std::size_t>(index);
         const std::uint32_t item = choice ? q->choiceItems[i] : q->rewardItems[i];
         const std::uint32_t count = choice ? q->choiceItemCounts[i] : q->rewardItemCounts[i];
         if (const auto* stats = item != 0 ? world->item(item) : nullptr) {
-            pushString(L, stats->name);
-            pushString(L, std::format("Interface\\Icons\\{}", world->itemIcon(stats->displayId)));
+            lua::pushString(L, stats->name);
+            lua::pushString(L, std::format("Interface\\Icons\\{}", world->itemIcon(stats->displayId)));
             lua_pushnumber(L, count);
             lua_pushnumber(L, stats->quality);
             lua_pushnumber(L, 1); // isUsable (0x006DC3F0): no item rules yet
@@ -274,12 +258,12 @@ int getQuestLogItemLink(lua_State* L) {
             item = q->rewardItems[i];
         }
     }
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* stats = item != 0 ? world->item(item) : nullptr;
     if (stats == nullptr) {
         lua_pushnil(L);
     } else {
-        pushString(L, itemLink(*stats, item, 0, 0, 0, 0));
+        lua::pushString(L, itemLink(*stats, item, 0, 0, 0, 0));
     }
     return 1;
 }
@@ -289,7 +273,7 @@ int getQuestLogRewardMoney(lua_State* L) {
     std::int32_t money = 0;
     if (q != nullptr) {
         money = std::max(q->money, 0);
-        const GameWorld* world = worldOf(L);
+        const GameWorld* world = lua::worldOf(L);
         const auto* self = world->objects().find(world->player());
         const bool capped = self != nullptr && self->u32(uf::UNIT_FIELD_LEVEL) >= self->u32(uf::PLAYER_FIELD_MAX_LEVEL);
         if (capped && std::cmp_less_equal(money, q->moneyMaxLevel)) {
@@ -326,7 +310,7 @@ int getQuestLogRewardArenaPoints(lua_State* L) {
 // GetQuestLogRewardSpell() (0x005E4D10): texture, name, isTradeskill, isLearned of the selection's reward spell.
 int getQuestLogRewardSpell(lua_State* L) {
     const auto* q = recordOf(L, logOf(L).selection());
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto spell = q != nullptr && q->rewardSpell != 0 ? world->spell(q->rewardSpell) : std::nullopt;
     if (!spell) {
         for (int i = 0; i < 4; ++i) {
@@ -334,8 +318,8 @@ int getQuestLogRewardSpell(lua_State* L) {
         }
         return 4;
     }
-    pushString(L, spell->icon);
-    pushString(L, spell->name);
+    lua::pushString(L, spell->icon);
+    lua::pushString(L, spell->name);
     lua::pushFlag(L, spell->tradeSkill);
     lua_pushnil(L); // isLearned: the LEARN_SPELL check of the cast spell is the dialog's (GetRewardSpell)
     return 4;
@@ -346,39 +330,39 @@ int getQuestLogRewardTitle(lua_State* L) {
 }
 int getQuestLogSpellLink(lua_State* L) {
     const auto* q = recordOf(L, logOf(L).selection());
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto spell = q != nullptr && q->rewardSpell != 0 ? world->spell(q->rewardSpell) : std::nullopt;
     if (!spell) {
         lua_pushnil(L);
     } else {
-        pushString(L, std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", q->rewardSpell, spell->name));
+        lua::pushString(L, std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", q->rewardSpell, spell->name));
     }
     return 1;
 }
 // GetQuestLink(index) (0x005E51D0 -> 0x0061E5C0): the quest's link at its level.
 int getQuestLink(lua_State* L) {
-    const std::uint32_t quest = logOf(L).questAt(truncated(L, 1, "Usage: GetQuestLink(questID)") - 1);
+    const std::uint32_t quest = logOf(L).questAt(lua::truncatedSlotArg(L, 1, "Usage: GetQuestLink(questID)"));
     const auto* q = recordOf(L, quest);
     if (q == nullptr) {
         lua_pushnil(L);
         return 1;
     }
-    const std::int32_t level = q->level == -1 ? playerLevel(*worldOf(L)) : q->level;
-    pushString(L, std::format("|cffffff00|Hquest:{}:{}|h[{}]|h|r", quest, level, q->title));
+    const std::int32_t level = q->level == -1 ? playerLevel(*lua::worldOf(L)) : q->level;
+    lua::pushString(L, std::format("|cffffff00|Hquest:{}:{}|h[{}]|h|r", quest, level, q->title));
     return 1;
 }
 // IsUnitOnQuest(index, unit) (0x005E4070): only the player's log is known; a group member's fields are not read.
 int isUnitOnQuest(lua_State* L) {
-    const std::uint32_t quest = logOf(L).questAt(truncated(L, 1, "Usage: IsUnitOnQuest(index, \"unit\")") - 1);
+    const std::uint32_t quest = logOf(L).questAt(lua::truncatedSlotArg(L, 1, "Usage: IsUnitOnQuest(index, \"unit\")"));
     const char* unit = lua_tostring(L, 2);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     lua::pushFlag(L, quest != 0 && unit != nullptr && world != nullptr &&
                          resolveUnit(*world, unit).guid == world->player());
     return 1;
 }
 // GetQuestLogTimeLeft() (0x005E4320): the selection's timer in seconds; nil without one.
 int getQuestLogTimeLeft(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto fields = world != nullptr ? logOf(L).slotFields(*world, logOf(L).selectedIndex()) : std::nullopt;
     const std::int64_t now = world != nullptr ? world->unixTime() : 0;
     if (!fields || (*fields)[4] == 0 || ((*fields)[1] & 0x2) != 0 || now == 0) {
@@ -390,13 +374,13 @@ int getQuestLogTimeLeft(lua_State* L) {
     return 1;
 }
 int isCurrentQuestFailed(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     lua::pushFlag(L, world != nullptr && logOf(L).isFailed(*world, logOf(L).selectedIndex()));
     return 1;
 }
 // GetQuestTimers() (0x005E6240): the seconds left of each running timer, in log order.
 int getQuestTimers(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr || world->unixTime() == 0) {
         return 0;
     }
@@ -417,8 +401,8 @@ int getQuestTimers(lua_State* L) {
     return n;
 }
 int getQuestIndexForTimer(lua_State* L) {
-    const int wanted = truncated(L, 1, "Usage: GetQuestIndexForTimer(index)") - 1;
-    const GameWorld* world = worldOf(L);
+    const int wanted = lua::truncatedSlotArg(L, 1, "Usage: GetQuestIndexForTimer(index)");
+    const GameWorld* world = lua::worldOf(L);
     int n = 0;
     const auto& entries = logOf(L).entries();
     for (std::size_t i = 0; world != nullptr && i < entries.size(); ++i) {
@@ -438,12 +422,12 @@ int getQuestIndexForTimer(lua_State* L) {
 
 // --- objectives ---------------------------------------------------------------------------------------------------
 int getNumQuestLeaderBoards(lua_State* L) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     int n = 0;
     if (world != nullptr && world->objects().find(world->player()) != nullptr) {
-        const std::uint32_t quest = lua_isnumber(L, 1) != 0
-                                        ? logOf(L).questAt(static_cast<int>(std::lround(lua_tonumber(L, 1))) - 1)
-                                        : logOf(L).selection();
+        const std::uint32_t quest =
+            lua_isnumber(L, 1) != 0 ? logOf(L).questAt(lua::slotArg(L, 1, "Usage: GetQuestLogSelection(index)"))
+                                    : logOf(L).selection();
         n = logOf(L).objectiveCount(*world, quest);
     }
     lua_pushnumber(L, n);
@@ -451,9 +435,9 @@ int getNumQuestLeaderBoards(lua_State* L) {
 }
 // GetQuestLogLeaderBoard(n[, index]) (0x005E5F60): text, type, finished.
 int getQuestLogLeaderBoard(lua_State* L) {
-    const int n = truncated(L, 1, "Usage: GetQuestLogLeaderBoard(index)") - 1;
+    const int n = lua::truncatedSlotArg(L, 1, "Usage: GetQuestLogLeaderBoard(index)");
     const int index = static_cast<int>(lua_tonumber(L, 2)) - 1;
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     const std::uint32_t quest = logOf(L).questAt(index);
     const auto o = world != nullptr ? logOf(L).objective(*world, quest, n) : std::nullopt;
     if (!o) {
@@ -468,8 +452,8 @@ int getQuestLogLeaderBoard(lua_State* L) {
     } else if (o->expand) {
         text = expandQuestText(text, questTextSubject(owner(L).environment));
     }
-    pushString(L, text);
-    pushString(L, o->type);
+    lua::pushString(L, text);
+    lua::pushString(L, o->type);
     lua::pushFlag(L, o->finished);
     return 3;
 }
@@ -480,16 +464,16 @@ int getNumQuestWatches(lua_State* L) {
     return 1;
 }
 int isQuestWatched(lua_State* L) {
-    const std::uint32_t quest = logOf(L).questAt(rounded(L, 1, "Usage: IsQuestWatched(index)") - 1);
+    const std::uint32_t quest = logOf(L).questAt(lua::slotArg(L, 1, "Usage: IsQuestWatched(index)"));
     lua::pushFlag(L, quest != 0 && std::ranges::find(logOf(L).watches(), quest, &QuestLog::Watch::quest) !=
                                        logOf(L).watches().end());
     return 1;
 }
 int addQuestWatch(lua_State* L) {
     const std::uint32_t quest = questArg(L);
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (quest != 0 && world != nullptr) {
-        const int seconds = lua_isnumber(L, 2) != 0 ? static_cast<int>(std::lround(lua_tonumber(L, 2))) : 0;
+        const int seconds = lua_isnumber(L, 2) != 0 ? lua::roundedArg(L, 2, "Usage: AddQuestWatch(questID[, seconds])") : 0;
         logOf(L).addWatch(*world, quest, seconds);
     }
     return 0;
@@ -502,7 +486,7 @@ int removeQuestWatch(lua_State* L) {
 }
 // GetQuestIndexForWatch(n) (0x005DF780): the log row of the n-th watch.
 int getQuestIndexForWatch(lua_State* L) {
-    const int n = rounded(L, 1, "Usage: GetQuestIndexForWatch(index)") - 1;
+    const int n = lua::slotArg(L, 1, "Usage: GetQuestIndexForWatch(index)");
     const auto& watches = logOf(L).watches();
     if (n >= 0 && std::cmp_less(n, watches.size())) {
         if (const int row = logOf(L).indexOf(watches[static_cast<std::size_t>(n)].quest); row >= 0) {
@@ -515,7 +499,7 @@ int getQuestIndexForWatch(lua_State* L) {
 }
 // GetQuestWatchIndex(index) (0x005DFC40): which watch the row is; nothing when it is none.
 int getQuestWatchIndex(lua_State* L) {
-    const std::uint32_t quest = logOf(L).questAt(rounded(L, 1, "Usage: GetQuestWatchIndex(index)") - 1);
+    const std::uint32_t quest = logOf(L).questAt(lua::slotArg(L, 1, "Usage: GetQuestWatchIndex(index)"));
     const auto& watches = logOf(L).watches();
     for (std::size_t i = 0; quest != 0 && i < watches.size(); ++i) {
         if (watches[i].quest == quest) {
@@ -529,13 +513,13 @@ int shiftQuestWatches(lua_State* L) {
     if (lua_isnumber(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
         return lua::raise(L, "Usage: ShiftQuestWatches(indexFrom, indexTo)");
     }
-    logOf(L).shiftWatch(static_cast<int>(std::lround(lua_tonumber(L, 1))) - 1,
-                        static_cast<int>(std::lround(lua_tonumber(L, 2))) - 1);
+    logOf(L).shiftWatch(lua::slotArg(L, 1, "Usage: ShiftQuestWatches(indexFrom, indexTo)"),
+                        lua::slotArg(L, 2, "Usage: ShiftQuestWatches(indexFrom, indexTo)"));
     return 0;
 }
 // SortQuestWatches() (0x005E64B0): whether the order changed - openwow keeps the watch order (no distance sort).
 int sortQuestWatches(lua_State* L) {
-    lua_pushboolean(L, 0);
+    lua::pushBoolean(L, 0);
     return 1;
 }
 

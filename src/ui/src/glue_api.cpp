@@ -76,91 +76,37 @@ int getAccountExpansionLevel(lua_State* L) { // orig: 0x004DDC20: what the login
     lua_pushnumber(L, owner(L).environment.expansion);
     return 1;
 }
-int getScreenWidth(lua_State* L) { // orig: 0x004DCC20, in UI units
-    lua_pushnumber(L, owner(L).environment.screenWidth);
-    return 1;
+int getScreenWidth(lua_State* L) { // orig: 0x004DCC20, in pixel units (unscaled, unlike the game API)
+    return lua::screenDimension(L, false, false);
 }
 int getScreenHeight(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.screenHeight);
-    return 1;
+    return lua::screenDimension(L, true, false);
 }
 
 // --- CVars ---------------------------------------------------------------------------------------
 
 // GetCVar(name) (orig: 0x004DDD10): the value as a string; an unknown name is an error.
-int getCVar(lua_State* L) {
-    const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry const* cvars = owner(L).environment.cvars;
-    const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
-    if (!value) {
-        log::warn("ui: MISSINGCVAR {}", name);
-        lua_pushstring(L, "0");
-        return 1;
-    }
-    lua_pushlstring(L, value->data(), value->size());
-    return 1;
-}
+int getCVar(lua_State* L) { return lua::getCVarValue(L, false, true); }
 // GetCVarBool(name) (orig: 0x004DDD90): 1 or nil, and nil for an unknown name.
-int getCVarBool(lua_State* L) {
-    const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry const* cvars = owner(L).environment.cvars;
-    const auto value = cvars != nullptr ? cvars->getBool(name) : std::unexpected(std::string{});
-    if (!value) {
-        log::warn("ui: MISSINGCVAR {}", name);
-    }
-    if (value && *value) {
-        lua_pushnumber(L, 1);
-    } else {
-        lua_pushnil(L);
-    }
-    return 1;
-}
+int getCVarBool(lua_State* L) { return lua::getCVarBool(L, false); }
 int setCVar(lua_State* L) {
-    const char* name = luaL_checkstring(L, 1);
-    const char* value = luaL_checkstring(L, 2);
+    const char* name = lua::checkString(L, 1, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
+    const core::CVar* var = lua::findCVar(L, name, false, true);
+    if ((var->flags() & 0x04U) != 0) {
+        return lua::raise(L, "\"{}\" is read-only", name);
+    }
+    const char* value = lua::checkString(L, 2, R"(Usage: SetCVar("cvar", value [, "scriptCvar"))");
     core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr || !cvars->set(name, value)) {
-        log::warn("ui: MISSINGCVAR {}", name);
+    if (cvars != nullptr) {
+        (void)cvars->set(name, value);
     }
     return 0;
 }
-// GetCVarDefault (orig: 0x004DDE10): the client's answer is the value the CVar was *registered*
-// with, i.e. its static storage before config-cache.wtf overwrites it. We do not model a default
-// (CVars are registered without one), so this answers with the current value - which is what the
-// options panel shows as "default" - and nil for an unknown name.
-int getCVarDefault(lua_State* L) {
-    const char* name = luaL_checkstring(L, 1);
-    core::CVarRegistry const* cvars = owner(L).environment.cvars;
-    const auto value = cvars != nullptr ? cvars->getString(name) : std::unexpected(std::string{});
-    if (!value) {
-        log::warn("ui: MISSINGCVAR {}", name);
-        lua_pushnil(L);
-        return 1;
-    }
-    lua_pushlstring(L, value->data(), value->size());
-    return 1;
-}
-// GetCVarMin / GetCVarMax (orig: 0x004DDEA0, 0x004DDF80): the glue knows a range for two CVars only,
-// extShadowQuality (from 0; its top depends on the hardware, not modelled: nil) and farclip (177 to
-// 1277); any other CVar answers nil. An unknown name is an error in the client; like GetCVarDefault
-// we warn and answer nil, since a host may run without CVars.
-int cvarBound(lua_State* L, bool maximum) {
-    const char* name = luaL_checkstring(L, 1);
-    const core::CVarRegistry* cvars = owner(L).environment.cvars;
-    if (cvars == nullptr || !cvars->getString(name)) {
-        log::warn("ui: MISSINGCVAR {}", name);
-    }
-    if (core::iequals(name, "farclip")) {
-        lua_pushnumber(L, maximum ? 1277.0 : 177.0);
-    } else if (core::iequals(name, "extShadowQuality") && !maximum) {
-        lua_pushnumber(L, 0.0);
-    } else {
-        lua_pushnil(L);
-    }
-    return 1;
-}
-int getCVarMin(lua_State* L) { return cvarBound(L, false); }
-int getCVarMax(lua_State* L) { return cvarBound(L, true); }
+// GetCVarDefault (orig: 0x004DDE10): the value the CVar was registered with, not its current value.
+int getCVarDefault(lua_State* L) { return lua::getCVarDefault(L, false); }
+// Glue sees hidden CVars too; unlike the game API it does not apply the 0x40 script visibility mask.
+int getCVarMin(lua_State* L) { return lua::cvarBound(L, false, false); }
+int getCVarMax(lua_State* L) { return lua::cvarBound(L, true, false); }
 // GetSavedAccountName (orig: 0x004DD5D0): the accountName CVar.
 int getSavedAccountName(lua_State* L) {
     core::CVarRegistry const* cvars = owner(L).environment.cvars;
@@ -276,12 +222,7 @@ int playGlueMusic(lua_State* L) {
 }
 
 // PlaySound("sound"): a SoundEntries name; there is no sound yet (T-0127).
-int playSound(lua_State* L) {
-    if (lua_isstring(L, 1) == 0) {
-        return lua::raise(L, "Usage: PlaySound(\"sound\")");
-    }
-    return 0;
-}
+int playSound(lua_State* L) { return lua::acceptString(L, 1, "Usage: PlaySound(\"sound\")"); }
 
 // PlayGlueAmbience("sound name"[, fade in time]); there is no glue sound yet.
 int playGlueAmbience(lua_State* L) {

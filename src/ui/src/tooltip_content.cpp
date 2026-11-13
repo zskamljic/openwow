@@ -58,8 +58,6 @@ struct Line {
     }
 };
 
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
 // A GlobalStrings value formatted with the client's string.format (the Lua one: positional %1$s, %c, ...).
 std::string formatGlobal(const FrameScript& script, std::string_view key, std::span<const EventArg> args) {
     lua_State* L = script.state();
@@ -72,7 +70,7 @@ std::string formatGlobal(const FrameScript& script, std::string_view key, std::s
         if (const auto* s = std::get_if<std::string>(&a)) {
             lua_pushlstring(L, s->data(), s->size());
         } else if (const auto* b = std::get_if<bool>(&a)) {
-            lua_pushboolean(L, *b ? 1 : 0);
+            lua::pushBoolean(L, *b ? 1 : 0);
         } else {
             lua_pushnumber(L, std::get<double>(a));
         }
@@ -340,7 +338,7 @@ std::vector<Line> spellLines(const FrameScript& script, const GameWorld& world, 
 // Fills `tooltip` with spell `id` and shows it; OnTooltipSetSpell. False for no such spell.
 bool showSpell(lua_State* L, Frame& tooltip, std::uint32_t id, bool showRank) {
     FrameScript& script = owner(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     script.clearTooltip(tooltip);
     const auto lines = world != nullptr ? spellLines(script, *world, id, showRank) : std::vector<Line>{};
     if (lines.empty()) {
@@ -630,7 +628,7 @@ std::vector<Line> itemLines(const FrameScript& script, const GameWorld& world, c
 // sells (FrameXML adds the " " line and the money). False while the item is not cached.
 bool showItem(lua_State* L, Frame& tooltip, std::uint32_t entry, const object::Object* object) {
     FrameScript& script = owner(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     script.clearTooltip(tooltip);
     const net::ItemStats* item = world != nullptr && entry != 0 ? world->item(entry) : nullptr;
     if (item == nullptr || !item->found) {
@@ -763,7 +761,7 @@ std::uint32_t numberAt(lua_State* L, int index) {
 // SetSpell(index, "bookType") (orig: 0x006259E0): the book's spell, its rank shown.
 int setSpell(lua_State* L) {
     Frame& tooltip = frameSelf(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
     const int index = static_cast<int>(numberAt(L, 2)) - 1;
     const bool pet = lua_isstring(L, 3) != 0 && core::iequals(lua_tostring(L, 3), "pet");
@@ -782,7 +780,7 @@ int setSpellById(lua_State* L) {
 // SetAction(slot) (orig: 0x00631000): a spell slot's spell with its rank, an item slot's item.
 int setAction(lua_State* L) {
     Frame& tooltip = frameSelf(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const std::uint32_t slot = numberAt(L, 2);
     const std::uint32_t value = world != nullptr && slot >= 1 && slot <= 144 ? world->action(slot - 1) : 0;
     bool shown = false;
@@ -830,7 +828,7 @@ int setHyperlink(lua_State* L) {
 // cooldown's start, duration and enable (not followed yet: 0, 0, 1).
 int setInventoryItem(lua_State* L) {
     Frame& tooltip = frameSelf(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const std::uint32_t slot = numberAt(L, 3);
     const object::Object* object = nullptr;
     if (world != nullptr && lua_isstring(L, 2) != 0 && core::iequals(lua_tostring(L, 2), "player") && slot >= 1 &&
@@ -852,7 +850,7 @@ int setInventoryItem(lua_State* L) {
 // (not followed yet: 0, 0, 1).
 int setBagItem(lua_State* L) {
     Frame& tooltip = frameSelf(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const object::Object* object = nullptr;
     if (world != nullptr && lua_isnumber(L, 2) != 0 && lua_isnumber(L, 3) != 0) {
         const auto place = containerPlace(*world, static_cast<int>(std::lround(lua_tonumber(L, 2))),
@@ -888,7 +886,7 @@ int setUnit(lua_State* L) {
         return lua::raise(L, R"(Usage: {}:SetUnit("unit"[, hideStatus]))", displayName(tooltip));
     }
     FrameScript& script = owner(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto token = world != nullptr ? resolveUnit(*world, lua_tostring(L, 2)) : UnitToken{};
     const object::Object* unit = token.valid && token.guid != kNoUnit ? world->objects().find(token.guid) : nullptr;
     script.clearTooltip(tooltip);
@@ -908,7 +906,7 @@ int setUnit(lua_State* L) {
 // GetUnit() (orig: 0x0061DAD0): the unit's name and the token it was set with; nothing for none.
 int getUnit(lua_State* L) {
     const auto& tip = frameSelf(L).tooltip;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const object::Object* unit = world != nullptr && tip.unit != 0 ? world->objects().find(tip.unit) : nullptr;
     if (unit == nullptr) {
         return 0;
@@ -921,7 +919,7 @@ int getUnit(lua_State* L) {
 // IsUnit("unit") (orig: 0x0061DA20): 1 when the tooltip shows that unit.
 int isUnit(lua_State* L) {
     const auto& tip = frameSelf(L).tooltip;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto token =
         world != nullptr && lua_isstring(L, 2) != 0 ? resolveUnit(*world, lua_tostring(L, 2)) : UnitToken{};
     lua::pushFlag(L, tip.unit != 0 && token.valid && token.guid == tip.unit);
@@ -930,7 +928,7 @@ int isUnit(lua_State* L) {
 // GetSpell() (orig: 0x0061F0F0): name, rank, id of the spell shown; nothing for none.
 int getSpell(lua_State* L) {
     const auto& tip = frameSelf(L).tooltip;
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const db::Database* db = world != nullptr ? world->database() : nullptr;
     const auto spells = db != nullptr ? db->table<Spell>() : std::unexpected(std::string{});
     const auto row = spells && tip.spellId != 0 ? spells->get().find(tip.spellId) : std::nullopt;

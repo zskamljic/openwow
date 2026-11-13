@@ -22,35 +22,16 @@ namespace {
 
 using lua::owner;
 
-const char* checkString(lua_State* L, int index, const char* usage) {
-    if (lua_isstring(L, index) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return lua_tostring(L, index);
-}
-int checkInt(lua_State* L, int index, const char* usage) {
-    if (lua_isnumber(L, index) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, index)));
-}
-
 ChatState& chat(lua_State* L) { return owner(L).environment.chat; }
 GameWorld* world(lua_State* L) { return owner(L).environment.world; }
 
 // The window argument: 1..10, else null (the client answers nothing for another).
 ChatWindowSettings* windowArg(lua_State* L, const char* usage) {
-    const int index = checkInt(L, 1, usage);
+    const int index = lua::checkInt(L, 1, usage);
     if (index < 1 || index > 10) {
         return nullptr;
     }
     return &chat(L).windows[static_cast<std::size_t>(index - 1)];
-}
-
-void fire(lua_State* L, const std::vector<ChatState::Event>& events) {
-    for (const auto& e : events) {
-        owner(L).fireEvent(e.name, std::span<const EventArg>(e.args));
-    }
 }
 
 // --- the chat windows (orig: the table at 0x00BCF0B0) ---------------------------------------------------------
@@ -241,7 +222,7 @@ int resetChatWindows(lua_State* L) {
     state.windows = fresh.windows;
     state.windows[0].messages.reset(35); // TARGETICONS: off in the table (0x009FB7C0), on in the startup state
     state.types = fresh.types;
-    fire(L, state.settingsEvents());
+    lua::fireEvents(L, state.settingsEvents());
     return 0;
 }
 
@@ -249,7 +230,7 @@ int resetChatWindows(lua_State* L) {
 
 // GetChatTypeIndex(type) (orig: 0x004FEEE0): the type's place in the table, from 1 (SAY 2, CHANNEL1 63); 0 for none.
 int getChatTypeIndex(lua_State* L) {
-    const std::string_view name = checkString(L, 1, "Usage: GetChatTypeIndex(type)");
+    const std::string_view name = lua::checkString(L, 1, "Usage: GetChatTypeIndex(type)");
     const auto& types = chat(L).types;
     for (std::size_t i = 0; i < types.size(); ++i) {
         if (core::iequals(types[i].name, name)) {
@@ -262,7 +243,7 @@ int getChatTypeIndex(lua_State* L) {
 }
 // ChangeChatColor("type", r, g, b) (orig: 0x004FEAF0): the type's colour, then UPDATE_CHAT_COLOR.
 int changeChatColor(lua_State* L) {
-    const char* name = checkString(L, 1, R"(Usage: ChangeChatColor("chatType", r, g, b))");
+    const char* name = lua::checkString(L, 1, R"(Usage: ChangeChatColor("chatType", r, g, b))");
     ChatTypeInfo* type = chat(L).type(name);
     if (type == nullptr) {
         return 0;
@@ -272,7 +253,7 @@ int changeChatColor(lua_State* L) {
     std::vector<ChatState::Event> events;
     ChatState::colorEvents(*type, events);
     events.pop_back(); // only UPDATE_CHAT_COLOR
-    fire(L, events);
+    lua::fireEvents(L, events);
     return 0;
 }
 // ResetChatColors() (orig: 0x004FED10): every type's default colour and its events.
@@ -283,12 +264,12 @@ int resetChatColors(lua_State* L) {
         state.types[i].color = ChatState::defaultColor(i < 62 ? i : 17);
         ChatState::colorEvents(state.types[i], events);
     }
-    fire(L, events);
+    lua::fireEvents(L, events);
     return 0;
 }
 // SetChatColorNameByClass("type", colorNameByClass) (orig: 0x004FEDC0), then UPDATE_CHAT_COLOR_NAME_BY_CLASS.
 int setChatColorNameByClass(lua_State* L) {
-    const char* name = checkString(L, 1, R"(Usage: SetChatColorNameByClass("chatType", colorNameByClass))");
+    const char* name = lua::checkString(L, 1, R"(Usage: SetChatColorNameByClass("chatType", colorNameByClass))");
     ChatTypeInfo* type = chat(L).type(name);
     if (type == nullptr) {
         return 0;
@@ -297,7 +278,7 @@ int setChatColorNameByClass(lua_State* L) {
     std::vector<ChatState::Event> events;
     ChatState::colorEvents(*type, events);
     events.erase(events.begin()); // only UPDATE_CHAT_COLOR_NAME_BY_CLASS
-    fire(L, events);
+    lua::fireEvents(L, events);
     return 0;
 }
 
@@ -556,7 +537,7 @@ int getNumLanguages(lua_State* L) {
 }
 // GetLanguageByIndex(index) (orig: 0x00500810): the index-th of them, from 1.
 int getLanguageByIndex(lua_State* L) {
-    const int index = checkInt(L, 1, "Usage: GetLanguageByIndex(index)");
+    const int index = lua::checkInt(L, 1, "Usage: GetLanguageByIndex(index)");
     const GameWorld* w = world(L);
     if (w == nullptr || w->player() == 0) {
         return 0;

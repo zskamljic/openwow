@@ -1,6 +1,8 @@
 /// @file input.cpp
 #include "ow/ui/input.hpp"
 
+#include "lua_helpers.hpp"
+
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
 #include "ow/ui/frame_script.hpp"
@@ -119,7 +121,7 @@ void InputRouter::setHovered(Frame* frame, bool motion) {
         if (isButton(*old)) {
             m_script->applyButtonFont(*old);
         }
-        lua_pushboolean(L, motion ? 1 : 0);
+        lua::pushBoolean(L, motion ? 1 : 0);
         m_script->run(*old, "OnLeave", 1);
     }
     // The handler above may have moved the mouse's frame on (a frame shown or hidden): only the latest counts.
@@ -128,7 +130,7 @@ void InputRouter::setHovered(Frame* frame, bool motion) {
         if (isButton(*frame)) {
             m_script->applyButtonFont(*frame);
         }
-        lua_pushboolean(L, motion ? 1 : 0);
+        lua::pushBoolean(L, motion ? 1 : 0);
         m_script->run(*frame, "OnEnter", 1);
     }
 }
@@ -214,7 +216,7 @@ void InputRouter::click(Frame& button, MouseButton mouse, bool down, bool double
     }
     for (const char* handler : {"PreClick", "OnClick", "PostClick"}) {
         lua_pushlstring(L, name.data(), name.size());
-        lua_pushboolean(L, down ? 1 : 0);
+        lua::pushBoolean(L, down ? 1 : 0);
         m_script->run(button, handler, 2);
     }
 }

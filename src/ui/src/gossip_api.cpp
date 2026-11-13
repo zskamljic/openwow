@@ -19,13 +19,6 @@ namespace {
 using lua::owner;
 namespace uf = net::uf;
 
-void fire(lua_State* L, const std::vector<GossipFrame::Event>& events) {
-    auto& script = owner(L);
-    for (const auto& e : events) {
-        script.fireEvent(e.name, std::span<const EventArg>(e.args));
-    }
-}
-
 /// The option icons' names by the server's icon byte (0x00ACEF20). Rows 14, 15 and 21 are null pointers there
 /// (Lua gets nil); past row 21 the client reads the registration table that follows as strings, which we do not:
 /// nil too.
@@ -34,22 +27,6 @@ constexpr std::array<const char*, 22> kOptionIcons{
     "tabard", "battlemaster", "auctioneer", "gossip",  "gossip", "gossip", nullptr,  nullptr,
     "gossip", "gossip",       "gossip",     "gossip",  "gossip", nullptr,
 };
-
-/// How many levels under ours a quest turns grey, by our level / 5 (0x00A12FD0; 8 from level 100 on).
-constexpr std::array<int, 20> kGreyDiff{4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8};
-
-/// orig: 0x0058ABA0 - a quest level (-1: none) far enough under ours.
-bool isTrivial(lua_State* L, std::int32_t level) {
-    const GameWorld* world = owner(L).environment.world;
-    const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
-    if (level == -1 || self == nullptr) {
-        return false;
-    }
-    const auto ours = static_cast<std::int32_t>(self->u32(uf::UNIT_FIELD_LEVEL));
-    const auto step = static_cast<std::uint32_t>(ours / 5);
-    const int diff = step < kGreyDiff.size() ? kGreyDiff[step] : 8;
-    return diff + level < ours;
-}
 
 GossipFrame& gossipOf(lua_State* L) { return owner(L).environment.gossip; }
 
@@ -111,7 +88,7 @@ int getGossipAvailableQuests(lua_State* L) {
         lua_checkstack(L, 5);
         lua_pushlstring(L, q->title.data(), q->title.size());
         lua_pushnumber(L, q->level);
-        lua::pushFlag(L, isTrivial(L, q->level));
+        lua::pushFlag(L, lua::isTrivialQuestLevel(L, q->level));
         lua::pushFlag(L, (q->flags & 0x1000) != 0);
         lua::pushFlag(L, q->repeatable);
         pushed += 5;
@@ -127,7 +104,7 @@ int getGossipActiveQuests(lua_State* L) {
         lua_checkstack(L, 4);
         lua_pushlstring(L, q->title.data(), q->title.size());
         lua_pushnumber(L, q->level);
-        lua::pushFlag(L, isTrivial(L, q->level));
+        lua::pushFlag(L, lua::isTrivialQuestLevel(L, q->level));
         GameWorld* world = owner(L).environment.world;
         lua::pushFlag(L, world != nullptr && owner(L).environment.questLog.readyToHandIn(*world, q->id));
         pushed += 4;
@@ -142,7 +119,7 @@ int selectGossipOption(lua_State* L) {
     const char* text = lua_tostring(L, 2);
     const bool confirmed = lua_toboolean(L, 3) != 0;
     if (GameWorld* world = owner(L).environment.world) {
-        fire(L, gossipOf(L).selectOption(*world, index - 1, text != nullptr ? text : "", confirmed));
+        lua::fireEvents(L, gossipOf(L).selectOption(*world, index - 1, text != nullptr ? text : "", confirmed));
     }
     return 0;
 }
@@ -167,7 +144,7 @@ int selectGossipActiveQuest(lua_State* L) {
 int closeGossip(lua_State* L) {
     log::debug("ui: CloseGossip()");
     if (GameWorld* world = owner(L).environment.world) {
-        fire(L, gossipOf(L).close(*world));
+        lua::fireEvents(L, gossipOf(L).close(*world));
     }
     return 0;
 }
@@ -182,7 +159,7 @@ int forceGossip(lua_State* L) {
             force = record != nullptr && (record->typeFlags & 0x08000000) != 0;
         }
     }
-    lua_pushboolean(L, force ? 1 : 0);
+    lua::pushBoolean(L, force ? 1 : 0);
     return 1;
 }
 

@@ -27,14 +27,6 @@ using db::schema::Spell;
 using lua::owner;
 
 TrainerFrame& trainerOf(lua_State* L) { return owner(L).environment.trainer; }
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
-void fire(lua_State* L, const std::vector<TrainerFrame::Event>& events) {
-    auto& script = owner(L);
-    for (const auto& e : events) {
-        script.fireEvent(e.name, std::span<const EventArg>(e.args));
-    }
-}
 
 void pushString(lua_State* L, std::string_view s) { lua_pushlstring(L, s.data(), s.size()); }
 /// A C string the client pushes with lua_pushstring: nil for a null one.
@@ -57,18 +49,18 @@ void setTypeFilter(lua_State* L, std::uint32_t mask) {
     if (auto* cvars = owner(L).environment.cvars; cvars != nullptr) {
         cvars->setInt("serviceTypeFilter", static_cast<std::int32_t>(mask));
     }
-    if (const GameWorld* world = worldOf(L); world != nullptr) {
-        fire(L, trainerOf(L).refilter(*world, mask));
+    if (const GameWorld* world = lua::worldOf(L); world != nullptr) {
+        lua::fireEvents(L, trainerOf(L).refilter(*world, mask));
     }
 }
 
 /// A row's spell record, for a service row (not a header).
 std::optional<db::RecordView> serviceRecord(lua_State* L, int index) {
     const auto* row = trainerOf(L).row(index);
-    if (row == nullptr || row->spell < 0 || worldOf(L) == nullptr) {
+    if (row == nullptr || row->spell < 0 || lua::worldOf(L) == nullptr) {
         return std::nullopt;
     }
-    return trainer::spellRecord(*worldOf(L), static_cast<std::uint32_t>(row->spell));
+    return trainer::spellRecord(*lua::worldOf(L), static_cast<std::uint32_t>(row->spell));
 }
 
 /// The service-type names (0x00593DB0): "available" 0, "unavailable" 1, "used" 2; 6 for anything else.
@@ -102,7 +94,7 @@ int getTrainerServiceInfo(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetTrainerServiceInfo(index)") - 1;
     const auto& frame = trainerOf(L);
     const auto* row = frame.row(index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (row == nullptr || world == nullptr) {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -183,7 +175,7 @@ std::uint32_t createdItem(lua_State* L, const db::RecordView& rec) {
 int getTrainerServiceIcon(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetTrainerServiceIcon(index)") - 1;
     const auto rec = serviceRecord(L, index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (rec) {
         if (const std::uint32_t item = createdItem(L, *rec); item != 0) {
             if (const auto* stats = world->item(item)) {
@@ -204,7 +196,7 @@ int getTrainerServiceIcon(lua_State* L) {
 int getTrainerServiceSkillLine(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetTrainerServiceSkillLine(index)") - 1;
     const auto rec = serviceRecord(L, index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     for (int i = 0; rec && i < 3; ++i) {
         const std::uint32_t e = trainer::effect(*rec, i);
         if (e == 0) {
@@ -248,7 +240,7 @@ int getTrainerServiceLevelReq(lua_State* L) {
 // GetTrainerServiceSkillReq(index) (orig: 0x00595470): the skill's name, the value needed, whether we have it.
 int getTrainerServiceSkillReq(lua_State* L) {
     const auto* row = trainerOf(L).row(lua::truncatedArg(L, 1, "Usage: GetTrainerServiceSkillReq(index)") - 1);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
     if (row != nullptr && self != nullptr && row->service.skill != 0 && row->service.skillValue != 0) {
         const std::string_view name = trainer::skillLineName(*world, row->service.skill);
@@ -283,7 +275,7 @@ int getTrainerServiceAbilityReq(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, kUsage) - 1;
     const int ability = lua::truncatedArg(L, 2, kUsage) - 1;
     const auto* row = trainerOf(L).row(index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     std::string text;
     bool has = true;
     if (row != nullptr && world != nullptr && ability >= 0 && ability < 3) {
@@ -314,7 +306,7 @@ int getTrainerServiceStepReq(lua_State* L) {
 int getTrainerServiceDescription(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetTrainerServiceDescription(index)") - 1;
     const auto rec = serviceRecord(L, index);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (rec) {
         if (const std::string_view text = rec->getString(Spell::kDescription);
             !text.empty() && world->database() != nullptr) {
@@ -358,7 +350,7 @@ int getTrainerServiceStepIncrease(lua_State* L) {
             continue;
         }
         const int tier = trainer::effectValue(*rec, i);
-        const std::string_view name = trainer::skillLineName(*worldOf(L), trainer::miscValue(*rec, i));
+        const std::string_view name = trainer::skillLineName(*lua::worldOf(L), trainer::miscValue(*rec, i));
         if (row->service.state == TrainerFrame::kUsed || tier == 0 || name.empty()) {
             break;
         }
@@ -374,7 +366,7 @@ int getTrainerServiceStepIncrease(lua_State* L) {
 // BuyTrainerService(index) (orig: 0x00595E60): one service, or with an index under 1 every visible one.
 int buyTrainerService(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: BuyTrainerService(index)") - 1;
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (world == nullptr) {
         return 0;
     }
@@ -439,12 +431,12 @@ int getTrainerServiceTypeFilter(lua_State* L) {
 int setTrainerSkillLineFilter(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: SetTrainerSkillLineFilter(index [, on\\off, exclusive])") - 1;
     auto& frame = trainerOf(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr) {
         return 0;
     }
     if (index < 0) {
-        fire(L, frame.setSkillLineFilter(*world, 0xFFFFFFFF, typeFilter(L)));
+        lua::fireEvents(L, frame.setSkillLineFilter(*world, 0xFFFFFFFF, typeFilter(L)));
         return 0;
     }
     if (static_cast<std::size_t>(index) >= frame.groups().size()) {
@@ -452,7 +444,7 @@ int setTrainerSkillLineFilter(lua_State* L) {
     }
     const std::uint32_t mask =
         switchBit(L, frame.skillLineFilter(), index, "Missing on//off parameter in SetTrainerSkillLineFilter");
-    fire(L, frame.setSkillLineFilter(*world, mask, typeFilter(L)));
+    lua::fireEvents(L, frame.setSkillLineFilter(*world, mask, typeFilter(L)));
     return 0;
 }
 
@@ -481,7 +473,7 @@ int getTrainerSkillLineFilter(lua_State* L) {
 int getTrainerSkillLines(lua_State* L) {
     const auto& groups = trainerOf(L).groups();
     for (const auto& g : groups) {
-        const std::string_view name = worldOf(L) != nullptr ? trainer::skillLineName(*worldOf(L), g.key) : "";
+        const std::string_view name = lua::worldOf(L) != nullptr ? trainer::skillLineName(*lua::worldOf(L), g.key) : "";
         pushText(L, name, !name.empty());
     }
     return static_cast<int>(groups.size());
@@ -492,7 +484,7 @@ int getTrainerSkillLines(lua_State* L) {
 int collapseOrExpand(lua_State* L, bool expand, const char* usage, const char* bad) {
     const int index = lua::truncatedArg(L, 1, usage) - 1;
     auto& frame = trainerOf(L);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr) {
         return 0;
     }
@@ -505,7 +497,7 @@ int collapseOrExpand(lua_State* L, bool expand, const char* usage, const char* b
         const std::uint32_t bit = *group < 32 ? 1U << *group : 0;
         mask = expand ? frame.expanded() | bit : frame.expanded() & ~bit;
     }
-    fire(L, frame.setExpanded(*world, mask, typeFilter(L)));
+    lua::fireEvents(L, frame.setExpanded(*world, mask, typeFilter(L)));
     return 0;
 }
 
@@ -524,7 +516,7 @@ int getTrainerServiceItemLink(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetTrainerServiceItemLink(index)") - 1;
     const auto rec = serviceRecord(L, index);
     const std::uint32_t item = rec ? createdItem(L, *rec) : 0;
-    const auto* stats = item != 0 ? worldOf(L)->item(item) : nullptr;
+    const auto* stats = item != 0 ? lua::worldOf(L)->item(item) : nullptr;
     if (stats == nullptr) {
         lua_pushnil(L);
         return 1;
@@ -535,15 +527,15 @@ int getTrainerServiceItemLink(lua_State* L) {
 
 // OpenTrainer() (orig: 0x00595040): asks the player itself for a list. CloseTrainer() (orig: 0x00594370).
 int openTrainer(lua_State* L) {
-    if (GameWorld* world = worldOf(L); world != nullptr && world->objects().find(world->player()) != nullptr) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr && world->objects().find(world->player()) != nullptr) {
         world->trainerList(world->player());
     }
     return 0;
 }
 
 int closeTrainer(lua_State* L) {
-    if (GameWorld* world = worldOf(L); world != nullptr) {
-        fire(L, trainerOf(L).close(*world));
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        lua::fireEvents(L, trainerOf(L).close(*world));
     }
     return 0;
 }

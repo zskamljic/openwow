@@ -98,6 +98,9 @@ RULES = [
     Rule("discarded-from-chars", rx(r"^\s*std::from_chars\s*\("),
          "the parsed value is thrown away, so a bad number looks like a good one: check .ec or assign it "
          "(see T-0129)", dirs=("src", "tests"), on_strings=True),
+    Rule("lua-pushboolean", rx(r"\blua_pushboolean\s*\("),
+         "push Lua booleans through ow::ui::lua::pushBoolean (see T-0323)", dirs=("src/ui/",),
+         exempt=("src/ui/src/lua_helpers.hpp",)),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")

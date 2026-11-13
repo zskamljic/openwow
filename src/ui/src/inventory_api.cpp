@@ -29,20 +29,11 @@ namespace {
 namespace uf = net::uf;
 using lua::owner;
 
-GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
-
-int intArg(lua_State* L, int index, const char* usage) {
-    if (lua_isnumber(L, index) == 0) {
-        lua::raise(L, "{}", usage);
-    }
-    return static_cast<int>(std::lround(lua_tonumber(L, index)));
-}
-
 /// (bag, slot) of a container function, the slot made 0-based; nullopt for no such slot.
 std::optional<ItemPlace> containerArgs(lua_State* L, const char* usage) {
-    const int bag = intArg(L, 1, usage);
-    const int slot = intArg(L, 2, usage) - 1;
-    const GameWorld* world = worldOf(L);
+    const int bag = lua::roundedArg(L, 1, usage);
+    const int slot = lua::roundedArg(L, 2, usage) - 1;
+    const GameWorld* world = lua::worldOf(L);
     return world != nullptr ? containerPlace(*world, bag, slot) : std::nullopt;
 }
 
@@ -52,8 +43,8 @@ std::optional<ItemPlace> inventoryArgs(lua_State* L, const char* usage) {
     if (lua_isstring(L, 1) == 0) {
         lua::raise(L, "{}", usage);
     }
-    const int slot = intArg(L, 2, usage) - 1;
-    const GameWorld* world = worldOf(L);
+    const int slot = lua::roundedArg(L, 2, usage) - 1;
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr || slot < 0 || slot >= invslot::kCount) {
         return std::nullopt;
     }
@@ -70,7 +61,7 @@ struct Held {
     const net::ItemStats* stats = nullptr;
 };
 Held held(lua_State* L, std::optional<ItemPlace> place) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr || !place) {
         return {};
     }
@@ -82,7 +73,7 @@ Held held(lua_State* L, std::optional<ItemPlace> place) {
 }
 
 std::string iconOf(lua_State* L, const Held& h) {
-    const std::string icon = h.stats != nullptr ? worldOf(L)->itemIcon(h.stats->displayId) : std::string();
+    const std::string icon = h.stats != nullptr ? lua::worldOf(L)->itemIcon(h.stats->displayId) : std::string();
     return std::format("Interface\\Icons\\{}", icon);
 }
 
@@ -92,7 +83,7 @@ int pushLink(lua_State* L, const Held& h) {
         return 1;
     }
     std::uint32_t level = 0;
-    if (const auto* self = worldOf(L)->objects().find(worldOf(L)->player())) {
+    if (const auto* self = lua::worldOf(L)->objects().find(lua::worldOf(L)->player())) {
         level = self->u32(uf::UNIT_FIELD_LEVEL);
     }
     const std::string link =
@@ -109,14 +100,12 @@ bool locked(lua_State* L, std::optional<ItemPlace> place) {
     return place && cursor && *cursor == *place;
 }
 
-void fire(lua_State* L, const char* event) { owner(L).fireEvent(event); }
-
 // --- containers --------------------------------------------------------------------------------------
 
 // GetContainerNumSlots(bag) (orig: 0x005D74A0).
 int getContainerNumSlots(lua_State* L) {
-    const int bag = intArg(L, 1, "Usage: GetContainerNumSlots(index)");
-    const GameWorld* world = worldOf(L);
+    const int bag = lua::roundedArg(L, 1, "Usage: GetContainerNumSlots(index)");
+    const GameWorld* world = lua::worldOf(L);
     lua_pushnumber(L, world != nullptr ? containerSize(*world, bag) : 0);
     return 1;
 }
@@ -156,8 +145,8 @@ int getContainerItemID(lua_State* L) {
 
 // GetContainerNumFreeSlots(bag) (orig: 0x005D7590): the empty slots and the bag's family (0: anything goes).
 int getContainerNumFreeSlots(lua_State* L) {
-    const int bag = intArg(L, 1, "Usage: GetContainerFreeSlots(index)");
-    const GameWorld* world = worldOf(L);
+    const int bag = lua::roundedArg(L, 1, "Usage: GetContainerFreeSlots(index)");
+    const GameWorld* world = lua::worldOf(L);
     int free = 0;
     const int size = world != nullptr ? containerSize(*world, bag) : 0;
     for (int slot = 0; slot < size; ++slot) {
@@ -179,10 +168,10 @@ int getContainerItemQuestInfo(lua_State* L) {
         lua_pushnil(L);
         return 3;
     }
-    lua_pushboolean(L, h.stats->bonding == 4 ? 1 : 0);
+    lua::pushBoolean(L, h.stats->bonding == 4 ? 1 : 0);
     if (h.stats->startQuest != 0) {
         lua_pushnumber(L, h.stats->startQuest);
-        lua_pushboolean(L, 0);
+        lua::pushBoolean(L, 0);
     } else {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -235,14 +224,14 @@ int getContainerItemCooldown(lua_State* L) {
     if (const Charges c = chargesOf(h); c.record > 0 && c.left == 0) {
         return pushNoCooldown(L);
     }
-    return pushCooldown(L, worldOf(L)->itemCooldown(h.item->u32(uf::OBJECT_FIELD_ENTRY)));
+    return pushCooldown(L, lua::worldOf(L)->itemCooldown(h.item->u32(uf::OBJECT_FIELD_ENTRY)));
 }
 
 // GetBagName(bag) (orig: 0x005D8C70): the backpack's BACKPACK_TOOLTIP (a global string), a bag item's cached name;
 // nil otherwise (or while the cache has not answered).
 int getBagName(lua_State* L) {
-    const int bag = intArg(L, 1, "Usage: GetBagName(index)");
-    const GameWorld* world = worldOf(L);
+    const int bag = lua::roundedArg(L, 1, "Usage: GetBagName(index)");
+    const GameWorld* world = lua::worldOf(L);
     if (world == nullptr || world->objects().find(world->player()) == nullptr) {
         lua_pushnil(L);
         return 1;
@@ -265,7 +254,7 @@ int getBagName(lua_State* L) {
 // (0x00619330, SetPortraitToTexture's - not round here yet); the backpack (0) is left alone, an empty bag slot clears
 // it.
 int setBagPortraitTexture(lua_State* L) {
-    const int bag = intArg(L, 2, "Usage: SetBagPortraitTexture(texture, slot)");
+    const int bag = lua::roundedArg(L, 2, "Usage: SetBagPortraitTexture(texture, slot)");
     if (bag < 1) {
         return 0;
     }
@@ -273,7 +262,7 @@ int setBagPortraitTexture(lua_State* L) {
         return lua::raise(L, "Invalid slot in SetBagPortraitTexture");
     }
     auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 1));
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     if (region == nullptr || world == nullptr) {
         return 0;
     }
@@ -289,7 +278,7 @@ int setBagPortraitTexture(lua_State* L) {
 
 // ContainerIDToInventoryID(bag) (orig: 0x005D6F60): bags 1..4 are inventory 20..23, 5..11 are 68..74.
 int containerIDToInventoryID(lua_State* L) {
-    const int bag = intArg(L, 1, "Usage: ContainerIDToInventoryID(containerID)");
+    const int bag = lua::roundedArg(L, 1, "Usage: ContainerIDToInventoryID(containerID)");
     if (bag < 1 || bag > 11) {
         return lua::raise(L, "ContainerIDToInventoryID(): invalid container ID");
     }
@@ -361,7 +350,7 @@ int getInventoryItemBroken(lua_State* L) {
     return 1;
 }
 int getInventoryItemDurability(lua_State* L) {
-    const int slot = intArg(L, 1, "Usage: GetInventoryItemDurability(slot)") - 1;
+    const int slot = lua::roundedArg(L, 1, "Usage: GetInventoryItemDurability(slot)") - 1;
     if (slot < 0 || slot >= invslot::kCount) {
         return pushDurability(L, {});
     }
@@ -375,11 +364,11 @@ int getInventoryItemCooldown(lua_State* L) {
     if (h.item == nullptr || !c.useSpell || (c.record != 0 && c.left == 0)) {
         return pushNoCooldown(L);
     }
-    return pushCooldown(L, worldOf(L)->itemCooldown(h.item->u32(uf::OBJECT_FIELD_ENTRY)));
+    return pushCooldown(L, lua::worldOf(L)->itemCooldown(h.item->u32(uf::OBJECT_FIELD_ENTRY)));
 }
 // IsInventoryItemLocked(slot) (orig: 0x005EA6E0).
 int isInventoryItemLocked(lua_State* L) {
-    const int slot = intArg(L, 1, "Usage: IsInventoryItemLocked(slot)") - 1;
+    const int slot = lua::roundedArg(L, 1, "Usage: IsInventoryItemLocked(slot)") - 1;
     lua::pushFlag(L, slot >= 0 && slot < invslot::kCount &&
                          locked(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)}));
     return 1;
@@ -387,7 +376,7 @@ int isInventoryItemLocked(lua_State* L) {
 
 // GetMoney() (orig: 0x0060FBA0): PLAYER_FIELD_COINAGE; 0 without the player.
 int getMoney(lua_State* L) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
     lua_pushnumber(L, self != nullptr ? self->u32(uf::PLAYER_FIELD_COINAGE) : 0);
     return 1;
@@ -404,7 +393,7 @@ int pushCursorAction(lua_State* L, std::uint32_t action) {
         return 2;
     }
     std::size_t index = 0;
-    if (const GameWorld* world = worldOf(L); world != nullptr && world->spellBook() != nullptr) {
+    if (const GameWorld* world = lua::worldOf(L); world != nullptr && world->spellBook() != nullptr) {
         const auto& spells = world->spellBook()->spells;
         const auto it = std::ranges::find(spells, action);
         index = it == spells.end() ? 0 : static_cast<std::size_t>(it - spells.begin()) + 1;
@@ -440,7 +429,7 @@ int clearCursor(lua_State* L) {
     if (cursor.item.has_value() || cursor.action != 0) {
         cursor.item.reset();
         cursor.action = 0;
-        fire(L, "CURSOR_UPDATE");
+        lua::fireEvent(L, "CURSOR_UPDATE");
     }
     return 0;
 }
@@ -466,7 +455,7 @@ void fireIndexed(lua_State* L, const char* event, double index) {
 /// - here the click has to be made again); Ask for a bind-on-equip item (bonding 2) the player may wear (0x006DC3F0).
 enum class BindCheck : std::uint8_t { Go, Wait, Ask };
 BindCheck bindCheck(lua_State* L, ItemPlace place, bool noConfirm) {
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const auto* item = itemAt(*world, place);
     if (noConfirm || item == nullptr || soulbound(*item)) {
         return BindCheck::Go;
@@ -485,7 +474,7 @@ BindCheck bindCheck(lua_State* L, ItemPlace place, bool noConfirm) {
 /// the other is about to be put on: a bind-on-equip one is asked about first (EQUIP_BIND_CONFIRM with the pending
 /// entry's index; the cursor keeps the item) unless `noConfirm` (EquipPendingItem).
 void move(lua_State* L, ItemPlace from, ItemPlace to, bool noConfirm) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     const auto worn = [](ItemPlace p) {
         return p.bag == net::kPlayerBag &&
                (p.slot < invslot::kPackStart || (p.slot >= invslot::kBankBags && p.slot < invslot::kBankBags + 7));
@@ -505,13 +494,13 @@ void move(lua_State* L, ItemPlace from, ItemPlace to, bool noConfirm) {
             world->swapItem(to.bag, to.slot, from.bag, from.slot);
         }
     }
-    fire(L, "CURSOR_UPDATE");
+    lua::fireEvent(L, "CURSOR_UPDATE");
 }
 
 /// Puts the cursor's item down at `to`.
 void drop(lua_State* L, ItemPlace to) {
     const auto& cursor = owner(L).environment.cursor.item;
-    if (cursor && worldOf(L) != nullptr) {
+    if (cursor && lua::worldOf(L) != nullptr) {
         move(L, *cursor, to, false);
     }
 }
@@ -520,7 +509,7 @@ void drop(lua_State* L, ItemPlace to) {
 /// at a vendor that repairs, CMSG_REPAIR_ITEM for it, or game error 0x28 when its cost is more than our money. False
 /// when the cursor is not the repair cursor or the vendor does not repair (the click goes on as usual).
 bool repairClick(lua_State* L, const object::Object& item) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     const std::uint64_t vendor = owner(L).environment.merchant.vendor();
     if (!owner(L).environment.cursor.repair || !canRepair(*world, vendor)) {
         return false;
@@ -543,7 +532,7 @@ bool repairClick(lua_State* L, const object::Object& item) {
 /// empty cursor takes the slot's item (or repairs it, with the repair cursor), a full one is put down there. The
 /// bank's slots need an open bank (none yet).
 void pickup(lua_State* L, std::optional<ItemPlace> place) {
-    if (!place || worldOf(L) == nullptr) {
+    if (!place || lua::worldOf(L) == nullptr) {
         return;
     }
     const bool bank =
@@ -556,12 +545,12 @@ void pickup(lua_State* L, std::optional<ItemPlace> place) {
         drop(L, *place);
         return;
     }
-    if (const auto* item = itemAt(*worldOf(L), *place); item != nullptr) {
+    if (const auto* item = itemAt(*lua::worldOf(L), *place); item != nullptr) {
         if (repairClick(L, *item)) {
             return;
         }
         cursor = place;
-        fire(L, "CURSOR_UPDATE");
+        lua::fireEvent(L, "CURSOR_UPDATE");
     }
 }
 
@@ -570,7 +559,7 @@ int pickupContainerItem(lua_State* L) {
     return 0;
 }
 int pickupInventoryItem(lua_State* L) {
-    const int slot = intArg(L, 1, "Usage: PickupInventoryItem(slot)") - 1;
+    const int slot = lua::roundedArg(L, 1, "Usage: PickupInventoryItem(slot)") - 1;
     if (slot >= 0 && slot < invslot::kCount) {
         pickup(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
     }
@@ -578,7 +567,7 @@ int pickupInventoryItem(lua_State* L) {
 }
 // EquipCursorItem(slot) (orig: 0x0051A3D0): the cursor's item put down in equipment slot `slot`.
 int equipCursorItem(lua_State* L) {
-    const int slot = intArg(L, 1, "Usage: EquipCursorItem(slot)") - 1;
+    const int slot = lua::roundedArg(L, 1, "Usage: EquipCursorItem(slot)") - 1;
     if (slot >= 0 && slot < invslot::kEquipEnd) {
         drop(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
     }
@@ -587,10 +576,10 @@ int equipCursorItem(lua_State* L) {
 // AutoEquipCursorItem() (orig: 0x0051A680): CMSG_AUTOEQUIP_ITEM for where the cursor's item came from.
 int autoEquipCursorItem(lua_State* L) {
     auto& cursor = owner(L).environment.cursor.item;
-    if (cursor && worldOf(L) != nullptr) {
-        worldOf(L)->autoEquipItem(cursor->bag, cursor->slot);
+    if (cursor && lua::worldOf(L) != nullptr) {
+        lua::worldOf(L)->autoEquipItem(cursor->bag, cursor->slot);
         cursor.reset();
-        fire(L, "CURSOR_UPDATE");
+        lua::fireEvent(L, "CURSOR_UPDATE");
     }
     return 0;
 }
@@ -600,14 +589,14 @@ int autoEquipCursorItem(lua_State* L) {
 /// rest CMSG_AUTOEQUIP_ITEM. The client also locks the item until the server answers (not kept, T-0368).
 void autoEquipCursor(lua_State* L, bool noConfirm) {
     auto& cursor = owner(L).environment.cursor.item;
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (!cursor) {
         return;
     }
     const ItemPlace place = *cursor;
     const auto leave = [&] {
         cursor.reset();
-        fire(L, "CURSOR_UPDATE");
+        lua::fireEvent(L, "CURSOR_UPDATE");
     };
     if (place.bag == net::kPlayerBag && place.slot < invslot::kPackStart) {
         leave();
@@ -635,13 +624,13 @@ void autoEquipCursor(lua_State* L, bool noConfirm) {
 /// The item at `place` put on by a right click (orig: 0x006DFEE0): it goes on the cursor (0x00520770) and is equipped
 /// from there. The client refuses one in the trade window (ERR_EQUIP_TRADE_ITEM): no trade window yet.
 void autoEquip(lua_State* L, ItemPlace place, bool noConfirm) {
-    if (itemAt(*worldOf(L), place) == nullptr) {
+    if (itemAt(*lua::worldOf(L), place) == nullptr) {
         return;
     }
     auto& cursor = owner(L).environment.cursor;
     cursor.item = place;
     cursor.action = 0;
-    fire(L, "CURSOR_UPDATE");
+    lua::fireEvent(L, "CURSOR_UPDATE");
     autoEquipCursor(L, noConfirm);
 }
 
@@ -649,9 +638,9 @@ void autoEquip(lua_State* L, ItemPlace place, bool noConfirm) {
 // dialog's answer for a pending equip. Accepted, the move is made without asking again; either way the entry is
 // freed (an index past the table or a free entry does nothing). Cancelling unlocks the items (not kept, T-0368).
 int equipPendingItem(lua_State* L) {
-    const int index = intArg(L, 1, "Usage: EquipPendingItem(index)");
+    const int index = lua::roundedArg(L, 1, "Usage: EquipPendingItem(index)");
     auto& table = owner(L).environment.pendingEquips;
-    if (worldOf(L) == nullptr || index < 0 || static_cast<std::size_t>(index) >= table.size()) {
+    if (lua::worldOf(L) == nullptr || index < 0 || static_cast<std::size_t>(index) >= table.size()) {
         return 0;
     }
     const PendingEquip pending = std::exchange(table[static_cast<std::size_t>(index)], {});
@@ -666,7 +655,7 @@ int equipPendingItem(lua_State* L) {
     return 0;
 }
 int cancelPendingEquip(lua_State* L) {
-    const int index = intArg(L, 1, "Usage: CancelPendingEquip(index)");
+    const int index = lua::roundedArg(L, 1, "Usage: CancelPendingEquip(index)");
     auto& table = owner(L).environment.pendingEquips;
     if (index >= 0 && static_cast<std::size_t>(index) < table.size()) {
         table[static_cast<std::size_t>(index)] = {};
@@ -679,7 +668,7 @@ void emptyCursor(lua_State* L) {
     auto& cursor = owner(L).environment.cursor;
     cursor.item.reset();
     cursor.action = 0;
-    fire(L, "CURSOR_UPDATE");
+    lua::fireEvent(L, "CURSOR_UPDATE");
 }
 
 // UseContainerItem(bag, slot[, target]) (orig: 0x005D8650): the cursor is emptied; with the repair cursor the item is
@@ -690,7 +679,7 @@ void emptyCursor(lua_State* L) {
 // (the item's spell goes to the current target).
 int useContainerItem(lua_State* L) {
     const auto place = containerArgs(L, "Usage: UseContainerItem(index, slot[, target])");
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (world == nullptr || !place) {
         return 0;
     }
@@ -716,8 +705,8 @@ int useContainerItem(lua_State* L) {
 // the item is repaired; else it is used (Item_Use 0x00708C20). Not done: the spell waiting for an item target, and
 // `target`.
 int useInventoryItem(lua_State* L) {
-    const int slot = intArg(L, 1, "Usage: UseInventoryItem(slot[, target])") - 1;
-    GameWorld* world = worldOf(L);
+    const int slot = lua::roundedArg(L, 1, "Usage: UseInventoryItem(slot[, target])") - 1;
+    GameWorld* world = lua::worldOf(L);
     if (world == nullptr || slot < 0 || slot >= invslot::kCount) {
         return 0;
     }
@@ -761,7 +750,7 @@ std::uint32_t itemArg(lua_State* L, const char* usage, bool raise) {
 // by its entry; three zeros for no item.
 int getItemCooldown(lua_State* L) {
     const std::uint32_t entry = itemArg(L, "", false);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     return entry != 0 && world != nullptr ? pushCooldown(L, world->itemCooldown(entry)) : pushNoCooldown(L);
 }
 
@@ -830,7 +819,7 @@ int getItemInfo(lua_State* L) {
         "INVTYPE_RELIC",
     };
     const std::uint32_t entry = itemArg(L, R"(Usage: GetItemInfo(itemID|"name"|"itemlink"))", true);
-    const GameWorld* world = worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     const net::ItemStats* stats = world != nullptr && entry != 0 ? world->cachedItem(entry) : nullptr;
     if (stats == nullptr) {
         return 0;
@@ -869,14 +858,14 @@ void store(lua_State* L, std::uint8_t dstBag) {
     }
     const ItemPlace from = *cursor;
     cursor.reset();
-    worldOf(L)->autoStoreBagItem(from.bag, from.slot, dstBag);
-    fire(L, "CURSOR_UPDATE");
+    lua::worldOf(L)->autoStoreBagItem(from.bag, from.slot, dstBag);
+    lua::fireEvent(L, "CURSOR_UPDATE");
 }
 
 // PutItemInBackpack() (orig: 0x005EA7F0 -> 0x005E8D30 with the player): the cursor's item into the backpack's first
 // free slot, 1; nil with nothing on the cursor (the backpack button then opens the backpack).
 int putItemInBackpack(lua_State* L) {
-    if (!owner(L).environment.cursor.item || worldOf(L) == nullptr) {
+    if (!owner(L).environment.cursor.item || lua::worldOf(L) == nullptr) {
         lua_pushnil(L);
         return 1;
     }
@@ -887,8 +876,8 @@ int putItemInBackpack(lua_State* L) {
 // PutItemInBag(inventoryId) (orig: 0x005EA780 -> 0x005E8D30): the cursor's item into the bag in that slot, or, the
 // slot being empty, put down there (a bag going on). Nothing with an empty cursor.
 int putItemInBag(lua_State* L) {
-    const int slot = intArg(L, 1, "Usage: PutItemInBag(slot)") - 1;
-    const GameWorld* world = worldOf(L);
+    const int slot = lua::roundedArg(L, 1, "Usage: PutItemInBag(slot)") - 1;
+    const GameWorld* world = lua::worldOf(L);
     if (!owner(L).environment.cursor.item || world == nullptr || slot < invslot::kBagsStart ||
         slot >= invslot::kPackStart) {
         return 0;
@@ -906,7 +895,7 @@ int putItemInBag(lua_State* L) {
 // anywhere the player carries things - the keyring button shows then. The search's scope mask 0x4F is not fully
 // read: the equipment, the bags, the backpack and the keyring are searched here.
 int hasKey(lua_State* L) {
-    GameWorld* world = worldOf(L);
+    GameWorld* world = lua::worldOf(L);
     if (world == nullptr || world->objects().find(world->player()) == nullptr) {
         lua_pushnil(L);
         return 1;

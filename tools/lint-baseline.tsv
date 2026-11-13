@@ -1,14 +1,3 @@
 # tools/lint.py baseline: existing violations per rule and file (long-function: per function, its length in lines). May only shrink (see tools/lint.py).
 duplicate-body	src/net/src/gossip.cpp	1
 duplicate-body	src/net/src/quest.cpp	1
-duplicate-body	src/ui/src/action_api.cpp	1
-duplicate-body	src/ui/src/chat_api.cpp	2
-duplicate-body	src/ui/src/game_api.cpp	2
-duplicate-body	src/ui/src/gossip_api.cpp	1
-duplicate-body	src/ui/src/inventory_api.cpp	1
-duplicate-body	src/ui/src/loot_api.cpp	1
-duplicate-body	src/ui/src/merchant_api.cpp	1
-duplicate-body	src/ui/src/quest_api.cpp	3
-duplicate-body	src/ui/src/quest_log_api.cpp	2
-duplicate-body	src/ui/src/trainer_api.cpp	1
-duplicate-body	src/ui/src/unit_api.cpp	1

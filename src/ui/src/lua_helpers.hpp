@@ -3,37 +3,62 @@
 /// What frame_methods.cpp and glue_api.cpp share (internal to ow_ui): the FrameScript a C function
 /// was registered for, the answers that need no state, and the registration loop.
 
+#include "ow/core/cvar.hpp"
 #include "ow/net/query.hpp"
 #include "ow/ui/frame_script.hpp"
 
 #include "ow_lua.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 
+namespace ow::ui {
+class GameWorld;
+}
+
 namespace ow::ui::lua {
 
 /// The FrameScript a function was registered for: its first upvalue (see setFunctions).
 inline FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
+inline GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
+inline void pushString(lua_State* L, std::string_view text) { lua_pushlstring(L, text.data(), text.size()); }
+
+/// Deliver the common event-vector shape used by the chat, gossip, loot, merchant, quest, and trainer APIs.
+template <typename Events> void fireEvents(lua_State* L, const Events& events) {
+    auto& script = owner(L);
+    for (const auto& event : events) {
+        script.fireEvent(event.name, std::span<const EventArg>(event.args));
+    }
+}
+inline void fireEvent(lua_State* L, const char* event) { owner(L).fireEvent(event); }
 
 // Answers that need no state. `accept` takes anything and returns nothing: a setter whose effect
 // does not exist yet, or a function the client calls for a side effect we do not have.
 inline int accept(lua_State*) { return 0; }
+/// Pushes a Lua boolean (as opposed to the common 1-or-nil flag returned by many WoW APIs).
+inline void pushBoolean(lua_State* L, bool value) { lua_pushboolean(L, value ? 1 : 0); }
+/// Lua's C API accepts an int; preserve its non-zero-is-true convention for legacy integer expressions.
+inline void pushBoolean(lua_State* L, int value) { pushBoolean(L, value != 0); }
+inline int pushFlag(lua_State* L, bool value);
+
 inline int returnNil(lua_State* L) {
     lua_pushnil(L);
     return 1;
 }
 inline int returnFalse(lua_State* L) {
-    lua_pushboolean(L, 0);
+    pushBoolean(L, false);
     return 1;
 }
 inline int returnTrue(lua_State* L) {
-    lua_pushboolean(L, 1);
+    pushBoolean(L, true);
     return 1;
 }
 inline int returnZero(lua_State* L) {
@@ -60,6 +85,20 @@ template <typename... Args> int raise(lua_State* L, std::format_string<Args...> 
     }
     lua_concat(L, 2);
     return lua_error(L);
+}
+
+/// Look up a CVar, optionally applying the in-game API's script visibility mask. The original game API
+/// returns nil for a missing GetCVar but errors for the other readers; the caller chooses that policy.
+inline const core::CVar* findCVar(lua_State* L, const char* name, bool scriptVisibleOnly, bool errorIfMissing) {
+    const core::CVarRegistry* registry = owner(L).environment.cvars;
+    const core::CVar* var = registry != nullptr ? registry->find(name) : nullptr;
+    if (scriptVisibleOnly && var != nullptr && (var->flags() & 0x40U) != 0) {
+        var = nullptr;
+    }
+    if (var == nullptr && errorIfMissing) {
+        raise(L, "Couldn't find CVar named '{}'", name);
+    }
+    return var;
 }
 
 // The object a method was called on (argument 1), with the client's messages for a bad call.
@@ -116,16 +155,121 @@ inline int truncatedArg(lua_State* L, int arg, const char* usage) {
     if (lua_isnumber(L, arg) == 0) {
         raise(L, "{}", usage);
     }
-    return static_cast<int>(lua_tonumber(L, arg));
+    const double value = lua_tonumber(L, arg);
+    if (std::isnan(value)) {
+        return 0;
+    }
+    const double bounded = std::clamp(value, static_cast<double>(std::numeric_limits<int>::min()),
+                                      static_cast<double>(std::numeric_limits<int>::max()));
+    return static_cast<int>(bounded);
+}
+
+/// A string argument as lua_isstring accepts it (including numbers), else `usage` is raised.
+inline const char* checkString(lua_State* L, int arg, const char* usage) {
+    if (lua_isstring(L, arg) == 0) {
+        raise(L, "{}", usage);
+    }
+    return lua_tostring(L, arg);
+}
+
+/// Pushes the common farclip/extShadowQuality limits. The glue and game APIs differ only in which
+/// CVars they expose; `scriptVisibleOnly` preserves the game's 0x40 visibility test.
+inline int cvarBound(lua_State* L, bool maximum, bool scriptVisibleOnly) {
+    const char* name = checkString(L, 1, maximum ? "Usage: GetCVarMax(\"cvar\")" : "Usage: GetCVarMin(\"cvar\")");
+    (void)findCVar(L, name, scriptVisibleOnly, true);
+    if (core::iequals(name, "farclip")) {
+        lua_pushnumber(L, maximum ? 1277.0 : 177.0);
+    } else if (core::iequals(name, "extShadowQuality") && !maximum) {
+        lua_pushnumber(L, 0.0);
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+
+inline int getCVarValue(lua_State* L, bool scriptVisibleOnly, bool errorIfMissing) {
+    const char* name = checkString(L, 1, "Usage: GetCVar(\"cvar\")");
+    const core::CVar* var = findCVar(L, name, scriptVisibleOnly, errorIfMissing);
+    if (var == nullptr) {
+        lua_pushnil(L);
+    } else {
+        pushString(L, var->value());
+    }
+    return 1;
+}
+
+inline int getCVarBool(lua_State* L, bool scriptVisibleOnly) {
+    const char* name = checkString(L, 1, "Usage: GetCVarBool(\"cvar\")");
+    const core::CVar* var = findCVar(L, name, scriptVisibleOnly, false);
+    return pushFlag(L, var != nullptr && var->getBool());
+}
+
+inline int getCVarDefault(lua_State* L, bool scriptVisibleOnly) {
+    const char* name = checkString(L, 1, "Usage: GetCVarDefault(\"cvar\")");
+    const core::CVar* var = findCVar(L, name, scriptVisibleOnly, true);
+    if (var->defaultValue().empty()) {
+        lua_pushnil(L);
+    } else {
+        pushString(L, var->defaultValue());
+    }
+    return 1;
+}
+
+inline int acceptString(lua_State* L, int arg, const char* usage) {
+    (void)checkString(L, arg, usage);
+    return 0;
+}
+
+/// Screen dimensions are raw pixels on GlueXML and UIParent units in-game; both use this reader.
+inline int screenDimension(lua_State* L, bool height, bool uiParentUnits) {
+    const auto& environment = owner(L).environment;
+    double value = height ? environment.screenHeight : environment.screenWidth;
+    if (uiParentUnits) {
+        value /= environment.uiParentScale;
+    }
+    lua_pushnumber(L, value);
+    return 1;
+}
+
+/// QuestFrame and GossipFrame share the client's quest-greying rule (Quest_IsTrivialLevel @ 0x0058ABA0).
+bool isTrivialQuestLevel(lua_State* L, std::int32_t level);
+
+/// A rounded numeric argument. Clamp out-of-range values before lround, avoiding its domain error and
+/// the undefined conversion to int while retaining the client's permissive treatment of numeric input.
+inline int roundedArg(lua_State* L, int arg, const char* usage) {
+    if (lua_isnumber(L, arg) == 0) {
+        raise(L, "{}", usage);
+    }
+    const double value = lua_tonumber(L, arg);
+    if (std::isnan(value)) {
+        return 0;
+    }
+    const double bounded = std::clamp(value, static_cast<double>(std::numeric_limits<int>::min()),
+                                      static_cast<double>(std::numeric_limits<int>::max()));
+    return static_cast<int>(std::lround(bounded));
+}
+
+inline int checkInt(lua_State* L, int arg, const char* usage) { return roundedArg(L, arg, usage); }
+
+/// A one-based slot/index as the client receives it, converted to the host's zero-based convention.
+inline int slotArg(lua_State* L, int arg, const char* usage) {
+    const int value = roundedArg(L, arg, usage);
+    return value == std::numeric_limits<int>::min() ? value : value - 1;
+}
+
+inline int truncatedSlotArg(lua_State* L, int arg, const char* usage) {
+    const int value = truncatedArg(L, arg, usage);
+    return value == std::numeric_limits<int>::min() ? value : value - 1;
 }
 
 /// 1 or nil, the client's usual boolean.
-inline void pushFlag(lua_State* L, bool value) {
+inline int pushFlag(lua_State* L, bool value) {
     if (value) {
         lua_pushnumber(L, 1);
     } else {
         lua_pushnil(L);
     }
+    return 1;
 }
 
 } // namespace ow::ui::lua

@@ -4,6 +4,8 @@
 
 #include "ow/ui/frame_script.hpp"
 
+#include "lua_helpers.hpp"
+
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
 
@@ -444,7 +446,7 @@ void FrameScript::placeEditText(Frame& edit) const {
 
 void FrameScript::editTextChanged(Frame& edit, bool userInput) {
     showEditText(edit);
-    lua_pushboolean(state(), userInput ? 1 : 0);
+    lua::pushBoolean(state(), userInput ? 1 : 0);
     run(edit, "OnTextChanged", 1);
 }
 
@@ -703,7 +705,7 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
             if (const auto* text = std::get_if<std::string>(&a)) {
                 lua_pushlstring(L, text->data(), text->size());
             } else if (const auto* flag = std::get_if<bool>(&a)) {
-                lua_pushboolean(L, *flag ? 1 : 0);
+                lua::pushBoolean(L, *flag ? 1 : 0);
             } else {
                 lua_pushnumber(L, std::get<double>(a));
             }
