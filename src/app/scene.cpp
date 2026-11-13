@@ -157,6 +157,9 @@ void Scene::setScreenEffect(std::uint32_t id) {
     if (previous == gx::ScreenEffect::NetherWorld) {
         m_nether.deactivate();
     }
+    if (m_screenEffect.effect == gx::ScreenEffect::Special) {
+        m_special.activate(m_screenEffect.special);
+    }
     if (row) {
         log::debug("scene: screen effect {} (type {}, light params slot {})", id, row->type, row->lightParamsSlot);
     } else {
@@ -178,6 +181,9 @@ void Scene::updateScreenEffect(float dt, const world::Camera& camera, const core
         const glm::vec3 right = camera.right();
         m_frameEffect.nether = m_nether.update(dt, netherCameraAngle(right, glm::cross(right, forward), forward));
     }
+    if (m_frameEffect.effect == gx::ScreenEffect::Special && !m_frameEffect.disabled) {
+        m_frameEffect.special = m_special.update(dt);
+    }
 }
 
 void Scene::FrameEffect::apply(gx::GlowParams& params) const {
@@ -190,6 +196,7 @@ void Scene::FrameEffect::apply(gx::GlowParams& params) const {
     }
     params.effect = effect;
     params.nether = nether;
+    params.special = special;
 }
 
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect) {

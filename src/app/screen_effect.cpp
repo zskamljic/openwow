@@ -3,6 +3,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <ranges>
@@ -21,6 +22,9 @@ std::optional<ScreenEffectRow> screenEffectRow(const db::Database& db, std::uint
     }
     return ScreenEffectRow{
         .type = row->getUInt32(S::kEffect),
+        .color = row->getUInt32(S::kParam0),
+        .fogDecay = row->getInt32(S::kParam1),
+        .desaturate = row->getInt32(S::kParam2),
         .lightParamsSlot = row->getInt32(S::kLightParamsSlot),
         .ambience = row->getUInt32(S::kSoundAmbienceId),
         .music = row->getUInt32(S::kZoneMusicId),
@@ -57,9 +61,9 @@ std::uint32_t playerScreenEffect(const PlayerScreenState& state,
     return 0;
 }
 
-// orig: CGWorldFrame_SetScreenEffect @ 0x004F7020 (docs/re/glow.md). Not done here: type 3 (ffxSpecial, *0x00B7435C,
-// given the row's params; T-0411) keeps the glow, as the client does on a device without it (0x00682D20); the row's
-// ambience and music (0x004C8FA0) are not played.
+// orig: CGWorldFrame_SetScreenEffect @ 0x004F7020 (docs/re/glow.md). Type 3 runs the special effect only when the
+// device's +0x1B4 (0x00682D20) is non-zero, else the glow; it is 1 on the D3D9 device the original runs with under
+// Wine (read live, T-0411), so we always run it. Not done here: the row's ambience and music (0x004C8FA0).
 WorldScreenEffect worldScreenEffect(const std::optional<ScreenEffectRow>& row, bool fullScreenEffects) {
     WorldScreenEffect out;
     if (!row) {
@@ -76,6 +80,15 @@ WorldScreenEffect worldScreenEffect(const std::optional<ScreenEffectRow>& row, b
             .end = 150.0f,
             .startScalar = 0.7f,
         };
+    } else if (row->type == 3) {
+        // SetParams(3, row + 0xC) (0x007E9010): the colour as given, int1 / 255 and int2 * 0.01.
+        out.effect = gx::ScreenEffect::Special;
+        const auto channel = [&](unsigned shift) { return static_cast<float>((row->color >> shift) & 0xFFU) / 255.0f; };
+        out.special = SpecialSettings{
+            .color = {channel(16), channel(8), channel(0), channel(24)},
+            .decay = static_cast<float>(row->fogDecay) * (1.0f / 255.0f),
+            .desaturate = static_cast<float>(row->desaturate) * 0.01f,
+        };
     }
     // DayNight_SetLightParamsSlot (0x007ECEC0): 0..7, anything else none.
     if (row->lightParamsSlot >= 0 && row->lightParamsSlot <= 7) {
@@ -88,6 +101,7 @@ const char* screenEffectCVar(gx::ScreenEffect effect) {
     switch (effect) {
     case gx::ScreenEffect::Death: return "ffxDeath";             // 0x007EA260
     case gx::ScreenEffect::NetherWorld: return "ffxNetherWorld"; // 0x007EA470
+    case gx::ScreenEffect::Special: return "ffxSpecial";         // 0x007EA5F0
     case gx::ScreenEffect::Glow: break;
     }
     return nullptr;
@@ -150,6 +164,34 @@ gx::NetherParams NetherWorldMotion::update(float dt, float cameraAngle) {
     m_t += dt * kKeyRate;
     m_alpha = std::min(m_alpha + dt, kMaxAlpha);
     out.alpha = m_alpha;
+    return out;
+}
+
+void SpecialMotion::activate(const SpecialSettings& settings) {
+    m_settings = settings;
+    m_fade = 3.0f; // 0x009EBBC4
+    m_reset = true;
+}
+
+// orig: the counter of 0x007E92A0, the fade of PassFogCombine render @ 0x007E9670
+gx::SpecialParams SpecialMotion::update(float dt) {
+    // k = 1 - t / 3 while t > 0 (t taken before this frame's dt comes off), else 1.
+    float k = 1.0f;
+    if (m_fade > 0.0f) {
+        k = 1.0f - (m_fade * (1.0f / 3.0f)); // 0x00A12098
+        m_fade = std::max(m_fade - dt, 0.0f);
+    }
+    const gx::SpecialParams out{
+        .color = m_settings.color,
+        .decay = m_settings.decay,
+        .desaturate = m_settings.desaturate * k,
+        .brighten = 0.1f * k, // 0x009E3004
+        .noiseRow = m_noiseRow,
+        .reset = m_reset,
+    };
+    m_reset = false;
+    // The row is used, then counted on: 0..256 (the noise texture's height), then 0.
+    m_noiseRow = m_noiseRow < gx::kSpecialNoiseSize ? m_noiseRow + 1 : 0;
     return out;
 }
 

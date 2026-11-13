@@ -68,8 +68,8 @@ a grey picture, tinted pale blue in the mid-tones. openwow: `gx::ScreenEffect::D
   the row also sets the light's LightParams slot (`0x007ECEC0`; the ghost's 4, docs/re/lighting.md "Light params
   slots") and ambience 462 / music 36. openwow (T-0407): `app::playerScreenEffect` picks the row as 0x004F88B0 does
   (auras first, walked from the last; no arena test, as no battlefield status is kept), `app::worldScreenEffect`
-  applies type 1 and the light slot; type 2 since T-0410 (next section). Type 3 (`ffxSpecial`, 0x007EA5F0) keeps the
-  glow (T-0411), and the ambience and music are not played (T-0127).
+  applies type 1 and the light slot; type 2 since T-0410 ("The nether world"), type 3 since T-0411 ("The special
+  effect"). The ambience and music are not played (T-0127).
 
 - **Off:** an effect is enabled (`0x008C1270`, its vtable +4) only when every pass is supported and its CVar's value
   is non-zero; `FFX_BeginScene`/`FFX_EndScene` apply nothing otherwise. So with `ffxDeath 0` a ghost's frame gets no
@@ -132,3 +132,50 @@ docs/re/hook.md), with `SetCVar("ffxGlow", "0")` and `"1"`:
 
 Not done: the drunk blur (k_z) has no source in openwow yet (no player drunkenness), and whether interior
 WMOs change the glow has not been checked.
+
+## The special effect (`ffxSpecial`, T-0411)
+
+ScreenEffect.dbc type 3 (mists, visions: 21 "Arthas Memory Events", 41 "Mist of the Kvaldir", 43 "ZP - Zombie-Vision",
+201 "Ebon Hold - Transition", 747 "Ruby Sanctum - Twilight Shift", …; spells with aura 260 and those misc values, e.g.
+50203 Kvaldir, 50224 Zombie-Vision). `0x004F7020` runs it only when the device's `+0x1B4` is non-zero
+(`0x00682D20`; 1 on the D3D9 device the original uses under Wine, read live; `0x008C0590` compares the same field with
+0 and 5, so it looks like an API enum with 0 for OpenGL), else the glow: it restores the fog, sets the clear flag
+(`0x007E7FE0`), calls SetParams (`0x007E9010`) with the row's `+0xC` and activates `EffectSpecial` (`0x007EA5F0`,
+`*0x00B7435C`, vtable `0x00A41968`; CVar `ffxSpecial` "full screen test effect", default 1).
+
+The row's parameters: `+0xC` a colour (ARGB), `+0x10` int1, `+0x14` int2 (`+0x18` unused). SetParams: the colour
+goes to the first pass, `int1 / 255` (`0x00A45564`) is the fog's alpha decay a frame, `int2 · 0.01` (`0x009F1968`)
+the scene's desaturation, and a 3-second fade timer starts (`0x009EBBC4`).
+
+Two textures (`FFX_CreateTexture`, linear, clamped): a 256×256 noise texture and a 256×128 fog render target, ARGB8.
+Three passes:
+
+| Pass | Render | What it does |
+|---|---|---|
+| Inject (vtable `0x00A417CC`) | `0x007E92A0` | on the clear flag clears the fog to 0; draws noise row `c` (`+0x30`, 0..256 then 0, one a frame) times the colour (GxRs MatDiffuse) into fog row 124, and the colour alone (untextured) into row 127 |
+| PropagateFog (`0x00A417C0`) | `0x007E9080` | `FFXPropagateFog`: each texel = mean of `(x−1, y+1), (x, y+1), (x+1, y+1), (x, y+2)` (`0x00D38154`), alpha − decay: the fog moves a row towards row 0 a frame. It reads and writes the same texture |
+| FogCombine (`0x00A417E8`) | `0x007E9670` | `FFXFogCombine` on a 33×33 grid (`0x007E8410`, `0x007E8600`): `g = (s.r+s.g+s.b)/3`, `a = s + sat(c0)(g − s)`, `b = a + sat(c1)(1 − a)`, `out = mix(b, fog.rgb, fog.a)` |
+
+- **The fog's mapping:** each grid vertex at screen `(u, v)` (v down) reads the fog at `FFX_PolarCoords` (`0x007E8380`):
+  `x = √2(u − ½)`, `y = √2(v − ½)`, `r = |(x, y)|` → fog v, `acos(y/r)/π` (`0x00A1E8D4` is 1/π) → fog u, plus half a
+  fog texel. Row 124 (r ≈ 0.97) is near the corners; the fog creeps from the screen's edges towards its centre,
+  mirrored left to right (u is 1 at the top, 0 at the bottom).
+- **The fade:** `c0 = desaturation · k`, `c1 = 0.1 · k` (`0x009E3004`), `k = 1 − t/3` (`0x00A12098`) while `t > 0`,
+  then `t −= dt`.
+- **The noise** (`0x007E8E40`): alpha `(n + 3)·0.25·255 + 0.5` rounded to a byte (white texels), `n` = five octaves
+  (`0x00985580`) of a bilinearly interpolated (`0x009854D0`) smoothed integer-hash noise (`0x009852A0`: `n = y·57 + x`,
+  `m ^= m << 13`, `1 − ((m²·15731 + 789221)·m + 0xD208DD03 & 0x7FFFFFFF)/2³⁰`, centre ¼, sides ⅛, corners 1/16) at
+  `(x, y)·64/256`. The bytes run 136..244.
+- **D3D pixel centres:** the passes put texel centres on D3D9's integer pixel centres, so the inject and propagate
+  taps are texel exact.
+
+openwow: `gx::ScreenEffect::Special` (`Glow::recordSpecial`, `specialInject.frag`, `specialPropagate.frag`,
+`specialCombine.vert/.frag`; the noise in `gx::specialNoise`), the state between frames in `app::SpecialMotion`.
+The fog is ping-ponged between two images where the original reads and writes one. Verified (T-0411, Owshield at
+the Northshire graveyard): with Kvaldir (50203: white, 6, 40) the combine formula applied to the original's
+`ffxSpecial 0` capture predicts its `1` capture exactly at six fog-free patches; with Zombie-Vision (50224:
+0xC7FF0000, 4, 0) the fog's alpha by radius (median of each 0.05 band, from on/off pairs, red and green agreeing)
+is, for r = 0.60 … 0.95, original 0.06 0.15 0.22 0.31 0.41 0.49 0.57 0.71 and openwow 0.00 0.10 0.21 0.30 0.39 0.46
+0.52 0.71: the colour's alpha does scale the fog, and the original's fog reaches a row or two further in (its
+in-place read and write, probably). The UI is drawn after the effect in both.
+

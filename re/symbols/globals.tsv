@@ -13,6 +13,7 @@ address	name	status	type	notes
 0x009ED23C	g_backdropDefaultEdgeSize	named	float	0.1 (normalised height): a backdrop's edge size without <EdgeSize>, 76.8 UI units
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
+0x009F1968	kOneHundredth	understood	float	0.01: ScreenEffect type 3 int2 to desaturation (0x007E9010, T-0411)
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
 0x009FA558	g_chatTypeDefaults	understood	ChatTypeInfo[62]	0x4C each: name (0x40), r g b bytes, +0x44 version, +0x48 colorNameByClass; ow::ui chat.cpp kTypeDefaults (T-0329)
 0x009FB7C0	g_chatMessageGroups	understood	{char* name; int defaultOn; int menu}[46]	GetChatWindowMessages' names; ow::ui chat.cpp kMessageGroups (T-0329)
@@ -22,13 +23,14 @@ address	name	status	type	notes
 0x00A02A34	kLiquidOceanDeepValue	understood	float	0.9: the ocean depth ramp's last row has its HSV value scaled by this (0x8A2BF0) (T-0098)
 0x00A02D20	kTabConeHalfAngle	understood	float	pi/6: Tab's front cone half-angle (copied to 0x00BD0CBC on first use)
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
+0x00A12098	kOneThird	understood	float	1/3: the special effect fade, k = 1 - t/3 (0x007E9670, T-0411)
 0x00A12FD0	g_questGreyLevelDiff	understood	int[20]	levels under ours a quest turns grey, by our level / 5: 4,4,5,5,6,6,7,7,8... (0x0058ABA0) (T-0334)
 0x00A1C4A0	kQuestGreenRange	understood	int[20]	GetQuestGreenRange by level/5 (0x005E2860) (T-0327)
 0x00A1E310	kCameraMaxFov	understood	float	3.1241393: CCamera_GetFov's upper clamp
 0x00A1E324	kCameraMinHeight	understood	float	5/6: the camera pivot never drops below this above the target (Camera_Collide)
 0x00A1E34C	kCameraTooClose	understood	float	0.001: Camera_FrustumPullIn's bound for distance - near (below it the distance becomes 0) and for a zero view
 0x00A1E354	kCameraMargin	understood	float	1/9: how far the camera keeps from a hit, up and along the view (Camera_Collide)
-0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians
+0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians (T-0411) the value is 0x3EA2F983 = 1/pi; FFX_PolarCoords 0x007E8380 scales acos by it
 0x00A1EA24	kCameraWaterLift	understood	float	2/9: the water margin of the camera: a unit is at the surface while depth <= height - this (Camera_WaterState), the pivot stays this far over the water (Camera_Collide, flag 0x100000) and the camera this far from the water line (Camera_KeepOffWaterLine). Was kCameraFlyingPivotLift (guess)
 0x00A1EA74	kCameraFrustumScale	understood	float	1.75: the near-plane quad is tested at 1.0 and this scale (Camera_FrustumPullIn)
 0x00A2E868	kWmoFogPortalRange	understood	float	25: portals farther than this do not count for the WMO fog depth (0x007D77C0)
@@ -58,12 +60,14 @@ address	name	status	type	notes
 0x00A40410	kLiquidUvPerYard	understood	float	0.06: ADT water ripple uv per yard, one repeat per 4 cells (0x7CE390) (T-0098)
 0x00A404D4	CMeshGeomFactory_Liquid_vftable	named	void*[]	build 0x7D43F0
 0x00A404E8	CClientEnvironment_Liquid_vftable	named	void*[]	
+0x00A417F4	kFfxSqrt2	understood	float	sqrt 2: FFX_PolarCoords radius scale (0x007E8380, T-0411)
 0x00A41C44	kLightTheta	named	float	3.926991 (5pi/4): azimuth of the world light, all keys (DayNight_UpdateLightDirection, T-0103)
 0x00A41C48	kLightPhiLow	named	float	1.9198623: light polar angle at 06:00 and 18:00 (T-0103)
 0x00A41C4C	kLightPhiHigh	named	float	2.2165682: light polar angle at 00:00 and 12:00 (T-0103)
 0x00A43F38	g_frameStrataNames	understood	struct {int id; const char* name;}[8]	BACKGROUND 1, LOW 2, MEDIUM 3, HIGH 4, DIALOG 5, FULLSCREEN 6, FULLSCREEN_DIALOG 7, TOOLTIP 8 (FUN_00814E40)
 0x00A43FC0	g_drawLayerNames	understood	struct {int id; const char* name;}[5]	BACKGROUND 0, BORDER 1, ARTWORK 2, OVERLAY 3, HIGHLIGHT 4 (FUN_00814F60)
 0x00A43FE8	g_blendModeNames	named	struct {int id; const char* name;}[5]	DISABLE, BLEND, ALPHAKEY, ADD, MOD (FUN_00814FF0)
+0x00A45564	kOneOver255	understood	float	1/255: ScreenEffect type 3 int1 to fog decay (0x007E9010, T-0411)
 0x00A50748	vtable_std_exception	named	void*[]	vftable for .?AVexception@std@@, COL 0x00aaf03c; 2 virtual functions
 0x00A50878	vtable_std_bad_exception	named	void*[]	vftable for .?AVbad_exception@std@@, COL 0x00aaf084; 2 virtual functions
 0x00A58CBC	vtable_std_bad_alloc	named	void*[]	vftable for .?AVbad_alloc@std@@, COL 0x00aaf0d0; 11 virtual functions
@@ -565,6 +569,7 @@ address	name	status	type	notes
 0x00AF4680	typeid_PLAYERNAMEDESC	named	class TypeDescriptor	RTTI type descriptor .?AVPLAYERNAMEDESC@@
 0x00AF48D4	typeid_WORLDTEXTSTRING	named	struct TypeDescriptor	RTTI type descriptor .?AUWORLDTEXTSTRING@@
 0x00AF48F4	typeid_SWorldTextIcon	named	struct TypeDescriptor	RTTI type descriptor .?AUSWorldTextIcon@@
+0x00AF4938	g_specialFogClear	understood	int	set by 0x007E7FE0; 0x007E92A0 clears the fog target and resets it (T-0411)
 0x00AF4940	g_netherCombineColor	named	float[4]	PassNetherCombine c0: (0.6, 0.6, 0.78, alpha) (T-0410)
 0x00AF4A4C	typeid_LightRef	named	struct TypeDescriptor	RTTI type descriptor .?AULightRef@@
 0x00AF4D1C	typeid_LightRec	named	class TypeDescriptor	RTTI type descriptor .?AVLightRec@@
@@ -815,7 +820,9 @@ address	name	status	type	notes
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
 0x00D31990	g_liquidInteriorLight	named	CGxLight	interior liquid's light, built once by 0x7D4F40: directional (0,0,-1), diffuse (1,1,1) (T-0121)
 0x00D380A0	g_unitNameMask	named	uint32	UnitName* CVar bits (0x007E60E0); docs/re/unit-names.md (T-0373)
+0x00D38140	g_specialNoisePixels	understood	uint8_t*	the noise texture pixels, 0x007E8E40 (T-0411)
 0x00D38150	g_netherClock	named	float	PassNetherBlur sway clock, fmod(T + 2dt, 2pi) (T-0410)
+0x00D38154	g_propagateFogTaps	understood	float[8]	(-1,1),(0,1),(1,1),(0,2): PassPropagateFog tap offsets in texels, set in 0x007EA5F0 (T-0411)
 0x00D38AD0	g_fogOverrideActive	named	int	set by DayNight_OverrideFog 0x007ED870, cleared by 0x007ED820; 0x007F16F0 then takes the override fog (T-0410)
 0x00D38B00	g_dayNight	named	DayNight	DayNight state (returned by 0x007ECEF0): +0x04 time of day 0..1, +0x19C world light direction (direction the light travels, unnormalised) (T-0103)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position

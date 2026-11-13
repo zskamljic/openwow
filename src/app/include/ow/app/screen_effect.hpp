@@ -14,6 +14,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <flat_map>
@@ -33,6 +34,9 @@ inline constexpr std::uint32_t kAuraScreenEffect = 260; // SPELL_AURA_SCREEN_EFF
 // One ScreenEffect.dbc row, the fields 0x004F7020 reads.
 struct ScreenEffectRow {
     std::uint32_t type = 0;            // +0x08: 0 glow, 1 death (ffxDeath), 2 nether world, 3 special
+    std::uint32_t color = 0;           // +0x0C: type 3's colour, ARGB
+    std::int32_t fogDecay = 0;         // +0x10: type 3's fog alpha lost a frame, / 255
+    std::int32_t desaturate = 0;       // +0x14: type 3's desaturation of the scene, in percent
     std::int32_t lightParamsSlot = -1; // +0x1C
     std::uint32_t ambience = 0;        // +0x20, SoundAmbience.dbc
     std::uint32_t music = 0;           // +0x24, ZoneMusic.dbc
@@ -55,18 +59,27 @@ struct PlayerScreenState {
 [[nodiscard]] std::uint32_t playerScreenEffect(const PlayerScreenState& state,
                                                core::FunctionRef<const SpellInfo*(std::uint32_t)> spell);
 
+// Type 3's parameters as its SetParams turns them into constants (orig: 0x007E9010).
+struct SpecialSettings {
+    std::array<float, 4> color{}; // rgba from the row's ARGB
+    float decay = 0.0f;           // int1 / 255 (0x00A45564)
+    float desaturate = 0.0f;      // int2 * 0.01 (0x009F1968)
+};
+
 // What the world shows for a row (orig: 0x004F7020).
 struct WorldScreenEffect {
     gx::ScreenEffect effect = gx::ScreenEffect::Glow;
     std::optional<std::size_t> lightParamsSlot; // World::setLightParamsSlot
     std::optional<world::FogOverride> fog;      // World::setFogOverride: type 2's
+    SpecialSettings special;                    // type 3's
 };
 // `fullScreenEffects`: whether the renderer runs them (gx::Renderer::fullScreenEffects); type 2's fog is white with
 // them (the nether world tints it) and grey-blue without.
 [[nodiscard]] WorldScreenEffect worldScreenEffect(const std::optional<ScreenEffectRow>& row, bool fullScreenEffects);
 
-// The CVar that switches an effect off ("ffxDeath", "ffxNetherWorld"); null for the glow, which the world does not
-// gate yet. With the CVar 0 the effect is disabled and the client applies no full-screen effect at all (0x008C1270).
+// The CVar that switches an effect off ("ffxDeath", "ffxNetherWorld", "ffxSpecial"); null for the glow, which the world
+// does not gate yet. With the CVar 0 the effect is disabled and the client applies no full-screen effect at all
+// (0x008C1270).
 [[nodiscard]] const char* screenEffectCVar(gx::ScreenEffect effect);
 
 // The angle the nether world's blur field turns with: the world's +x axis seen from the camera, (x, y) / z in view
@@ -96,6 +109,24 @@ private:
     // The client's seed (0x007E8990), though not its CRandom: the field differs, its statistics do not.
     // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp) the client fixes it
     std::minstd_rand m_random{0xABCDEF01};
+};
+
+// The special effect's state between frames (orig: its first pass 0x007E92A0 counts the noise rows, its combine
+// pass 0x007E9670 the fade): which noise row goes in next and the three-second fade of the scene's desaturation and
+// brightening.
+class SpecialMotion {
+public:
+    // The row's effect was applied (orig: SetParams 0x007E9010 and the clear flag 0x007E7FE0, both from 0x004F7020):
+    // the fade restarts and the fog image starts empty.
+    void activate(const SpecialSettings& settings);
+    // One frame of `dt` seconds.
+    [[nodiscard]] gx::SpecialParams update(float dt);
+
+private:
+    SpecialSettings m_settings;
+    float m_fade = 0.0f;          // seconds left of the fade in (+0x58), from 3
+    std::uint32_t m_noiseRow = 0; // +0x30 of the first pass: 0..256, then 0 again
+    bool m_reset = false;
 };
 
 } // namespace ow::app

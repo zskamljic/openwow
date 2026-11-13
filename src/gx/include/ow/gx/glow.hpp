@@ -7,6 +7,8 @@
 // death:  L = luma(scene + blur^2 * glow); out = L + tint * saturate(4 L (1 - L))
 // nether world: two 4-tap blurs along a drifting direction field into the quarter images, then
 //         r = 0.5 scene + blur; out = mix(scene, (0.5 r + (r.r + r.g + r.b) / 6) * tint, alpha)
+// special: a fog image fed with noise at one edge and moved a row a frame, wrapped around the screen's centre, over
+//         the scene desaturated and brightened
 // The scene is rendered into sceneImage(); record() then draws the result into the target.
 
 #include "ow/gx/device.hpp"
@@ -18,6 +20,7 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace ow::gx {
 
@@ -26,6 +29,7 @@ enum class ScreenEffect : std::uint8_t {
     Glow,        // EffectGlow (0x008BFE80)
     Death,       // the ghost's: ffxDeath (0x007EA260; ScreenEffect.dbc type 1 in the world, 0x004F7020)
     NetherWorld, // invisibility's: ffxNetherWorld (0x007EA470; ScreenEffect.dbc type 2)
+    Special,     // ffxSpecial (0x007EA5F0; ScreenEffect.dbc type 3: mists, the zombie's vision, Death Gate)
 };
 
 // The nether world's per-frame state (orig: its blur pass 0x007E9B10 and combine pass 0x007E8C80), kept by the app.
@@ -38,11 +42,29 @@ struct NetherParams {
     float alpha = 0.0f;     // the combine's fade in, 0 .. 0.75
 };
 
+// The special effect's per-frame state (orig: its passes 0x007E92A0, 0x007E9080, 0x007E9670), kept by the app.
+struct SpecialParams {
+    std::array<float, 4> color{}; // the row's colour (rgba), modulating the noise fed into the fog
+    float decay = 0.0f;           // alpha the fog loses a frame (the row's int1 / 255)
+    float desaturate = 0.0f;      // the scene's desaturation (int2 / 100, fading in)
+    float brighten = 0.0f;        // the scene's lerp towards white (0.1, fading in)
+    std::uint32_t noiseRow = 0;   // the noise texture's row fed in this frame, 0..256
+    bool reset = false;           // the fog image starts empty (orig: 0x007E7FE0 on activation)
+};
+
+// The special effect's noise texture, 256x256 alpha values row by row (orig: 0x007E8E40): five octaves of the
+// client's smoothed value noise at (x, y) / 4 (0x00985580), (n + 3) / 4 as a byte. Pure, so it is tested.
+inline constexpr std::uint32_t kSpecialNoiseSize = 256;
+[[nodiscard]] std::vector<std::uint8_t> specialNoise();
+// One sample of that noise (0x00985580 with 5 octaves), for the tests.
+[[nodiscard]] float specialNoiseValue(float x, float y);
+
 struct GlowParams {
     float glow = 0.0f;       // LightParams glow of the zone (0 = no glow); the death pass's blur^2 weight too
     float blurAmount = 0.0f; // lerp of the whole frame towards the blur (the drunk effect; not in the death pass)
     ScreenEffect effect = ScreenEffect::Glow;
-    NetherParams nether; // ScreenEffect::NetherWorld only
+    NetherParams nether;   // ScreenEffect::NetherWorld only
+    SpecialParams special; // ScreenEffect::Special only
 };
 
 class Glow {
@@ -57,27 +79,35 @@ public:
     // Records the passes of params.effect: box, two Gauss and the glow's or the death's composite; or the nether
     // world's two blurs and its combine. Expects the scene image in
     // colour-attachment layout with the scene written, and `target` in colour-attachment layout; leaves the scene image
-    // in shader-read layout and `target` written.
-    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const GlowParams& params) const;
+    // in shader-read layout and `target` written. The special effect's fog image carries over from frame to frame.
+    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const GlowParams& params);
 
 private:
     Glow() = default;
     void recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const NetherParams& nether) const;
+    void recordSpecial(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const SpecialParams& special);
 
     // Indices into m_sets: which image a descriptor set samples.
-    static constexpr std::size_t kSceneSet = 0, kQuarterASet = 1, kQuarterBSet = 2, kSetCount = 3;
+    static constexpr std::size_t kSceneSet = 0, kQuarterASet = 1, kQuarterBSet = 2, kNoiseSet = 3, kFogSet = 4,
+                                 kSetCount = 6; // kFogSet + i samples m_fog[i]
 
     vk::Extent2D m_extent{};
     vk::Extent2D m_quarter{};
     Image m_scene, m_quarterA, m_quarterB;
+    Image m_noise;                // the special effect's noise (R8)
+    std::array<Image, 2> m_fog;   // its fog, last frame's and this frame's (the original has one, read and written)
+    std::size_t m_fogCurrent = 0; // which m_fog holds the fog
+    bool m_fogValid = false;      // m_fog[m_fogCurrent] has been written (else it is cleared first)
     vk::raii::Sampler m_sampler{nullptr};
     vk::raii::DescriptorSetLayout m_setLayout{nullptr};
     vk::raii::DescriptorPool m_pool{nullptr};
-    std::array<vk::raii::DescriptorSet, kSetCount> m_sets{nullptr, nullptr, nullptr};
+    std::array<vk::raii::DescriptorSet, kSetCount> m_sets{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     vk::raii::PipelineLayout m_boxLayout{nullptr}, m_gaussLayout{nullptr}, m_compositeLayout{nullptr};
     vk::raii::PipelineLayout m_netherBlurLayout{nullptr};
+    vk::raii::PipelineLayout m_injectLayout{nullptr}, m_propagateLayout{nullptr}, m_specialCombineLayout{nullptr};
     vk::raii::Pipeline m_box{nullptr}, m_gauss{nullptr}, m_composite{nullptr}, m_death{nullptr};
     vk::raii::Pipeline m_netherBlur{nullptr}, m_netherCombine{nullptr};
+    vk::raii::Pipeline m_inject{nullptr}, m_propagate{nullptr}, m_specialCombine{nullptr};
 };
 
 } // namespace ow::gx

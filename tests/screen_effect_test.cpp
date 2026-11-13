@@ -81,9 +81,18 @@ TEST_CASE("screen effect: what the world does with a row") {
     CHECK(ghost.effect == ow::gx::ScreenEffect::Death);
     CHECK(ghost.lightParamsSlot == 4u);
 
-    const auto special = worldScreenEffect(ScreenEffectRow{.type = 3, .lightParamsSlot = -1}, true);
-    CHECK(special.effect == ow::gx::ScreenEffect::Glow); // ffxSpecial is not drawn yet
+    // Type 3: the special effect, SetParams(3, row + 0xC) (0x007E9010). 43 "ZP - Zombie-Vision": 0xC7FF0000, 4, 0.
+    const auto special = worldScreenEffect(
+        ScreenEffectRow{.type = 3, .color = 0xC7FF0000, .fogDecay = 4, .desaturate = 40, .lightParamsSlot = -1}, true);
+    CHECK(special.effect == ow::gx::ScreenEffect::Special);
     CHECK_FALSE(special.lightParamsSlot.has_value());
+    CHECK_FALSE(special.fog.has_value());
+    CHECK(special.special.color[0] == 1.0f); // red
+    CHECK(special.special.color[1] == 0.0f);
+    CHECK(special.special.color[2] == 0.0f);
+    CHECK(special.special.color[3] * 255.0f == doctest::Approx(199.0f));
+    CHECK(special.special.decay * 255.0f == doctest::Approx(4.0f));
+    CHECK(special.special.desaturate == doctest::Approx(0.4f));
     CHECK_FALSE(worldScreenEffect(ScreenEffectRow{.type = 0, .lightParamsSlot = 8}, true).lightParamsSlot.has_value());
     CHECK_FALSE(ghost.fog.has_value());
 
@@ -101,6 +110,7 @@ TEST_CASE("screen effect: what the world does with a row") {
 
     CHECK(std::string_view(screenEffectCVar(ow::gx::ScreenEffect::NetherWorld)) == "ffxNetherWorld");
     CHECK(std::string_view(screenEffectCVar(ow::gx::ScreenEffect::Death)) == "ffxDeath");
+    CHECK(std::string_view(screenEffectCVar(ow::gx::ScreenEffect::Special)) == "ffxSpecial");
     CHECK(screenEffectCVar(ow::gx::ScreenEffect::Glow) == nullptr);
 }
 
@@ -156,6 +166,57 @@ TEST_CASE("screen effect: the nether world's motion") {
     CHECK(highest > 215);
 }
 
+// The special effect's fade and noise rows (orig: 0x007E9670, 0x007E92A0): k = 1 - t / 3 with t from 3 s, taken
+// before the frame's dt comes off; the noise row runs 0..256 and starts again.
+TEST_CASE("screen effect: the special effect's motion") {
+    SpecialMotion motion;
+    motion.activate(SpecialSettings{.color = {1, 0, 0, 1}, .decay = 0.5f, .desaturate = 0.4f});
+    auto p = motion.update(1.0f);
+    CHECK(p.reset);
+    CHECK(p.noiseRow == 0u);
+    CHECK(p.desaturate == doctest::Approx(0.0f)); // t = 3: k = 0
+    CHECK(p.brighten == doctest::Approx(0.0f));
+    CHECK(p.decay == 0.5f);
+    p = motion.update(1.0f);
+    CHECK_FALSE(p.reset);
+    CHECK(p.noiseRow == 1u);
+    CHECK(p.desaturate == doctest::Approx(0.4f / 3.0f)); // t = 2
+    CHECK(p.brighten == doctest::Approx(0.1f / 3.0f));
+    (void)motion.update(1.0f); // t = 1
+    p = motion.update(1.0f);   // t = 0: done
+    CHECK(p.desaturate == doctest::Approx(0.4f));
+    CHECK(p.brighten == doctest::Approx(0.1f));
+    for (int i = 0; i < 253; ++i) {
+        p = motion.update(0.01f);
+    }
+    CHECK(p.noiseRow == 256u);
+    CHECK(motion.update(0.01f).noiseRow == 0u);
+    // Applied again: the fade restarts and the fog is cleared; the noise row carries on.
+    motion.activate(SpecialSettings{});
+    p = motion.update(0.01f);
+    CHECK(p.reset);
+    CHECK(p.brighten == doctest::Approx(0.0f));
+    CHECK(p.noiseRow == 1u);
+}
+
+// The noise texture (orig: 0x007E8E40, 0x00985580): texels checked against a second implementation of the decompiled
+// hash and interpolation (Python, T-0411 log).
+TEST_CASE("screen effect: the special effect's noise") {
+    CHECK(ow::gx::specialNoiseValue(0.0f, 0.0f) == doctest::Approx(0.0143953).epsilon(1e-4));
+    CHECK(ow::gx::specialNoiseValue(4.25f, 8.25f) == doctest::Approx(-0.1073557).epsilon(1e-4));
+    const auto noise = ow::gx::specialNoise();
+    REQUIRE(noise.size() == 256u * 256u);
+    const auto at = [&](std::size_t x, std::size_t y) { return noise[(y * 256) + x]; };
+    CHECK(at(0, 0) == 193);
+    CHECK(at(1, 0) == 187);
+    CHECK(at(17, 33) == 185);
+    CHECK(at(128, 64) == 201);
+    CHECK(at(255, 255) == 200);
+    CHECK(at(200, 3) == 188);
+    CHECK(*std::ranges::min_element(noise) == 136);
+    CHECK(*std::ranges::max_element(noise) == 244);
+}
+
 TEST_CASE("screen effect: ScreenEffect.dbc rows" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
@@ -170,6 +231,11 @@ TEST_CASE("screen effect: ScreenEffect.dbc rows" * doctest::skip(!ow::test::clie
     REQUIRE(arthas.has_value());
     CHECK(arthas->type == 3u);
     CHECK(arthas->lightParamsSlot == -1);
+    const auto zombie = screenEffectRow(db, 43); // "ZP - Zombie-Vision"
+    REQUIRE(zombie.has_value());
+    CHECK(zombie->color == 0xC7FF0000u);
+    CHECK(zombie->fogDecay == 4);
+    CHECK(zombie->desaturate == 0);
     CHECK_FALSE(screenEffectRow(db, 0).has_value());
     CHECK_FALSE(screenEffectRow(db, 2).has_value());
 }
