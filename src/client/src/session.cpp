@@ -220,6 +220,7 @@ std::expected<net::WorldPacket, std::string> Session::receiveUntil(std::uint32_t
             if (p.error() == net::kReceiveTimedOut && !m_world->broken()) continue;
             return std::unexpected(p.error());
         }
+        p->received = now();
         if (p->opcode == wanted) return std::move(*p);
         if (p->opcode == opcode::SMSG_CHARACTER_LOGIN_FAILED) {
             core::ByteReader r(p->payload);
@@ -259,6 +260,7 @@ void Session::receiveLoop() {
             m_disconnected = true;
             return;
         }
+        p->received = now();
         std::scoped_lock const lock(m_inboxMutex);
         m_inbox.push_back(std::move(*p));
     }
@@ -465,7 +467,12 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
 
 void Session::handle(const net::WorldPacket& p) {
     const auto& table = handlers();
-    if (const auto it = table.find(p.opcode); it != table.end()) (this->*(it->second))(p, now());
+    // The time it arrived, as the client hands its handlers (a packet that waited in the queue, say while
+    // the world loaded, still starts a transport's clock or a spline from when it came).
+    const std::uint32_t time = p.received != 0 ? p.received : now();
+    if (const auto it = table.find(p.opcode); it != table.end()) {
+        (this->*it->second)(p, time);
+    }
 }
 
 void Session::parseError(const net::WorldPacket& p, std::string_view what, std::string_view error) {
@@ -488,6 +495,11 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     // The original's capture shows the CMSG_NAME_QUERY in the same frame as the create (T-0373).
     if (object->type() == net::ObjectTypeId::Player) {
         (void)playerName(block.guid);
+    }
+    // A transport asks for its data fields (TaxiPath id, speed, acceleration) to build its path.
+    if (object->type() == net::ObjectTypeId::GameObject &&
+        object->byte(net::uf::GAMEOBJECT_BYTES_1, 1) == net::uf::kGoTypeMoTransport) {
+        (void)gameObjectStats(object->u32(net::uf::OBJECT_FIELD_ENTRY), block.guid);
     }
     // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
     // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.

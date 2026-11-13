@@ -130,8 +130,27 @@ every entry's keys start at 0 and rise (82 entries), and both files are sorted b
 Undercity's elevator 20649 (create z 14.7) runs from z −40.8 to 55.7, the city's two floors where the
 server places the other cars.
 
+## Drawing them (T-0357)
+
+`ow::app::ObjectPresenter::transportPose` places both kinds every frame: type 11 at its position plus the
+animation's offset, with the rotation keys' rotation or its own; type 15 at the path's point, turned about z by
+the facing (no physics pitch or roll). A WMO display (ships, zeppelins) is a movable WMO
+(`World::addMovableWmo`): its doodads (set 0) move with it and stay out of the collision queries until riding
+is done (T-0358); the WMO's own collision moves with it. Its group liquids are not drawn (none seen). An M2
+display (Undercity's cars and gates) goes through the gameobject model path. A type-15's path comes from its
+GameObjectStats record (CMSG_GAMEOBJECT_QUERY asked as the transport is created; when the client sends that
+query is not read yet).
+
+**The time is the packet's arrival time.** `NetClient_HandleUpdateObject` (0x004D73A0) hands its time argument
+(the time `NetClient::HandleData` got) to `ClntObjMgr_ReadUpdateBlocks`, and that is the `now` the gameobject
+constructor subtracts. Using the time the handler ran instead put our Undercity elevators 3-7 s behind the
+original after a debug world load (the packets wait in the queue meanwhile). Checked 2026-11-13: the gate
+20650 (the 4.65-yard lift in front of 20649's car at the ruins landing) up from phase -0.1 to 4.15 s in ours,
+-0.5 to 4.0 s in the original at the same moments (14 frames, 2 s apart). The Orgrimmar zeppelin (164871)
+seen docked at the Tirisfal tower for its 60 s stop and leaving (ours only).
+
 ## Not done
 
-Drawing transports (moving WMOs), our mover riding one (the MovementInfo transport block,
-SMSG_MONSTER_MOVE_TRANSPORT), vehicles, the stop-driven elevator mode, the TransportPhysics rock, stoppable
-ships (data8), and the path events. See the tasks filed from T-0355.
+Our mover riding a transport (the MovementInfo transport block, SMSG_MONSTER_MOVE_TRANSPORT), vehicles, the
+stop-driven elevator mode, the TransportPhysics rock, stoppable ships (data8), the path events, the 250 ms
+step back for passengers, which doodad set a gameobject WMO shows. See the tasks filed from T-0355.

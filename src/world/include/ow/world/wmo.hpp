@@ -52,6 +52,7 @@ public:
     struct Placed {
         std::vector<DoodadInstance> doodads; // active doodad sets, in world space
         std::vector<PlacedWmoLiquid> liquids;
+        std::size_t skippedLiquids = 0; // a movable WMO's group liquids, not drawn (addMovable)
     };
 
     WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
@@ -61,6 +62,12 @@ public:
     // Places the WMOs and returns, for the newly placed ones, the doodads of their active doodad
     // sets (set 0 plus the placement's set) for the M2 renderer and their group liquids.
     Placed addPlacements(std::span<const formats::AdtWmoPlacement> placements, gx::Uploader& uploader);
+    // Places a movable WMO (a transport gameobject's) under `uniqueId` and returns its doodads (set 0, each with
+    // its placement in the WMO, DoodadInstance::local). nullopt if the id is taken or the model fails to load.
+    std::optional<Placed> addMovable(std::uint32_t uniqueId, const std::string& path, const Placement& placement,
+                                     gx::Uploader& uploader);
+    // Moves a placement (a movable WMO's); its doodads move with M2Renderer::setOwnerPlacement.
+    void setPlacement(std::uint32_t uniqueId, const Placement& placement);
     // Removes the placement with this MODF uniqueId (its doodads and liquids live in the M2 and
     // liquid renderers). The model stays cached for a while (Residency).
     void remove(std::uint32_t uniqueId);
@@ -95,6 +102,7 @@ public:
                             std::vector<CollisionTriangle>& out, CollisionUse use = CollisionUse::Movement) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
+    bool isPlaced(std::uint32_t uniqueId) const { return m_placedIds.contains(uniqueId); }
 
 private:
     template <class Renderer>
@@ -117,6 +125,10 @@ private:
     WmoCameraGroups m_cameraGroups;
     std::pair<std::uint32_t, int> m_lastCameraGroup{0, -1}; // for the debug line when it changes
     const Model* model(const std::string& path, gx::Uploader& uploader);
+    // Adds a placed instance: its doodads (set 0 and `doodadSet`) and liquids into `placed`, its bounds.
+    void place(Instance inst, std::uint32_t doodadSet, bool movable, Placed& placed);
+    static void placeBounds(Instance& inst);
+    void reindex(); // m_indexOf from m_instances
     // cull()'s steps: the camera's placement and groups, the walk from them, the walks into the others, and the
     // doodads of what is drawn.
     void locateCamera(const glm::dvec3& eye, float maxDrop);

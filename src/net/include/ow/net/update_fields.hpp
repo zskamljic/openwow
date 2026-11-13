@@ -408,6 +408,8 @@ inline constexpr std::uint16_t GAMEOBJECT_FACTION = 0x000f;        // size 1, IN
 inline constexpr std::uint16_t GAMEOBJECT_LEVEL = 0x0010;          // size 1, INT, PUBLIC
 inline constexpr std::uint16_t GAMEOBJECT_BYTES_1 = 0x0011;        // size 1, BYTES, PUBLIC
 inline constexpr std::uint16_t GAMEOBJECT_END = 0x0012;
+inline constexpr std::uint8_t kGoTypeTransport = 11;
+inline constexpr std::uint8_t kGoTypeMoTransport = 15;
 
 // --- DYNAMICOBJECT (block base 0x0006) ---
 inline constexpr std::uint16_t DYNAMICOBJECT_CASTER = 0x0006;   // size 2, GUID, PUBLIC

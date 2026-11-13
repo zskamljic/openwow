@@ -474,6 +474,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
         .appearance = nullptr,
         .animator = {},
         .id = m_nextInstanceId++,
+        .local = d.local,
     };
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
@@ -506,8 +507,8 @@ void M2Renderer::indexCollision() const {
     m_collisionGrid.clear();
     for (std::size_t i = 0; i < m_instances.size(); ++i) {
         const auto& inst = m_instances[i];
-        if (inst.model->collision.empty()) {
-            continue; // both queries skip it
+        if (inst.model->collision.empty() || inst.local) {
+            continue; // both queries skip it (a movable WMO's doodad: setOwnerPlacement)
         }
         const auto [centre, radius] = collisionSphere(inst.model->collision, inst.position, inst.rotationScale);
         // A yard more than the queries' own sphere tests, so rounding can't drop a candidate they keep.
@@ -553,6 +554,18 @@ void M2Renderer::remove(std::uint64_t owner) {
     });
     m_collisionStale = true;
     if (owner >> 32 == 0) m_placedIds.erase(static_cast<std::uint32_t>(owner));
+}
+
+void M2Renderer::setOwnerPlacement(std::uint64_t owner, const Placement& placement) {
+    for (auto& inst : m_instances) {
+        if (inst.owner != owner || !inst.local) {
+            continue;
+        }
+        inst.position = placement.position + glm::dvec3(placement.rotation * glm::vec3(inst.local->position));
+        inst.rotationScale = placement.rotation * inst.local->rotation;
+        const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
+        inst.centre = inst.position + glm::dvec3(inst.rotationScale * centre);
+    }
 }
 
 UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance,

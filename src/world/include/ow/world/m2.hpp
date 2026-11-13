@@ -52,6 +52,9 @@ struct DoodadInstance {
     std::uint64_t owner = 0;                // M2Renderer::remove() key; see wmoDoodadOwner()
     std::uint32_t wmoDoodad = kNoWmoDoodad; // a WMO's doodad: its MODD index (shown with its groups)
     static constexpr std::uint32_t kNoWmoDoodad = 0xFFFFFFFF;
+    // A movable WMO's doodad: its placement in the WMO (rotation with scale), which
+    // M2Renderer::setOwnerPlacement turns into world space. nullopt for everything placed once.
+    std::optional<Placement> local = std::nullopt;
 };
 // Whether a WMO's doodad shows this frame (owner: wmoDoodadOwner(MODF uniqueId), its MODD index); WmoRenderer.
 using WmoDoodadFilter = std::function<bool(std::uint64_t owner, std::uint32_t modd)>;
@@ -88,6 +91,9 @@ public:
     // Removes the instances with this owner: an MDDF uniqueId or wmoDoodadOwner(). The model stays
     // cached for a while (Residency).
     void remove(std::uint64_t owner);
+    // Moves the instances with this owner that have a local placement (a movable WMO's doodads) to
+    // `placement` * local. Those stay out of the collision queries: standing on a moving transport is T-0358.
+    void setOwnerPlacement(std::uint64_t owner, const Placement& placement);
     // Once per frame: frees the models no instance or unit has used for the grace period, and their textures.
     void collect();
     // While a tile is added: the models its streaming thread prepared, taken instead of preparing them again.
@@ -183,6 +189,7 @@ private:
         glm::vec4 tint{1.0f};                                // setUnitTint
         float spineTwist = 0.0f, headTwist = 0.0f;           // setUnitKeyBoneTwist
         std::optional<glm::dvec3> namePoint = std::nullopt;  // a unit's attachment 18 this frame (unitNamePoint)
+        std::optional<Placement> local = std::nullopt;       // DoodadInstance::local
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,

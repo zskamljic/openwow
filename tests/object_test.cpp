@@ -370,3 +370,21 @@ TEST_CASE("object: the server's spline move states set and clear flags on the un
     unit.applySplineMoveState(op::SMSG_SPLINE_MOVE_SET_HOVER);
     CHECK(flagsOf(unit) == (mf::Forward | mf::Hover));
 }
+
+TEST_CASE("object: a transport's time is the create block's time run on by the local clock") {
+    // CGGameObject_C_Ctor (0x00714250) keeps GO+0x200 = transport time - now; the handlers add now again.
+    Object go(kUnit, ow::net::ObjectTypeId::GameObject);
+    CHECK_FALSE(go.transportTimeBase().has_value());
+
+    ow::net::MovementBlock block;
+    block.transportTime = 14228;
+    go.applyMovement(block, 1000);
+    CHECK(go.transportTime(1000) == 14228);
+    CHECK(go.transportTime(1250) == 14478);
+
+    // The server's clock may be behind ours (the base is negative) or wrap past 2^32.
+    block.transportTime = 500;
+    go.applyMovement(block, 0xFFFFFF00U);
+    CHECK(go.transportTime(0xFFFFFF00U) == 500);
+    CHECK(go.transportTime(0x00000010U) == 500 + 0x110);
+}

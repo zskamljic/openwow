@@ -24,6 +24,9 @@ namespace ow::net {
 struct WorldPacket {
     std::uint32_t opcode = 0;
     std::vector<std::uint8_t> payload;
+    // When it arrived, on the receiver's clock (client::Session::now; 0: not stamped). The handlers get this
+    // time, not the time they run: NetClient::ProcessMessage (0x00631FE0) passes HandleData's time on.
+    std::uint32_t received = 0;
 };
 
 // SMSG_AUTH_RESPONSE result codes used here.

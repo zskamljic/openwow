@@ -186,6 +186,12 @@ public:
     // Both read the model's files on the spot unless modelReady() said true for it before.
     std::uint32_t addModel(const std::string& model);
     std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model);
+    // A transport gameobject's WMO (ships, zeppelins, elevators), placed with its doodads and moved each frame by
+    // setMovableWmoTransform. The model is read on the spot (a rare load: a handful of transports per map).
+    // Returns 0 if it fails to load.
+    std::uint32_t addMovableWmo(std::string_view path, const glm::dvec3& position, const glm::quat& rotation);
+    void setMovableWmoTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation);
+    void removeMovableWmo(std::uint32_t id);
     // A unit whose files are read and decoded on a worker thread first (T-0398), as the original loads a
     // unit's model asynchronously and handles the unit's model only once it has loaded
     // (CGUnit_C_OnModelLoaded 0x0073E840, through the CM2Model loaded callback 0x008251B0). requestUnit
@@ -273,6 +279,8 @@ private:
 
     // Streaming state.
     std::string m_mapDirectory;
+    static constexpr std::uint32_t kFirstMovableWmoId = 0x80000000;
+    std::uint32_t m_nextMovableWmoId = kFirstMovableWmoId; // addMovableWmo
     std::unique_ptr<formats::WdtFile> m_wdt;
     double m_streamDistance = formats::kTileSize;
     std::map<int, TileState> m_tiles;                           // loaded, by tileKey

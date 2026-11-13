@@ -565,6 +565,60 @@ std::uint32_t World::attachModel(std::uint32_t parent, std::uint32_t attachmentI
     return id;
 }
 
+std::uint32_t World::addMovableWmo(std::string_view path, const glm::dvec3& position, const glm::quat& rotation) {
+    if (!m_wmos || !m_m2s) {
+        return 0;
+    }
+    gx::Uploader uploader(m_device);
+    const Placement placement{.position = position, .rotation = glm::mat3_cast(rotation)};
+    // Ids from the top half, skipping any an ADT placement (MODF uniqueId) already holds.
+    std::optional<WmoRenderer::Placed> placed;
+    std::uint32_t id = 0;
+    for (int tries = 0; tries < 16 && !placed; ++tries) {
+        id = m_nextMovableWmoId++;
+        if (m_nextMovableWmoId == 0) {
+            m_nextMovableWmoId = kFirstMovableWmoId;
+        }
+        placed = m_wmos->addMovable(id, std::string(path), placement, uploader);
+        if (!placed && !m_wmos->isPlaced(id)) {
+            break; // the model failed to load
+        }
+    }
+    if (!placed) {
+        log::warn("transport WMO {}: not loaded", path);
+        return 0;
+    }
+    if (placed->skippedLiquids != 0) {
+        log::warn("transport WMO {}: {} liquids not drawn", path, placed->skippedLiquids);
+    }
+    if (!placed->doodads.empty()) {
+        m_m2s->addInstances(placed->doodads, uploader);
+    }
+    uploader.flush();
+    return id;
+}
+
+void World::setMovableWmoTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) {
+    if (!m_wmos) {
+        return;
+    }
+    const Placement placement{.position = position, .rotation = glm::mat3_cast(rotation)};
+    m_wmos->setPlacement(id, placement);
+    m_m2s->setOwnerPlacement(wmoDoodadOwner(id), placement);
+}
+
+void World::removeMovableWmo(std::uint32_t id) {
+    if (m_wmos) {
+        m_wmos->remove(id);
+    }
+    if (m_m2s) {
+        m_m2s->remove(wmoDoodadOwner(id));
+    }
+    if (m_liquids) {
+        m_liquids->removeWmo(id);
+    }
+}
+
 void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale) {
     m_m2s->setUnitTransform(id, position, orientation, scale);
 }

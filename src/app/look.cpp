@@ -14,9 +14,6 @@ namespace {
 
 namespace uf = net::uf;
 
-// GAMEOBJECT_BYTES_1 byte 1: the gameobject type.
-constexpr std::uint8_t kGoTypeMoTransport = 15;
-
 // CORPSE_FIELD_FLAGS, as CGCorpse_C_BuildModel (0x00705B20) tests them.
 constexpr std::uint32_t kCorpseBones = 0x01, kCorpseHideHelm = 0x08, kCorpseHideCloak = 0x10;
 // CreatureModelData flag 4: a character model, dressed from race/skin/face/hair instead of the
@@ -104,12 +101,19 @@ Look LookResolver::of(const object::Object& o) const {
         if (m_gameObjectDisplays == nullptr) {
             return look;
         }
-        if (o.byte(uf::GAMEOBJECT_BYTES_1, 1) == kGoTypeMoTransport) return look; // moving WMOs: T-0061
         const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
         const auto row = m_gameObjectDisplays->find(display);
         if (!row) return look;
         std::string model(row->getString(db::schema::GameObjectDisplayInfo::kModel));
-        if (model.empty() || core::iendsWith(model, ".wmo")) return look; // WMO gameobjects: only transports seen
+        if (model.empty()) {
+            return look;
+        }
+        if (core::iendsWith(model, ".wmo")) {
+            look.kind = Look::Kind::Wmo;
+            look.displayId = display;
+            look.model = std::move(model);
+            return look;
+        }
         look.kind = Look::Kind::Model;
         look.displayId = display;
         look.model = std::move(model);
@@ -179,6 +183,7 @@ std::expected<world::CharacterLook, std::string> LookResolver::resolve(const Loo
         model.model = look.model;
         return model;
     }
+    case Look::Kind::Wmo: return std::unexpected("a WMO (World::addMovableWmo)");
     case Look::Kind::None: break;
     }
     return std::unexpected("nothing to draw");

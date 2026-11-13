@@ -49,6 +49,13 @@ public:
     const std::optional<net::MovementInfo>& movement() const { return m_movement; }
     // Gameobjects: the full rotation from the create block (UPDATEFLAG_ROTATION), if it had one.
     const std::optional<net::Quaternion>& rotation() const { return m_rotation; }
+    // Transports (types 11 and 15): the time base from UPDATEFLAG_TRANSPORT (GO+0x200, transport time - local receive
+    // time).
+    [[nodiscard]] std::uint32_t transportTime(std::uint32_t now) const {
+        return m_transportTimeBase ? static_cast<std::uint32_t>(*m_transportTimeBase + static_cast<std::int32_t>(now))
+                                   : now;
+    }
+    [[nodiscard]] std::optional<std::int32_t> transportTimeBase() const { return m_transportTimeBase; }
     // Only set on LIVING objects; the client defaults otherwise (ow/net/move_speeds.hpp).
     const net::MoveSpeeds& speeds() const { return m_speeds; }
     // Takes a member pointer (see speedChange in client/session.cpp), so the caller names the
@@ -97,6 +104,7 @@ private:
     net::MoveSpeeds m_speeds = net::kDefaultMoveSpeeds;
     std::optional<net::MonsterMove> m_spline;
     std::uint32_t m_splineStart = 0;
+    std::optional<std::int32_t> m_transportTimeBase;
 };
 
 // Number of 32-bit update fields an object of `type` has (from the client's descriptor tables).

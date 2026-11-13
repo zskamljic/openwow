@@ -266,12 +266,62 @@ void WmoRenderer::remove(std::uint32_t uniqueId) {
 
 void WmoRenderer::collect() { collectIdleModels(*this, "wmo"); }
 
+void WmoRenderer::place(Instance inst, std::uint32_t doodadSet, bool movable, Placed& placed) {
+    const Model* m = inst.model;
+    // Doodad set 0 is the WMO's global set and always shown; the placement picks one more.
+    for (std::size_t set = 0; set < m->doodadSets.size(); ++set) {
+        if (set != 0 && set != doodadSet) {
+            continue;
+        }
+        for (const auto& d : m->doodadSets[set]) {
+            const Placement local{.position = glm::dvec3(d.position), .rotation = glm::mat3_cast(d.rotation) * d.scale};
+            DoodadInstance di;
+            di.model = d.path;
+            di.position = inst.placement.position + glm::dvec3(inst.placement.rotation * d.position);
+            di.rotationScale = inst.placement.rotation * local.rotation;
+            di.owner = wmoDoodadOwner(inst.uniqueId);
+            di.wmoDoodad = d.modd;
+            if (movable) {
+                di.local = local;
+            }
+            placed.doodads.push_back(std::move(di));
+        }
+    }
+    // A movable WMO's liquids are not drawn: the liquid renderer bakes them in world space (none of the
+    // transports seen so far has any; World::addMovableWmo logs one that does).
+    if (!movable) {
+        for (const auto& l : m->liquids) {
+            placed.liquids.push_back({
+                .liquid = &l.liquid,
+                .type = l.type,
+                .placement = inst.placement,
+                .uniqueId = inst.uniqueId,
+                .group = l.group,
+                .clips = l.clips,
+                .groupFlags = l.groupFlags,
+                .materialColor = l.materialColor,
+            });
+        }
+    }
+    placeBounds(inst);
+    m_residency.acquire(m->key);
+    m_instances.push_back(std::move(inst));
+    m_indexDirty = true;
+}
+
+void WmoRenderer::placeBounds(Instance& inst) {
+    const auto& c = inst.model->collision;
+    inst.centre = inst.placement.position + glm::dvec3(inst.placement.rotation * ((c.boundsMin + c.boundsMax) * 0.5f));
+    inst.radius = glm::length(c.boundsMax - c.boundsMin) * 0.5;
+}
+
 WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPlacement> placements,
                                                gx::Uploader& uploader) {
     Placed placed;
-    auto& doodads = placed.doodads;
     for (const auto& p : placements) {
-        if (!m_placedIds.insert(p.uniqueId).second) continue; // already placed from a neighbouring tile
+        if (!m_placedIds.insert(p.uniqueId).second) {
+            continue; // already placed from a neighbouring tile
+        }
         const Model* m = model(p.model, uploader);
         if (m == nullptr) {
             continue;
@@ -280,40 +330,43 @@ WmoRenderer::Placed WmoRenderer::addPlacements(std::span<const formats::AdtWmoPl
         inst.model = m;
         inst.placement = placementToWorld(p.position, p.rotation);
         inst.uniqueId = p.uniqueId;
-        // Doodad set 0 is the WMO's global set and always shown; the MODF picks one more.
-        for (std::size_t set = 0; set < m->doodadSets.size(); ++set) {
-            if (set != 0 && set != p.doodadSet) continue;
-            for (const auto& d : m->doodadSets[set]) {
-                DoodadInstance di;
-                di.model = d.path;
-                di.position = inst.placement.position + glm::dvec3(inst.placement.rotation * d.position);
-                di.rotationScale = inst.placement.rotation * glm::mat3_cast(d.rotation) * d.scale;
-                di.owner = wmoDoodadOwner(p.uniqueId);
-                di.wmoDoodad = d.modd;
-                doodads.push_back(std::move(di));
-            }
-        }
-        for (const auto& l : m->liquids) {
-            placed.liquids.push_back({
-                .liquid = &l.liquid,
-                .type = l.type,
-                .placement = inst.placement,
-                .uniqueId = p.uniqueId,
-                .group = l.group,
-                .clips = l.clips,
-                .groupFlags = l.groupFlags,
-                .materialColor = l.materialColor,
-            });
-        }
-        const auto& c = m->collision;
-        inst.centre =
-            inst.placement.position + glm::dvec3(inst.placement.rotation * ((c.boundsMin + c.boundsMax) * 0.5f));
-        inst.radius = glm::length(c.boundsMax - c.boundsMin) * 0.5;
-        m_residency.acquire(m->key);
-        m_instances.push_back(inst);
-        m_indexDirty = true;
+        place(std::move(inst), p.doodadSet, false, placed);
     }
     return placed;
+}
+
+std::optional<WmoRenderer::Placed> WmoRenderer::addMovable(std::uint32_t uniqueId, const std::string& path,
+                                                           const Placement& placement, gx::Uploader& uploader) {
+    if (m_placedIds.contains(uniqueId)) {
+        return std::nullopt;
+    }
+    const Model* m = model(path, uploader);
+    if (m == nullptr) {
+        return std::nullopt;
+    }
+    m_placedIds.insert(uniqueId);
+    Placed placed;
+    Instance inst;
+    inst.model = m;
+    inst.placement = placement;
+    inst.uniqueId = uniqueId;
+    // Set 0 only: which set the client shows for a gameobject's WMO is not read yet.
+    place(std::move(inst), 0, true, placed);
+    placed.skippedLiquids = m->liquids.size();
+    return placed;
+}
+
+void WmoRenderer::setPlacement(std::uint32_t uniqueId, const Placement& placement) {
+    if (m_indexDirty) {
+        reindex();
+    }
+    const auto it = m_indexOf.find(uniqueId);
+    if (it == m_indexOf.end() || it->second >= m_instances.size()) {
+        return;
+    }
+    auto& inst = m_instances[it->second];
+    inst.placement = placement;
+    placeBounds(inst);
 }
 
 namespace {
@@ -352,13 +405,17 @@ WmoRenderer::CameraLocation WmoRenderer::cull(const Camera& camera, const glm::m
         markDoodads(inst);
     }
     if (m_indexDirty) {
-        m_indexOf.clear();
-        for (std::size_t i = 0; i < m_instances.size(); ++i) {
-            m_indexOf[m_instances[i].uniqueId] = i;
-        }
-        m_indexDirty = false;
+        reindex();
     }
     return out;
+}
+
+void WmoRenderer::reindex() {
+    m_indexOf.clear();
+    for (std::size_t i = 0; i < m_instances.size(); ++i) {
+        m_indexOf[m_instances[i].uniqueId] = i;
+    }
+    m_indexDirty = false;
 }
 
 void WmoRenderer::locateCamera(const glm::dvec3& eye, float maxDrop) {

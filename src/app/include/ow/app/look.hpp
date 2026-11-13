@@ -25,10 +25,11 @@ namespace ow::app {
 
 struct Look {
     enum class Kind : std::uint8_t {
-        None,      // nothing to draw (no display id yet, a transport, a WMO)
+        None,      // nothing to draw (no display id yet)
         Character, // a player in its own form: race, customisation and what it wears
         Creature,  // CreatureDisplayInfo id (also players shapeshifted or morphed)
         Model,     // an M2 with its own textures: a gameobject (GameObjectDisplayInfo) or bones
+        Wmo,       // a WMO gameobject (transports, moving WMOs)
     };
     Kind kind = Kind::None;
     world::CharacterAppearance character; // Character

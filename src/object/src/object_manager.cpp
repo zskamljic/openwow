@@ -51,6 +51,9 @@ void Object::setField(std::uint16_t index, std::uint32_t value) {
 }
 
 void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
+    if (block.transportTime) {
+        m_transportTimeBase = static_cast<std::int32_t>(*block.transportTime - now);
+    }
     if (block.rotation) m_rotation = net::unpackRotation(*block.rotation);
     if (block.movement) {
         m_speeds = block.speeds;

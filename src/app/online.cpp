@@ -136,6 +136,121 @@ bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, s
     return true;
 }
 
+bool ObjectPresenter::transportPose(const object::Object& o, Shown& shown, std::uint32_t now, Pose& pose) const {
+    namespace uf = net::uf;
+    const auto type = o.byte(uf::GAMEOBJECT_BYTES_1, 1);
+    // Both handlers place the gameobject at GO+0x200 + now: the create block's transport time, run on by our clock.
+    if (type == uf::kGoTypeTransport) {
+        return elevatorPose(o, shown, o.transportTime(now), pose);
+    }
+    if (type == uf::kGoTypeMoTransport) {
+        return shipPose(o, shown, o.transportTime(now), pose);
+    }
+    return false;
+}
+
+bool ObjectPresenter::elevatorPose(const object::Object& o, Shown& shown, std::uint32_t time, Pose& pose) const {
+    namespace uf = net::uf;
+    // orig: Transport_Place @ 0x007139E0 (docs/re/transports.md): the position plus the animation's offset; the
+    // rotation keys' rotation, or the gameobject's own (`pose` as it comes in) with fewer than two keys.
+    // Not done: the 250 ms step back for passengers, the stop-driven mode (GAMEOBJECT_LEVEL != 0).
+    if (std::holds_alternative<std::monostate>(shown.transport)) {
+        const auto entry = o.u32(uf::OBJECT_FIELD_ENTRY);
+        const auto tables = m_db->tables<db::schema::TransportAnimation, db::schema::TransportRotation>();
+        if (!tables) {
+            log::warn("transport {:#x}: {}", o.guid(), tables.error());
+            shown.transport = TransportNone{};
+            return false;
+        }
+        shown.transport = world::transportAnimation(std::get<0>(*tables), std::get<1>(*tables), entry);
+        log::debug("transport {:#x} (entry {}): animation, period {} ms", o.guid(), entry,
+                   std::get<world::TransportAnimation>(shown.transport).period());
+    }
+    const auto* anim = std::get_if<world::TransportAnimation>(&shown.transport);
+    if (anim == nullptr || anim->period() == 0) {
+        return false; // no keys: an ordinary gameobject
+    }
+    const glm::quat parent(o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.f32(uf::GAMEOBJECT_PARENTROTATION),
+                           o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2));
+    const auto at = anim->at(anim->loopTime(time), parent);
+    pose.position += glm::dvec3(at.offset);
+    if (at.rotation) {
+        pose.rotation = *at.rotation;
+    }
+    pose.animation = static_cast<std::uint16_t>(at.sequence);
+    return true;
+}
+
+std::optional<world::TransportPath> ObjectPresenter::shipPath(const object::Object& o,
+                                                              const net::GameObjectStats& stats) const {
+    namespace uf = net::uf;
+    const auto entry = o.u32(uf::OBJECT_FIELD_ENTRY);
+    const auto taxiNodes = m_db->table<db::schema::TaxiPathNode>();
+    if (!taxiNodes) {
+        log::warn("transport {:#x}: {}", o.guid(), taxiNodes.error());
+        return std::nullopt;
+    }
+    const auto nodes = world::transportPathNodes(taxiNodes->get(), stats.data[0]);
+    if (nodes.empty()) {
+        log::warn("transport {:#x} (entry {}): no TaxiPath {}", o.guid(), entry, stats.data[0]);
+        return std::nullopt;
+    }
+    const auto speed = static_cast<float>(static_cast<std::int32_t>(stats.data[1]));
+    const auto acceleration = static_cast<float>(static_cast<std::int32_t>(stats.data[2]));
+    // The client divides by both; a zero gives it infinite leg times, which converted to ms are undefined here, so
+    // such a transport stays where it was created.
+    if (!(speed > 0.0f) || !(acceleration > 0.0f)) {
+        log::warn("transport {:#x} (entry {}): speed {} acceleration {}", o.guid(), entry, speed, acceleration);
+        return std::nullopt;
+    }
+    world::TransportPath path(nodes, speed, acceleration);
+    path.setPeriod(o.u32(uf::GAMEOBJECT_LEVEL));
+    log::debug("transport {:#x} (entry {}): TaxiPath {}, {} segments, period {} ms", o.guid(), entry, stats.data[0],
+               path.segments().size(), path.period());
+    return path;
+}
+
+bool ObjectPresenter::shipPose(const object::Object& o, Shown& shown, std::uint32_t time, Pose& pose) const {
+    // orig: MoTransport_Setup @ 0x00711B50: the path from the gameobject's record (data0 the TaxiPath, data1 the
+    // speed, data2 the acceleration, read as integers and converted), its period GAMEOBJECT_LEVEL. The record is the
+    // GameObjectStats the client caches (GO+0x1A4); Session asks for it when the transport is created.
+    if (std::holds_alternative<std::monostate>(shown.transport)) {
+        if (m_session == nullptr) {
+            return false;
+        }
+        const auto* stats = m_session->gameObjectStats(o.u32(net::uf::OBJECT_FIELD_ENTRY), o.guid());
+        if (stats == nullptr) {
+            return false; // not answered yet
+        }
+        auto path = stats->found ? shipPath(o, *stats) : std::nullopt;
+        if (path) {
+            shown.transport = std::move(*path);
+        } else {
+            shown.transport = TransportNone{};
+        }
+    }
+    const auto* path = std::get_if<world::TransportPath>(&shown.transport);
+    const auto at = path != nullptr ? path->at(time) : std::nullopt;
+    if (!at) {
+        return false;
+    }
+    // orig: MoTransport_Place @ 0x007134A0: translate to the path's point, turn about z by its facing (the
+    // TransportPhysics pitch and roll are not done). On another map than ours nothing moves: the last pose stays.
+    if (m_session != nullptr && at->map != m_session->mapId()) {
+        if (!shown.transportPose) {
+            return false;
+        }
+        pose.position = shown.transportPose->first;
+        pose.rotation = shown.transportPose->second;
+        return true;
+    }
+    pose.position = glm::dvec3(at->position);
+    pose.rotation = glm::angleAxis(at->facing, glm::vec3(0.0f, 0.0f, 1.0f));
+    pose.animation = static_cast<std::uint16_t>(at->animation);
+    shown.transportPose = {pose.position, pose.rotation};
+    return true;
+}
+
 ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const {
     namespace uf = net::uf;
     Pose pose;
@@ -148,6 +263,9 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
         pose.rotation = glm::quat(q->w, q->x, q->y, q->z);
     else
         pose.rotation = glm::angleAxis(o.orientation(), glm::vec3(0.0f, 0.0f, 1.0f));
+    if (transportPose(o, shown, now, pose)) {
+        return pose;
+    }
 
     // State animations: the one-shot (Open/Close/Destroy) when the state changes, then the held one.
     // Models without them fall back to Stand (World::setUnitAnimation).
@@ -184,8 +302,9 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
 }
 
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
-                           std::uint32_t now, const client::AttackTargets& attacks) {
+                           std::uint32_t now, const client::AttackTargets& attacks, client::Session* session) {
     namespace uf = net::uf;
+    m_session = session;
     if (world.characters() == nullptr) {
         return;
     }
@@ -208,6 +327,9 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                 if (shown.ticket) {
                     world.cancelUnit(shown.ticket);
                 }
+                if (shown.wmo) {
+                    world.removeMovableWmo(shown.wmo);
+                }
                 shown = Shown{
                     .look = std::move(look),
                     .valuesVersion = o.valuesVersion(),
@@ -216,8 +338,11 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                     .stand = {},
                     .modelYaw = {},
                     .modelMs = 0,
+                    .transport = {},
+                    .transportPose = std::nullopt,
                 };
-                if (shown.look.kind != Look::Kind::None) {
+                // A WMO (a transport's) is placed below, once its first pose is known.
+                if (shown.look.kind != Look::Kind::None && shown.look.kind != Look::Kind::Wmo) {
                     if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
                         if (isCorpse) log::debug("corpse {:#x}: {}", o.guid(), resolved->model);
                         shown.lookScale = resolved->scale;
@@ -243,7 +368,6 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
                 shown.swingAnim = {a, b};
             }
         }
-        if (!shown.unit) return;
 
         // A corpse never moves: it is its owner's model in the death pose, where they fell.
         Pose pose;
@@ -255,6 +379,21 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         } else {
             pose = isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid())) : gameObjectPose(o, shown, now);
         }
+
+        if (shown.look.kind == Look::Kind::Wmo) {
+            if (shown.wmo == 0 && !shown.wmoFailed) {
+                shown.wmo = world.addMovableWmo(shown.look.model, pose.position, pose.rotation);
+                shown.wmoFailed = shown.wmo == 0; // tried again when the look changes
+            } else if (shown.wmo != 0) {
+                world.setMovableWmoTransform(shown.wmo, pose.position, pose.rotation);
+            }
+            return;
+        }
+
+        if (!shown.unit) {
+            return;
+        }
+
         float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
         if (!(scale > 0.0f)) scale = 1.0f;
         world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
@@ -274,6 +413,9 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
         if (entry.second.unit) world.removeUnit(entry.second.unit);
         if (entry.second.ticket) {
             world.cancelUnit(entry.second.ticket);
+        }
+        if (entry.second.wmo) {
+            world.removeMovableWmo(entry.second.wmo);
         }
         return true;
     });
@@ -425,7 +567,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1,
                       swing2);
     session.updateMover(moverState(*player));
-    objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks());
+    objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks(), &session);
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.
     const auto me = session.playerGuid();

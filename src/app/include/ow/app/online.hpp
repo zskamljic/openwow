@@ -14,6 +14,7 @@
 #include "ow/object/object_manager.hpp"
 #include "ow/world/character.hpp"
 #include "ow/world/player.hpp"
+#include "ow/world/transport_motion.hpp"
 
 #include <array>
 #include <cstdint>
@@ -22,6 +23,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <variant>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -36,18 +38,17 @@ namespace ow::app {
 
 class Scene;
 
-// Spawns, moves, animates and removes a world unit for every unit, player and gameobject in the
-// object manager (everything but `self`, which the player controller draws). Units and players are
-// characters or creatures; gameobjects are M2 models (GameObjectDisplayInfo) placed by their packed
-// rotation, animated by their state (open/closed/destroyed). Transports (ships, zeppelins: WMOs that
-// move) are left out for T-0061.
+// Spawns, moves, animates and removes a world unit or movable WMO for every unit, player and gameobject
+// in the object manager (everything but `self`, which the player controller draws). Units and players are
+// characters or creatures; gameobjects are M2 models (GameObjectDisplayInfo) or moving WMOs (transports)
+// placed by their packed rotation or transport motion.
 class ObjectPresenter {
 public:
     explicit ObjectPresenter(const db::Database& db) : m_db(&db), m_catalog(db), m_looks(db), m_spells(m_catalog) {}
     // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
     // something animate their swings; the server never sends those animations.
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
-              const client::AttackTargets& attacks = {});
+              const client::AttackTargets& attacks = {}, client::Session* session = nullptr);
     // The world was recreated (map change): every unit id is gone.
     void clear() {
         m_shown.clear();
@@ -72,9 +73,12 @@ public:
     }
 
 private:
+    struct TransportNone {};
     struct Shown {
         std::uint32_t unit = 0;   // 0: nothing drawn (no look, the model loading, or failed until the look changes)
         std::uint32_t ticket = 0; // World::requestUnit while the model loads; 0 once it is added (or none)
+        std::uint32_t wmo = 0;    // Look::Kind::Wmo: World::addMovableWmo's id (0: not placed yet)
+        bool wmoFailed = false;   // ... and it failed to load
         Look look;
         std::uint32_t valuesVersion = 0; // the object's update fields `look` was read from
         float lookScale = 1.0f;
@@ -90,6 +94,9 @@ private:
         world::StandAnimator stand;   // units: sitting, sleeping, kneeling (T-0166)
         world::UnitModelYaw modelYaw; // units: the yaw the model is drawn at, lagging the facing
         std::uint32_t modelMs = 0;    // ... and when it was last updated (our clock)
+        // A transport's motion (transportPose), built once: monostate until then, TransportNone when it has none.
+        std::variant<std::monostate, TransportNone, world::TransportPath, world::TransportAnimation> transport;
+        std::optional<std::pair<glm::dvec3, glm::quat>> transportPose; // type 15: its last pose on our map
     };
     struct Pose {
         glm::dvec3 position;
@@ -104,13 +111,22 @@ private:
     // The attack animation a swinging unit plays this frame; false when it is between swings.
     bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
+    // A transport gameobject (types 11 and 15): `pose` (its own position and rotation) moved to where the client
+    // puts it at `now`. False for any other gameobject, or a transport whose motion is not known (yet).
+    bool transportPose(const object::Object& o, Shown& shown, std::uint32_t now, Pose& pose) const;
+    // transportPose's two kinds, at the transport's own time: type 11 (TransportAnimation) and type 15 (TransportPath).
+    bool elevatorPose(const object::Object& o, Shown& shown, std::uint32_t time, Pose& pose) const;
+    bool shipPose(const object::Object& o, Shown& shown, std::uint32_t time, Pose& pose) const;
+    // A type-15's path from its gameobject record; nullopt (logged) when the record can't make one.
+    std::optional<world::TransportPath> shipPath(const object::Object& o, const net::GameObjectStats& stats) const;
 
     struct SelfEmote {
         std::uint16_t animation = 0;
         bool handed = false; // the controller had it for a frame
     };
 
-    const db::Database* m_db; // never null
+    const db::Database* m_db;             // never null
+    client::Session* m_session = nullptr; // during sync(): transports ask it for their gameobject records
     // Declaration order matters: m_spells holds a reference to the catalog, so the catalog comes first
     // (and is destroyed last).
     DbVisualCatalog m_catalog;
