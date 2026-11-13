@@ -456,13 +456,17 @@ TEST_CASE("player: a low ceiling lowers the camera's pivot, as the client's") {
 }
 
 TEST_CASE("player: the controller's speed defaults are the client's") {
-    // player.hpp keeps these four as literals so ow_world need not depend on ow/net. This is the
+    // player.hpp keeps these eight as literals so ow_world need not depend on ow/net. This is the
     // test that makes the duplication safe: it fails the moment they drift from the one copy in
     // net::kDefaultMoveSpeeds.
     const ow::net::MoveSpeeds d = ow::net::kDefaultMoveSpeeds;
     CHECK(PlayerController::kWalkSpeed == doctest::Approx(d.walk));
     CHECK(PlayerController::kRunSpeed == doctest::Approx(d.run));
     CHECK(PlayerController::kBackwardSpeed == doctest::Approx(d.runBack));
+    CHECK(PlayerController::kSwimSpeed == doctest::Approx(d.swim));
+    CHECK(PlayerController::kSwimBackSpeed == doctest::Approx(d.swimBack));
+    CHECK(PlayerController::kFlightSpeed == doctest::Approx(d.flight));
+    CHECK(PlayerController::kFlightBackSpeed == doctest::Approx(d.flightBack));
     CHECK(PlayerController::kTurnRate == doctest::Approx(d.turnRate));
 
     // And a fresh controller starts at those defaults.
@@ -470,6 +474,10 @@ TEST_CASE("player: the controller's speed defaults are the client's") {
     CHECK(pc.walkSpeed == doctest::Approx(d.walk));
     CHECK(pc.runSpeed == doctest::Approx(d.run));
     CHECK(pc.backwardSpeed == doctest::Approx(d.runBack));
+    CHECK(pc.swimSpeed == doctest::Approx(d.swim));
+    CHECK(pc.swimBackSpeed == doctest::Approx(d.swimBack));
+    CHECK(pc.flightSpeed == doctest::Approx(d.flight));
+    CHECK(pc.flightBackSpeed == doctest::Approx(d.flightBack));
     CHECK(pc.turnRate == doctest::Approx(d.turnRate));
 }
 
