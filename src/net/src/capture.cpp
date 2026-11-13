@@ -9,6 +9,7 @@
 #include <ctime>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <regex>
 #include <span>
 
@@ -158,7 +159,7 @@ std::expected<OpcodeNames, std::string> loadOpcodeNames(const std::filesystem::p
             // The regex guarantees 1..8 hex digits, so from_chars can neither fail nor overflow here.
             const std::string hex = m[2].str();
             std::uint32_t opcode = 0;
-            (void)std::from_chars(hex.data(), hex.data() + hex.size(), opcode, 16);
+            (void)std::from_chars(hex.data(), std::to_address(hex.end()), opcode, 16);
             names.emplace(opcode, m[1].str());
         }
     }
