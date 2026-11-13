@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstring>
+#include <ranges>
 #include <string_view>
 #include <vector>
 
@@ -24,11 +25,8 @@ struct TestSchema {
 // Helper to create a synthetic valid WDBC buffer in memory.
 std::vector<std::uint8_t> createSyntheticDbc() {
     // 2 records, 3 fields (uint32 id, float value, uint32 strOff), recordSize = 12
-    // Strings: "\0TestString\0Second\0" (size = 19)
-    // The literal's embedded NULs and its terminator are the string block's payload, and sizeof
-    // is its size.
-    // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) the payload is counted with sizeof(strings)
-    const char strings[] = "\0TestString\0Second\0";
+    // Keep the string literal's trailing NUL in the DBC block, as the C array did before.
+    const auto strings = std::to_array("\0TestString\0Second\0");
     const std::uint32_t stringBlockSize = sizeof(strings);
 
     ow::db::DbcHeader hdr{
@@ -45,25 +43,26 @@ std::vector<std::uint8_t> createSyntheticDbc() {
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
 
     // Record 0: id=42, value=3.14f, strOff=1 ("TestString")
-    std::uint8_t* r0 = buf.data() + sizeof(hdr);
+    const std::span recordBytes = std::span{buf}.subspan(sizeof(hdr), 24);
+    const auto r0 = recordBytes.first(12);
     std::uint32_t id0 = 42;
     float val0 = 3.14f;
     std::uint32_t str0 = 1;
-    std::memcpy(r0, &id0, 4);
-    std::memcpy(r0 + 4, &val0, 4);
-    std::memcpy(r0 + 8, &str0, 4);
+    std::memcpy(r0.data(), &id0, 4);
+    std::memcpy(r0.subspan(4, 4).data(), &val0, 4);
+    std::memcpy(r0.subspan(8, 4).data(), &str0, 4);
 
     // Record 1: id=100, value=-1.0f, strOff=12 ("Second")
-    std::uint8_t* r1 = r0 + 12;
+    const auto r1 = recordBytes.subspan(12, 12);
     std::uint32_t id1 = 100;
     float val1 = -1.0f;
     std::uint32_t str1 = 12;
-    std::memcpy(r1, &id1, 4);
-    std::memcpy(r1 + 4, &val1, 4);
-    std::memcpy(r1 + 8, &str1, 4);
+    std::memcpy(r1.data(), &id1, 4);
+    std::memcpy(r1.subspan(4, 4).data(), &val1, 4);
+    std::memcpy(r1.subspan(8, 4).data(), &str1, 4);
 
     // String block
-    std::memcpy(buf.data() + sizeof(hdr) + 24, strings, stringBlockSize);
+    std::memcpy(std::span{buf}.subspan(sizeof(hdr) + 24, stringBlockSize).data(), strings.data(), stringBlockSize);
 
     return buf;
 }
@@ -134,7 +133,7 @@ TEST_CASE("dbc: a string field stops at the block's end when there is no termina
     std::vector<std::uint8_t> buf(sizeof(hdr) + 4 + 2, 0);
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
     const std::uint32_t strOff = 1;
-    std::memcpy(buf.data() + sizeof(hdr), &strOff, 4);
+    std::memcpy(std::span{buf}.subspan(sizeof(hdr), 4).data(), &strOff, 4);
     buf[sizeof(hdr) + 4] = 'a';
     buf[sizeof(hdr) + 5] = 'b'; // no NUL anywhere
     const auto file = ow::db::DbcFile::load(std::move(buf));
@@ -143,7 +142,7 @@ TEST_CASE("dbc: a string field stops at the block's end when there is no termina
     const auto text = rec.getString(0);
     CHECK(text == "b");
     // An offset past the block is empty, and the NUL one before the text is not part of it.
-    CHECK(rec.getString(0).data() == file->stringBlock().data() + 1);
+    CHECK(std::ranges::equal(rec.getString(0), file->stringBlock().subspan(1)));
     CHECK(rec.getString(0).size() == 1);
 }
 
@@ -485,8 +484,9 @@ std::expected<ow::db::DbcFile, ow::db::DbcError> singleColumnDbc(std::span<const
     };
     std::vector<std::uint8_t> buf(sizeof(hdr) + values.size_bytes() + strings.size());
     std::memcpy(buf.data(), &hdr, sizeof(hdr));
-    std::memcpy(buf.data() + sizeof(hdr), values.data(), values.size_bytes());
-    std::memcpy(buf.data() + sizeof(hdr) + values.size_bytes(), strings.data(), strings.size());
+    const auto payload = std::span{buf}.subspan(sizeof(hdr));
+    std::memcpy(payload.first(values.size_bytes()).data(), values.data(), values.size_bytes());
+    std::memcpy(payload.subspan(values.size_bytes(), strings.size()).data(), strings.data(), strings.size());
     return ow::db::DbcFile::load(std::move(buf));
 }
 
