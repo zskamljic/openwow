@@ -17,7 +17,6 @@ namespace ow::ui {
 namespace {
 
 using lua::owner;
-namespace uf = net::uf;
 
 /// The option icons' names by the server's icon byte (0x00ACEF20). Rows 14, 15 and 21 are null pointers there
 /// (Lua gets nil); past row 21 the client reads the registration table that follows as strings, which we do not:

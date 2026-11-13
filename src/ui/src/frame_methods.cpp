@@ -24,7 +24,7 @@ namespace ow::ui {
 
 namespace {
 
-using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne, lua::returnTrue, lua::returnZero;
+using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnTrue, lua::returnZero;
 using lua::self, lua::frameSelf, lua::regionSelf, lua::displayName;
 
 void pushString(lua_State* L, std::string_view s) {
