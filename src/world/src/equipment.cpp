@@ -39,6 +39,50 @@ constexpr std::array<const char*, kItemRegions> kRegionDirs{
 
 std::uint16_t value(std::uint32_t group) { return static_cast<std::uint16_t>(1 + group); }
 
+void applyLowerBodyGeosets(GeosetSelection& g, const Dressed& d) {
+    using enum GeosetGroup;
+    const auto group = [&](ComponentSlot s, std::size_t i) -> std::uint32_t {
+        const ItemDisplay* item = d[s];
+        return item ? item->geosetGroups[i] : 0;
+    };
+    // A robe (chest, else legs) replaces boots, kneepads and trousers. A robe from the legs also feeds
+    // component flag 0x40's extra geoset (1202) in the client; that flag is not RE'd.
+    bool chestRobe = false;
+    bool tabard = false;
+    const auto robe = [&](std::uint32_t v) {
+        g[Boots] = g[Kneepads] = g[Pants] = 0;
+        g[Robe] = value(v);
+    };
+    if (group(ComponentSlot::Chest, 2) != 0) {
+        robe(group(ComponentSlot::Chest, 2));
+        chestRobe = true;
+    } else if (group(ComponentSlot::Legs, 2) != 0) {
+        robe(group(ComponentSlot::Legs, 2));
+    } else {
+        if (group(ComponentSlot::Feet, 0) != 0) { // boots, and the plain kneepads
+            g[Boots] = value(group(ComponentSlot::Feet, 0));
+            g[Kneepads] = 1;
+        } else {
+            g[Kneepads] = value(group(ComponentSlot::Legs, 1)); // kneepads from the legs (1 = plain)
+        }
+        if (group(ComponentSlot::Tabard, 0) != 0) {
+            g[Tabard] = value(group(ComponentSlot::Tabard, 0));
+            tabard = true;
+        }
+    }
+    if (!chestRobe) {
+        if (!tabard && group(ComponentSlot::Shirt, 1) != 0) {
+            g[Undershirt] = value(group(ComponentSlot::Shirt, 1));
+        }
+        if (const auto pants = group(ComponentSlot::Legs, 0); pants != 0 && (pants >= 3 || !tabard)) {
+            if (pants >= 3) {
+                g[Robe] = 0;
+            }
+            g[Pants] = value(pants);
+        }
+    }
+}
+
 // orig: FUN_004EFFA0 - where the layer table is overridden.
 int layerFor(const Dressed& d, ComponentSlot s, BodyRegion region) {
     int layer = kLayers[std::to_underlying(s)][std::to_underlying(region)];
@@ -101,42 +145,7 @@ void applyEquipmentGeosets(GeosetSelection& g, const Dressed& d) {
         g[Sleeves] = value(group(ComponentSlot::Shirt, 0));
     }
 
-    // A robe (chest, else legs) replaces boots, kneepads and trousers. A robe from the legs also feeds
-    // component flag 0x40's extra geoset (1202) in the client; that flag is not RE'd.
-    bool chestRobe = false;
-    bool tabard = false;
-    const auto robe = [&](std::uint32_t v) {
-        g[Boots] = g[Kneepads] = g[Pants] = 0;
-        g[Robe] = value(v);
-    };
-    if (group(ComponentSlot::Chest, 2) != 0) {
-        robe(group(ComponentSlot::Chest, 2));
-        chestRobe = true;
-    } else if (group(ComponentSlot::Legs, 2) != 0) {
-        robe(group(ComponentSlot::Legs, 2));
-    } else {
-        if (group(ComponentSlot::Feet, 0) != 0) { // boots, and the plain kneepads
-            g[Boots] = value(group(ComponentSlot::Feet, 0));
-            g[Kneepads] = 1;
-        } else {
-            g[Kneepads] = value(group(ComponentSlot::Legs, 1)); // kneepads from the legs (1 = plain)
-        }
-        if (group(ComponentSlot::Tabard, 0) != 0) {
-            g[Tabard] = value(group(ComponentSlot::Tabard, 0));
-            tabard = true;
-        }
-    }
-    if (!chestRobe) {
-        if (!tabard && group(ComponentSlot::Shirt, 1) != 0) {
-            g[Undershirt] = value(group(ComponentSlot::Shirt, 1));
-        }
-        if (const auto pants = group(ComponentSlot::Legs, 0); pants != 0 && !(pants < 3 && tabard)) {
-            if (pants >= 3) {
-                g[Robe] = 0;
-            }
-            g[Pants] = value(pants);
-        }
-    }
+    applyLowerBodyGeosets(g, d);
     if (group(ComponentSlot::Cape, 0) != 0) {
         g[Cape] = value(group(ComponentSlot::Cape, 0));
     }
