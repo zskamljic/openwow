@@ -141,6 +141,10 @@ using MirrorTimers = std::array<std::optional<MirrorTimer>, net::kMirrorTimerTyp
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per process; declaration order is teardown order
 class Session {
 public:
+    struct ThreatState;
+    struct WorldStateInfo;
+    struct LoginState;
+    struct DeathState;
     // Blocks until we are in the world (SMSG_LOGIN_VERIFY_WORLD) or something fails: connect(), then
     // enterWorld() with options.character (or the first character).
     static std::expected<std::unique_ptr<Session>, std::string> login(const LoginOptions& options);
@@ -288,15 +292,7 @@ public:
     std::optional<net::ResurrectRequest> takeResurrectRequest();
     void answerResurrect(std::uint64_t resurrector, bool accept);
     // Our own corpse, once the server has created it (CORPSE_FIELD_OWNER == our guid), 0 before.
-    std::uint64_t corpseGuid() const { return m_corpseGuid; }
-    [[nodiscard]] const std::optional<net::DeathReleaseLocation>& deathReleaseLocation() const {
-        return m_deathReleaseLocation;
-    }
-    [[nodiscard]] const std::optional<std::pair<std::uint32_t, std::uint32_t>>& corpseReclaimDelay() const {
-        return m_corpseReclaimDelay;
-    }
-    [[nodiscard]] const std::optional<net::CorpseQueryResponse>& corpseQuery() const { return m_corpseQuery; }
-    [[nodiscard]] const std::optional<std::uint64_t>& preResurrectGuid() const { return m_preResurrectGuid; }
+    [[nodiscard]] const DeathState& deathState() const { return m_death; }
     void queryCorpse();
     // What the server last told us we are attacking (0 when not).
     std::uint64_t attackTarget() const { return attackTargetOf(playerGuid()); }
@@ -312,10 +308,7 @@ public:
     // Items the server pushed into a player's bags (SMSG_ITEM_PUSH_RESULT) since the last call, oldest first,
     // cleared by it. SMSG_ENCHANTMENTLOG is the combat log's (0x00751050), which we have not: only logged (T-0363).
     std::vector<net::ItemPushResult> takeItemPushes();
-    [[nodiscard]] const std::flat_map<std::uint32_t, std::uint32_t>& worldStates() const { return m_worldStates; }
-    [[nodiscard]] const std::optional<net::Weather>& weather() const { return m_weather; }
-    [[nodiscard]] const std::optional<net::LoginTimeSpeed>& gameTime() const { return m_gameTime; }
-    [[nodiscard]] const std::optional<std::uint32_t>& worldStateUiTimerTime() const { return m_worldStateUiTimerTime; }
+    [[nodiscard]] const WorldStateInfo& worldStateInfo() const { return m_worldState; }
 
     // --- Interacting and looting (docs/protocol/loot.md) ---
     // Sends what a right-click on `guid` does once unitInteraction (or, for a game object, the caller) has
@@ -429,28 +422,7 @@ public:
     [[nodiscard]] std::uint32_t trainerAsks() const { return m_trainerAsks; }
     // CMSG_TRAINER_BUY_SPELL (0x00594DA0).
     void trainerBuySpell(std::uint64_t trainer, std::uint32_t spell);
-    [[nodiscard]] const std::optional<net::QueryTimeResponse>& queryTimeResponse() const { return m_queryTimeResponse; }
-    [[nodiscard]] const std::optional<net::PlayedTime>& playedTime() const { return m_playedTime; }
-    [[nodiscard]] const std::optional<net::InstanceDifficulty>& instanceDifficulty() const {
-        return m_instanceDifficulty;
-    }
-    [[nodiscard]] const std::optional<net::DungeonDifficulty>& dungeonDifficulty() const { return m_dungeonDifficulty; }
-    [[nodiscard]] std::uint32_t phaseMask() const { return m_phaseMask; }
-    // Login-time player state (docs/protocol/login-state.md): the subclass masks per item class, the
-    // 128 faction standings (index = Faction.dbc's reputationListID), the forced reactions a script
-    // set, our hearthstone's bind point, the 256 tutorial bits, the message of the day (which also
-    // went into the chat log as the server's lines, as the client shows it) and the feature flags.
-    [[nodiscard]] const std::flat_map<std::uint8_t, std::uint32_t>& proficiencies() const { return m_proficiencies; }
-    [[nodiscard]] const std::array<net::FactionStanding, net::kFactionCount>& factionStandings() const {
-        return m_factionStandings;
-    }
-    [[nodiscard]] const std::vector<net::ForcedReaction>& forcedReactions() const { return m_forcedReactions; }
-    [[nodiscard]] const std::optional<net::BindPoint>& bindPoint() const { return m_bindPoint; }
-    [[nodiscard]] const net::TutorialFlags& tutorialFlags() const { return m_tutorialFlags; }
-    [[nodiscard]] const std::vector<std::string>& motd() const { return m_motd; }
-    [[nodiscard]] const std::optional<net::FeatureSystemStatus>& featureSystemStatus() const {
-        return m_featureSystemStatus;
-    }
+    [[nodiscard]] const LoginState& loginState() const { return m_loginState; }
     // The cinematic the server asked us to play, cleared by the call: the client plays it at once, or
     // keeps it (0x00C9EAAC) until the world is up.
     std::optional<std::uint32_t> takeCinematic();
@@ -557,7 +529,41 @@ public:
         std::uint64_t highest = 0;
         std::flat_map<std::uint64_t, std::uint32_t> victims;
     };
-    [[nodiscard]] const std::flat_map<std::uint64_t, ThreatList>& threatLists() const { return m_threatLists; }
+    struct ThreatState {
+        std::flat_map<std::uint64_t, ThreatList> lists;
+    };
+    struct WorldStateInfo {
+        std::flat_map<std::uint32_t, std::uint32_t> states;
+        std::optional<net::Weather> weather;
+        std::optional<net::LoginTimeSpeed> gameTime;
+        std::optional<std::uint32_t> uiTimerTime;
+    };
+    struct LoginState {
+        std::optional<net::QueryTimeResponse> queryTimeResponse;
+        std::optional<net::PlayedTime> playedTime;
+        std::optional<net::InstanceDifficulty> instanceDifficulty;
+        std::optional<net::DungeonDifficulty> dungeonDifficulty;
+        std::uint32_t phaseMask = 0;
+        std::flat_map<std::uint8_t, std::uint32_t> proficiencies;
+        std::array<net::FactionStanding, net::kFactionCount> factionStandings{};
+        std::vector<net::ForcedReaction> forcedReactions;
+        std::optional<net::BindPoint> bindPoint;
+        net::TutorialFlags tutorialFlags{};
+        std::vector<std::string> motd;
+        std::optional<net::FeatureSystemStatus> featureSystemStatus;
+        std::optional<std::uint32_t> cinematic;
+    };
+    struct DeathState {
+        bool wasDead = false, wasGhost = false, loggedLife = false;
+        std::vector<LifeEvent> events;
+        std::optional<net::ResurrectRequest> resurrectRequest;
+        std::optional<net::DeathReleaseLocation> releaseLocation;
+        std::optional<std::pair<std::uint32_t, std::uint32_t>> corpseReclaimDelay;
+        std::optional<net::CorpseQueryResponse> corpseQuery;
+        std::optional<std::uint64_t> preResurrectGuid;
+        std::uint64_t corpseGuid = 0;
+    };
+    [[nodiscard]] const ThreatState& threatState() const { return m_threatState; }
     // SMSG_EMOTE for a unit we know: the app plays the emote's animation on it (emoteAnimation, T-0301).
     [[nodiscard]] std::vector<net::Emote> takeEmotes();
 
@@ -591,6 +597,22 @@ private:
     static void addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void handle(const net::WorldPacket& packet);
     void parseError(const net::WorldPacket& packet, std::string_view what, std::string_view error);
+    template <typename Parser, typename Destination, typename Transform>
+    void parseAndStore(const net::WorldPacket& packet, Parser parser, Destination& destination, std::string_view label,
+                       Transform transform) {
+        auto value = parser(packet.payload);
+        if (!value) {
+            parseError(packet, label, value.error());
+            return;
+        }
+        destination = transform(std::move(*value));
+    }
+    template <typename Parser, typename Destination>
+    void parseAndStore(const net::WorldPacket& packet, Parser parser, Destination& destination,
+                       std::string_view label) {
+        parseAndStore(packet, parser, destination, label,
+                      [](auto&& value) { return std::forward<decltype(value)>(value); });
+    }
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
     // The record an object the server just created makes us ask for (item stats, a quest giver's status).
     void askForCreatedObject(const net::UpdateBlock& block);
@@ -752,31 +774,15 @@ private:
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.
     AttackTargets m_attacks;
-    std::flat_map<std::uint64_t, ThreatList> m_threatLists;
+    ThreatState m_threatState;
     std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;
     std::vector<net::SwingError> m_swingErrors;
     // Experience (LOG_XPGAIN and discoveries) and items the server pushed: the chat frame drains them each frame.
     std::vector<XpEvent> m_xpEvents;
     std::vector<net::ItemPushResult> m_itemPushes;
-    std::flat_map<std::uint32_t, std::uint32_t> m_worldStates;
-    std::optional<net::Weather> m_weather;
-    std::optional<net::LoginTimeSpeed> m_gameTime;
-    std::optional<std::uint32_t> m_worldStateUiTimerTime;
-    std::optional<net::QueryTimeResponse> m_queryTimeResponse;
-    std::optional<net::PlayedTime> m_playedTime;
-    std::optional<net::InstanceDifficulty> m_instanceDifficulty;
-    std::optional<net::DungeonDifficulty> m_dungeonDifficulty;
-    std::uint32_t m_phaseMask = 0;
-    // Login-time player state, kept as the server's last word on it.
-    std::flat_map<std::uint8_t, std::uint32_t> m_proficiencies; // item class -> subclass mask
-    std::array<net::FactionStanding, net::kFactionCount> m_factionStandings{};
-    std::vector<net::ForcedReaction> m_forcedReactions;
-    std::optional<net::BindPoint> m_bindPoint;
-    net::TutorialFlags m_tutorialFlags{};
-    std::vector<std::string> m_motd;
-    std::optional<net::FeatureSystemStatus> m_featureSystemStatus;
-    std::optional<std::uint32_t> m_cinematic;
+    WorldStateInfo m_worldState;
+    LoginState m_loginState;
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
@@ -788,16 +794,8 @@ private:
     std::vector<std::string> m_channels;
     std::vector<ChatChannel> m_chatChannels;   // the client's channel table, grown to at most 10 slots
     std::vector<std::string> m_channelQueries; // askForChannels' names whose answer is still out
-    // Our own life: what we last saw (so a change is a change), the events for the app, and the
-    // healer that wants us back.
-    bool m_wasDead = false, m_wasGhost = false, m_loggedLife = false;
-    std::vector<LifeEvent> m_lifeEvents;
-    std::optional<net::ResurrectRequest> m_resurrectRequest;
-    std::optional<net::DeathReleaseLocation> m_deathReleaseLocation;
-    std::optional<std::pair<std::uint32_t, std::uint32_t>> m_corpseReclaimDelay; // delay ms, received at client clock
-    std::optional<net::CorpseQueryResponse> m_corpseQuery;
-    std::optional<std::uint64_t> m_preResurrectGuid;
-    std::uint64_t m_corpseGuid = 0;
+    // Our own life and corpse records.
+    DeathState m_death;
     MirrorTimers m_mirrorTimers;
     std::optional<net::PetSpells> m_pet;
     // The macros of account data types 4 (index 0) and 5 (index 1), and the types we asked for already.

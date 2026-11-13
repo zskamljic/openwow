@@ -25,9 +25,9 @@ TEST_CASE("session: login-time player state is kept") {
     // SMSG_SET_PROFICIENCY, twice: the masks are kept per item class.
     f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x02, 0x00, 0x80, 0x00, 0x00});
     f.deliver(opcode::SMSG_SET_PROFICIENCY, {0x04, 0x02, 0x00, 0x00, 0x00});
-    REQUIRE(session.proficiencies().size() == 2);
-    CHECK(session.proficiencies().at(2) == 0x8000);
-    CHECK(session.proficiencies().at(4) == 2);
+    REQUIRE(session.loginState().proficiencies.size() == 2);
+    CHECK(session.loginState().proficiencies.at(2) == 0x8000);
+    CHECK(session.loginState().proficiencies.at(4) == 2);
 
     // SMSG_INITIALIZE_FACTIONS: 128 standings, one of them with a reputation.
     ow::core::ByteWriter factions;
@@ -36,9 +36,9 @@ TEST_CASE("session: login-time player state is kept") {
         factions.put(static_cast<std::uint8_t>(i == 72 ? 0x02 : 0)).put(std::int32_t{i == 72 ? 900 : 0});
     }
     f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(factions).data());
-    CHECK(session.factionStandings()[72].flags == 0x02);
-    CHECK(session.factionStandings()[72].standing == 900);
-    CHECK(session.factionStandings()[0].standing == 0);
+    CHECK(session.loginState().factionStandings[72].flags == 0x02);
+    CHECK(session.loginState().factionStandings[72].standing == 900);
+    CHECK(session.loginState().factionStandings[0].standing == 0);
     // A shorter table overwrites only its own records (0x005D2E30).
     ow::core::ByteWriter firstTwo;
     firstTwo.put(std::uint32_t{2})
@@ -47,24 +47,24 @@ TEST_CASE("session: login-time player state is kept") {
         .put(std::uint8_t{0})
         .put(std::int32_t{20});
     f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(firstTwo).data());
-    CHECK(session.factionStandings()[1].standing == 20);
-    CHECK(session.factionStandings()[72].standing == 900);
+    CHECK(session.loginState().factionStandings[1].standing == 20);
+    CHECK(session.loginState().factionStandings[72].standing == 900);
 
     // SMSG_SET_FORCED_REACTIONS: a script making faction 14 friendly; a later packet replaces it.
     ow::core::ByteWriter forced;
     forced.put(std::uint32_t{1}).put(std::uint32_t{14}).put(std::uint32_t{4});
     f.deliver(opcode::SMSG_SET_FORCED_REACTIONS, std::move(forced).data());
-    REQUIRE(session.forcedReactions().size() == 1);
-    CHECK(session.forcedReactions()[0].faction == 14);
-    CHECK(session.forcedReactions()[0].reaction == 4);
+    REQUIRE(session.loginState().forcedReactions.size() == 1);
+    CHECK(session.loginState().forcedReactions[0].faction == 14);
+    CHECK(session.loginState().forcedReactions[0].reaction == 4);
     f.deliver(opcode::SMSG_SET_FORCED_REACTIONS, {0x00, 0x00, 0x00, 0x00});
-    CHECK(session.forcedReactions().empty());
+    CHECK(session.loginState().forcedReactions.empty());
 
     // SMSG_BINDPOINTUPDATE.
     ow::core::ByteWriter bind;
     bind.put(-8945.0f).put(-132.5f).put(83.5f).put(std::uint32_t{0}).put(std::uint32_t{12});
     f.deliver(opcode::SMSG_BINDPOINTUPDATE, std::move(bind).data());
-    const auto bindPoint = session.bindPoint();
+    const auto bindPoint = session.loginState().bindPoint;
     REQUIRE(bindPoint.has_value());
     if (bindPoint) {
         CHECK(bindPoint->x == doctest::Approx(-8945.0f));
@@ -79,16 +79,16 @@ TEST_CASE("session: login-time player state is kept") {
         tutorials.put(std::uint32_t{0});
     }
     f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::move(tutorials).data());
-    CHECK(session.tutorialFlags()[0] == 6);
-    CHECK(session.tutorialFlags()[1] == 0x200);
-    CHECK(session.tutorialFlags()[7] == 0);
+    CHECK(session.loginState().tutorialFlags[0] == 6);
+    CHECK(session.loginState().tutorialFlags[1] == 0x200);
+    CHECK(session.loginState().tutorialFlags[7] == 0);
 
     // SMSG_MOTD: kept, and queued in the chat log as the server's own lines.
     ow::core::ByteWriter motd;
     motd.put(std::uint32_t{2}).cstring("Welcome.").cstring("Have fun.");
     f.deliver(opcode::SMSG_MOTD, std::move(motd).data());
-    REQUIRE(session.motd().size() == 2);
-    CHECK(session.motd()[0] == "Welcome.");
+    REQUIRE(session.loginState().motd.size() == 2);
+    CHECK(session.loginState().motd[0] == "Welcome.");
     const auto lines = session.takeChatLines();
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].type == ow::net::ChatType::System);
@@ -97,7 +97,7 @@ TEST_CASE("session: login-time player state is kept") {
 
     // SMSG_FEATURE_SYSTEM_STATUS.
     f.deliver(opcode::SMSG_FEATURE_SYSTEM_STATUS, {0x01, 0x02});
-    const auto features = session.featureSystemStatus();
+    const auto features = session.loginState().featureSystemStatus;
     REQUIRE(features.has_value());
     if (features) {
         CHECK(features->complaintSystem == 1);
@@ -126,7 +126,7 @@ TEST_CASE("session: a malformed login-state packet is a parse error, not state")
     f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(factions).data());
     f.deliver(opcode::SMSG_TRIGGER_CINEMATIC, {}); // truncated
     CHECK(session.stats().parseErrors == 3);
-    CHECK(session.proficiencies().empty());
-    CHECK(session.factionStandings()[0].standing == 0);
+    CHECK(session.loginState().proficiencies.empty());
+    CHECK(session.loginState().factionStandings[0].standing == 0);
     CHECK_FALSE(session.takeCinematic().has_value());
 }

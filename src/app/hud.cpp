@@ -699,9 +699,9 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     // A forced reaction (SMSG_SET_FORCED_REACTIONS) wins over the template test from the player's
     // side. The server sends the whole table, so hand it over when it changed (it arrives at login).
-    if (session.forcedReactions() != m_forcedReactions) {
-        m_factions.setForcedReactions(session.forcedReactions());
-        m_forcedReactions = session.forcedReactions();
+    if (session.loginState().forcedReactions != m_forcedReactions) {
+        m_factions.setForcedReactions(session.loginState().forcedReactions);
+        m_forcedReactions = session.loginState().forcedReactions;
     }
     updateLife(session);
     if (m_sendChatPressed) {

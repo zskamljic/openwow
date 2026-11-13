@@ -555,7 +555,7 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     m_spells.forget(destroyed->guid);
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(destroyed->guid);
-    m_threatLists.erase(destroyed->guid);
+    m_threatState.lists.erase(destroyed->guid);
     // The quest-giver status lives on the unit, so it goes with it.
     m_questGiverStatus.erase(destroyed->guid);
     // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
@@ -698,9 +698,9 @@ void Session::onInitWorldStates(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "init world states", states.error());
         return;
     }
-    m_worldStates.clear();
+    m_worldState.states.clear();
     for (const auto& state : states->states) {
-        m_worldStates.insert_or_assign(state.id, state.value);
+        m_worldState.states.insert_or_assign(state.id, state.value);
     }
 }
 
@@ -710,79 +710,39 @@ void Session::onUpdateWorldState(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "update world state", state.error());
         return;
     }
-    m_worldStates.insert_or_assign(state->id, state->value);
+    m_worldState.states.insert_or_assign(state->id, state->value);
 }
 
 void Session::onWorldStateUiTimerUpdate(const net::WorldPacket& p, std::uint32_t) {
-    auto time = net::parseWorldStateUiTimerUpdate(p.payload);
-    if (!time) {
-        parseError(p, "world state UI timer update", time.error());
-        return;
-    }
-    m_worldStateUiTimerTime = *time;
+    parseAndStore(p, net::parseWorldStateUiTimerUpdate, m_worldState.uiTimerTime, "world state UI timer update");
 }
 
 void Session::onWeather(const net::WorldPacket& p, std::uint32_t) {
-    auto weather = net::parseWeather(p.payload);
-    if (!weather) {
-        parseError(p, "weather", weather.error());
-        return;
-    }
-    m_weather = *weather;
+    parseAndStore(p, net::parseWeather, m_worldState.weather, "weather");
 }
 
 void Session::onLoginTimeSpeed(const net::WorldPacket& p, std::uint32_t) {
-    auto time = net::parseLoginTimeSpeed(p.payload);
-    if (!time) {
-        parseError(p, "login time speed", time.error());
-        return;
-    }
-    m_gameTime = *time;
+    parseAndStore(p, net::parseLoginTimeSpeed, m_worldState.gameTime, "login time speed");
 }
 
 void Session::onQueryTimeResponse(const net::WorldPacket& p, std::uint32_t) {
-    auto time = net::parseQueryTimeResponse(p.payload);
-    if (!time) {
-        parseError(p, "query time response", time.error());
-        return;
-    }
-    m_queryTimeResponse = *time;
+    parseAndStore(p, net::parseQueryTimeResponse, m_loginState.queryTimeResponse, "query time response");
 }
 
 void Session::onPlayedTime(const net::WorldPacket& p, std::uint32_t) {
-    auto time = net::parsePlayedTime(p.payload);
-    if (!time) {
-        parseError(p, "played time", time.error());
-        return;
-    }
-    m_playedTime = *time;
+    parseAndStore(p, net::parsePlayedTime, m_loginState.playedTime, "played time");
 }
 
 void Session::onInstanceDifficulty(const net::WorldPacket& p, std::uint32_t) {
-    auto difficulty = net::parseInstanceDifficulty(p.payload);
-    if (!difficulty) {
-        parseError(p, "instance difficulty", difficulty.error());
-        return;
-    }
-    m_instanceDifficulty = *difficulty;
+    parseAndStore(p, net::parseInstanceDifficulty, m_loginState.instanceDifficulty, "instance difficulty");
 }
 
 void Session::onDungeonDifficulty(const net::WorldPacket& p, std::uint32_t) {
-    auto difficulty = net::parseDungeonDifficulty(p.payload);
-    if (!difficulty) {
-        parseError(p, "dungeon difficulty", difficulty.error());
-        return;
-    }
-    m_dungeonDifficulty = *difficulty;
+    parseAndStore(p, net::parseDungeonDifficulty, m_loginState.dungeonDifficulty, "dungeon difficulty");
 }
 
 void Session::onPhaseShift(const net::WorldPacket& p, std::uint32_t) {
-    auto phaseMask = net::parsePhaseShift(p.payload);
-    if (!phaseMask) {
-        parseError(p, "phase shift", phaseMask.error());
-        return;
-    }
-    m_phaseMask = *phaseMask;
+    parseAndStore(p, net::parsePhaseShift, m_loginState.phaseMask, "phase shift");
 }
 
 void Session::onSetProficiency(const net::WorldPacket& p, std::uint32_t) {
@@ -791,7 +751,7 @@ void Session::onSetProficiency(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "set proficiency", proficiency.error());
         return;
     }
-    m_proficiencies[proficiency->itemClass] = proficiency->subclassMask;
+    m_loginState.proficiencies[proficiency->itemClass] = proficiency->subclassMask;
     log::debug("session: proficiency in item class {} is {:#x}", proficiency->itemClass, proficiency->subclassMask);
 }
 
@@ -802,7 +762,7 @@ void Session::onInitializeFactions(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     // The client overwrites the records the packet has and keeps the rest (0x005D2E30).
-    std::ranges::copy(factions->standings, m_factionStandings.begin());
+    std::ranges::copy(factions->standings, m_loginState.factionStandings.begin());
 }
 
 void Session::onSetForcedReactions(const net::WorldPacket& p, std::uint32_t) {
@@ -813,7 +773,7 @@ void Session::onSetForcedReactions(const net::WorldPacket& p, std::uint32_t) {
     }
     // The client replaces the whole table (0x005D15D0 sets its count and rewrites every pair): an
     // empty packet removes every forced reaction.
-    m_forcedReactions = std::move(*reactions);
+    m_loginState.forcedReactions = std::move(*reactions);
 }
 
 void Session::onBindPointUpdate(const net::WorldPacket& p, std::uint32_t) {
@@ -822,7 +782,7 @@ void Session::onBindPointUpdate(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "bind point update", bind.error());
         return;
     }
-    m_bindPoint = *bind;
+    m_loginState.bindPoint = *bind;
     log::debug("session: hearthstone is at map {} area {} ({}, {}, {})", bind->map, bind->area, bind->x, bind->y,
                bind->z);
 }
@@ -833,7 +793,7 @@ void Session::onTutorialFlags(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "tutorial flags", flags.error());
         return;
     }
-    m_tutorialFlags = *flags;
+    m_loginState.tutorialFlags = *flags;
 }
 
 void Session::onMotd(const net::WorldPacket& p, std::uint32_t now) {
@@ -842,22 +802,17 @@ void Session::onMotd(const net::WorldPacket& p, std::uint32_t now) {
         parseError(p, "motd", lines.error());
         return;
     }
-    m_motd = std::move(*lines);
+    m_loginState.motd = std::move(*lines);
     // The original shows the MOTD in its own frame (0x00551660); we also put the lines into the chat
     // log as the server's own lines, which is where the app shows them.
-    for (const auto& line : m_motd) {
+    for (const auto& line : m_loginState.motd) {
         m_chatLines.push_back(chatLine(0, net::ChatType::System, line, now, false, ChatLine::Origin::Motd));
         log::info("session: motd: {}", line);
     }
 }
 
 void Session::onFeatureSystemStatus(const net::WorldPacket& p, std::uint32_t) {
-    auto status = net::parseFeatureSystemStatus(p.payload);
-    if (!status) {
-        parseError(p, "feature system status", status.error());
-        return;
-    }
-    m_featureSystemStatus = *status;
+    parseAndStore(p, net::parseFeatureSystemStatus, m_loginState.featureSystemStatus, "feature system status");
 }
 
 void Session::onTriggerCinematic(const net::WorldPacket& p, std::uint32_t) {
@@ -866,7 +821,7 @@ void Session::onTriggerCinematic(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "trigger cinematic", id.error());
         return;
     }
-    m_cinematic = *id;
+    m_loginState.cinematic = *id;
     log::info("session: the server wants cinematic {} played", *id);
 }
 
@@ -924,7 +879,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_teleport = tp;
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
-    m_threatLists.clear();
+    m_threatState.lists.clear();
     m_mirrorTimers = {}; // our player object goes too, and with it the timers (see onDestroyObject)
 }
 
@@ -1065,7 +1020,7 @@ void Session::onThreatUpdate(const net::WorldPacket& p, std::uint32_t) {
     if (unit == nullptr || !object::isUnit(*unit)) {
         return;
     }
-    auto& list = m_threatLists[update->unit];
+    auto& list = m_threatState.lists[update->unit];
     list.victims.clear();
     for (const auto& entry : update->entries) {
         list.victims.insert_or_assign(entry.victim, entry.threat);
@@ -1087,7 +1042,7 @@ void Session::onThreatClear(const net::WorldPacket& p, std::uint32_t) {
     if (object == nullptr || !object::isUnit(*object)) {
         return;
     }
-    auto& list = m_threatLists[*unit];
+    auto& list = m_threatState.lists[*unit];
     list.victims.clear();
     list.highest = 0;
 }
@@ -1102,8 +1057,8 @@ void Session::onThreatRemove(const net::WorldPacket& p, std::uint32_t) {
     if (unit == nullptr || !object::isUnit(*unit)) {
         return;
     }
-    const auto it = m_threatLists.find(removed->unit);
-    if (it == m_threatLists.end()) {
+    const auto it = m_threatState.lists.find(removed->unit);
+    if (it == m_threatState.lists.end()) {
         return;
     }
     it->second.victims.erase(removed->victim);
@@ -1668,8 +1623,8 @@ bool Session::ghost() const {
 
 void Session::checkLifeState(std::uint32_t now) {
     const auto isDead = dead(), isGhost = ghost();
-    if (!m_loggedLife) {
-        m_loggedLife = true;
+    if (!m_death.loggedLife) {
+        m_death.loggedLife = true;
         askForChannels(); // which channels we are on is only knowable by asking
         // The account's data times (the glue screens send this before the character list; the server answers in
         // the world too). The character's arrive by themselves on entering it.
@@ -1685,37 +1640,39 @@ void Session::checkLifeState(std::uint32_t now) {
                        self->u32(net::uf::PLAYER_FLAGS), state);
         }
     }
-    if (isDead != m_wasDead) {
-        m_wasDead = isDead;
-        m_lifeEvents.push_back({.kind = isDead ? LifeEvent::Kind::Died : LifeEvent::Kind::Health, .at = now});
+    if (isDead != m_death.wasDead) {
+        m_death.wasDead = isDead;
+        m_death.events.push_back({.kind = isDead ? LifeEvent::Kind::Died : LifeEvent::Kind::Health, .at = now});
         if (isDead) {
             log::info("session: we died");
-            m_corpseGuid = 0; // the corpse is a new object; we find it below
+            m_death.corpseGuid = 0; // the corpse is a new object; we find it below
         } else {
             // A released spirit gets health back before the ghost bit is set, so this is not
             // "we are alive": the ghost line follows a moment later.
             log::info("session: our health is back ({} ghost bit)", isGhost ? "with" : "no");
-            m_corpseGuid = 0;
+            m_death.corpseGuid = 0;
         }
     }
-    if (isGhost != m_wasGhost) {
-        m_wasGhost = isGhost;
-        m_lifeEvents.push_back({.kind = isGhost ? LifeEvent::Kind::Ghost : LifeEvent::Kind::Resurrect, .at = now});
+    if (isGhost != m_death.wasGhost) {
+        m_death.wasGhost = isGhost;
+        m_death.events.push_back({.kind = isGhost ? LifeEvent::Kind::Ghost : LifeEvent::Kind::Resurrect, .at = now});
         if (isGhost) {
             log::info("session: we are a ghost (release spirit done, at the graveyard)");
         } else {
             log::info("session: the ghost bit is gone, we are back");
-            m_resurrectRequest.reset();
+            m_death.resurrectRequest.reset();
         }
     }
-    if (m_corpseGuid == 0 && (isDead || isGhost)) {
+    if (m_death.corpseGuid == 0 && (isDead || isGhost)) {
         // The corpse is a CORPSE object whose CORPSE_FIELD_OWNER is us (the server creates it right
         // where we fell and sends it to the owner - AzerothCore's Corpse::UpdateToPlayer). It can
         // turn up a moment after either state, so this keeps looking until it arrives.
         m_objects.forEach([&](const object::Object& o) {
-            if (m_corpseGuid != 0 || o.type() != net::ObjectTypeId::Corpse) return;
+            if (m_death.corpseGuid != 0 || o.type() != net::ObjectTypeId::Corpse) {
+                return;
+            }
             if (o.u64(net::uf::CORPSE_FIELD_OWNER) == playerGuid()) {
-                m_corpseGuid = o.guid();
+                m_death.corpseGuid = o.guid();
                 log::debug("session: our corpse is {:#x}", o.guid());
             } else if (!m_sawForeignCorpse) {
                 m_sawForeignCorpse = true;
@@ -1725,7 +1682,7 @@ void Session::checkLifeState(std::uint32_t now) {
     }
 }
 
-std::vector<Session::LifeEvent> Session::takeLifeEvents() { return std::exchange(m_lifeEvents, {}); }
+std::vector<Session::LifeEvent> Session::takeLifeEvents() { return std::exchange(m_death.events, {}); }
 
 void Session::releaseSpirit() {
     if (!dead() || ghost()) return; // the client checks the same (FUN_006D2950's two vtable calls)
@@ -1736,7 +1693,7 @@ void Session::releaseSpirit() {
 void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
     auto request = net::parseResurrectRequest(p.payload);
     if (!request) return parseError(p, "resurrect request", request.error());
-    m_resurrectRequest = *request;
+    m_death.resurrectRequest = *request;
     log::debug("session: {} ({:#x}) wants to resurrect us{}",
                request->resurrectorName.empty() ? "someone" : request->resurrectorName, request->resurrector,
                (request->resurrectionSickness != 0) ? " (sickness)" : "");
@@ -1745,39 +1702,20 @@ void Session::onResurrectRequest(const net::WorldPacket& p, std::uint32_t) {
 void Session::queryCorpse() { send(opcode::MSG_CORPSE_QUERY, net::buildCorpseQuery()); }
 
 void Session::onDeathReleaseLocation(const net::WorldPacket& p, std::uint32_t) {
-    auto location = net::parseDeathReleaseLocation(p.payload);
-    if (!location) {
-        parseError(p, "death release location", location.error());
-        return;
-    }
-    m_deathReleaseLocation = *location;
+    parseAndStore(p, net::parseDeathReleaseLocation, m_death.releaseLocation, "death release location");
 }
 
 void Session::onCorpseReclaimDelay(const net::WorldPacket& p, std::uint32_t now) {
-    auto delay = net::parseCorpseReclaimDelay(p.payload);
-    if (!delay) {
-        parseError(p, "corpse reclaim delay", delay.error());
-        return;
-    }
-    m_corpseReclaimDelay = std::pair{*delay, now};
+    parseAndStore(p, net::parseCorpseReclaimDelay, m_death.corpseReclaimDelay, "corpse reclaim delay",
+                  [now](auto delay) { return std::pair{delay, now}; });
 }
 
 void Session::onCorpseQuery(const net::WorldPacket& p, std::uint32_t) {
-    auto corpse = net::parseCorpseQueryResponse(p.payload);
-    if (!corpse) {
-        parseError(p, "corpse query", corpse.error());
-        return;
-    }
-    m_corpseQuery = *corpse;
+    parseAndStore(p, net::parseCorpseQueryResponse, m_death.corpseQuery, "corpse query");
 }
 
 void Session::onPreResurrect(const net::WorldPacket& p, std::uint32_t) {
-    auto guid = net::parsePreResurrect(p.payload);
-    if (!guid) {
-        parseError(p, "pre-resurrect", guid.error());
-        return;
-    }
-    m_preResurrectGuid = *guid;
+    parseAndStore(p, net::parsePreResurrect, m_death.preResurrectGuid, "pre-resurrect");
 }
 
 // orig: NetClient_HandleMirrorTimer @ 0x00519A50. The client keeps only types 0..2 and ignores the
@@ -1828,7 +1766,7 @@ void Session::onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t) {
 }
 
 std::optional<net::ResurrectRequest> Session::takeResurrectRequest() {
-    return std::exchange(m_resurrectRequest, std::nullopt);
+    return std::exchange(m_death.resurrectRequest, std::nullopt);
 }
 
 void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
@@ -1849,7 +1787,7 @@ std::vector<net::ItemPushResult> Session::takeItemPushes() { return std::exchang
 
 std::optional<std::uint32_t> Session::takeCinematic() {
     std::optional<std::uint32_t> id;
-    id.swap(m_cinematic);
+    id.swap(m_loginState.cinematic);
     return id;
 }
 

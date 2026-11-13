@@ -18,31 +18,31 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     init.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint16_t{2});
     init.put(std::uint32_t{1}).put(std::uint32_t{100}).put(std::uint32_t{2}).put(std::uint32_t{200});
     f.deliver(opcode::SMSG_INIT_WORLD_STATES, std::move(init).data());
-    REQUIRE(session.worldStates().size() == 2);
-    CHECK(session.worldStates().at(1) == 100);
-    CHECK(session.worldStates().at(2) == 200);
+    REQUIRE(session.worldStateInfo().states.size() == 2);
+    CHECK(session.worldStateInfo().states.at(1) == 100);
+    CHECK(session.worldStateInfo().states.at(2) == 200);
 
     ow::core::ByteWriter update;
     update.put(std::uint32_t{1}).put(std::uint32_t{0});
     f.deliver(opcode::SMSG_UPDATE_WORLD_STATE, std::move(update).data());
-    CHECK(session.worldStates().at(1) == 0);
+    CHECK(session.worldStateInfo().states.at(1) == 0);
 
     ow::core::ByteWriter clear;
     clear.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint16_t{0});
     f.deliver(opcode::SMSG_INIT_WORLD_STATES, std::move(clear).data());
-    CHECK(session.worldStates().empty());
+    CHECK(session.worldStateInfo().states.empty());
 
     ow::core::ByteWriter timer;
     timer.put(std::uint32_t{1'700'000'000});
     f.deliver(opcode::SMSG_WORLD_STATE_UI_TIMER_UPDATE, std::move(timer).data());
-    const auto timerTime = session.worldStateUiTimerTime();
+    const auto timerTime = session.worldStateInfo().uiTimerTime;
     REQUIRE(timerTime.has_value());
     CHECK(*timerTime == 1'700'000'000);
 
     ow::core::ByteWriter weather;
     weather.put(std::uint32_t{3}).put(0.5f).put(std::uint8_t{0});
     f.deliver(opcode::SMSG_WEATHER, std::move(weather).data());
-    const auto currentWeather = session.weather();
+    const auto currentWeather = session.worldStateInfo().weather;
     REQUIRE(currentWeather.has_value());
     CHECK(currentWeather->state == 3);
     CHECK(currentWeather->intensity == doctest::Approx(0.5f));
@@ -52,7 +52,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter gameTime;
     gameTime.put(kPacked).put(0.01666667f).put(std::uint32_t{99});
     f.deliver(opcode::SMSG_LOGIN_SETTIMESPEED, std::move(gameTime).data());
-    const auto currentGameTime = session.gameTime();
+    const auto currentGameTime = session.worldStateInfo().gameTime;
     REQUIRE(currentGameTime.has_value());
     CHECK(currentGameTime->date.year == 2024);
     CHECK(currentGameTime->date.month == 6);
@@ -63,7 +63,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter queryTime;
     queryTime.put(std::uint32_t{1'700'000'001}).put(std::uint32_t{7200});
     f.deliver(opcode::SMSG_QUERY_TIME_RESPONSE, std::move(queryTime).data());
-    const auto currentQueryTime = session.queryTimeResponse();
+    const auto currentQueryTime = session.loginState().queryTimeResponse;
     REQUIRE(currentQueryTime.has_value());
     CHECK(currentQueryTime->serverTime == 1'700'000'001);
     CHECK(currentQueryTime->secondsUntilDailyReset == 7200);
@@ -71,7 +71,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter played;
     played.put(std::uint32_t{50'000}).put(std::uint32_t{10'000}).put(std::uint8_t{1});
     f.deliver(opcode::SMSG_PLAYED_TIME, std::move(played).data());
-    const auto currentPlayedTime = session.playedTime();
+    const auto currentPlayedTime = session.loginState().playedTime;
     REQUIRE(currentPlayedTime.has_value());
     CHECK(currentPlayedTime->totalSeconds == 50'000);
     CHECK(currentPlayedTime->levelSeconds == 10'000);
@@ -80,7 +80,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter instance;
     instance.put(std::uint32_t{2}).put(std::uint32_t{1});
     f.deliver(opcode::SMSG_INSTANCE_DIFFICULTY, std::move(instance).data());
-    const auto currentInstanceDifficulty = session.instanceDifficulty();
+    const auto currentInstanceDifficulty = session.loginState().instanceDifficulty;
     REQUIRE(currentInstanceDifficulty.has_value());
     CHECK(currentInstanceDifficulty->difficulty == 2);
     CHECK(currentInstanceDifficulty->dynamic == 1);
@@ -88,7 +88,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter dungeon;
     dungeon.put(std::uint32_t{1}).put(std::uint32_t{1}).put(std::uint32_t{0});
     f.deliver(opcode::MSG_SET_DUNGEON_DIFFICULTY, std::move(dungeon).data());
-    const auto currentDungeonDifficulty = session.dungeonDifficulty();
+    const auto currentDungeonDifficulty = session.loginState().dungeonDifficulty;
     REQUIRE(currentDungeonDifficulty.has_value());
     CHECK(currentDungeonDifficulty->difficulty == 1);
     CHECK(currentDungeonDifficulty->inGroup == 0);
@@ -96,7 +96,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     ow::core::ByteWriter phase;
     phase.put(std::uint32_t{0x12345678});
     f.deliver(opcode::SMSG_SET_PHASE_SHIFT, std::move(phase).data());
-    CHECK(session.phaseMask() == 0x12345678);
+    CHECK(session.loginState().phaseMask == 0x12345678);
 
     ow::core::ByteWriter sound;
     sound.put(std::uint32_t{456}).put(std::uint64_t{0xF130000000000123ull});

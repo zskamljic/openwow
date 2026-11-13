@@ -594,7 +594,7 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
     (void)s.takeLifeEvents();
     CHECK_FALSE(s.dead());
     CHECK_FALSE(s.ghost());
-    CHECK(s.corpseGuid() == 0);
+    CHECK(s.deathState().corpseGuid == 0);
 
     // Alive: the release key sends nothing (the client's own check, FUN_006D2950's seller).
     s.releaseSpirit();
@@ -616,9 +616,9 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
 
     // A corpse of someone else's is not ours; ours (CORPSE_FIELD_OWNER == our guid) is found.
     deliverCorpseCreate(f, 0xF120000000000005ull, 0xDEAD);
-    CHECK(s.corpseGuid() == 0);
+    CHECK(s.deathState().corpseGuid == 0);
     deliverCorpseCreate(f, 0xF120000000000007ull, SessionFixture::kSelf);
-    CHECK(s.corpseGuid() == 0xF120000000000007ull);
+    CHECK(s.deathState().corpseGuid == 0xF120000000000007ull);
 
     // Released (a copy is a lie: the server gives the ghost health, and the flag bit arrives here).
     f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_HEALTH, 100}, {uf::PLAYER_FLAGS, 0x10}}); // PLAYER_FLAGS_GHOST
@@ -678,12 +678,12 @@ TEST_CASE("session: dying, our corpse, releasing, and coming back (life state)")
     f.deliver(opcode::SMSG_DESTROY_OBJECT, std::move(gone).data());
     f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_HEALTH, 0}});
     CHECK(s.dead());
-    CHECK(s.corpseGuid() == 0); // reset at the death, and nothing owns it for us any more
+    CHECK(s.deathState().corpseGuid == 0); // reset at the death, and nothing owns it for us any more
     events = s.takeLifeEvents();
     REQUIRE(events.size() == 1);
     CHECK(events[0].kind == ow::client::Session::LifeEvent::Kind::Died);
     deliverCorpseCreate(f, 0xF120000000000011ull, SessionFixture::kSelf);
-    CHECK(s.corpseGuid() == 0xF120000000000011ull); // the new corpse, not the old one
+    CHECK(s.deathState().corpseGuid == 0xF120000000000011ull); // the new corpse, not the old one
 }
 
 TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state") {
@@ -693,7 +693,7 @@ TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state"
     ow::core::ByteWriter location;
     location.put(std::uint32_t{530}).put(1.0f).put(2.0f).put(3.0f);
     f.deliver(opcode::SMSG_DEATH_RELEASE_LOC, std::move(location).data());
-    const auto releaseLocation = s.deathReleaseLocation();
+    const auto releaseLocation = s.deathState().releaseLocation;
     REQUIRE(releaseLocation.has_value());
     if (releaseLocation) {
         CHECK(releaseLocation->map == 530);
@@ -703,7 +703,7 @@ TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state"
     ow::core::ByteWriter delay;
     delay.put(std::uint32_t{5000});
     f.deliver(opcode::SMSG_CORPSE_RECLAIM_DELAY, std::move(delay).data());
-    const auto reclaimDelay = s.corpseReclaimDelay();
+    const auto reclaimDelay = s.deathState().corpseReclaimDelay;
     REQUIRE(reclaimDelay.has_value());
     if (reclaimDelay) {
         CHECK(reclaimDelay->first == 5000);
@@ -714,7 +714,7 @@ TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state"
     query.put(std::uint8_t{1}).put(std::uint32_t{0}).put(4.0f).put(5.0f).put(6.0f);
     query.put(std::uint32_t{0}).put(std::uint32_t{0});
     f.deliver(opcode::MSG_CORPSE_QUERY, std::move(query).data());
-    const auto corpseQuery = s.corpseQuery();
+    const auto corpseQuery = s.deathState().corpseQuery;
     REQUIRE(corpseQuery.has_value());
     if (corpseQuery) {
         CHECK(corpseQuery->found);
@@ -724,7 +724,7 @@ TEST_CASE("session: death extras keep graveyard, reclaim and corpse-query state"
     ow::core::ByteWriter preResurrect;
     ow::net::writePackedGuid(preResurrect, SessionFixture::kSelf);
     f.deliver(opcode::SMSG_PRE_RESURRECT, std::move(preResurrect).data());
-    const auto preResurrectGuid = s.preResurrectGuid();
+    const auto preResurrectGuid = s.deathState().preResurrectGuid;
     REQUIRE(preResurrectGuid.has_value());
     if (preResurrectGuid) {
         CHECK(*preResurrectGuid == SessionFixture::kSelf);
@@ -850,9 +850,9 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     ow::net::writePackedGuid(update, kOtherVictim);
     update.put(std::uint32_t{27});
     f.deliver(opcode::SMSG_THREAT_UPDATE, std::move(update).data());
-    REQUIRE(s.threatLists().contains(kUnit));
-    CHECK(s.threatLists().at(kUnit).victims.at(kVictim) == 15);
-    CHECK(s.threatLists().at(kUnit).highest == 0); // only a highest update names it (0x007417A0)
+    REQUIRE(s.threatState().lists.contains(kUnit));
+    CHECK(s.threatState().lists.at(kUnit).victims.at(kVictim) == 15);
+    CHECK(s.threatState().lists.at(kUnit).highest == 0); // only a highest update names it (0x007417A0)
 
     ow::core::ByteWriter highest;
     ow::net::writePackedGuid(highest, kUnit);
@@ -861,9 +861,9 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     ow::net::writePackedGuid(highest, kVictim);
     highest.put(std::uint32_t{31});
     f.deliver(opcode::SMSG_HIGHEST_THREAT_UPDATE, std::move(highest).data());
-    CHECK(s.threatLists().at(kUnit).highest == kVictim);
-    CHECK(s.threatLists().at(kUnit).victims.size() == 1);
-    CHECK(s.threatLists().at(kUnit).victims.at(kVictim) == 31);
+    CHECK(s.threatState().lists.at(kUnit).highest == kVictim);
+    CHECK(s.threatState().lists.at(kUnit).victims.size() == 1);
+    CHECK(s.threatState().lists.at(kUnit).victims.at(kVictim) == 31);
 
     // A plain update where the other victim overtakes keeps the server's highest.
     ow::core::ByteWriter overtake;
@@ -874,26 +874,26 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     ow::net::writePackedGuid(overtake, kOtherVictim);
     overtake.put(std::uint32_t{40});
     f.deliver(opcode::SMSG_THREAT_UPDATE, std::move(overtake).data());
-    CHECK(s.threatLists().at(kUnit).highest == kVictim);
+    CHECK(s.threatState().lists.at(kUnit).highest == kVictim);
 
     // Removing another victim keeps it; removing the highest zeroes it (FUN_00737750), no recount.
     ow::core::ByteWriter removeOther;
     ow::net::writePackedGuid(removeOther, kUnit);
     ow::net::writePackedGuid(removeOther, kOtherVictim);
     f.deliver(opcode::SMSG_THREAT_REMOVE, std::move(removeOther).data());
-    CHECK(s.threatLists().at(kUnit).highest == kVictim);
+    CHECK(s.threatState().lists.at(kUnit).highest == kVictim);
 
     ow::core::ByteWriter remove;
     ow::net::writePackedGuid(remove, kUnit);
     ow::net::writePackedGuid(remove, kVictim);
     f.deliver(opcode::SMSG_THREAT_REMOVE, std::move(remove).data());
-    CHECK(s.threatLists().at(kUnit).victims.empty());
-    CHECK(s.threatLists().at(kUnit).highest == 0);
+    CHECK(s.threatState().lists.at(kUnit).victims.empty());
+    CHECK(s.threatState().lists.at(kUnit).highest == 0);
 
     ow::core::ByteWriter clear;
     ow::net::writePackedGuid(clear, kUnit);
     f.deliver(opcode::SMSG_THREAT_CLEAR, std::move(clear).data());
-    CHECK(s.threatLists().at(kUnit).victims.empty());
+    CHECK(s.threatState().lists.at(kUnit).victims.empty());
 
     ow::core::ByteWriter reaction;
     reaction.put(kUnit).put(std::uint32_t{2});
@@ -922,5 +922,5 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     ow::core::ByteWriter destroy;
     destroy.put(kUnit).put(std::uint8_t{0});
     f.deliver(opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
-    CHECK_FALSE(s.threatLists().contains(kUnit));
+    CHECK_FALSE(s.threatState().lists.contains(kUnit));
 }

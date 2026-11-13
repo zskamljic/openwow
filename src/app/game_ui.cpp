@@ -335,7 +335,7 @@ ui::SpellCooldown HudWorld::itemCooldown(std::uint32_t entry) const {
 }
 std::uint32_t HudWorld::cooldownChanges() const { return m_session->spells().cooldownChanges(); }
 std::uint32_t HudWorld::proficiency(std::uint8_t itemClass) const {
-    const auto& known = m_session->proficiencies();
+    const auto& known = m_session->loginState().proficiencies;
     const auto it = known.find(itemClass);
     return it != known.end() ? it->second : 0;
 }
@@ -734,7 +734,7 @@ ui::SpellTextContext HudWorld::spellTextContext() const {
     c.attackPower = static_cast<double>(me->u32(net::uf::UNIT_FIELD_ATTACK_POWER));
     c.rangedAttackPower = static_cast<double>(me->u32(net::uf::UNIT_FIELD_RANGED_ATTACK_POWER));
     c.armor = static_cast<double>(me->u32(net::uf::UNIT_FIELD_RESISTANCES));
-    if (const auto& bind = m_session->bindPoint(); bind && m_db != nullptr) {
+    if (const auto& bind = m_session->loginState().bindPoint; bind && m_db != nullptr) {
         if (const auto areas = m_db->table<db::schema::AreaTable>()) {
             if (const auto row = areas->get().find(bind->area)) {
                 c.home = std::string(row->getLocString(db::schema::AreaTable::kAreaName));

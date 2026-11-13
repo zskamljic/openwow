@@ -2,6 +2,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/net/update_object.hpp"
+#include "packed_guid_packet.hpp"
 #include "packet_end.hpp"
 
 #include <cstring>
@@ -68,9 +69,7 @@ std::expected<CorpseQueryResponse, std::string> parseCorpseQueryResponse(std::sp
 }
 
 std::expected<std::uint64_t, std::string> parsePreResurrect(std::span<const std::uint8_t> payload) {
-    core::ByteReader r(payload);
-    const auto guid = readPackedGuid(r);
-    return finishPacket(r, guid, "pre-resurrect");
+    return parsePackedGuidPacket(payload, "pre-resurrect");
 }
 
 std::vector<std::uint8_t> buildCorpseQuery() { return {}; }

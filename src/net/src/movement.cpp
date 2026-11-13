@@ -1,6 +1,7 @@
 #include "ow/net/movement.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "packed_guid_packet.hpp"
 #include "packet_end.hpp"
 
 #include <algorithm>
@@ -239,9 +240,7 @@ std::expected<SplineMoveState, std::string> parseSplineMove(std::uint32_t op, st
 }
 
 std::expected<std::uint64_t, std::string> parseDismount(std::span<const std::uint8_t> payload) {
-    core::ByteReader r(payload);
-    const auto guid = readPackedGuid(r);
-    return finishPacket(r, guid, "dismount");
+    return parsePackedGuidPacket(payload, "dismount");
 }
 
 std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std::uint8_t> payload) {

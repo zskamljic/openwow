@@ -1,7 +1,5 @@
 # tools/lint.py baseline: existing violations per rule and file (long-function: per function, its length in lines). May only shrink (see tools/lint.py).
-duplicate-body	src/net/src/death.cpp	1
 duplicate-body	src/net/src/gossip.cpp	1
-duplicate-body	src/net/src/movement.cpp	1
 duplicate-body	src/net/src/quest.cpp	1
 duplicate-body	src/ui/src/action_api.cpp	1
 duplicate-body	src/ui/src/chat_api.cpp	2
