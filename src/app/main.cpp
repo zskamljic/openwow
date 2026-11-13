@@ -652,39 +652,40 @@ void startMover(ow::client::Session* session, ow::app::Scene& scene) {
     }
 }
 
-// Owns the state that changes while the front end, GlueXML and the world take turns rendering.
+// The per-frame loop: the front end, GlueXML and the world take turns rendering. It borrows runWindow's locals
+// (all outlive it); pointers rather than references because clang-tidy rejects reference members.
 struct FrameLoop {
-    ow::app::Options* mOptions;
-    ow::gx::Renderer* mGpu;
-    SDL_Window* mWindow;
-    ow::app::Scene* mScene;
-    std::unique_ptr<ow::client::Session>* mSession;
-    ow::app::ObjectPresenter* mPresenter;
-    const ow::vfs::FileSystem* mFs;
-    const ow::db::Database* mDb;
-    std::unique_ptr<ow::app::GlueScreen>* mGlue;
-    WorldUi* mUi;
-    ow::app::ScriptedRun* mScript;
-    ow::app::ClientConfig* mConfig;
-    float* mWheel;
-    std::vector<float>* mFrameTimes;
+    ow::app::Options* m_options;
+    ow::gx::Renderer* m_gpu;
+    SDL_Window* m_window;
+    ow::app::Scene* m_scene;
+    std::unique_ptr<ow::client::Session>* m_session;
+    ow::app::ObjectPresenter* m_presenter;
+    const ow::vfs::FileSystem* m_fs;
+    const ow::db::Database* m_db;
+    std::unique_ptr<ow::app::GlueScreen>* m_glue;
+    WorldUi* m_ui;
+    ow::app::ScriptedRun* m_script;
+    ow::app::ClientConfig* m_config;
+    float* m_wheel;
+    std::vector<float>* m_frameTimes;
 
     bool run() {
-        auto& options = *mOptions;
-        auto& gpu = *mGpu;
-        auto& scene = *mScene;
-        auto& session = *mSession;
-        auto& presenter = *mPresenter;
-        auto& glue = *mGlue;
-        const auto& ui = *mUi;
-        auto& wheel = *mWheel;
-        auto& frameTimes = *mFrameTimes;
-        SDL_Window* window = mWindow;
+        auto& options = *m_options;
+        auto& gpu = *m_gpu;
+        auto& scene = *m_scene;
+        auto& session = *m_session;
+        auto& presenter = *m_presenter;
+        auto& glue = *m_glue;
+        const auto& ui = *m_ui;
+        auto& wheel = *m_wheel;
+        auto& frameTimes = *m_frameTimes;
+        SDL_Window* window = m_window;
         const auto start = std::chrono::steady_clock::now();
         ow::app::FrameClock frameClock{options.frameMs, start};
-        ow::app::FrameLimiter limiter;
+        ow::app::FrameLimiter limiter; // maxFPS, maxFPSBk
         StatusReport report(start);
-        std::uint64_t frames = 0;
+        std::uint64_t frames = 0; // counted for --frames; at the glue screens only while no login step runs
         FramePhases phases;
         while (pumpEvents(gpu, wheel, glue.get(), ui, !options.noInput.value_or(false))) {
             const auto now = std::chrono::steady_clock::now();
@@ -693,12 +694,13 @@ struct FrameLoop {
             if (!enterIfReady(frame)) {
                 return false;
             }
+            // --frames N at the glue screens: count once the login's steps are done.
             const bool settled = glue == nullptr || !glue->busy();
             if (settled) {
                 ++frames;
             }
             if (options.stats && settled && frames > 10) {
-                frameTimes.push_back(frame.dt * 1000.0f);
+                frameTimes.push_back(frame.dt * 1000.0f); // skip warm-up
             }
             if (!render(frame, frames, settled, phases)) {
                 return false;
@@ -718,30 +720,31 @@ struct FrameLoop {
 
 private:
     [[nodiscard]] bool enterIfReady(const ow::app::Frame& frame) const {
-        auto& options = *mOptions;
-        auto& session = *mSession;
-        auto& ui = *mUi;
-        if (auto entered = enteredSession(*mGlue)) {
+        auto& options = *m_options;
+        auto& session = *m_session;
+        auto& ui = *m_ui;
+        // The GlueXML character screen hands the session over the moment the character is in the world.
+        if (auto entered = enteredSession(*m_glue)) {
             session = std::move(entered);
-            return enterWorld(options, *session, *mDb, *mScene) &&
-                   ui.start(mWindow, *mGpu, *mFs, *mDb, mConfig->cvars(), options, *session, frame.t);
+            return enterWorld(options, *session, *m_db, *m_scene) &&
+                   ui.start(m_window, *m_gpu, *m_fs, *m_db, m_config->cvars(), options, *session, frame.t);
         }
         return true;
     }
 
     bool render(const ow::app::Frame& frame, std::uint64_t frames, bool settled, FramePhases& phases) const {
-        auto& options = *mOptions;
-        auto& gpu = *mGpu;
-        auto& scene = *mScene;
-        auto& session = *mSession;
-        auto& presenter = *mPresenter;
-        auto& script = *mScript;
-        auto& ui = *mUi;
-        auto& wheel = *mWheel;
+        auto& options = *m_options;
+        auto& gpu = *m_gpu;
+        auto& scene = *m_scene;
+        auto& session = *m_session;
+        auto& presenter = *m_presenter;
+        auto& script = *m_script;
+        auto& ui = *m_ui;
+        auto& wheel = *m_wheel;
         requestShots(gpu, options, frames, settled);
         std::expected<void, std::string> step;
-        if (*mGlue != nullptr) {
-            step = renderGlue(gpu, frame, **mGlue);
+        if (*m_glue != nullptr) {
+            step = renderGlue(gpu, frame, **m_glue);
         } else {
             if (ui.hud && session) {
                 pressScripted(script.due(frame.t - ui.since), options, *ui.hud, *session, ui.frames.get());
@@ -749,9 +752,9 @@ private:
             if (!ui.framesReady()) {
                 return false;
             }
-            step = stepWorld(frame, options, mWindow, scene, session.get(), presenter, *mDb, options.camera, wheel, ui,
-                             phases);
-            faceOnce(scene, script);
+            step = stepWorld(frame, options, m_window, scene, session.get(), presenter, *m_db, options.camera, wheel,
+                             ui, phases);
+            faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
             step = step.and_then([&] {
                 return phases.time(FramePhases::Phase::Render, [&] {
                     return renderWorld(gpu, scene, options, frame.t, ui, session.get(), presenter);
@@ -806,20 +809,20 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
     float wheel = 0.0f;
     std::vector<float> frameTimes; // ms, for --stats
     FrameLoop loop{
-        .mOptions = &o,
-        .mGpu = &gpu,
-        .mWindow = window.get(),
-        .mScene = &scene,
-        .mSession = &session,
-        .mPresenter = &presenter,
-        .mFs = &fs,
-        .mDb = &db,
-        .mGlue = &glue,
-        .mUi = &hud,
-        .mScript = &script,
-        .mConfig = &config,
-        .mWheel = &wheel,
-        .mFrameTimes = &frameTimes,
+        .m_options = &o,
+        .m_gpu = &gpu,
+        .m_window = window.get(),
+        .m_scene = &scene,
+        .m_session = &session,
+        .m_presenter = &presenter,
+        .m_fs = &fs,
+        .m_db = &db,
+        .m_glue = &glue,
+        .m_ui = &hud,
+        .m_script = &script,
+        .m_config = &config,
+        .m_wheel = &wheel,
+        .m_frameTimes = &frameTimes,
     };
     if (!loop.run()) {
         return 1;

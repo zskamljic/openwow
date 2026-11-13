@@ -193,6 +193,9 @@ private:
     void updateLife(client::Session& session);
     void updateTargeting(client::Session& session, world::PlayerController* player, const world::World& world,
                          const world::Camera& camera);
+    // After updateSelection: the spell bar's update and the ground-targeting cursor, which needs the pick's m_lastPick.
+    void updateTargetingCursor(client::Session& session, world::PlayerController* player, const world::World& world,
+                               const world::Camera& camera);
     void updateSelection(client::Session& session, world::PlayerController* player, const world::World& world,
                          const ObjectPresenter& presenter, const world::Camera& camera);
     void updateCombat(client::Session& session, world::PlayerController* player, const world::World& world,

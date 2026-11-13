@@ -780,8 +780,11 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         m_sendChatPressed = false;
         sendChat(session);
     }
+    // In this order: the ground-spell clicks, then the target changes and the mouse-over pick, then the
+    // spell bar (it sees this frame's target) and the cursor (graded on the frame the pick ran).
     updateTargeting(session, player, world, camera);
     updateSelection(session, player, world, presenter, camera);
+    updateTargetingCursor(session, player, world, camera);
     updateSpellBar(session, player);
     m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
     collectCombatText(session);
@@ -824,6 +827,10 @@ void Hud::updateTargeting(client::Session& session, world::PlayerController* pla
         m_spellBar->cancel(session);
     }
     m_cancelCastPressed = false;
+}
+
+void Hud::updateTargetingCursor(client::Session& session, world::PlayerController* player, const world::World& world,
+                                const world::Camera& camera) {
     m_spellBar->update(session, player, spellTargetOf(session));
     // The targeting cursor follows the place under the mouse, graded at the mouse-over pick's pace.
     if (!m_spellBar->targeting()) {
