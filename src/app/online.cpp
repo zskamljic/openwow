@@ -74,33 +74,36 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     pose.headTwist = model.headTwist;
     const auto speed = (e.flags & world::moveFlag::kWalking) != 0 ? o.speeds().walk : o.speeds().run;
     const auto turning = world::turnAnimation(e.flags, model.turn);
-    if (object::isDead(o)) { // Feign Death too: the client shows it as death
-        pose.animation = world::anim::kDeath;
-        pose.loop = false;
-    } else if (const auto spell = m_spells.animationOf(o.guid(), now); spell && !e.moving && !attacking) {
-        // A spell's animation (the precast loop, the cast one-shot); moving and swinging win.
-        pose.animation = spell->first;
-        pose.loop = spell->second;
-    } else if (swing(pose, o, shown, now, attacking)) {
-        // the swing animation is one-shot and keeps the last frame until the next one
-    } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk); e.moving && moving) {
-        pose.animation = *moving; // by its flags (the client's choice, as for our player)
-    } else if (e.moving) {
-        // On a spline: no flags to go by, so the speed of the path says walk or run.
-        if (e.backward) {
-            pose.animation = world::anim::kWalkBackwards;
-        } else if (e.walking) {
-            pose.animation = world::anim::kWalk;
-        } else {
-            pose.animation = world::anim::kRun;
+    const auto chooseAnimation = [&] {
+        if (object::isDead(o)) { // Feign Death too: the client shows it as death
+            pose.animation = world::anim::kDeath;
+            pose.loop = false;
+        } else if (const auto spell = m_spells.animationOf(o.guid(), now); spell && !e.moving && !attacking) {
+            // A spell's animation (the precast loop, the cast one-shot); moving and swinging win.
+            pose.animation = spell->first;
+            pose.loop = spell->second;
+        } else if (swing(pose, o, shown, now, attacking)) {
+            // the swing animation is one-shot and keeps the last frame until the next one
+        } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk); e.moving && moving) {
+            pose.animation = *moving; // by its flags (the client's choice, as for our player)
+        } else if (e.moving) {
+            // On a spline: no flags to go by, so the speed of the path says walk or run.
+            if (e.backward) {
+                pose.animation = world::anim::kWalkBackwards;
+            } else if (e.walking) {
+                pose.animation = world::anim::kWalk;
+            } else {
+                pose.animation = world::anim::kRun;
+            }
+        } else if (shown.emote && (shown.animation != *shown.emote || !world.unitAnimationFinished(shown.unit))) {
+            // SMSG_EMOTE's one-shot (startEmotes) until it plays out
+            pose.animation = *shown.emote;
+            pose.loop = false;
+        } else if (turning && standState == world::stand::kStand) {
+            pose.animation = *turning; // turning in place: the shuffle
         }
-    } else if (shown.emote && (shown.animation != *shown.emote || !world.unitAnimationFinished(shown.unit))) {
-        // SMSG_EMOTE's one-shot (startEmotes) until it plays out
-        pose.animation = *shown.emote;
-        pose.loop = false;
-    } else if (turning && standState == world::stand::kStand) {
-        pose.animation = *turning; // turning in place: the shuffle
-    }
+    };
+    chooseAnimation();
     if (shown.emote && pose.animation != *shown.emote) {
         shown.emote.reset(); // played out, or something else won
     }
