@@ -614,35 +614,121 @@ void startMover(ow::client::Session* session, ow::app::Scene& scene) {
     }
 }
 
-} // namespace
+// Owns the state that changes while the front end, GlueXML and the world take turns rendering.
+struct FrameLoop {
+    ow::app::Options* mOptions;
+    ow::gx::Renderer* mGpu;
+    SDL_Window* mWindow;
+    ow::app::Scene* mScene;
+    std::unique_ptr<ow::client::Session>* mSession;
+    ow::app::ObjectPresenter* mPresenter;
+    const ow::vfs::FileSystem* mFs;
+    const ow::db::Database* mDb;
+    std::unique_ptr<ow::app::GlueScreen>* mGlue;
+    WorldUi* mUi;
+    ow::app::ScriptedRun* mScript;
+    ow::app::ClientConfig* mConfig;
+    float* mWheel;
+    std::vector<float>* mFrameTimes;
 
-// NOLINTNEXTLINE(misc-const-correctness) the standard fixes main's signature
-int main(int argc, char** argv) {
-    auto parsed = ow::app::parseOptions(argc, argv);
-    if (!parsed) {
-        ow::log::error("{}", parsed.error());
-        return ow::app::usage();
+    bool run() {
+        auto& options = *mOptions;
+        auto& gpu = *mGpu;
+        auto& scene = *mScene;
+        auto& session = *mSession;
+        auto& presenter = *mPresenter;
+        auto& glue = *mGlue;
+        const auto& ui = *mUi;
+        auto& wheel = *mWheel;
+        auto& frameTimes = *mFrameTimes;
+        SDL_Window* window = mWindow;
+        const auto start = std::chrono::steady_clock::now();
+        ow::app::FrameClock frameClock{options.frameMs, start};
+        ow::app::FrameLimiter limiter;
+        StatusReport report(start);
+        std::uint64_t frames = 0;
+        FramePhases phases;
+        while (pumpEvents(gpu, wheel, glue.get(), ui, !options.noInput.value_or(false))) {
+            const auto now = std::chrono::steady_clock::now();
+            phases.ms = {};
+            const ow::app::Frame frame = frameClock.next(now);
+            if (!enterIfReady(frame)) {
+                return false;
+            }
+            const bool settled = glue == nullptr || !glue->busy();
+            if (settled) {
+                ++frames;
+            }
+            if (options.stats && settled && frames > 10) {
+                frameTimes.push_back(frame.dt * 1000.0f);
+            }
+            if (!render(frame, frames, settled, phases)) {
+                return false;
+            }
+            phases.time(FramePhases::Phase::Report,
+                        [&] { report.frame(now, gpu.frameIndex(), scene, session.get(), presenter); });
+            if (options.stats && settled && frames > 10 && glue == nullptr) {
+                phases.logIfSlow(frames, now);
+            }
+            if (options.maxFrames && frames >= *options.maxFrames) {
+                break;
+            }
+            pace(window, gpu, options, limiter);
+        }
+        return true;
     }
-    ow::app::Options o = std::move(*parsed);
 
-    ow::vfs::FileSystem fs;
-    const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the scene
-    if (!mountClient(fs, db, o)) {
-        return 1;
-    }
-    // The client's CVars for both UIs, with Config.wtf for a run a person drives.
-    ow::app::ClientConfig config(ow::app::configFileFor(o));
-    const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
-    std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
-    if (online && !session) {
-        return 1;
+private:
+    [[nodiscard]] bool enterIfReady(const ow::app::Frame& frame) const {
+        auto& options = *mOptions;
+        auto& session = *mSession;
+        auto& ui = *mUi;
+        if (auto entered = enteredSession(*mGlue)) {
+            session = std::move(entered);
+            return enterWorld(options, *session, *mDb, *mScene) &&
+                   ui.start(mWindow, *mGpu, *mFs, *mDb, mConfig->cvars(), options, *session, frame.t);
+        }
+        return true;
     }
 
-    SdlSession const sdl;
-    if (!sdl.ok) {
-        ow::log::error("SDL_Init: {}", SDL_GetError());
-        return 1;
+    bool render(const ow::app::Frame& frame, std::uint64_t frames, bool settled, FramePhases& phases) const {
+        auto& options = *mOptions;
+        auto& gpu = *mGpu;
+        auto& scene = *mScene;
+        auto& session = *mSession;
+        auto& presenter = *mPresenter;
+        auto& script = *mScript;
+        auto& ui = *mUi;
+        auto& wheel = *mWheel;
+        requestShots(gpu, options, frames, settled);
+        std::expected<void, std::string> step;
+        if (*mGlue != nullptr) {
+            step = renderGlue(gpu, frame, **mGlue);
+        } else {
+            if (ui.hud && session) {
+                pressScripted(script.due(frame.t - ui.since), options, *ui.hud, *session, ui.frames.get());
+            }
+            if (!ui.framesReady()) {
+                return false;
+            }
+            step = stepWorld(frame, options, mWindow, scene, session.get(), presenter, *mDb, options.camera, wheel, ui,
+                             phases);
+            faceOnce(scene, script);
+            step = step.and_then([&] {
+                return phases.time(FramePhases::Phase::Render, [&] {
+                    return renderWorld(gpu, scene, options, frame.t, ui, session.get(), presenter);
+                });
+            });
+        }
+        if (!step) {
+            ow::log::error("{}", step.error());
+        }
+        return step.has_value();
     }
+};
+
+int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::ClientConfig& config,
+              std::unique_ptr<ow::client::Session>& session) {
     std::unique_ptr<SDL_Window, WindowDeleter> window(
         SDL_CreateWindow("openwow", o.width, o.height,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
@@ -676,61 +762,60 @@ int main(int argc, char** argv) {
     if (session && !startHud(0.0f)) return 1;
 
     float wheel = 0.0f;
-    const auto start = std::chrono::steady_clock::now();
-    ow::app::FrameClock frameClock{o.frameMs, start};
-    ow::app::FrameLimiter limiter; // maxFPS, maxFPSBk
-    StatusReport report(start);
     std::vector<float> frameTimes; // ms, for --stats
-    std::uint64_t frames = 0;      // counted for --frames; at the glue screens only while no login step runs
-    FramePhases phases;
-    while (pumpEvents(gpu, wheel, glue.get(), hud, !o.noInput.value_or(false))) {
-        const auto now = std::chrono::steady_clock::now();
-        phases.ms = {};
-        const ow::app::Frame f = frameClock.next(now);
-
-        // The GlueXML character screen hands the session over the moment the character is in the world.
-        if (auto entered = enteredSession(glue)) {
-            session = std::move(entered);
-            if (!enterWorld(o, *session, db, scene) || !startHud(f.t)) {
-                return 1;
-            }
-        }
-
-        // --frames N at the glue screens: count once the login's steps are done.
-        const bool settled = glue == nullptr || !glue->busy();
-        if (settled) ++frames;
-        if (o.stats && settled && frames > 10) frameTimes.push_back(f.dt * 1000.0f); // skip warm-up
-
-        requestShots(gpu, o, frames, settled);
-        std::expected<void, std::string> step;
-        if (glue != nullptr) {
-            step = renderGlue(gpu, f, *glue);
-        } else {
-            if (hud.hud && session) {
-                pressScripted(script.due(f.t - hud.since), o, *hud.hud, *session, hud.frames.get());
-            }
-            if (!hud.framesReady()) {
-                return 1;
-            }
-            step = stepWorld(f, o, window.get(), scene, session.get(), presenter, db, o.camera, wheel, hud, phases);
-            faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
-            step = step.and_then([&] {
-                return phases.time(FramePhases::Phase::Render,
-                                   [&] { return renderWorld(gpu, scene, o, f.t, hud, session.get(), presenter); });
-            });
-        }
-        if (!step) {
-            ow::log::error("{}", step.error());
-            return 1;
-        }
-        phases.time(FramePhases::Phase::Report,
-                    [&] { report.frame(now, gpu.frameIndex(), scene, session.get(), presenter); });
-        if (o.stats && settled && frames > 10 && glue == nullptr) {
-            phases.logIfSlow(frames, now);
-        }
-        if (o.maxFrames && frames >= *o.maxFrames) break;
-        pace(window.get(), gpu, o, limiter);
+    FrameLoop loop{
+        .mOptions = &o,
+        .mGpu = &gpu,
+        .mWindow = window.get(),
+        .mScene = &scene,
+        .mSession = &session,
+        .mPresenter = &presenter,
+        .mFs = &fs,
+        .mDb = &db,
+        .mGlue = &glue,
+        .mUi = &hud,
+        .mScript = &script,
+        .mConfig = &config,
+        .mWheel = &wheel,
+        .mFrameTimes = &frameTimes,
+    };
+    if (!loop.run()) {
+        return 1;
     }
     config.save(); // orig: the console's shutdown 0x007673F0 (and the game UI's, 0x00528F00) save Config.wtf
     return finish(gpu, session.get(), o, std::move(frameTimes));
+}
+
+int runApplication(ow::app::Options o) {
+    ow::vfs::FileSystem fs;
+    const ow::db::Database db(fs); // DBC tables, loaded on first use; outlives the scene
+    if (!mountClient(fs, db, o)) {
+        return 1;
+    }
+    // The client's CVars for both UIs, with Config.wtf for a run a person drives.
+    ow::app::ClientConfig config(ow::app::configFileFor(o));
+    const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
+    std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
+    if (online && !session) {
+        return 1;
+    }
+
+    SdlSession const sdl;
+    if (!sdl.ok) {
+        ow::log::error("SDL_Init: {}", SDL_GetError());
+        return 1;
+    }
+    return runWindow(o, fs, db, config, session);
+}
+
+} // namespace
+
+// NOLINTNEXTLINE(bugprone-exception-escape, misc-const-correctness) CLI setup may allocate; main has the C signature
+int main(int argc, char** argv) {
+    auto parsed = ow::app::parseOptions(argc, argv);
+    if (!parsed) {
+        ow::log::error("{}", parsed.error());
+        return ow::app::usage();
+    }
+    return runApplication(std::move(*parsed));
 }

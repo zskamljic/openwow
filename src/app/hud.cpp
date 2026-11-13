@@ -691,8 +691,12 @@ void Hud::showTargetingCursor(std::optional<PlaceState> state) {
 
 void Hud::update(client::Session& session, world::PlayerController* player, const world::World& world,
                  const ObjectPresenter& presenter, const world::Camera& camera) {
-    if (m_target != 0 && session.objects().find(m_target) == nullptr) m_target = 0; // gone: out of range
-    if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) m_attacking = 0;
+    if (m_target != 0 && session.objects().find(m_target) == nullptr) {
+        m_target = 0; // gone: out of range
+    }
+    if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) {
+        m_attacking = 0;
+    }
     // A forced reaction (SMSG_SET_FORCED_REACTIONS) wins over the template test from the player's
     // side. The server sends the whole table, so hand it over when it changed (it arrives at login).
     if (session.forcedReactions() != m_forcedReactions) {
@@ -704,6 +708,27 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         m_sendChatPressed = false;
         sendChat(session);
     }
+    updateTargeting(session, player, world, camera);
+    updateSelection(session, player, world, presenter, camera);
+    updateSpellBar(session, player);
+    m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
+    collectCombatText(session);
+    takeChat(session);
+    if (m_chat.size() > kMaxChatLines) {
+        m_chat.erase(m_chat.begin(), m_chat.end() - kMaxChatLines);
+    }
+
+    // What the server made of CMSG_SET_SELECTION: our own UNIT_FIELD_TARGET (debug output only).
+    if (const auto* self = session.objects().find(session.playerGuid())) {
+        if (const auto serverTarget = self->u64(uf::UNIT_FIELD_TARGET); serverTarget != m_serverTarget) {
+            m_serverTarget = serverTarget;
+            log::debug("hud: the server has our target as {:#x}", serverTarget);
+        }
+    }
+}
+
+void Hud::updateTargeting(client::Session& session, world::PlayerController* player, const world::World& world,
+                          const world::Camera& camera) {
     // A ground spell waiting for its place takes the clicks: the left button casts it where the
     // mouse points, the right one and Escape drop it (FrameXML's ToggleGameMenu asks SpellIsTargeting
     // before it stops a cast). orig: 0x00527360 hands the world point to 0x0080C340.
@@ -725,6 +750,24 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     if (m_cancelCastPressed) m_spellBar->cancel(session);
     m_cancelCastPressed = false;
+    m_spellBar->update(session, player, spellTargetOf(session));
+    // The targeting cursor follows the place under the mouse, graded at the mouse-over pick's pace.
+    if (!m_spellBar->targeting()) {
+        showTargetingCursor(std::nullopt);
+    } else if (m_lastPick == session.now() || !m_cursorState) {
+        std::optional<glm::vec3> place;
+        if (m_mouseX >= 0.0f) {
+            const Ray ray = screenRay(camera, m_mouseX, m_mouseY, m_width, m_height);
+            if (const auto hit = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange)) {
+                place = glm::vec3(*hit);
+            }
+        }
+        showTargetingCursor(m_spellBar->placeState(session, player, place));
+    }
+}
+
+void Hud::updateSelection(client::Session& session, world::PlayerController* player, const world::World& world,
+                          const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_clearPressed) setTarget(session, 0);
     if (m_tabPressed && !session.dead()) tab(session, m_tabReverse);
     if (m_click && !session.dead()) {
@@ -732,6 +775,29 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         // A click on nothing clears the target, as in the client.
         setTarget(session, unitAt(m_click->first, m_click->second, session, world, presenter, camera));
     }
+    updateCombat(session, player, world, presenter, camera);
+    m_clearPressed = m_tabPressed = m_tabReverse = false;
+    m_acceptResurrect = m_declineResurrect = false;
+    m_click.reset();
+    m_rightClick.reset();
+    m_attackPressed = 0;
+    // The unit under the mouse: picked again when the mouse moved, else a few times a second for the
+    // units and the camera that move under a still cursor - not a full pick every frame.
+    if (m_pressed) {
+        m_mouseOver = 0;
+    } else if (const auto now = session.now(); std::exchange(m_mouseMoved, false) || now - m_lastPick >= kPickMs) {
+        m_mouseOver = unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+        m_lastPick = now;
+    }
+    if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead()) {
+        if (const auto* o = nearestAttackable(session)) {
+            setTarget(session, o->guid());
+        }
+    }
+}
+
+void Hud::updateCombat(client::Session& session, world::PlayerController* player, const world::World& world,
+                       const ObjectPresenter& presenter, const world::Camera& camera) {
     // The right button: press on a hostile attacks it, release stops (vanilla auto-attack). While we
     // are dead or a spirit there is nothing to attack (the client refuses it the same way).
     if (m_attackNearest && !session.dead()) {
@@ -755,35 +821,9 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
         player->setCombatTarget(std::nullopt);
     }
     if (m_attacking != 0 && session.attacking() == false) retryAttack(session, player);
-    m_clearPressed = m_tabPressed = m_tabReverse = false;
-    m_acceptResurrect = m_declineResurrect = false;
-    m_click.reset();
-    m_rightClick.reset();
-    m_attackPressed = 0;
-    // The unit under the mouse: picked again when the mouse moved, else a few times a second for the
-    // units and the camera that move under a still cursor - not a full pick every frame.
-    if (m_pressed) {
-        m_mouseOver = 0;
-    } else if (const auto now = session.now(); std::exchange(m_mouseMoved, false) || now - m_lastPick >= kPickMs) {
-        m_mouseOver = unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
-        m_lastPick = now;
-    }
-    if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead())
-        if (const auto* o = nearestAttackable(session)) setTarget(session, o->guid());
-    m_spellBar->update(session, player, spellTargetOf(session));
-    // The targeting cursor follows the place under the mouse, graded at the mouse-over pick's pace.
-    if (!m_spellBar->targeting()) {
-        showTargetingCursor(std::nullopt);
-    } else if (m_lastPick == session.now() || !m_cursorState) {
-        std::optional<glm::vec3> place;
-        if (m_mouseX >= 0.0f) {
-            const Ray ray = screenRay(camera, m_mouseX, m_mouseY, m_width, m_height);
-            if (const auto hit = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange)) {
-                place = glm::vec3(*hit);
-            }
-        }
-        showTargetingCursor(m_spellBar->placeState(session, player, place));
-    }
+}
+
+void Hud::updateSpellBar(client::Session& session, world::PlayerController* player) {
     if (const auto macro = m_spellBar->takeMacro()) runMacro(session, player, *macro);
     if (m_spellBar->takeAttackToggle()) {
         // Auto Attack on the bar: the swing the right button starts, but it stays on until pressed again.
@@ -793,18 +833,6 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
                    (o != nullptr) && canAttack(*o, session)) {
             attack(session, player, *o);
             m_rightDown = true;
-        }
-    }
-    m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
-    collectCombatText(session);
-    takeChat(session);
-    if (m_chat.size() > kMaxChatLines) m_chat.erase(m_chat.begin(), m_chat.end() - kMaxChatLines);
-
-    // What the server made of CMSG_SET_SELECTION: our own UNIT_FIELD_TARGET (debug output only).
-    if (const auto* self = session.objects().find(session.playerGuid())) {
-        if (const auto serverTarget = self->u64(uf::UNIT_FIELD_TARGET); serverTarget != m_serverTarget) {
-            m_serverTarget = serverTarget;
-            log::debug("hud: the server has our target as {:#x}", serverTarget);
         }
     }
 }

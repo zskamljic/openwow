@@ -191,6 +191,13 @@ public:
 private:
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
     void updateLife(client::Session& session);
+    void updateTargeting(client::Session& session, world::PlayerController* player, const world::World& world,
+                         const world::Camera& camera);
+    void updateSelection(client::Session& session, world::PlayerController* player, const world::World& world,
+                         const ObjectPresenter& presenter, const world::Camera& camera);
+    void updateCombat(client::Session& session, world::PlayerController* player, const world::World& world,
+                      const ObjectPresenter& presenter, const world::Camera& camera);
+    void updateSpellBar(client::Session& session, world::PlayerController* player);
     void showTargetingCursor(std::optional<PlaceState> state);
     // A macro slot was pressed: its lines in order, as the client's chat box runs them (T-0195, macro.hpp).
     void runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id);
