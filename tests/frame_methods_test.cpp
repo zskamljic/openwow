@@ -282,7 +282,8 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     ON = tostring(GetCVarBool("Sound_EnableAllSound")) .. "@" .. GetCVar("Sound_EnableAllSound")
     SetCVar("Sound_EnableAllSound", "0")
     OFF = tostring(GetCVarBool("Sound_EnableAllSound"))
-    SetCVar("Nope", "1") -- logged, not an error
+    UNKNOWN_GET = tostring(select(2, pcall(GetCVar, "Nope")))
+    UNKNOWN_SET = tostring(select(2, pcall(SetCVar, "Nope", "1")))
   </Script></Ui>)");
     INFO(errors(ui));
     CHECK(ui.global("MISSING") == "nil");
@@ -290,6 +291,8 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     CHECK(ui.global("NRETURNS") == "0");
     CHECK(ui.global("ON") == "1@1");
     CHECK(ui.global("OFF") == "nil");
+    CHECK(ui.global("UNKNOWN_GET").find("Couldn't find CVar named 'Nope'") != std::string::npos);
+    CHECK(ui.global("UNKNOWN_SET").find("Couldn't find CVar named 'Nope'") != std::string::npos);
     CHECK(ui.vm.errors().empty());
 }
 
