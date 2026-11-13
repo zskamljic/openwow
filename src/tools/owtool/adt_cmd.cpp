@@ -16,6 +16,7 @@
 #include <map>
 #include <print>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -34,17 +35,17 @@ std::string specularSibling(const std::string& path) {
 std::vector<std::uint32_t> textureFlags(std::span<const std::uint8_t> bytes) {
     constexpr std::uint32_t kMtxf = 0x4D545846;
     std::size_t at = 0;
-    while (at + 8 <= bytes.size()) {
+    while (at <= bytes.size() && bytes.size() - at >= 8) {
         std::uint32_t magic = 0;
         std::uint32_t size = 0;
-        std::memcpy(&magic, bytes.data() + at, 4);
-        std::memcpy(&size, bytes.data() + at + 4, 4);
+        std::memcpy(&magic, bytes.subspan(at, 4).data(), 4);
+        std::memcpy(&size, bytes.subspan(at + 4, 4).data(), 4);
         if (size > bytes.size() - at - 8) {
             break;
         }
         if (magic == kMtxf) {
             std::vector<std::uint32_t> flags(size / 4);
-            std::memcpy(flags.data(), bytes.data() + at + 8, flags.size() * 4);
+            std::memcpy(flags.data(), bytes.subspan(at + 8, flags.size() * 4).data(), flags.size() * 4);
             return flags;
         }
         at += 8 + size;
@@ -71,6 +72,44 @@ struct Use {
     }
 };
 
+void processTile(const ow::vfs::FileSystem& fs, std::string_view name, std::size_t& tiles, std::size_t& failed,
+                 std::size_t& withMtxf, std::size_t& skipFlags, std::map<std::string, Use>& missing,
+                 std::map<std::string, Use>& flagged, std::map<std::string, bool>& known) {
+    const auto data = fs.read(name);
+    if (!data) {
+        return;
+    }
+    ++tiles;
+    const auto adt = fmt::parseAdt(*data, false);
+    if (!adt) {
+        ++failed;
+        std::println("parse failed: {}: {}", name, adt.error());
+        return;
+    }
+    const auto flags = textureFlags(*data);
+    if (!flags.empty()) {
+        ++withMtxf;
+    }
+    for (std::size_t i = 0; i < adt->textures.size(); ++i) {
+        const bool skipped = i < flags.size() && (flags[i] & 1) != 0;
+        if (skipped) {
+            ++skipFlags;
+        }
+        const auto& texture = adt->textures[i];
+        auto [it, fresh] = known.try_emplace(texture, false);
+        if (fresh) {
+            it->second = fs.exists(specularSibling(texture));
+        }
+        if (it->second && skipped) {
+            flagged[texture].add(name);
+        }
+        if (it->second || skipped) {
+            continue;
+        }
+        missing[texture].add(name);
+    }
+}
+
 int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::size_t tiles = 0;
     std::size_t failed = 0;
@@ -82,39 +121,7 @@ int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
     fs.list(
         mask,
         [&](std::string_view name) {
-            const auto data = fs.read(name);
-            if (!data) {
-                return;
-            }
-            ++tiles;
-            const auto adt = fmt::parseAdt(*data, false);
-            if (!adt) {
-                ++failed;
-                std::println("parse failed: {}: {}", name, adt.error());
-                return;
-            }
-            const auto flags = textureFlags(*data);
-            if (!flags.empty()) {
-                ++withMtxf;
-            }
-            for (std::size_t i = 0; i < adt->textures.size(); ++i) {
-                const bool skipped = i < flags.size() && (flags[i] & 1);
-                if (skipped) {
-                    ++skipFlags;
-                }
-                const auto& texture = adt->textures[i];
-                auto [it, fresh] = known.try_emplace(texture, false);
-                if (fresh) {
-                    it->second = fs.exists(specularSibling(texture));
-                }
-                if (it->second && skipped) {
-                    flagged[texture].add(name);
-                }
-                if (it->second || skipped) {
-                    continue;
-                }
-                missing[texture].add(name);
-            }
+            processTile(fs, name, tiles, failed, withMtxf, skipFlags, missing, flagged, known);
         },
         0);
     std::println("{} tiles ({} failed to parse), {} distinct textures, {} without an _s sibling", tiles, failed,
@@ -133,6 +140,7 @@ int runTextures(const ow::vfs::FileSystem& fs, const std::string& mask) {
 
 } // namespace
 
+// NOLINTNEXTLINE(misc-use-internal-linkage) main.cpp dispatches this command across translation units.
 int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "textures") {
         return runTextures(fs, args[1]);
