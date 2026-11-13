@@ -516,9 +516,10 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
     const Spellbook& book = m_hud->spellBar().book();
     const auto spell = [&](std::uint32_t id) { return book.find(id); };
     const auto known = [&](std::uint32_t id) { return spells.knows(id); };
-    if (m_auraListsFor != spells.known()) {
-        m_auraListsFor = spells.known();
-        m_auraLists = playerAuraLists(m_auraListsFor, spell, m_db);
+    if (!m_auraListsBuilt || m_auraListsForGeneration != spells.knownGeneration()) {
+        m_auraListsForGeneration = spells.knownGeneration();
+        m_auraLists = playerAuraLists(spells.known(), spell, m_db);
+        m_auraListsBuilt = true;
     }
     const auto& pet = m_session->pet();
     const AuraContext ctx{

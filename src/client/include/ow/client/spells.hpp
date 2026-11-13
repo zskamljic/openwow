@@ -190,6 +190,8 @@ public:
     std::uint8_t nextCastCount();
 
     [[nodiscard]] const std::vector<std::uint32_t>& known() const { return m_known; }
+    // Changes only when the sorted known-spell list changes; consumers can invalidate derived lists in O(1).
+    [[nodiscard]] std::uint64_t knownGeneration() const { return m_knownGeneration; }
     [[nodiscard]] bool knows(std::uint32_t spellId) const;
     [[nodiscard]] const std::array<std::uint32_t, net::kActionButtons>& actionBar() const { return m_actions; }
     // A unit's cast in progress, or null.
@@ -228,6 +230,7 @@ private:
     RuneState m_runes;
     RuneState::Regen m_runeRegen{};
     std::vector<std::uint32_t> m_known;
+    std::uint64_t m_knownGeneration = 0;
     std::array<std::uint32_t, net::kActionButtons> m_actions{};
     std::flat_map<std::uint64_t, UnitCast> m_casts;
     std::flat_map<std::uint64_t, UnitChannel> m_channels;

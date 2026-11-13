@@ -8,8 +8,12 @@
 namespace ow::client {
 
 void SpellState::initialSpells(const net::InitialSpells& spells, std::uint32_t now) {
+    const auto previous = m_known;
     m_known = spells.spells;
     std::ranges::sort(m_known);
+    if (m_known != previous) {
+        ++m_knownGeneration;
+    }
     for (const auto& c : spells.cooldowns) {
         const auto left = std::max(c.cooldown, c.categoryCooldown);
         if (left != 0) {
@@ -43,6 +47,7 @@ void SpellState::learnSpell(const net::SpellChange& change) {
     const auto it = std::ranges::lower_bound(m_known, change.spell);
     if (it == m_known.end() || *it != change.spell) {
         m_known.insert(it, change.spell);
+        ++m_knownGeneration;
     }
     log::debug("spells: learned {}", change.spell);
 }
@@ -55,6 +60,7 @@ void SpellState::supersedeSpell(const net::SpellChange& change) {
 void SpellState::removeSpell(const net::SpellChange& change) {
     if (const auto it = std::ranges::lower_bound(m_known, change.spell); it != m_known.end() && *it == change.spell) {
         m_known.erase(it);
+        ++m_knownGeneration;
     }
     log::debug("spells: removed {}", change.spell);
 }

@@ -325,6 +325,7 @@ TEST_CASE("spell state: SMSG_INITIAL_SPELLS sorts what we know and starts the ru
         {.spellId = 6603},                          // nothing left: no cooldown
     };
     s.initialSpells(spells, 1000);
+    CHECK(s.knownGeneration() == 1);
     CHECK(s.known() == std::vector<std::uint32_t>{133, 168, 6603});
     CHECK(s.knows(168));
     CHECK_FALSE(s.knows(116));
@@ -340,6 +341,9 @@ TEST_CASE("spell state: SMSG_INITIAL_SPELLS sorts what we know and starts the ru
     relearned.spells = {116};
     s.initialSpells(relearned, 2000);
     CHECK(s.known() == std::vector<std::uint32_t>{116});
+    CHECK(s.knownGeneration() == 2);
+    s.initialSpells(relearned, 3000);
+    CHECK(s.knownGeneration() == 2);
 }
 
 TEST_CASE("spell state: SMSG_LEARNED_SPELL, SMSG_SUPERCEDED_SPELL and SMSG_REMOVED_SPELL change the known spells") {
@@ -352,7 +356,9 @@ TEST_CASE("spell state: SMSG_LEARNED_SPELL, SMSG_SUPERCEDED_SPELL and SMSG_REMOV
     const auto l = ow::net::parseLearnedSpell(std::move(learned).data());
     REQUIRE(l);
     s.learnSpell(*l);
+    CHECK(s.knownGeneration() == 2);
     s.learnSpell(*l); // twice is still once
+    CHECK(s.knownGeneration() == 2);
     CHECK(s.known() == std::vector<std::uint32_t>{133, 1459, 6603});
     ow::core::ByteWriter superceded;
     superceded.put(std::uint32_t{133}).put(std::uint32_t{143});
@@ -360,8 +366,10 @@ TEST_CASE("spell state: SMSG_LEARNED_SPELL, SMSG_SUPERCEDED_SPELL and SMSG_REMOV
     REQUIRE(r);
     CHECK(r->replaced == 133);
     s.supersedeSpell(*r);
+    CHECK(s.knownGeneration() == 4);
     CHECK(s.known() == std::vector<std::uint32_t>{143, 1459, 6603});
     s.removeSpell({.spell = 1459, .replaced = 0});
+    CHECK(s.knownGeneration() == 5);
     CHECK(s.known() == std::vector<std::uint32_t>{143, 6603});
     CHECK(!ow::net::parseRemovedSpell({}));
 }

@@ -185,11 +185,12 @@ private:
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
     // What the known spells say about auras (auras.hpp), rebuilt when the known spells change.
     mutable PlayerAuraLists m_auraLists;
-    mutable std::vector<std::uint32_t> m_auraListsFor; // the known spells m_auraLists was built from
-    std::uint64_t m_npcUnit = 0;                       // g_npcGuid 0x00BD07A8
-    std::uint64_t m_questNpcUnit = 0;                  // the quest dialog's giver 0x00C0D648
-    std::vector<ui::ChatLineView> m_postedLines;       // postChatLine's, out with the next takeChatLines
-    std::vector<net::ItemPushResult> m_waitingPushes;  // item pushes whose item's record has not come yet
+    mutable std::uint64_t m_auraListsForGeneration = 0;
+    mutable bool m_auraListsBuilt = false;
+    std::uint64_t m_npcUnit = 0;                      // g_npcGuid 0x00BD07A8
+    std::uint64_t m_questNpcUnit = 0;                 // the quest dialog's giver 0x00C0D648
+    std::vector<ui::ChatLineView> m_postedLines;      // postChatLine's, out with the next takeChatLines
+    std::vector<net::ItemPushResult> m_waitingPushes; // item pushes whose item's record has not come yet
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise
