@@ -8,9 +8,10 @@
 #include <unistd.h>
 
 #include <cerrno>
-#include <cstring>
 #include <format>
 #include <memory>
+#include <span>
+#include <system_error>
 #include <utility>
 
 namespace ow::net {
@@ -20,7 +21,9 @@ struct AddrInfoFree {
     void operator()(addrinfo* a) const { freeaddrinfo(a); }
 };
 
-std::string errnoText(const char* what) { return std::format("{}: {}", what, std::strerror(errno)); }
+std::string errnoText(const char* what) {
+    return std::format("{}: {}", what, std::error_code{errno, std::generic_category()}.message());
+}
 
 } // namespace
 
@@ -106,7 +109,7 @@ std::expected<std::vector<std::uint8_t>, std::string> TcpStream::recvExact(std::
     std::vector<std::uint8_t> out(n);
     std::size_t got = 0;
     while (got < n) {
-        const auto r = ::recv(m_fd, out.data() + got, n - got, 0);
+        const auto r = ::recv(m_fd, std::span{out}.subspan(got).data(), n - got, 0);
         if (r == 0) {
             return std::unexpected("connection closed by peer");
         }
