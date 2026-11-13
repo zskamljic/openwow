@@ -371,6 +371,7 @@ std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
     };
     // A vertical ray only crosses z planes; for x/y planes it stays on p's side.
     constexpr int kMaxDepth = 64;
+    // NOLINTBEGIN(misc-no-recursion) BSP traversal stops past the depth bound of 64 above.
     const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
         if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) {
             return;
@@ -404,6 +405,7 @@ std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
             }
         }
     };
+    // NOLINTEND(misc-no-recursion)
     if (bspNodes.empty()) {
         for (std::uint32_t f = 0; f < indices.size() / 3; ++f) {
             testFace(f);
