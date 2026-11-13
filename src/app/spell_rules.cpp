@@ -500,7 +500,7 @@ UnitState unitState(const object::Object& o) {
     u.standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
     u.mounted = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0;
     u.combatReach = o.f32(uf::UNIT_FIELD_COMBATREACH);
-    for (std::uint16_t s = 0; s < u.costModifier.size(); ++s) {
+    for (std::size_t s = 0; s < u.costModifier.size(); ++s) {
         u.costModifier[s] =
             static_cast<std::int32_t>(o.u32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER_COST_MODIFIER + s)));
         u.costMultiplier[s] = o.f32(static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER_COST_MULTIPLIER + s));

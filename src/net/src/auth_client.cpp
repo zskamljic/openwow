@@ -144,7 +144,8 @@ std::expected<AuthClient, AuthError> AuthClient::login(const std::string& host, 
         return std::unexpected(AuthError{.message = "unexpected reply to proof", .result = {}});
     }
     if (const auto result = static_cast<AuthResult>((*proofHead)[1]); result != AuthResult::Success) {
-        (void)stream->recvExact(2); // trailing login flags; ignore errors
+        // NOLINTNEXTLINE(bugprone-unused-return-value) The rejected login result takes precedence over trailing flags.
+        (void)stream->recvExact(2);
         return std::unexpected(rejected(result));
     }
     // M2(20) accountFlags(4) surveyId(4) loginFlags(2)

@@ -19,8 +19,8 @@ void LoadLog::append(LoadLog&& child, std::string header, int debugLevel) {
         return;
     }
     m_entries.push_back({.level = Level::Info, .text = std::move(header)});
-    m_entries.insert(m_entries.end(), std::make_move_iterator(child.m_entries.begin()),
-                     std::make_move_iterator(child.m_entries.end()));
+    auto entries = std::move(child.m_entries);
+    m_entries.insert(m_entries.end(), std::make_move_iterator(entries.begin()), std::make_move_iterator(entries.end()));
     m_problems += child.m_problems;
 }
 

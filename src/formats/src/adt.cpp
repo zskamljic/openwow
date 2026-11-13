@@ -154,8 +154,8 @@ std::expected<std::vector<AdtLiquid>, std::string> parseMh2o(std::span<const std
         return std::unexpected("truncated MH2O header");
     }
     for (std::uint32_t c = 0; c < 256; ++c) {
-        const auto ofsInstances = core::readAt<std::uint32_t>(d, c * 12);
-        const auto layers = core::readAt<std::uint32_t>(d, c * 12 + 4);
+        const auto ofsInstances = core::readAt<std::uint32_t>(d, std::size_t{c} * 12);
+        const auto layers = core::readAt<std::uint32_t>(d, std::size_t{c} * 12 + 4);
         if (layers == 0) {
             continue;
         }

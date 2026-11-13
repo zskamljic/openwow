@@ -512,7 +512,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
     const auto* skin = &p.skin;
     const auto* vertices = &p.vertices;
     const auto sequence = p.sequence;
-    const auto standLoaded = p.standLoaded;
+    const auto sequenceKeysLoaded = p.standLoaded;
 
     auto model = std::make_unique<Model>();
     model->boundsMin = glm::vec3(m2->bounds[0], m2->bounds[1], m2->bounds[2]);
@@ -528,7 +528,7 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
         }
         model->emitterTextures.push_back(texture);
     }
-    model->adopt(std::move(*m2), sequence, standLoaded);
+    model->adopt(std::move(*m2), sequence, sequenceKeysLoaded);
 
     const std::span<const std::uint16_t> indices = skin->indices;
     if (vertices->empty() || indices.empty()) {

@@ -54,7 +54,7 @@ namespace {
 // The client's cheap cosine (0x007EEA90): a = x·π with f = x − floor(x), cos ≈ 1 − 6f² + 4f³, negated
 // for odd whole parts. Its error is up to ~2%; it is reproduced because it sets the light's angle.
 float clientCos(float angle) {
-    constexpr float kInvPi = 0.31830987f; // 0x00A1E8D4
+    constexpr float kInvPi = 0.31830987f; // NOLINT(modernize-use-std-numbers) exact client bits (0x00A1E8D4)
     // The split (0x005FE800) is floor-based: f in [0, 1) also for negative angles.
     const float x = angle * kInvPi;
     const float whole = std::floor(x);
