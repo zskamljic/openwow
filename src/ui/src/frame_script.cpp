@@ -8,12 +8,15 @@
 
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
+#include "ow/ui/frame_draw.hpp"
 
 #include "ow_lua.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
+#include <cstdint>
 #include <format>
 #include <memory>
 #include <optional>
@@ -401,13 +404,29 @@ void FrameScript::update(float elapsed) {
         const auto list = m_registry.updating();
         const auto it = std::ranges::lower_bound(list, next, {}, &Frame::order);
         if (it == list.end() || (*it)->order() >= count) {
-            return;
+            break;
         }
         Frame& frame = **it;
         next = frame.order() + 1;
         if (frame.visible()) {
             lua_pushnumber(state(), elapsed);
             run(frame, "OnUpdate", 1);
+        }
+    }
+    stepCooldowns();
+}
+
+// The shown Cooldown frames' step (orig: CGCooldown's OnLayerUpdate 0x005EC8F0, after the frame's own OnUpdate; ours
+// after every frame's), on GetTime's millisecond clock. One whose star has finished hides itself (0x0048F620),
+// which runs OnHide: a handler may show or hide others, so this walks by index over the list, which only grows.
+void FrameScript::stepCooldowns() {
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch());
+    const auto nowMs = static_cast<std::uint32_t>(ms.count());
+    for (std::size_t i = 0; i < m_registry.cooldowns().size(); ++i) {
+        Frame& frame = *m_registry.cooldowns()[i];
+        if (frame.cooldown.set && frame.visible() && stepCooldown(frame, nowMs)) {
+            setShown(frame, false);
         }
     }
 }

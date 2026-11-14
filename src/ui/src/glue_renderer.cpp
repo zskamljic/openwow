@@ -121,6 +121,10 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
             if (m_minimap) {
                 m_minimap(item, r);
             }
+        } else if (item.region == nullptr && !item.texture.empty()) {
+            if (const ImageId image = m_images ? m_images(item.texture) : 0; image != 0) {
+                m_draw->image(r, image, item.uv, {item.tint, item.alpha}, {.additive = item.additive});
+            }
         } else if (item.region == nullptr) {
             std::array<glm::vec2, 7> fan{};
             const std::size_t n = sweepFan(r.x, r.y, r.w, r.h, item.sweepFrom, item.sweepTo, fan);

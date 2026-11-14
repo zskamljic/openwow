@@ -8,10 +8,13 @@
 #include "ow/ui/layout.hpp"
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -30,17 +33,44 @@ struct DrawItem {
     float alpha = 1.0f; // the region's alpha times its frame's and every ancestor's
     /// A sweep: the shaded part runs clockwise from 12 o'clock, from `sweepFrom` to `sweepTo` turns (0..1).
     float sweepFrom = 0.0f, sweepTo = 0.0f;
+    /// A cooldown's finishing star or edge (region null): `texture` over `rect`, its texture coordinates top left, top
+    /// right, bottom right, bottom left, tinted, added (the star) or blended.
+    std::string_view texture{};
+    std::array<glm::vec2, 4> uv{};
+    glm::vec3 tint{1.0f};
+    bool additive = false;
 };
 
 /// The shaded part of a cooldown (orig: CGCooldown, black at alpha 0xA0 times the frame's, 0x005EC790): the time
 /// gone so far is clear and the rest dark, the clear part growing clockwise from 12 o'clock; SetReverse swaps the
-/// two. `elapsed` is the part of the cooldown gone (0..1). The edge and the finishing star (edge.blp, star4.blp)
-/// are not drawn yet.
+/// two. `elapsed` is the part of the cooldown gone (0..1). The client textures the fan with star4.blp, whose alpha
+/// is 1 everywhere, so the black shading is the same without it.
 struct CooldownSweep {
     float from = 0.0f, to = 0.0f; ///< turns
     float alpha = 0.0f;
 };
 [[nodiscard]] CooldownSweep cooldownSweep(float elapsed, bool reverse, float frameAlpha);
+
+/// A Cooldown's step once a frame while it is shown (orig: CGCooldown's OnLayerUpdate 0x005EC8F0), `nowMs` on
+/// GetTime's clock: the time gone; once the cooldown is over (or starts in the future: the client compares unsigned),
+/// the finishing star's second starts, or with SetReverse the shading stays a millisecond short of the end. Returns
+/// true when the star's second is over: the frame hides itself.
+[[nodiscard]] bool stepCooldown(Frame& cooldown, std::uint32_t nowMs);
+
+/// The finishing star (orig: 0x005EC1E0's second branch; star4.blp added, tinted 0x50A0FF): in six steps of 1/6 s
+/// its alpha goes 0, 0.5, 1, 0.75, 0.5, 0.25, 0 (times the frame's), it turns up to 45 degrees clockwise and its
+/// texture coordinates shrink to 0.54 (the star grows) and back. `elapsedMs` into its second.
+struct CooldownStar {
+    std::array<glm::vec2, 4> uv{}; ///< top left, top right, bottom right, bottom left
+    float alpha = 0.0f;
+};
+[[nodiscard]] CooldownStar cooldownStar(std::uint32_t elapsedMs, float frameAlpha);
+
+/// SetDrawEdge's edge (orig: 0x005EC1E0's first branch; edge.blp, white at the frame's alpha, drawn in the OVERLAY
+/// layer with blend mode 0): the texture's texture coordinates turned a whole turn over the cooldown, so its line
+/// from the centre follows the sweep, scaled by the frame's effective scale (+0x7C). Top left, top right, bottom
+/// right, bottom left.
+[[nodiscard]] std::array<glm::vec2, 4> cooldownEdge(float elapsed, float scale);
 
 /// A fan over `rect` (pixels, y down) from its centre covering the turns `from`..`to` clockwise from 12 o'clock,
 /// clipped to the rect: the centre, the two rays' ends and the corners between them. Returns how many points.
@@ -61,7 +91,7 @@ private:
     // addFrame()'s parts: the regions of one draw layer, textures or text; a Cooldown's sweep.
     void addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
                     float alpha);
-    void addCooldownSweep(const Frame& frame, const LayoutPass& layout, float alpha);
+    void addCooldown(const Frame& frame, const LayoutPass& layout, float alpha);
 
     std::vector<DrawItem> m_items;
     std::vector<std::pair<Frame*, std::size_t>> m_frames; // the visible ones and their creation index

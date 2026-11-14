@@ -139,7 +139,7 @@ public:
     /// The same with typed arguments: the client's events format theirs ("%d" a Lua number, "%s" a string).
     void fireEvent(std::string_view event, std::span<const EventArg> args);
     /// Once a frame: OnUpdate(elapsed) on every visible frame that has one, in the order they were made.
-    /// Frames a handler creates get theirs from the next frame on.
+    /// Frames a handler creates get theirs from the next frame on. Then the shown Cooldown frames' step.
     void update(float elapsed);
     /// Room in fireEvent's snapshot buffer, in frames: it stops growing once warm (tests).
     [[nodiscard]] std::size_t dispatchCapacity() const { return m_dispatch.capacity(); }
@@ -381,6 +381,7 @@ public:
     std::function<bool(std::string_view name)> addOnLoaded;
 
 private:
+    void stepCooldowns();
     Environment m_environment;
     FrameFactory* m_frameFactory = nullptr;
     Frame* m_focus = nullptr;

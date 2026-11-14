@@ -4,7 +4,6 @@
 #include "ow/ui/widget.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <tuple>
 #include <utility>
@@ -48,7 +47,7 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
         Frame& frame = *all[i];
         // A Cooldown draws its sweep without a region of its own, a Minimap its map.
         if (frame.visible() &&
-            (!frame.regions().empty() || frame.cooldown.duration > 0.0 || frame.type() == "Minimap")) {
+            (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap")) {
             m_frames.emplace_back(&frame, i);
         }
     }
@@ -104,6 +103,65 @@ std::size_t sweepFan(float x, float y, float w, float h, float from, float to, s
     return n;
 }
 
+namespace {
+
+// The finishing star's six steps (orig: tables 0x00AD1434 alpha, 0x00A1D200.. turn in radians, copied reversed after
+// a 0 at 0x00C24254, 0x00AD1418 texture coordinate scale), each 1000/6 ms (0x00A1D1F8, 0x00A1D1FC).
+constexpr std::array<float, 7> kStarAlpha{0.0f, 0.5f, 1.0f, 0.75f, 0.5f, 0.25f, 0.0f};
+constexpr std::array<float, 7> kStarTurn{0.0f,         -0.13037610f, -0.25918141f, -0.39269909f,
+                                         -0.51836282f, -0.65188050f, -0.78539819f};
+constexpr std::array<float, 7> kStarScale{1.0f,        0.69930071f, 0.54054052f, 0.62893081f,
+                                          0.75187969f, 0.625f,      0.86956525f};
+constexpr float kStarStepMs = 166.66667f;
+constexpr std::uint32_t kStarMs = 1000;
+
+// The quad's corners (+-0.5) turned by `radians` and scaled about the texture's centre, as the client's texture
+// coordinates: top left, top right, bottom right, bottom left.
+std::array<glm::vec2, 4> turnedQuad(float radians, float scale) {
+    const float c = std::cos(radians);
+    const float s = std::sin(radians);
+    const auto at = [&](float x, float y) {
+        return glm::vec2{(((c * x) - (s * y)) * scale) + 0.5f, (((s * x) + (c * y)) * scale) + 0.5f};
+    };
+    return {at(-0.5f, -0.5f), at(0.5f, -0.5f), at(0.5f, 0.5f), at(-0.5f, 0.5f)};
+}
+
+} // namespace
+
+bool stepCooldown(Frame& frame, std::uint32_t nowMs) {
+    auto& c = frame.cooldown;
+    c.elapsedMs = nowMs - c.startMs;
+    if (c.elapsedMs < c.durationMs) {
+        return false;
+    }
+    if (c.finishing) {
+        c.finishing = false;
+        return true;
+    }
+    if (c.reverse) {
+        c.elapsedMs = c.durationMs - 1;
+        return false;
+    }
+    c.startMs = nowMs;
+    c.durationMs = kStarMs;
+    c.elapsedMs = 0;
+    c.finishing = true;
+    return false;
+}
+
+CooldownStar cooldownStar(std::uint32_t elapsedMs, float frameAlpha) {
+    const auto ms = static_cast<float>(std::min(elapsedMs, kStarMs - 1));
+    const auto step = std::min(static_cast<std::size_t>(ms * 0.006f), kStarAlpha.size() - 2);
+    const float t = (ms - (static_cast<float>(step) * kStarStepMs)) * 0.006f;
+    const auto lerp = [&](const std::array<float, 7>& v) { return v[step] + ((v[step + 1] - v[step]) * t); };
+    return {.uv = turnedQuad(lerp(kStarTurn), lerp(kStarScale)), .alpha = lerp(kStarAlpha) * frameAlpha};
+}
+
+std::array<glm::vec2, 4> cooldownEdge(float elapsed, float scale) {
+    constexpr float kTurn = -6.2831855f; // 0x00A1D218
+    return turnedQuad(elapsed * kTurn, scale);
+}
+
 void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
                           float alpha) {
     for (const Region* region : frame.regions()) {
@@ -121,14 +179,37 @@ void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::siz
     }
 }
 
-// A Cooldown's sweep, over its regions (it has none of its own in FrameXML), on GetTime's clock.
-void DrawList::addCooldownSweep(const Frame& frame, const LayoutPass& layout, float alpha) {
-    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    const auto elapsed = static_cast<float>((now - frame.cooldown.start) / frame.cooldown.duration);
-    if (const auto rect = layout.rect(frame); rect && elapsed >= 0.0f && elapsed < 1.0f) {
-        const CooldownSweep sweep = cooldownSweep(elapsed, frame.cooldown.reverse, alpha);
-        m_items.push_back(
-            {.region = nullptr, .rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
+// A Cooldown's sweep, its finishing star and its edge, over its regions (it has none of its own in FrameXML), from
+// what its step saw (orig: CGCooldown's OnFrameRender 0x005EBD20: the sweep and the star in the ARTWORK layer,
+// the edge in OVERLAY; the client's colours 0x005EC790 leave only the star in its second, only the others before).
+void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float alpha) {
+    const auto& c = frame.cooldown;
+    const auto rect = layout.rect(frame);
+    if (!rect || !c.set) {
+        return;
+    }
+    if (c.finishing) {
+        const CooldownStar star = cooldownStar(c.elapsedMs, alpha);
+        m_items.push_back({.rect = *rect,
+                           .alpha = star.alpha,
+                           .texture = "interface\\cooldown\\star4.blp",
+                           .uv = star.uv,
+                           .tint = {0x50 / 255.0f, 0xA0 / 255.0f, 1.0f},
+                           .additive = true});
+        return;
+    }
+    if (c.durationMs == 0) {
+        return; // not stepped yet: the client's 0 / 0
+    }
+    const float elapsed = static_cast<float>(c.elapsedMs) / static_cast<float>(c.durationMs);
+    const CooldownSweep sweep = cooldownSweep(elapsed, c.reverse, alpha);
+    m_items.push_back({.rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
+    if (c.drawEdge) {
+        // Blend mode 0 (DISABLE) in the client; drawn blended as every DISABLE texture is (docs/re/ui.md).
+        m_items.push_back({.rect = *rect,
+                           .alpha = alpha,
+                           .texture = "interface\\cooldown\\edge.blp",
+                           .uv = cooldownEdge(elapsed, effectiveScale(frame))});
     }
 }
 
@@ -159,8 +240,8 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
             }
         }
     }
-    if (frame.cooldown.duration > 0.0 && frame.type() == "Cooldown") {
-        addCooldownSweep(frame, layout, alpha);
+    if (frame.cooldown.set) {
+        addCooldown(frame, layout, alpha);
     }
 }
 

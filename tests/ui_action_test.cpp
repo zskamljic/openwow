@@ -15,6 +15,7 @@
 #include "ow/ui/load_log.hpp"
 #include "ow/vfs/filesystem.hpp"
 
+#include <cmath>
 #include <doctest/doctest.h>
 
 #include <array>
@@ -539,7 +540,62 @@ TEST_CASE("actions: Cooldown frames keep SetCooldown for the sweep") {
                   "tostring(Cd:GetDrawEdge())") == "1nil");
     const auto* cd = ui.registry.findFrame("Cd");
     REQUIRE(cd != nullptr);
-    CHECK(cd->cooldown.start == 100.5);
-    CHECK(cd->cooldown.duration == 1.5);
+    CHECK(cd->cooldown.startMs == 100500);
+    CHECK(cd->cooldown.durationMs == 1500);
+    CHECK(cd->cooldown.set);
     CHECK(ui.eval("out = select(2, pcall(Cd.SetCooldown, Cd))") == "Usage: Cd:SetCooldown(start, duration)");
+    // SetCooldown shows the frame (orig: 0x005ECD70).
+    CHECK(ui.eval("Cd:Hide() Cd:SetCooldown(1, 2) out = Cd:IsShown() and \"shown\" or \"hidden\"") == "shown");
+}
+
+// CGCooldown's step (orig: 0x005EC8F0): the sweep, then the star's second, then the frame hides itself; with
+// SetReverse the shading stays a millisecond short of the end; a start in the future finishes at once.
+TEST_CASE("actions: a cooldown's sweep, star and end") {
+    ow::ui::FrameRegistry registry;
+    ow::ui::Frame& cd = registry.createFrame("Cooldown", "Cd", nullptr);
+    REQUIRE(registry.cooldowns().size() == 1);
+    cd.cooldown = {.startMs = 1000, .durationMs = 1500, .set = true};
+    CHECK_FALSE(ow::ui::stepCooldown(cd, 1500));
+    CHECK(cd.cooldown.elapsedMs == 500);
+    CHECK_FALSE(cd.cooldown.finishing);
+    CHECK_FALSE(ow::ui::stepCooldown(cd, 2600));
+    CHECK(cd.cooldown.finishing);
+    CHECK(cd.cooldown.startMs == 2600);
+    CHECK(cd.cooldown.durationMs == 1000);
+    CHECK_FALSE(ow::ui::stepCooldown(cd, 3599));
+    CHECK(ow::ui::stepCooldown(cd, 3600));
+    CHECK_FALSE(cd.cooldown.finishing);
+
+    cd.cooldown = {.startMs = 1000, .durationMs = 1500, .reverse = true, .set = true};
+    CHECK_FALSE(ow::ui::stepCooldown(cd, 9000));
+    CHECK(cd.cooldown.elapsedMs == 1499);
+    CHECK_FALSE(cd.cooldown.finishing);
+
+    cd.cooldown = {.startMs = 5000, .durationMs = 1500, .set = true};
+    CHECK_FALSE(ow::ui::stepCooldown(cd, 4000));
+    CHECK(cd.cooldown.finishing);
+}
+
+// The star's steps (orig: tables 0x00AD1434, 0x00A1D200, 0x00AD1418) and the edge's turn (0x00A1D218).
+TEST_CASE("actions: the cooldown star and edge") {
+    const auto start = ow::ui::cooldownStar(0, 1.0f);
+    CHECK(start.alpha == doctest::Approx(0.0f));
+    CHECK(start.uv[0].x == doctest::Approx(0.0f)); // unturned, unscaled
+    CHECK(start.uv[2].y == doctest::Approx(1.0f));
+    // Half way through the second step (250 ms): alpha 0.75, scale 0.62, turned about -0.195 rad.
+    const auto mid = ow::ui::cooldownStar(250, 0.5f);
+    CHECK(mid.alpha == doctest::Approx(0.375f).epsilon(1e-3));
+    const float scale = (0.69930071f + 0.54054052f) * 0.5f;
+    const float turn = (-0.13037610f - 0.25918141f) * 0.5f;
+    const float c = std::cos(turn);
+    const float s = std::sin(turn);
+    CHECK(mid.uv[0].x == doctest::Approx(((-0.5f * c) + (0.5f * s)) * scale + 0.5f).epsilon(1e-3));
+    CHECK(mid.uv[0].y == doctest::Approx(((-0.5f * s) - (0.5f * c)) * scale + 0.5f).epsilon(1e-3));
+    CHECK(ow::ui::cooldownStar(999, 1.0f).alpha == doctest::Approx(0.0f).epsilon(1e-2));
+    // A quarter of the way: the texture's top left corner turned to the top right (-90 degrees).
+    const auto edge = ow::ui::cooldownEdge(0.25f, 1.0f);
+    CHECK(edge[0].x == doctest::Approx(0.0f).epsilon(1e-4));
+    CHECK(edge[0].y == doctest::Approx(1.0f).epsilon(1e-4));
+    CHECK(edge[1].x == doctest::Approx(0.0f).epsilon(1e-4));
+    CHECK(edge[1].y == doctest::Approx(0.0f).epsilon(1e-4));
 }

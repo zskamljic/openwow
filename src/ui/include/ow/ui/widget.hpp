@@ -219,11 +219,13 @@ public:
     void setMinValue(float v) noexcept { m_minValue = v; }
     void setMaxValue(float v) noexcept { m_maxValue = v; }
     void setValue(float v) noexcept { m_value = v; }
-    /// A Cooldown frame's (orig: CGCooldown, SetCooldown 0x005ECE80 keeps ms at +0x29C/+0x2A0): when it started and
-    /// how long it is, in GetTime's seconds (duration 0: none), and SetReverse/SetDrawEdge.
+    /// A Cooldown frame's (orig: CGCooldown, SetCooldown 0x005ECD70): when it started and how long it is, in GetTime's
+    /// whole milliseconds (+0x29C, +0x2A0), how much of it each frame's step has seen gone (+0x2A4), whether that step
+    /// is in the finishing star's second (+0x2A8), SetReverse (+0x2AC) and SetDrawEdge (+0x3D8). `set`: SetCooldown
+    /// has been called, which loads the star and edge textures (+0x2B0, +0x3D4): nothing is drawn before.
     struct CooldownState {
-        double start = 0.0, duration = 0.0;
-        bool reverse = false, drawEdge = false;
+        std::uint32_t startMs = 0, durationMs = 0, elapsedMs = 0;
+        bool finishing = false, reverse = false, drawEdge = false, set = false;
     };
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) script state, like value
     CooldownState cooldown;
@@ -428,6 +430,8 @@ public:
     /// update visits only those (T-0399). FrameScript::setHandler keeps it.
     [[nodiscard]] std::span<Frame* const> updating() const noexcept { return m_updating; }
     void setUpdating(Frame& frame, bool has);
+    /// The Cooldown frames, in the order they were made: FrameScript::update steps the shown ones each frame.
+    [[nodiscard]] std::span<Frame* const> cooldowns() const noexcept { return m_cooldowns; }
 
     /// A Texture or FontString owned by `parent`.
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
@@ -454,6 +458,7 @@ private:
     std::vector<std::string_view> m_types;
     std::vector<std::unique_ptr<Frame>> m_frames;
     std::vector<Frame*> m_updating; ///< sorted by Frame::order; non-owning (frames live as long as the registry)
+    std::vector<Frame*> m_cooldowns; ///< sorted by Frame::order; non-owning
     std::vector<std::unique_ptr<Region>> m_regions;
     std::vector<std::unique_ptr<FontObject>> m_fonts;
     NameMap<FontObject*> m_namedFonts;

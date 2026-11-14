@@ -1926,9 +1926,18 @@ int setCooldown(lua_State* L) {
     if (lua_isnumber(L, 2) == 0 || lua_isnumber(L, 3) == 0) {
         return lua::raise(L, "Usage: {}:SetCooldown(start, duration)", lua::displayName(frame));
     }
-    // orig: 0x005ECE80 stores both as whole ms.
-    frame.cooldown.start = std::round(lua_tonumber(L, 2) * 1000.0) / 1000.0;
-    frame.cooldown.duration = std::round(lua_tonumber(L, 3) * 1000.0) / 1000.0;
+    // orig: 0x005ECE80 rounds both to whole ms (a 64-bit integer, kept as 32 bits); 0x005ECD70 starts the sweep
+    // over (not in the star's second), loads the textures and shows the frame.
+    const auto ms = [&](int index) {
+        return static_cast<std::uint32_t>(static_cast<std::int64_t>(std::llround(lua_tonumber(L, index) * 1000.0)));
+    };
+    auto& c = frame.cooldown;
+    c.startMs = ms(2);
+    c.durationMs = ms(3);
+    c.elapsedMs = 0;
+    c.finishing = false;
+    c.set = true;
+    owner(L).setShown(frame, true);
     return 0;
 }
 int setReverse(lua_State* L) {

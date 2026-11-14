@@ -69,6 +69,9 @@ std::string_view FrameRegistry::frameType(std::string_view type) const {
 Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame* parent) {
     auto& frame = *m_frames.emplace_back(std::make_unique<Frame>(std::string(type), std::move(name), parent));
     frame.m_order = m_frames.size() - 1;
+    if (frame.type() == "Cooldown") {
+        m_cooldowns.push_back(&frame);
+    }
     if (parent != nullptr) {
         parent->addChild(frame);
     }
