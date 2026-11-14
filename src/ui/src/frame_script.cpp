@@ -420,8 +420,8 @@ void FrameScript::update(float elapsed) {
 // after every frame's), on GetTime's millisecond clock. One whose star has finished hides itself (0x0048F620),
 // which runs OnHide: a handler may show or hide others, so this walks by index over the list, which only grows.
 void FrameScript::stepCooldowns() {
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch());
+    const auto ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch());
     const auto nowMs = static_cast<std::uint32_t>(ms.count());
     for (std::size_t i = 0; i < m_registry.cooldowns().size(); ++i) {
         Frame& frame = *m_registry.cooldowns()[i];

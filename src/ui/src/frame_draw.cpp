@@ -46,8 +46,7 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
     for (std::size_t i = 0; i < all.size(); ++i) {
         Frame& frame = *all[i];
         // A Cooldown draws its sweep without a region of its own, a Minimap its map.
-        if (frame.visible() &&
-            (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap")) {
+        if (frame.visible() && (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap")) {
             m_frames.emplace_back(&frame, i);
         }
     }
@@ -108,10 +107,12 @@ namespace {
 // The finishing star's six steps (orig: tables 0x00AD1434 alpha, 0x00A1D200.. turn in radians, copied reversed after
 // a 0 at 0x00C24254, 0x00AD1418 texture coordinate scale), each 1000/6 ms (0x00A1D1F8, 0x00A1D1FC).
 constexpr std::array<float, 7> kStarAlpha{0.0f, 0.5f, 1.0f, 0.75f, 0.5f, 0.25f, 0.0f};
-constexpr std::array<float, 7> kStarTurn{0.0f,         -0.13037610f, -0.25918141f, -0.39269909f,
-                                         -0.51836282f, -0.65188050f, -0.78539819f};
-constexpr std::array<float, 7> kStarScale{1.0f,        0.69930071f, 0.54054052f, 0.62893081f,
-                                          0.75187969f, 0.625f,      0.86956525f};
+constexpr std::array<float, 7> kStarTurn{
+    0.0f, -0.13037610f, -0.25918141f, -0.39269909f, -0.51836282f, -0.65188050f, -0.78539819f,
+};
+constexpr std::array<float, 7> kStarScale{
+    1.0f, 0.69930071f, 0.54054052f, 0.62893081f, 0.75187969f, 0.625f, 0.86956525f,
+};
 constexpr float kStarStepMs = 166.66667f;
 constexpr std::uint32_t kStarMs = 1000;
 
@@ -190,12 +191,14 @@ void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float a
     }
     if (c.finishing) {
         const CooldownStar star = cooldownStar(c.elapsedMs, alpha);
-        m_items.push_back({.rect = *rect,
-                           .alpha = star.alpha,
-                           .texture = "interface\\cooldown\\star4.blp",
-                           .uv = star.uv,
-                           .tint = {0x50 / 255.0f, 0xA0 / 255.0f, 1.0f},
-                           .additive = true});
+        m_items.push_back({
+            .rect = *rect,
+            .alpha = star.alpha,
+            .texture = "interface\\cooldown\\star4.blp",
+            .uv = star.uv,
+            .tint = {0x50 / 255.0f, 0xA0 / 255.0f, 1.0f},
+            .additive = true,
+        });
         return;
     }
     if (c.durationMs == 0) {
@@ -206,10 +209,12 @@ void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float a
     m_items.push_back({.rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
     if (c.drawEdge) {
         // Blend mode 0 (DISABLE) in the client; drawn blended as every DISABLE texture is (docs/re/ui.md).
-        m_items.push_back({.rect = *rect,
-                           .alpha = alpha,
-                           .texture = "interface\\cooldown\\edge.blp",
-                           .uv = cooldownEdge(elapsed, effectiveScale(frame))});
+        m_items.push_back({
+            .rect = *rect,
+            .alpha = alpha,
+            .texture = "interface\\cooldown\\edge.blp",
+            .uv = cooldownEdge(elapsed, effectiveScale(frame)),
+        });
     }
 }
 

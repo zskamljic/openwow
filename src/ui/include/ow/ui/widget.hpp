@@ -457,7 +457,7 @@ private:
 
     std::vector<std::string_view> m_types;
     std::vector<std::unique_ptr<Frame>> m_frames;
-    std::vector<Frame*> m_updating; ///< sorted by Frame::order; non-owning (frames live as long as the registry)
+    std::vector<Frame*> m_updating;  ///< sorted by Frame::order; non-owning (frames live as long as the registry)
     std::vector<Frame*> m_cooldowns; ///< sorted by Frame::order; non-owning
     std::vector<std::unique_ptr<Region>> m_regions;
     std::vector<std::unique_ptr<FontObject>> m_fonts;

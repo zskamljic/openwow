@@ -35,6 +35,7 @@ struct DrawItem {
     float sweepFrom = 0.0f, sweepTo = 0.0f;
     /// A cooldown's finishing star or edge (region null): `texture` over `rect`, its texture coordinates top left, top
     /// right, bottom right, bottom left, tinted, added (the star) or blended.
+    // NOLINTNEXTLINE(readability-redundant-member-init) clang warns of designated initialisers that skip it without one
     std::string_view texture{};
     std::array<glm::vec2, 4> uv{};
     glm::vec3 tint{1.0f};
@@ -55,7 +56,7 @@ struct CooldownSweep {
 /// GetTime's clock: the time gone; once the cooldown is over (or starts in the future: the client compares unsigned),
 /// the finishing star's second starts, or with SetReverse the shading stays a millisecond short of the end. Returns
 /// true when the star's second is over: the frame hides itself.
-[[nodiscard]] bool stepCooldown(Frame& cooldown, std::uint32_t nowMs);
+[[nodiscard]] bool stepCooldown(Frame& frame, std::uint32_t nowMs);
 
 /// The finishing star (orig: 0x005EC1E0's second branch; star4.blp added, tinted 0x50A0FF): in six steps of 1/6 s
 /// its alpha goes 0, 0.5, 1, 0.75, 0.5, 0.25, 0 (times the frame's), it turns up to 45 degrees clockwise and its
