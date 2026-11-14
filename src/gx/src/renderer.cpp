@@ -244,23 +244,21 @@ void Renderer::createPipeline() {
                                          }); // test triangle: no depth test
 }
 
-std::expected<void, std::string> Renderer::renderFrame(float time, const RecordFn& record) try {
+std::expected<std::optional<std::uint32_t>, std::string> Renderer::acquireImage(const Frame& frame) {
     // A minimised window has a 0x0 surface; no swapchain can exist then. Skip frames.
     int w = 0;
     int h = 0;
     SDL_GetWindowSizeInPixels(m_window, &w, &h);
     if (w == 0 || h == 0 || ((SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED) != 0)) {
         m_resized = true;
-        return {};
+        return std::nullopt;
     }
     if (m_resized) {
         if (auto rc = recreateSwapchain(); !rc) {
             return std::unexpected(rc.error());
         }
     }
-    auto const& frame = m_frames[m_frameIndex % kFramesInFlight];
     const auto& dev = m_device->device();
-
     if (dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX) != vk::Result::eSuccess) {
         return std::unexpected("fence wait failed");
     }
@@ -275,12 +273,47 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         if (auto rc = recreateSwapchain(); !rc) {
             return std::unexpected(rc.error());
         }
-        return {};
+        return std::nullopt;
     }
     if (acquire == vk::Result::eNotReady || acquire == vk::Result::eTimeout) {
         ++m_skippedFrames;
+        return std::nullopt;
+    }
+    return imageIndex;
+}
+
+void Renderer::writeScreenshot(std::span<const std::uint8_t> pixels, vk::Extent2D extent, float time) {
+    if (!m_screenshotPath) {
+        return;
+    }
+    const std::filesystem::path path = *m_screenshotPath; // one screenshot per request
+    m_screenshotPath.reset();
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        log::error("gx: cannot create screenshot {}", path.string());
+        return;
+    }
+    const bool bgr =
+        m_swapchain->format() == vk::Format::eB8G8R8A8Srgb || m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
+    if (writePpm(out, pixels, extent, bgr)) {
+        log::info("gx: screenshot written to {} (frame {}, {:.2f}s)", path.string(), m_frameIndex,
+                  static_cast<double>(time));
+    } else {
+        log::error("gx: failed writing screenshot to {}", path.string());
+    }
+}
+
+std::expected<void, std::string> Renderer::renderFrame(float time, const RecordFn& record) try {
+    auto const& frame = m_frames[m_frameIndex % kFramesInFlight];
+    const auto acquired = acquireImage(frame);
+    if (!acquired) {
+        return std::unexpected(acquired.error());
+    }
+    if (!*acquired) {
         return {};
     }
+    const std::uint32_t imageIndex = **acquired;
+    const auto& dev = m_device->device();
     dev.resetFences(*frame.inFlight);
 
     const auto extent = m_swapchain->extent();
@@ -419,22 +452,9 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
 
     if (readback) {
         (void)dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX);
-        const std::span<const std::uint8_t> src(static_cast<const std::uint8_t*>(readback->data()),
-                                                std::size_t{extent.width} * extent.height * 4);
-        std::ofstream out(*m_screenshotPath, std::ios::binary);
-        if (!out) {
-            log::error("gx: cannot create screenshot {}", m_screenshotPath->string());
-        } else {
-            const bool bgr = m_swapchain->format() == vk::Format::eB8G8R8A8Srgb ||
-                             m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
-            if (writePpm(out, src, extent, bgr)) {
-                log::info("gx: screenshot written to {} (frame {}, {:.2f}s)", m_screenshotPath->string(), m_frameIndex,
-                          static_cast<double>(time));
-            } else {
-                log::error("gx: failed writing screenshot to {}", m_screenshotPath->string());
-            }
-        }
-        m_screenshotPath.reset();
+        writeScreenshot(
+            {static_cast<const std::uint8_t*>(readback->data()), std::size_t{extent.width} * extent.height * 4}, extent,
+            time);
     }
     ++m_frameIndex;
     return {};

@@ -187,6 +187,17 @@ void MovementSender::sendUnchanged(const MoverState& s, std::uint32_t time, std:
     }
 }
 
+void MovementSender::sendVerticalStart(const MoverState& p, const MoverState& s, int vertical, std::uint32_t time,
+                                       std::vector<Packet>& out) {
+    using namespace net::opcode;
+    MoverState start = s;
+    start.forward = p.forward;
+    start.backward = p.backward;
+    start.strafeLeft = p.strafeLeft;
+    start.strafeRight = p.strafeRight;
+    send(vertical > 0 ? MSG_MOVE_START_ASCEND : MSG_MOVE_START_DESCEND, start, time, out);
+}
+
 void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
     using namespace net::opcode;
     if (!m_haveLast) {
@@ -225,12 +236,7 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
     // Each packet says the state as it stands at its step (the original's START_DESCEND has no Forward yet, its STOP
     // still has Descending).
     if (verticalChanged && vertical != 0) {
-        MoverState start = s;
-        start.forward = p.forward;
-        start.backward = p.backward;
-        start.strafeLeft = p.strafeLeft;
-        start.strafeRight = p.strafeRight;
-        send(vertical > 0 ? MSG_MOVE_START_ASCEND : MSG_MOVE_START_DESCEND, start, time, out);
+        sendVerticalStart(p, s, vertical, time, out);
     } else if (verticalChanged) {
         grounded.rising = p.rising;
         grounded.sinking = p.sinking;

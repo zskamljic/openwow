@@ -607,11 +607,8 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     const auto other = castTarget(session, target);
     const CastTarget mine{.unit = me, .self = true, .canAttack = false, .friendly = true, .groupMember = true};
     const CastTarget* to = castTargetFor(*info, other, mine);
-    if ((to != nullptr) && !to->self) {
-        if (const auto r = checkRange(*info, me, *to)) {
-            error(refusal(*r, *info), now);
-            return;
-        }
+    if (refuseRange(*info, me, to, now)) {
+        return;
     }
     // The client's power check, then its effects: a spell that teaches one we know says so and casts nothing.
     if (hasPower(*info, me) && refuseKnown(session, *info, item, now)) {
@@ -642,6 +639,17 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
     send(session, *info, me, targets, item);
+}
+
+bool SpellBar::refuseRange(const SpellInfo& info, const UnitState& me, const CastTarget* to, std::uint32_t now) {
+    if (to == nullptr || to->self) {
+        return false;
+    }
+    if (const auto r = checkRange(info, me, *to)) {
+        error(refusal(*r, info), now);
+        return true;
+    }
+    return false;
 }
 
 bool SpellBar::refuseKnown(const client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,

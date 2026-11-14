@@ -91,6 +91,16 @@ std::optional<float> ClickToMove::turn(float facing, float wanted, float maxStep
     return wrap(left ? facing + step : facing - step);
 }
 
+// orig: 0x007317A0's end - a follow that stopped runs again only once the leader is further than 4.5 yards
+// (at the run speed of 7; scaled by our speed, at least 1x), in 3D; the other actions run at once.
+bool ClickToMove::runs(const Mover& mover, float away3) const {
+    if (m_action == ClickToMoveAction::Follow && !mover.moving) {
+        const float restart = std::max(1.0f, mover.speed * kPerRunSpeed) * kFollowRestart;
+        return restart * restart < away3;
+    }
+    return true;
+}
+
 bool ClickToMove::tooStuck() { return ++m_stuck > kStuckUpdates; }
 
 glm::vec3 ClickToMove::destination(bool towardFacing, const std::optional<glm::vec3>& targetPosition) const {
@@ -181,14 +191,7 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     if (!stuck) {
         m_stuck = 0;
     }
-    // orig: 0x007317A0's end - a follow that stopped runs again only once the leader is further than 4.5 yards
-    // (at the run speed of 7; scaled by our speed, at least 1x), in 3D; the other actions run at once.
-    if (m_action == ClickToMoveAction::Follow && !mover.moving) {
-        const float restart = std::max(1.0f, mover.speed * kPerRunSpeed) * kFollowRestart;
-        step.forward = restart * restart < away3;
-        return step;
-    }
-    step.forward = true;
+    step.forward = runs(mover, away3);
     return step;
 }
 

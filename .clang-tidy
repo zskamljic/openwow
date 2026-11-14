@@ -1,8 +1,8 @@
 # clang-tidy for openwow (T-0206). Starts from everything (`*`) with every finding as an error
 # (`WarningsAsErrors: '*'`), then only disables the checks of other codebases and the ones that
 # contradict docs/STYLE.md - each with its reason below. tools/check.sh runs it, through
-# tools/tidy.py, on the files changed against master only, so it gates new code without a
-# big-bang fix. Run by hand: build the debug preset once (the generated shader headers must
+# tools/tidy.py, on the files changed against master, and fails on a finding anywhere in them: the
+# tree is at 0 (T-0252), so a touched file stays at 0. Run by hand: build the debug preset once (the generated shader headers must
 # exist), then `python3 -I tools/tidy.py` (`--report` tidies the whole tree).
 #
 # Suppression works like lint.py's allow comments, but with clang-tidy's own marker and a reason:

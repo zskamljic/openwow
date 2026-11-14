@@ -349,6 +349,43 @@ std::expected<void, std::string> checkGroupStreams(const WmoGroup& g) {
     return {};
 }
 
+// One of MOGP's subchunks into the group (the first MOTV and MOCV only; `firstColors` says whether one was read).
+std::expected<void, std::string> readGroupChunk(WmoGroup& g, const Chunk& c, bool& firstColors) {
+    const auto s = c.data;
+    if (c.magic == fourcc("MOVI")) {
+        copyRecords(g.indices, s, 2);
+    } else if (c.magic == fourcc("MOVT")) {
+        copyRecords(g.positions, s, 12);
+    } else if (c.magic == fourcc("MONR")) {
+        copyRecords(g.normals, s, 12);
+    } else if (c.magic == fourcc("MOTV") && g.uvs.empty()) { // first UV set only for now
+        copyRecords(g.uvs, s, 8);
+    } else if (c.magic == fourcc("MOCV") && firstColors) {
+        copyRecords(g.colors, s, 4);
+        firstColors = false;
+    } else if (c.magic == fourcc("MOBN")) {
+        readBspNodes(g, s);
+    } else if (c.magic == fourcc("MOPY")) {
+        g.faceFlags.resize(s.size() / 2);
+        for (std::size_t i = 0; i < g.faceFlags.size(); ++i) {
+            g.faceFlags[i] = s[i * 2];
+        }
+    } else if (c.magic == fourcc("MODR")) {
+        copyRecords(g.doodadRefs, s, 2);
+    } else if (c.magic == fourcc("MOBR")) {
+        copyRecords(g.bspFaces, s, 2);
+    } else if (c.magic == fourcc("MLIQ")) {
+        auto liquid = parseMliq(s);
+        if (!liquid) {
+            return std::unexpected(liquid.error());
+        }
+        g.liquid = std::move(*liquid);
+    } else if (c.magic == fourcc("MOBA")) {
+        readBatches(g, s);
+    }
+    return {};
+}
+
 } // namespace
 
 std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t> bytes) {
@@ -374,37 +411,8 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
     readGroupHeader(g, d);
     bool firstColors = true;
     for (const auto& c : topLevelChunks(d.subspan(kHeader))) {
-        const auto s = c.data;
-        if (c.magic == fourcc("MOVI")) {
-            copyRecords(g.indices, s, 2);
-        } else if (c.magic == fourcc("MOVT")) {
-            copyRecords(g.positions, s, 12);
-        } else if (c.magic == fourcc("MONR")) {
-            copyRecords(g.normals, s, 12);
-        } else if (c.magic == fourcc("MOTV") && g.uvs.empty()) { // first UV set only for now
-            copyRecords(g.uvs, s, 8);
-        } else if (c.magic == fourcc("MOCV") && firstColors) {
-            copyRecords(g.colors, s, 4);
-            firstColors = false;
-        } else if (c.magic == fourcc("MOBN")) {
-            readBspNodes(g, s);
-        } else if (c.magic == fourcc("MOPY")) {
-            g.faceFlags.resize(s.size() / 2);
-            for (std::size_t i = 0; i < g.faceFlags.size(); ++i) {
-                g.faceFlags[i] = s[i * 2];
-            }
-        } else if (c.magic == fourcc("MODR")) {
-            copyRecords(g.doodadRefs, s, 2);
-        } else if (c.magic == fourcc("MOBR")) {
-            copyRecords(g.bspFaces, s, 2);
-        } else if (c.magic == fourcc("MLIQ")) {
-            auto liquid = parseMliq(s);
-            if (!liquid) {
-                return std::unexpected(liquid.error());
-            }
-            g.liquid = std::move(*liquid);
-        } else if (c.magic == fourcc("MOBA")) {
-            readBatches(g, s);
+        if (auto read = readGroupChunk(g, c, firstColors); !read) {
+            return std::unexpected(std::move(read.error()));
         }
     }
     if (auto streams = checkGroupStreams(g); !streams) {
@@ -440,6 +448,44 @@ std::optional<float> faceHeightBelow(const WmoGroup& g, std::uint32_t face, cons
 
 } // namespace
 
+namespace {
+
+// The BSP leaves a vertical ray down from p can reach, each leaf's faces given to `testFace`: a vertical ray only
+// crosses z planes; for x/y planes it stays on p's side.
+constexpr int kMaxBspDepth = 64;
+// NOLINTBEGIN(misc-no-recursion) BSP traversal stops past the depth bound kMaxBspDepth.
+template <typename TestFace>
+void walkBspDown(const WmoGroup& g, const std::array<float, 3>& p, std::int16_t index, int depth,
+                 const TestFace& testFace) {
+    if (index < 0 || static_cast<std::size_t>(index) >= g.bspNodes.size() || depth > kMaxBspDepth) {
+        return;
+    }
+    const auto& n = g.bspNodes[static_cast<std::size_t>(index)];
+    if (n.leaf()) {
+        for (std::uint32_t k = 0; k < n.faceCount; ++k) {
+            if (const std::size_t f = std::size_t{n.firstFace} + k; f < g.bspFaces.size()) {
+                testFace(g.bspFaces[f]);
+            }
+        }
+        return;
+    }
+    const int axis = n.flags & 0x3;
+    if (axis > 2) {
+        return;
+    }
+    const float c = p[static_cast<std::size_t>(axis)];
+    // Downwards from c (z), or the side(s) of an x/y plane p is on.
+    if (axis == 2 || c <= n.distance) {
+        walkBspDown(g, p, n.negative, depth + 1, testFace);
+    }
+    if (c >= n.distance) {
+        walkBspDown(g, p, n.positive, depth + 1, testFace);
+    }
+}
+// NOLINTEND(misc-no-recursion)
+
+} // namespace
+
 std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
     std::optional<float> best;
     const auto testFace = [&](std::uint32_t face) {
@@ -447,49 +493,12 @@ std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
             best = z;
         }
     };
-    // A vertical ray only crosses z planes; for x/y planes it stays on p's side.
-    constexpr int kMaxDepth = 64;
-    // NOLINTBEGIN(misc-no-recursion) BSP traversal stops past the depth bound of 64 above.
-    const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
-        if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) {
-            return;
-        }
-        const auto& n = bspNodes[static_cast<std::size_t>(index)];
-        if (n.leaf()) {
-            for (std::uint32_t k = 0; k < n.faceCount; ++k) {
-                const std::size_t f = std::size_t{n.firstFace} + k;
-                if (f < bspFaces.size()) {
-                    testFace(bspFaces[f]);
-                }
-            }
-            return;
-        }
-        const int axis = n.flags & 0x3;
-        if (axis > 2) {
-            return;
-        }
-        const float c = p[static_cast<std::size_t>(axis)];
-        if (axis == 2) { // the ray runs downwards from c
-            self(n.negative, depth + 1);
-            if (c >= n.distance) {
-                self(n.positive, depth + 1);
-            }
-        } else {
-            if (c <= n.distance) {
-                self(n.negative, depth + 1);
-            }
-            if (c >= n.distance) {
-                self(n.positive, depth + 1);
-            }
-        }
-    };
-    // NOLINTEND(misc-no-recursion)
     if (bspNodes.empty()) {
         for (std::uint32_t f = 0; f < indices.size() / 3; ++f) {
             testFace(f);
         }
     } else {
-        walk(0, 0);
+        walkBspDown(*this, p, 0, 0, testFace);
     }
     return best;
 }

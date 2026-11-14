@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 struct SDL_Window;
@@ -99,7 +100,10 @@ private:
     Renderer() = default;
     std::expected<void, std::string> recreateSwapchain();
     void createPipeline();
-    void writeScreenshot(std::uint32_t imageIndex);
+    // renderFrame()'s parts: the frame's swapchain image once the window can show one and the frame's fence is
+    // free (nothing: skip this frame), and the read-back pixels written to the screenshot path.
+    std::expected<std::optional<std::uint32_t>, std::string> acquireImage(const Frame& frame);
+    void writeScreenshot(std::span<const std::uint8_t> pixels, vk::Extent2D extent, float time);
 
     SDL_Window* m_window = nullptr;
     RendererOptions m_options;

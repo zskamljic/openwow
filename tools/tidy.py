@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""clang-tidy driver (.clang-tidy, docs/STYLE.md): gates new code, never the whole legacy tree.
+"""clang-tidy driver (.clang-tidy, docs/STYLE.md): gates every file a change touches, whole.
 
     tools/tidy.py           tidy the files changed against master (src/, tests/) and fail on any
-                            finding whose line a change touched. Needs the debug preset built
+                            finding anywhere in them (T-0252: the tree is at 0, so a touched file
+                            stays at 0). Needs the debug preset built
                             first, for the compile database and the generated shader headers:
                                 cmake --preset debug && cmake --build --preset debug
     tools/tidy.py --report  whole-tree per-check counts, for the periodic review and follow-up
@@ -46,7 +47,6 @@ EXCLUDE_FILES = {  # GENERATED: tool output that clang-tidy misreads; vma.cpp is
 MAX_DEPENDENT_TUS = 24
 WORKERS = max(1, min(8, int(os.environ.get("OPENWOW_TIDY_WORKERS", "8"))))
 FINDING = re.compile(r"(?m)^(?P<file>[^:\n]+):(?P<line>\d+):(?P<col>\d+): (?:error|warning): (?P<text>.*) \[(?P<check>[^,\]]+)[^\]]*\]$")
-HUNK = re.compile(r"(?m)^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def git(*args: str) -> str:
@@ -89,7 +89,6 @@ def scope_tus() -> list[str]:
 
 
 # A moved file's new path -> its old one: its hunks are the ones the move changed, not the whole file (T-0233).
-RENAMED: dict[str, str] = {}
 
 
 def changed_files() -> dict[str, str | None]:
@@ -101,8 +100,7 @@ def changed_files() -> dict[str, str | None]:
     while i < len(fields) and fields[i]:
         status = fields[i]
         if status.startswith(("R", "C")):  # a rename or copy names the old path, then the new one
-            old, rel = fields[i + 1], fields[i + 2]
-            RENAMED[rel] = old
+            rel = fields[i + 2]
             i += 3
         else:
             rel = fields[i + 1]
@@ -114,14 +112,6 @@ def changed_files() -> dict[str, str | None]:
             out.setdefault(rel, None)
     return out
 
-
-def changed_hunks(rev: str | None, rel: str) -> list[tuple[int, int]]:
-    """(first_line, count) ranges of the diff for rel; a whole untracked file is one range."""
-    if rev is None:
-        return [(1, len((ROOT / rel).read_text(errors="ignore").splitlines()))]
-    paths = [RENAMED[rel], rel] if rel in RENAMED else [rel]
-    diff = git("diff", "-U0", "-M", rev, "--", *paths)
-    return [(int(m.group(1)), max(int(m.group(2) or "1"), 1)) for m in HUNK.finditer(diff)]
 
 
 def dependents(header_rel: str, tus: list[str]) -> list[str]:
@@ -136,12 +126,10 @@ def dependents(header_rel: str, tus: list[str]) -> list[str]:
     return hits
 
 
-def tidy_one(tu: str, header_filter: str = "", line_filter: str = "") -> str:
+def tidy_one(tu: str, header_filter: str = "") -> str:
     cmd = ["clang-tidy", "-p", "build/debug", "--quiet"]
     if header_filter:
         cmd.append(f"--header-filter={header_filter}")
-    if line_filter:
-        cmd.append(f"--line-filter={line_filter}")
     cmd.append(tu)
     try:
         proc = subprocess.run(
@@ -168,15 +156,12 @@ def parse_findings(text: str) -> list[tuple[str, int, str, str]]:
 
 
 def bare_nolint(changed: dict[str, str | None]) -> list[tuple[str, int, str, str]]:
-    """The .clang-tidy policy: NOLINT needs the check name and a reason. Changed lines only, so
-    a legacy bare NOLINT does not block an unrelated change."""
+    """The .clang-tidy policy: NOLINT needs the check name and a reason. Whole changed files, as
+    the findings are."""
     out = []
-    for rel, rev in changed.items():
-        hunk_lines = {line for first, count in changed_hunks(rev, rel) for line in range(first, first + count)}
+    for rel in changed:
         lines = (ROOT / rel).read_text(errors="ignore").splitlines()
         for i, line in enumerate(lines, 1):
-            if i not in hunk_lines:
-                continue
             comment = line[line.index("//"):] if "//" in line else ""
             m = re.search(r"\b(NOLINTNEXTLINE|NOLINT)\b", comment)
             if not m:
@@ -231,20 +216,14 @@ def main() -> int:
                       f"{h} are not tidied - list them by hand once in a while (tools/tidy.py --report)")
                 break
             run.setdefault(dep, "")
-    ranges = {rel: changed_hunks(rev, rel) for rel, rev in changed.items()}
     print(f"tidy.py: {len(changed)} changed file(s), {len(headers)} changed header(s), {len(run)} TU(s) to tidy")
 
     findings: list[tuple[str, int, str, str]] = []
     process_errors = 0
     if run:
         header_filter = "|".join(re.escape(str((ROOT / h).resolve())) for h in headers)
-        line_filter = json.dumps([
-            {"name": str((ROOT / rel).resolve()),
-             "lines": [[first, first + count - 1] for first, count in file_ranges]}
-            for rel, file_ranges in ranges.items()
-        ])
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-            tidy = partial(tidy_one, header_filter=header_filter, line_filter=line_filter)
+            tidy = partial(tidy_one, header_filter=header_filter)
             for text in pool.map(tidy, sorted(run)):
                 if text.startswith("__process_error__"):
                     process_errors += 1
@@ -255,20 +234,16 @@ def main() -> int:
 
     findings = sorted(set(findings))  # a header's finding arrives once per TU that includes it
 
-    def touched(rel: str, line: int) -> bool:
-        return any(first <= line < first + count for first, count in ranges.get(rel, []))
-
+    # A dependent TU also reports its own (unchanged) lines and the changed headers' findings arrive through
+    # it: only the changed files are gated.
     gated = sorted((rel, line, check, text) for rel, line, check, text in [*findings, *bare_nolint(changed)]
-                   if touched(rel, line))
+                   if rel in changed)
     for rel, line, check, text in gated:
         print(f"{rel}:{line}: error: {text} [{check}]")
     if gated:
-        print("tidy findings on changed lines, by check:")
+        print("tidy findings in changed files, by check:")
         for check, n in Counter(c for _, _, c, _ in gated).most_common():
             print(f"  {n:4d}  {check}")
-    ungated = sum(1 for rel, line, check, _text in findings if not touched(rel, line))
-    if ungated:
-        print(f"({ungated} finding(s) outside changed lines are not gated; tools/tidy.py --report for the whole tree)")
     if process_errors:
         print(f"tidy.py: {process_errors} TU(s) failed to process - fix the clang parse errors above")
         return 1

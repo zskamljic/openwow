@@ -11,7 +11,7 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
   CMakeLists.txt); the naming is enforced by clang-tidy's `readability-identifier-naming` (`.clang-tidy`).
 - Every `if`/`else`/`for`/`while` body takes braces, even one line; conditions are explicit (`ptr != nullptr`,
   `count != 0`, not `if (ptr)`); one declaration per statement; `[[nodiscard]]` on functions whose result
-  must not be ignored. clang-tidy enforces these on changed lines (T-0213).
+  must not be ignored. clang-tidy enforces these on every changed file, whole (T-0213, T-0252).
 - **Ownership:** `std::unique_ptr` by default, `std::shared_ptr` only for real shared ownership, no naked
   `new`/`delete`, no `malloc`. Wrap C handles (StormLib, Vulkan/VMA, SDL, OpenSSL, Win32) in RAII types.
   Raw pointers and references only as non-owning observers.
@@ -61,9 +61,9 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
 3. The debug build (clang) with `-Werror`.
 4. **`tools/tidy.py`**: clang-tidy, configured in `.clang-tidy` (everything on, `WarningsAsErrors: '*'`,
    every disabled check carrying its reason and naming encoded in `readability-identifier-naming`). It runs
-   on the files changed against `master` only and fails when a changed line has a finding, so the tree
-   ratchets toward the checks without a big-bang fix (whole-tree counts: `tools/tidy.py --report`, the
-   input for follow-up tasks). A changed header pulls in the TUs that include it. Positional aggregates
+   on the files changed against `master` and fails on any finding in them, anywhere in the file: the
+   whole tree is at 0 findings (T-0252), so a file a change touches stays clean (whole-tree counts and
+   locations: `tools/tidy.py --report [--list]`). A changed header pulls in the TUs that include it. Positional aggregates
    are forbidden (`modernize-use-designated-initializers`); a deliberate exception is suppressed with
    clang-tidy's marker, the check name and a reason - bare `NOLINT` is itself a finding:
    `// NOLINT(performance-enum-size) AnimationData.dbc spells the id this way`. The mingw hook DLL is

@@ -4,7 +4,7 @@
 #                             files only) + all tests (data tests if the client is present) + the gcc
 #                             build with -Werror (no tests: it keeps the code standard C++ both accept)
 #   tools/check.sh --hook     also build the hook preset
-#   tools/check.sh --quick    the cheap gates only, in seconds: lint, clang-format, clang-tidy on changed lines
+#   tools/check.sh --quick    the cheap gates only, in seconds: lint, clang-format, clang-tidy on changed files
 #                             (builds the debug preset only when it was never built). No tests, no gcc build and
 #                             no land stamp: run it while working, then the full check before land.sh (T-0381)
 #   always: tools/lint.py (project rules, baseline may only shrink) and clang-format --dry-run over

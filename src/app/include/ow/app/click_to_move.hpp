@@ -119,6 +119,8 @@ private:
     [[nodiscard]] glm::vec3 destination(bool towardFacing, const std::optional<glm::vec3>& targetPosition) const;
     bool tooStuck();
     Step arrive(Step step, const Mover& mover, const std::optional<glm::vec3>& targetPosition);
+    // Whether to run this update: a stopped follow only once the leader is far enough (`away3`: squared, in 3D).
+    [[nodiscard]] bool runs(const Mover& mover, float away3) const;
     // orig: 0x00731650. The facing after this frame's turn toward `wanted`; empty once we face it.
     std::optional<float> turn(float facing, float wanted, float maxStep);
 

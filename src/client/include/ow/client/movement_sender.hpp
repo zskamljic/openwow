@@ -79,6 +79,9 @@ private:
     void send(std::uint32_t opcode, const MoverState& state, std::uint32_t time, std::vector<Packet>& out);
     void sendKeyChanges(const MoverState& p, const MoverState& grounded, std::uint32_t time, std::vector<Packet>& out);
     void sendUnchanged(const MoverState& s, std::uint32_t time, std::vector<Packet>& out);
+    // MSG_MOVE_START_ASCEND or _DESCEND, with the horizontal keys as they were before this frame's changes.
+    void sendVerticalStart(const MoverState& p, const MoverState& s, int vertical, std::uint32_t time,
+                           std::vector<Packet>& out);
     // The facing a change is judged by: on a transport the one in its frame, else the world's.
     [[nodiscard]] static float facing(const MoverState& state);
 
