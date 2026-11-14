@@ -56,6 +56,19 @@ struct ActionWorld : ow::ui::GameWorld {
     std::map<std::pair<std::uint32_t, std::uint64_t>, bool> reach; // (spell, unit): in range
     std::uint32_t shooting = 0;                                    // the auto-repeat spell
     std::map<std::uint32_t, ow::ui::MacroView> macros;
+    std::array<std::vector<std::uint32_t>, 2> companionLists;
+    std::vector<std::uint32_t> on;           // spellOn's answer
+    std::map<std::uint32_t, std::string> creatures; // creatureName's
+    std::span<const std::uint32_t> companions(ow::ui::CompanionType type) const override {
+        return type == ow::ui::CompanionType::Unknown ? std::span<const std::uint32_t>()
+                                                      : companionLists.at(static_cast<std::size_t>(type));
+    }
+    bool spellOn(std::uint32_t spellId) const override { return std::ranges::contains(on, spellId); }
+    void turnCompanionOff(std::uint32_t spellId) override { done.push_back("off " + std::to_string(spellId)); }
+    std::string_view creatureName(std::uint32_t entry) const override {
+        const auto it = creatures.find(entry);
+        return it != creatures.end() ? std::string_view(it->second) : std::string_view();
+    }
     std::optional<ow::ui::MacroView> macro(std::uint32_t id) const override {
         const auto it = macros.find(id);
         return it != macros.end() ? std::optional(it->second) : std::nullopt;
@@ -317,6 +330,54 @@ TEST_CASE("actions: what a slot holds") {
     CHECK(ui.eval("out = tostring(IsConsumableAction(100)) .. tostring(IsConsumableAction(1))") == "1nil");
     CHECK(ui.eval("out = tostring(GetActionText(12)) .. tostring(GetActionText(1))") == "Pullnil");
     CHECK(ui.eval("out = select(2, pcall(HasAction))") == "Usage: HasAction(slot)");
+}
+
+// T-0435 (docs/re/companions.md): the companion functions over the lists, and what the action and cursor
+// functions say of a companion (0x005A8F10, 0x00515200).
+TEST_CASE("actions: companions") {
+    ActionUi ui;
+    constexpr std::uint32_t kBombay = 10673, kRex = 10674, kHorse = 458;
+    auto& cat = ui.world.spell(kBombay, "Bombay Cat", "", "Interface\\Icons\\INV_Box_PetCarrier_01");
+    cat.companion = ow::ui::CompanionType::Critter;
+    cat.creature = 7385;
+    ui.world.spell(kRex, "Cornish Rex Cat", "", "").companion = ow::ui::CompanionType::Critter;
+    auto& horse = ui.world.spell(kHorse, "Brown Horse", "", "Interface\\Icons\\Ability_Mount_RidingHorse");
+    horse.companion = ow::ui::CompanionType::Mount;
+    horse.creature = 284;
+    horse.activeIcon = "Interface\\Icons\\Active";
+    horse.activeIconId = 1;
+    ui.world.companionLists = {std::vector<std::uint32_t>{kRex, kBombay}, std::vector<std::uint32_t>{kHorse}};
+    ui.world.creatures[7385] = "Bombay Cat";
+
+    CHECK(ui.eval("out = GetNumCompanions('CRITTER') .. GetNumCompanions('mount') .. GetNumCompanions(1 == 1 and 'Mount')") ==
+          "211");
+    CHECK(ui.eval("out = select(2, pcall(GetNumCompanions, 'PET'))") == "Usage: GetNumCompanions(type)");
+    // creature, its name (nil while not cached), spell, icon, on (1 or nil); nothing past the end.
+    CHECK(ui.eval("local c, n, s, i, a = GetCompanionInfo('CRITTER', 2) out = c .. n .. s .. i .. tostring(a)") ==
+          "7385Bombay Cat10673Interface\\Icons\\INV_Box_PetCarrier_01nil");
+    CHECK(ui.eval("local c, n, s, i = GetCompanionInfo('CRITTER', 1) out = c .. tostring(n) .. s .. tostring(i)") ==
+          "0nil10674nil");
+    CHECK(ui.eval("out = select('#', GetCompanionInfo('CRITTER', 3)) .. select('#', GetCompanionInfo('MOUNT', -1))") ==
+          "00");
+    CHECK(ui.eval("out = select(2, pcall(GetCompanionInfo, 'CRITTER', 0))") == "Usage: GetCompanionInfo(type, index)");
+    // While it is on, the active icon (it has an activeIconID) and 1.
+    ui.world.on = {kHorse};
+    CHECK(ui.eval("local _, _, _, i, a = GetCompanionInfo('MOUNT', 1) out = i .. a") == "Interface\\Icons\\Active1");
+
+    // CallCompanion casts it; DismissCompanion turns off the type's that are on.
+    CHECK(ui.eval("CallCompanion('CRITTER', 2) CallCompanion('CRITTER', 5) DismissCompanion('MOUNT') "
+                  "DismissCompanion('CRITTER') out = ''") == "");
+    CHECK(ui.world.done == std::vector<std::string>{"cast 10673", "off 458"});
+
+    // An action slot or the cursor holding one: "companion", its index + 1, its type (and the slot's spell).
+    ui.world.bar[20] = kBombay;
+    CHECK(ui.eval("local t, i, k, id = GetActionInfo(21) out = t .. i .. k .. id") == "companion2CRITTER10673");
+    CHECK(ui.eval("PickupCompanion('MOUNT', 1) local t, i, k = GetCursorInfo() out = t .. i .. k") ==
+          "companion1MOUNT");
+    // Picked up again: put down; with another spell held, that one is dropped alone.
+    CHECK(ui.eval("PickupCompanion('MOUNT', 1) out = select('#', GetCursorInfo())") == "0");
+    CHECK(ui.eval("PickupCompanion('MOUNT', 1) PickupCompanion('CRITTER', 1) out = select('#', GetCursorInfo())") ==
+          "0");
 }
 
 TEST_CASE("actions: UseAction, the page, and moving actions with the cursor") {

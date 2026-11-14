@@ -22,6 +22,7 @@ add_executable(ow_tests
     chat_test.cpp
     collision_test.cpp
     combat_test.cpp
+    companions_test.cpp
     runes_test.cpp
     spell_test.cpp
     pet_test.cpp
