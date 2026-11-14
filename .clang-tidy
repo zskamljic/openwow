@@ -39,6 +39,9 @@
 #     per-symbol includes contradict them.
 #   portability-avoid-pragma-once - every header in the tree uses #pragma once (docs/STYLE.md); include
 #     guards would be the odd one out, and every compiler we build with supports it.
+#   cppcoreguidelines-avoid-const-or-ref-data-members - the renderers, caches and builders are
+#     non-copyable and hold their dependencies (device, file system, DBC tables) by reference; the
+#     check's concern, a reference breaking assignment, does not apply (the user, 2026-11-14, T-0252).
 #   cppcoreguidelines-pro-type-union-access - glm's vec4 (x/y/z/w) and the reverse-engineered
 #     structs (M2Vec3 and friends) use unions by design.
 #   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
@@ -71,6 +74,7 @@ Checks: >
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
   -cppcoreguidelines-pro-type-union-access,
   -portability-avoid-pragma-once,
   -modernize-use-trailing-return-type,
