@@ -42,3 +42,21 @@ class, subclass, display id, inventory type, material and sheath (tests/item_que
 A bag in these packets is the inventory slot of the bag item (19..22, 67..73), 255 the player's own slots.
 Verified live (owtest/Owtwo): a backpack stack moved (SWAP_INV_ITEM 23 -> 26), the sword stored into the backpack
 (AUTOSTORE 255/15 -> 255) and put back on (SWAP_INV_ITEM 25 -> 15).
+
+## Equipment sets
+
+T-0434 (docs/re/equipment-sets.md). A set's 19 item guids are the equipment slots 0..18: 0 empty, 1 ignored. Strings
+are read into the client's buffers by 0x0047B480 (name 0x80, icon 0x100: a longer one leaves the reader past the end
+and everything after reads as zero).
+
+| Opcode | Dir | Layout | Client |
+|---|---|---|---|
+| `0x4BC` SMSG_EQUIPMENT_SET_LIST | S>C | u32 count; per set (at most 10 read): packed guid, u32 index, cstring name, cstring icon, 19 packed guids | `0x005AF490` |
+| `0x137` SMSG_EQUIPMENT_SET_SAVED | S>C | u32 index, packed guid (0 drops the set) | `0x005AF6C0` |
+| `0x4D6` SMSG_EQUIPMENT_SET_USE_RESULT | S>C | u8 result (0 ok, 4 the bags are full) | `0x005AF710` |
+| `0x4BD` CMSG_EQUIPMENT_SET_SAVE | C>S | packed set guid (0 new), u32 index, cstring name, cstring icon, 19 packed guids | `0x005ADE50` |
+| `0x13E` CMSG_DELETEEQUIPMENT_SET | C>S | packed set guid | `0x005AE260` |
+| `0x4D5` CMSG_EQUIPMENT_SET_USE | C>S | 19 x (packed item guid, u8 bag, u8 slot): guid 1 leaves the slot | `0x005ADA20` |
+
+Verified live against AzerothCore 2026-11-14 (Owcastbar): two saves answered with SAVED guids 1 and 2, the sets came
+back in the next login's list, and a use was answered with result 0.

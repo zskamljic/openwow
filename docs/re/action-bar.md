@@ -129,7 +129,7 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   item comes through 0x005A7890. `GetActionInfo` (0x005A8F10) returns "spell", the book index + 1, "spell" and the
   id; "item" and the id; or "macro" and the macro's index + 1 (0x00564AB0: the macro's place in the list 0x00BEAE20,
   -1 when it is not there, so 0). A companion spell gives "companion", its index + 1 and "CRITTER"/"MOUNT"; an
-  equipment set "equipmentset" and its name: we keep neither.
+  equipment set "equipmentset" and its name (T-0434, docs/re/equipment-sets.md); we keep no companions.
 - **The macro list** (0x00BEAE20, 72 ids, built by 0x00566240): the account's macros at 0..35 and the character's
   at 36..71, each set sorted by name ignoring case (qsort with 0x00564A80 -> 0x0076E780). A macro record
   (0x006F6020 by id): +0x20 name, +0x60 icon name, +0x564 its spell and +0x568 its item as its lines name them
