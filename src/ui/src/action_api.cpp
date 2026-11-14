@@ -279,10 +279,19 @@ template <typename Accept> const object::Object* wornCopy(const GameWorld& world
 
 /// Whether the player carries a copy of `entry` with charges left: worn, in the backpack or the bags (orig:
 /// 0x00754A20 with flags 0x20, every slot group; the bank and the keyring are not kept, so not walked).
+// orig: Inventory_FindByEntry with flags 0x20 and no group bits walks the groups 0x247 (0x00753A50): worn 0..18, the
+// bag slots 19..22 and what they hold, the backpack 23..38, the keyring 86..117 and the currency tokens 118..149 -
+// not the bank (group 8).
 bool carriesCharged(const GameWorld& world, std::uint32_t entry, const RecordCharges& record) {
     const auto charged = [&](const object::Object& item) { return hasChargesLeft(item, record); };
     if (wornCopy(world, entry, charged) != nullptr) {
         return true;
+    }
+    for (int slot = invslot::kKeyring; slot < invslot::kCount; ++slot) {
+        const auto* item = itemAt(world, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
+        if (item != nullptr && item->u32(net::uf::OBJECT_FIELD_ENTRY) == entry && charged(*item)) {
+            return true;
+        }
     }
     for (int bag = 0; bag <= 4; ++bag) {
         for (int slot = 0, size = containerSize(world, bag); slot < size; ++slot) {

@@ -426,4 +426,12 @@ TEST_CASE("bags: IsEquippedAction reads Item.dbc and the worn slots" * doctest::
     CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "nil");
     ui.world.set(kSword, uf::ITEM_FIELD_SPELL_CHARGES, 1);
     CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "1");
+    // The walk for a charged copy covers the keyring (0x00753A50 group 0x40), not the bank (group 8).
+    ui.world.set(kSword, uf::ITEM_FIELD_SPELL_CHARGES, 0);
+    ui.world.place(24, 0);
+    ui.world.place(40, 0x4000000000000099ULL); // in the bank: not looked at, the worn one counts
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "1");
+    ui.world.place(40, 0);
+    ui.world.place(86, 0x4000000000000099ULL); // on the keyring
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "nil");
 }
