@@ -254,6 +254,37 @@ float axis(bool positive, bool negative) { return (positive ? 1.0f : 0.0f) - (ne
 
 void PlayerController::setCombatTarget(std::optional<glm::dvec3> position) { m_combatTarget = position; }
 
+// Attacking something out of reach: face it and close the distance (the client does the same;
+// the server refuses the swing with SMSG_ATTACKSWING_NOTINRANGE until we are close enough).
+// Driven by the target alone, not by the server having accepted the attack: that is the one
+// thing that cannot happen until we are in reach.
+void PlayerController::chaseCombatTarget(const glm::dvec3& target, PlayerInput& in) {
+    const glm::dvec3 to = target - m_position;
+    const float distance = std::hypot(static_cast<float>(to.x), static_cast<float>(to.y));
+    if (distance > kMeleeReach) {
+        m_orientation = std::atan2(static_cast<float>(to.y), static_cast<float>(to.x));
+        in.forward = true;
+        in.backward = in.turnLeft = in.turnRight = false;
+        in.strafeLeft = in.strafeRight = false;
+    }
+}
+
+// Flying (T-0203): with canFly the jump key takes off (CMovement_StartFlying 0x00989890 clears Falling and sets
+// Flying) and then ascends; losing canFly in the air ends the flight in a fall.
+void PlayerController::updateFlying(const PlayerInput& in) {
+    if (m_flying && !canFly) {
+        m_flying = false;
+        m_airborne = true;
+        m_jumped = false;
+        m_verticalSpeed = 0.0f;
+        m_stateTime = 0.0f;
+    } else if (!m_flying && canFly && in.jump && !swimming()) {
+        m_flying = true;
+        m_airborne = m_jumped = false;
+        m_verticalSpeed = 0.0f;
+    }
+}
+
 void PlayerController::update(float dt, const PlayerInput& input, const CollisionFn& collide) {
     dt = std::clamp(dt, 0.0f, kMaxFrameTime);
     PlayerInput in = input;
@@ -281,19 +312,8 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         updateCombat(dt);
         return;
     }
-    // Attacking something out of reach: face it and close the distance (the client does the same;
-    // the server refuses the swing with SMSG_ATTACKSWING_NOTINRANGE until we are close enough).
-    // Driven by the target alone, not by the server having accepted the attack: that is the one
-    // thing that cannot happen until we are in reach.
     if (m_combatTarget && !m_airborne) {
-        const glm::dvec3 to = *m_combatTarget - m_position;
-        const float distance = std::hypot(static_cast<float>(to.x), static_cast<float>(to.y));
-        if (distance > kMeleeReach) {
-            m_orientation = std::atan2(static_cast<float>(to.y), static_cast<float>(to.x));
-            in.forward = true;
-            in.backward = in.turnLeft = in.turnRight = false;
-            in.strafeLeft = in.strafeRight = false;
-        }
+        chaseCombatTarget(*m_combatTarget, in);
     }
 
     steer(dt, in);
@@ -302,19 +322,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     const float side = axis(in.strafeLeft || (in.steer && in.turnLeft), in.strafeRight || (in.steer && in.turnRight));
     const bool moving = fwd != 0.0f || side != 0.0f;
 
-    // Flying (T-0203): with canFly the jump key takes off (CMovement_StartFlying 0x00989890 clears Falling and sets
-    // Flying) and then ascends; losing canFly in the air ends the flight in a fall.
-    if (m_flying && !canFly) {
-        m_flying = false;
-        m_airborne = true;
-        m_jumped = false;
-        m_verticalSpeed = 0.0f;
-        m_stateTime = 0.0f;
-    } else if (!m_flying && canFly && in.jump && !swimming()) {
-        m_flying = true;
-        m_airborne = m_jumped = false;
-        m_verticalSpeed = 0.0f;
-    }
+    updateFlying(in);
     const bool wasAirborne = m_airborne;
     m_stateTime += dt;
     if (!m_flying && !m_airborne && in.jump) {
@@ -379,6 +387,55 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
 // The swim bits the movement packets need are set here too (MoveState), and so is the swim pitch
 // (swimPitch()), along which forward and backward take us. `velocity` is the frame's ground velocity; swimming
 // tilts its forward part along the pitch and wading slows it.
+void PlayerController::swimStep(float dt, PlayerInput& in, glm::vec2& velocity, float surface, float swimHeight) {
+    // "At the surface" means the body is at its floating depth, so the head is out of the water. The
+    // settling stops exactly there, so the test needs a little slack or the state flips on rounding.
+    const bool atSurface = static_cast<float>(m_position.z) > surface - kSwimDepth * 1.25f;
+    m_swim = atSurface ? SwimState::Surface : SwimState::Under;
+    // Downward positive, like the packets and like the jump speed the client sends.
+    const bool rise = in.jump;
+    const bool sink = in.sink;
+    // The swim speeds: forward (and up and down) at the swim speed, backward at the swim-back speed (the
+    // original: 4.72 yards/s each way, 2.36 per 0.5 s heartbeat; T-0203).
+    if (velocity != glm::vec2(0.0f)) {
+        velocity = glm::normalize(velocity) * (in.backward && !in.forward ? swimBackSpeed : swimSpeed);
+    }
+    m_verticalSpeed = (rise ? -swimSpeed : 0.0f) + (sink ? swimSpeed : 0.0f);
+    // The pitch tilts the forward part of the motion: the client's 3D direction is (cos p cos f,
+    // cos p sin f, sin p) while swimming (CMovement_ComputeDirection @ 0x00987E30).
+    updateSwimPitch(in);
+    const glm::vec2 facing(std::cos(m_orientation), std::sin(m_orientation));
+    const float ahead = glm::dot(velocity, facing);
+    velocity -= facing * (ahead * (1.0f - std::cos(m_swimPitch)));
+    m_verticalSpeed -= ahead * std::sin(m_swimPitch);
+    // With neither key held nor a pitched stroke we stay at our depth: the client's swim step moves
+    // vertically only for the ascend/descend flags and the pitch (CMovement_SwimStep has no buoyancy). Only
+    // at the surface do we settle onto the floating depth, which keeps the head out of the water. Downward
+    // is positive, so rising towards the surface is negative here.
+    if (!rise && !sink && atSurface && m_verticalSpeed == 0.0f) {
+        m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt, -kSwimSettleSpeed,
+                                     kSwimSettleSpeed);
+    }
+    m_swimBob =
+        atSurface ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod) : 0.0f;
+    // Never rise above the floating depth. Higher, the water over the feet drops below the stop height,
+    // swimming ends, and the held Space turns into a jump out of open water (seen live, T-0155). The bob's
+    // crest stays a little under that height too.
+    constexpr float kStopMargin = 0.01f;
+    const float highest = std::min(surface - kSwimDepth + m_swimBob, surface - (swimHeight - kSwimStop) - kStopMargin);
+    if (m_verticalSpeed < 0.0f) {
+        m_verticalSpeed = std::max(m_verticalSpeed, -(highest - static_cast<float>(m_position.z)) / dt);
+    }
+    m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
+    in.jump = false;               // a jump while swimming is a swim up, not a jump
+    m_move.swimming = true;
+    m_move.flying = false;
+    m_move.swimBackward = in.backward;
+    m_move.rising = rise;
+    m_move.sinking = sink;
+    m_move.pitch = m_swimPitch;
+}
+
 void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity) {
     m_swimTime += dt;
     m_liquidHeight = m_liquid ? m_liquid({m_position.x, m_position.y}) : std::nullopt;
@@ -386,55 +443,7 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
 
     const float swimHeight = m_shape.height * kSwimStart; // orig: 0x00730D10
     if (m_liquidHeight && depth > (swimming() ? swimHeight - kSwimStop : swimHeight)) {
-        const float surface = *m_liquidHeight;
-        // "At the surface" means the body is at its floating depth, so the head is out of the water. The
-        // settling stops exactly there, so the test needs a little slack or the state flips on rounding.
-        const bool atSurface = static_cast<float>(m_position.z) > surface - kSwimDepth * 1.25f;
-        m_swim = atSurface ? SwimState::Surface : SwimState::Under;
-        // Downward positive, like the packets and like the jump speed the client sends.
-        const bool rise = in.jump;
-        const bool sink = in.sink;
-        // The swim speeds: forward (and up and down) at the swim speed, backward at the swim-back speed (the
-        // original: 4.72 yards/s each way, 2.36 per 0.5 s heartbeat; T-0203).
-        if (velocity != glm::vec2(0.0f)) {
-            velocity = glm::normalize(velocity) * (in.backward && !in.forward ? swimBackSpeed : swimSpeed);
-        }
-        m_verticalSpeed = (rise ? -swimSpeed : 0.0f) + (sink ? swimSpeed : 0.0f);
-        // The pitch tilts the forward part of the motion: the client's 3D direction is (cos p cos f,
-        // cos p sin f, sin p) while swimming (CMovement_ComputeDirection @ 0x00987E30).
-        updateSwimPitch(in);
-        const glm::vec2 facing(std::cos(m_orientation), std::sin(m_orientation));
-        const float ahead = glm::dot(velocity, facing);
-        velocity -= facing * (ahead * (1.0f - std::cos(m_swimPitch)));
-        m_verticalSpeed -= ahead * std::sin(m_swimPitch);
-        // With neither key held nor a pitched stroke we stay at our depth: the client's swim step moves
-        // vertically only for the ascend/descend flags and the pitch (CMovement_SwimStep has no buoyancy). Only
-        // at the surface do we settle onto the floating depth, which keeps the head out of the water. Downward
-        // is positive, so rising towards the surface is negative here.
-        if (!rise && !sink && atSurface && m_verticalSpeed == 0.0f) {
-            m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt,
-                                         -kSwimSettleSpeed, kSwimSettleSpeed);
-        }
-        m_swimBob = atSurface
-                        ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod)
-                        : 0.0f;
-        // Never rise above the floating depth. Higher, the water over the feet drops below the stop height,
-        // swimming ends, and the held Space turns into a jump out of open water (seen live, T-0155). The bob's
-        // crest stays a little under that height too.
-        constexpr float kStopMargin = 0.01f;
-        const float highest =
-            std::min(surface - kSwimDepth + m_swimBob, surface - (swimHeight - kSwimStop) - kStopMargin);
-        if (m_verticalSpeed < 0.0f) {
-            m_verticalSpeed = std::max(m_verticalSpeed, -(highest - static_cast<float>(m_position.z)) / dt);
-        }
-        m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
-        in.jump = false;               // a jump while swimming is a swim up, not a jump
-        m_move.swimming = true;
-        m_move.flying = false;
-        m_move.swimBackward = in.backward;
-        m_move.rising = rise;
-        m_move.sinking = sink;
-        m_move.pitch = m_swimPitch;
+        swimStep(dt, in, velocity, *m_liquidHeight, swimHeight);
         return;
     }
 
@@ -772,20 +781,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
     const glm::vec3 up(0.0f, 0.0f, std::max(height, bound));
     const glm::vec3 lo = glm::min(glm::min(end, glm::vec3(0.0f)), glm::vec3(0.0f, 0.0f, start)) - 1.0f;
     const glm::vec3 hi = glm::max(end + up, up) + 1.0f;
-    m_triangles.clear();
-    collide(m_position, lo, hi, m_triangles);
-    m_waterTriangles.clear();
-    if (m_liquidTriangles) {
-        m_liquidTriangles(m_position, lo, hi, m_waterTriangles);
-        // The client's liquid test is two-sided (FUN_009836B0) and our sweep is not: both windings.
-        const std::size_t count = m_waterTriangles.size();
-        for (std::size_t i = 0; i < count; ++i) {
-            const auto& t = m_waterTriangles[i];
-            if (const auto flipped = CollisionTriangle::make(t.v[0], t.v[2], t.v[1])) {
-                m_waterTriangles.push_back(*flipped);
-            }
-        }
-    }
+    gatherCameraTriangles(collide, lo, hi);
     const auto& ray = ConvexShape::ray();
     const auto probe = [&](const glm::vec3& from, const glm::vec3& direction, float length) {
         auto hit = sweep(ray, from, direction, length, m_triangles);
@@ -819,28 +815,54 @@ Camera PlayerController::camera(const CollisionFn& collide) {
         distance = pulledIn(m_cameraDistance, distance, kCameraMargin, 0.0f);
     }
     glm::vec3 eye = from + back * distance;
-    // orig: 0x006061D0. The camera never sits within kCameraWaterLift of a water surface: one that close
-    // above or below it moves it that far to the far side of its own position, and a frustum test of
-    // the world from there puts it back on the view if anything is in the way.
     if (distance > 0.0f && !m_waterTriangles.empty()) {
-        const glm::vec3 top = eye + glm::vec3(0.0f, 0.0f, kCameraWaterLift);
-        if (const auto hit = sweep(ray, top, glm::vec3(0.0f, 0.0f, -1.0f), 2.0f * kCameraWaterLift, m_waterTriangles)) {
-            // The surface's height under the camera, from the plane of the triangle hit (exact, where the
-            // sweep's distance stops a skin short).
-            const auto& t = m_waterTriangles[hit->triangle];
-            const float surface =
-                t.v[0].z - (t.normal.x * (eye.x - t.v[0].x) + t.normal.y * (eye.y - t.v[0].y)) / t.normal.z;
-            eye.z = surface >= eye.z ? surface - kCameraWaterLift : surface + kCameraWaterLift;
-            const std::array passes{FrustumPass{.scale = kCameraFrustumScale, .triangles = m_triangles}};
-            const auto again = frustumPullIn(eye, from, distance,
-                                             cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), passes);
-            if (again.touched) {
-                eye = from + back * again.distance;
-            }
-        }
+        eye = offWater(eye, from, back, distance);
     }
     cam.position = m_position + glm::dvec3(eye);
     return cam;
+}
+
+void PlayerController::gatherCameraTriangles(const CollisionFn& collide, const glm::vec3& lo, const glm::vec3& hi) {
+    m_triangles.clear();
+    collide(m_position, lo, hi, m_triangles);
+    m_waterTriangles.clear();
+    if (!m_liquidTriangles) {
+        return;
+    }
+    m_liquidTriangles(m_position, lo, hi, m_waterTriangles);
+    // The client's liquid test is two-sided (FUN_009836B0) and our sweep is not: both windings.
+    const std::size_t count = m_waterTriangles.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& t = m_waterTriangles[i];
+        if (const auto flipped = CollisionTriangle::make(t.v[0], t.v[2], t.v[1])) {
+            m_waterTriangles.push_back(*flipped);
+        }
+    }
+}
+
+// orig: 0x006061D0. The camera never sits within kCameraWaterLift of a water surface: one that close
+// above or below it moves it that far to the far side of its own position, and a frustum test of
+// the world from there puts it back on the view if anything is in the way.
+glm::vec3 PlayerController::offWater(glm::vec3 eye, const glm::vec3& from, const glm::vec3& back,
+                                     float distance) const {
+    const glm::vec3 top = eye + glm::vec3(0.0f, 0.0f, kCameraWaterLift);
+    const auto hit =
+        sweep(ConvexShape::ray(), top, glm::vec3(0.0f, 0.0f, -1.0f), 2.0f * kCameraWaterLift, m_waterTriangles);
+    if (!hit) {
+        return eye;
+    }
+    // The surface's height under the camera, from the plane of the triangle hit (exact, where the
+    // sweep's distance stops a skin short).
+    const auto& t = m_waterTriangles[hit->triangle];
+    const float surface = t.v[0].z - (t.normal.x * (eye.x - t.v[0].x) + t.normal.y * (eye.y - t.v[0].y)) / t.normal.z;
+    eye.z = surface >= eye.z ? surface - kCameraWaterLift : surface + kCameraWaterLift;
+    const std::array passes{FrustumPass{.scale = kCameraFrustumScale, .triangles = m_triangles}};
+    const auto again =
+        frustumPullIn(eye, from, distance, cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), passes);
+    if (again.touched) {
+        eye = from + back * again.distance;
+    }
+    return eye;
 }
 
 void PlayerController::startFalling() {
@@ -991,6 +1013,15 @@ std::optional<glm::vec3> PlayerController::contactMotion(const glm::vec3& p, con
 // used up begins a fall (CMovement_BeginFall: on flat ground it lands in the same frame - the original
 // sends a run of MSG_MOVE_FALL_LAND in a corner - and the air move finds the way out, or drops the unit
 // off the rock it climbed). Then followGround().
+std::optional<float> PlayerController::capAtStepHeight(double z, const glm::vec3& move, float remaining) const {
+    const double top = m_stepStartZ + m_shape.stepHeight;
+    if (z + move.z <= top) {
+        return remaining;
+    }
+    remaining *= static_cast<float>((top - z) / move.z);
+    return remaining < kMinMove ? std::nullopt : std::optional<float>(remaining);
+}
+
 void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
     constexpr int kMaxContacts = 5; // the client also gives up after 5 short moves
     const double z0 = m_position.z;
@@ -1039,15 +1070,12 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step) {
             heading = glm::normalize(glm::vec2(dir));
         }
         if (m_stepping && move.z > kMoveEpsilon) {
-            const double top = m_stepStartZ + m_shape.stepHeight;
-            const double z = z0 + p.z;
-            if (z + move.z > top) {
-                remaining *= static_cast<float>((top - z) / move.z);
-                if (remaining < kMinMove) {
-                    startFalling(); // the climb is at the step height: it is over
-                    return;
-                }
+            const auto capped = capAtStepHeight(z0 + p.z, move, remaining);
+            if (!capped) {
+                startFalling(); // the climb is at the step height: it is over
+                return;
             }
+            remaining = *capped;
         }
     }
     // A climb that got nowhere this frame (an overhang, a face it cannot get over) ends in a fall, as the

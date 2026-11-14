@@ -345,6 +345,18 @@ public:
     void setCameraAspect(float aspect) { m_cameraAspect = aspect; }
 
 private:
+    // moveOnGround()'s cut of a rising sub-move at the step height while climbing (`z` where it starts); nothing
+    // when too little is left, which ends the climb.
+    [[nodiscard]] std::optional<float> capAtStepHeight(double z, const glm::vec3& move, float remaining) const;
+    // updateSwim()'s part in water deep enough to swim: speeds, pitch, the surface's settle and bob, the move flags.
+    void swimStep(float dt, PlayerInput& in, glm::vec2& velocity, float surface, float swimHeight);
+    // update()'s parts: closing on a combat target out of reach, and taking off or ending a flight.
+    void chaseCombatTarget(const glm::dvec3& target, PlayerInput& in);
+    void updateFlying(const PlayerInput& in);
+    // camera()'s parts: the world's and the water's triangles in the probe box (the water in both windings), and
+    // the eye moved off a water surface it would sit too close to.
+    void gatherCameraTriangles(const CollisionFn& collide, const glm::vec3& lo, const glm::vec3& hi);
+    [[nodiscard]] glm::vec3 offWater(glm::vec3 eye, const glm::vec3& from, const glm::vec3& back, float distance) const;
     float m_runSpeed = kRunSpeed, m_walkSpeed = kWalkSpeed, m_backwardSpeed = kBackwardSpeed, m_turnRate = kTurnRate;
     float m_eyeHeight = 1.8f;
     float m_cameraDistance = 6.0f;
