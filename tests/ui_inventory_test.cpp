@@ -230,7 +230,9 @@ TEST_CASE("bags: using an item, and its cooldown") {
     CHECK(ui.eval("out = strjoin(' ', GetContainerItemCooldown(0, 9))") == "0 0 0"); // an empty slot
     CHECK(ui.eval("out = strjoin(' ', GetItemCooldown(118))") == "10 60 1");
     CHECK(ui.eval("out = strjoin(' ', GetItemCooldown('|Hitem:118:0:0|h[x]|h'))") == "10 60 1");
-    CHECK(ui.eval("out = strjoin(' ', GetItemCooldown('Minor Healing Potion'))") == "0 0 0"); // by name: not done
+    // By name (0x00709DE0): the name table 0x00CA1168 holds the item objects' names (0x0070AA40); the potions are one.
+    CHECK(ui.eval("out = strjoin(' ', GetItemCooldown('minor healing potion'))") == "10 60 1");
+    CHECK(ui.eval("out = strjoin(' ', GetItemCooldown('Major Healing Potion'))") == "0 0 0");
     // The record gives the use spell charges: with none left the container answers three zeros (0x005D7D90),
     // unless the record's are negative (the item goes with its last charge and cannot be seen at 0).
     auto& spell = ui.world.cache[118].spells[0];
@@ -329,7 +331,7 @@ TEST_CASE("bags: who may use an item (0x006DC3F0)") {
     CHECK(ow::ui::itemUseError(w, item) == "ERR_CANT_USE_ITEM");
 }
 
-TEST_CASE("bags: GetItemInfo answers from the cache only") {
+TEST_CASE("bags: GetItemInfo answers from the cache only, by an item object's name too") {
     BagUi ui;
     auto& potion = ui.world.cache[118];
     potion.itemLevel = 5;
@@ -340,7 +342,10 @@ TEST_CASE("bags: GetItemInfo answers from the cache only") {
           "Minor Healing Potion||cffffffff|Hitem:118:0:0:0:0:0:0:0:20|h[Minor Healing Potion]|h|r|1|5|1|||5||"
           "Interface\\Icons\\Icon218|5");
     CHECK(ui.eval("out = select(9, GetItemInfo('item:25:0:0'))") == "INVTYPE_WEAPON");
-    CHECK(ui.eval("out = select('#', GetItemInfo(999)) .. select('#', GetItemInfo('Worn Shortsword'))") == "00");
+    // The sword is an item object the player wears, so its name finds it (0x00709DE0 -> the name table 0x00CA1168);
+    // a name no item object has finds nothing.
+    CHECK(ui.eval("out = select('#', GetItemInfo(999)) .. select('#', GetItemInfo('Worn Shortsword'))") == "011");
+    CHECK(ui.eval("out = select('#', GetItemInfo('Worn Longsword'))") == "0");
     CHECK(ui.eval("out = tostring(pcall(GetItemInfo))").starts_with("false"));
 }
 

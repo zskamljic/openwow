@@ -210,6 +210,7 @@ struct MacroView {
     std::string name;
     std::string icon; ///< a texture name in Interface\Icons ("INV_Misc_QuestionMark": the macro's spell or item's)
     std::size_t index = 0;
+    std::string body; ///< its lines, joined with '\n' (orig: record +0x160)
 };
 
 /// A spell's numbers for the player as its tooltip shows them (T-0333; orig: the tooltip builder 0x006238A0 asks
@@ -440,6 +441,12 @@ public:
     [[nodiscard]] virtual std::optional<AuraView> aura(const object::Object& /*unit*/,
                                                        const AuraQuery& /*query*/) const {
         return std::nullopt;
+    }
+    /// Whether one of `unit`'s aura slots holds `spellId` with slot flag 0x10 (the player can cancel it), as a
+    /// macro's spell icon asks before showing its active icon (orig: 0x00566AC0 over CGUnit_C_AuraSpellAt and
+    /// 0x00565510, every slot in order).
+    [[nodiscard]] virtual bool hasCancelableAura(std::uint64_t /*unit*/, std::uint32_t /*spellId*/) const {
+        return false;
     }
     /// The units whose auras the server updated since the last frame, one entry per packet (for UNIT_AURA, which
     /// fires once per unit).

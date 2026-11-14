@@ -95,6 +95,7 @@ add_executable(ow_tests
     utf8_test.cpp
     textures_test.cpp
     ui_action_test.cpp
+    ui_macro_test.cpp
     ui_chat_test.cpp
     ui_log_lines_test.cpp
     ui_tooltip_test.cpp

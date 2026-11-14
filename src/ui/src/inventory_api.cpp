@@ -714,8 +714,8 @@ int useInventoryItem(lua_State* L) {
     return 0;
 }
 
-/// The item an item function's first argument names (orig: 0x00709DE0): an entry number, or a string holding
-/// "item:<entry>" (a link). The client also finds a cached item by its name (0x0053F3B0): not done, 0.
+/// The item an item function's first argument names: an entry number, or a string as itemByName reads it (orig:
+/// 0x00709DE0: a link, or an item object's name).
 std::uint32_t itemArg(lua_State* L, const char* usage, bool raise) {
     if (lua_type(L, 1) == LUA_TNUMBER) {
         return static_cast<std::uint32_t>(lua_tonumber(L, 1));
@@ -726,19 +726,8 @@ std::uint32_t itemArg(lua_State* L, const char* usage, bool raise) {
         }
         return 0;
     }
-    const std::string_view text = lua_tostring(L, 1);
-    const auto at = text.find("item:");
-    if (at == std::string_view::npos) {
-        return 0;
-    }
-    std::uint32_t entry = 0; // the digits after "item:", 0 without any (the client's 0x0076F0D0)
-    for (const char c : text.substr(at + 5)) {
-        if (c < '0' || c > '9') {
-            break;
-        }
-        entry = (entry * 10) + static_cast<std::uint32_t>(c - '0');
-    }
-    return entry;
+    const GameWorld* world = lua::worldOf(L);
+    return world != nullptr ? itemByName(*world, lua_tostring(L, 1)) : 0;
 }
 
 // GetItemCooldown(itemID | "name" | "itemlink") (orig: 0x00510FC0): start, duration, enable of the item's cooldown

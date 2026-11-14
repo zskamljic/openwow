@@ -457,6 +457,7 @@ std::optional<ui::MacroView> HudWorld::macro(std::uint32_t id) const {
             .name = it->name,
             .icon = it->icon,
             .index = (s * kPerSet) + static_cast<std::size_t>(before),
+            .body = it->body,
         };
     }
     return std::nullopt;
@@ -534,6 +535,14 @@ std::span<const ui::CastEvent> HudWorld::castEvents() const {
 
 // UnitAura's answer (orig: 0x006147C0, the branch for a unit that is in the world). Not done: the other branch, a
 // group member out of sight, answered from SMSG_PARTY_MEMBER_STATS (0x00513C30/0x00513CB0) - there is no group yet.
+// orig: 0x00566AC0's walk over the unit's aura slots (CGUnit_C_AuraSpellAt, the slot flags through 0x00565510).
+bool HudWorld::hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) const {
+    const auto* slots = m_session->spells().aurasOf(unit);
+    return slots != nullptr && std::ranges::any_of(*slots, [&](const auto& entry) {
+               return entry.second.slot.spellId == spellId && (entry.second.slot.flags & net::aura_flag::Positive) != 0;
+           });
+}
+
 std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui::AuraQuery& query) const {
     const auto& spells = m_session->spells();
     const auto* slots = spells.aurasOf(unit.guid());

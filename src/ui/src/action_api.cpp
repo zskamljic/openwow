@@ -13,11 +13,13 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
+#include "ow/ui/macro_resolve.hpp"
 #include "ow/ui/xml.hpp"
 
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -211,6 +213,162 @@ int pushIcon(lua_State* L, const std::optional<std::string>& icon) {
     return 1;
 }
 
+// --- macros (T-0433; docs/re/action-bar.md "A macro's spell and item") -------------------------------------------
+
+/// A spell in the player's book by name (orig: 0x00540200): a leading '!' dropped, the text as a name (0x0053F5E0:
+/// the last match, the highest rank), then the text before its first '(' with the rank up to the ')' after it.
+/// 0 for none. The client also looks in the pet's book (the record's +0x56C): no pet spells are kept.
+std::uint32_t bookSpellByName(const GameWorld& world, std::string_view text) {
+    const SpellBook* book = world.spellBook();
+    if (text.starts_with('!')) {
+        text.remove_prefix(1);
+    }
+    if (book == nullptr || text.empty()) {
+        return 0;
+    }
+    const auto find = [&](std::string_view name, std::string_view rank) {
+        std::uint32_t found = 0;
+        for (const std::uint32_t id : book->spells) {
+            const auto spell = world.spell(id);
+            if (spell && core::iequals(spell->name, name) && (rank.empty() || core::iequals(spell->rank, rank))) {
+                found = id;
+            }
+        }
+        return found;
+    };
+    if (const std::uint32_t id = find(text, {}); id != 0) {
+        return id;
+    }
+    const auto open = text.find('(');
+    if (open == std::string_view::npos) {
+        return 0;
+    }
+    std::string_view rank = text.substr(open + 1);
+    rank = rank.substr(0, rank.find(')'));
+    return find(text.substr(0, open), rank);
+}
+
+/// The command a macro line's "/word" is (orig: the table 0x00ACE300): SLASH_<name>1..9 as the globals have them,
+/// up to the first missing or empty one, compared without case.
+std::optional<macro::Command> macroCommand(lua_State* L, std::string_view word) {
+    struct Entry {
+        const char* name;
+        macro::Command command;
+    };
+    static constexpr std::array<Entry, 7> kTable{{
+        {.name = "SLASH_CAST", .command = macro::Command::Cast},
+        {.name = "SLASH_CASTRANDOM", .command = macro::Command::Random},
+        {.name = "SLASH_CASTSEQUENCE", .command = macro::Command::Sequence},
+        {.name = "SLASH_USE", .command = macro::Command::Cast},
+        {.name = "SLASH_USERANDOM", .command = macro::Command::Random},
+        {.name = "SLASH_EQUIP", .command = macro::Command::Equip},
+        {.name = "SLASH_EQUIP_TO_SLOT", .command = macro::Command::EquipSlot},
+    }};
+    constexpr int kMaxIndex = 9;
+    for (const Entry& entry : kTable) {
+        for (int i = 1; i <= kMaxIndex; ++i) {
+            const std::string global = std::format("{}{}", entry.name, i);
+            lua_getfield(L, LUA_GLOBALSINDEX, global.c_str());
+            std::size_t size = 0;
+            const char* text = lua_tolstring(L, -1, &size);
+            const std::string value = text != nullptr ? std::string(text, size) : std::string();
+            lua_pop(L, 1);
+            if (value.empty()) {
+                break;
+            }
+            if (core::iequals(value, word)) {
+                return entry.command;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+/// QueryCastSequence(sequence) as 0x00564900 calls it: three results, the second's text, else the third's;
+/// nothing when it fails or gives neither.
+std::optional<std::string> queryCastSequence(lua_State* L, std::string_view sequence) {
+    constexpr int kResults = 3;
+    lua_getfield(L, LUA_GLOBALSINDEX, "QueryCastSequence");
+    lua_pushlstring(L, sequence.data(), sequence.size());
+    if (lua_pcall(L, 1, kResults, 0) != 0) {
+        lua_pop(L, 1);
+        return std::nullopt;
+    }
+    std::optional<std::string> step;
+    for (const int index : {-2, -1}) {
+        std::size_t size = 0;
+        if (const char* text = lua_tolstring(L, index, &size); text != nullptr) {
+            step = std::string(text, size);
+            break;
+        }
+    }
+    lua_pop(L, kResults);
+    return step;
+}
+
+/// What a macro names (orig: 0x005650C0 over the lines 0x00565C40 keeps), worked out each time it is asked for: the
+/// client keeps the answer in the record and works it out again when the lines change, on its events (0x00566160,
+/// 0x00566660, 0x005AA5C0, 0x005AAB90) and, for a dynamic macro, each time the icon is asked for.
+macro::Target macroTarget(lua_State* L, const GameWorld& world, const MacroView& view) {
+    const macro::Parsed parsed =
+        macro::parse(view.body, [L](std::string_view word) { return macroCommand(L, word); });
+    const macro::Lookups lookups{
+        // T-0437: the conditions (0x005EF5C0, the table 0x00AD1560) are not evaluated; only an empty group passes.
+        .test = [](std::string_view conditions) { return conditions.empty() ? macro::Test::True : macro::Test::Unknown; },
+        .castSequence = [L](std::string_view sequence) { return queryCastSequence(L, sequence); },
+        .itemByName = [&world](std::string_view name) { return itemByName(world, name); },
+        .spellByName = [&world](std::string_view name) { return bookSpellByName(world, name); },
+        .entryAt = [&world](int bag, int slot) -> std::optional<std::uint32_t> {
+            std::optional<ItemPlace> place;
+            if (bag == 0) {
+                place = ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)};
+            } else {
+                place = containerPlace(world, bag, slot);
+            }
+            if (!place) {
+                return std::nullopt;
+            }
+            const auto* item = itemAt(world, *place);
+            return item != nullptr ? item->u32(uf::OBJECT_FIELD_ENTRY) : 0;
+        },
+    };
+    return macro::resolve(parsed, lookups);
+}
+
+/// The macro a slot holds, nullopt for another action or a macro that is gone (orig: 0x005A7A40, Macro_IndexOfId).
+std::optional<MacroView> slotMacro(lua_State* L, std::uint32_t action) {
+    const GameWorld* world = lua::worldOf(L);
+    if (world == nullptr || action == 0 || (action & kTypeMask) != kMacro) {
+        return std::nullopt;
+    }
+    return world->macro(action & 0xBFFFFFFFU);
+}
+
+/// A macro's icon (orig: Macro_GetIcon 0x00566AC0): its own, unless that is INV_Misc_QuestionMark (compared with the
+/// case); then its item's (the cached record's display, ItemDisplay_InventoryIcon's question mark without one), or
+/// its spell's SpellIcon - the ActiveIconID's while the player has a cancelable aura of the spell - and the question
+/// mark when it names neither (or a spell without an icon).
+std::string macroIcon(lua_State* L, const GameWorld& world, const MacroView& view) {
+    constexpr std::string_view kQuestionMark = "INV_Misc_QuestionMark";
+    if (view.icon != kQuestionMark) {
+        return iconPath(view.icon);
+    }
+    const macro::Target target = macroTarget(L, world, view);
+    if (target.item != 0) {
+        const net::ItemStats* stats = world.cachedItem(target.item);
+        const std::string name = stats != nullptr ? world.itemIcon(stats->displayId) : std::string();
+        return iconPath(name.empty() ? kQuestionMark : std::string_view(name));
+    }
+    if (const auto spell = target.spell != 0 ? world.spell(target.spell) : std::nullopt) {
+        const bool active = !spell->activeIcon.empty() && world.hasCancelableAura(world.player(), spell->id);
+        const std::string& icon = active ? spell->activeIcon : spell->icon;
+        if (!icon.empty()) {
+            return icon;
+        }
+    }
+    return iconPath(kQuestionMark);
+}
+
 // GetActionTexture(slot) (orig: 0x005A9B30 -> 0x005A97F0): the spell's icon (shownIcon), the item's (Item.dbc's
 // display, INV_Misc_QuestionMark without one); nil for none. Macros, equipment sets and the possess bar's pet
 // actions are not kept (none are placed).
@@ -224,22 +382,21 @@ int getActionTexture(lua_State* L) {
     if (world != nullptr && (action >> 24) == 0x80) {
         return pushIcon(L, itemEntryIcon(*world, action & 0x00FFFFFF));
     }
-    // A macro's icon (orig: 0x00566AC0). The question mark stands for its spell's or item's icon, which the client
-    // works out from its lines (0x005650C0); ours shows the question mark.
-    if (world != nullptr && (action & kTypeMask) == kMacro) {
-        if (const auto macro = world->macro(action & 0xBFFFFFFFU)) {
-            return pushIcon(L, iconPath(macro->icon));
-        }
+    if (const auto macro = slotMacro(L, action)) {
+        return pushIcon(L, macroIcon(L, *world, *macro));
     }
     return lua::returnNil(L);
 }
 
 // --- the item slots (0x005A88B0, 0x005A9360, 0x005A8470) --------------------------------------------------------
 
-/// The item a slot holds (orig: 0x005A8070): an item action's entry; 0 for the rest. A macro naming an item
-/// (0x005A7A40/0x005A7A90) is not looked into: no macros are kept.
+/// The item a slot holds (orig: 0x005A8070): an item action's entry, the item a macro names (0x005A7A40,
+/// 0x005A7A90: the record's +0x568); 0 for the rest.
 std::uint32_t slotItem(lua_State* L, std::size_t slot) {
     const std::uint32_t action = actionAt(L, slot);
+    if (const auto macro = slotMacro(L, action)) {
+        return macroTarget(L, *lua::worldOf(L), *macro).item;
+    }
     return (action & kTypeMask) == kItem ? action & 0x7FFFFFFFU : 0;
 }
 
@@ -415,14 +572,23 @@ int actionHasRange(lua_State* L) {
 }
 
 // The spell an action casts (orig: Action_GetSpell 0x005A8C30): a spell action's own; an item's use spell (the record's
-// first with charges, 0x005A89B0). A macro's (0x005A89F0) is not worked out: 0.
+// first with charges, 0x005A89B0); a macro's (0x005A89F0): the spell it names (0xFFFFFFFF when its line names nothing
+// there is, as the record keeps it), or its item's use spell.
 std::uint32_t actionSpell(lua_State* L, std::size_t slot) {
     const std::uint32_t action = actionAt(L, slot);
-    if (const std::uint32_t spell = spellAt(action); spell != 0) {
-        return spell;
-    }
     const GameWorld* world = lua::worldOf(L);
-    const std::uint32_t entry = slotItem(L, slot);
+    std::uint32_t entry = 0;
+    if (const auto macro = slotMacro(L, action)) {
+        const macro::Target target = macroTarget(L, *world, *macro);
+        if (target.item == 0) {
+            return target.spell;
+        }
+        entry = target.item;
+    } else if (const std::uint32_t spell = spellAt(action); spell != 0) {
+        return spell;
+    } else {
+        entry = slotItem(L, slot);
+    }
     const net::ItemStats* stats = world != nullptr && entry != 0 ? world->cachedItem(entry) : nullptr;
     const auto index = stats != nullptr ? recordCharges(stats).index : std::nullopt;
     return index ? stats->spells.at(*index).id : 0;
@@ -629,21 +795,7 @@ std::uint32_t spellArg(lua_State* L, const char* usage, bool nameAllowed = true)
     if (book == nullptr) {
         return 0;
     }
-    // orig: 0x00540200 splits "Name(Rank N)", 0x0053B4E0 finds the last match (the highest rank without one).
-    std::string_view text = lua_tostring(L, 1);
-    std::string_view rank;
-    if (const auto open = text.find('('); open != std::string_view::npos && text.ends_with(')')) {
-        rank = text.substr(open + 1, text.size() - open - 2);
-        text = text.substr(0, open);
-    }
-    std::uint32_t found = 0;
-    for (const std::uint32_t id : book->spells) {
-        const auto spell = world->spell(id);
-        if (spell && core::iequals(spell->name, text) && (rank.empty() || core::iequals(spell->rank, rank))) {
-            found = id;
-        }
-    }
-    return found;
+    return bookSpellByName(*world, lua_tostring(L, 1));
 }
 
 // GetNumSpellTabs() (orig: 0x0053B5C0) and GetSpellTabInfo(tab) (orig: 0x0053BE70): name, icon, offset, count,

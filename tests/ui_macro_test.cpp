@@ -1,0 +1,124 @@
+// What a macro's lines name (T-0433): ow::ui::macro against the client's 0x00565C40, 0x005F0DF0 and 0x005650C0
+// as docs/re/action-bar.md "A macro's spell and item" reads them.
+
+#include <doctest/doctest.h>
+
+#include "ow/core/strings.hpp"
+#include "ow/ui/macro_resolve.hpp"
+
+#include <map>
+#include <string>
+
+using namespace ow::ui::macro;
+
+namespace {
+
+// FrameXML's SLASH_*1 values (GlobalStrings.lua).
+std::optional<Command> commandOf(std::string_view word) {
+    static const std::map<std::string, Command, std::less<>> kWords{
+        {"/cast", Command::Cast},           {"/use", Command::Cast},     {"/castrandom", Command::Random},
+        {"/userandom", Command::Random},    {"/castsequence", Command::Sequence},
+        {"/equip", Command::Equip},         {"/equipslot", Command::EquipSlot},
+    };
+    for (const auto& [name, command] : kWords) {
+        if (ow::core::iequals(name, word)) {
+            return command;
+        }
+    }
+    return std::nullopt;
+}
+
+Lookups lookups() {
+    return Lookups{
+        .test = [](std::string_view conditions) {
+            if (conditions.empty() || conditions == "yes") {
+                return Test::True;
+            }
+            return conditions == "no" ? Test::False : Test::Unknown;
+        },
+        .castSequence = [](std::string_view) { return std::optional<std::string>("Frostbolt"); },
+        .itemByName = [](std::string_view name) -> std::uint32_t { return name == "Hearthstone" ? 6948 : 0; },
+        .spellByName = [](std::string_view name) -> std::uint32_t {
+            return name == "Fireball" ? 133 : name == "Frostbolt" ? 116 : 0;
+        },
+        .entryAt = [](int bag, int slot) -> std::optional<std::uint32_t> {
+            if (bag == 0) {
+                return slot == 12 ? 9000U : slot == 23 ? 9001U : 0U; // trinket 1 (13), the backpack's first
+            }
+            if (bag > 2) {
+                return std::nullopt;
+            }
+            return slot == 1 ? 9002U : 0U;
+        },
+    };
+}
+
+Target target(std::string_view body) { return resolve(parse(body, commandOf), lookups()); }
+
+} // namespace
+
+TEST_CASE("macro: the lines kept end at the first that does not depend on the moment") {
+    const Parsed p = parse("/say hi\n#showtooltip\n/cast Fireball\n/cast Frostbolt", commandOf);
+    REQUIRE(p.lines.size() == 1);
+    CHECK(p.lines[0].command == Command::Cast);
+    CHECK(p.lines[0].text == "Fireball");
+    CHECK(p.showTooltip);
+    CHECK_FALSE(p.dynamic);
+
+    // A conditional line is dynamic: the reading goes on past it, to a #show line or the end.
+    const Parsed q = parse("/cast [combat] Fireball\n  /use   13  \n/cast Frostbolt\n#show Fireball\n/cast X", commandOf);
+    REQUIRE(q.lines.size() == 4);
+    CHECK(q.lines[1].text == "13");
+    CHECK(q.lines[3].command == Command::Show);
+    CHECK(q.dynamic);
+    CHECK_FALSE(q.showTooltip);
+}
+
+TEST_CASE("macro: the reading's stops and passes") {
+    CHECK(parse("/cast none\n/cast Fireball", commandOf).lines.empty());   // "none" ends it
+    CHECK(parse("/cast None\n/cast Fireball", commandOf).lines.size() == 1); // with the case
+    CHECK(parse("#SHOW Fireball\n", commandOf).lines.empty());               // strncmp: "#show" only
+    CHECK(parse("#showtooltipx Fireball", commandOf).showTooltip);
+    CHECK(parse("/CAST Fireball", commandOf).lines.size() == 1); // the commands compare without case
+    const Parsed slot = parse("/equipslot 13 Hearthstone", commandOf);
+    CHECK_FALSE(slot.dynamic); // its own slot number does not count
+    CHECK(parse("/equipslot 13 14", commandOf).dynamic);
+    CHECK(parse("/castsequence Fireball, Frostbolt", commandOf).dynamic);
+}
+
+TEST_CASE("macro: the option a line's conditions pick") {
+    const ConditionTest test = lookups().test;
+    CHECK(selectOption("Fireball", test).value == "Fireball");
+    CHECK(selectOption("[no] Fireball; Frostbolt", test).value == "Frostbolt");
+    CHECK(selectOption("[no] Fireball; [no] Frostbolt", test).value == std::nullopt);
+    CHECK(selectOption("[no][yes]  Fireball ;x", test).value == "Fireball");
+    CHECK(selectOption("[ ] Fireball", test).value == "Fireball");
+    CHECK(selectOption("[yes", test).value == ""); // no ']': the value is past the end
+    CHECK(selectOption("[maybe] Fireball", test).unknown);
+}
+
+TEST_CASE("macro: what the first applicable line names") {
+    CHECK(target("/cast Fireball") == Target{.item = 0, .spell = 133});
+    CHECK(target("/use Hearthstone") == Target{.item = 6948, .spell = 0});
+    CHECK(target("/cast Nothing") == Target{.item = 0, .spell = kNoSpell});
+    CHECK(target("/equip Fireball") == Target{.item = 0, .spell = kNoSpell}); // items only
+    CHECK(target("/castrandom Fireball, Frostbolt") == Target{.item = 0, .spell = 133});
+    CHECK(target("/castsequence reset=3 Fireball, Frostbolt") == Target{.item = 0, .spell = 116});
+    CHECK(target("/cast [no] Fireball\n/cast Frostbolt") == Target{.item = 0, .spell = 116});
+    CHECK(target("/cast [no] Fireball\n/cast [no] Frostbolt") == Target{});
+    CHECK(target("/cast [maybe] Fireball\n/cast Frostbolt") == Target{}); // not evaluated: nothing
+    CHECK(target("#show Frostbolt\n/cast Fireball") == Target{.item = 0, .spell = 116});
+    CHECK(target("/say hi") == Target{});
+}
+
+TEST_CASE("macro: inventory slot numbers") {
+    CHECK(target("/use 13") == Target{.item = 9000, .spell = 0});
+    CHECK(target("/use 14") == Target{.item = 0, .spell = kNoSpell}); // empty
+    CHECK(target("/use 0") == Target{.item = 0, .spell = kNoSpell});  // slot -1
+    CHECK(target("/use 24") == Target{.item = 0, .spell = kNoSpell}); // past 23
+    CHECK(target("/use 0 1") == Target{.item = 9001, .spell = 0});    // the backpack
+    CHECK(target("/use 1 2") == Target{.item = 9002, .spell = 0});    // bag 1
+    CHECK(target("/use 4 2") == Target{.item = 0, .spell = kNoSpell}); // a bag that is not there
+    CHECK(target("/use 5 2") == Target{.item = 0, .spell = kNoSpell});
+    CHECK(target("/equipslot 14 13") == Target{.item = 9000, .spell = 0});
+}

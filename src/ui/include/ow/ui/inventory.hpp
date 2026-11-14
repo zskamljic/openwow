@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::ui {
@@ -40,6 +41,11 @@ struct ItemPlace {
 [[nodiscard]] std::optional<ItemPlace> containerPlace(const GameWorld& world, int bag, int slot);
 /// GetContainerNumSlots (orig: 0x005D74A0): 16, 28, 32 for the fixed ones, the bag's CONTAINER_FIELD_NUM_SLOTS, else 0.
 [[nodiscard]] int containerSize(const GameWorld& world, int bag);
+/// The item an item function's text names (orig: 0x00709DE0): the number after an "item:" anywhere in it (a link),
+/// else an item by its name, compared without case. The client's name table (0x00CA1168) holds the names of the
+/// item objects it has made (0x0070AA40, with their random suffix) and keeps them after the objects go; ours looks
+/// at the item objects there are now, by their cached names (without a suffix). 0 for none.
+[[nodiscard]] std::uint32_t itemByName(const GameWorld& world, std::string_view text);
 /// The item object at `place` (null for an empty slot or one we have no object for).
 [[nodiscard]] const object::Object* itemAt(const GameWorld& world, ItemPlace place);
 /// The bag item of container 1..11 (orig: the list 0x00C23540); 0 for none.

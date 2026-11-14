@@ -165,6 +165,7 @@ public:
     [[nodiscard]] std::optional<ui::UnitCastView> channel(std::uint64_t caster) const override;
     // The session's spell events of this frame; call once a frame (the watcher does).
     [[nodiscard]] std::span<const ui::CastEvent> castEvents() const override;
+    [[nodiscard]] bool hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) const override;
     [[nodiscard]] std::optional<ui::AuraView> aura(const object::Object& unit,
                                                    const ui::AuraQuery& query) const override;
     [[nodiscard]] std::span<const std::uint64_t> auraUpdates() const override;

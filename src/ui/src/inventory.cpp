@@ -5,6 +5,7 @@
 
 #include "trainer_rules.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
@@ -60,6 +61,32 @@ int containerSize(const GameWorld& world, int bag) {
     return item != nullptr && item->type() == net::ObjectTypeId::Container
                ? static_cast<int>(item->u32(uf::CONTAINER_FIELD_NUM_SLOTS))
                : 0;
+}
+
+std::uint32_t itemByName(const GameWorld& world, std::string_view text) {
+    if (const auto at = text.find("item:"); at != std::string_view::npos) {
+        std::uint32_t entry = 0; // the digits after "item:", 0 without any (the client's 0x0076F0D0)
+        for (const char c : text.substr(at + 5)) {
+            if (c < '0' || c > '9') {
+                break;
+            }
+            entry = (entry * 10) + static_cast<std::uint32_t>(c - '0');
+        }
+        return entry;
+    }
+    std::uint32_t found = 0;
+    world.objects().forEach([&](const object::Object& o) {
+        const bool item = o.type() == net::ObjectTypeId::Item || o.type() == net::ObjectTypeId::Container;
+        if (found != 0 || !item) {
+            return;
+        }
+        const std::uint32_t entry = o.u32(uf::OBJECT_FIELD_ENTRY);
+        const net::ItemStats* stats = world.cachedItem(entry);
+        if (stats != nullptr && core::iequals(stats->name, text)) {
+            found = entry;
+        }
+    });
+    return found;
 }
 
 std::optional<ItemPlace> containerPlace(const GameWorld& world, int bag, int slot) {

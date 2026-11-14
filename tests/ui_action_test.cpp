@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <set>
 #include <vector>
 
 using ow::test::UiFixture;
@@ -75,6 +76,11 @@ struct ActionWorld : ow::ui::GameWorld {
     const ow::net::ItemStats* item(std::uint32_t entry) const override {
         const auto it = cache.find(entry);
         return it != cache.end() ? &it->second : nullptr;
+    }
+    const ow::net::ItemStats* cachedItem(std::uint32_t entry) const override { return item(entry); }
+    std::set<std::uint32_t> cancelable; // the player's cancelable auras' spells
+    bool hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) const override {
+        return unit == kPlayer && cancelable.contains(spellId);
     }
     std::string itemIcon(std::uint32_t displayId) const override {
         const auto it = displayIcons.find(displayId);
@@ -237,6 +243,41 @@ std::vector<std::string> names(const std::vector<ow::ui::ActionWatch::Event>& ev
 
 } // namespace
 
+// orig: Macro_GetIcon 0x00566AC0 over 0x005650C0 (T-0433): the question mark shows what the macro's lines name.
+TEST_CASE("actions: a macro's question-mark icon") {
+    ActionUi ui;
+    ui.eval("SLASH_CAST1 = '/cast' SLASH_USE1 = '/use' SLASH_USE2 = '/u' SLASH_EQUIP_TO_SLOT1 = '/equipslot'");
+    ui.world.bar[11] = 0x40000001;
+    ui.world.macros[1] = {.name = "M", .icon = "INV_Misc_QuestionMark", .index = 0, .body = "#showtooltip\n/cast Fireball"};
+    CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\Spell_Fire_FlameBolt");
+    CHECK(ui.eval("out = IsActionInRange(12, 'player') or 'nil'") == "nil"); // the spell is the highest Fireball
+    ui.world.reach[{kFireball2, kPlayer}] = true;
+    CHECK(ui.eval("out = IsActionInRange(12, 'player')") == "1");
+    // A spell with an active icon shows it while the player has a cancelable aura of it.
+    ui.world.druid();
+    ui.world.book.spells.push_back(kBear);
+    ui.world.macros[1].body = "/cast Bear Form";
+    CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\Ability_Racial_BearForm");
+    ui.world.cancelable.insert(kBear);
+    CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\Spell_Nature_WispSplode");
+    // An item by an inventory slot, or by an item object's name (compared without case).
+    ui.world.displayIcons = {{8100, "INV_Axe_11"}};
+    ui.world.wear(15, 0x4000000000000001ULL, 37, 2, 0, 8100);
+    ui.world.cache[37].name = "Worn Axe";
+    ui.world.macros[1].body = "/u 16";
+    CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\INV_Axe_11");
+    ui.world.macros[1].body = "/use worn axe";
+    CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\INV_Axe_11");
+    // Nothing it names, a command not in the globals, or conditions not evaluated: the question mark.
+    for (const char* body : {"/cast Nothing", "/castrandom Fireball", "/cast [combat] Fireball", "/say hi"}) {
+        ui.world.macros[1].body = body;
+        CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\INV_Misc_QuestionMark");
+    }
+    // Its own icon wins.
+    ui.world.macros[1] = {.name = "M", .icon = "Ability_Hunter_Pet_Wolf", .index = 0, .body = "/cast Fireball"};
+    CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\Ability_Hunter_Pet_Wolf");
+}
+
 TEST_CASE("actions: what a slot holds") {
     ActionUi ui;
     CHECK(ui.eval("out = tostring(HasAction(1)) .. tostring(HasAction(3)) .. tostring(HasAction(200))") == "1nilnil");
@@ -247,7 +288,7 @@ TEST_CASE("actions: what a slot holds") {
     CHECK(ui.eval("local t, i, b, id = GetActionInfo(1) out = t .. i .. b .. id") == "spell4spell143");
     CHECK(ui.eval("local t, i = GetActionInfo(12) out = t .. i") == "macro0"); // a macro we don't have (0x00564AB0: -1)
     // The macro's place in the client's list + 1 (the character's second: 36 + 1), its name and its icon.
-    ui.world.macros[1] = {.name = "Pull", .icon = "Ability_Hunter_Pet_Wolf", .index = 37};
+    ui.world.macros[1] = {.name = "Pull", .icon = "Ability_Hunter_Pet_Wolf", .index = 37, .body = {}};
     CHECK(ui.eval("local t, i = GetActionInfo(12) out = t .. i .. GetActionText(12) .. GetActionTexture(12)") ==
           "macro38PullInterface\\Icons\\Ability_Hunter_Pet_Wolf");
     CHECK(ui.eval("out = tostring(GetActionText(1))") == "nil");
