@@ -282,7 +282,7 @@ public:
             Ghost,     // PLAYER_FLAGS ghost bit set: we are a spirit at the graveyard
             Resurrect, // the ghost bit is gone: we are properly back
         };
-        Kind kind;
+        Kind kind = Kind::Died;
         std::uint32_t at = 0; // the client clock
     };
     std::vector<LifeEvent> takeLifeEvents();

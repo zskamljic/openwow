@@ -214,8 +214,8 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
 
 } // namespace
 
-// NOLINTNEXTLINE(misc-const-correctness,bugprone-exception-escape) the standard fixes main's signature; a
-// developer tool, an escaping exception ends it with its message
+// The standard fixes main's signature; a developer tool, so an escaping exception ends it with its message.
+// NOLINTNEXTLINE(misc-const-correctness,bugprone-exception-escape) see above
 int main(int argc, char** argv) {
     const auto parsed = parseArgs(argc, argv);
     if (!parsed) {

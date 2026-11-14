@@ -67,6 +67,7 @@ int getParent(lua_State* L) {
 // children (the client's order between siblings is not reversed yet). The children are the ones the
 // frame had before its handler ran: a handler that adds or reparents children changes the list. The
 // copy is a Lua userdata on the stack, not a vector, because Lua raises by longjmp.
+// NOLINTBEGIN(misc-no-recursion) one level per frame-tree level, bounded by luaL_checkstack (Lua's stack limit)
 void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     lua_State* L = script.state();
     script.run(frame, nowVisible ? "OnShow" : "OnHide");
@@ -93,6 +94,7 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
         script.setFocus(&frame);
     }
 }
+// NOLINTEND(misc-no-recursion)
 void setShown(lua_State* L, bool shown) {
     ScriptObject& object = self(L);
     if (!object.isFrame()) {

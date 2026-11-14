@@ -192,7 +192,7 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
         hud.pressInteract(name);
     }
     if (due.command && o.commandAfter.has_value()) {
-        hud.say(session, o.commandAfter->what);
+        ow::app::Hud::say(session, o.commandAfter->what);
     }
     // --cast-every: with --tab-after, a fight fought with spells and no keyboard (T-0126).
     if (due.castSlot) {
@@ -240,7 +240,7 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
             session.setActionButton(o.setAction->first, o.setAction->second);
         }
         if (o.sayText) {
-            hud.say(session, *o.sayText);
+            ow::app::Hud::say(session, *o.sayText);
         }
         if (o.yellText) {
             session.say(*o.yellText, ow::net::ChatType::Yell);
@@ -604,7 +604,7 @@ int finish(const ow::gx::Renderer& gpu, ow::client::Session* session, const ow::
     if (o.stats) {
         logFrameTimes(std::move(frameTimes));
     }
-    const auto issues = gpu.device().validationIssues();
+    const auto issues = ow::gx::Device::validationIssues();
     ow::log::info("exiting after {} frames, {} validation issue(s)", gpu.frameIndex(), issues);
     return issues == 0 ? 0 : 3;
 }

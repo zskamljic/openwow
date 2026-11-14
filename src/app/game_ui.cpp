@@ -137,7 +137,7 @@ const object::ObjectManager& HudWorld::objects() const { return m_session->objec
 std::uint64_t HudWorld::player() const { return m_session->playerGuid(); }
 std::uint64_t HudWorld::target() const { return m_hud->target(); }
 std::uint64_t HudWorld::mouseover() const { return m_hud->mouseOver(); }
-std::string_view HudWorld::name(const object::Object& unit) const { return m_hud->nameOf(unit, *m_session); }
+std::string_view HudWorld::name(const object::Object& unit) const { return Hud::nameOf(unit, *m_session); }
 int HudWorld::reaction(const object::Object& unit, const object::Object& other) const {
     return m_hud->reaction(unit, other, *m_session);
 }
@@ -436,7 +436,7 @@ int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
 void HudWorld::setActionPage(int page) { m_hud->spellBar().setPage(page); }
 void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot); }
 void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }
-bool HudWorld::stopCasting() { return m_hud->spellBar().cancel(*m_session); }
+bool HudWorld::stopCasting() { return SpellBar::cancel(*m_session); }
 bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
 void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> token) {

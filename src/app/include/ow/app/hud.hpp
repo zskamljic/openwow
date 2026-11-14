@@ -68,6 +68,7 @@ namespace ow::app {
 
 class ObjectPresenter;
 
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per session; members grouped by what they do
 class Hud {
 public:
     // Frees an SDL cursor (the targeting cursors).
@@ -206,7 +207,7 @@ private:
     void showTargetingCursor(std::optional<PlaceState> state);
     // A macro slot was pressed: its lines in order, as the client's chat box runs them (T-0195, macro.hpp).
     void runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id);
-    std::uint64_t unitNamed(client::Session& session, std::string_view name) const;
+    static std::uint64_t unitNamed(client::Session& session, std::string_view name);
     // The spell bar's view of our target (hostile, friendly), as update() builds it.
     SpellBar::Target spellTargetOf(const client::Session& session) const;
     explicit Hud(const gx::Device& device);

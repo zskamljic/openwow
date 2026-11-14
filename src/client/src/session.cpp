@@ -981,6 +981,7 @@ void Session::onTeleport(const net::WorldPacket& p, std::uint32_t now) {
     send(opcode::MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, now));
 }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
 void Session::onLogoutResponse(const net::WorldPacket& p, std::uint32_t) {
     core::ByteReader r(p.payload);
     const auto reason = r.getOr<std::uint32_t>(0);
@@ -990,6 +991,7 @@ void Session::onLogoutResponse(const net::WorldPacket& p, std::uint32_t) {
 
 void Session::onLogoutComplete(const net::WorldPacket&, std::uint32_t) { m_loggedOut = true; }
 
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
 void Session::onTransferPending(const net::WorldPacket&, std::uint32_t) { log::info("session: map transfer pending"); }
 
 void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {

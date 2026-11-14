@@ -3,7 +3,6 @@
 #include "ow/gx/pipelines.hpp"
 
 #include "ow/core/log.hpp"
-#include <algorithm>
 #include <format>
 
 #include "shaders/terrain_frag.hpp"
