@@ -30,6 +30,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <span>
 #include <stop_token>
 #include <string_view>
 #include <thread>
@@ -281,7 +282,7 @@ private:
                 const auto& range = root.doodadSets[set];
                 for (std::uint32_t i = range.first; i < range.first + range.count && i < root.doodads.size(); ++i) {
                     if (const auto offset = root.doodads[i].nameOffset; offset < root.doodadNames.size()) {
-                        m2(std::string_view(root.doodadNames.data() + offset));
+                        m2(std::string_view(std::span(root.doodadNames).subspan(offset).data()));
                     }
                 }
             }

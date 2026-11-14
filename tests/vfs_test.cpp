@@ -1,3 +1,4 @@
+#include "ow/core/bytes.hpp"
 #include "test_env.hpp"
 
 #include "ow/vfs/filesystem.hpp"
@@ -29,7 +30,7 @@ TEST_CASE("vfs: reads from the real client" * doctest::skip(!ow::test::clientDir
     const auto map = fs.read("DBFilesClient\\Map.dbc");
     REQUIRE(map.has_value());
     REQUIRE(map->size() > 20);
-    CHECK(std::string_view(reinterpret_cast<const char*>(map->data()), 4) == "WDBC");
+    CHECK(ow::core::asChars(*map).substr(0, 4) == "WDBC");
 
     CHECK(fs.read("no\\such\\file.txt").error() == ow::vfs::ReadError::NotFound);
 }

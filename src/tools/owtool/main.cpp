@@ -455,16 +455,11 @@ int dbcInfo(const ow::vfs::FileSystem& fs, std::string_view name) {
     if (data->size() < 20) {
         return 0;
     }
-    uint32_t magic = 0;
-    uint32_t recCount = 0;
-    uint32_t fCount = 0;
-    uint32_t rSize = 0;
-    uint32_t strSize = 0;
-    std::memcpy(&magic, data->data(), 4);
-    std::memcpy(&recCount, data->data() + 4, 4);
-    std::memcpy(&fCount, data->data() + 8, 4);
-    std::memcpy(&rSize, data->data() + 12, 4);
-    std::memcpy(&strSize, data->data() + 16, 4);
+    const auto magic = ow::core::readAt<uint32_t>(*data, 0);
+    const auto recCount = ow::core::readAt<uint32_t>(*data, 4);
+    const auto fCount = ow::core::readAt<uint32_t>(*data, 8);
+    const auto rSize = ow::core::readAt<uint32_t>(*data, 12);
+    const auto strSize = ow::core::readAt<uint32_t>(*data, 16);
     std::array<char, 5> magicStr{};
     std::memcpy(magicStr.data(), &magic, 4);
     std::println("  magic: '{}' (0x{:08x})", magicStr.data(), magic);
@@ -604,10 +599,11 @@ int main(int argc, char** argv) {
     const char* clientEnv = std::getenv("OPENWOW_CLIENT_DIR"); // NOLINT(concurrency-mt-unsafe) before any thread
     std::string clientDir = clientEnv != nullptr ? clientEnv : "";
     std::vector<std::string> args;
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--client" && i + 1 < argc) {
-            clientDir = argv[++i];
+    const std::span<char*> argList(argv, static_cast<std::size_t>(argc));
+    for (std::size_t i = 1; i < argList.size(); ++i) {
+        std::string a = argList[i];
+        if (a == "--client" && i + 1 < argList.size()) {
+            clientDir = argList[++i];
         } else if (a == "-v") {
             ow::log::setLevel(ow::log::Level::Debug);
         } else {

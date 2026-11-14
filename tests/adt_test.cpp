@@ -16,6 +16,7 @@
 #include <map>
 #include <set>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -47,13 +48,13 @@ std::vector<std::uint8_t> syntheticAdt(std::uint32_t chunkFlags, const std::vect
     const auto f32 = [](float x) { return std::bit_cast<std::uint32_t>(x); };
     std::vector<std::uint8_t> chunk(8 + 0x80, 0);                   // chunk header + MCNK header
     chunk[0] = 'K', chunk[1] = 'N', chunk[2] = 'C', chunk[3] = 'M'; // fourcc("MCNK") little endian
-    const auto append = [&](const char* magic, std::span<const std::byte> data) {
+    const auto append = [&](std::string_view magic, std::span<const std::byte> data) {
         const auto at = chunk.size();
         chunk.resize(chunk.size() + 8 + data.size());
         chunk[at] = static_cast<std::uint8_t>(magic[3]), chunk[at + 1] = static_cast<std::uint8_t>(magic[2]),
         chunk[at + 2] = static_cast<std::uint8_t>(magic[1]), chunk[at + 3] = static_cast<std::uint8_t>(magic[0]);
         put32(chunk, at + 4, static_cast<std::uint32_t>(data.size()));
-        std::memcpy(chunk.data() + at + 8, data.data(), data.size());
+        std::memcpy(std::span(chunk).subspan(at + 8).data(), data.data(), data.size());
         return at;
     };
     const std::array<float, kChunkVertices> heights = [] {

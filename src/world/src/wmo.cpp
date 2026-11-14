@@ -20,6 +20,7 @@
 #include <optional>
 
 #include <algorithm>
+#include <span>
 
 namespace ow::world {
 namespace {
@@ -232,7 +233,7 @@ const WmoRenderer::Model* WmoRenderer::model(const std::string& path, gx::Upload
             if (d.nameOffset >= root->doodadNames.size()) {
                 continue;
             }
-            const std::string name(root->doodadNames.data() + d.nameOffset);
+            const std::string name(std::span(root->doodadNames).subspan(d.nameOffset).data());
             out.push_back({
                 .path = formats::m2Path(name),
                 .position = glm::vec3(d.position[0], d.position[1], d.position[2]),

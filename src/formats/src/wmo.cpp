@@ -43,7 +43,7 @@ std::expected<WmoLiquid, std::string> parseMliq(std::span<const std::uint8_t> s)
     l.heights.resize(vertexCount);
     for (std::size_t i = 0; i < vertexCount; ++i) {
         const std::size_t o = kHeader + i * 8;
-        std::memcpy(l.data[i].data(), s.data() + o, 4);
+        std::memcpy(l.data[i].data(), s.subspan(o, 4).data(), 4);
         l.heights[i] = core::readAt<float>(s, o + 4);
     }
     const auto tiles = s.subspan(kHeader + vertexCount * 8, tileCount);
@@ -57,7 +57,7 @@ std::array<float, 2> WmoLiquid::uv(std::size_t i) const {
     std::int16_t u = 0;
     std::int16_t v = 0;
     std::memcpy(&u, data[i].data(), 2);
-    std::memcpy(&v, data[i].data() + 2, 2);
+    std::memcpy(&v, &data[i][2], 2);
     return {
         static_cast<float>(u) / 256.0f,
         static_cast<float>(v) / 256.0f,

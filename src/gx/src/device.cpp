@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstring>
 #include <ranges>
+#include <span>
 
 namespace ow::gx {
 namespace {
@@ -75,7 +76,8 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     if (sdlExts == nullptr) {
         return std::unexpected(std::format("SDL_Vulkan_GetInstanceExtensions: {}", SDL_GetError()));
     }
-    std::vector<const char*> extensions(sdlExts, sdlExts + sdlExtCount);
+    const std::span<const char* const> sdlList(sdlExts, sdlExtCount);
+    std::vector<const char*> extensions(sdlList.begin(), sdlList.end());
     std::vector<const char*> layers;
 
     bool validation = options.validation;

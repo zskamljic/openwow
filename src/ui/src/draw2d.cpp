@@ -155,6 +155,7 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
         return std::unexpected("draw2d: FT_Init_FreeType failed");
     }
     FtFace face;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) FreeType takes the font bytes as FT_Byte*
     if (FT_New_Memory_Face(library.handle, reinterpret_cast<const FT_Byte*>(ttf.data()),
                            static_cast<FT_Long>(ttf.size()), 0, &face.handle) != 0) {
         return std::unexpected("draw2d: FreeType cannot read the font");

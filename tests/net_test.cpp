@@ -15,7 +15,7 @@ using namespace ow::net;
 
 TEST_CASE("net: SHA-1 known answer") {
     const std::string_view abc = "abc";
-    const auto d = sha1({reinterpret_cast<const std::uint8_t*>(abc.data()), abc.size()});
+    const auto d = sha1(ow::core::asBytes(abc));
     const Sha1Digest expected = {
         0xa9, 0x99, 0x3e, 0x36, 0x47, 0x06, 0x81, 0x6a, 0xba, 0x3e,
         0x25, 0x71, 0x78, 0x50, 0xc2, 0x6c, 0x9c, 0xd0, 0xd8, 0x9d,
@@ -109,7 +109,7 @@ TEST_CASE("net: RC4 known answer (Key/Plaintext)") {
     const std::string_view key = "Key";
     const std::string_view plain = "Plaintext";
     std::vector<std::uint8_t> data(plain.begin(), plain.end());
-    Rc4 rc4({reinterpret_cast<const std::uint8_t*>(key.data()), key.size()});
+    Rc4 rc4(ow::core::asBytes(key));
     rc4.apply(data);
     const std::vector<std::uint8_t> expected = {0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3};
     CHECK(data == expected);
@@ -118,8 +118,7 @@ TEST_CASE("net: RC4 known answer (Key/Plaintext)") {
 TEST_CASE("net: HMAC-SHA1 known answer (RFC 2202 case 2)") {
     const std::string_view key = "Jefe";
     const std::string_view data = "what do ya want for nothing?";
-    const auto mac = hmacSha1({reinterpret_cast<const std::uint8_t*>(key.data()), key.size()},
-                              {reinterpret_cast<const std::uint8_t*>(data.data()), data.size()});
+    const auto mac = hmacSha1(ow::core::asBytes(key), ow::core::asBytes(data));
     const Sha1Digest expected = {
         0xef, 0xfc, 0xdf, 0x6a, 0xe5, 0xeb, 0x2f, 0xa2, 0xd2, 0x74,
         0x16, 0xd5, 0xf1, 0x84, 0xdf, 0x9c, 0x25, 0x9a, 0x7c, 0x79,

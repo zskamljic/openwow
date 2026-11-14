@@ -34,7 +34,7 @@ template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, 
         return out;
     }
     out.resize(a.count);
-    std::memcpy(out.data(), d.data() + a.offset, out.size() * sizeof(T));
+    std::memcpy(out.data(), d.subspan(a.offset, out.size() * sizeof(T)).data(), out.size() * sizeof(T));
     return out;
 }
 

@@ -51,6 +51,7 @@ public:
     [[nodiscard]] std::span<std::byte> mapped() const { return m_allocation ? m_mapped : std::span<std::byte>{}; }
     template <typename T> [[nodiscard]] std::span<T> mappedAs() const {
         const auto bytes = mapped();
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast) mapped GPU memory viewed as the T it holds
         return {reinterpret_cast<T*>(bytes.data()), bytes.size() / sizeof(T)};
     }
     explicit operator bool() const { return m_allocation != nullptr; }

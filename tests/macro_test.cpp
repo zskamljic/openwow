@@ -37,9 +37,8 @@ constexpr std::string_view kMacros = "MACRO 16777217 \"Hello\" INV_Misc_Question
 std::vector<std::uint8_t> updateAccountData(std::uint64_t guid, std::uint32_t type, std::string_view text) {
     std::vector<std::uint8_t> packed(compressBound(static_cast<uLong>(text.size())));
     auto packedLen = static_cast<uLongf>(packed.size());
-    REQUIRE(compress(packed.data(), &packedLen,
-                     reinterpret_cast<const Bytef*>(text.data()), // lint: allow(byte-cast) zlib's C API
-                     static_cast<uLong>(text.size())) == Z_OK);
+    REQUIRE(compress(packed.data(), &packedLen, ow::core::asBytes(text).data(), static_cast<uLong>(text.size())) ==
+            Z_OK);
     packed.resize(packedLen);
     ow::core::ByteWriter w;
     w.put(guid).put(type).put(std::uint32_t{1792700000}).put(static_cast<std::uint32_t>(text.size()));

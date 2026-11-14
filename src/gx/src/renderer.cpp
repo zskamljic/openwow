@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <span>
 
 namespace ow::gx {
 namespace {
@@ -390,7 +391,8 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
 
     if (readback) {
         (void)dev.waitForFences(*frame.inFlight, vk::True, UINT64_MAX);
-        const auto* src = static_cast<const std::uint8_t*>(readback->data());
+        const std::span<const std::uint8_t> src(static_cast<const std::uint8_t*>(readback->data()),
+                                                std::size_t{extent.width} * extent.height * 4);
         std::ofstream out(*m_screenshotPath, std::ios::binary);
         if (!out) {
             log::error("gx: cannot create screenshot {}", m_screenshotPath->string());
@@ -402,7 +404,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             bool ok = true;
             for (std::uint32_t y = 0; y < extent.height && ok; ++y) {
                 for (std::uint32_t x = 0; x < extent.width; ++x) {
-                    const auto* p = src + (static_cast<std::size_t>(y) * extent.width + x) * 4;
+                    const auto p = src.subspan(((static_cast<std::size_t>(y) * extent.width) + x) * 4, 4);
                     row[x * 3 + 0] = bgr ? p[2] : p[0];
                     row[x * 3 + 1] = p[1];
                     row[x * 3 + 2] = bgr ? p[0] : p[2];

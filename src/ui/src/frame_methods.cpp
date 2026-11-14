@@ -1552,14 +1552,14 @@ template <const char* Role, DrawLayer Layer> int setPart(lua_State* L) {
     return 0;
 }
 
-// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays) these are the frame part names, and they are
+// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays) these are the frame part names, and they are
 // non-type template arguments (getPart<kNormalTexture>): a std::string_view is not a structural
 // type, so the character arrays stay.
 constexpr char kNormalTexture[] = "NormalTexture", kPushedTexture[] = "PushedTexture",
                kDisabledTexture[] = "DisabledTexture", kHighlightTexture[] = "HighlightTexture",
                kCheckedTexture[] = "CheckedTexture", kDisabledCheckedTexture[] = "DisabledCheckedTexture",
                kButtonText[] = "ButtonText", kThumbTexture[] = "ThumbTexture", kBarTexture[] = "BarTexture";
-// NOLINTEND(cppcoreguidelines-avoid-c-arrays)
+// NOLINTEND(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
 
 constexpr std::array<luaL_Reg, 27> kButtonMethods{
     luaL_Reg{.name = "GetNormalTexture", .func = getPart<kNormalTexture>},

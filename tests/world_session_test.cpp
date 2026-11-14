@@ -15,6 +15,7 @@
 
 #include <cstring>
 #include <future>
+#include <span>
 
 using namespace ow::net;
 
@@ -35,14 +36,14 @@ struct Fd {
 };
 
 bool readAll(int fd, void* data, std::size_t n) {
-    auto* p = static_cast<std::uint8_t*>(data);
-    while (n != 0) {
-        const auto r = ::recv(fd, p, n, 0);
+    const std::span bytes(static_cast<std::uint8_t*>(data), n);
+    std::size_t got = 0;
+    while (got != n) {
+        const auto r = ::recv(fd, bytes.subspan(got).data(), n - got, 0);
         if (r <= 0) {
             return false;
         }
-        p += r;
-        n -= static_cast<std::size_t>(r);
+        got += static_cast<std::size_t>(r);
     }
     return true;
 }
@@ -90,7 +91,7 @@ std::optional<ClientPacket> serverRecv(int fd, Rc4* crypt) {
     }
     const std::size_t size = (static_cast<std::size_t>(h[0]) << 8) | h[1];
     ClientPacket p;
-    std::memcpy(&p.opcode, h.data() + 2, 4);
+    std::memcpy(&p.opcode, &h[2], 4);
     p.body.resize(size - 4);
     if (!p.body.empty() && !readAll(fd, p.body.data(), p.body.size())) {
         return std::nullopt;
@@ -113,10 +114,12 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast) the sockets API takes a sockaddr*
     REQUIRE(::bind(listener.fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
     REQUIRE(::listen(listener.fd, 1) == 0);
     socklen_t len = sizeof addr;
     ::getsockname(listener.fd, reinterpret_cast<sockaddr*>(&addr), &len);
+    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
     const auto port = ntohs(addr.sin_port);
 
     SessionKey key{};

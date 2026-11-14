@@ -21,7 +21,7 @@
 
 namespace ow::world {
 
-// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays) GPU vertex layout: terrain.vert reads these
+// NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays) GPU vertex layout: terrain.vert reads these
 // floats and the colour as its stride; pinned by the sizeof static_assert below.
 // The vertex layout of terrain.vert.
 struct TerrainVertex {
@@ -35,7 +35,7 @@ struct TerrainVertex {
     std::uint8_t color[4];
 };
 static_assert(sizeof(TerrainVertex) == 36);
-// NOLINTEND(cppcoreguidelines-avoid-c-arrays)
+// NOLINTEND(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
 
 struct TerrainChunkDraw {
     std::uint32_t firstIndex = 0, indexCount = 0;

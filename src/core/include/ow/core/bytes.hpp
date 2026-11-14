@@ -40,6 +40,8 @@ namespace ow::core {
 
 static_assert(std::endian::native == std::endian::little, "byte helpers assume a little-endian host");
 
+// NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast) the one place text and bytes convert: char and
+// unsigned char may alias any object
 // The bytes of `s` (hashing, sending text on the wire).
 [[nodiscard]] inline std::span<const std::uint8_t> asBytes(std::string_view s) noexcept {
     return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
@@ -48,6 +50,7 @@ static_assert(std::endian::native == std::endian::little, "byte helpers assume a
 [[nodiscard]] inline std::string_view asChars(std::span<const std::uint8_t> b) noexcept {
     return {reinterpret_cast<const char*>(b.data()), b.size()};
 }
+// NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
 
 class ByteWriter {
 public:
