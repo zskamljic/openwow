@@ -210,25 +210,98 @@ void SpellBar::error(std::string text, std::uint32_t now) {
     }
 }
 
-std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session& session, std::uint32_t spellId,
-                                                           std::uint32_t now, std::uint32_t item) const {
-    // `end`: ms until it is over, which decides; `left` and `whole`: what is reported.
-    std::uint32_t end = 0;
-    std::uint32_t left = 0;
-    std::uint32_t whole = 0;
-    const auto report = [&](std::uint32_t until, std::uint32_t shownLeft, std::uint32_t shownWhole) {
+namespace {
+
+// Who a cast goes to: the target when it is one the spell takes; a helpful spell goes to ourselves
+// otherwise (the client's autoSelfCast), and with no target at all, so does one that takes anyone.
+const CastTarget* castTargetFor(const SpellInfo& info, const std::optional<CastTarget>& other, const CastTarget& mine) {
+    switch (info.target) {
+    case SpellTarget::None: return nullptr;
+    case SpellTarget::Enemy: return other && targetFits(info, *other) ? &*other : nullptr;
+    case SpellTarget::Friend: return other && other->friendly && targetFits(info, *other) ? &*other : &mine;
+    case SpellTarget::Any:
+        if (!other) {
+            return &mine;
+        }
+        return targetFits(info, *other) ? &*other : nullptr;
+    }
+    return nullptr;
+}
+
+// The cooldowns cooldown() weighs: `end`, the ms until one is over, decides; `left` and `whole` are what is reported.
+struct LongestCooldown {
+    std::uint32_t now = 0;
+    std::uint32_t end = 0, left = 0, whole = 0;
+    void report(std::uint32_t until, std::uint32_t shownLeft, std::uint32_t shownWhole) {
         if (until > end) {
             end = until;
             left = shownLeft;
             whole = shownWhole;
         }
-    };
-    const auto consider = [&](std::uint32_t start, std::uint32_t duration) {
+    }
+    void consider(std::uint32_t start, std::uint32_t duration) {
         const auto gone = now - start;
         if (gone < duration) {
             report(duration - gone, duration - gone, duration);
         }
-    };
+    }
+};
+
+// The category's: every spell of it waits out the CategoryRecoveryTime of the one that was cast.
+// orig: the cooldown list walk 0x00807980 (an entry carries its spell's category and that time).
+void considerCategory(LongestCooldown& longest, const client::Session& session, const Spellbook& book,
+                      const SpellInfo& info, std::uint32_t spellId, const UnitState& me) {
+    for (const auto& [other, c] : session.spells().cooldowns()) {
+        if (other == spellId) {
+            continue;
+        }
+        const auto* o = book.find(other);
+        if (o != nullptr && o->category == info.category && o->categoryRecovery != 0) {
+            longest.consider(c.start, categoryRecovery(*o, me));
+        }
+    }
+}
+
+// The ones we started (orig: the same walk, 0x00807980): the spell's own by spell and item; the category's by
+// the category (an item's own when it gives one for this spell) or a SpellCategory with flag 2. One waiting for
+// its event counts from now + 1 and reports a duration of 1.
+void considerStarted(LongestCooldown& longest, const client::Session& session, const Spellbook& book,
+                     const SpellInfo* info, std::uint32_t spellId, std::uint32_t item) {
+    std::uint32_t category = info != nullptr ? info->category : 0;
+    if (const auto* stats = item != 0 ? session.cachedItemStats(item) : nullptr) {
+        for (const auto& s : stats->spells) {
+            if (s.id == spellId && static_cast<std::int32_t>(s.category) > 0) {
+                category = s.category;
+            }
+        }
+    }
+    constexpr std::uint32_t kCategoryMatchesAll = 2;
+    const std::uint32_t now = longest.now;
+    for (const auto& [other, c] : session.spells().startedCooldowns()) {
+        const auto start = c.onEvent ? now + 1 : c.start;
+        const auto at = [&](std::uint32_t duration) {
+            const auto gone = now - start;
+            if (static_cast<std::int32_t>(gone) < 0) { // waiting for the event
+                longest.report(duration + 1, 1, 1);
+            } else if (gone < duration) {
+                longest.report(duration - gone, duration - gone, duration);
+            }
+        };
+        if (other == spellId && c.item == item && (c.recovery != 0 || c.onEvent)) {
+            at(c.recovery);
+        }
+        if (c.categoryRecovery != 0 && c.category != 0 &&
+            (c.category == category || (book.categoryFlags(c.category) & kCategoryMatchesAll) != 0)) {
+            at(c.categoryRecovery);
+        }
+    }
+}
+
+} // namespace
+
+std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session& session, std::uint32_t spellId,
+                                                           std::uint32_t now, std::uint32_t item) const {
+    LongestCooldown longest{.now = now};
     const auto* info = m_book.find(spellId);
     const UnitState me = modifierCaster(session);
     if (const auto* c = session.spells().cooldownOf(spellId)) {
@@ -237,61 +310,20 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session
         if (duration == 0 && info != nullptr) {
             duration = std::max(recovery(*info, me), categoryRecovery(*info, me));
         }
-        consider(c->start, duration);
+        longest.consider(c->start, duration);
     }
-    // The category's: every spell of it waits out the CategoryRecoveryTime of the one that was cast.
-    // orig: the cooldown list walk 0x00807980 (an entry carries its spell's category and that time).
     if ((info != nullptr) && info->category != 0) {
-        for (const auto& [other, c] : session.spells().cooldowns()) {
-            if (other == spellId) {
-                continue;
-            }
-            const auto* o = m_book.find(other);
-            if (o != nullptr && o->category == info->category && o->categoryRecovery != 0) {
-                consider(c.start, categoryRecovery(*o, me));
-            }
-        }
+        considerCategory(longest, session, m_book, *info, spellId, me);
     }
-    // The ones we started (orig: the same walk, 0x00807980): the spell's own by spell and item; the category's by
-    // the category (an item's own when it gives one for this spell) or a SpellCategory with flag 2. One waiting for
-    // its event counts from now + 1 and reports a duration of 1.
     if (!session.spells().startedCooldowns().empty()) {
-        std::uint32_t category = info != nullptr ? info->category : 0;
-        if (item != 0) {
-            if (const auto* stats = session.cachedItemStats(item)) {
-                for (const auto& s : stats->spells) {
-                    if (s.id == spellId && static_cast<std::int32_t>(s.category) > 0) {
-                        category = s.category;
-                    }
-                }
-            }
-        }
-        constexpr std::uint32_t kCategoryMatchesAll = 2;
-        for (const auto& [other, c] : session.spells().startedCooldowns()) {
-            const auto start = c.onEvent ? now + 1 : c.start;
-            const auto at = [&](std::uint32_t duration) {
-                const auto gone = now - start;
-                if (static_cast<std::int32_t>(gone) < 0) { // waiting for the event
-                    report(duration + 1, 1, 1);
-                } else if (gone < duration) {
-                    report(duration - gone, duration - gone, duration);
-                }
-            };
-            if (other == spellId && c.item == item && (c.recovery != 0 || c.onEvent)) {
-                at(c.recovery);
-            }
-            if (c.categoryRecovery != 0 && c.category != 0 &&
-                (c.category == category || (m_book.categoryFlags(c.category) & kCategoryMatchesAll) != 0)) {
-                at(c.categoryRecovery);
-            }
-        }
+        considerStarted(longest, session, m_book, info, spellId, item);
     }
     if ((info != nullptr) && info->gcd != 0) {
         if (const auto it = m_gcd.find(info->gcdCategory); it != m_gcd.end()) {
-            consider(it->second.start, it->second.duration);
+            longest.consider(it->second.start, it->second.duration);
         }
     }
-    return {left, whole};
+    return {longest.left, longest.whole};
 }
 
 // orig: Spell_C_HandleSpellGo @ 0x0080E1B0, for our own cast (0x0080F86D..0x0080FC2F). Without an item (its guid is
@@ -555,9 +587,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     }
     const auto me = self(session, player);
     if (me.dead && (info->attributes[0] & kAttr0CastableWhileDead) == 0) {
-        {
-            error(m_book.castError(cr::CasterDead), now);
-        }
+        error(m_book.castError(cr::CasterDead), now);
         return;
     }
     if (info->attack) {
@@ -576,66 +606,23 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
 
     const auto other = castTarget(session, target);
     const CastTarget mine{.unit = me, .self = true, .canAttack = false, .friendly = true, .groupMember = true};
-    // Who it goes to: the target when it is one the spell takes; a helpful spell goes to ourselves
-    // otherwise (the client's autoSelfCast), and with no target at all, so does one that takes anyone.
-    const CastTarget* to = nullptr;
-    switch (info->target) {
-    case SpellTarget::None: break;
-    case SpellTarget::Enemy:
-        if (other && targetFits(*info, *other)) {
-            to = &*other;
-        }
-        break;
-    case SpellTarget::Friend: to = other && other->friendly && targetFits(*info, *other) ? &*other : &mine; break;
-    case SpellTarget::Any:
-        if (!other) {
-            to = &mine;
-        } else if (targetFits(*info, *other)) {
-            to = &*other;
-        } else {
-            to = nullptr;
-        }
-        break;
-    }
+    const CastTarget* to = castTargetFor(*info, other, mine);
     if ((to != nullptr) && !to->self) {
         if (const auto r = checkRange(*info, me, *to)) {
-            {
-                error(refusal(*r, *info), now);
-            }
+            error(refusal(*r, *info), now);
             return;
         }
     }
     // The client's power check, then its effects: a spell that teaches one we know says so and casts nothing.
-    if (hasPower(*info, me)) {
-        const auto* self = session.objects().find(session.playerGuid());
-        const auto race = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 0) : std::uint8_t{0};
-        const auto cls = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
-        const auto known = alreadyKnown(
-            *info, [&](std::uint32_t id) { return session.spells().knows(id); },
-            [&](std::uint32_t id) { return m_book.nextRank(id, race, cls); }, item ? item->learns : 0);
-        if (known) {
-            const auto* taught = m_book.find(*known);
-            const std::string_view name = taught != nullptr ? std::string_view{taught->name} : std::string_view{};
-            error(Spellbook::withArgument(m_book.text("ERR_SPELL_ALREADY_KNOWN_S"), name), now);
-            return;
-        }
-    }
-    if (const auto r = checkCast(*info, me)) {
-        {
-            error(refusal(*r, *info), now);
-        }
+    if (hasPower(*info, me) && refuseKnown(session, *info, item, now)) {
         return;
     }
-    {
-        const auto stats = [&](std::uint32_t entry) { return session.itemStats(entry); };
-        const auto tool = [&](std::uint32_t id) { return m_book.toolCategory(id); };
-        constexpr std::uint32_t kItemFlagNoReagentCost = 0x10000000;
-        auto items = carriedItems(session.objects(), session.playerGuid(), m_items, stats, tool);
-        items.reagentsFree = item && (item->flags & kItemFlagNoReagentCost) != 0;
-        if (const auto r = checkItems(*info, me, items)) {
-            error(itemRefusal(*r, session), now);
-            return;
-        }
+    if (const auto r = checkCast(*info, me)) {
+        error(refusal(*r, *info), now);
+        return;
+    }
+    if (refuseItems(session, *info, me, item, now)) {
+        return;
     }
     if (info->target != SpellTarget::None && (to == nullptr)) {
         error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);
@@ -655,6 +642,37 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
     send(session, *info, me, targets, item);
+}
+
+bool SpellBar::refuseKnown(const client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,
+                           std::uint32_t now) {
+    const auto* self = session.objects().find(session.playerGuid());
+    const auto race = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 0) : std::uint8_t{0};
+    const auto cls = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
+    const auto known = alreadyKnown(
+        info, [&](std::uint32_t id) { return session.spells().knows(id); },
+        [&](std::uint32_t id) { return m_book.nextRank(id, race, cls); }, item ? item->learns : 0);
+    if (!known) {
+        return false;
+    }
+    const auto* taught = m_book.find(*known);
+    const std::string_view name = taught != nullptr ? std::string_view{taught->name} : std::string_view{};
+    error(Spellbook::withArgument(m_book.text("ERR_SPELL_ALREADY_KNOWN_S"), name), now);
+    return true;
+}
+
+bool SpellBar::refuseItems(client::Session& session, const SpellInfo& info, const UnitState& me,
+                           const std::optional<ItemCast>& item, std::uint32_t now) {
+    const auto stats = [&](std::uint32_t entry) { return session.itemStats(entry); };
+    const auto tool = [&](std::uint32_t id) { return m_book.toolCategory(id); };
+    constexpr std::uint32_t kItemFlagNoReagentCost = 0x10000000;
+    auto items = carriedItems(session.objects(), session.playerGuid(), m_items, stats, tool);
+    items.reagentsFree = item && (item->flags & kItemFlagNoReagentCost) != 0;
+    if (const auto r = checkItems(info, me, items)) {
+        error(itemRefusal(*r, session), now);
+        return true;
+    }
+    return false;
 }
 
 void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitState& me,
@@ -815,30 +833,43 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
     if (const auto item = std::exchange(m_pressedItem, std::nullopt)) {
         useItemAt(session, player, item->place, item->refusal, target);
     }
-    if (m_pressed && m_faceTarget) {
+    runPressed(session, player, target);
+    ownSpellEvents(session);
+    std::erase_if(m_errors, [&](const Error& e) { return now - e.at >= kErrorMs; });
+    updateSlots(session, player, target);
+}
+
+void SpellBar::runPressed(client::Session& session, world::PlayerController* player, const Target& target) {
+    if (!m_pressed) {
+        return;
+    }
+    if (m_faceTarget) {
         // Turn this frame, cast the next (pressSlot()).
         m_faceTarget = false;
         const auto* o =
             target.guid != 0 && target.guid != session.playerGuid() ? session.objects().find(target.guid) : nullptr;
         if ((player != nullptr) && (o != nullptr)) {
             const auto& me = player->position();
-            const auto at = o->estimate(now).position;
+            const auto at = o->estimate(m_now).position;
             player->faceToward(static_cast<float>(std::atan2(at.y - me.y, at.x - me.x)));
         }
-    } else if (m_pressed) {
-        const auto slot = session.spells().actionBar()[*m_pressed];
-        if (slot != 0 && net::actionType(slot) == net::action_type::Spell) {
-            cast(session, player, net::actionId(slot), target);
-        } else if (net::isMacroAction(slot)) {
-            m_macroPressed = net::macroId(slot); // orig: UseAction -> 0x00566DC0 (RunMacro by id)
-        } else if (net::actionType(slot) == net::action_type::Item) {
-            useItem(session, player, net::actionId(slot), target);
-        } else if (slot != 0) {
-            log::debug("spellbar: slot {} holds a {:#x} action, which the bar does not use yet", *m_pressed + 1,
-                       net::actionType(slot));
-        }
-        m_pressed.reset();
+        return;
     }
+    const auto slot = session.spells().actionBar()[*m_pressed];
+    if (slot != 0 && net::actionType(slot) == net::action_type::Spell) {
+        cast(session, player, net::actionId(slot), target);
+    } else if (net::isMacroAction(slot)) {
+        m_macroPressed = net::macroId(slot); // orig: UseAction -> 0x00566DC0 (RunMacro by id)
+    } else if (net::actionType(slot) == net::action_type::Item) {
+        useItem(session, player, net::actionId(slot), target);
+    } else if (slot != 0) {
+        log::debug("spellbar: slot {} holds a {:#x} action, which the bar does not use yet", *m_pressed + 1,
+                   net::actionType(slot));
+    }
+    m_pressed.reset();
+}
+
+void SpellBar::ownSpellEvents(client::Session& session) {
     for (const auto& e : session.spellEvents()) {
         if (!e.ours) {
             continue;
@@ -872,8 +903,6 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         case client::SpellEvent::Kind::Delayed: break;
         }
     }
-    std::erase_if(m_errors, [&](const Error& e) { return now - e.at >= kErrorMs; });
-    updateSlots(session, player, target);
 }
 
 // IsUsableAction and IsActionInRange for each slot, as ActionButton.lua asks them.
@@ -994,17 +1023,121 @@ void SpellBar::drawAuras(ui::Draw2d& draw, const ui::Font& font, IconCache& icon
     }
 }
 
+void SpellBar::drawItemSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                            std::uint32_t slot, const SlotState& state, const ui::Rect& r) const {
+    // ActionButton: the item's icon, greyed while none is carried, and the count for a stack or a
+    // consumable (ActionButton_UpdateCount: IsConsumableAction or IsStackableAction).
+    const auto count = state.itemCount.value_or(0);
+    if (const auto icon = icons.get(itemIcon(net::actionId(slot)))) {
+        const ui::Rect inside{.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2};
+        draw.image(inside, icon, count > 0 ? kUsable : kUnusable);
+    }
+    const auto* stats = session.cachedItemStats(net::actionId(slot));
+    constexpr std::uint32_t kConsumable = 0;
+    if (stats != nullptr && (stats->stackable > 1 || stats->itemClass == kConsumable)) {
+        SecondsBuffer buf;
+        const auto text = core::formatTo(buf, "{}", count);
+        shadowed(draw, font, r.x + r.w - 4.0f - font.width(text, 0.6f), r.y + r.h - font.lineHeight() * 0.6f - 1, text,
+                 kText, 0.6f);
+    }
+}
+
+void SpellBar::drawSpellSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                             const SpellInfo& info, const SlotState& state, const ui::Rect& r) const {
+    const vec4 tint = slotTint(state.unusable);
+    if (const auto icon = icons.get(info.icon)) {
+        draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon, tint); // inside the border
+    } else {
+        draw.centred(font, {.x = r.x, .y = r.y + 8, .w = r.w, .h = r.h - 8}, label(font, info), kText, 0.62f);
+    }
+    const auto [remaining, whole] = cooldown(session, info.id, m_now);
+    if (remaining > 0 && whole > 0) {
+        // The sweep, as a shade that drains downwards.
+        const float f = static_cast<float>(remaining) / static_cast<float>(whole);
+        draw.rect({.x = r.x, .y = r.y + r.h * (1.0f - f), .w = r.w, .h = r.h * f}, kCooldownShade);
+        SecondsBuffer buf;
+        if (remaining >= 2000) {
+            draw.centred(font, r, seconds(remaining, buf), kText, 0.8f);
+        }
+    }
+}
+
+void SpellBar::drawSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                        std::size_t i, const ui::Rect& r) const {
+    static constexpr std::array<std::string_view, kSlots> kKeys{
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=",
+    };
+    const auto slot = session.spells().actionBar()[slotOf(i)];
+    const SpellInfo* info =
+        slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
+    // A macro: its icon (an Interface\\Icons name) and its name under it, as ActionButton shows one.
+    const client::Macro* macro = net::isMacroAction(slot) ? session.macro(net::macroId(slot)) : nullptr;
+    const auto& state = m_slotState[slotOf(i)];
+    const bool item = slot != 0 && net::actionType(slot) == net::action_type::Item;
+    draw.rect(r, info != nullptr || macro != nullptr || item ? kSlot : kSlotEmpty);
+    draw.border(r, 1.0f, kBorder);
+    if (item) {
+        drawItemSlot(draw, font, icons, session, slot, state, r);
+    }
+    if (macro != nullptr) {
+        if (const auto icon = icons.get(std::string("Interface\\Icons\\") + macro->icon)) {
+            draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon);
+        }
+        shadowed(draw, font, r.x + 2, r.y + r.h - font.lineHeight() * 0.6f - 1, macro->name, kText, 0.55f);
+    }
+    if (info != nullptr) {
+        drawSpellSlot(draw, font, icons, session, *info, state, r);
+    }
+    shadowed(draw, font, r.x + 3, r.y + 1, kKeys[i], state.inRange == false ? kOutOfRange : kKeyText, 0.6f);
+}
+
+// Our cast bar, above the action bar (CastingBarFrame).
+void SpellBar::drawCastBar(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, float width,
+                           float y0) const {
+    const auto now = m_now;
+    const ui::Rect cast{.x = (width - kCastW) * 0.5f, .y = y0 - 70.0f, .w = kCastW, .h = kCastH};
+    if (const auto* c = session.spells().castOf(session.playerGuid())) {
+        const auto* info = m_book.find(c->spellId);
+        draw.rect(cast, kBarBack);
+        draw.rect({.x = cast.x, .y = cast.y, .w = cast.w * c->progress(now), .h = cast.h}, kCasting);
+        draw.border(cast, 1.0f, kBorder);
+        draw.centred(font, cast, nameOf(info), kText, 0.8f);
+        return;
+    }
+    if (!m_ending || now - m_ending->at >= kEndingMs) {
+        return;
+    }
+    const float alpha = 1.0f - static_cast<float>(now - m_ending->at) / kEndingMs;
+    const auto* info = m_book.find(m_ending->spellId);
+    // Only a spell with a cast time had a bar to finish; a refused one shows its red bar anyway.
+    if (!m_ending->success || ((info != nullptr) && info->castTime > 0)) {
+        const vec4 fill = m_ending->success ? kCastDone : kCastFailed;
+        draw.rect(cast, {kBarBack.r, kBarBack.g, kBarBack.b, kBarBack.a * alpha});
+        draw.rect(cast, {fill.r, fill.g, fill.b, alpha});
+        draw.centred(font, cast, m_ending->success ? nameOf(info) : std::string_view(m_ending->text),
+                     {kText.r, kText.g, kText.b, alpha}, 0.8f);
+    }
+}
+
+// The error line, top centre (UIErrorsFrame).
+void SpellBar::drawErrors(ui::Draw2d& draw, const ui::Font& font, float width) const {
+    float y = 90.0f;
+    for (const auto& e : m_errors) {
+        const auto age = m_now - e.at;
+        const float alpha =
+            age < kErrorMs / 2 ? 1.0f : 1.0f - ((static_cast<float>(age) - (kErrorMs / 2.0f)) / (kErrorMs / 2.0f));
+        shadowed(draw, font, (width - font.width(e.text)) * 0.5f, y, e.text,
+                 {kError.r, kError.g, kError.b, std::clamp(alpha, 0.0f, 1.0f)});
+        y += font.lineHeight() + 2.0f;
+    }
+}
+
 void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
                     float width, float height, float left) const {
-    const auto now = m_now;
     // The bar: bottom centre, clear of the chat box.
     const float barW = kSlots * kSlotSize + (kSlots - 1) * kSlotGap;
     const float x0 = std::max((width - barW) * 0.5f, left);
     const float y0 = height - kMargin - kSlotSize;
-    const auto& bar = session.spells().actionBar();
-    static constexpr std::array<std::string_view, kSlots> kKeys{
-        "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=",
-    };
     // The pet's bar just above ours, its left edge with ours (PetActionBarFrame sits over the main bar).
     if (session.pet()) {
         drawPetBar(draw, font, icons, session, x0, y0 - kPetSlotSize - 6.0f);
@@ -1019,90 +1152,10 @@ void SpellBar::draw(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, co
             .w = kSlotSize,
             .h = kSlotSize,
         };
-        const auto slot = bar[slotOf(i)];
-        const SpellInfo* info =
-            slot != 0 && net::actionType(slot) == net::action_type::Spell ? m_book.find(net::actionId(slot)) : nullptr;
-        // A macro: its icon (an Interface\\Icons name) and its name under it, as ActionButton shows one.
-        const client::Macro* macro = net::isMacroAction(slot) ? session.macro(net::macroId(slot)) : nullptr;
-        const auto& state = m_slotState[slotOf(i)];
-        const bool item = slot != 0 && net::actionType(slot) == net::action_type::Item;
-        draw.rect(r, info != nullptr || macro != nullptr || item ? kSlot : kSlotEmpty);
-        draw.border(r, 1.0f, kBorder);
-        if (item) {
-            // ActionButton: the item's icon, greyed while none is carried, and the count for a stack or a
-            // consumable (ActionButton_UpdateCount: IsConsumableAction or IsStackableAction).
-            const auto count = state.itemCount.value_or(0);
-            if (const auto icon = icons.get(itemIcon(net::actionId(slot)))) {
-                const ui::Rect inside{.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2};
-                draw.image(inside, icon, count > 0 ? kUsable : kUnusable);
-            }
-            const auto* stats = session.cachedItemStats(net::actionId(slot));
-            constexpr std::uint32_t kConsumable = 0;
-            if (stats != nullptr && (stats->stackable > 1 || stats->itemClass == kConsumable)) {
-                SecondsBuffer buf;
-                const auto text = core::formatTo(buf, "{}", count);
-                shadowed(draw, font, r.x + r.w - 4.0f - font.width(text, 0.6f),
-                         r.y + r.h - font.lineHeight() * 0.6f - 1, text, kText, 0.6f);
-            }
-        }
-        if (macro != nullptr) {
-            if (const auto icon = icons.get(std::string("Interface\\Icons\\") + macro->icon)) {
-                draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon);
-            }
-            shadowed(draw, font, r.x + 2, r.y + r.h - font.lineHeight() * 0.6f - 1, macro->name, kText, 0.55f);
-        }
-        if (info != nullptr) {
-            const vec4 tint = slotTint(state.unusable);
-            if (const auto icon = icons.get(info->icon)) {
-                draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon, tint); // inside the border
-            } else {
-                draw.centred(font, {.x = r.x, .y = r.y + 8, .w = r.w, .h = r.h - 8}, label(font, *info), kText, 0.62f);
-            }
-            const auto [remaining, whole] = cooldown(session, info->id, now);
-            if (remaining > 0 && whole > 0) {
-                // The sweep, as a shade that drains downwards.
-                const float f = static_cast<float>(remaining) / static_cast<float>(whole);
-                draw.rect({.x = r.x, .y = r.y + r.h * (1.0f - f), .w = r.w, .h = r.h * f}, kCooldownShade);
-                SecondsBuffer buf;
-                if (remaining >= 2000) {
-                    draw.centred(font, r, seconds(remaining, buf), kText, 0.8f);
-                }
-            }
-        }
-        shadowed(draw, font, r.x + 3, r.y + 1, kKeys[i], state.inRange == false ? kOutOfRange : kKeyText, 0.6f);
+        drawSlot(draw, font, icons, session, i, r);
     }
-
-    // Our cast bar, above the action bar (CastingBarFrame).
-    const ui::Rect cast{.x = (width - kCastW) * 0.5f, .y = y0 - 70.0f, .w = kCastW, .h = kCastH};
-    if (const auto* c = session.spells().castOf(session.playerGuid())) {
-        const auto* info = m_book.find(c->spellId);
-        draw.rect(cast, kBarBack);
-        draw.rect({.x = cast.x, .y = cast.y, .w = cast.w * c->progress(now), .h = cast.h}, kCasting);
-        draw.border(cast, 1.0f, kBorder);
-        draw.centred(font, cast, nameOf(info), kText, 0.8f);
-    } else if (m_ending && now - m_ending->at < kEndingMs) {
-        const float alpha = 1.0f - static_cast<float>(now - m_ending->at) / kEndingMs;
-        const auto* info = m_book.find(m_ending->spellId);
-        // Only a spell with a cast time had a bar to finish; a refused one shows its red bar anyway.
-        if (!m_ending->success || ((info != nullptr) && info->castTime > 0)) {
-            const vec4 fill = m_ending->success ? kCastDone : kCastFailed;
-            draw.rect(cast, {kBarBack.r, kBarBack.g, kBarBack.b, kBarBack.a * alpha});
-            draw.rect(cast, {fill.r, fill.g, fill.b, alpha});
-            draw.centred(font, cast, m_ending->success ? nameOf(info) : std::string_view(m_ending->text),
-                         {kText.r, kText.g, kText.b, alpha}, 0.8f);
-        }
-    }
-
-    // The error line, top centre (UIErrorsFrame).
-    float y = 90.0f;
-    for (const auto& e : m_errors) {
-        const auto age = now - e.at;
-        const float alpha =
-            age < kErrorMs / 2 ? 1.0f : 1.0f - ((static_cast<float>(age) - (kErrorMs / 2.0f)) / (kErrorMs / 2.0f));
-        shadowed(draw, font, (width - font.width(e.text)) * 0.5f, y, e.text,
-                 {kError.r, kError.g, kError.b, std::clamp(alpha, 0.0f, 1.0f)});
-        y += font.lineHeight() + 2.0f;
-    }
+    drawCastBar(draw, font, session, width, y0);
+    drawErrors(draw, font, width);
 
     // Our own auras, top right (BuffFrame).
     if (const auto* auras = session.spells().aurasOf(session.playerGuid())) {

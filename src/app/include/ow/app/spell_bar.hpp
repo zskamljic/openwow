@@ -34,6 +34,7 @@ class Database;
 namespace ow::ui {
 class Draw2d;
 class Font;
+struct Rect;
 } // namespace ow::ui
 namespace ow::vfs {
 class FileSystem;
@@ -171,6 +172,16 @@ private:
     // pet's current mode and stay/follow outlined (PetActionBarFrame). Part of draw().
     void drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float x,
                     float y) const;
+    // draw()'s parts: one action slot (its item or spell contents), our cast bar, the error lines.
+    void drawSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                  std::size_t i, const ui::Rect& r) const;
+    void drawItemSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                      std::uint32_t slot, const SlotState& state, const ui::Rect& r) const;
+    void drawSpellSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                       const SpellInfo& info, const SlotState& state, const ui::Rect& r) const;
+    void drawCastBar(ui::Draw2d& draw, const ui::Font& font, const client::Session& session, float width,
+                     float y0) const;
+    void drawErrors(ui::Draw2d& draw, const ui::Font& font, float width) const;
     // Asks the server to cast `spellId` at what the spell wants, or says why not.
     // A cast through an item: where it is, its flags (ITEM_FLAG_NO_REAGENT_COST) and what it teaches (a tome).
     struct ItemCast {
@@ -186,6 +197,15 @@ private:
     // An item used where it lies (orig: Item_Use 0x00708C20, from UseContainerItem and UseInventoryItem).
     void useItemAt(client::Session& session, world::PlayerController* player, const net::ItemPlace& place,
                    std::string_view refusal, const Target& target);
+    // update()'s parts: the slot pressed this frame (turn to the target first when asked), our own spell events.
+    void runPressed(client::Session& session, world::PlayerController* player, const Target& target);
+    void ownSpellEvents(client::Session& session);
+    // cast()'s checks that report their own error: a spell that teaches one we know (ERR_SPELL_ALREADY_KNOWN_S), and
+    // the reagents, tools and totems it needs. True: refused.
+    bool refuseKnown(const client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,
+                     std::uint32_t now);
+    bool refuseItems(client::Session& session, const SpellInfo& info, const UnitState& me,
+                     const std::optional<ItemCast>& item, std::uint32_t now);
     // The request itself, once every check passed: stand up, send, start the global cooldown.
     void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets,
               const std::optional<ItemCast>& item);

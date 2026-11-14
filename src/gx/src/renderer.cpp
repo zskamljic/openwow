@@ -62,6 +62,88 @@ private:
     bool m_ok = false;
 };
 
+// Begins dynamic rendering into `colorView` and the depth image over the whole extent, with the viewport and
+// scissor set to it.
+struct PassTargets {
+    vk::ImageView color;
+    vk::AttachmentLoadOp colorLoad;
+    vk::ClearValue clearColor;
+    vk::ImageView depth;
+    vk::AttachmentLoadOp depthLoad;
+    vk::AttachmentStoreOp depthStore;
+};
+void beginPass(const vk::raii::CommandBuffer& cmd, const PassTargets& t, vk::Extent2D extent) {
+    const vk::RenderingAttachmentInfo color{
+        .imageView = t.color,
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = t.colorLoad,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+        .clearValue = t.clearColor,
+    };
+    const vk::RenderingAttachmentInfo depth{
+        .imageView = t.depth,
+        .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+        .loadOp = t.depthLoad,
+        .storeOp = t.depthStore,
+        .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{.depth = 1.0f, .stencil = 0}},
+    };
+    cmd.beginRendering({
+        .renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+        .pDepthAttachment = &depth,
+    });
+    cmd.setViewport(0, vk::Viewport{
+                           .x = 0,
+                           .y = 0,
+                           .width = static_cast<float>(extent.width),
+                           .height = static_cast<float>(extent.height),
+                           .minDepth = 0,
+                           .maxDepth = 1,
+                       });
+    cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
+}
+
+// The frame's image into the readback buffer, then on to present.
+void copyToReadback(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::Extent2D extent, vk::Buffer buffer) {
+    using Stage = vk::PipelineStageFlagBits2;
+    using Access = vk::AccessFlagBits2;
+    transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
+                    Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy, Access::eTransferRead);
+    const vk::BufferImageCopy region{
+        .imageSubresource =
+            {
+                .aspectMask = vk::ImageAspectFlagBits::eColor,
+                .mipLevel = 0,
+                .baseArrayLayer = 0,
+                .layerCount = 1,
+            },
+        .imageExtent = {.width = extent.width, .height = extent.height, .depth = 1},
+    };
+    cmd.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, buffer, region);
+    transitionImage(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
+                    Access::eTransferRead, Stage::eBottomOfPipe, {});
+}
+
+// The read-back BGRA or RGBA pixels as a binary PPM. False when a write failed.
+bool writePpm(std::ofstream& out, std::span<const std::uint8_t> src, vk::Extent2D extent, bool bgr) {
+    out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
+    std::vector<std::uint8_t> row(std::size_t{extent.width} * 3);
+    for (std::uint32_t y = 0; y < extent.height; ++y) {
+        for (std::uint32_t x = 0; x < extent.width; ++x) {
+            const auto p = src.subspan(((static_cast<std::size_t>(y) * extent.width) + x) * 4, 4);
+            row[x * 3 + 0] = bgr ? p[2] : p[0];
+            row[x * 3 + 1] = p[1];
+            row[x * 3 + 2] = bgr ? p[0] : p[2];
+        }
+        if (!core::writeBytes(out, row)) {
+            return false;
+        }
+    }
+    return static_cast<bool>(out.flush());
+}
+
 } // namespace
 
 // NOLINTNEXTLINE(bugprone-exception-escape) waitIdle throws only on a lost device at shutdown; terminating then is fine
@@ -251,36 +333,16 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
                         Stage::eFragmentShader | Stage::eColorAttachmentOutput, {}, Stage::eColorAttachmentOutput,
                         Access::eColorAttachmentWrite);
     }
-    const vk::RenderingAttachmentInfo color{
-        .imageView = m_glow ? m_glow->sceneImage().view() : *m_swapchain->view(imageIndex),
-        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eClear,
-        .storeOp = vk::AttachmentStoreOp::eStore,
-        .clearValue = vk::ClearValue{.color = vk::ClearColorValue(clear)},
-    };
-    const vk::RenderingAttachmentInfo depthAttachment{
-        .imageView = m_depth->view(),
-        .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eClear,
-        .storeOp = m_glow ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare, // kept for the UI
-        .clearValue = vk::ClearValue{.depthStencil = vk::ClearDepthStencilValue{.depth = 1.0f, .stencil = 0}},
-    };
-    cmd.beginRendering({
-        .renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
-        .layerCount = 1,
-        .colorAttachmentCount = 1,
-        .pColorAttachments = &color,
-        .pDepthAttachment = &depthAttachment,
-    });
-    cmd.setViewport(0, vk::Viewport{
-                           .x = 0,
-                           .y = 0,
-                           .width = static_cast<float>(extent.width),
-                           .height = static_cast<float>(extent.height),
-                           .minDepth = 0,
-                           .maxDepth = 1,
-                       });
-    cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
+    beginPass(cmd,
+              {
+                  .color = m_glow ? m_glow->sceneImage().view() : *m_swapchain->view(imageIndex),
+                  .colorLoad = vk::AttachmentLoadOp::eClear,
+                  .clearColor = vk::ClearValue{.color = vk::ClearColorValue(clear)},
+                  .depth = m_depth->view(),
+                  .depthLoad = vk::AttachmentLoadOp::eClear,
+                  .depthStore = m_glow ? vk::AttachmentStoreOp::eStore : vk::AttachmentStoreOp::eDontCare, // for the UI
+              },
+              extent);
     // The effect reads the scene image and writes the swapchain image; the rest of the frame is drawn there.
     bool sceneEnded = false;
     const std::function<void()> endScene = [&] {
@@ -293,34 +355,16 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         }
         cmd.endRendering();
         m_glow->record(cmd, *m_swapchain->view(imageIndex), glow);
-        const vk::RenderingAttachmentInfo after{
-            .imageView = *m_swapchain->view(imageIndex),
-            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-            .loadOp = vk::AttachmentLoadOp::eLoad,
-            .storeOp = vk::AttachmentStoreOp::eStore,
-        };
-        const vk::RenderingAttachmentInfo depthAfter{
-            .imageView = m_depth->view(),
-            .imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
-            .loadOp = vk::AttachmentLoadOp::eLoad,
-            .storeOp = vk::AttachmentStoreOp::eDontCare,
-        };
-        cmd.beginRendering({
-            .renderArea = {.offset = {.x = 0, .y = 0}, .extent = extent},
-            .layerCount = 1,
-            .colorAttachmentCount = 1,
-            .pColorAttachments = &after,
-            .pDepthAttachment = &depthAfter,
-        });
-        cmd.setViewport(0, vk::Viewport{
-                               .x = 0,
-                               .y = 0,
-                               .width = static_cast<float>(extent.width),
-                               .height = static_cast<float>(extent.height),
-                               .minDepth = 0,
-                               .maxDepth = 1,
-                           });
-        cmd.setScissor(0, vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
+        beginPass(cmd,
+                  {
+                      .color = *m_swapchain->view(imageIndex),
+                      .colorLoad = vk::AttachmentLoadOp::eLoad,
+                      .clearColor = {},
+                      .depth = m_depth->view(),
+                      .depthLoad = vk::AttachmentLoadOp::eLoad,
+                      .depthStore = vk::AttachmentStoreOp::eDontCare,
+                  },
+                  extent);
     };
     if (record) {
         record(FrameContext{
@@ -340,22 +384,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
     cmd.endRendering();
 
     if (readback) {
-        transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eTransferSrcOptimal,
-                        Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eCopy,
-                        Access::eTransferRead);
-        const vk::BufferImageCopy region{
-            .imageSubresource =
-                {
-                    .aspectMask = vk::ImageAspectFlagBits::eColor,
-                    .mipLevel = 0,
-                    .baseArrayLayer = 0,
-                    .layerCount = 1,
-                },
-            .imageExtent = {.width = extent.width, .height = extent.height, .depth = 1},
-        };
-        cmd.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, readback->buffer(), region);
-        transitionImage(cmd, image, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::ePresentSrcKHR, Stage::eCopy,
-                        Access::eTransferRead, Stage::eBottomOfPipe, {});
+        copyToReadback(cmd, image, extent, readback->buffer());
     } else {
         transitionImage(cmd, image, vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR,
                         Stage::eColorAttachmentOutput, Access::eColorAttachmentWrite, Stage::eBottomOfPipe, {});
@@ -397,21 +426,9 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         if (!out) {
             log::error("gx: cannot create screenshot {}", m_screenshotPath->string());
         } else {
-            out << "P6\n" << extent.width << " " << extent.height << "\n255\n";
             const bool bgr = m_swapchain->format() == vk::Format::eB8G8R8A8Srgb ||
                              m_swapchain->format() == vk::Format::eB8G8R8A8Unorm;
-            std::vector<std::uint8_t> row(std::size_t{extent.width} * 3);
-            bool ok = true;
-            for (std::uint32_t y = 0; y < extent.height && ok; ++y) {
-                for (std::uint32_t x = 0; x < extent.width; ++x) {
-                    const auto p = src.subspan(((static_cast<std::size_t>(y) * extent.width) + x) * 4, 4);
-                    row[x * 3 + 0] = bgr ? p[2] : p[0];
-                    row[x * 3 + 1] = p[1];
-                    row[x * 3 + 2] = bgr ? p[0] : p[2];
-                }
-                ok = core::writeBytes(out, row);
-            }
-            if (ok && out.flush()) {
+            if (writePpm(out, src, extent, bgr)) {
                 log::info("gx: screenshot written to {} (frame {}, {:.2f}s)", m_screenshotPath->string(), m_frameIndex,
                           static_cast<double>(time));
             } else {

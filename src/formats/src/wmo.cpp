@@ -119,6 +119,112 @@ void readFogs(WmoRoot& root, std::span<const std::uint8_t> d) {
 
 } // namespace
 
+namespace {
+
+// MOGI: 32 bytes per group, its flags and bounds.
+void readGroupInfos(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 32 <= d.size(); o += 32) {
+        WmoGroupInfo g;
+        g.flags = core::readAt<std::uint32_t>(d, o);
+        for (std::size_t k = 0; k < 6; ++k) {
+            g.bounds[k] = core::readAt<float>(d, o + 4 + k * 4);
+        }
+        root.groups.push_back(g);
+    }
+}
+
+// MOPR: 8 bytes per portal reference.
+void readPortalRefs(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 8 <= d.size(); o += 8) {
+        root.portalRefs.push_back({
+            .portal = core::readAt<std::uint16_t>(d, o),
+            .group = core::readAt<std::uint16_t>(d, o + 2),
+            .side = core::readAt<std::int16_t>(d, o + 4),
+        });
+    }
+}
+
+// MOPT: 20 bytes per portal, its vertex range and plane.
+void readPortals(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 20 <= d.size(); o += 20) {
+        WmoPortal p;
+        p.startVertex = core::readAt<std::uint16_t>(d, o);
+        p.vertexCount = core::readAt<std::uint16_t>(d, o + 2);
+        for (std::size_t k = 0; k < 4; ++k) {
+            p.plane[k] = core::readAt<float>(d, o + 4 + k * 4);
+        }
+        root.portals.push_back(p);
+    }
+}
+
+// MOPV: the portal vertices.
+void readPortalVertices(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 12 <= d.size(); o += 12) {
+        root.portalVertices.push_back({
+            core::readAt<float>(d, o),
+            core::readAt<float>(d, o + 4),
+            core::readAt<float>(d, o + 8),
+        });
+    }
+}
+
+// MCVP: the convex volume planes.
+void readConvexVolumePlanes(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 16 <= d.size(); o += 16) {
+        root.convexVolumePlanes.push_back({
+            core::readAt<float>(d, o),
+            core::readAt<float>(d, o + 4),
+            core::readAt<float>(d, o + 8),
+            core::readAt<float>(d, o + 12),
+        });
+    }
+}
+
+// MODD: 40 bytes per doodad placement.
+void readDoodadDefs(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 40 <= d.size(); o += 40) {
+        WmoDoodadDef def;
+        def.nameOffset = core::readAt<std::uint32_t>(d, o) & 0x00FFFFFF;
+        for (std::size_t k = 0; k < 3; ++k) {
+            def.position[k] = core::readAt<float>(d, o + 4 + k * 4);
+        }
+        for (std::size_t k = 0; k < 4; ++k) {
+            def.rotation[k] = core::readAt<float>(d, o + 16 + k * 4);
+        }
+        def.scale = core::readAt<float>(d, o + 32);
+        def.color = core::readAt<std::uint32_t>(d, o + 36);
+        root.doodads.push_back(def);
+    }
+}
+
+// MOMT: 64 bytes per material; its texture names are offsets into MOTX.
+void readMaterials(WmoRoot& root, std::span<const std::uint8_t> d, std::span<const std::uint8_t> motx) {
+    for (std::size_t o = 0; o + 64 <= d.size(); o += 64) {
+        WmoMaterial m;
+        m.flags = core::readAt<std::uint32_t>(d, o);
+        m.shader = core::readAt<std::uint32_t>(d, o + 4);
+        m.blendMode = core::readAt<std::uint32_t>(d, o + 8);
+        m.texture1 = stringAt(motx, core::readAt<std::uint32_t>(d, o + 12));
+        m.color1 = core::readAt<std::uint32_t>(d, o + 16);
+        m.texture2 = stringAt(motx, core::readAt<std::uint32_t>(d, o + 24));
+        m.color2 = core::readAt<std::uint32_t>(d, o + 28);
+        root.materials.push_back(std::move(m));
+    }
+}
+
+// MODS: 32 bytes per doodad set, its name and range of MODD entries.
+void readDoodadSets(WmoRoot& root, std::span<const std::uint8_t> d) {
+    for (std::size_t o = 0; o + 32 <= d.size(); o += 32) {
+        WmoDoodadSet set;
+        set.name = stringAt(d.subspan(o, 20), 0);
+        set.first = core::readAt<std::uint32_t>(d, o + 20);
+        set.count = core::readAt<std::uint32_t>(d, o + 24);
+        root.doodadSets.push_back(std::move(set));
+    }
+}
+
+} // namespace
+
 std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> bytes) {
     WmoRoot root;
     std::span<const std::uint8_t> motx;
@@ -141,95 +247,33 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
         } else if (c.magic == fourcc("MOMT")) {
             momt.push_back(c);
         } else if (c.magic == fourcc("MOGI")) {
-            for (std::size_t o = 0; o + 32 <= c.data.size(); o += 32) {
-                WmoGroupInfo g;
-                g.flags = core::readAt<std::uint32_t>(c.data, o);
-                for (std::size_t k = 0; k < 6; ++k) {
-                    g.bounds[k] = core::readAt<float>(c.data, o + 4 + k * 4);
-                }
-                root.groups.push_back(g);
-            }
+            readGroupInfos(root, c.data);
         } else if (c.magic == fourcc("MODS")) {
             mods.push_back(c);
         } else if (c.magic == fourcc("MODN")) {
             modn = c.data;
         } else if (c.magic == fourcc("MOPR")) {
-            for (std::size_t o = 0; o + 8 <= c.data.size(); o += 8) {
-                root.portalRefs.push_back({
-                    .portal = core::readAt<std::uint16_t>(c.data, o),
-                    .group = core::readAt<std::uint16_t>(c.data, o + 2),
-                    .side = core::readAt<std::int16_t>(c.data, o + 4),
-                });
-            }
+            readPortalRefs(root, c.data);
         } else if (c.magic == fourcc("MOPT")) {
-            for (std::size_t o = 0; o + 20 <= c.data.size(); o += 20) {
-                WmoPortal p;
-                p.startVertex = core::readAt<std::uint16_t>(c.data, o);
-                p.vertexCount = core::readAt<std::uint16_t>(c.data, o + 2);
-                for (std::size_t k = 0; k < 4; ++k) {
-                    p.plane[k] = core::readAt<float>(c.data, o + 4 + k * 4);
-                }
-                root.portals.push_back(p);
-            }
+            readPortals(root, c.data);
         } else if (c.magic == fourcc("MOPV")) {
-            for (std::size_t o = 0; o + 12 <= c.data.size(); o += 12) {
-                root.portalVertices.push_back({
-                    core::readAt<float>(c.data, o),
-                    core::readAt<float>(c.data, o + 4),
-                    core::readAt<float>(c.data, o + 8),
-                });
-            }
+            readPortalVertices(root, c.data);
         } else if (c.magic == fourcc("MFOG")) {
             readFogs(root, c.data);
         } else if (c.magic == fourcc("MCVP")) {
-            for (std::size_t o = 0; o + 16 <= c.data.size(); o += 16) {
-                root.convexVolumePlanes.push_back({
-                    core::readAt<float>(c.data, o),
-                    core::readAt<float>(c.data, o + 4),
-                    core::readAt<float>(c.data, o + 8),
-                    core::readAt<float>(c.data, o + 12),
-                });
-            }
+            readConvexVolumePlanes(root, c.data);
         } else if (c.magic == fourcc("MODD")) {
-            for (std::size_t o = 0; o + 40 <= c.data.size(); o += 40) {
-                WmoDoodadDef d;
-                d.nameOffset = core::readAt<std::uint32_t>(c.data, o) & 0x00FFFFFF;
-                for (std::size_t k = 0; k < 3; ++k) {
-                    d.position[k] = core::readAt<float>(c.data, o + 4 + k * 4);
-                }
-                for (std::size_t k = 0; k < 4; ++k) {
-                    d.rotation[k] = core::readAt<float>(c.data, o + 16 + k * 4);
-                }
-                d.scale = core::readAt<float>(c.data, o + 32);
-                d.color = core::readAt<std::uint32_t>(c.data, o + 36);
-                root.doodads.push_back(d);
-            }
+            readDoodadDefs(root, c.data);
         }
     }
     if (!sawHeader) {
         return std::unexpected("WMO root has no MOHD");
     }
     for (const auto& c : momt) { // texture names are offsets into MOTX, so resolve after the loop
-        for (std::size_t o = 0; o + 64 <= c.data.size(); o += 64) {
-            WmoMaterial m;
-            m.flags = core::readAt<std::uint32_t>(c.data, o);
-            m.shader = core::readAt<std::uint32_t>(c.data, o + 4);
-            m.blendMode = core::readAt<std::uint32_t>(c.data, o + 8);
-            m.texture1 = stringAt(motx, core::readAt<std::uint32_t>(c.data, o + 12));
-            m.color1 = core::readAt<std::uint32_t>(c.data, o + 16);
-            m.texture2 = stringAt(motx, core::readAt<std::uint32_t>(c.data, o + 24));
-            m.color2 = core::readAt<std::uint32_t>(c.data, o + 28);
-            root.materials.push_back(std::move(m));
-        }
+        readMaterials(root, c.data, motx);
     }
     for (const auto& c : mods) {
-        for (std::size_t o = 0; o + 32 <= c.data.size(); o += 32) {
-            WmoDoodadSet set;
-            set.name = stringAt(c.data.subspan(o, 20), 0);
-            set.first = core::readAt<std::uint32_t>(c.data, o + 20);
-            set.count = core::readAt<std::uint32_t>(c.data, o + 24);
-            root.doodadSets.push_back(std::move(set));
-        }
+        readDoodadSets(root, c.data);
     }
     root.doodadNames.assign(modn.begin(), modn.end());
     return root;
