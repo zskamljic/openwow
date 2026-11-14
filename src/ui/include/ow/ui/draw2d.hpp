@@ -32,6 +32,9 @@ namespace ow::gx {
 class Device;
 }
 
+// NOLINTNEXTLINE(readability-identifier-naming) FreeType's bitmap type
+struct FT_Bitmap_;
+
 namespace ow::ui {
 
 // A rectangle in pixels; the origin is the frame's top-left corner and y grows downwards.
@@ -101,6 +104,10 @@ public:
 private:
     // Places one glyph's bitmap; false when it no longer fits.
     bool pack(std::uint32_t w, std::uint32_t h, std::uint32_t& outX, std::uint32_t& outY);
+    // A rendered glyph's bitmap (or its outline `grow` texels wider) into the atlas and its quad and uv into
+    // `glyph`; an error when the atlas is full.
+    std::expected<void, std::string> placeBitmap(const FT_Bitmap_& bitmap, int left, int top, int grow, float pixelSize,
+                                                 Font::Glyph& glyph);
 
     std::vector<std::uint8_t> m_pixels;
     std::uint32_t m_penX = 1, m_penY = 0, m_rowHeight = 1; // past the solid texel

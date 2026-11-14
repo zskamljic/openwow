@@ -80,98 +80,106 @@ world::Equipment LookResolver::corpseEquipment(const object::Object& o) {
     return equipment;
 }
 
-Look LookResolver::of(const object::Object& o) const {
+Look LookResolver::unitLook(const object::Object& o) const {
     Look look;
-    switch (o.type()) {
-    case net::ObjectTypeId::Player:
-    case net::ObjectTypeId::Unit: {
-        const auto display = o.u32(uf::UNIT_FIELD_DISPLAYID);
-        if (display == 0) {
-            return look;
-        }
-        if (o.type() == net::ObjectTypeId::Player && display == o.u32(uf::UNIT_FIELD_NATIVEDISPLAYID)) {
-            look.kind = Look::Kind::Character;
-            look.character = {
-                .race = o.byte(uf::UNIT_FIELD_BYTES_0, 0),
-                .gender = o.byte(uf::UNIT_FIELD_BYTES_0, 2),
-                .skin = o.byte(uf::PLAYER_BYTES, 0),
-                .face = o.byte(uf::PLAYER_BYTES, 1),
-                .hairStyle = o.byte(uf::PLAYER_BYTES, 2),
-                .hairColor = o.byte(uf::PLAYER_BYTES, 3),
-                .facialHair = o.byte(uf::PLAYER_BYTES_2, 0),
-            };
-            look.equipment = visibleEquipment(o);
-        } else {
-            look.kind = Look::Kind::Creature;
-            look.displayId = display;
-        }
+    const auto display = o.u32(uf::UNIT_FIELD_DISPLAYID);
+    if (display == 0) {
         return look;
     }
-    case net::ObjectTypeId::GameObject: {
-        if (m_gameObjectDisplays == nullptr) {
-            return look;
-        }
-        const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
-        const auto row = m_gameObjectDisplays->find(display);
-        if (!row) {
-            return look;
-        }
-        std::string model(row->getString(db::schema::GameObjectDisplayInfo::kModel));
-        if (model.empty()) {
-            return look;
-        }
-        if (core::iendsWith(model, ".wmo")) {
-            look.kind = Look::Kind::Wmo;
-            look.displayId = display;
-            look.model = std::move(model);
-            return look;
-        }
-        look.kind = Look::Kind::Model;
+    if (o.type() == net::ObjectTypeId::Player && display == o.u32(uf::UNIT_FIELD_NATIVEDISPLAYID)) {
+        look.kind = Look::Kind::Character;
+        look.character = {
+            .race = o.byte(uf::UNIT_FIELD_BYTES_0, 0),
+            .gender = o.byte(uf::UNIT_FIELD_BYTES_0, 2),
+            .skin = o.byte(uf::PLAYER_BYTES, 0),
+            .face = o.byte(uf::PLAYER_BYTES, 1),
+            .hairStyle = o.byte(uf::PLAYER_BYTES, 2),
+            .hairColor = o.byte(uf::PLAYER_BYTES, 3),
+            .facialHair = o.byte(uf::PLAYER_BYTES_2, 0),
+        };
+        look.equipment = visibleEquipment(o);
+    } else {
+        look.kind = Look::Kind::Creature;
+        look.displayId = display;
+    }
+    return look;
+}
+
+Look LookResolver::gameObjectLook(const object::Object& o) const {
+    Look look;
+    if (m_gameObjectDisplays == nullptr) {
+        return look;
+    }
+    const auto display = o.u32(uf::GAMEOBJECT_DISPLAYID);
+    const auto row = m_gameObjectDisplays->find(display);
+    if (!row) {
+        return look;
+    }
+    std::string model(row->getString(db::schema::GameObjectDisplayInfo::kModel));
+    if (model.empty()) {
+        return look;
+    }
+    if (core::iendsWith(model, ".wmo")) {
+        look.kind = Look::Kind::Wmo;
         look.displayId = display;
         look.model = std::move(model);
         return look;
     }
-    case net::ObjectTypeId::Corpse: {
-        // orig: CGCorpse_C_BuildModel @ 0x00705B20 (Corpse_C.cpp). A corpse is its owner's model lying where they fell:
-        // CORPSE_FIELD_DISPLAY_ID is the owner's native display. When that display's model is a
-        // character model (CreatureModelData flag 4), the client dresses it as the character was:
-        // race, gender and skin from CORPSE_FIELD_BYTES_1 bytes 1..3, face, hair style, hair colour and
-        // facial hair from CORPSE_FIELD_BYTES_2, and the gear in CORPSE_FIELD_ITEM. A display of any
-        // other model is drawn as a creature. Bones (flag 1) are neither: see bonesModel().
-        if ((o.u32(uf::CORPSE_FIELD_FLAGS) & kCorpseBones) != 0) {
-            if (auto model = bonesModel(o.byte(uf::CORPSE_FIELD_BYTES_1, 1), o.byte(uf::CORPSE_FIELD_BYTES_1, 2))) {
-                look.kind = Look::Kind::Model;
-                look.model = std::move(*model);
-            }
-            return look;
+    look.kind = Look::Kind::Model;
+    look.displayId = display;
+    look.model = std::move(model);
+    return look;
+}
+
+Look LookResolver::corpseLook(const object::Object& o) const {
+    Look look;
+    // orig: CGCorpse_C_BuildModel @ 0x00705B20 (Corpse_C.cpp). A corpse is its owner's model lying where they fell:
+    // CORPSE_FIELD_DISPLAY_ID is the owner's native display. When that display's model is a
+    // character model (CreatureModelData flag 4), the client dresses it as the character was:
+    // race, gender and skin from CORPSE_FIELD_BYTES_1 bytes 1..3, face, hair style, hair colour and
+    // facial hair from CORPSE_FIELD_BYTES_2, and the gear in CORPSE_FIELD_ITEM. A display of any
+    // other model is drawn as a creature. Bones (flag 1) are neither: see bonesModel().
+    if ((o.u32(uf::CORPSE_FIELD_FLAGS) & kCorpseBones) != 0) {
+        if (auto model = bonesModel(o.byte(uf::CORPSE_FIELD_BYTES_1, 1), o.byte(uf::CORPSE_FIELD_BYTES_1, 2))) {
+            look.kind = Look::Kind::Model;
+            look.model = std::move(*model);
         }
-        const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
-        if (display == 0) {
-            return look;
-        }
-        const auto info = (m_creatureDisplays != nullptr) ? m_creatureDisplays->find(display) : std::nullopt;
-        const auto model = info && (m_creatureModels != nullptr)
-                               ? m_creatureModels->find(info->getUInt32(db::schema::CreatureDisplayInfo::kModelId))
-                               : std::nullopt;
-        if (model && (model->getUInt32(db::schema::CreatureModelData::kFlags) & kModelCharacter) != 0) {
-            look.kind = Look::Kind::Character;
-            look.character = {
-                .race = o.byte(uf::CORPSE_FIELD_BYTES_1, 1),
-                .gender = o.byte(uf::CORPSE_FIELD_BYTES_1, 2),
-                .skin = o.byte(uf::CORPSE_FIELD_BYTES_1, 3),
-                .face = o.byte(uf::CORPSE_FIELD_BYTES_2, 0),
-                .hairStyle = o.byte(uf::CORPSE_FIELD_BYTES_2, 1),
-                .hairColor = o.byte(uf::CORPSE_FIELD_BYTES_2, 2),
-                .facialHair = o.byte(uf::CORPSE_FIELD_BYTES_2, 3),
-            };
-            look.equipment = corpseEquipment(o);
-            return look;
-        }
-        look.kind = Look::Kind::Creature;
-        look.displayId = display;
         return look;
     }
-    default: return look;
+    const auto display = o.u32(uf::CORPSE_FIELD_DISPLAY_ID);
+    if (display == 0) {
+        return look;
+    }
+    const auto info = (m_creatureDisplays != nullptr) ? m_creatureDisplays->find(display) : std::nullopt;
+    const auto model = info && (m_creatureModels != nullptr)
+                           ? m_creatureModels->find(info->getUInt32(db::schema::CreatureDisplayInfo::kModelId))
+                           : std::nullopt;
+    if (model && (model->getUInt32(db::schema::CreatureModelData::kFlags) & kModelCharacter) != 0) {
+        look.kind = Look::Kind::Character;
+        look.character = {
+            .race = o.byte(uf::CORPSE_FIELD_BYTES_1, 1),
+            .gender = o.byte(uf::CORPSE_FIELD_BYTES_1, 2),
+            .skin = o.byte(uf::CORPSE_FIELD_BYTES_1, 3),
+            .face = o.byte(uf::CORPSE_FIELD_BYTES_2, 0),
+            .hairStyle = o.byte(uf::CORPSE_FIELD_BYTES_2, 1),
+            .hairColor = o.byte(uf::CORPSE_FIELD_BYTES_2, 2),
+            .facialHair = o.byte(uf::CORPSE_FIELD_BYTES_2, 3),
+        };
+        look.equipment = corpseEquipment(o);
+        return look;
+    }
+    look.kind = Look::Kind::Creature;
+    look.displayId = display;
+    return look;
+}
+
+Look LookResolver::of(const object::Object& o) const {
+    switch (o.type()) {
+    case net::ObjectTypeId::Player:
+    case net::ObjectTypeId::Unit: return unitLook(o);
+    case net::ObjectTypeId::GameObject: return gameObjectLook(o);
+    case net::ObjectTypeId::Corpse: return corpseLook(o);
+    default: return {};
     }
 }
 

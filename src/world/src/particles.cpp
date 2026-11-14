@@ -441,6 +441,32 @@ void ParticleSystem::sortEmitters(const Camera& camera) {
     std::ranges::sort(m_drawOrder, std::greater{}, &DrawItem::distanceSquared);
 }
 
+namespace {
+
+// One quad's four vertices: the corners, the texture cell's corners on a columns x rows sheet, the colour.
+template <typename Vertex>
+void writeQuad(std::span<Vertex> quad, const std::array<glm::vec3, 4>& corners, std::uint16_t cell,
+               std::uint16_t columns, std::uint16_t rows, std::uint32_t color) {
+    static constexpr std::array<glm::vec2, 4> kUv{
+        glm::vec2(0, 1),
+        glm::vec2(1, 1),
+        glm::vec2(1, 0),
+        glm::vec2(0, 0),
+    };
+    const int column = cell % columns;
+    const int row = cell / columns;
+    const glm::vec2 at(static_cast<float>(column), static_cast<float>(row));
+    for (std::size_t k = 0; k < 4; ++k) {
+        quad[k] = {
+            .position = corners[k],
+            .uv = (at + kUv[k]) / glm::vec2(columns, rows),
+            .color = color,
+        };
+    }
+}
+
+} // namespace
+
 void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, std::span<Vertex> vertices) {
     const auto& e = item.instance->model->particleEmitters[item.emitter];
     const auto& em = item.instance->emitters[item.emitter];
@@ -469,12 +495,6 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
     }
     const auto columns = std::max<std::uint16_t>(1, e.tileColumns);
     const auto rows = std::max<std::uint16_t>(1, e.tileRows);
-    const auto cellUv = [&](std::uint16_t cell, glm::vec2 corner) {
-        const int column = cell % columns;
-        const int row = cell / columns;
-        const glm::vec2 at(static_cast<float>(column), static_cast<float>(row));
-        return (at + corner) / glm::vec2(columns, rows);
-    };
     Batch batch{.firstIndex = m_quadCount * 6, .texture = em.texture, .blendMode = e.blendMode};
     for (const Particle* p : m_particleOrder) {
         const auto look = particleLook(e, *p, em.modelScale);
@@ -484,23 +504,10 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
         const glm::vec3 centre = toCamera(p->position);
         const std::uint32_t color = detail::packColor(look.color);
         const auto emit = [&](const std::array<glm::vec3, 4>& corners, std::uint16_t cell) {
-            if (m_quadCount >= kMaxQuads) {
-                return;
+            if (m_quadCount < kMaxQuads) {
+                writeQuad(vertices.subspan(std::size_t{m_quadCount} * 4, 4), corners, cell, columns, rows, color);
+                ++m_quadCount;
             }
-            static constexpr std::array<glm::vec2, 4> kUv{
-                glm::vec2(0, 1),
-                glm::vec2(1, 1),
-                glm::vec2(1, 0),
-                glm::vec2(0, 0),
-            };
-            for (std::size_t k = 0; k < 4; ++k) {
-                vertices[(std::size_t{m_quadCount} * 4) + k] = {
-                    .position = corners[k],
-                    .uv = cellUv(cell, kUv[k]),
-                    .color = color,
-                };
-            }
-            ++m_quadCount;
         };
         if ((e.flags & kHead) != 0) {
             const float c = std::cos(look.spin);

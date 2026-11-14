@@ -41,6 +41,27 @@ EmoteUnit emoteUnit(const object::Object& o, std::optional<bool> swimming, bool 
 
 } // namespace
 
+namespace {
+
+// On a spline: no flags to go by, so the speed of the path says walk or run.
+template <typename Estimate> auto splineAnimation(const Estimate& e) {
+    if (e.backward) {
+        return world::anim::kWalkBackwards;
+    }
+    return e.walking ? world::anim::kWalk : world::anim::kRun;
+}
+
+// A unit already sitting when it appears is not a change (T-0180).
+template <typename Shown> void logStandState(std::uint64_t guid, const Shown& shown, std::uint8_t standState) {
+    if (!shown.stand.known() && standState != 0) {
+        log::debug("unit {:#x}: stand state {} (first seen)", guid, standState);
+    } else if (shown.stand.known() && standState != shown.stand.state()) {
+        log::debug("unit {:#x}: stand state {} -> {}", guid, shown.stand.state(), standState);
+    }
+}
+
+} // namespace
+
 ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& shown, const world::World& world,
                                                 std::uint32_t now, bool attacking) const {
     namespace uf = net::uf;
@@ -87,14 +108,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk); e.moving && moving) {
             pose.animation = *moving; // by its flags (the client's choice, as for our player)
         } else if (e.moving) {
-            // On a spline: no flags to go by, so the speed of the path says walk or run.
-            if (e.backward) {
-                pose.animation = world::anim::kWalkBackwards;
-            } else if (e.walking) {
-                pose.animation = world::anim::kWalk;
-            } else {
-                pose.animation = world::anim::kRun;
-            }
+            pose.animation = splineAnimation(e);
         } else if (shown.emote && (shown.animation != *shown.emote || !world.unitAnimationFinished(shown.unit))) {
             // SMSG_EMOTE's one-shot (startEmotes) until it plays out
             pose.animation = *shown.emote;
@@ -110,12 +124,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     // Nothing else chose an animation: the stand state's (sitting, sleeping, kneeling, a chair). The
     // animator sees every frame, so it notices a change even while the unit is busy.
     const bool idle = pose.animation == world::anim::kStand;
-    // A unit already sitting when it appears is not a change (T-0180).
-    if (!shown.stand.known() && standState != 0) {
-        log::debug("unit {:#x}: stand state {} (first seen)", o.guid(), standState);
-    } else if (shown.stand.known() && standState != shown.stand.state()) {
-        log::debug("unit {:#x}: stand state {} -> {}", o.guid(), shown.stand.state(), standState);
-    }
+    logStandState(o.guid(), shown, standState);
     if (const auto seated = shown.stand.update(standState, idle, world.unitAnimationFinished(shown.unit))) {
         pose.animation = seated->animation;
         pose.loop = seated->loop;

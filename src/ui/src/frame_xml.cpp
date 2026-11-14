@@ -760,10 +760,42 @@ void FrameXmlLoader::loadTopLevelFont(const XmlNode& element, LoadLog& log) {
     m_script.bind(font);
 }
 
+namespace {
+
+float fontNumber(const std::string* text) {
+    return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : 0.0f;
+}
+
+// A font file and its <FontHeight><AbsValue val>, outline= and monochrome=.
+void readFontFile(FontSpec& spec, const XmlNode& node, const std::string& file, std::string_view name, LoadLog& log) {
+    const XmlNode* height = node.child("FontHeight");
+    const XmlNode* value = height != nullptr ? height->child("AbsValue") : nullptr;
+    if (value == nullptr) {
+        log.warning(std::format("Font {}: Missing font height in {} element",
+                                name.empty() ? std::string_view("<unnamed>") : name, node.name));
+    } else {
+        spec.file = file;
+        spec.height = fontNumber(value->attribute("val"));
+    }
+    spec.outline = parseOutline(node.attribute("outline") != nullptr ? *node.attribute("outline") : "");
+    spec.monochrome = xmlTrue(node.attribute("monochrome"));
+}
+
+// <Shadow>: its <Color> and <Offset>.
+void readFontShadow(FontSpec& spec, const XmlNode& shadow, LoadLog& log) {
+    if (const XmlNode* color = shadow.child("Color")) {
+        spec.shadowColor = readColor(*color);
+    }
+    if (const XmlNode* offset = shadow.child("Offset")) {
+        const Dimension xy = readDimension(*offset, log);
+        spec.shadowX = xy.x;
+        spec.shadowY = xy.y;
+    }
+}
+
+} // namespace
+
 void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_view name, LoadLog& log) {
-    const auto number = [](const std::string* text) {
-        return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : 0.0f;
-    };
     forEachInherited(node, [&](std::string_view base) {
         if (const FontObject* font = m_registry.findFont(base)) {
             spec = font->spec;
@@ -782,20 +814,10 @@ void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_v
     if (const FontObject* object = fontAttribute != nullptr ? m_registry.findFont(*fontAttribute) : nullptr) {
         spec = object->spec;
     } else if (const auto* file = fontAttribute) {
-        const XmlNode* height = node.child("FontHeight");
-        const XmlNode* value = height != nullptr ? height->child("AbsValue") : nullptr;
-        if (value == nullptr) {
-            log.warning(std::format("Font {}: Missing font height in {} element",
-                                    name.empty() ? std::string_view("<unnamed>") : name, node.name));
-        } else {
-            spec.file = *file;
-            spec.height = number(value->attribute("val"));
-        }
-        spec.outline = parseOutline(node.attribute("outline") != nullptr ? *node.attribute("outline") : "");
-        spec.monochrome = xmlTrue(node.attribute("monochrome"));
+        readFontFile(spec, node, *file, name, log);
     }
     if (const auto* spacing = nonEmpty(node.attribute("spacing"))) {
-        spec.spacing = number(spacing);
+        spec.spacing = fontNumber(spacing);
     }
     if (const auto* justify = nonEmpty(node.attribute("justifyV"))) {
         spec.justifyV = *justify;
@@ -807,14 +829,7 @@ void FrameXmlLoader::loadFont(FontSpec& spec, const XmlNode& node, std::string_v
         spec.color = readColor(*color);
     }
     if (const XmlNode* shadow = node.child("Shadow")) {
-        if (const XmlNode* color = shadow->child("Color")) {
-            spec.shadowColor = readColor(*color);
-        }
-        if (const XmlNode* offset = shadow->child("Offset")) {
-            const Dimension xy = readDimension(*offset, log);
-            spec.shadowX = xy.x;
-            spec.shadowY = xy.y;
-        }
+        readFontShadow(spec, *shadow, log);
     }
 }
 

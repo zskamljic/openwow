@@ -145,6 +145,41 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
     return addFont(ttf, pixelSize, FontOptions{});
 }
 
+std::expected<void, std::string> GlyphAtlas::placeBitmap(const FT_Bitmap& bitmap, int left, int top, int grow,
+                                                         float pixelSize, Font::Glyph& glyph) {
+    const std::uint32_t w = bitmap.width + 2 * static_cast<std::uint32_t>(grow);
+    const std::uint32_t h = bitmap.rows + 2 * static_cast<std::uint32_t>(grow);
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    if (!pack(w, h, x, y)) {
+        return std::unexpected(
+            std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, kSize, kSize));
+    }
+    // The bitmap, or its outline, row by row into the atlas.
+    std::vector<std::uint8_t> outline;
+    std::span<const std::uint8_t> rows = bitmapBytes(bitmap);
+    auto pitch = static_cast<std::size_t>(bitmap.pitch);
+    if (grow > 0) {
+        outline = outlineBitmap(bitmap, grow);
+        rows = outline;
+        pitch = w;
+    }
+    for (std::size_t row = 0; row < h; ++row) {
+        std::ranges::copy(rows.subspan(row * pitch, w),
+                          m_pixels.begin() + static_cast<std::ptrdiff_t>(((y + row) * kSize) + x));
+    }
+    constexpr float kAtlasSize = kSize;
+    glyph.x = static_cast<float>(left - grow);
+    glyph.y = -static_cast<float>(top + grow); // the pen sits on the baseline
+    glyph.w = static_cast<float>(w);
+    glyph.h = static_cast<float>(h);
+    glyph.u = static_cast<float>(x) / kAtlasSize;
+    glyph.v = static_cast<float>(y) / kAtlasSize;
+    glyph.uw = glyph.w / kAtlasSize;
+    glyph.vh = glyph.h / kAtlasSize;
+    return {};
+}
+
 std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> ttf, float pixelSize,
                                                      FontOptions options) {
     if (ttf.empty()) {
@@ -183,37 +218,11 @@ std::expected<Font, std::string> GlyphAtlas::addFont(std::span<const std::byte> 
         Font::Glyph glyph;
         glyph.advance = static_cast<float>(slot->advance.x) / 64.0f;
         if (slot->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY && slot->bitmap.width != 0 && slot->bitmap.rows != 0) {
-            const int grow = std::max(options.outline, 0);
-            const std::uint32_t w = slot->bitmap.width + 2 * static_cast<std::uint32_t>(grow);
-            const std::uint32_t h = slot->bitmap.rows + 2 * static_cast<std::uint32_t>(grow);
-            std::uint32_t x = 0;
-            std::uint32_t y = 0;
-            if (!pack(w, h, x, y)) {
-                return std::unexpected(
-                    std::format("draw2d: the {} px glyphs do not fit the {}x{} atlas", pixelSize, kSize, kSize));
+            if (auto placed = placeBitmap(slot->bitmap, slot->bitmap_left, slot->bitmap_top,
+                                          std::max(options.outline, 0), pixelSize, glyph);
+                !placed) {
+                return std::unexpected(std::move(placed.error()));
             }
-            // The bitmap, or its outline, row by row into the atlas.
-            std::vector<std::uint8_t> outline;
-            std::span<const std::uint8_t> rows = bitmapBytes(slot->bitmap);
-            auto pitch = static_cast<std::size_t>(slot->bitmap.pitch);
-            if (grow > 0) {
-                outline = outlineBitmap(slot->bitmap, grow);
-                rows = outline;
-                pitch = w;
-            }
-            for (std::size_t row = 0; row < h; ++row) {
-                std::ranges::copy(rows.subspan(row * pitch, w),
-                                  m_pixels.begin() + static_cast<std::ptrdiff_t>(((y + row) * kSize) + x));
-            }
-            constexpr float kAtlasSize = kSize;
-            glyph.x = static_cast<float>(slot->bitmap_left - grow);
-            glyph.y = -static_cast<float>(slot->bitmap_top + grow); // the pen sits on the baseline
-            glyph.w = static_cast<float>(w);
-            glyph.h = static_cast<float>(h);
-            glyph.u = static_cast<float>(x) / kAtlasSize;
-            glyph.v = static_cast<float>(y) / kAtlasSize;
-            glyph.uw = glyph.w / kAtlasSize;
-            glyph.vh = glyph.h / kAtlasSize;
         }
         if (c < font.m_ascii.size()) {
             font.m_ascii[c] = glyph;

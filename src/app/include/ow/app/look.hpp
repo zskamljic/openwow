@@ -66,6 +66,10 @@ public:
                                                                     const world::CharacterLibrary& library);
 
 private:
+    // of()'s parts by object type.
+    [[nodiscard]] Look unitLook(const object::Object& o) const;
+    [[nodiscard]] Look gameObjectLook(const object::Object& o) const;
+    [[nodiscard]] Look corpseLook(const object::Object& o) const;
     const db::DbcStore<db::schema::Item>* m_items = nullptr;
     const db::DbcStore<db::schema::GameObjectDisplayInfo>* m_gameObjectDisplays = nullptr;
     const db::DbcStore<db::schema::CreatureDisplayInfo>* m_creatureDisplays = nullptr;
