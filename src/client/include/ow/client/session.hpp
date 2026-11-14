@@ -813,7 +813,7 @@ private:
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
-    std::uint32_t m_autoRepeat = 0; // autoRepeat()
+    std::uint32_t m_autoRepeat = 0;                        // autoRepeat()
     std::vector<SpellEvent> m_spellEvents;                 // the last update()'s
     std::vector<std::uint64_t> m_auraUpdates;              // the last update()'s
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()

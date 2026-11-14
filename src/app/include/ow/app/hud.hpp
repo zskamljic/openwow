@@ -351,10 +351,10 @@ private:
     std::uint32_t m_attackStartedAt = 0;
     std::uint32_t m_hitsOnTarget = 0;
     std::uint32_t m_inReachSince = 0;
-    float m_width = 0, m_height = 0;               // the last frame's extent: clicks are picked against it
-    bool m_drawn = true;                           // setDrawn
-    const core::CVar* m_autoLootDefault = nullptr; // setAutoLootDefault
-    const core::CVar* m_autoInteract = nullptr;    // setAutoInteract
+    float m_width = 0, m_height = 0;                  // the last frame's extent: clicks are picked against it
+    bool m_drawn = true;                              // setDrawn
+    const core::CVar* m_autoLootDefault = nullptr;    // setAutoLootDefault
+    const core::CVar* m_autoInteract = nullptr;       // setAutoInteract
     const core::CVar* m_stopOnTargetChange = nullptr; // stopAutoAttackOnTargetChange
     // setUnitNames: the client keeps one name entry per unit (PlayerName.cpp, the list 0x00AF46FC) and rebuilds its
     // text when marked dirty; openwow rebuilds a shown unit's text twice a second and when the mask changes.

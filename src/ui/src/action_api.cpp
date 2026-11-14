@@ -154,7 +154,8 @@ std::optional<std::string> attackIcon(const GameWorld& world) {
     }
     if (const std::uint8_t form = player->byte(uf::UNIT_FIELD_BYTES_2, 3); form != 0) {
         const db::Database* db = world.database();
-        const auto forms = db != nullptr ? db->table<db::schema::SpellShapeshiftForm>() : std::unexpected(std::string());
+        const auto forms =
+            db != nullptr ? db->table<db::schema::SpellShapeshiftForm>() : std::unexpected(std::string());
         const auto row = forms ? forms->get().find(form) : std::nullopt;
         if (row) {
             if (std::string icon = spellIconPath(world, row->getUInt32(db::schema::SpellShapeshiftForm::kAttackIcon));
@@ -433,14 +434,13 @@ std::uint32_t actionSpell(lua_State* L, std::size_t slot) {
 int isActionInRange(lua_State* L) {
     const auto slot = slotArg(L, "Usage: IsActionInRange(slot)");
     const GameWorld* world = lua::worldOf(L);
-    const std::uint64_t unit =
-        slot && world != nullptr && lua_isstring(L, 2) != 0 ? resolveUnit(*world, lua_tostring(L, 2)).guid : 0;
-    std::optional<bool> inRange;
-    if (unit != 0) {
-        inRange = world->spellInRange(actionSpell(L, *slot), unit);
-    } else if (slot) {
-        inRange = stateAt(L, *slot).inRange;
+    if (!slot) {
+        return lua::returnNil(L);
     }
+    const std::uint64_t unit =
+        world != nullptr && lua_isstring(L, 2) != 0 ? resolveUnit(*world, lua_tostring(L, 2)).guid : 0;
+    const std::optional<bool> inRange =
+        unit != 0 ? world->spellInRange(actionSpell(L, *slot), unit) : stateAt(L, *slot).inRange;
     if (!inRange) {
         return lua::returnNil(L);
     }
@@ -496,15 +496,18 @@ void swapIntoSlot(lua_State* L, std::size_t slot, std::uint32_t action) {
     lua::fireEvent(L, "CURSOR_UPDATE"); // ACTIONBAR_SLOT_CHANGED comes from ActionWatch, which sees the slot change
 }
 
-// PlaceAction with an item on the cursor (orig: 0x005AB120's item branch): the slot gets the item's action (0x80000000 |
-// entry), its old action goes onto the cursor and the item back where it was. Nothing for an item without an
-// Item.dbc row, or that has no use spell (the cache's first ON_USE one, 0x00706B90) and is not worn (InventoryType 0
-// or 18, a bag); nothing either when the slot holds that item already (the cursor clears). The client also takes
-// an enchantment's use spell (0x00707C60): not done.
+// PlaceAction with an item on the cursor (orig: 0x005AB120's item branch): the slot gets the item's action (0x80000000
+// | entry), its old action goes onto the cursor and the item back where it was. Nothing for an item without an Item.dbc
+// row, or that has no use spell (the cache's first ON_USE one, 0x00706B90) and is not worn (InventoryType 0 or 18, a
+// bag); nothing either when the slot holds that item already (the cursor clears). The client also takes an
+// enchantment's use spell (0x00707C60): not done.
 void placeItem(lua_State* L, std::size_t slot) {
     constexpr std::uint32_t kBag = 18;
-    GameWorld* world = lua::worldOf(L);
+    const GameWorld* world = lua::worldOf(L);
     auto& cursor = owner(L).environment().cursor;
+    if (!cursor.item) {
+        return;
+    }
     const auto* item = itemAt(*world, *cursor.item);
     const std::uint32_t entry = item != nullptr ? item->u32(uf::OBJECT_FIELD_ENTRY) : 0;
     if (entry == 0 || world->objects().find(world->player()) == nullptr) {
@@ -515,8 +518,8 @@ void placeItem(lua_State* L, std::size_t slot) {
     const bool row = items ? items->get().find(entry).has_value() : world->cachedItem(entry) != nullptr;
     const net::ItemStats* stats = world->cachedItem(entry);
     const bool used = stats != nullptr && std::ranges::any_of(stats->spells, [](const net::ItemStats::Spell& s) {
-        return s.id != 0 && s.trigger == 0;
-    });
+                          return s.id != 0 && s.trigger == 0;
+                      });
     const std::uint32_t type = itemKind(*world, entry).inventoryType;
     if (!row || (!used && (type == 0 || type == kBag))) {
         return;
@@ -558,7 +561,7 @@ int pickupAction(lua_State* L) {
 // on the cursor goes in as its item action (placeItem).
 int placeAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PlaceAction(slot)");
-    auto& cursor = owner(L).environment().cursor;
+    const auto& cursor = owner(L).environment().cursor;
     if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast)) {
         return 0;
     }
@@ -755,7 +758,7 @@ int getSpellInfo(lua_State* L) {
     const SpellNumbers n = numbers.value_or(SpellNumbers{});
     const bool funnel = n.costPerSecond >= 1;
     lua_pushnumber(L, funnel ? n.costPerSecond : n.cost);
-    lua_pushboolean(L, funnel ? 1 : 0);
+    lua::pushBoolean(L, funnel);
     lua_pushnumber(L, spell->powerType);
     lua_pushnumber(L, n.infoCastMs);
     if (world == nullptr || world->objects().find(world->player()) == nullptr) {

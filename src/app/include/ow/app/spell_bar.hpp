@@ -210,6 +210,8 @@ private:
     void ownSpellEvents(client::Session& session);
     // cast()'s checks that report their own error: a spell that teaches one we know (ERR_SPELL_ALREADY_KNOWN_S), and
     // the reagents, tools and totems it needs. True: refused.
+    bool refuseBusy(client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,
+                    std::uint32_t now);
     bool refuseRange(const SpellInfo& info, const UnitState& me, const CastTarget* to, std::uint32_t now);
     bool refuseKnown(const client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,
                      std::uint32_t now);

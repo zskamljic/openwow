@@ -284,7 +284,8 @@ int getActionText(lua_State* L) {
     const int slot = checkInt(L, 1, "Usage: GetActionText(slot)");
     const GameWorld* world = lua::worldOf(L);
     constexpr std::uint32_t kMacro = 0x40000000;
-    const std::uint32_t action = world != nullptr && slot >= 1 && slot <= 144 ? world->action(static_cast<std::size_t>(slot - 1)) : 0;
+    const std::uint32_t action =
+        world != nullptr && slot >= 1 && slot <= 144 ? world->action(static_cast<std::size_t>(slot - 1)) : 0;
     if ((action & 0xF0000000U) == kMacro) {
         if (const auto macro = world->macro(action & 0xBFFFFFFFU)) {
             lua_pushlstring(L, macro->name.data(), macro->name.size());

@@ -1512,9 +1512,7 @@ void Session::cancelCast() {
     send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
 }
 
-void Session::cancelCast(std::uint32_t spellId) {
-    send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(spellId));
-}
+void Session::cancelCast(std::uint32_t spellId) { send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(spellId)); }
 
 void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t now) {
     auto d = net::parseSpellDamage(p.payload);

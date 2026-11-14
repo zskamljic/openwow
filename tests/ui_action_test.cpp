@@ -53,7 +53,7 @@ struct ActionWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, ow::net::ItemStats> cache;
     std::map<std::uint32_t, std::string> displayIcons;
     std::map<std::pair<std::uint32_t, std::uint64_t>, bool> reach; // (spell, unit): in range
-    std::uint32_t shooting = 0;                                     // the auto-repeat spell
+    std::uint32_t shooting = 0;                                    // the auto-repeat spell
     std::map<std::uint32_t, ow::ui::MacroView> macros;
     std::optional<ow::ui::MacroView> macro(std::uint32_t id) const override {
         const auto it = macros.find(id);
@@ -351,11 +351,21 @@ TEST_CASE("actions: the spellbook") {
     CHECK(ui.eval("local n, r = GetSpellInfo('Fireball(Rank 1)') out = n .. r") == "FireballRank 1");
     // Cost, isFunnel, cast time and range from the client's rules (orig: 0x00540A30): the cost per second instead of
     // the cost when it is 1 or more, the cast time as Spell_C_GetCastTime gives it with allowNegative.
-    ui.world.numbers[kFireball1] = {.powerType = 0, .cost = 30, .costPerSecond = 0, .minRange = 0, .maxRange = 35,
-                                    .castMs = 1500, .cooldownMs = 0, .infoCastMs = 1500, .infoMinRange = 0,
-                                    .infoMaxRange = 35};
-    CHECK(ui.eval("local _, _, _, c, f, p, t, lo, hi = GetSpellInfo(133) out = c .. tostring(f) .. p .. t .. lo .. hi") ==
-          "30false01500035");
+    ui.world.numbers[kFireball1] = {
+        .powerType = 0,
+        .cost = 30,
+        .costPerSecond = 0,
+        .minRange = 0,
+        .maxRange = 35,
+        .castMs = 1500,
+        .cooldownMs = 0,
+        .infoCastMs = 1500,
+        .infoMinRange = 0,
+        .infoMaxRange = 35,
+    };
+    CHECK(
+        ui.eval("local _, _, _, c, f, p, t, lo, hi = GetSpellInfo(133) out = c .. tostring(f) .. p .. t .. lo .. hi") ==
+        "30false01500035");
     ui.world.numbers[kFireball1].costPerSecond = 12;
     ui.world.numbers[kFireball1].infoCastMs = -908241;
     CHECK(ui.eval("local _, _, _, c, f, p, t = GetSpellInfo(133) out = c .. tostring(f) .. t") == "12true-908241");

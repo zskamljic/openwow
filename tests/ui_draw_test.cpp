@@ -240,4 +240,3 @@ TEST_CASE("ui draw: a region's look as the original keeps it") {
           doctest::Approx(229.0f / 255.0f)); // 0.9 is 229, as the client's
     CHECK(ui::quantizeColor({0.78f, 0.0f, 0.0f, 1.0f}).r == doctest::Approx(199.0f / 255.0f));
 }
-

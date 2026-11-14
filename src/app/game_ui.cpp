@@ -451,8 +451,12 @@ std::optional<ui::MacroView> HudWorld::macro(std::uint32_t id) const {
             continue;
         }
         const auto before = std::ranges::count_if(
-            sets[s], [&](const client::Macro& m) { return core::icompare(m.name, it->name) < 0; });
-        return ui::MacroView{.name = it->name, .icon = it->icon, .index = (s * kPerSet) + static_cast<std::size_t>(before)};
+            sets[s], [&](const client::Macro& m) { return std::is_lt(core::icompare(m.name, it->name)); });
+        return ui::MacroView{
+            .name = it->name,
+            .icon = it->icon,
+            .index = (s * kPerSet) + static_cast<std::size_t>(before),
+        };
     }
     return std::nullopt;
 }

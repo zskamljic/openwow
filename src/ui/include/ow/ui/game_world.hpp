@@ -85,8 +85,8 @@ struct ActionState {
     std::optional<bool> inRange;                        ///< nothing when the action has no target to be in range of
     std::uint32_t count = 0;                            ///< an item slot's carried count; a spell's reagent count
     double cooldownStart = 0.0, cooldownDuration = 0.0; ///< GetTime seconds; 0, 0 for none
-    bool current = false;    ///< IsCurrentAction: the spell being cast, or the swing that is on
-    bool attack = false;     ///< IsAttackAction: an attack spell (Auto Attack)
+    bool current = false; ///< IsCurrentAction: the spell being cast, or the swing that is on
+    bool attack = false;  ///< IsAttackAction: an attack spell (Auto Attack)
 };
 
 struct SpellCooldown {
@@ -218,7 +218,7 @@ struct MacroView {
 struct SpellNumbers {
     std::int32_t powerType = 0;
     std::int32_t cost = 0, costPerSecond = 0; ///< both divided by powerDivisor (0x007FDE00), as shown
-    float minRange = 0.0f, maxRange = 0.0f; ///< the hostile ranges
+    float minRange = 0.0f, maxRange = 0.0f;   ///< the hostile ranges
     std::int32_t castMs = 0, cooldownMs = 0;
     /// What GetSpellInfo (orig: 0x00540A30) shows instead: the cast time as Spell_C_GetCastTime gives it with
     /// allowNegative (0x007FF180; Auto Shot's is far below 0), and the range of the spell's own kind (0x007FE1B0
@@ -231,8 +231,7 @@ struct SpellNumbers {
 /// power are kept in tenths, happiness in thousandths; 1 for a negative type (health) or one past the table.
 [[nodiscard]] inline std::uint32_t powerDivisor(int type) {
     constexpr std::array<std::uint32_t, 7> kDivisor{1, 10, 1, 1, 1000, 1, 10};
-    return type >= 0 && static_cast<std::size_t>(type) < kDivisor.size() ? kDivisor[static_cast<std::size_t>(type)]
-                                                                         : 1;
+    return type >= 0 && static_cast<std::size_t>(type) < kDivisor.size() ? kDivisor[static_cast<std::size_t>(type)] : 1;
 }
 
 class GameWorld {

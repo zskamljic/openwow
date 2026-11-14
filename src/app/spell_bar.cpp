@@ -608,15 +608,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         m_attackToggle = true;
         return;
     }
-    if (session.spells().castOf(session.playerGuid()) != nullptr) {
-        error(m_book.castError(cr::SpellInProgress), now);
-        refusedAutoRepeat(session, spellId, cr::SpellInProgress);
-        return;
-    }
-    // orig: Spell_C_CheckCast @ 0x00739650: NOT_READY, or through an item ITEM_NOT_READY (its cooldown, 0x008090C0).
-    if (cooldown(session, spellId, now, item ? item->entry : 0).first > 0) {
-        error(refusal(item ? cr::ItemNotReady : cr::NotReady, *info), now);
-        refusedAutoRepeat(session, spellId, item ? cr::ItemNotReady : cr::NotReady);
+    if (refuseBusy(session, *info, item, now)) {
         return;
     }
 
@@ -655,6 +647,25 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
     send(session, *info, me, targets, item);
+}
+
+// A cast in progress (SPELL_IN_PROGRESS), then the cooldown (orig: Spell_C_CheckCast @ 0x00739650: NOT_READY, or
+// through an item ITEM_NOT_READY, its cooldown 0x008090C0). True: refused.
+bool SpellBar::refuseBusy(client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,
+                          std::uint32_t now) {
+    namespace cr = net::cast_result;
+    if (session.spells().castOf(session.playerGuid()) != nullptr) {
+        error(m_book.castError(cr::SpellInProgress), now);
+        refusedAutoRepeat(session, info.id, cr::SpellInProgress);
+        return true;
+    }
+    if (cooldown(session, info.id, now, item ? item->entry : 0).first > 0) {
+        const std::uint8_t result = item ? cr::ItemNotReady : cr::NotReady;
+        error(refusal(result, info), now);
+        refusedAutoRepeat(session, info.id, result);
+        return true;
+    }
+    return false;
 }
 
 bool SpellBar::refuseRange(const SpellInfo& info, const UnitState& me, const CastTarget* to, std::uint32_t now) {

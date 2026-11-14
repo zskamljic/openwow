@@ -781,8 +781,8 @@ std::int32_t powerCostPerSecond(const SpellInfo& spell, const UnitState& caster)
     // The level the client's unit vtable gives (+0x13C, divided by 5) is the caster's level for a player, as in
     // powerCost.
     const auto levels = static_cast<std::int32_t>(caster.level) - static_cast<std::int32_t>(spell.baseLevel);
-    std::int32_t cost =
-        (levels * static_cast<std::int32_t>(spell.manaPerSecondPerLevel)) + static_cast<std::int32_t>(spell.manaPerSecond);
+    std::int32_t cost = (levels * static_cast<std::int32_t>(spell.manaPerSecondPerLevel)) +
+                        static_cast<std::int32_t>(spell.manaPerSecond);
     if (cost > 0) {
         if (const auto mod = spellModifier(spell, caster, kSpellModCost)) {
             cost = mod->second * cost / 100;
