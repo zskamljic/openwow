@@ -67,7 +67,7 @@ private:
 struct PassTargets {
     vk::ImageView color;
     vk::AttachmentLoadOp colorLoad;
-    vk::ClearValue clearColor;
+    vk::ClearValue clearColor{}; // unused when colorLoad is eLoad
     vk::ImageView depth;
     vk::AttachmentLoadOp depthLoad;
     vk::AttachmentStoreOp depthStore;
@@ -359,7 +359,6 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
                   {
                       .color = *m_swapchain->view(imageIndex),
                       .colorLoad = vk::AttachmentLoadOp::eLoad,
-                      .clearColor = {},
                       .depth = m_depth->view(),
                       .depthLoad = vk::AttachmentLoadOp::eLoad,
                       .depthStore = vk::AttachmentStoreOp::eDontCare,
