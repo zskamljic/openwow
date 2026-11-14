@@ -23,14 +23,7 @@ namespace uf = net::uf;
 MerchantFrame::Event event(std::string name) { return {.name = std::move(name), .args = {}}; }
 
 /// A game error of the error table 0x00AC8AF0's kind 2 (UI_ERROR_MESSAGE), as GameError_Show (0x005216F0) shows it.
-void gameError(GameWorld& world, std::string key) {
-    ChatLineView line;
-    line.origin = ChatLineView::Origin::ChatError;
-    line.notice = std::move(key);
-    line.noticeArgs.emplace_back();
-    line.errorInChat = false;
-    world.postChatLine(line);
-}
+void gameError(GameWorld& world, std::string key) { world.postChatLine(uiErrorLine(std::move(key))); }
 
 /// SMSG_BUY_FAILED's errors (orig: 0x006CDBA0): 6 shows nothing.
 const char* buyError(std::uint8_t error) {

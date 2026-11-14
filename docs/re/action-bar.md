@@ -136,7 +136,7 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
 - `IsCurrentAction` (0x005AA240): the spell being cast, or the attack spell while the swing is on (player +0xA20).
   `IsAttackAction` (0x005A96D0): Effect[0] is ATTACK (78).
 - `PlaceAction` (0x005AB120) swaps the cursor's action with the slot's and leaves slots 120..131 alone. A passive
-  spell is refused with GameError 0xAC, which we don't show yet. `PickupAction` (0x005ABE70) takes the slot onto an
+  spell is refused with GameError 0xAC (ERR_PASSIVE_ABILITY, kind 2: UI_ERROR_MESSAGE). `PickupAction` (0x005ABE70) takes the slot onto an
   empty cursor.
 - The item slots (T-0351). 0x005A8070 gives a slot's item entry: an item action (top nibble 8, entry & 0x7FFFFFFF)
   or a macro that resolves to an item. Item cache record offsets as these read them: +0x28 InventoryType, +0x5C
@@ -220,6 +220,17 @@ SHAPESHIFTBUTTON*, ACTIONPAGE*, NEXT/PREVIOUSACTIONPAGE), and since T-0341 also 
 case). The load ends in 0x00562B80 copying the set into the current one (3), which fires UPDATE_BINDINGS (event
 0x177). ActionButton_UpdateHotkeys answers it with FrameXML's own `GetBindingText` (UIParent.lua). That calls
 `GetLocale`, which is in the game table too (0x00AC8680).
+
+## Refusals on screen
+
+The client's cast refusals (Spell_C_CancelCast 0x00808200 -> GameError_Show 0x005216F0 with the code from
+0x00807F10: 0x30 ERR_SPELL_FAILED_S and the SPELL_FAILED_ text, the cooldown errors 0x31..0x35, 0x12F.. ERR_OUT_OF_*)
+and the HUD's other game errors (ERR_OUT_OF_RANGE, ERR_TOO_FAR_TO_INTERACT, ERR_AUTOFOLLOW_TOO_FAR, ...) are all of
+the error table 0x00AC8AF0's kind 2 (checked for every key we use): UI_ERROR_MESSAGE, which FrameXML's
+UIErrorsFrame shows. Ours: with FrameXML, `SpellBar::error` hands its text to the game UI (`ui::uiErrorLine`, a
+ChatError line whose text is already filled in) instead of the interim HUD's error line (T-0431; seen live:
+Owcastbar's Fireball without a target fires `UI_ERROR_MESSAGE "You have no target."`). Not looked at: the entry's
+fields after the kind (+8 a string pointer, +0xC a small number; a sound?).
 
 ## Cooldown frames
 

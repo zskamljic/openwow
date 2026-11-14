@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -141,7 +142,10 @@ public:
 
     const Spellbook& book() const { return m_book; }
     // A game error's line (the client's GameError_Show): shown with the cast failures. Also for the HUD's own.
+    // With a sink (FrameXML's UIErrorsFrame) it goes there instead: every error the bar and the HUD show is of the
+    // error table's kind 2, UI_ERROR_MESSAGE (0x00AC8AF0, checked for each key used).
     void error(std::string text, std::uint32_t now);
+    void setErrorSink(std::function<void(std::string)> sink) { m_errorSink = std::move(sink); }
     // The spellbook as FrameXML pages it (Spellbook::book), rebuilt when the known spells change.
     const ui::SpellBook& spellBook(const client::Session& session) const;
     // What the action functions read of a slot (0..143), as of the last update(): IsUsableAction's two answers
@@ -290,6 +294,7 @@ private:
         std::uint32_t at = 0;
     };
     std::vector<Error> m_errors;
+    std::function<void(std::string)> m_errorSink;
     std::uint32_t m_now = 0; // the clock of the last update(), for draw()
     // draw()'s reusable storage, so a frame allocates nothing once the labels are known.
     mutable std::unordered_map<std::uint32_t, std::string> m_labels;

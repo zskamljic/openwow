@@ -48,7 +48,9 @@ struct ActionWorld : ow::ui::GameWorld {
     std::optional<ow::ui::UnitCastView> casting, channelling;
     std::vector<ow::ui::CastEvent> events;
     std::vector<std::string> done;
+    std::vector<ow::ui::ChatLineView> posted;
     int page = 1, bonus = 0;
+    void postChatLine(const ow::ui::ChatLineView& line) override { posted.push_back(line); }
 
     ActionWorld() {
         ow::net::UpdateBlock create;
@@ -233,6 +235,9 @@ TEST_CASE("actions: UseAction, the page, and moving actions with the cursor") {
     ui.world.done.clear();
     CHECK(ui.eval("PickupSpell(2, 'spell') PlaceAction(5) PickupSpell(3, 'spell') PlaceAction(121) out = ''") == "");
     CHECK(ui.world.done.empty());
+    REQUIRE(ui.world.posted.size() == 1); // GameError 0xAC, kind 2: UI_ERROR_MESSAGE
+    CHECK(ui.world.posted[0].notice == "ERR_PASSIVE_ABILITY");
+    CHECK_FALSE(ui.world.posted[0].errorInChat);
 }
 
 TEST_CASE("actions: the spellbook") {

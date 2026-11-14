@@ -458,8 +458,10 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
     std::string flags;
     if (line.origin == Origin::ChatError) {
         // orig: GameError_Show 0x005216F0: the error's GlobalStrings text, as a SYSTEM line or a UI error.
-        text = line.noticeArgs.empty() ? fillFormat(globalText(line.notice), std::array{line.noticeArg})
-                                       : fillFormat(globalText(line.notice), line.noticeArgs);
+        if (!line.notice.empty()) {
+            text = line.noticeArgs.empty() ? fillFormat(globalText(line.notice), std::array{line.noticeArg})
+                                           : fillFormat(globalText(line.notice), line.noticeArgs);
+        }
         if (!line.errorInChat) {
             // kind 1 is UI_INFO_MESSAGE (0xBC), kind 2 UI_ERROR_MESSAGE (0xBB)
             out.push_back({.name = line.infoMessage ? "UI_INFO_MESSAGE" : "UI_ERROR_MESSAGE", .args = {text}});

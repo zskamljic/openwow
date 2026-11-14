@@ -167,6 +167,8 @@ TEST_CASE("chat: whispers, channels, notices, errors and the MOTD") {
     error.errorInChat = false;
     error.notice = "ERR_MAIL_REACHED_CAP";
     CHECK(one(error) == "UI_ERROR_MESSAGE|ERR_MAIL_REACHED_CAP");
+    // A game error whose text is filled in already (the cast refusals): as it is.
+    CHECK(one(ow::ui::uiErrorLine({}, "Not enough mana")) == "UI_ERROR_MESSAGE|Not enough mana");
     // Another player's channel join has no text and still fires (measured: CHAT_MSG_CHANNEL_JOIN||Owshield||6.
     // OwChatTest|||0|6|OwChatTest|0|104|0x00000000000003EC|0).
     world.slots.push_back({.number = 6, .name = "OwChatTest", .zoneId = 0, .instance = 0, .active = true});

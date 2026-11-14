@@ -204,6 +204,10 @@ bool SpellBar::cancel(client::Session& session) {
 
 void SpellBar::error(std::string text, std::uint32_t now) {
     log::debug("spellbar: {}", text);
+    if (m_errorSink) {
+        m_errorSink(std::move(text));
+        return;
+    }
     m_errors.push_back({.text = std::move(text), .at = now});
     if (m_errors.size() > kMaxErrors) {
         m_errors.erase(m_errors.begin());

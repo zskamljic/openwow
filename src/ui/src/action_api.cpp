@@ -377,8 +377,8 @@ int pickupAction(lua_State* L) {
 }
 
 // PlaceAction(slot) (orig: 0x005AB840 -> 0x005AB120): the cursor's action goes into the slot and the slot's old one
-// onto the cursor. A passive spell is refused (GameError 0xAC). Slots 120..131 are ignored. An item from a bag on
-// the cursor is not placed yet (it needs the item's use spell, 0x005AB120's item branch).
+// onto the cursor. A passive spell is refused (GameError 0xAC, UI_ERROR_MESSAGE). Slots 120..131 are ignored. An item
+// from a bag on the cursor is not placed yet (it needs the item's use spell, 0x005AB120's item branch).
 int placeAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PlaceAction(slot)");
     const auto& cursor = owner(L).environment().cursor;
@@ -387,7 +387,8 @@ int placeAction(lua_State* L) {
         return 0;
     }
     if (const auto spell = spellOf(L, spellAt(cursor.action)); spell && spell->passive) {
-        return 0; // orig: GameError_Show(0xAC), ERR_PASSIVE_ABILITY - the error line is not wired to the UI yet
+        lua::worldOf(L)->postChatLine(uiErrorLine("ERR_PASSIVE_ABILITY")); // orig: GameError_Show(0xAC)
+        return 0;
     }
     swapIntoSlot(L, *slot, cursor.action);
     return 0;

@@ -516,12 +516,7 @@ bool repairClick(lua_State* L, const object::Object& item) {
     }
     const auto* self = world->objects().find(world->player());
     if (self == nullptr || self->u32(uf::PLAYER_FIELD_COINAGE) < repairCost(*world, vendor, item)) {
-        ChatLineView line;
-        line.origin = ChatLineView::Origin::ChatError;
-        line.notice = "ERR_NOT_ENOUGH_MONEY";
-        line.noticeArgs.emplace_back();
-        line.errorInChat = false;
-        world->postChatLine(line);
+        world->postChatLine(uiErrorLine("ERR_NOT_ENOUGH_MONEY"));
         return true;
     }
     world->repairItem(vendor, item.guid(), false); // the ITEM_REPAIR sound is not played (no sounds yet)

@@ -192,6 +192,18 @@ struct ChatLineView {
     std::optional<ChatChannelView> channel; ///< ChannelNotice: our slot as the notice found it
 };
 
+/// A game error of the error table 0x00AC8AF0's kind 2 (orig: GameError_Show 0x005216F0 -> UI_ERROR_MESSAGE): the
+/// GlobalStrings text `key`, or with `key` empty `text` as it is (a text the caller has filled in already).
+[[nodiscard]] inline ChatLineView uiErrorLine(std::string key, std::string text = {}) {
+    ChatLineView line;
+    line.origin = ChatLineView::Origin::ChatError;
+    line.notice = std::move(key);
+    line.text = std::move(text);
+    line.noticeArgs.emplace_back();
+    line.errorInChat = false;
+    return line;
+}
+
 /// A spell's numbers for the player as its tooltip shows them (T-0333; orig: the tooltip builder 0x006238A0 asks
 /// Spell_C_GetPowerCost 0x008012F0, Spell_C_GetRange 0x007FF480, Spell_C_GetCastTime 0x007FF180 and the recovery
 /// with the player's modifiers): cost in display units (rage and runic power already divided by ten).
