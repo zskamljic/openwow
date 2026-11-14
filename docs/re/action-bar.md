@@ -223,7 +223,34 @@ case). The load ends in 0x00562B80 copying the set into the current one (3), whi
 
 ## Cooldown frames
 
-CGCooldown's methods (table 0x00AD13A4): SetCooldown (0x005ECE80 stores whole ms), SetReverse/GetReverse and
-SetDrawEdge/GetDrawEdge. The shading is black at alpha 0xA0 × the frame's alpha (0x005EC790). We draw it as a fan
-that clears clockwise from 12 o'clock (`ui::sweepFan`). The edge (`interface\cooldown\edge.blp`) and the finishing
-star (`star4.blp`) aren't drawn yet.
+CGCooldown's methods (table 0x00AD13A4): SetCooldown, SetReverse/GetReverse (+0x2AC) and SetDrawEdge/GetDrawEdge
+(+0x3D8). Fields: start ms +0x29C, duration ms +0x2A0, elapsed ms +0x2A4, phase +0x2A8 (0 sweep, 1 the star's
+second), star4.blp +0x2B0, edge.blp +0x3D4 (both loaded by the first SetCooldown: nothing is drawn before).
+
+- **SetCooldown** 0x005ECE80 rounds both arguments to whole ms; 0x005ECD70 stores them, elapsed 0, phase 0, loads
+  the textures, sets the colours (0x005EC790), resets the geometry (0x005EBF20) and **shows the frame** (0x0048F660).
+- **The step**, OnLayerUpdate 0x005EC8F0 (its vtable slot at 0x00A1D178, after CSimpleFrame_OnLayerUpdate, so only while
+  shown): elapsed = now − start (unsigned, so a start in the future counts as over). Once elapsed ≥ duration: in the
+  sweep, without SetReverse the star's second starts (start = now, duration 1000, phase 1); with SetReverse elapsed
+  stays duration − 1 (the shading stays nearly whole until something else hides it); in the star's second the
+  phase goes back to 0 and the frame **hides itself** (0x0048F620, OnHide runs). Then the geometry (0x005EC1E0).
+- **Colours** 0x005EC790 (also on an alpha change, 0x005EC8C0): in the sweep the shading is black at 0xA0 × the
+  frame's alpha and the edge white at the frame's alpha, the star 0; in the star's second the other way round, the
+  star tinted 0x50A0FF.
+- **Drawing**, OnFrameRender 0x005EBD20, after the frame's own regions of the layer: ARTWORK: the sweep (a fan of up
+  to 10 points from the centre, built per octant by 0x005EB130/3A0/670/9A0, textured with star4.blp whose alpha is 1
+  everywhere, blend 2 BLEND), then the star (4 corners, blend 3 ADD); OVERLAY: the edge, only with SetDrawEdge
+  (blend 0 DISABLE; ours draws DISABLE blended, like every texture).
+- **The star** (0x005EC1E0's phase-1 branch): six steps of 1000/6 ms (0x00A1D1F8, its inverse 0x00A1D1FC); in each,
+  lerp between neighbours of three 7-entry tables: alpha 0x00AD1434 (0, .5, 1, .75, .5, .25, 0) times the frame's,
+  truncated to a byte; turn in radians 0, then 0x00A1D214 down to 0x00A1D200 copied once into 0x00C24258 (−0.130 …
+  −π/4); texture coordinate scale 0x00AD1418 (1, .699, .541, .629, .752, .625, .870). The texture coordinates are the
+  corners (±0.5) turned and scaled about 0.5, so the star turns clockwise on screen and grows.
+- **The edge**: its texture coordinates are the corners turned by elapsed / duration × −2π (0x00A1D218) and scaled
+  by the frame's +0x7C (the value GetEffectiveScale 0x0049F790 returns), so edge.blp's line (top middle, bright at
+  the rim, fading to the centre) follows the sweep's boundary.
+
+Ours: `ui::stepCooldown` (FrameScript::update steps the shown Cooldown frames after every frame's OnUpdate, not per
+frame), `ui::cooldownSweep`/`sweepFan`, `ui::cooldownStar`, `ui::cooldownEdge`; DrawList adds the sweep, star and
+edge after the frame's regions (frame_draw.cpp). Checked in our client (T-0431): the star and an edge at half way
+over a grey backing; not yet compared with the original frame by frame.
