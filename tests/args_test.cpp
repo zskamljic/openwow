@@ -10,6 +10,8 @@
 
 using namespace ow;
 
+namespace {
+
 // Builds an argv the way main receives it. ArgParser only needs `const char* const*`.
 struct Argv {
     explicit Argv(std::vector<std::string> v) : owned(std::move(v)) {
@@ -22,6 +24,8 @@ struct Argv {
     std::vector<const char*> cstr;
     [[nodiscard]] const char* const* argv() const { return cstr.data(); }
 };
+
+} // namespace
 
 TEST_CASE("args: walks flags and consumes their values") {
     Argv const v({"prog", "--name", "world", "--count", "3", "--flag"});

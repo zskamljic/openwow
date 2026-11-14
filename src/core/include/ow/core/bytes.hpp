@@ -200,6 +200,7 @@ private:
 // each is not worth it) but it *reports* the overrun, so a test can assert it never happened.
 
 // Parsing happens on the tile-loader thread as well as the main thread, hence atomic.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) a process-wide counter, atomic
 inline std::atomic<int> g_readOverruns{0};
 
 // Number of readAt calls that ran past the end of their buffer since the last resetReadOverruns().

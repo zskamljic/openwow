@@ -151,7 +151,7 @@ void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effect
     rng.reseed(chunk.globalY << 16 | chunk.globalX);
 
     // Pass 1: which cells to populate (repeats allowed; each sample is its own batch below).
-    std::array<std::array<std::uint32_t, 2>, 256> samples;
+    std::array<std::array<std::uint32_t, 2>, 256> samples{};
     for (std::uint32_t i = 0; i < density; ++i) {
         const std::uint32_t x = rng.next() & 7;
         const std::uint32_t y = rng.next() & 7;

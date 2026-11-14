@@ -61,6 +61,7 @@ private:
 
 } // namespace
 
+// NOLINTNEXTLINE(bugprone-exception-escape) waitIdle throws only on a lost device at shutdown; terminating then is fine
 Renderer::~Renderer() {
     if (m_device) {
         m_device->device().waitIdle(); // lint: allow(wait-idle) shutdown

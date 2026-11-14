@@ -1758,7 +1758,7 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     case net::ChannelNotice::Kind::Left: {
         // Somebody else: the name comes from the same cache as any other sender, so ask for it.
         const auto* who = playerName(notice->guid);
-        const auto verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
+        const auto* const verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
         // The client's line is CHAT_MSG_CHANNEL_JOIN / _LEAVE from that guid, only for a channel in its table
         // (orig: 0x0050E120 cases 0 and 1, 0x004FDEE0).
         const bool joined = notice->kind == net::ChannelNotice::Kind::Joined;
@@ -2271,9 +2271,10 @@ void Session::finishServerSpline(const MoverState& state) {
     if (!m_selfSpline) {
         return;
     }
+    const auto& spline = *m_selfSpline;
     m_moverState = state;
     const auto info = moverInfo(now());
-    send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, *m_selfSpline));
+    send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, spline));
     send(opcode::MSG_MOVE_STOP, net::buildMovePacket(playerGuid(), info));
     m_stats.moveSent += 2;
     m_selfSpline.reset();

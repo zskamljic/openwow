@@ -243,7 +243,8 @@ struct M2Renderer::AnimReader {
                                                                  anim = std::unexpected(vfs::ReadError{});
     };
 
-    explicit AnimReader(const vfs::FileSystem& fs) : m_fs(fs), m_thread([this](std::stop_token stop) { run(stop); }) {}
+    explicit AnimReader(const vfs::FileSystem& fs)
+        : m_fs(fs), m_thread([this](const std::stop_token& stop) { run(stop); }) {}
 
     void request(Request r) {
         {
@@ -258,7 +259,7 @@ struct M2Renderer::AnimReader {
     }
 
 private:
-    void run(std::stop_token stop) {
+    void run(const std::stop_token& stop) {
         while (true) {
             Request next;
             {

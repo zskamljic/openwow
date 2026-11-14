@@ -77,8 +77,10 @@ std::optional<float> terrainHeight(const std::array<float, 3>& position,
     }
     const float u = row - static_cast<float>(r);
     const float v = col - static_cast<float>(q); // 0..1 within the cell
-    const auto outer = [&](int rr, int qq) { return heights[static_cast<std::size_t>(rr * 17 + qq)]; };
-    const float centre = heights[static_cast<std::size_t>(r * 17 + 9 + q)];
+    const auto outer = [&](int rr, int qq) {
+        return heights[(static_cast<std::size_t>(rr) * 17) + static_cast<std::size_t>(qq)];
+    };
+    const float centre = heights[(static_cast<std::size_t>(r) * 17) + 9 + static_cast<std::size_t>(q)];
     // The cell is split into 4 triangles meeting at the inner vertex (0.5, 0.5); the point lies in
     // the one whose outer edge is nearest. Barycentric weights: the edge corners share
     // d = 2 * distance from the centre across the edge, split by the offset along the edge.

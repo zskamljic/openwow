@@ -85,7 +85,7 @@ std::uint32_t wmoLiquidType(std::uint16_t rootFlags, const WmoGroup& group) {
         case 0: return (group.flags & wmoGroupFlag::kOceanLiquid) != 0 ? 14 : 13; // WMO Water / WMO Ocean
         case 1: return 14;                                                        // WMO Ocean
         case 2: return 19;                                                        // WMO Magma
-        case 3: return 20;                                                        // WMO Slime
+        default: return 20;                                                       // 3: WMO Slime
         }
     }
     return id;

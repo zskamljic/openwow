@@ -161,7 +161,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
 
     using L = db::schema::Light;
     for (auto const row : lights) {
-        Light l;
+        Light l{};
         l.id = row.getUInt32(L::kId);
         // Placement space (x, y = up, z) in 1/36 yards, like ADT placements.
         const double px = row.getFloat(L::kX) / kUnitsPerYard;

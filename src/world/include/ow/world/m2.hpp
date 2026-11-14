@@ -269,8 +269,8 @@ private:
     ResidentKeys* m_resident = nullptr;
     std::unordered_map<UnitId, Instance> m_units; // node-based: Visible keeps pointers into it
     struct Attached {
-        UnitId parent;
-        std::uint32_t attachmentId;
+        UnitId parent{};
+        std::uint32_t attachmentId{};
         std::uint64_t placedFrame = 0; // the frame its transform was last set from the parent's bones
     };
     std::unordered_map<UnitId, Attached> m_attached;            // child -> where it hangs

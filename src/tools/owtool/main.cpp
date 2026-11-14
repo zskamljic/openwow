@@ -23,6 +23,7 @@
 // The client directory defaults to $OPENWOW_CLIENT_DIR. Opcode names for `pkt dump` are
 // parsed at runtime from $OPENWOW_OPCODES_H (default: AzerothCore's Opcodes.h).
 
+#include "commands.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/file.hpp"
 #include "ow/core/log.hpp"
@@ -300,7 +301,8 @@ int runPkt(const std::vector<std::string>& args) {
         return usage();
     }
     bool hex = false;
-    const char* env = std::getenv("OPENWOW_OPCODES_H");
+    const char* env =
+        std::getenv("OPENWOW_OPCODES_H");   // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
     const char* home = std::getenv("HOME"); // NOLINT(concurrency-mt-unsafe) a command-line tool, one thread
     std::string opcodesPath = (env != nullptr)
                                   ? env
@@ -596,12 +598,8 @@ int runDbc(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) 
 
 } // namespace
 
-int runBlp(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
-int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
-int runAdt(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
-int runUi(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args);
-
-// NOLINTNEXTLINE(misc-const-correctness) the standard fixes main's signature
+// NOLINTNEXTLINE(misc-const-correctness,bugprone-exception-escape) the standard fixes main's signature; a
+// developer tool, an escaping exception ends it with its message
 int main(int argc, char** argv) {
     const char* clientEnv = std::getenv("OPENWOW_CLIENT_DIR"); // NOLINT(concurrency-mt-unsafe) before any thread
     std::string clientDir = clientEnv != nullptr ? clientEnv : "";

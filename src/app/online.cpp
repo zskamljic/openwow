@@ -127,8 +127,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
 // attack time (UNIT_FIELD_BASEATTACKTIME, ms), as the client does: the packets never carry them.
 // A swing plays for at most half the interval and at least kMinSwingMs, so the unit stands in
 // between instead of jittering.
-bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now,
-                            bool attacking) const {
+bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) {
     namespace uf = net::uf;
     constexpr std::uint32_t kMinAttackMs = 500;
     constexpr std::uint32_t kMaxAttackMs = 10000;

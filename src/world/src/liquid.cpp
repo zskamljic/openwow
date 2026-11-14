@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 
 namespace ow::world {
 namespace {
@@ -309,9 +310,10 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
             const auto& chunk = adt.chunks[l->chunk];
             const auto base = static_cast<std::uint32_t>(vertices.size());
             const int columns = l->width + 1;
-            for (int r = 0; r <= l->height; ++r) {
-                for (int c = 0; c <= l->width; ++c) {
-                    const auto i = static_cast<std::size_t>(r * columns + c);
+            for (int r = 0; std::cmp_less_equal(r, l->height); ++r) {
+                for (int c = 0; std::cmp_less_equal(c, l->width); ++c) {
+                    const auto i =
+                        (static_cast<std::size_t>(r) * static_cast<std::size_t>(columns)) + static_cast<std::size_t>(c);
                     // Cell (column, row) of the chunk: columns run towards -y, rows towards -x.
                     const double wx = chunk.position[0] - (static_cast<float>(l->y + r) * formats::kUnitSize);
                     const double wy = chunk.position[1] - (static_cast<float>(l->x + c) * formats::kUnitSize);
@@ -332,8 +334,8 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
                     vertices.push_back(v);
                 }
             }
-            for (int r = 0; r < l->height; ++r) {
-                for (int c = 0; c < l->width; ++c) {
+            for (int r = 0; std::cmp_less(r, l->height); ++r) {
+                for (int c = 0; std::cmp_less(c, l->width); ++c) {
                     if (!l->hasCell(l->x + c, l->y + r)) {
                         continue;
                     }

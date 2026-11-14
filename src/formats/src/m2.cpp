@@ -450,7 +450,7 @@ std::expected<void, std::string> readVertices(M2Model& m, std::span<const std::u
     }
     m.vertices.resize(vertices.count);
     for (std::uint32_t i = 0; i < vertices.count; ++i) {
-        const std::size_t o = vertices.offset + std::size_t(i) * 48;
+        const std::size_t o = vertices.offset + static_cast<std::size_t>(i) * 48;
         auto& v = m.vertices[i];
         for (std::size_t k = 0; k < 3; ++k) {
             v.position[k] = core::readAt<float>(d, o + k * 4);
@@ -481,7 +481,7 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
         return std::unexpected("M2 texture array out of range");
     }
     for (std::uint32_t i = 0; i < textures.count; ++i) {
-        const std::size_t o = textures.offset + std::size_t(i) * 16;
+        const std::size_t o = textures.offset + static_cast<std::size_t>(i) * 16;
         M2Texture t;
         t.type = core::readAt<std::uint32_t>(d, o);
         t.flags = core::readAt<std::uint32_t>(d, o + 4);
@@ -500,7 +500,7 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
         return std::unexpected("M2 material array out of range");
     }
     for (std::uint32_t i = 0; i < materials.count; ++i) {
-        const std::size_t o = materials.offset + std::size_t(i) * 4;
+        const std::size_t o = materials.offset + static_cast<std::size_t>(i) * 4;
         m.materials.push_back(
             {.flags = core::readAt<std::uint16_t>(d, o), .blendMode = core::readAt<std::uint16_t>(d, o + 2)});
     }
@@ -510,7 +510,7 @@ std::expected<void, std::string> readTexturesAndMaterials(M2Model& m, std::span<
         return std::unexpected("M2 texture lookup out of range");
     }
     for (std::uint32_t i = 0; i < texLookup.count; ++i) {
-        m.textureLookup.push_back(core::readAt<std::int16_t>(d, texLookup.offset + std::size_t(i) * 2));
+        m.textureLookup.push_back(core::readAt<std::int16_t>(d, texLookup.offset + static_cast<std::size_t>(i) * 2));
     }
     return {};
 }
@@ -539,7 +539,7 @@ void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
     const auto att = arrayAt(d, 0xF0);
     if (fits(d, att, 40)) {
         for (std::uint32_t i = 0; i < att.count; ++i) {
-            const auto o = att.offset + std::size_t(i) * 40;
+            const auto o = att.offset + static_cast<std::size_t>(i) * 40;
             m.attachments.push_back({
                 .id = core::readAt<std::uint32_t>(d, o),
                 .bone = core::readAt<std::uint16_t>(d, o + 4),
@@ -559,7 +559,7 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
         return std::unexpected("M2 sequence array out of range");
     }
     for (std::uint32_t i = 0; i < sequences.count; ++i) {
-        const std::size_t o = sequences.offset + std::size_t(i) * 64;
+        const std::size_t o = sequences.offset + static_cast<std::size_t>(i) * 64;
         M2Sequence q;
         q.id = core::readAt<std::uint16_t>(d, o);
         q.variation = core::readAt<std::uint16_t>(d, o + 2);
@@ -656,7 +656,7 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> byt
     const auto indexBytes = bytes.subspan(indices.offset, s.indices.size() * 2);
     std::memcpy(s.indices.data(), indexBytes.data(), indexBytes.size());
     for (std::uint32_t i = 0; i < sections.count; ++i) {
-        const std::size_t o = sections.offset + std::size_t(i) * 48;
+        const std::size_t o = sections.offset + static_cast<std::size_t>(i) * 48;
         M2SkinSection sec;
         sec.id = core::readAt<std::uint16_t>(bytes, o);
         const std::uint32_t level = core::readAt<std::uint16_t>(bytes, o + 2); // high bits of the 16-bit starts
@@ -677,7 +677,7 @@ std::expected<M2Skin, std::string> parseM2Skin(std::span<const std::uint8_t> byt
         s.sections.push_back(sec);
     }
     for (std::uint32_t i = 0; i < batches.count; ++i) {
-        const std::size_t o = batches.offset + std::size_t(i) * 24;
+        const std::size_t o = batches.offset + static_cast<std::size_t>(i) * 24;
         M2Batch b;
         b.flags = core::readAt<std::uint8_t>(bytes, o);
         b.priorityPlane = core::readAt<std::int8_t>(bytes, o + 1);

@@ -22,6 +22,7 @@
 // `--draw-list` prints what would be drawn, in order: strata, level, layer, rectangle, texture or text; with
 // `--lua` it is printed after the script, laid out again, so a script can show a panel first (T-0246).
 
+#include "commands.hpp"
 #include "ow/core/args.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"

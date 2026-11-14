@@ -93,7 +93,7 @@ public:
     std::optional<std::uint32_t> takeMacro() { return std::exchange(m_macroPressed, std::nullopt); }
     // Escape: stops our cast in progress (the client's SpellStopCasting comes before clearing the
     // target). True when there was one to stop.
-    bool cancel(client::Session& session);
+    static bool cancel(client::Session& session);
 
     // The targeting cursor (orig: 0x0080C790 holds the cast at 0x00D3F4E4, Spell_C_TargetLocation
     // @ 0x0080C340 completes it): a ground spell that passed its checks waits for a place.

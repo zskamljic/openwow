@@ -32,12 +32,16 @@ bool isSeparator(char c) { return c == '\\' || c == '/'; }
 // client's own parse does.
 int parseId(std::string_view text) {
     int value = 0;
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    const char* first = text.data();
+    const auto parsed = std::from_chars(first, std::to_address(text.end()), value);
     return parsed.ec == std::errc{} ? value : 0;
 }
 
+// NOLINTBEGIN(misc-no-recursion) the loader walks the XML by nesting (frames, layers, templates' children),
+// as the client's FrameXML loaders do; a template applies at most once at a time (withTemplate's inUse), and
+// nesting depth is bounded only by the input file, as in the original.
 // The names in an `inherits` list, split on spaces and commas (orig delimiters " ,", 0x009EB7EC).
-template <typename Fn> void forEachInherited(const XmlNode& node, Fn&& fn) {
+template <typename Fn> void forEachInherited(const XmlNode& node, Fn fn) {
     const std::string* inherits = node.attribute("inherits");
     if (inherits == nullptr) {
         return;
@@ -63,7 +67,7 @@ template <typename Fn> bool withTemplate(FrameRegistry& registry, std::string_vi
         return false;
     }
     entry->inUse = true;
-    fn(*entry->node);
+    std::forward<Fn>(fn)(*entry->node);
     entry->inUse = false;
     return true;
 }
@@ -1113,6 +1117,7 @@ void FrameXmlLoader::loadChildren(Frame& frame, const XmlNode& node, LoadLog& lo
         }
     }
 }
+// NOLINTEND(misc-no-recursion)
 
 // A status bar's <BarTexture> (orig: CSimpleStatusBar::LoadXML 0x00961E30 -> 0x00961720): a texture in the
 // bar's drawLayer (ARTWORK without one) whose four corners are pinned to the bar, which draws it cut at the

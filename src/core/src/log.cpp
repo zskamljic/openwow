@@ -8,8 +8,10 @@
 namespace ow::log {
 namespace {
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables) the process-wide logger: atomic level, one lock
 std::atomic<Level> g_level{Level::Info};
 std::mutex g_writeMutex;
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 const char* levelTag(Level level) {
     switch (level) {

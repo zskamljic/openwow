@@ -27,7 +27,12 @@ namespace {
 constexpr std::uint64_t kWolf = 0xF130000299000123;
 
 std::vector<std::uint8_t> u32(std::uint32_t v) {
-    return {std::uint8_t(v), std::uint8_t(v >> 8), std::uint8_t(v >> 16), std::uint8_t(v >> 24)};
+    return {
+        static_cast<std::uint8_t>(v),
+        static_cast<std::uint8_t>(v >> 8),
+        static_cast<std::uint8_t>(v >> 16),
+        static_cast<std::uint8_t>(v >> 24),
+    };
 }
 
 } // namespace

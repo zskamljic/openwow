@@ -153,7 +153,7 @@ public:
         m_chatOpen = false;
         m_chatInput.clear();
     }
-    void say(client::Session& session, const std::string& text); // straight out, no box
+    static void say(client::Session& session, const std::string& text); // straight out, no box
 
     // Once per frame after the world moved: applies the frame's clicks and Tab presses, starts and
     // stops the attack, drops a target that is gone, and finds the unit under the mouse.
@@ -182,7 +182,7 @@ public:
     // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
     int reactionOf(const object::Object& o, const client::Session& session) const;
     // A view into the session's name cache (stable while the session lives): drawn every frame, never copied.
-    std::string_view nameOf(const object::Object& o, client::Session& session) const;
+    static std::string_view nameOf(const object::Object& o, client::Session& session);
     // How `unit` reacts to `other` (kReaction*; orig CGUnit_C::UnitReaction 0x007251C0): itself friendly, the
     // player through reactionOf (forced reactions first), anyone else by the faction-template test alone.
     int reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const;
@@ -383,7 +383,7 @@ private:
     bool m_chatOpen = false, m_sendChatPressed = false; // Enter while the box is open
     // Our own last lines are kept out of the object manager's way: the HUD needs the *name* of a
     // sender, which the packet does not carry for most types.
-    std::string_view nameOf(std::uint64_t guid, client::Session& session) const;
+    static std::string_view nameOf(std::uint64_t guid, client::Session& session);
 
     std::vector<FloatingText> m_floating;
     // Units the server refused a swing against (--attack-after skips them and takes the next).

@@ -34,6 +34,7 @@
 #include <string_view>
 #include <thread>
 #include <unordered_set>
+#include <utility>
 
 namespace ow::world {
 
@@ -43,7 +44,8 @@ namespace {
 // through Scene::load's report to the app's clean exit can be exercised on any machine, including
 // one with plenty of VRAM. Documented in docs/TESTING.md; unset in normal use.
 std::optional<std::string> testForcedFailure(std::string_view stage) {
-    const char* wanted = std::getenv("OW_FORCE_WORLD_FAILURE");
+    const char* wanted =
+        std::getenv("OW_FORCE_WORLD_FAILURE"); // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
     if (wanted == nullptr || *wanted == '\0' || std::string_view(wanted) != stage) {
         return std::nullopt;
     }
@@ -52,7 +54,7 @@ std::optional<std::string> testForcedFailure(std::string_view stage) {
 
 // Reads an M2, its first skin and its textures into the file system's prefetch cache, so the main
 // thread only parses and uploads them. `once(path)` is false for a path already read. Loader threads.
-template <class Once> void prefetchM2(const vfs::FileSystem& fs, const std::string& modelPath, Once&& once) {
+template <class Once> void prefetchM2(const vfs::FileSystem& fs, const std::string& modelPath, Once once) {
     const auto path = formats::m2Path(modelPath);
     if (!once(path)) {
         return;
@@ -187,12 +189,12 @@ struct World::Streamer {
     };
 
     Streamer(const vfs::FileSystem& fs, Config config)
-        : m_fs(fs), m_config(std::move(config)), m_thread([this](std::stop_token stop) { run(stop); }) {}
+        : m_fs(fs), m_config(std::move(config)), m_thread([this](const std::stop_token& stop) { run(stop); }) {}
 
     void request(int tx, int ty) {
         {
             std::scoped_lock const lock(m_mutex);
-            m_requests.push_back({tx, ty});
+            m_requests.emplace_back(tx, ty);
         }
         m_wake.notify_one();
     }
@@ -207,7 +209,8 @@ struct World::Streamer {
     }
 
     // Parsing only touches the (thread-safe) file system and plain data, never the GPU.
-    static Result load(const vfs::FileSystem& fs, const Config& config, int tx, int ty, std::stop_token stop = {}) {
+    static Result load(const vfs::FileSystem& fs, const Config& config, int tx, int ty,
+                       const std::stop_token& stop = {}) {
         Result r;
         r.tx = tx;
         r.ty = ty;
@@ -234,7 +237,7 @@ struct World::Streamer {
         return r;
     }
 
-    void run(std::stop_token stop) {
+    void run(const std::stop_token& stop) {
         while (true) {
             std::pair<int, int> next;
             {
@@ -338,7 +341,8 @@ private:
 // tile's (T-0156): the main thread then only parses and uploads them, and the first cast of a spell
 // does not wait on the archives.
 struct World::ModelLoader {
-    explicit ModelLoader(const vfs::FileSystem& fs) : m_fs(fs), m_thread([this](std::stop_token stop) { run(stop); }) {}
+    explicit ModelLoader(const vfs::FileSystem& fs)
+        : m_fs(fs), m_thread([this](const std::stop_token& stop) { run(stop); }) {}
 
     // True once the files of `key` (a lower-cased .m2 path) have been read; asks for them the first time.
     bool ready(const std::string& key) {
@@ -357,7 +361,7 @@ struct World::ModelLoader {
     }
 
 private:
-    void run(std::stop_token stop) {
+    void run(const std::stop_token& stop) {
         const auto once = [&](const std::string& path) {
             return !path.empty() && m_seen.insert(core::toLowerAscii(path)).second;
         };

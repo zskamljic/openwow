@@ -470,7 +470,9 @@ void ParticleSystem::writeEmitter(const DrawItem& item, const Camera& camera, st
     const auto columns = std::max<std::uint16_t>(1, e.tileColumns);
     const auto rows = std::max<std::uint16_t>(1, e.tileRows);
     const auto cellUv = [&](std::uint16_t cell, glm::vec2 corner) {
-        const glm::vec2 at(static_cast<float>(cell % columns), static_cast<float>(cell / columns));
+        const int column = cell % columns;
+        const int row = cell / columns;
+        const glm::vec2 at(static_cast<float>(column), static_cast<float>(row));
         return (at + corner) / glm::vec2(columns, rows);
     };
     Batch batch{.firstIndex = m_quadCount * 6, .texture = em.texture, .blendMode = e.blendMode};

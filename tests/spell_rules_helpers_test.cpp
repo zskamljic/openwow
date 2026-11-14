@@ -75,7 +75,7 @@ TEST_CASE("unitState: dead follows health, signed") {
     o.applyValues({{uf::UNIT_FIELD_HEALTH, 1}});
     CHECK_FALSE(ow::app::unitState(o).dead);
     // A health field of all ones reads as -1 (int32): dead, as the client's own check is > 0.
-    o.applyValues({{uf::UNIT_FIELD_HEALTH, (std::numeric_limits<std::uint32_t>::max)()}});
+    o.applyValues({{uf::UNIT_FIELD_HEALTH, std::numeric_limits<std::uint32_t>::max()}});
     CHECK(ow::app::unitState(o).dead);
 }
 

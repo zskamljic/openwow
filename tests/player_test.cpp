@@ -30,7 +30,8 @@ TEST_CASE("terrain: height interpolation on a chunk") {
     for (int i = 0; i < kChunkVertices; ++i) {
         const int rem = i % 17;
         const bool inner = rem >= 9;
-        const float row = static_cast<float>(i / 17) + (inner ? 0.5f : 0.0f);
+        const int whole = i / 17; // the vertex row, 9 outer and 8 inner vertices each
+        const float row = static_cast<float>(whole) + (inner ? 0.5f : 0.0f);
         const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
         h[static_cast<std::size_t>(i)] = 0.5f * row + 0.25f * col;
     }

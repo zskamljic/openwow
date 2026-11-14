@@ -3,6 +3,7 @@
 #include "ow/gx/pipelines.hpp"
 
 #include "ow/core/log.hpp"
+#include <algorithm>
 #include <format>
 
 #include "shaders/terrain_frag.hpp"
@@ -12,6 +13,7 @@
 #include <array>
 #include <cstring>
 #include <span>
+#include <utility>
 
 namespace ow::world {
 namespace {
@@ -161,7 +163,8 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
             const auto p = c.vertexPosition(i);
             const int rem = i % 17;
             const bool inner = rem >= 9;
-            const float row = static_cast<float>(i / 17) + (inner ? 0.5f : 0.0f);
+            const int whole = i / 17; // the vertex row, 9 outer and 8 inner vertices each
+            const float row = static_cast<float>(whole) + (inner ? 0.5f : 0.0f);
             const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
             const auto& n = c.normals[static_cast<std::size_t>(i)];
             Vertex v{};
@@ -181,7 +184,7 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
                 v.color[2] = mcvv[0];
                 v.color[3] = mcvv[3];
             } else {
-                std::fill(std::begin(v.color), std::end(v.color), 0xFF);
+                std::ranges::fill(v.color, 0xFF);
             }
             vertices.push_back(v);
         }
@@ -280,7 +283,7 @@ std::expected<void, std::string> TerrainRenderer::addTile(const formats::AdtFile
     for (auto& c : tile->chunks) {
         for (int l = 0; l < 4; ++l) {
             if (c.textures[l] >= 0) {
-                c.textures[l] = c.textures[l] < static_cast<int>(tile->textures.size())
+                c.textures[l] = std::cmp_less(c.textures[l], tile->textures.size())
                                     ? static_cast<int>(tile->textures[static_cast<std::size_t>(c.textures[l])].slot())
                                     : static_cast<int>(TextureCache::kFallbackSlot);
             }

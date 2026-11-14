@@ -118,7 +118,10 @@ public:
     static constexpr std::uint32_t kMap = 0;
     static constexpr float kX = -8950.0f, kY = -132.5f, kZ = 83.5f;
 
-    explicit SessionFixture(Fields self = {{net::uf::UNIT_FIELD_HEALTH, 100}, {net::uf::UNIT_FIELD_MAXHEALTH, 100}}) {
+    explicit SessionFixture(const Fields& self = {
+                                {net::uf::UNIT_FIELD_HEALTH, 100},
+                                {net::uf::UNIT_FIELD_MAXHEALTH, 100},
+                            }) {
         auto transport = std::make_unique<FakeTransport>();
         m_transport = transport.get(); // owned by the session, which outlives every use here
         m_session = client::Session::overTransport(std::move(transport), std::chrono::seconds(2));

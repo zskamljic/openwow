@@ -15,7 +15,7 @@ namespace {
 // interpolates the same grid (LiquidRenderer::addTile / addWmoLiquid), so the two cannot disagree.
 float interpolate(const std::vector<float>& heights, int columns, int row, int column, float fr, float fc) {
     const auto at = [&](int r, int c) -> float {
-        const auto i = static_cast<std::size_t>(r * columns + c);
+        const auto i = (static_cast<std::size_t>(r) * static_cast<std::size_t>(columns)) + static_cast<std::size_t>(c);
         return i < heights.size() ? heights[i] : 0.0f;
     };
     const float top = at(row, column) * (1.0f - fc) + at(row, column + 1) * fc;

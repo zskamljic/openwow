@@ -508,9 +508,10 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
                     const auto qf = static_cast<float>(q);
                     const auto outer = [&](int dr, int dq) {
                         return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),
-                                      static_cast<std::size_t>((r + dr) * 17 + q + dq));
+                                      (static_cast<std::size_t>(r + dr) * 17) + static_cast<std::size_t>(q + dq));
                     };
-                    const glm::vec3 centre = vertex(rf + 0.5f, qf + 0.5f, static_cast<std::size_t>(r * 17 + 9 + q));
+                    const glm::vec3 centre = vertex(
+                        rf + 0.5f, qf + 0.5f, (static_cast<std::size_t>(r) * 17) + 9 + static_cast<std::size_t>(q));
                     const std::array<glm::vec3, 4> ring{outer(0, 0), outer(0, 1), outer(1, 1), outer(1, 0)};
                     for (std::size_t k = 0; k < 4; ++k) {
                         auto t = CollisionTriangle::make(centre, ring[k], ring[(k + 1) % 4]);

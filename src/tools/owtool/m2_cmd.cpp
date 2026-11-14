@@ -6,6 +6,7 @@
 //
 // `scan` is how the 476/176-byte record layouts were checked against the whole client (T-0055).
 
+#include "commands.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 

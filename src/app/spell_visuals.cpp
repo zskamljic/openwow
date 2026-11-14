@@ -320,7 +320,7 @@ void SpellVisuals::impact(std::uint32_t spellId, std::uint64_t target, ModelHost
 
 // The spell's start of the flight from the caster's chest to the target's; a missed model is 0 and
 // the impact plays at once. `chestOf` looks the caster's unit up for the start point.
-std::optional<glm::dvec3> SpellVisuals::chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) const {
+std::optional<glm::dvec3> SpellVisuals::chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) {
     const auto unit = unitOf(guid);
     return (unit != 0) ? world.chestOf(unit) : std::nullopt;
 }

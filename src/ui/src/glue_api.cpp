@@ -11,6 +11,7 @@
 
 #include <array>
 #include <expected>
+#include <format>
 #include <span>
 #include <string>
 
@@ -27,11 +28,10 @@ int createFrame(lua_State* L) {
     const char* name = luaL_optstring(L, 2, "");
     Frame* parent = nullptr;
     if (!lua_isnoneornil(L, 3)) {
-        ScriptObject* object = FrameScript::toObject(L, 3);
-        if (object == nullptr || !object->isFrame()) {
-            return luaL_error(L, "CreateFrame: Couldn't find 'this' in parent object");
+        parent = asFrame(FrameScript::toObject(L, 3));
+        if (parent == nullptr) {
+            return lua::raise(L, "CreateFrame: Couldn't find 'this' in parent object");
         }
-        parent = static_cast<Frame*>(object);
     }
     const char* inherits = luaL_optstring(L, 4, "");
     if (script.registry().frameType(type).empty()) {
@@ -162,7 +162,8 @@ int setUsesToken(lua_State* L) {
 // needs, and a one-entry dropdown is what it builds from it.
 int pushResolution(lua_State* L) {
     const auto& env = owner(L).environment;
-    lua_pushfstring(L, "%dx%d", env.pixelWidth, env.pixelHeight);
+    const std::string resolution = std::format("{}x{}", env.pixelWidth, env.pixelHeight);
+    lua_pushlstring(L, resolution.data(), resolution.size());
     return 1;
 }
 // GetMultisampleFormats (orig: 0x0054F820): triples of colour bits, depth bits and sample count,

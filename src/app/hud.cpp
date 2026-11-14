@@ -273,7 +273,7 @@ bool Hud::handle(const SDL_Event& e) {
 
 // The name to show for a sender: the packet carries one only for the types that have no name of
 // their own, so the rest come from the name cache (which asks the server once per guid).
-std::string_view Hud::nameOf(std::uint64_t guid, client::Session& session) const {
+std::string_view Hud::nameOf(std::uint64_t guid, client::Session& session) {
     if (guid == session.playerGuid()) {
         return session.character().name;
     }
@@ -1574,7 +1574,7 @@ int Hud::reaction(const object::Object& unit, const object::Object& other, const
     return m_factions.reaction(unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE), other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
 
-std::string_view Hud::nameOf(const object::Object& o, client::Session& session) const {
+std::string_view Hud::nameOf(const object::Object& o, client::Session& session) {
     if (o.guid() == session.playerGuid()) {
         return session.character().name;
     }
@@ -1889,10 +1889,10 @@ void Hud::drawChat(client::Session& session) {
 void Hud::drawLifeState(const client::Session& session) {
     std::vector<std::string> lines;
     if (session.ghost()) {
-        lines.push_back("You are a spirit");
+        lines.emplace_back("You are a spirit");
     } else if (session.dead()) {
-        lines.push_back(m_releasePressed ? "Releasing your spirit..."
-                                         : "You are dead - press R to release your spirit");
+        lines.emplace_back(m_releasePressed ? "Releasing your spirit..."
+                                            : "You are dead - press R to release your spirit");
     }
     if (m_resurrectRequest) {
         const auto& r = *m_resurrectRequest;
@@ -1901,7 +1901,7 @@ void Hud::drawLifeState(const client::Session& session) {
             who = (r.resurrectionSickness != 0u) ? "An NPC" : "Someone";
         }
         lines.push_back(std::format("{} offers to resurrect you", who));
-        lines.push_back("Y to accept, N to decline");
+        lines.emplace_back("Y to accept, N to decline");
     }
     float y = kMargin + kFrameH + 8.0f;
     for (const auto& line : lines) {

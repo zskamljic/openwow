@@ -7,6 +7,7 @@
 // `scan` exists to answer "which encodings does this client actually ship?", which is
 // what decided the decoder's scope; it reads every matching file and reports failures.
 
+#include "commands.hpp"
 #include "ow/core/args.hpp"
 #include "ow/core/log.hpp"
 #include "ow/formats/blp.hpp"

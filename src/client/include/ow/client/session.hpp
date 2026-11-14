@@ -641,8 +641,10 @@ private:
     void onTriggerCinematic(const net::WorldPacket& p, std::uint32_t now);
     void onObjectSound(const net::WorldPacket& p, std::uint32_t now);
     void onTeleport(const net::WorldPacket& p, std::uint32_t now);
+    // NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
     void onLogoutResponse(const net::WorldPacket& p, std::uint32_t now);
     void onLogoutComplete(const net::WorldPacket& p, std::uint32_t now);
+    // NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
     void onTransferPending(const net::WorldPacket& p, std::uint32_t now);
     void onNewWorld(const net::WorldPacket& p, std::uint32_t now);
     void onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now);

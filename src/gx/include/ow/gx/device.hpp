@@ -41,7 +41,7 @@ public:
     const std::string& name() const { return m_name; }
 
     // Validation messages of severity warning+ seen so far (0 when validation is off).
-    std::uint32_t validationIssues() const;
+    static std::uint32_t validationIssues();
 
     // Deferred destruction, instead of waitIdle(): hand over a GPU object (buffer, image, descriptor
     // set, or anything owning them) that frames already submitted may still read; it is destroyed once

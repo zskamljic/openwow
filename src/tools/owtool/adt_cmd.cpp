@@ -7,6 +7,7 @@
 // layer texture (CMapArea_LoadTileTexture 0x007D6980) unless MTXF[i] & 1, so a missing sibling is a
 // missing layer.
 
+#include "commands.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/vfs/filesystem.hpp"

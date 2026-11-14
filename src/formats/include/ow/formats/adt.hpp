@@ -100,7 +100,7 @@ struct TileCoord::Chunk {
     int chunkX = 0, chunkY = 0;
     // Index into a tile's 256 chunks stored row-major by (chunkY, chunkX).
     [[nodiscard]] constexpr std::size_t index() const noexcept {
-        return static_cast<std::size_t>(chunkY * 16 + chunkX);
+        return (static_cast<std::size_t>(chunkY) * 16) + static_cast<std::size_t>(chunkX);
     }
 };
 

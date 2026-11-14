@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ow::world {
 namespace {
@@ -125,7 +126,7 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
         }
 
         glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot + translation);
-        const bool parented = b.parent >= 0 && static_cast<std::size_t>(b.parent) < i;
+        const bool parented = b.parent >= 0 && std::cmp_less(b.parent, i);
         const glm::mat4 parent = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);
         if ((cameraToModel != nullptr) && (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) != 0) {
             // Billboard: the bone's x axis faces the camera (z kept for cylindrical ones). The parent's

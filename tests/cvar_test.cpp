@@ -191,7 +191,7 @@ TEST_CASE("cvar: forEachInGroup visits only that group, in registration order") 
     std::string seen;
     reg.forEachInGroup(0, 0, [&](core::CVar& v) {
         seen += v.name();
-        seen += " ";
+        seen += ' ';
     });
     CHECK(seen == "g0a g0b ");
 
@@ -354,8 +354,8 @@ TEST_CASE("cvar: parses the client's own WTF files" * doctest::skip(!ow::test::c
     const std::string all = readAll(config);
     CHECK(all.starts_with("SET "));
     // LF line endings, no CRLF: the writer is printf with \n.
-    CHECK(all.find("\r") == std::string::npos);
-    CHECK(all.ends_with("\n"));
+    CHECK(all.find('\r') == std::string::npos);
+    CHECK(all.ends_with('\n'));
 }
 
 TEST_CASE("cvar: the client's files round trip through our writer byte for byte" *

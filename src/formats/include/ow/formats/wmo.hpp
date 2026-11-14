@@ -197,14 +197,14 @@ struct WmoGroup {
     // Calls f(face) for the triangles in BSP leaves that overlap the box [lo, hi] (model space). A
     // triangle may be reported more than once (it can sit in several leaves).
     template <typename F>
-    void forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F&& f) const;
+    void forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F f) const;
 
     [[nodiscard]] bool exterior() const { return (flags & wmoGroupFlag::kExterior) != 0; }
     [[nodiscard]] bool interior() const { return (flags & wmoGroupFlag::kInterior) != 0; }
 };
 
 template <typename F>
-void WmoGroup::forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F&& f) const {
+void WmoGroup::forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F f) const {
     if (bspNodes.empty()) {
         for (std::size_t face = 0; face < indices.size() / 3; ++face) {
             f(face);

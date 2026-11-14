@@ -18,7 +18,8 @@ template <class T> T requireValue(std::optional<T> value) {
 
 // Path of the original client install, or nullopt when OPENWOW_CLIENT_DIR is unset.
 inline std::optional<std::filesystem::path> clientDir() {
-    const char* dir = std::getenv("OPENWOW_CLIENT_DIR");
+    const char* dir =
+        std::getenv("OPENWOW_CLIENT_DIR"); // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
     if ((dir == nullptr) || *dir == '\0') {
         return std::nullopt;
     }

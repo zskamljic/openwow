@@ -13,6 +13,7 @@
 namespace ow::gx {
 namespace {
 
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables) counted by the Vulkan debug callback, atomic
 std::atomic<std::uint32_t> g_validationIssues{0};
 
 VKAPI_ATTR vk::Bool32 VKAPI_CALL debugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -46,7 +47,7 @@ bool hasExtension(const vk::raii::PhysicalDevice& gpu, const char* name) {
 
 void AllocatorDeleter::operator()(VmaAllocator_T* allocator) const { vmaDestroyAllocator(allocator); }
 
-std::uint32_t Device::validationIssues() const { return g_validationIssues.load(); }
+std::uint32_t Device::validationIssues() { return g_validationIssues.load(); }
 
 void Device::beginFrame(std::uint64_t frame, std::uint32_t framesInFlight) const {
     // An object retired while m_frame was F may be used by frames up to F; at the start of frame
@@ -55,6 +56,7 @@ void Device::beginFrame(std::uint64_t frame, std::uint32_t framesInFlight) const
     m_frame = frame;
 }
 
+// NOLINTNEXTLINE(bugprone-exception-escape) waitIdle throws only on a lost device at shutdown; terminating then is fine
 Device::~Device() {
     if (*m_device) {
         m_device.waitIdle(); // lint: allow(wait-idle) shutdown

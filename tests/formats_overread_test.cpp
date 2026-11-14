@@ -27,10 +27,12 @@ using namespace ow::formats;
 //
 // A full sweep (687 ADTs, 1985 WMOs, 22112 M2 models, ~33 s) was clean on 2026-10-13; with the
 // 9346 WMO groups added (T-0137) it was clean again on 2026-10-20 (~80 s).
-inline bool fullSweep() {
-    const char* e = std::getenv("OW_FULL_SWEEP");
+namespace {
+bool fullSweep() {
+    const char* e = std::getenv("OW_FULL_SWEEP"); // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
     return (e != nullptr) && *e != '\0' && std::string_view(e) != "0";
 }
+} // namespace
 
 TEST_CASE("formats: parsing real data never reads past a buffer" *
           doctest::skip(!ow::test::clientDir() || !fullSweep())) {

@@ -28,7 +28,7 @@ public:
     void error(std::string text) { add(Level::Error, std::move(text)); }
 
     /// Closes `child` with its header and appends it, if the debug level or its errors call for it.
-    void append(LoadLog&& child, std::string header, int debugLevel);
+    void append(LoadLog child, std::string header, int debugLevel);
 
     [[nodiscard]] const std::vector<Entry>& entries() const noexcept { return m_entries; }
     /// Warnings and errors; either makes a unit's block appear without debug.

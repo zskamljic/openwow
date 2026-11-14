@@ -6,7 +6,7 @@
                             first, for the compile database and the generated shader headers:
                                 cmake --preset debug && cmake --build --preset debug
     tools/tidy.py --report  whole-tree per-check counts, for the periodic review and follow-up
-                            tasks (read-only, exit 0)
+                            tasks (read-only, exit 0); --report --list also prints every finding
     OPENWOW_TIDY_WORKERS=N caps concurrent clang-tidy jobs (default: 8)
 
 A changed header also tidies the TUs that include it (clang-tidy reports the header through them),
@@ -192,6 +192,7 @@ def bare_nolint(changed: dict[str, str | None]) -> list[tuple[str, int, str, str
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--report", action="store_true", help="whole-tree per-check counts, exit 0")
+    ap.add_argument("--list", action="store_true", help="with --report: print each finding as file:line")
     args = ap.parse_args()
 
     if not COMPILE_DB.exists():
@@ -209,6 +210,9 @@ def main() -> int:
                 findings += parse_findings(text)
         findings = sorted(set(findings))  # a header's finding arrives once per TU that includes it
         by_check = Counter(c for _, _, c, _ in findings)
+        if args.list:
+            for rel, line, check, text in findings:
+                print(f"{rel}:{line}: {text} [{check}]")
         print(f"tidy.py --report: {len(tus)} in-scope TUs, {len(findings)} findings")
         for check, n in by_check.most_common():
             print(f"{n:6d}  {check}")

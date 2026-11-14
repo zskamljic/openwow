@@ -49,6 +49,7 @@ void detail::ImageRelease::operator()(VmaAllocation_T* allocation) const {
 }
 
 std::expected<Image, std::string> Image::create(const Device& device, const ImageDesc& desc) {
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization) zero-filled; samples is set below
     VkImageCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     info.imageType = VK_IMAGE_TYPE_2D;

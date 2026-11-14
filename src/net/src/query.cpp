@@ -77,8 +77,8 @@ std::expected<CreatureName, std::string> parseCreatureQueryResponse(std::span<co
     }
     out.found = true;
     out.name = std::move(*name);
-    out.subName = std::move(*subName);
-    out.icon = std::move(*icon);
+    out.subName = *subName;
+    out.icon = *icon;
     out.typeFlags = *typeFlags;
     out.type = *type;
     out.family = *family;

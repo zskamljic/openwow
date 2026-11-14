@@ -157,7 +157,7 @@ private:
 
     // Whether every model of `kit` can be placed without waiting (ModelHost::modelReady); asks
     // for the ones that can't.
-    bool ready(const SpellKitData& kit, ModelHost& world);
+    static bool ready(const SpellKitData& kit, ModelHost& world);
     // Asks for the models of all of a spell's kits and its missile, so they are read while it casts.
     void warm(const SpellVisualData& visual, ModelHost& world);
     // Starts `kit`'s animation on `guid`, and its models now or, while their files are being read,
@@ -176,7 +176,7 @@ private:
     // update()'s missiles: each a step nearer its target's chest; one that arrives lands (impact).
     void flyMissiles(ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
     // The guid's unit's chest (the missile's start and end point); nullopt when the unit is gone.
-    std::optional<glm::dvec3> chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) const;
+    static std::optional<glm::dvec3> chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf);
 
     VisualCatalog& m_catalog;
     std::unordered_map<std::uint32_t, const SpellVisualData*> m_visuals; // by spell id

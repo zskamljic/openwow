@@ -115,9 +115,7 @@ public:
 
     void setCallback(CVarCallback callback) { m_callback = std::move(callback); }
     // Runs the change callback. False means the caller must not apply the value.
-    [[nodiscard]] bool acceptChange(std::string_view value) const {
-        return !m_callback || m_callback(const_cast<CVar&>(*this), value);
-    }
+    [[nodiscard]] bool acceptChange(std::string_view value) { return !m_callback || m_callback(*this, value); }
     // Re-registration replaces only the save group, orig: `flags & 0xffffffcf | arg3`.
     void reRegister(std::uint32_t flags) noexcept { m_flags = (m_flags & ~kCVarGroupMask) | (flags & kCVarGroupMask); }
 

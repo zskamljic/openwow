@@ -349,8 +349,8 @@ TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::ski
         CHECK(l.cells != 0);
         // Only vertices of cells that have liquid carry real heights (the others are 0), and
         // maxHeight can be a few hundredths below the true maximum.
-        for (int r = 0; r <= l.height; ++r) {
-            for (int c = 0; c <= l.width; ++c) {
+        for (int r = 0; std::cmp_less_equal(r, l.height); ++r) {
+            for (int c = 0; std::cmp_less_equal(c, l.width); ++c) {
                 bool used = false;
                 for (int dr = -1; dr <= 0; ++dr) {
                     for (int dc = -1; dc <= 0; ++dc) {
@@ -365,7 +365,7 @@ TEST_CASE("adt: MH2O liquids of Elwynn tile 32_49 (Crystal Lake)" * doctest::ski
                 if (!used) {
                     continue;
                 }
-                const float h = l.heights[static_cast<std::size_t>(r * (l.width + 1) + c)];
+                const float h = l.heights[(static_cast<std::size_t>(r) * (l.width + 1u)) + static_cast<std::size_t>(c)];
                 CHECK(h >= l.minHeight - 0.1f);
                 CHECK(h <= l.maxHeight + 0.1f);
             }
@@ -555,7 +555,8 @@ TEST_CASE("wmo: BSP floor query matches a brute-force search" * doctest::skip(!o
     int hits = 0;
     for (int i = 0; i < 400; ++i) { // a deterministic grid over the group's bounds
         const float x = b[0] + (b[3] - b[0]) * static_cast<float>(i % 20) / 19.0f;
-        const float y = b[1] + (b[4] - b[1]) * static_cast<float>(i / 20) / 19.0f;
+        const int row = i / 20;
+        const float y = b[1] + (b[4] - b[1]) * static_cast<float>(row) / 19.0f;
         const std::array<float, 3> p{x, y, b[5]};
         const auto fast = group->floorBelow(p);
         const auto slow = brute.floorBelow(p);

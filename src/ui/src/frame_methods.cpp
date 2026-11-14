@@ -116,7 +116,8 @@ int isShown(lua_State* L) {
 }
 int isVisible(lua_State* L) {
     ScriptObject& object = self(L);
-    const bool visible = object.isFrame() ? static_cast<Frame&>(object).visible()
+    const Frame* frame = asFrame(&object);
+    const bool visible = frame != nullptr ? frame->visible()
                                           : object.shown && (object.parent() == nullptr || object.parent()->visible());
     lua::pushBoolean(L, static_cast<int>(visible));
     return 1;
@@ -374,12 +375,12 @@ int setParent(lua_State* L) {
     if (!object.isFrame()) {
         return 0; // a region keeps its frame until T-0114 moves regions
     }
-    auto& frame = static_cast<Frame&>(object);
+    auto& frame = *asFrame(&object);
     ScriptObject* parent = objectArgument(L, 2);
-    Frame* newParent = parent != nullptr && parent->isFrame() ? static_cast<Frame*>(parent) : nullptr;
+    Frame* newParent = asFrame(parent);
     // orig: Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the frame.
     if (!frame.reparent(newParent)) {
-        return luaL_error(L, "%s:SetParent(): Would create a loop parenting to %s", displayName(frame),
+        return lua::raise(L, "{}:SetParent(): Would create a loop parenting to {}", displayName(frame),
                           newParent != nullptr ? displayName(*newParent) : "nil"); // no parent never loops
     }
     return 0;
@@ -883,7 +884,7 @@ int setScript(lua_State* L) {
     Frame& frame = frameSelf(L);
     const char* name = luaL_checkstring(L, 2);
     if (!FrameScript::handlerFormat(frame.type(), name)) {
-        return luaL_error(L, "%s:SetScript(): %s doesn't have a \"%s\" script", displayName(frame),
+        return lua::raise(L, "{}:SetScript(): {} doesn't have a \"{}\" script", displayName(frame),
                           frame.type().c_str(), name);
     }
     int ref = 0;
@@ -926,7 +927,7 @@ int hookScript(lua_State* L) {
     const char* name = luaL_checkstring(L, 2);
     luaL_checktype(L, 3, LUA_TFUNCTION);
     if (!FrameScript::handlerFormat(frame.type(), name)) {
-        return luaL_error(L, "%s:HookScript(): %s doesn't have a \"%s\" script", displayName(frame),
+        return lua::raise(L, "{}:HookScript(): {} doesn't have a \"{}\" script", displayName(frame),
                           frame.type().c_str(), name);
     }
     const int old = frame.script(name);

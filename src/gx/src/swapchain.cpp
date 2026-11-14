@@ -22,7 +22,7 @@ Swapchain::Swapchain(const Device& device, vk::Extent2D size, bool vsync, const 
     const auto surfaceFormat = chosen != formats.end() ? *chosen : formats.front();
     m_format = surfaceFormat.format;
 
-    m_presentMode = vk::PresentModeKHR::eFifo; // always available
+    // FIFO (the member's default) is always available.
     if (!vsync) {
         for (auto const want : {vk::PresentModeKHR::eMailbox, vk::PresentModeKHR::eImmediate}) {
             if (std::ranges::contains(modes, want)) {

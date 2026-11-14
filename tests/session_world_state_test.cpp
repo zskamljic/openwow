@@ -12,7 +12,7 @@ namespace opcode = ow::net::opcode;
 
 TEST_CASE("session: world-state, weather, clock and instance packets update state") {
     SessionFixture f;
-    auto& session = f.session();
+    auto const& session = f.session();
 
     ow::core::ByteWriter init;
     init.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint16_t{2});

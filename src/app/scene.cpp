@@ -218,45 +218,46 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     if (!m_world || !m_player) {
         return;
     }
+    auto& player = *m_player;
     const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                              std::vector<world::CollisionTriangle>& out) {
         return m_world->collisionTriangles(origin, lo, hi, out);
     };
-    // The water under the player (T-0125). Without a world - the offline preview, the front end - there
-    // is no liquid at all, which the controller reads as "no water here".
-    m_player->setLiquidFn(m_world ? [this](const glm::dvec2& xz) -> std::optional<float> {
-                               const auto surface = m_world->liquidSurfaceAt(xz);
-                               if (!surface.has) { return std::nullopt;
-}
-                               return surface.height;
-                           }
-                                         : world::PlayerController::LiquidFn{});
-    m_player->setLiquidTrianglesFn(
+    // The water under the player (T-0125). Without a world (the offline preview, the front end) this is not
+    // reached, and the controller's unset LiquidFn reads as "no water here".
+    player.setLiquidFn([this](const glm::dvec2& xz) -> std::optional<float> {
+        const auto surface = m_world->liquidSurfaceAt(xz);
+        if (!surface.has) {
+            return std::nullopt;
+        }
+        return surface.height;
+    });
+    player.setLiquidTrianglesFn(
         [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                std::vector<world::CollisionTriangle>& out) { m_world->liquidTriangles(origin, lo, hi, out); });
-    m_player->update(dt, input, collide);
+    player.update(dt, input, collide);
     placePlayerUnit();
-    m_world->setUnitAnimation(m_playerUnit, m_player->animation(), m_player->animationLoops());
+    m_world->setUnitAnimation(m_playerUnit, player.animation(), player.animationLoops());
     const float fovY = camera.fovY;
     const float farPlane = camera.farPlane;
-    m_player->setCameraAspect(aspect);
+    player.setCameraAspect(aspect);
     // The camera's probes take more of a WMO than movement does (render-only and detail faces; T-0235).
     const auto collideCamera = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                    std::vector<world::CollisionTriangle>& out) {
         return m_world->collisionTriangles(origin, lo, hi, out, world::CollisionUse::Camera);
     };
-    camera = m_player->camera(collideCamera);
+    camera = player.camera(collideCamera);
     camera.fovY = fovY;
     camera.farPlane = farPlane;
     if (glm::distance(camera.position, m_loggedCamera) > 0.01) { // for comparing with the original's (T-0214)
         log::debug("scene: camera at ({:.3f}, {:.3f}, {:.3f}), {:.3f} from the player, pitch {:.4f}, player at "
                    "({:.3f}, {:.3f}, {:.3f})",
                    camera.position.x, camera.position.y, camera.position.z,
-                   glm::distance(camera.position, m_player->position()), camera.pitch, m_player->position().x,
-                   m_player->position().y, m_player->position().z);
+                   glm::distance(camera.position, player.position()), camera.pitch, player.position().x,
+                   player.position().y, player.position().z);
         m_loggedCamera = camera.position;
     }
-    m_world->update(m_player->position());
+    m_world->update(player.position());
 }
 
 } // namespace ow::app

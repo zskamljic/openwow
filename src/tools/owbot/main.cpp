@@ -214,7 +214,8 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
 
 } // namespace
 
-// NOLINTNEXTLINE(misc-const-correctness) the standard fixes main's signature
+// NOLINTNEXTLINE(misc-const-correctness,bugprone-exception-escape) the standard fixes main's signature; a
+// developer tool, an escaping exception ends it with its message
 int main(int argc, char** argv) {
     const auto parsed = parseArgs(argc, argv);
     if (!parsed) {
@@ -226,7 +227,7 @@ int main(int argc, char** argv) {
         return usage();
     }
 
-    const char* home = std::getenv("HOME");
+    const char* home = std::getenv("HOME"); // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
     auto names = ow::net::loadOpcodeNames(std::string((home != nullptr) ? home : "") +
                                           "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h");
     const ow::net::OpcodeNames* opNames = names ? &*names : nullptr;

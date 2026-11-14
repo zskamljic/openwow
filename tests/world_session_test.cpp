@@ -126,7 +126,7 @@ TEST_CASE("world session: handshake, header crypt, large packets, timeouts") {
 
     std::promise<void> clientReady; // client has finished its timeout probe
     auto clientReadyFuture = clientReady.get_future();
-    auto server = std::async(std::launch::async, [&]() -> std::string {
+    auto server = std::async(std::launch::async, [&] -> std::string {
         Fd const conn{::accept(listener.fd, nullptr, nullptr)};
         if (conn.fd < 0) {
             return "accept failed";

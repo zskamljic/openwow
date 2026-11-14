@@ -357,6 +357,7 @@ void FileSystem::prefetch(std::string_view path) const {
     }
 }
 
+// NOLINTNEXTLINE(performance-unnecessary-value-param) moved into the prefetch map below; the caller moves in
 void FileSystem::keep(std::string_view path, std::vector<std::uint8_t> bytes) const {
     if (bytes.size() > kPrefetchBudget / 4) {
         return;

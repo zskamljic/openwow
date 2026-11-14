@@ -502,9 +502,9 @@ TEST_CASE("move: the spline flag decides which facing it carries") {
     // An anonymous struct type cannot be named for std::array; the table is three cases used once.
     // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays) anonymous struct: std::array cannot name it
     const struct {
-        std::uint32_t flags;
-        float angle;
-        std::uint64_t target;
+        std::uint32_t flags{};
+        float angle{};
+        std::uint64_t target{};
         Vec3 point;
     } cases[] = {
         {.flags = 0x00008000, .angle = 0.0f, .target = 0, .point = Vec3{.x = 4.0f, .y = 5.0f, .z = 6.0f}},

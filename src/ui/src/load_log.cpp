@@ -14,7 +14,7 @@ void LoadLog::add(Level level, std::string text) {
     m_entries.push_back({.level = level, .text = std::move(text)});
 }
 
-void LoadLog::append(LoadLog&& child, std::string header, int debugLevel) {
+void LoadLog::append(LoadLog child, std::string header, int debugLevel) {
     if (debugLevel <= 0 && child.m_problems == 0) {
         return;
     }

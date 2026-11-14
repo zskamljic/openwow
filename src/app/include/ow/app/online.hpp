@@ -129,8 +129,8 @@ private:
     };
     void fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world, std::uint32_t now);
     struct Pose {
-        glm::dvec3 position;
-        glm::quat rotation;
+        glm::dvec3 position{};
+        glm::quat rotation{};
         float scale = 1.0f;
         std::uint16_t animation = 0;
         bool loop = true;
@@ -139,7 +139,7 @@ private:
     Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now,
                   bool attacking) const;
     // The attack animation a swinging unit plays this frame; false when it is between swings.
-    bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) const;
+    static bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking);
     // The object's look changed (or it is new): drops what was drawn and asks for the new look's model.
     static void relook(const object::Object& o, Shown& shown, Look look, world::World& world);
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;

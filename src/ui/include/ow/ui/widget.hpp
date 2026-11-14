@@ -371,6 +371,12 @@ private:
     friend class FrameRegistry; // sets m_order
 };
 
+// The frame an object is, or null: a downcast checked by isFrame (the UI objects carry no RTTI use).
+[[nodiscard]] inline Frame* asFrame(ScriptObject* object) noexcept {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast) checked by isFrame just before
+    return object != nullptr && object->isFrame() ? static_cast<Frame*>(object) : nullptr;
+}
+
 /// A `virtual="true"` node, kept for `inherits`.
 struct Template {
     const XmlNode* node = nullptr;

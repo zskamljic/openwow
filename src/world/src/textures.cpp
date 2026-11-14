@@ -112,6 +112,7 @@ std::expected<std::unique_ptr<TextureCache>, std::string> TextureCache::create(c
 }
 
 // Owned by World, which waits for the GPU (and empties the device's retire queue) before destroying it.
+// NOLINTNEXTLINE(bugprone-exception-escape) only the warning's formatting can throw (out of memory)
 TextureCache::~TextureCache() {
     if (const auto held = m_residency.size() - m_residency.idleCount(); held != 0) {
         log::warn("texture: {} slots still held when the cache goes", held);
