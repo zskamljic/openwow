@@ -51,6 +51,7 @@ struct SpellView {
     bool funnel = false;       ///< GetSpellInfo's isFunnel
     bool tradeSkill = false;   ///< Attributes 0x20
     bool channelNamed = false; ///< AttributesEx 0x20000000: the player's channel bar shows its name too
+    bool reagents = false;     ///< a Reagent with a ReagentCount above 0 (IsConsumableAction, orig: 0x005A9360)
 };
 
 /// The spellbook (orig: built by 0x00542030): every known spell in book order (0x00BE6D88, count 0x00BE8D98), the

@@ -6,6 +6,9 @@
 #include "lua_helpers.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
@@ -31,6 +34,7 @@ constexpr std::size_t kPossessFirst = 120; // slots 120..131, the possess bar, w
 constexpr std::size_t kPossessLast = 131;
 constexpr std::uint32_t kTypeMask = 0xF0000000; // the client tests the top nibble (0x005A8160)
 constexpr std::uint32_t kMacro = 0x40000000;
+constexpr std::uint32_t kItem = 0x80000000;
 
 /// The 0-based slot of an action function's first argument; nullopt outside 0..143 (every helper the client
 /// calls returns its "nothing" there).
@@ -122,6 +126,143 @@ int getActionTexture(lua_State* L) {
         return lua::returnNil(L);
     }
     lua_pushlstring(L, icon.data(), icon.size());
+    return 1;
+}
+
+// --- the item slots (0x005A88B0, 0x005A9360, 0x005A8470) --------------------------------------------------------
+
+/// The item a slot holds (orig: 0x005A8070): an item action's entry; 0 for the rest. A macro naming an item
+/// (0x005A7A40/0x005A7A90) is not looked into: no macros are kept.
+std::uint32_t slotItem(lua_State* L, std::size_t slot) {
+    const std::uint32_t action = actionAt(L, slot);
+    return (action & kTypeMask) == kItem ? action & 0x7FFFFFFFU : 0;
+}
+
+/// An item's use-spell charges as the record has them (orig: 0x00706BF0, the first spell with an id and trigger 0;
+/// Item_GetUseSpellRecordCharges 0x00706F40 for a worn copy, whose use-spell enchantment is not read here). Also the
+/// index of that spell, for the copy's ITEM_FIELD_SPELL_CHARGES.
+struct RecordCharges {
+    std::int32_t charges = 0;
+    std::optional<std::size_t> index;
+};
+RecordCharges recordCharges(const net::ItemStats* stats) {
+    if (stats != nullptr) {
+        for (std::size_t i = 0; i < stats->spells.size(); ++i) {
+            if (stats->spells[i].id != 0 && stats->spells[i].trigger == 0) {
+                return {.charges = stats->spells[i].charges, .index = i};
+            }
+        }
+    }
+    return {};
+}
+
+/// Whether `item` has use-spell charges left (orig: Item_GetUseSpellCharges, 0x007546F0's 0x20 filter).
+bool hasChargesLeft(const object::Object& item, const RecordCharges& record) {
+    return record.index && item.u32(static_cast<std::uint16_t>(net::uf::ITEM_FIELD_SPELL_CHARGES + *record.index)) != 0;
+}
+
+/// The first copy of `entry` in the worn slots (0..18) that `accept` takes; null for none (orig: 0x00754A20 with
+/// flags 0x81, or 0xA1 for one with charges left).
+template <typename Accept> const object::Object* wornCopy(const GameWorld& world, std::uint32_t entry, Accept accept) {
+    for (int slot = 0; slot < invslot::kEquipEnd; ++slot) {
+        const auto* item = itemAt(world, {.bag = 255, .slot = static_cast<std::uint8_t>(slot)});
+        if (item != nullptr && item->u32(net::uf::OBJECT_FIELD_ENTRY) == entry && accept(*item)) {
+            return item;
+        }
+    }
+    return nullptr;
+}
+
+/// Whether the player carries a copy of `entry` with charges left: worn, in the backpack or the bags (orig:
+/// 0x00754A20 with flags 0x20, every slot group; the bank and the keyring are not kept, so not walked).
+bool carriesCharged(const GameWorld& world, std::uint32_t entry, const RecordCharges& record) {
+    const auto charged = [&](const object::Object& item) { return hasChargesLeft(item, record); };
+    if (wornCopy(world, entry, charged) != nullptr) {
+        return true;
+    }
+    for (int bag = 0; bag <= 4; ++bag) {
+        for (int slot = 0, size = containerSize(world, bag); slot < size; ++slot) {
+            const auto place = containerPlace(world, bag, slot);
+            const auto* item = place ? itemAt(world, *place) : nullptr;
+            if (item != nullptr && item->u32(net::uf::OBJECT_FIELD_ENTRY) == entry && charged(*item)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Item.dbc's InventoryType of `entry`, 0 without the row (orig: the table 0x00AD3D6C, record +0x18).
+std::uint32_t dbcInventoryType(const GameWorld& world, std::uint32_t entry) {
+    const db::Database* db = world.database();
+    if (db == nullptr) {
+        return 0;
+    }
+    const auto table = db->table<db::schema::Item>();
+    const auto row = table ? table->get().find(entry) : std::nullopt;
+    return row ? row->getUInt32(db::schema::Item::kInventoryType) : 0;
+}
+
+// IsEquippedAction(slot) (orig: 0x005A8BC0 -> 0x005A88B0): 1 when the slot's item is one to wear (Item.dbc
+// InventoryType) and the player wears it. An item with charges (neither 0 nor -1) counts only as the copy with charges
+// left, or, when no copy anywhere has any, the worn one.
+int isEquippedAction(lua_State* L) {
+    const auto slot = slotArg(L, "Usage: IsEquippedAction(slot)");
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint32_t entry = slot && world != nullptr ? slotItem(L, *slot) : 0;
+    if (entry == 0 || world->objects().find(world->player()) == nullptr || dbcInventoryType(*world, entry) == 0) {
+        return lua::returnNil(L);
+    }
+    const RecordCharges record = recordCharges(world->cachedItem(entry));
+    const auto any = [](const object::Object&) { return true; };
+    bool equipped = false;
+    if (record.charges == 0 || record.charges == -1) {
+        equipped = wornCopy(*world, entry, any) != nullptr;
+    } else {
+        const auto charged = [&](const object::Object& item) { return hasChargesLeft(item, record); };
+        equipped = wornCopy(*world, entry, charged) != nullptr ||
+                   (!carriesCharged(*world, entry, record) && wornCopy(*world, entry, any) != nullptr);
+    }
+    lua::pushFlag(L, equipped);
+    return 1;
+}
+
+// IsConsumableAction(slot) (orig: 0x005A9C80 -> 0x005A9360): 1 for an item the cache has that is ammunition or
+// thrown (InventoryType 24, 25: record +0x28) or whose charges are negative (used up with the item), and for a slot
+// whose spell (a spell action's; an item's use spell, 0x005A89B0) uses reagents.
+int isConsumableAction(lua_State* L) {
+    constexpr std::uint32_t kAmmo = 24;
+    constexpr std::uint32_t kThrown = 25;
+    const auto slot = slotArg(L, "Usage: IsConsumableAction(slot)");
+    const GameWorld* world = lua::worldOf(L);
+    if (!slot || world == nullptr) {
+        return lua::returnNil(L);
+    }
+    const std::uint32_t entry = slotItem(L, *slot);
+    const net::ItemStats* stats = entry != 0 ? world->cachedItem(entry) : nullptr;
+    if (stats != nullptr &&
+        (stats->inventoryType == kAmmo || stats->inventoryType == kThrown || recordCharges(stats).charges < 0)) {
+        lua::pushFlag(L, true);
+        return 1;
+    }
+    std::uint32_t spell = spellAt(actionAt(L, *slot));
+    if (entry != 0 && stats != nullptr) {
+        const auto index = recordCharges(stats).index;
+        spell = index ? stats->spells.at(*index).id : 0;
+    }
+    const auto view = spellOf(L, spell);
+    lua::pushFlag(L, view && view->reagents);
+    return 1;
+}
+
+// IsStackableAction(slot) (orig: 0x005A8720 -> 0x005A8470): 1 for an item the cache has that stacks past one
+// (record +0x5C).
+int isStackableAction(lua_State* L) {
+    const auto slot = slotArg(L, "Usage: IsStackableAction(slot)");
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint32_t entry = slot && world != nullptr ? slotItem(L, *slot) : 0;
+    const net::ItemStats* stats = entry != 0 ? world->cachedItem(entry) : nullptr;
+    lua::pushFlag(L, stats != nullptr && stats->stackable > 1);
     return 1;
 }
 
@@ -721,6 +862,9 @@ constexpr auto kActionGlobals = std::to_array<luaL_Reg>({
     {.name = "IsAttackAction", .func = isAttackAction},
     {.name = "IsCurrentAction", .func = isCurrentAction},
     {.name = "IsAutoRepeatAction", .func = isAutoRepeatAction},
+    {.name = "IsEquippedAction", .func = isEquippedAction},
+    {.name = "IsConsumableAction", .func = isConsumableAction},
+    {.name = "IsStackableAction", .func = isStackableAction},
     {.name = "UseAction", .func = useAction},
     {.name = "PickupAction", .func = pickupAction},
     {.name = "PlaceAction", .func = placeAction},

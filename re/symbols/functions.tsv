@@ -429,7 +429,7 @@ address	name	status	signature	reimpl	notes
 0x004DBF10	Script_GetUsesToken	named	void __cdecl(void* L)		Lua registration entry "GetUsesToken"; table 0x00ac3e00
 0x004DBF30	Script_SetUsesToken	named	void __cdecl(void* L)		Lua registration entry "SetUsesToken"; table 0x00ac3e00
 0x004DBF80	Script_SetSavedAccountList	reimpl	void __cdecl(void* L)	ow::ui glue_api setSavedAccountList	Lua registration entry "SetSavedAccountList"; table 0x00ac3e00; ConsoleVar_ApplyValue on accountList; usage error for a non-string (T-0391)
-0x004DBFD0	Script_GetLocale	reimpl	void __cdecl(void* L)	ow::ui::getLocale	Lua registration entry "GetLocale"; table 0x00ac3e00
+0x004DBFD0	Script_GetLocale	reimpl	void __cdecl(void* L)	ow::ui::getLocale	Lua registration entry "GetLocale"; table 0x00ac3e00; also in the game table (0x00AC8680); FrameXML GetBindingText calls it (T-0351)
 0x004DC000	Script_SetCurrentScreen	reimpl	void __cdecl(void* L)	ow::ui (setCurrentScreen)	Lua registration entry "SetCurrentScreen"; table 0x00ac3e00 SetCurrentScreen loads no background model: 0x004D82C0 only leaves/enters the charselect/charcreate state; AccountLogin_OnLoad sets the login model with SetModel (T-0242).
 0x004DC050	Script_QuitGame	named	void __cdecl(void* L)		Lua registration entry "QuitGame"; table 0x00ac3e00
 0x004DC060	Script_QuitGameAndRunLauncher	named	void __cdecl(void* L)		Lua registration entry "QuitGameAndRunLauncher"; table 0x00ac3e00
@@ -1455,8 +1455,9 @@ address	name	status	signature	reimpl	notes
 0x0055DC00	Script_GetNumBindings	named	void __cdecl(void* L)		Lua registration entry "GetNumBindings"; table 0x00acde38
 0x0055DC30	Script_GetCurrentBindingSet	named	void __cdecl(void* L)		Lua registration entry "GetCurrentBindingSet"; table 0x00acde38
 0x0055DC60	Script_GetNumModifiedClickActions	named	void __cdecl(void* L)		Lua registration entry "GetNumModifiedClickActions"; table 0x00acde38
+0x0055E750	Bindings_FindKeyForCommand	understood	char* __thiscall(Bindings* this, uint set, const char* command, int n)	ow::ui::Bindings::keysFor	walks the binding list (+0xB8) for the n-th entry whose command matches ignoring case (0x0076E780) in `set`; returns its key name (+0x14) (T-0351)
 0x0055E8D0	Script_GetBinding	named	void __cdecl(void* L)		Lua registration entry "GetBinding"; table 0x00acde38
-0x0055E9B0	Script_GetBindingKey	named	void __cdecl(void* L)		Lua registration entry "GetBindingKey"; table 0x00acde38
+0x0055E9B0	Script_GetBindingKey	reimpl	void __cdecl(void* L)	ow::ui::getBindingKey	Lua registration entry "GetBindingKey"; table 0x00acde38; mode 1-4 picks the binding set (default 4); pushes each key 0x0055E750 finds, n = 0,1,... (T-0351)
 0x0055EA70	Script_GetModifiedClickAction	named	void __cdecl(void* L)		Lua registration entry "GetModifiedClickAction"; table 0x00acde38
 0x0055FAD0	Script_RunBinding	named	void __cdecl(void* L)		Lua registration entry "RunBinding"; table 0x00acde38
 0x0055FB90	Script_SetModifiedClick	named	void __cdecl(void* L)		Lua registration entry "SetModifiedClick"; table 0x00acde38
@@ -1467,6 +1468,7 @@ address	name	status	signature	reimpl	notes
 0x005622E0	Bindings_ResolvePressedKey	reimpl	void* __cdecl(int set, char* key, char* out, int outSize)	ow::ui::Bindings::resolve	(T-0341) Splits up to three "X-" prefixes and tries the key with each subset of them (table: 1 mod [1,0]; 2 [3,2,1,0]; 3 [7,6,5,3,4,2,1,0], a bit per prefix kept) through 0x00562140 until one is bound.
 0x00562550	Script_GetBindingAction	named	void __cdecl(void* L)		Lua registration entry "GetBindingAction"; table 0x00acde38
 0x005625F0	Script_GetBindingByKey	named	void __cdecl(void* L)		Lua registration entry "GetBindingByKey"; table 0x00acde38
+0x00562B80	Bindings_CopySet	named	void __thiscall(Bindings* this, int from, int to)	ow::ui::Interface::loadBindings	copies binding set `from` into `to`; sets bit `to` in +0x128; to == 3 (the current set) fires UPDATE_BINDINGS (event 0x177) (T-0351)
 0x00563150	CGBindings_RunKey	named	int __thiscall(CGBindings* this, int a, char* key, int up, int b, int set)		(T-0341) Runs a pressed key: 0x005622E0, keeps the resolved name at +0x130 (the release runs the same), then SPELL/ITEM/MACRO/CLICK or the command's script.
 0x00563520	Script_SetBinding	named	void __cdecl(void* L)		Lua registration entry "SetBinding"; table 0x00acde38
 0x005635E0	Script_SetBindingSpell	named	void __cdecl(void* L)		Lua registration entry "SetBindingSpell"; table 0x00acde38
@@ -1993,26 +1995,33 @@ address	name	status	signature	reimpl	notes
 0x005A7180	Script_SetGuildBankText	named	void __cdecl(void* L)		Lua registration entry "SetGuildBankText"; table 0x00acf8d0
 0x005A7C50	SpellShapeshiftForm_HasPresetSpells	reimpl	bool __cdecl(SpellShapeshiftFormRec* form)	ow::app::bonusBarOffset	any of the 8 preset spells (in-memory +0x2C, file +0x6C) set: the form shows the possess bar (5). docs/re/action-bar.md
 0x005A7D10	Script_GetActionCount	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionCount"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
-0x005A7D90	Script_GetActionText	named	void __cdecl(void* L)		Lua registration entry "GetActionText"; table 0x00acf9e0
+0x005A7D90	Script_GetActionText	understood	void __cdecl(void* L)	ow::ui::getActionText	Lua registration entry "GetActionText"; table 0x00acf9e0; macro (0x40000000): 0x00566AA0 record +0x20 name; equipment set (0x20000000): 0x005AE5C0(0x005A7950(slot)) +0x114 name; else nil (T-0351)
 0x005A7E60	Script_IsUsableAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsUsableAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A7F20	Script_GetBonusBarOffset	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp); ow::ui (action_api.cpp)	Lua registration entry "GetBonusBarOffset"; table 0x00acf9e0; returns 0x00C1E59C (set by 0x005A83C0); T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A7F60	Script_ChangeActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "ChangeActionBarPage"; table 0x00acf9e0; page 1..6 (luaL_error outside), stored 0-based in 0x00C1E598, fires ACTIONBAR_PAGE_CHANGED (0xAF)
 0x005A7FD0	Script_GetActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp); ow::ui (action_api.cpp)	Lua registration entry "GetActionBarPage"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
+0x005A8070	Action_GetItemEntry	understood	uint __cdecl(uint slot)	ow::ui slotItem (action_api.cpp)	slot 0..143: an item action (top nibble 8) -> entry (& 0x7FFFFFFF); a macro resolving to an item (0x005A7A40/0x005A7A90) -> that item; else 0 (T-0351)
 0x005A8220	Script_HasAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "HasAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A8290	Script_SetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "SetActionBarToggles"; table 0x00acf9e0
 0x005A8330	Script_GetMultiCastTotemSpells	named	void __cdecl(void* L)		Lua registration entry "GetMultiCastTotemSpells"; table 0x00acf9e0
 0x005A83C0	ActionBar_UpdateBonusBarOffset	reimpl	void __cdecl()	ow::app::bonusBarOffset	sets 0x00C1E59C (GetBonusBarOffset) from the active player's form (UNIT_FIELD_BYTES_2 byte 3, via 0x0071AF70) in SpellShapeshiftForm.dbc: preset spells -> 5, else BonusActionBar (+4); 0x00C1E5A0 (possess/vehicle) forces 5; fires UPDATE_BONUS_ACTIONBAR (0xB4), and ACTIONBAR_PAGE_CHANGED (0xAF) when leaving 5. docs/re/action-bar.md
-0x005A8720	Script_IsStackableAction	named	void __cdecl(void* L)		Lua registration entry "IsStackableAction"; table 0x00acf9e0
+0x005A8470	Action_IsStackable	understood	bool __cdecl(uint slot)	ow::ui::isStackableAction	item cache record (0x0067CA30) of 0x005A8070(slot): stackable +0x5C > 1 (T-0351)
+0x005A86B0	Action_FindWornItem	named	CGItem_C* __cdecl(uint entry)		0x00706B90(entry), else with the player: Inventory_FindByEntry(entry, 0xA1) (worn, charges left), else (entry, 0x81) (worn) (T-0351)
+0x005A8720	Script_IsStackableAction	reimpl	void __cdecl(void* L)	ow::ui::isStackableAction	Lua registration entry "IsStackableAction"; table 0x00acf9e0; -> 0x005A8470 (T-0351)
 0x005A8790	Script_GetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "GetActionBarToggles"; table 0x00acf9e0
 0x005A8820	Script_IsPossessBarVisible	named	void __cdecl(void* L)		Lua registration entry "IsPossessBarVisible"; table 0x00acf9e0
-0x005A8BC0	Script_IsEquippedAction	named	void __cdecl(void* L)		Lua registration entry "IsEquippedAction"; table 0x00acf9e0
+0x005A88B0	Action_IsEquipped	understood	bool __cdecl(uint slot)	ow::ui::isEquippedAction	player exists, Item.dbc row (0x00AD3D6C) with InventoryType (+0x18) != 0; charges (worn copy 0x005A86B0 -> Item_GetUseSpellRecordCharges, else 0x00706BF0) 0/-1 -> flags 0x81 else 0xA1; found worn -> 1; with 0xA1: a charged copy anywhere (flags 0x20) -> 0, else worn (0x81) -> 1 (T-0351)
+0x005A89B0	Action_GetItemSpell	named	uint __cdecl(uint slot)		0x00706B90(0x005A8070(slot)), else the worn copy (0x005A86B0) Item_GetUseSpell (T-0351)
+0x005A8BC0	Script_IsEquippedAction	reimpl	void __cdecl(void* L)	ow::ui::isEquippedAction	Lua registration entry "IsEquippedAction"; table 0x00acf9e0; -> 0x005A88B0 (T-0351)
+0x005A8C30	Action_GetSpell	named	uint __cdecl(uint slot, int* outFlag)		macro -> 0x005A89F0; spell action (top nibble 0) -> id; item (0x005A7890) -> 0x005A89B0; 0x005A78C0 type -> 0x005A80E0, outFlag=1 when the spell lacks attribute bit 0x40000 at record +0x28 (T-0351)
 0x005A8F10	Script_GetActionInfo	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionInfo"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A91C0	Script_GetActionCooldown	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionCooldown"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9290	Script_GetActionAutocast	named	void __cdecl(void* L)		Lua registration entry "GetActionAutocast"; table 0x00acf9e0
+0x005A9360	Action_IsConsumable	understood	bool __cdecl(uint slot)	ow::ui::isConsumableAction	item cache record of 0x005A8070(slot): InventoryType +0x28 == 24/25 -> 1; charges < 0 -> 1; else the slot spell 0x005A8C30 (outFlag 0) with any Reagent[i] != 0 and ReagentCount[i] > 0 -> 1 (T-0351)
 0x005A9B30	Script_GetActionTexture	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionTexture"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9BA0	Script_IsAttackAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsAttackAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9C10	Script_IsAutoRepeatAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsAutoRepeatAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
-0x005A9C80	Script_IsConsumableAction	named	void __cdecl(void* L)		Lua registration entry "IsConsumableAction"; table 0x00acf9e0
+0x005A9C80	Script_IsConsumableAction	reimpl	void __cdecl(void* L)	ow::ui::isConsumableAction	Lua registration entry "IsConsumableAction"; table 0x00acf9e0; -> 0x005A9360 (T-0351)
 0x005A9CF0	Script_ActionHasRange	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "ActionHasRange"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9D50	Script_IsActionInRange	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsActionInRange"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005AAD40	Script_IsCurrentAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsCurrentAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".

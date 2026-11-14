@@ -278,17 +278,13 @@ int setPortraitTexture(lua_State* L) {
 
 // --- action bars, pets, totems -------------------------------------------------------------------
 
-// The item and macro action-slot queries (orig: GetActionText 0x005A7D90, IsEquippedAction 0x005A8BC0,
-// IsConsumableAction 0x005A9C80, IsStackableAction 0x005A8720): nil, as for an empty slot. They need the macros'
-// names and the items' flags, which the UI does not have yet; the rest of the action API is action_api.cpp.
-int emptyActionSlot(lua_State* L, const char* usage) {
-    checkInt(L, 1, usage);
+// GetActionText(slot) (orig: 0x005A7D90): a macro's name (record +0x20) or an equipment set's (+0x114), else nil.
+// Neither macros nor equipment sets are kept yet: nil, as for every other slot. IsEquippedAction and the other
+// item-slot queries are action_api.cpp's.
+int getActionText(lua_State* L) {
+    checkInt(L, 1, "Usage: GetActionText(slot)");
     return returnNil(L);
 }
-int getActionText(lua_State* L) { return emptyActionSlot(L, "Usage: GetActionText(slot)"); }
-int isEquippedAction(lua_State* L) { return emptyActionSlot(L, "Usage: IsEquippedAction(slot)"); }
-int isConsumableAction(lua_State* L) { return emptyActionSlot(L, "Usage: IsConsumableAction(slot)"); }
-int isStackableAction(lua_State* L) { return emptyActionSlot(L, "Usage: IsStackableAction(slot)"); }
 // GetActionBarToggles() (orig: 0x005A8790): the four extra bars, off.
 int getActionBarToggles(lua_State* L) {
     pushNils(L, 4);
@@ -1041,9 +1037,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetActionBarToggles", .func = getActionBarToggles},
     {.name = "SetActionBarToggles", .func = accept}, // orig: 0x005A8290, sent with the account data
     {.name = "GetActionText", .func = getActionText},
-    {.name = "IsEquippedAction", .func = isEquippedAction},
-    {.name = "IsConsumableAction", .func = isConsumableAction},
-    {.name = "IsStackableAction", .func = isStackableAction},
     {.name = "GetPetActionInfo", .func = getPetActionInfo},
     {.name = "IsPetAttackAction", .func = isPetAttackAction},
     {.name = "GetPetActionCooldown", .func = getPetActionCooldown},

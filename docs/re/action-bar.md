@@ -138,6 +138,19 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
 - `PlaceAction` (0x005AB120) swaps the cursor's action with the slot's and leaves slots 120..131 alone. A passive
   spell is refused with GameError 0xAC, which we don't show yet. `PickupAction` (0x005ABE70) takes the slot onto an
   empty cursor.
+- The item slots (T-0351). 0x005A8070 gives a slot's item entry: an item action (top nibble 8, entry & 0x7FFFFFFF)
+  or a macro that resolves to an item. Item cache record offsets as these read them: +0x28 InventoryType, +0x5C
+  stackable.
+  - `IsStackableAction` (0x005A8470): stackable > 1.
+  - `IsConsumableAction` (0x005A9360): InventoryType 24 (ammo) or 25 (thrown), or use-spell charges below 0. Failing
+    those, the slot's spell (0x005A8C30: a spell action's id, an item's use spell) uses reagents (any Reagent with a
+    ReagentCount above 0).
+  - `IsEquippedAction` (0x005A88B0): needs the player, an Item.dbc row with InventoryType != 0 and a worn copy
+    (Inventory_FindByEntry 0x81). For an item whose charges are neither 0 nor -1 it looks for a worn copy with
+    charges left (0xA1) first. If none, a charged copy anywhere (0x20) makes the answer nil.
+  - `GetActionText` (0x005A7D90): a macro's name (0x00566AA0 record +0x20) or an equipment set's (top nibble 2,
+    0x005AE5C0 +0x114). We keep neither yet, so the answer is nil.
+  - All of these push 1 (a number), not true.
 - `GetCursorInfo` (0x00515200): case 3 is "spell", book index + 1, "spell"; case 8 is "macro", index + 1.
 - The spellbook functions take `(index, "bookType")` (0x00540670): the index is 1-based (an FSUB of 1.0), at most
   0x400, and "pet" selects the pet's book. A name such as "Fireball(Rank 2)" is looked up instead.
@@ -203,7 +216,10 @@ The action keys go the client's way. A key no frame took runs its Bindings.xml c
 ("down", and "up" for runOnUp commands), for the keys WTF\DefaultBindings.wtf binds (`ui::Bindings`,
 `Interface::runBinding`). The action commands do (ACTIONBUTTON*, MULTIACTIONBAR*, BONUSACTIONBUTTON*,
 SHAPESHIFTBUTTON*, ACTIONPAGE*, NEXT/PREVIOUSACTIONPAGE), and since T-0341 also the movement keys and Escape
-(docs/re/bindings.md).
+(docs/re/bindings.md). `GetBindingKey` (0x0055E9B0) returns every key bound to a command, found by 0x0055E750 (which ignores
+case). The load ends in 0x00562B80 copying the set into the current one (3), which fires UPDATE_BINDINGS (event
+0x177). ActionButton_UpdateHotkeys answers it with FrameXML's own `GetBindingText` (UIParent.lua). That calls
+`GetLocale`, which is in the game table too (0x00AC8680).
 
 ## Cooldown frames
 

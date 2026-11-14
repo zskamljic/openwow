@@ -71,6 +71,8 @@ struct ActionWorld : ow::ui::GameWorld {
         bar[0] = kFireball2;
         bar[1] = kAttack;
         bar[11] = 0x40000001; // a macro
+        bar[99] = kArmor;     // a spell with reagents
+        spells[kArmor].reagents = true;
         auto& fireball = states[0];
         fireball.usable = true;
         fireball.noMana = true;
@@ -203,6 +205,9 @@ TEST_CASE("actions: what a slot holds") {
     CHECK(ui.eval("out = tostring(IsAttackAction(2)) .. tostring(IsCurrentAction(2)) .. tostring(IsAttackAction(1))") ==
           "11nil");
     CHECK(ui.eval("out = GetActionCount(1) .. GetActionCount(500)") == "00");
+    // IsConsumableAction (orig 0x005A9360): a spell that uses reagents; GetActionText: no macros kept, nil.
+    CHECK(ui.eval("out = tostring(IsConsumableAction(100)) .. tostring(IsConsumableAction(1))") == "1nil");
+    CHECK(ui.eval("out = tostring(GetActionText(12))") == "nil");
     CHECK(ui.eval("out = select(2, pcall(HasAction))") == "Usage: HasAction(slot)");
 }
 

@@ -4,6 +4,7 @@
 /// inventory events (0x005D7070, 0x006DEDD0). docs/re/ui.md "Bags".
 #include "ui_fixture.hpp"
 
+#include "ow/db/database.hpp"
 #include "ow/net/update_fields.hpp"
 #include "test_env.hpp"
 
@@ -15,6 +16,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <format>
 #include <map>
 #include <string>
@@ -127,6 +129,10 @@ struct BagWorld : ow::ui::GameWorld {
         return it != proficiencies.end() ? it->second : 0;
     }
     const ow::net::ItemStats* cachedItem(std::uint32_t entry) const override { return item(entry); }
+    std::array<std::uint32_t, 144> bar{};
+    std::uint32_t action(std::size_t slot) const override { return slot < bar.size() ? bar[slot] : 0; }
+    const ow::db::Database* db = nullptr;
+    const ow::db::Database* database() const override { return db; }
 };
 
 struct BagUi : UiFixture {
@@ -375,4 +381,49 @@ TEST_CASE("bags: FrameXML in the world has the start-up add-ons" * doctest::skip
     CHECK(ui.registry().findFrame("TokenFrame") == nullptr);
     ui.enterWorld();
     CHECK(ui.registry().findFrame("TokenFrame") != nullptr);
+}
+
+// The item slots' queries (orig: 0x005A8470, 0x005A9360, 0x005A88B0): bar slot 1 holds the worn sword (entry 25),
+// slot 2 the potions in the backpack (118), slot 3 an item nobody carries.
+TEST_CASE("bags: IsStackableAction and IsConsumableAction read the item cache") {
+    BagUi ui;
+    ui.world.bar[0] = 0x80000000U | 25U;
+    ui.world.bar[1] = 0x80000000U | 118U;
+    ui.world.bar[2] = 0x80000000U | 4540U;
+    ui.world.cache[118].stackable = 5;
+    ui.world.cache[25].stackable = 1;
+    CHECK(ui.eval("out = tostring(IsStackableAction(1)) .. tostring(IsStackableAction(2)) .. "
+                  "tostring(IsStackableAction(3)) .. tostring(IsStackableAction(200))") == "nil1nilnil");
+    // Consumable: negative charges (used up with the item), or ammunition and thrown (InventoryType 24, 25).
+    ui.world.cache[118].spells[0] = {.id = 439, .trigger = 0, .charges = -1};
+    CHECK(ui.eval("out = tostring(IsConsumableAction(1)) .. tostring(IsConsumableAction(2))") == "nil1");
+    ui.world.cache[118].spells[0].charges = 0;
+    ui.world.cache[25].inventoryType = 25;
+    CHECK(ui.eval("out = tostring(IsConsumableAction(1)) .. tostring(IsConsumableAction(2))") == "1nil");
+    // Without Item.dbc no item is one to wear: IsEquippedAction is nil.
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "nil");
+    CHECK(ui.eval("out = select(2, pcall(IsStackableAction))") == "Usage: IsStackableAction(slot)");
+}
+
+TEST_CASE("bags: IsEquippedAction reads Item.dbc and the worn slots" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    BagUi ui;
+    ui.world.db = &db;
+    ui.world.bar[0] = 0x80000000U | 25U;  // Worn Shortsword, InventoryType 13, worn in slot 15
+    ui.world.bar[1] = 0x80000000U | 118U; // Minor Healing Potion, InventoryType 0
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1)) .. tostring(IsEquippedAction(2))") == "1nil");
+    ui.world.place(15, 0); // taken off
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "nil");
+    // An item with charges counts only as a copy with charges left, or the worn one when no copy has any.
+    ui.world.place(15, kSword);
+    ui.world.cache[25].spells[0] = {.id = 100, .trigger = 0, .charges = 3};
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "1");
+    ui.world.item(0x4000000000000099ULL, 25, 1);
+    ui.world.set(0x4000000000000099ULL, uf::ITEM_FIELD_SPELL_CHARGES, 2);
+    ui.world.place(24, 0x4000000000000099ULL); // a charged copy in the backpack
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "nil");
+    ui.world.set(kSword, uf::ITEM_FIELD_SPELL_CHARGES, 1);
+    CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "1");
 }

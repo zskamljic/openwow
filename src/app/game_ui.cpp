@@ -29,6 +29,7 @@
 #include <expected>
 #include <format>
 #include <iterator>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -372,6 +373,11 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .funnel = false, // GetSpellInfo's isFunnel: which attribute the client reads is not looked up yet
         .tradeSkill = (info->attributes[0] & 0x20u) != 0,
         .channelNamed = (info->attributes[1] & 0x20000000u) != 0,
+        .reagents = std::ranges::any_of(std::views::iota(std::size_t{0}, info->reagents.size()),
+                                        [info](std::size_t i) {
+                                            return info->reagents[i] != 0 &&
+                                                   static_cast<std::int32_t>(info->reagentCounts[i]) > 0;
+                                        }),
     };
 }
 
