@@ -154,6 +154,59 @@ float MovementSender::facing(const MoverState& state) {
     return state.transport ? state.transport->orientation : state.orientation;
 }
 
+void MovementSender::send(std::uint32_t opcode, const MoverState& state, std::uint32_t time, std::vector<Packet>& out) {
+    out.push_back({.opcode = opcode, .movement = movementInfo(state, time)});
+    m_lastSend = time;
+    m_sentOrientation = facing(state);
+    m_sentPitch = state.swimming || state.flying ? state.pitch : 0.0f;
+}
+
+void MovementSender::sendKeyChanges(const MoverState& p, const MoverState& grounded, std::uint32_t time,
+                                    std::vector<Packet>& out) {
+    using namespace net::opcode;
+    const MoverState& s = grounded; // the keys are this frame's: grounded differs only in the air and vertical flags
+    if (const int d = direction(s.forward, s.backward); d != direction(p.forward, p.backward)) {
+        send(directionOpcode(d, MSG_MOVE_START_FORWARD, MSG_MOVE_START_BACKWARD, MSG_MOVE_STOP), grounded, time, out);
+    }
+    if (const int d = direction(s.strafeLeft, s.strafeRight); d != direction(p.strafeLeft, p.strafeRight)) {
+        send(directionOpcode(d, MSG_MOVE_START_STRAFE_LEFT, MSG_MOVE_START_STRAFE_RIGHT, MSG_MOVE_STOP_STRAFE),
+             grounded, time, out);
+    }
+    if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight)) {
+        // A start carries the facing the turn starts from (the original: START_TURN_LEFT at 334 degrees,
+        // STOP_TURN at 41), not the one this frame's turning has already reached.
+        MoverState turn = grounded;
+        if (d != 0) {
+            turn.orientation = p.orientation;
+        }
+        send(directionOpcode(d, MSG_MOVE_START_TURN_LEFT, MSG_MOVE_START_TURN_RIGHT, MSG_MOVE_STOP_TURN), turn, time,
+             out);
+    }
+}
+
+void MovementSender::sendUnchanged(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
+    using namespace net::opcode;
+    // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
+    const bool turning = s.turnLeft || s.turnRight;
+    // Rising and sinking move us; swimming or flying with no key held does not: the original sends no
+    // heartbeat idle in the water, at the surface or under it, nor hovering in the air (T-0203).
+    const bool moving = s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne || s.rising || s.sinking;
+    if (!turning && angleDelta(facing(s), m_sentOrientation) > kFacingThreshold &&
+        time - m_lastFacingSend >= kFacingIntervalMs) {
+        send(MSG_MOVE_SET_FACING, s, time, out);
+        m_lastFacingSend = time;
+    } else if ((s.swimming || s.flying) && s.pitch != m_sentPitch &&
+               (s.pitch == 0.0f || std::abs(s.pitch - m_sentPitch) > kFacingThreshold) &&
+               time - m_lastFacingSend >= kFacingIntervalMs) {
+        // A steered swim pitch, sent as the facing is (the client's 0x006EE460 queues it; T-0237). Levelling
+        // it is always sent, however small the step.
+        send(MSG_MOVE_SET_PITCH, s, time, out);
+        m_lastFacingSend = time;
+    } else if (moving && time - m_lastSend >= kHeartbeatMs) {
+        send(MSG_MOVE_HEARTBEAT, s, time, out);
+    }
+}
+
 void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector<Packet>& out) {
     using namespace net::opcode;
     if (!m_haveLast) {
@@ -169,25 +222,18 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         grounded.airborne = grounded.jumped = false;
         grounded.airTimeMs = p.airTimeMs;
     }
-    const auto emitAs = [&](std::uint32_t op, const MoverState& state) {
-        out.push_back({.opcode = op, .movement = movementInfo(state, time)});
-        m_lastSend = time;
-        m_sentOrientation = facing(state);
-        m_sentPitch = state.swimming || state.flying ? state.pitch : 0.0f;
-    };
-    const auto emit = [&](std::uint32_t op) { emitAs(op, grounded); };
 
     if (p.airborne && !s.airborne) {
-        emit(MSG_MOVE_FALL_LAND);
+        send(MSG_MOVE_FALL_LAND, grounded, time, out);
     }
     if (p.walking != s.walking) {
-        emit(s.walking ? MSG_MOVE_SET_WALK_MODE : MSG_MOVE_SET_RUN_MODE);
+        send(s.walking ? MSG_MOVE_SET_WALK_MODE : MSG_MOVE_SET_RUN_MODE, grounded, time, out);
     }
     // Taking off (T-0203): CMSG_MOVE_SET_FLY first, with Flying but not yet the ascend, then the ascend.
     if (!p.flying && s.flying) {
         MoverState takeoff = s;
         takeoff.rising = takeoff.sinking = false;
-        emitAs(CMSG_MOVE_SET_FLY, takeoff);
+        send(CMSG_MOVE_SET_FLY, takeoff, time, out);
     }
     // Up and down while swimming or flying (the original, T-0203): a start goes before the horizontal keys' packets,
     // a stop after them, and the descend's stop is MSG_MOVE_STOP_ASCEND too (there is no stop-descend opcode). Only
@@ -204,59 +250,25 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         start.backward = p.backward;
         start.strafeLeft = p.strafeLeft;
         start.strafeRight = p.strafeRight;
-        emitAs(vertical > 0 ? MSG_MOVE_START_ASCEND : MSG_MOVE_START_DESCEND, start);
+        send(vertical > 0 ? MSG_MOVE_START_ASCEND : MSG_MOVE_START_DESCEND, start, time, out);
     } else if (verticalChanged) {
         grounded.rising = p.rising;
         grounded.sinking = p.sinking;
     }
-    if (const int d = direction(s.forward, s.backward); d != direction(p.forward, p.backward)) {
-        emit(directionOpcode(d, MSG_MOVE_START_FORWARD, MSG_MOVE_START_BACKWARD, MSG_MOVE_STOP));
-    }
-    if (const int d = direction(s.strafeLeft, s.strafeRight); d != direction(p.strafeLeft, p.strafeRight)) {
-        emit(directionOpcode(d, MSG_MOVE_START_STRAFE_LEFT, MSG_MOVE_START_STRAFE_RIGHT, MSG_MOVE_STOP_STRAFE));
-    }
-    if (const int d = direction(s.turnLeft, s.turnRight); d != direction(p.turnLeft, p.turnRight)) {
-        // A start carries the facing the turn starts from (the original: START_TURN_LEFT at 334 degrees,
-        // STOP_TURN at 41), not the one this frame's turning has already reached.
-        MoverState turn = grounded;
-        if (d != 0) {
-            turn.orientation = p.orientation;
-        }
-        emitAs(directionOpcode(d, MSG_MOVE_START_TURN_LEFT, MSG_MOVE_START_TURN_RIGHT, MSG_MOVE_STOP_TURN), turn);
-    }
+    sendKeyChanges(p, grounded, time, out);
     if (verticalChanged && vertical == 0) {
-        emitAs(MSG_MOVE_STOP_ASCEND, s);
+        send(MSG_MOVE_STOP_ASCEND, s, time, out);
     }
     // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
     if (!p.airborne && s.airborne && s.jumped) {
-        emitAs(MSG_MOVE_JUMP, s);
+        send(MSG_MOVE_JUMP, s, time, out);
     }
     // Swimming has its own start/stop packets (0x0CA/0x0CB), sent as the state flips like every other direction.
     if (p.swimming != s.swimming) {
-        emitAs(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s);
+        send(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s, time, out);
     }
-
     if (out.size() == before) {
-        // Turning on the spot sends no heartbeats (only START_TURN and STOP_TURN), as the original.
-        const bool turning = s.turnLeft || s.turnRight;
-        // Rising and sinking move us; swimming or flying with no key held does not: the original sends no
-        // heartbeat idle in the water, at the surface or under it, nor hovering in the air (T-0203).
-        const bool moving =
-            s.forward || s.backward || s.strafeLeft || s.strafeRight || s.airborne || s.rising || s.sinking;
-        if (!turning && angleDelta(facing(s), m_sentOrientation) > kFacingThreshold &&
-            time - m_lastFacingSend >= kFacingIntervalMs) {
-            emitAs(MSG_MOVE_SET_FACING, s);
-            m_lastFacingSend = time;
-        } else if ((s.swimming || s.flying) && s.pitch != m_sentPitch &&
-                   (s.pitch == 0.0f || std::abs(s.pitch - m_sentPitch) > kFacingThreshold) &&
-                   time - m_lastFacingSend >= kFacingIntervalMs) {
-            // A steered swim pitch, sent as the facing is (the client's 0x006EE460 queues it; T-0237). Levelling
-            // it is always sent, however small the step.
-            emitAs(MSG_MOVE_SET_PITCH, s);
-            m_lastFacingSend = time;
-        } else if (moving && time - m_lastSend >= kHeartbeatMs) {
-            emitAs(MSG_MOVE_HEARTBEAT, s);
-        }
+        sendUnchanged(s, time, out);
     }
     m_last = s;
 }

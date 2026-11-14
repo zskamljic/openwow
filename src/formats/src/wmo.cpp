@@ -279,6 +279,78 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
     return root;
 }
 
+namespace {
+
+// A chunk of fixed-size records copied as they are (`size` bytes each; a partial last one is dropped).
+template <typename T> void copyRecords(std::vector<T>& out, std::span<const std::uint8_t> s, std::size_t size) {
+    out.resize(s.size() / size);
+    std::memcpy(out.data(), s.data(), out.size() * size);
+}
+
+// MOGP's header: flags, bounds, batch counts, portals, fogs, the group liquid.
+void readGroupHeader(WmoGroup& g, std::span<const std::uint8_t> d) {
+    g.flags = core::readAt<std::uint32_t>(d, 8);
+    for (std::size_t k = 0; k < 6; ++k) {
+        g.bounds[k] = core::readAt<float>(d, 12 + k * 4);
+    }
+    g.transBatchCount = core::readAt<std::uint16_t>(d, 40);
+    g.intBatchCount = core::readAt<std::uint16_t>(d, 42);
+    g.extBatchCount = core::readAt<std::uint16_t>(d, 44);
+    g.portalStart = core::readAt<std::uint16_t>(d, 36);
+    g.portalCount = core::readAt<std::uint16_t>(d, 38);
+    for (std::size_t k = 0; k < 4; ++k) {
+        g.fogIds[k] = core::readAt<std::uint8_t>(d, 48 + k);
+    }
+    g.groupLiquid = core::readAt<std::uint32_t>(d, 52);
+}
+
+// MOBN: 16 bytes per BSP node.
+void readBspNodes(WmoGroup& g, std::span<const std::uint8_t> s) {
+    for (std::size_t o = 0; o + 16 <= s.size(); o += 16) {
+        g.bspNodes.push_back({
+            .flags = core::readAt<std::uint16_t>(s, o),
+            .negative = core::readAt<std::int16_t>(s, o + 2),
+            .positive = core::readAt<std::int16_t>(s, o + 4),
+            .faceCount = core::readAt<std::uint16_t>(s, o + 6),
+            .firstFace = core::readAt<std::uint32_t>(s, o + 8),
+            .distance = core::readAt<float>(s, o + 12),
+        });
+    }
+}
+
+// MOBA: 24 bytes per render batch.
+void readBatches(WmoGroup& g, std::span<const std::uint8_t> s) {
+    for (std::size_t o = 0; o + 24 <= s.size(); o += 24) {
+        WmoBatch b;
+        b.startIndex = core::readAt<std::uint32_t>(s, o + 12);
+        b.indexCount = core::readAt<std::uint16_t>(s, o + 16);
+        b.minVertex = core::readAt<std::uint16_t>(s, o + 18);
+        b.maxVertex = core::readAt<std::uint16_t>(s, o + 20);
+        b.flags = core::readAt<std::uint8_t>(s, o + 22);
+        b.material = core::readAt<std::uint8_t>(s, o + 23);
+        g.batches.push_back(b);
+    }
+}
+
+// The vertex streams agree and every batch stays inside MOVI.
+std::expected<void, std::string> checkGroupStreams(const WmoGroup& g) {
+    if (g.positions.empty()) {
+        return std::unexpected("WMO group has no vertices");
+    }
+    if (g.normals.size() != g.positions.size() || g.uvs.size() != g.positions.size()) {
+        return std::unexpected(std::format("WMO group vertex streams disagree ({} pos, {} nrm, {} uv)",
+                                           g.positions.size(), g.normals.size(), g.uvs.size()));
+    }
+    for (const auto& b : g.batches) {
+        if (b.startIndex + b.indexCount > g.indices.size()) {
+            return std::unexpected("WMO batch indexes past MOVI");
+        }
+    }
+    return {};
+}
+
+} // namespace
+
 std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t> bytes) {
     std::optional<Chunk> mogp;
     for (const auto& c : topLevelChunks(bytes)) {
@@ -299,61 +371,32 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
     }
 
     WmoGroup g;
-    g.flags = core::readAt<std::uint32_t>(d, 8);
-    for (std::size_t k = 0; k < 6; ++k) {
-        g.bounds[k] = core::readAt<float>(d, 12 + k * 4);
-    }
-    g.transBatchCount = core::readAt<std::uint16_t>(d, 40);
-    g.intBatchCount = core::readAt<std::uint16_t>(d, 42);
-    g.extBatchCount = core::readAt<std::uint16_t>(d, 44);
-    g.portalStart = core::readAt<std::uint16_t>(d, 36);
-    g.portalCount = core::readAt<std::uint16_t>(d, 38);
-    for (std::size_t k = 0; k < 4; ++k) {
-        g.fogIds[k] = core::readAt<std::uint8_t>(d, 48 + k);
-    }
-    g.groupLiquid = core::readAt<std::uint32_t>(d, 52);
-
+    readGroupHeader(g, d);
     bool firstColors = true;
     for (const auto& c : topLevelChunks(d.subspan(kHeader))) {
         const auto s = c.data;
         if (c.magic == fourcc("MOVI")) {
-            g.indices.resize(s.size() / 2);
-            std::memcpy(g.indices.data(), s.data(), g.indices.size() * 2);
+            copyRecords(g.indices, s, 2);
         } else if (c.magic == fourcc("MOVT")) {
-            g.positions.resize(s.size() / 12);
-            std::memcpy(g.positions.data(), s.data(), g.positions.size() * 12);
+            copyRecords(g.positions, s, 12);
         } else if (c.magic == fourcc("MONR")) {
-            g.normals.resize(s.size() / 12);
-            std::memcpy(g.normals.data(), s.data(), g.normals.size() * 12);
+            copyRecords(g.normals, s, 12);
         } else if (c.magic == fourcc("MOTV") && g.uvs.empty()) { // first UV set only for now
-            g.uvs.resize(s.size() / 8);
-            std::memcpy(g.uvs.data(), s.data(), g.uvs.size() * 8);
+            copyRecords(g.uvs, s, 8);
         } else if (c.magic == fourcc("MOCV") && firstColors) {
-            g.colors.resize(s.size() / 4);
-            std::memcpy(g.colors.data(), s.data(), g.colors.size() * 4);
+            copyRecords(g.colors, s, 4);
             firstColors = false;
         } else if (c.magic == fourcc("MOBN")) {
-            for (std::size_t o = 0; o + 16 <= s.size(); o += 16) {
-                g.bspNodes.push_back({
-                    .flags = core::readAt<std::uint16_t>(s, o),
-                    .negative = core::readAt<std::int16_t>(s, o + 2),
-                    .positive = core::readAt<std::int16_t>(s, o + 4),
-                    .faceCount = core::readAt<std::uint16_t>(s, o + 6),
-                    .firstFace = core::readAt<std::uint32_t>(s, o + 8),
-                    .distance = core::readAt<float>(s, o + 12),
-                });
-            }
+            readBspNodes(g, s);
         } else if (c.magic == fourcc("MOPY")) {
             g.faceFlags.resize(s.size() / 2);
             for (std::size_t i = 0; i < g.faceFlags.size(); ++i) {
                 g.faceFlags[i] = s[i * 2];
             }
         } else if (c.magic == fourcc("MODR")) {
-            g.doodadRefs.resize(s.size() / 2);
-            std::memcpy(g.doodadRefs.data(), s.data(), g.doodadRefs.size() * 2);
+            copyRecords(g.doodadRefs, s, 2);
         } else if (c.magic == fourcc("MOBR")) {
-            g.bspFaces.resize(s.size() / 2);
-            std::memcpy(g.bspFaces.data(), s.data(), g.bspFaces.size() * 2);
+            copyRecords(g.bspFaces, s, 2);
         } else if (c.magic == fourcc("MLIQ")) {
             auto liquid = parseMliq(s);
             if (!liquid) {
@@ -361,55 +404,46 @@ std::expected<WmoGroup, std::string> parseWmoGroup(std::span<const std::uint8_t>
             }
             g.liquid = std::move(*liquid);
         } else if (c.magic == fourcc("MOBA")) {
-            for (std::size_t o = 0; o + 24 <= s.size(); o += 24) {
-                WmoBatch b;
-                b.startIndex = core::readAt<std::uint32_t>(s, o + 12);
-                b.indexCount = core::readAt<std::uint16_t>(s, o + 16);
-                b.minVertex = core::readAt<std::uint16_t>(s, o + 18);
-                b.maxVertex = core::readAt<std::uint16_t>(s, o + 20);
-                b.flags = core::readAt<std::uint8_t>(s, o + 22);
-                b.material = core::readAt<std::uint8_t>(s, o + 23);
-                g.batches.push_back(b);
-            }
+            readBatches(g, s);
         }
     }
-    if (g.positions.empty()) {
-        return std::unexpected("WMO group has no vertices");
-    }
-    if (g.normals.size() != g.positions.size() || g.uvs.size() != g.positions.size()) {
-        return std::unexpected(std::format("WMO group vertex streams disagree ({} pos, {} nrm, {} uv)",
-                                           g.positions.size(), g.normals.size(), g.uvs.size()));
-    }
-    for (const auto& b : g.batches) {
-        if (b.startIndex + b.indexCount > g.indices.size()) {
-            return std::unexpected("WMO batch indexes past MOVI");
-        }
+    if (auto streams = checkGroupStreams(g); !streams) {
+        return std::unexpected(std::move(streams.error()));
     }
     return g;
 }
 
+namespace {
+
+// The height of `face` under p (its xy projection holds p and it is not above p), or nothing.
+std::optional<float> faceHeightBelow(const WmoGroup& g, std::uint32_t face, const std::array<float, 3>& p) {
+    const std::size_t i = std::size_t{face} * 3;
+    if (i + 2 >= g.indices.size()) {
+        return std::nullopt;
+    }
+    const auto& a = g.positions[g.indices[i]];
+    const auto& b = g.positions[g.indices[i + 1]];
+    const auto& c = g.positions[g.indices[i + 2]];
+    // Barycentric coordinates of p in the triangle's xy projection.
+    const float d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (std::abs(d) < 1e-6f) {
+        return std::nullopt; // vertical face
+    }
+    const float u = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / d;
+    const float v = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / d;
+    if (u < 0.0f || v < 0.0f || u + v > 1.0f) {
+        return std::nullopt;
+    }
+    const float z = u * a[2] + v * b[2] + (1.0f - u - v) * c[2];
+    return z <= p[2] ? std::optional<float>(z) : std::nullopt;
+}
+
+} // namespace
+
 std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
     std::optional<float> best;
     const auto testFace = [&](std::uint32_t face) {
-        const std::size_t i = std::size_t{face} * 3;
-        if (i + 2 >= indices.size()) {
-            return;
-        }
-        const auto& a = positions[indices[i]];
-        const auto& b = positions[indices[i + 1]];
-        const auto& c = positions[indices[i + 2]];
-        // Barycentric coordinates of p in the triangle's xy projection.
-        const float d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
-        if (std::abs(d) < 1e-6f) {
-            return; // vertical face
-        }
-        const float u = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / d;
-        const float v = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / d;
-        if (u < 0.0f || v < 0.0f || u + v > 1.0f) {
-            return;
-        }
-        const float z = u * a[2] + v * b[2] + (1.0f - u - v) * c[2];
-        if (z <= p[2] && (!best || z > *best)) {
+        if (const auto z = faceHeightBelow(*this, face, p); z && (!best || *z > *best)) {
             best = z;
         }
     };

@@ -158,6 +158,12 @@ private:
         std::uint32_t periodMs = 1250;
     };
     struct Vertex;
+    // addTile()'s parts: an MH2O instance's (width + 1) x (height + 1) vertices relative to `origin`, and the two
+    // triangles of each of its cells that holds liquid.
+    static void appendTileVertices(const formats::AdtChunk& chunk, const formats::AdtLiquid& l,
+                                   const glm::dvec3& origin, const LiquidTypes::Type& type,
+                                   std::vector<Vertex>& vertices);
+    static void appendTileCells(const formats::AdtLiquid& l, std::uint32_t base, std::vector<std::uint32_t>& indices);
     struct Mesh;
     const Animation& animation(std::uint32_t typeId, gx::Uploader& uploader);
     // False when a GPU buffer could not be allocated; the mesh is dropped.

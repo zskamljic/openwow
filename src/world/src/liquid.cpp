@@ -281,6 +281,52 @@ std::vector<std::string> liquidFramePaths(const vfs::FileSystem& fs, const Liqui
     return out;
 }
 
+void LiquidRenderer::appendTileVertices(const formats::AdtChunk& chunk, const formats::AdtLiquid& l,
+                                        const glm::dvec3& origin, const LiquidTypes::Type& type,
+                                        std::vector<Vertex>& vertices) {
+    const int columns = l.width + 1;
+    for (int r = 0; std::cmp_less_equal(r, l.height); ++r) {
+        for (int c = 0; std::cmp_less_equal(c, l.width); ++c) {
+            const auto i =
+                (static_cast<std::size_t>(r) * static_cast<std::size_t>(columns)) + static_cast<std::size_t>(c);
+            // Cell (column, row) of the chunk: columns run towards -y, rows towards -x.
+            const double wx = chunk.position[0] - (static_cast<float>(l.y + r) * formats::kUnitSize);
+            const double wy = chunk.position[1] - (static_cast<float>(l.x + c) * formats::kUnitSize);
+            const float h = i < l.heights.size() ? l.heights[i] : l.minHeight;
+            Vertex v{};
+            v.pos[0] = static_cast<float>(wx - origin.x);
+            v.pos[1] = static_cast<float>(wy - origin.y);
+            v.pos[2] = h;
+            // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per tile).
+            // Magma/slime carry their own (unsigned) flow coordinates.
+            const glm::vec2 uv = i < l.uvs.size() ? glm::vec2(l.uvs[i][0], l.uvs[i][1]) * kAdtFlowUvScale
+                                                  : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
+            v.uv[0] = uv.x;
+            v.uv[1] = uv.y;
+            v.depth = i < l.depths.size() ? static_cast<float>(l.depths[i]) : 0.0f;
+            v.color = kWhite; // orig: 0x7CE390
+            vertices.push_back(v);
+        }
+    }
+}
+
+void LiquidRenderer::appendTileCells(const formats::AdtLiquid& l, std::uint32_t base,
+                                     std::vector<std::uint32_t>& indices) {
+    const int columns = l.width + 1;
+    for (int r = 0; std::cmp_less(r, l.height); ++r) {
+        for (int c = 0; std::cmp_less(c, l.width); ++c) {
+            if (!l.hasCell(l.x + c, l.y + r)) {
+                continue;
+            }
+            const auto i0 = base + static_cast<std::uint32_t>(r * columns + c);
+            const auto i1 = i0 + 1;
+            const auto i2 = i0 + static_cast<std::uint32_t>(columns);
+            const auto i3 = i2 + 1;
+            indices.insert(indices.end(), {i0, i2, i1, i1, i2, i3});
+        }
+    }
+}
+
 void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader) {
     if (adt.liquids.empty()) {
         return;
@@ -307,45 +353,9 @@ void LiquidRenderer::addTile(const formats::AdtFile& adt, int tx, int ty, gx::Up
             if (l->chunk >= adt.chunks.size()) {
                 continue;
             }
-            const auto& chunk = adt.chunks[l->chunk];
             const auto base = static_cast<std::uint32_t>(vertices.size());
-            const int columns = l->width + 1;
-            for (int r = 0; std::cmp_less_equal(r, l->height); ++r) {
-                for (int c = 0; std::cmp_less_equal(c, l->width); ++c) {
-                    const auto i =
-                        (static_cast<std::size_t>(r) * static_cast<std::size_t>(columns)) + static_cast<std::size_t>(c);
-                    // Cell (column, row) of the chunk: columns run towards -y, rows towards -x.
-                    const double wx = chunk.position[0] - (static_cast<float>(l->y + r) * formats::kUnitSize);
-                    const double wy = chunk.position[1] - (static_cast<float>(l->x + c) * formats::kUnitSize);
-                    const float h = i < l->heights.size() ? l->heights[i] : l->minHeight;
-                    Vertex v{};
-                    v.pos[0] = static_cast<float>(wx - mesh->origin.x);
-                    v.pos[1] = static_cast<float>(wy - mesh->origin.y);
-                    v.pos[2] = h;
-                    // Tile-relative, so the pattern repeats seamlessly (a whole number of repeats per tile).
-                    // Magma/slime carry their own (unsigned) flow coordinates.
-                    const glm::vec2 uv = i < l->uvs.size()
-                                             ? glm::vec2(l->uvs[i][0], l->uvs[i][1]) * kAdtFlowUvScale
-                                             : detail::waterUv({-v.pos[1], -v.pos[0]}, type, kAdtUvPerYard);
-                    v.uv[0] = uv.x;
-                    v.uv[1] = uv.y;
-                    v.depth = i < l->depths.size() ? static_cast<float>(l->depths[i]) : 0.0f;
-                    v.color = kWhite; // orig: 0x7CE390
-                    vertices.push_back(v);
-                }
-            }
-            for (int r = 0; std::cmp_less(r, l->height); ++r) {
-                for (int c = 0; std::cmp_less(c, l->width); ++c) {
-                    if (!l->hasCell(l->x + c, l->y + r)) {
-                        continue;
-                    }
-                    const auto i0 = base + static_cast<std::uint32_t>(r * columns + c);
-                    const auto i1 = i0 + 1;
-                    const auto i2 = i0 + static_cast<std::uint32_t>(columns);
-                    const auto i3 = i2 + 1;
-                    indices.insert(indices.end(), {i0, i2, i1, i1, i2, i3});
-                }
-            }
+            appendTileVertices(adt.chunks[l->chunk], *l, mesh->origin, type, vertices);
+            appendTileCells(*l, base, indices);
         }
         draw.indexCount = static_cast<std::uint32_t>(indices.size()) - draw.firstIndex;
         if (draw.indexCount > 0) {

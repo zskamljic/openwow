@@ -74,6 +74,11 @@ public:
     void reset(const MoverState& state, std::uint32_t time);
 
 private:
+    // update()'s parts: one packet with `state` (and what was sent noted), the forward/strafe/turn key changes, and
+    // the packets of a frame with no change (facing, pitch, heartbeat).
+    void send(std::uint32_t opcode, const MoverState& state, std::uint32_t time, std::vector<Packet>& out);
+    void sendKeyChanges(const MoverState& p, const MoverState& grounded, std::uint32_t time, std::vector<Packet>& out);
+    void sendUnchanged(const MoverState& s, std::uint32_t time, std::vector<Packet>& out);
     // The facing a change is judged by: on a transport the one in its frame, else the world's.
     [[nodiscard]] static float facing(const MoverState& state);
 
