@@ -131,6 +131,7 @@ struct BagWorld : ow::ui::GameWorld {
     const ow::net::ItemStats* cachedItem(std::uint32_t entry) const override { return item(entry); }
     std::array<std::uint32_t, 144> bar{};
     std::uint32_t action(std::size_t slot) const override { return slot < bar.size() ? bar[slot] : 0; }
+    void setAction(std::size_t slot, std::uint32_t action) override { bar.at(slot) = action; }
     const ow::db::Database* db = nullptr;
     const ow::db::Database* database() const override { return db; }
 };
@@ -434,4 +435,21 @@ TEST_CASE("bags: IsEquippedAction reads Item.dbc and the worn slots" * doctest::
     ui.world.place(40, 0);
     ui.world.place(86, 0x4000000000000099ULL); // on the keyring
     CHECK(ui.eval("out = tostring(IsEquippedAction(1))") == "nil");
+}
+
+// PlaceAction with an item on the cursor (orig: 0x005AB120's item branch): an item with a use spell, or one to wear,
+// becomes the slot's item action and goes back where it was; one with neither stays on the cursor.
+TEST_CASE("bags: PlaceAction puts an item on the bar") {
+    BagUi ui;
+    CHECK(ui.eval("PickupContainerItem(0, 4) PlaceAction(5) out = tostring(CursorHasItem())") == "1"); // no use spell
+    CHECK(ui.world.bar[4] == 0);
+    ui.world.cache[118].spells[0] = {.id = 2330, .trigger = 0};
+    CHECK(ui.eval("PlaceAction(5) out = tostring(CursorHasItem()) .. select('#', GetCursorInfo())") == "nil0");
+    CHECK(ui.world.bar[4] == (0x80000000U | 118U));
+    // The worn sword (InventoryType 13) through PickupAction, onto a slot holding a spell: the spell goes onto the
+    // cursor.
+    ui.world.bar[5] = 133;
+    CHECK(ui.eval("PickupInventoryItem(16) PickupAction(6) out = tostring(CursorHasItem()) .. GetCursorInfo()") ==
+          "nilspell");
+    CHECK(ui.world.bar[5] == (0x80000000U | 25U));
 }

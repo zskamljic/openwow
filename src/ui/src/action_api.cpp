@@ -496,8 +496,43 @@ void swapIntoSlot(lua_State* L, std::size_t slot, std::uint32_t action) {
     lua::fireEvent(L, "CURSOR_UPDATE"); // ACTIONBAR_SLOT_CHANGED comes from ActionWatch, which sees the slot change
 }
 
+// PlaceAction with an item on the cursor (orig: 0x005AB120's item branch): the slot gets the item's action (0x80000000 |
+// entry), its old action goes onto the cursor and the item back where it was. Nothing for an item without an
+// Item.dbc row, or that has no use spell (the cache's first ON_USE one, 0x00706B90) and is not worn (InventoryType 0
+// or 18, a bag); nothing either when the slot holds that item already (the cursor clears). The client also takes
+// an enchantment's use spell (0x00707C60): not done.
+void placeItem(lua_State* L, std::size_t slot) {
+    constexpr std::uint32_t kBag = 18;
+    GameWorld* world = lua::worldOf(L);
+    auto& cursor = owner(L).environment().cursor;
+    const auto* item = itemAt(*world, *cursor.item);
+    const std::uint32_t entry = item != nullptr ? item->u32(uf::OBJECT_FIELD_ENTRY) : 0;
+    if (entry == 0 || world->objects().find(world->player()) == nullptr) {
+        return;
+    }
+    const db::Database* db = world->database();
+    const auto items = db != nullptr ? db->table<db::schema::Item>() : std::unexpected(std::string());
+    const bool row = items ? items->get().find(entry).has_value() : world->cachedItem(entry) != nullptr;
+    const net::ItemStats* stats = world->cachedItem(entry);
+    const bool used = stats != nullptr && std::ranges::any_of(stats->spells, [](const net::ItemStats::Spell& s) {
+        return s.id != 0 && s.trigger == 0;
+    });
+    const std::uint32_t type = itemKind(*world, entry).inventoryType;
+    if (!row || (!used && (type == 0 || type == kBag))) {
+        return;
+    }
+    const std::uint32_t action = 0x80000000U | entry;
+    if (world->action(slot) == action) {
+        cursor.item.reset();
+        lua::fireEvent(L, "CURSOR_UPDATE");
+        return;
+    }
+    cursor.item.reset();
+    swapIntoSlot(L, slot, action);
+}
+
 // PickupAction(slot) (orig: 0x005AC090 -> 0x005ABE70): an empty cursor takes the slot's action (the slot empties);
-// with an action on the cursor it is PlaceAction. The possess bar's slots are left alone.
+// with an action or an item on the cursor it is PlaceAction. The possess bar's slots are left alone.
 int pickupAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PickupAction(slot)");
     if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast)) {
@@ -507,6 +542,8 @@ int pickupAction(lua_State* L) {
     if (cursor.action != 0 || cursor.item) {
         if (cursor.action != 0) {
             swapIntoSlot(L, *slot, cursor.action);
+        } else {
+            placeItem(L, *slot); // orig: 0x005ABE70 hands anything on the cursor to 0x005AB120
         }
         return 0;
     }
@@ -518,12 +555,18 @@ int pickupAction(lua_State* L) {
 
 // PlaceAction(slot) (orig: 0x005AB840 -> 0x005AB120): the cursor's action goes into the slot and the slot's old one
 // onto the cursor. A passive spell is refused (GameError 0xAC, UI_ERROR_MESSAGE). Slots 120..131 are ignored. An item
-// from a bag on the cursor is not placed yet (it needs the item's use spell, 0x005AB120's item branch).
+// on the cursor goes in as its item action (placeItem).
 int placeAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PlaceAction(slot)");
-    const auto& cursor = owner(L).environment().cursor;
-    if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast) ||
-        cursor.action == 0) {
+    auto& cursor = owner(L).environment().cursor;
+    if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast)) {
+        return 0;
+    }
+    if (cursor.action == 0 && cursor.item) {
+        placeItem(L, *slot);
+        return 0;
+    }
+    if (cursor.action == 0) {
         return 0;
     }
     if (const auto spell = spellOf(L, spellAt(cursor.action)); spell && spell->passive) {
