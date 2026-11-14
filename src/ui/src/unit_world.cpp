@@ -469,6 +469,29 @@ const char* unitFieldEvent(std::size_t unitField) {
     return unitField < kFieldEvents.size() ? kFieldEvents[unitField] : nullptr;
 }
 
+namespace {
+
+// Pushes `name` for each of the unit's tokens, asking for them the first time one is needed (`tokens` keeps them).
+template <typename Event>
+void fireForUnit(const GameWorld& world, std::uint64_t guid, const char* name, std::vector<std::string>& tokens,
+                 std::vector<Event>& events) {
+    if (tokens.empty()) {
+        tokens = unitTokens(world, guid);
+    }
+    for (const auto& token : tokens) {
+        events.push_back({.name = name, .unit = token});
+    }
+}
+
+// Whether a word of [id, end) differs from what was seen (or was not seen yet).
+bool fieldChanged(std::span<const std::uint32_t> old, std::span<const std::uint32_t> now, std::size_t id,
+                  std::size_t end) {
+    return std::ranges::any_of(std::views::iota(id, end),
+                               [&](std::size_t i) { return i >= old.size() || old[i] != now[i]; });
+}
+
+} // namespace
+
 void UnitEventWatch::compare(const GameWorld& world, const object::Object& unit, Watched& was,
                              std::span<const std::uint32_t> watched, std::vector<Event>& events) {
     // The name cache answered (orig: 0x00608370 -> 0x00512B00 for a player's name query; a creature's record the
@@ -485,49 +508,26 @@ void UnitEventWatch::compare(const GameWorld& world, const object::Object& unit,
     was.version = unit.valuesVersion();
     std::vector<std::string> tokens; // asked once, when the first event needs them
     for (std::size_t id = 0; id < watched.size(); ++id) {
-        if (kFieldEvents[id] == nullptr) {
-            continue;
-        }
-        const std::size_t end = std::min(id + watchedWords(id), watched.size());
-        const auto changed = [&](std::size_t i) { return i >= was.old.size() || was.old[i] != watched[i]; };
-        if (std::ranges::none_of(std::views::iota(id, end), changed)) {
-            continue;
-        }
-        if (tokens.empty()) {
-            tokens = unitTokens(world, unit.guid());
-        }
-        for (const auto& token : tokens) {
-            events.push_back({.name = kFieldEvents[id], .unit = token});
+        if (kFieldEvents[id] != nullptr &&
+            fieldChanged(was.old, watched, id, std::min(id + watchedWords(id), watched.size()))) {
+            fireForUnit(world, unit.guid(), kFieldEvents[id], tokens, events);
         }
     }
     was.old.assign(watched.begin(), watched.end());
+    if (unit.type() != net::ObjectTypeId::Player) {
+        return;
+    }
     // A player's quest log (orig: the player watcher in 0x00614190 over PLAYER_QUEST_LOG, 0x1F4 bytes from +0x28,
     // -> 0x0060C280): UNIT_QUEST_LOG_CHANGED once for the whole range.
-    if (unit.type() == net::ObjectTypeId::Player) {
-        const auto quests = questLogFields(unit);
-        if (quests != was.questLog) {
-            was.questLog = quests;
-            if (tokens.empty()) {
-                tokens = unitTokens(world, unit.guid());
-            }
-            for (const auto& token : tokens) {
-                events.push_back({.name = "UNIT_QUEST_LOG_CHANGED", .unit = token});
-            }
-        }
+    if (const auto quests = questLogFields(unit); quests != was.questLog) {
+        was.questLog = quests;
+        fireForUnit(world, unit.guid(), "UNIT_QUEST_LOG_CHANGED", tokens, events);
     }
     // A player's equipment as others see it (orig: the player watcher in 0x00614190 over PLAYER_VISIBLE_ITEM, 0x98
     // bytes, -> 0x0060C260): UNIT_INVENTORY_CHANGED once for the whole range.
-    if (unit.type() == net::ObjectTypeId::Player) {
-        const auto visible = visibleItems(unit);
-        if (visible != was.visible) {
-            was.visible = visible;
-            if (tokens.empty()) {
-                tokens = unitTokens(world, unit.guid());
-            }
-            for (const auto& token : tokens) {
-                events.push_back({.name = "UNIT_INVENTORY_CHANGED", .unit = token});
-            }
-        }
+    if (const auto visible = visibleItems(unit); visible != was.visible) {
+        was.visible = visible;
+        fireForUnit(world, unit.guid(), "UNIT_INVENTORY_CHANGED", tokens, events);
     }
 }
 

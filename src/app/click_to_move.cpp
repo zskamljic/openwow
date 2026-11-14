@@ -91,6 +91,31 @@ std::optional<float> ClickToMove::turn(float facing, float wanted, float maxStep
     return wrap(left ? facing + step : facing - step);
 }
 
+bool ClickToMove::tooStuck() { return ++m_stuck > kStuckUpdates; }
+
+glm::vec3 ClickToMove::destination(bool towardFacing, const std::optional<glm::vec3>& targetPosition) const {
+    if (fixedDestination()) {
+        return m_destination;
+    }
+    if (!towardFacing && targetPosition) {
+        return *targetPosition;
+    }
+    return {};
+}
+
+ClickToMove::Step ClickToMove::arrive(Step step, const Mover& mover, const std::optional<glm::vec3>& targetPosition) {
+    if (m_action == ClickToMoveAction::Follow) {
+        // orig: 0x0072B3A0's default - only the run stops (0x0071AEE0); the follow goes on.
+        return step;
+    }
+    // orig: 0x0072B3A0 - the guid goes to the action's "do it when we stand" slot, and 0x007272C0(1, 1) turns
+    // us at once to the object, when there is one (not for a place), and stops.
+    step.arrival = Arrival{.action = m_action, .guid = m_guid};
+    step.facing = targetPosition ? std::optional(angleTo(mover.position, *targetPosition)) : std::nullopt;
+    stop();
+    return step;
+}
+
 ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<glm::vec3>& targetPosition,
                                       std::uint32_t nowMs) {
     Step step;
@@ -105,12 +130,7 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
         return step;
     }
     const auto& r = rule(m_action);
-    glm::vec3 target{}; // 2 and 8: 0, 0, 0
-    if (fixedDestination()) {
-        target = m_destination;
-    } else if (!towardFacing && targetPosition) {
-        target = *targetPosition;
-    }
+    const glm::vec3 target = destination(towardFacing, targetPosition);
     const glm::vec3 last = std::exchange(m_lastPosition, mover.position);
     const float away3 = distanceSq(mover.position, target);
     const glm::vec2 flat{mover.position.x - target.x, mover.position.y - target.y};
@@ -125,7 +145,7 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
                              m_action == ClickToMoveAction::Npc || m_action == ClickToMoveAction::Action8;
     if (r.moves && m_faced && !noAwayCheck && distanceSq(last, target) < away3) {
         stuck = true;
-        if (++m_stuck > kStuckUpdates) {
+        if (tooStuck()) {
             stop();
             return step;
         }
@@ -147,7 +167,7 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     }
     if (mover.moving && !turning && r.stuckCheck && distanceSq(mover.position, last) < kStoodStillSq) {
         stuck = true;
-        if (++m_stuck > kStuckUpdates) {
+        if (tooStuck()) {
             stop();
             return step;
         }
@@ -156,16 +176,7 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     const float arrival =
         m_action == ClickToMoveAction::Point ? m_arrival * std::max(1.0f, mover.speed * kPerRunSpeed) : m_arrival;
     if (!r.noArrival && away <= arrival * arrival) {
-        if (m_action == ClickToMoveAction::Follow) {
-            // orig: 0x0072B3A0's default - only the run stops (0x0071AEE0); the follow goes on.
-            return step;
-        }
-        // orig: 0x0072B3A0 - the guid goes to the action's "do it when we stand" slot, and 0x007272C0(1, 1) turns
-        // us at once to the object, when there is one (not for a place), and stops.
-        step.arrival = Arrival{.action = m_action, .guid = m_guid};
-        step.facing = targetPosition ? std::optional(angleTo(mover.position, *targetPosition)) : std::nullopt;
-        stop();
-        return step;
+        return arrive(step, mover, targetPosition);
     }
     if (!stuck) {
         m_stuck = 0;

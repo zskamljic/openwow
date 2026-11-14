@@ -297,6 +297,29 @@ TextureRef TextureCache::acquireSpecular(std::string_view path, gx::Uploader& up
     return acquire(path, uploader, mode);
 }
 
+namespace {
+
+// The next mip level: half the size (at least 1), each texel the rounded mean of a 2x2 box (edges clamped).
+formats::Image halved(const formats::Image& level) {
+    auto next = formats::Image::create(std::max(1u, level.width / 2), std::max(1u, level.height / 2));
+    for (std::uint32_t y = 0; y < next.height; ++y) {
+        const auto y0 = std::min(y * 2, level.height - 1);
+        const auto y1 = std::min(y * 2 + 1, level.height - 1);
+        for (std::uint32_t x = 0; x < next.width; ++x) {
+            const auto x0 = std::min(x * 2, level.width - 1);
+            const auto x1 = std::min(x * 2 + 1, level.width - 1);
+            for (int k = 0; k < 4; ++k) {
+                const unsigned sum =
+                    level.pixel(x0, y0)[k] + level.pixel(x1, y0)[k] + level.pixel(x0, y1)[k] + level.pixel(x1, y1)[k];
+                next.pixel(x, y)[k] = static_cast<std::uint8_t>((sum + 2) / 4);
+            }
+        }
+    }
+    return next;
+}
+
+} // namespace
+
 TextureRef TextureCache::acquire(std::string_view key, const std::function<formats::Image()>& make,
                                  gx::Uploader& uploader, SamplerMode mode) {
     const std::string imageKey = "generated:" + std::string(key);
@@ -324,21 +347,7 @@ TextureRef TextureCache::acquire(std::string_view key, const std::function<forma
             if (level.width == 1 && level.height == 1) {
                 break;
             }
-            auto next = formats::Image::create(std::max(1u, level.width / 2), std::max(1u, level.height / 2));
-            for (std::uint32_t y = 0; y < next.height; ++y) {
-                const auto y0 = std::min(y * 2, level.height - 1);
-                const auto y1 = std::min(y * 2 + 1, level.height - 1);
-                for (std::uint32_t x = 0; x < next.width; ++x) {
-                    const auto x0 = std::min(x * 2, level.width - 1);
-                    const auto x1 = std::min(x * 2 + 1, level.width - 1);
-                    for (int k = 0; k < 4; ++k) {
-                        const unsigned sum = level.pixel(x0, y0)[k] + level.pixel(x1, y0)[k] + level.pixel(x0, y1)[k] +
-                                             level.pixel(x1, y1)[k];
-                        next.pixel(x, y)[k] = static_cast<std::uint8_t>((sum + 2) / 4);
-                    }
-                }
-            }
-            level = std::move(next);
+            level = halved(level);
         }
         auto img = gx::Image::create(m_device, gx::ImageDesc{
                                                    .format = vk::Format::eR8G8B8A8Unorm,

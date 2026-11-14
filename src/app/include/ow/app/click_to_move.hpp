@@ -114,6 +114,11 @@ public:
     Step update(const Mover& mover, const std::optional<glm::vec3>& targetPosition, std::uint32_t nowMs);
 
 private:
+    // update()'s parts: where it goes (2 and 8: 0, 0, 0); one more update that looks stuck, true once there were too
+    // many; the arrival at an object or a place.
+    [[nodiscard]] glm::vec3 destination(bool towardFacing, const std::optional<glm::vec3>& targetPosition) const;
+    bool tooStuck();
+    Step arrive(Step step, const Mover& mover, const std::optional<glm::vec3>& targetPosition);
     // orig: 0x00731650. The facing after this frame's turn toward `wanted`; empty once we face it.
     std::optional<float> turn(float facing, float wanted, float maxStep);
 

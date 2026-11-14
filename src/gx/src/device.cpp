@@ -44,6 +44,29 @@ bool hasExtension(const vk::raii::PhysicalDevice& gpu, const char* name) {
     });
 }
 
+// A GPU's score (2 discrete, 1 integrated, 0 other) and its first queue family with graphics and present support;
+// nothing without Vulkan 1.3, the swapchain extension or such a family.
+std::optional<std::pair<int, std::uint32_t>> gpuScore(const vk::raii::PhysicalDevice& gpu, vk::SurfaceKHR surface) {
+    const auto props = gpu.getProperties();
+    if (props.apiVersion < vk::ApiVersion13 || !hasExtension(gpu, vk::KHRSwapchainExtensionName)) {
+        return std::nullopt;
+    }
+    const auto families = gpu.getQueueFamilyProperties();
+    for (std::uint32_t i = 0; i < families.size(); ++i) {
+        if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics) || gpu.getSurfaceSupportKHR(i, surface) == 0u) {
+            continue;
+        }
+        int score = 0;
+        if (props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu) {
+            score = 2;
+        } else if (props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu) {
+            score = 1;
+        }
+        return std::pair{score, i};
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 void AllocatorDeleter::operator()(VmaAllocator_T* allocator) const { vmaDestroyAllocator(allocator); }
@@ -127,31 +150,12 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     const char* swapchainExt = vk::KHRSwapchainExtensionName;
     int bestScore = -1;
     for (auto const& gpu : d->m_instance.enumeratePhysicalDevices()) {
-        const auto props = gpu.getProperties();
-        if (props.apiVersion < vk::ApiVersion13 || !hasExtension(gpu, swapchainExt)) {
-            continue;
-        }
-        const auto families = gpu.getQueueFamilyProperties();
-        for (std::uint32_t i = 0; i < families.size(); ++i) {
-            if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) {
-                continue;
-            }
-            if (gpu.getSurfaceSupportKHR(i, *d->m_surface) == 0u) {
-                continue;
-            }
-            int score = 0;
-            if (props.deviceType == vk::PhysicalDeviceType::eDiscreteGpu) {
-                score = 2;
-            } else if (props.deviceType == vk::PhysicalDeviceType::eIntegratedGpu) {
-                score = 1;
-            }
-            if (score > bestScore) {
-                bestScore = score;
-                d->m_physicalDevice = gpu;
-                d->m_queueFamily = i;
-                d->m_name = props.deviceName.data();
-            }
-            break;
+        const auto scored = gpuScore(gpu, *d->m_surface);
+        if (scored && scored->first > bestScore) {
+            bestScore = scored->first;
+            d->m_physicalDevice = gpu;
+            d->m_queueFamily = scored->second;
+            d->m_name = gpu.getProperties().deviceName.data();
         }
     }
     if (bestScore < 0) {
