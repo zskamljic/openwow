@@ -196,7 +196,12 @@ bool SpellBar::key(std::uint32_t keycode, bool shift, bool ctrl) {
 
 bool SpellBar::cancel(client::Session& session) {
     if (session.spells().castOf(session.playerGuid()) == nullptr) {
-        return false;
+        // orig: Script_SpellStopCasting 0x00809EA0: with no cast to stop, the shooting stops.
+        if (session.autoRepeat() == 0) {
+            return false;
+        }
+        session.stopAutoRepeat(true);
+        return true;
     }
     session.cancelCast();
     return true;
@@ -589,6 +594,11 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     if ((info == nullptr) || info->passive) {
         return; // the client does nothing for a passive one
     }
+    // orig: Spell_C_CastSpellById 0x0080DA80: casting the auto-repeat spell we are shooting stops it instead.
+    if (spellId == session.autoRepeat()) {
+        session.stopAutoRepeat(true);
+        return;
+    }
     const auto me = self(session, player);
     if (me.dead && (info->attributes[0] & kAttr0CastableWhileDead) == 0) {
         error(m_book.castError(cr::CasterDead), now);
@@ -600,11 +610,13 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     }
     if (session.spells().castOf(session.playerGuid()) != nullptr) {
         error(m_book.castError(cr::SpellInProgress), now);
+        refusedAutoRepeat(session, spellId, cr::SpellInProgress);
         return;
     }
     // orig: Spell_C_CheckCast @ 0x00739650: NOT_READY, or through an item ITEM_NOT_READY (its cooldown, 0x008090C0).
     if (cooldown(session, spellId, now, item ? item->entry : 0).first > 0) {
         error(refusal(item ? cr::ItemNotReady : cr::NotReady, *info), now);
+        refusedAutoRepeat(session, spellId, item ? cr::ItemNotReady : cr::NotReady);
         return;
     }
 
@@ -707,6 +719,43 @@ void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitS
     }
     m_lastCast = info.id;
     m_lastCastAt = now;
+    // orig: the end of Spell_C_CastSpell 0x0080CCE0: an auto-repeat spell (AttributesEx2 0x20) of ours starts shooting
+    // (0x00800A00); any other cast stops a wand's Shoot (the auto-repeat spell needs a weapon, class 2, of subclass
+    // bit 19).
+    constexpr std::uint32_t kAttr2AutoRepeat = 0x20;
+    constexpr std::int32_t kWeapon = 2;
+    constexpr std::uint32_t kWandMask = 0x80000;
+    if ((info.attributes[2] & kAttr2AutoRepeat) != 0) {
+        session.startAutoRepeat(info.id);
+    } else if (const SpellInfo* shooting = session.autoRepeat() != 0 ? m_book.find(session.autoRepeat()) : nullptr;
+               shooting != nullptr && shooting->equippedItemClass == kWeapon &&
+               (shooting->equippedItemSubClassMask & kWandMask) != 0) {
+        session.stopAutoRepeat(true);
+    }
+}
+
+// orig: the auto-repeat part of Spell_C_CancelCast 0x00808200, for a refusal of ours or the server's: a NOT_READY or
+// SPELL_IN_PROGRESS while shooting a spell with AttributesEx3 0x400000 cancels that spell's cast (CMSG_CANCEL_CAST) and
+// stops it; the auto-repeat spell itself refused stops it, unless DONT_REPORT. The client also lets some results
+// through while it waits to switch to ranged combat (0x00D397CC), which we don't keep.
+void SpellBar::refusedAutoRepeat(client::Session& session, std::uint32_t spellId, std::uint8_t result) {
+    namespace cr = net::cast_result;
+    constexpr std::uint32_t kAttr3CancelOnNotReady = 0x400000;
+    constexpr std::uint8_t kDontReport = 0x1B;
+    const std::uint32_t shooting = session.autoRepeat();
+    if (shooting == 0) {
+        return;
+    }
+    const SpellInfo* info = m_book.find(shooting);
+    if ((result == cr::NotReady || result == cr::SpellInProgress) && info != nullptr &&
+        (info->attributes[3] & kAttr3CancelOnNotReady) != 0) {
+        session.cancelCast(shooting);
+        session.stopAutoRepeat(true);
+        return;
+    }
+    if (spellId == shooting && result != kDontReport) {
+        session.stopAutoRepeat(true);
+    }
 }
 
 // orig: Spell_C_TargetLocation @ 0x0080C340 (placeTargets).
@@ -903,9 +952,15 @@ void SpellBar::ownSpellEvents(client::Session& session) {
                 m_gcd.erase(info->gcdCategory);
             }
             error(info != nullptr ? refusal(e.result, *info) : m_book.castError(e.result), e.at);
+            refusedAutoRepeat(session, e.spellId, e.result); // orig: 0x00809AF0 -> Spell_C_CancelCast
             m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("FAILED")};
             break;
         case client::SpellEvent::Kind::Interrupted:
+            // orig: Spell_C_HandleSpellFailure 0x00809C70: our cast stopped for want of ammunition (NEED_AMMO,
+            // NEED_AMMO_POUCH, NEED_EXOTIC_AMMO) stops the shooting.
+            if (e.caster == session.playerGuid() && e.result >= 0x34 && e.result <= 0x36) {
+                session.stopAutoRepeat(true);
+            }
             m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("INTERRUPTED")};
             break;
         // The interim HUD's bar shows no channels; FrameXML's CastingBarFrame does, from the UI's events.

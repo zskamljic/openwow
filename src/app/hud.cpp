@@ -333,6 +333,11 @@ void Hud::setTarget(client::Session& session, std::uint64_t guid) {
     m_target = guid;
     session.setSelection(guid);
     log::debug("hud: target {:#x}", guid);
+    // orig: GameUI_SetTarget 0x00524BF0 and the target clearers (ClearTarget 0x00526010, a click on nothing
+    // 0x00527360, ...): no target stops the shooting; another one does with stopAutoAttackOnTargetChange.
+    if (guid == 0 || (m_stopOnTargetChange != nullptr && m_stopOnTargetChange->getBool())) {
+        session.stopAutoRepeat(true);
+    }
 }
 
 std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, const world::World& world,

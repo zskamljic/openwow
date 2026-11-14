@@ -86,7 +86,6 @@ struct ActionState {
     std::uint32_t count = 0;                            ///< an item slot's carried count; a spell's reagent count
     double cooldownStart = 0.0, cooldownDuration = 0.0; ///< GetTime seconds; 0, 0 for none
     bool current = false;    ///< IsCurrentAction: the spell being cast, or the swing that is on
-    bool autoRepeat = false; ///< IsAutoRepeatAction: Auto Shot that is shooting
     bool attack = false;     ///< IsAttackAction: an attack spell (Auto Attack)
 };
 
@@ -398,6 +397,8 @@ public:
     /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.
     [[nodiscard]] virtual int actionPage() const { return 1; }
     [[nodiscard]] virtual int bonusBarOffset() const { return 0; }
+    /// The auto-repeat spell we are shooting (Auto Shot, Shoot), 0 for none (orig: 0x00D397D0).
+    [[nodiscard]] virtual std::uint32_t autoRepeatSpell() const { return 0; }
     virtual void setActionPage(int /*page*/) {}
     /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.
     virtual void useAction(std::size_t /*slot*/) {}

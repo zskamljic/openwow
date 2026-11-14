@@ -159,6 +159,7 @@ struct WorldUi {
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
             hud->setAutoInteract(frames->interface().cvars().find("autoInteract"));
             hud->setAutoStand(frames->interface().cvars().find("autoStand"));
+            hud->setStopAutoAttackOnTargetChange(frames->interface().cvars().find("stopAutoAttackOnTargetChange"));
             // The refusals go to UIErrorsFrame (UI_ERROR_MESSAGE), not the interim HUD's error line.
             hud->spellBar().setErrorSink(
                 [w = world.get()](std::string text) { w->postChatLine(ow::ui::uiErrorLine({}, std::move(text))); });

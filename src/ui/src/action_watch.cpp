@@ -40,6 +40,12 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
         m_page = page;
         events.push_back({.name = "ACTIONBAR_PAGE_CHANGED", .args = {}});
     }
+    // orig: 0x00800A00 and 0x00807560 fire START_AUTOREPEAT_SPELL (0x1AD) and STOP_AUTOREPEAT_SPELL (0x1AE) when the
+    // auto-repeat spell starts or stops (from one to another: the start alone).
+    if (const std::uint32_t shooting = world.autoRepeatSpell(); shooting != m_autoRepeat) {
+        m_autoRepeat = shooting;
+        events.push_back({.name = shooting != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
+    }
     if (const int bonus = world.bonusBarOffset(); bonus != m_bonus) {
         m_bonus = bonus; // orig: 0x005A83C0 fires it when the offset changes
         events.push_back({.name = "UPDATE_BONUS_ACTIONBAR", .args = {}});
@@ -57,7 +63,6 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
             now.usable = s.usable;
             now.noMana = s.noMana;
             now.current = s.current;
-            now.autoRepeat = s.autoRepeat;
             now.cooldownStart = s.cooldownStart;
             now.cooldownDuration = s.cooldownDuration;
             now.count = s.count;
@@ -69,7 +74,7 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
         } else {
             cooldown |= now.cooldownStart != was.cooldownStart || now.cooldownDuration != was.cooldownDuration;
             usable |= now.usable != was.usable || now.noMana != was.noMana || now.count != was.count;
-            state |= now.current != was.current || now.autoRepeat != was.autoRepeat;
+            state |= now.current != was.current;
         }
         was = now;
     }

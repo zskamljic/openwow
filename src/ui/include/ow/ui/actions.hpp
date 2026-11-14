@@ -31,7 +31,7 @@ private:
     static constexpr std::size_t kSlots = 144;
     struct Slot {
         std::uint32_t action = 0;
-        bool usable = false, noMana = false, current = false, autoRepeat = false;
+        bool usable = false, noMana = false, current = false;
         double cooldownStart = 0.0, cooldownDuration = 0.0;
         std::uint32_t count = 0;
     };
@@ -42,6 +42,7 @@ private:
     std::array<Slot, kSlots> m_slots{};
     std::uint32_t m_cooldownChanges = 0;
     int m_page = 1, m_bonus = 0;
+    std::uint32_t m_autoRepeat = 0; ///< the world's auto-repeat spell as last seen
     std::vector<std::uint32_t> m_book;  ///< the spells as last seen
     bool m_bookSeen = false;            ///< a book was seen: new spells after it are learned (LEARNED_SPELL_IN_TAB)
     std::vector<std::uint32_t> m_forms; ///< the forms bar's spells as last seen

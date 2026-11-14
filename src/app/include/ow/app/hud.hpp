@@ -99,6 +99,7 @@ public:
     // The autoInteract CVar ("click-to-move"): with it on, a right-click on a corpse or an NPC out of reach walks
     // there first (null: off, the client's default).
     void setAutoInteract(const core::CVar* cvar) { m_autoInteract = cvar; }
+    void setStopAutoAttackOnTargetChange(const core::CVar* cvar) { m_stopOnTargetChange = cvar; }
     // The names over units as the client writes them (T-0373), drawn while the HUD itself is not: FrameXML's
     // world, its CVars (UnitName*) and its GlobalStrings.
     void setUnitNames(const ui::GameWorld* world, const core::CVarRegistry& cvars, ui::UnitNameStrings strings);
@@ -354,6 +355,7 @@ private:
     bool m_drawn = true;                           // setDrawn
     const core::CVar* m_autoLootDefault = nullptr; // setAutoLootDefault
     const core::CVar* m_autoInteract = nullptr;    // setAutoInteract
+    const core::CVar* m_stopOnTargetChange = nullptr; // stopAutoAttackOnTargetChange
     // setUnitNames: the client keeps one name entry per unit (PlayerName.cpp, the list 0x00AF46FC) and rebuilds its
     // text when marked dirty; openwow rebuilds a shown unit's text twice a second and when the mask changes.
     struct NameEntry {

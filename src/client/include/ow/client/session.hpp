@@ -440,6 +440,16 @@ public:
     std::uint8_t useItem(std::uint32_t spellId, const net::ItemPlace& item, const net::SpellTargets& targets);
     // Stops our cast in progress (CMSG_CANCEL_CAST); nothing to do when we are not casting.
     void cancelCast();
+    // CMSG_CANCEL_CAST for `spellId`, cast or not (the auto-repeat spell's, 0x00808200).
+    void cancelCast(std::uint32_t spellId);
+    // The auto-repeat spell we are shooting (Auto Shot, Shoot: AttributesEx2 0x20), 0 for none (orig: 0x00D397D0,
+    // read by 0x007FE130; docs/re/action-bar.md "Auto-repeat").
+    [[nodiscard]] std::uint32_t autoRepeat() const { return m_autoRepeat; }
+    // A successful cast of one starts it (orig: 0x00800A00 from Spell_C_CastSpell).
+    void startAutoRepeat(std::uint32_t spellId) { m_autoRepeat = spellId; }
+    // orig: 0x00807560: nothing without one; else CMSG_CANCEL_AUTO_REPEAT_SPELL when `send`, and none. Not done: the
+    // casts of it still in flight it ends (0x00806440) and the ranged attack animation it stops (0x0072AFE0).
+    void stopAutoRepeat(bool send);
     const SpellState& spells() const { return m_spells; }
     // Spell.dbc for the channel and delay handlers (SpellState::setSpellShowLookup).
     void setSpellShowLookup(SpellShowLookup lookup) { m_spells.setSpellShowLookup(std::move(lookup)); }
@@ -675,6 +685,7 @@ private:
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
     void onCancelCombat(const net::WorldPacket& p, std::uint32_t now);
+    void onCancelAutoRepeat(const net::WorldPacket& p, std::uint32_t now);
     void onPowerUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onLogXpGain(const net::WorldPacket& p, std::uint32_t now);
     void onExplorationExperience(const net::WorldPacket& p, std::uint32_t now);
@@ -800,6 +811,7 @@ private:
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
+    std::uint32_t m_autoRepeat = 0; // autoRepeat()
     std::vector<SpellEvent> m_spellEvents;                 // the last update()'s
     std::vector<std::uint64_t> m_auraUpdates;              // the last update()'s
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()

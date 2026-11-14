@@ -454,3 +454,27 @@ TEST_CASE("session: SMSG_DISMOUNT changes no movement state and is not answered"
     f.deliver(opcode::SMSG_DISMOUNT, std::move(ghost).data());
     CHECK(f.transport().sent().empty()); // the client answers nothing
 }
+
+// The auto-repeat spell (orig: 0x00D397D0): stopping it tells the server (0x00807560), a melee swing stops it
+// (0x006E2610), and SMSG_CANCEL_AUTO_REPEAT for us stops it without a reply (0x0072D130).
+TEST_CASE("session: shooting starts, stops and is cancelled") {
+    SessionFixture f;
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    CHECK(f.session().autoRepeat() == 0);
+    f.transport().clearSent();
+    f.session().stopAutoRepeat(true); // nothing to stop: nothing sent
+    CHECK(f.sent(opcode::CMSG_CANCEL_AUTO_REPEAT_SPELL).empty());
+    f.session().startAutoRepeat(75);
+    CHECK(f.session().autoRepeat() == 75);
+    f.session().attack(kWolf);
+    CHECK(f.session().autoRepeat() == 0);
+    CHECK(f.sent(opcode::CMSG_CANCEL_AUTO_REPEAT_SPELL).size() == 1);
+
+    f.session().startAutoRepeat(75);
+    f.transport().clearSent();
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{0x03}).put(std::uint8_t{0xEB}).put(std::uint8_t{0x03}); // kSelf 0x3EB packed
+    f.deliver(opcode::SMSG_CANCEL_AUTO_REPEAT, std::move(w).data());
+    CHECK(f.session().autoRepeat() == 0);
+    CHECK(f.sent(opcode::CMSG_CANCEL_AUTO_REPEAT_SPELL).empty());
+}

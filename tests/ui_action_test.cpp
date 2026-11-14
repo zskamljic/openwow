@@ -53,6 +53,8 @@ struct ActionWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, ow::net::ItemStats> cache;
     std::map<std::uint32_t, std::string> displayIcons;
     std::map<std::pair<std::uint32_t, std::uint64_t>, bool> reach; // (spell, unit): in range
+    std::uint32_t shooting = 0;                                     // the auto-repeat spell
+    std::uint32_t autoRepeatSpell() const override { return shooting; }
     std::optional<bool> spellInRange(std::uint32_t spell, std::uint64_t unit) const override {
         const auto it = reach.find({spell, unit});
         return it != reach.end() ? std::optional(it->second) : std::nullopt;
@@ -388,6 +390,19 @@ TEST_CASE("actions: the bar events") {
     w.states[0].noMana = false;
     CHECK(names(watch.poll(w)) ==
           std::vector<std::string>{"UPDATE_BONUS_ACTIONBAR", "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_USABLE"});
+    // Shooting starts and stops (orig: 0x00800A00, 0x00807560: events 0x1AD, 0x1AE); IsAutoRepeatAction is 1 for the
+    // slot whose spell it is.
+    w.shooting = kFireball2;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"START_AUTOREPEAT_SPELL"});
+    w.shooting = 0;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"STOP_AUTOREPEAT_SPELL"});
+}
+
+TEST_CASE("actions: IsAutoRepeatAction is the slot's spell being shot") {
+    ActionUi ui;
+    CHECK(ui.eval("out = tostring(IsAutoRepeatAction(1))") == "nil");
+    ui.world.shooting = kFireball2;
+    CHECK(ui.eval("out = tostring(IsAutoRepeatAction(1)) .. tostring(IsAutoRepeatAction(2))") == "1nil");
 }
 
 TEST_CASE("actions: the spellbook events") {

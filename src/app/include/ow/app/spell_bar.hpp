@@ -159,6 +159,7 @@ public:
     // Whether `spellId` reaches `target` (orig: Spell_C_CheckTargetAndRange 0x00809610 for IsActionInRange with a
     // unit, 0x005A94C0): nothing for a spell we don't know, a passive one, or a target it does not take.
     std::optional<bool> inRange(const client::Session& session, std::uint32_t spellId, const Target& target);
+    void refusedAutoRepeat(client::Session& session, std::uint32_t spellId, std::uint8_t result);
     // The state of spellBook().forms[index] as of the last update(); nothing past the end.
     [[nodiscard]] ui::ShapeshiftFormState formState(std::size_t index) const {
         return index < m_formState.size() ? m_formState[index] : ui::ShapeshiftFormState{};

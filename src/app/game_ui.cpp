@@ -439,6 +439,7 @@ ui::SpellCooldown HudWorld::spellCooldown(std::uint32_t spellId) const {
 
 int HudWorld::actionPage() const { return m_hud->spellBar().page(); }
 int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
+std::uint32_t HudWorld::autoRepeatSpell() const { return m_session->autoRepeat(); }
 void HudWorld::setActionPage(int page) { m_hud->spellBar().setPage(page); }
 void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot); }
 void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }

@@ -515,6 +515,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
             t.emplace(op, &Session::onSwingError);
         }
         t.emplace(SMSG_CANCEL_COMBAT, &Session::onCancelCombat);
+        t.emplace(SMSG_CANCEL_AUTO_REPEAT, &Session::onCancelAutoRepeat);
         t.emplace(SMSG_POWER_UPDATE, &Session::onPowerUpdate);
         // The small logs around the character: experience, a discovered area, an item pushed into
         // our bags, an enchantment.
@@ -1156,6 +1157,7 @@ void Session::attack(std::uint64_t target) {
         requestStandState(0);
     }
     send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
+    stopAutoRepeat(true); // orig: 0x006E2610 after the swing
 }
 
 void Session::stopAttack() {
@@ -1316,6 +1318,30 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
 // The server ended our combat (an empty packet; AzerothCore's Unit::CombatStop). The client stops
 // its own swing if it still has a target: it sends CMSG_ATTACKSTOP itself and lets SMSG_ATTACKSTOP
 // clear the target. orig: NetClient_HandleCancelCombat @ 0x006E2210 -> 0x006E1660 (docs/protocol/combat.md)
+void Session::stopAutoRepeat(bool send) {
+    if (m_autoRepeat == 0) {
+        return;
+    }
+    if (send) {
+        this->send(opcode::CMSG_CANCEL_AUTO_REPEAT_SPELL);
+    }
+    m_autoRepeat = 0;
+}
+
+// SMSG_CANCEL_AUTO_REPEAT (orig: 0x0072D130): a packed guid; ours stops it without telling the server back.
+void Session::onCancelAutoRepeat(const net::WorldPacket& p, std::uint32_t) {
+    if (p.payload.empty()) {
+        parseError(p, "cancel auto repeat", "no guid");
+        return;
+    }
+    core::ByteReader r(p.payload);
+    if (net::readPackedGuid(r) == playerGuid()) {
+        stopAutoRepeat(false);
+    }
+}
+
+// SMSG_CANCEL_COMBAT (orig: CGPlayer_C_OnCancelCombat 0x006E1660). The client stops the auto-repeat here only for the
+// auto-ranged-combat switch it keeps (0x00D397CC), which we don't.
 void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
     log::debug("session: the server cancelled our combat");
     stopAttack();
@@ -1484,6 +1510,10 @@ void Session::cancelCast() {
         return;
     }
     send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(cast->spellId));
+}
+
+void Session::cancelCast(std::uint32_t spellId) {
+    send(opcode::CMSG_CANCEL_CAST, net::buildCancelCast(spellId));
 }
 
 void Session::onSpellDamage(const net::WorldPacket& p, std::uint32_t now) {
