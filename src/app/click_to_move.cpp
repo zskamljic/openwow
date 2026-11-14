@@ -97,10 +97,9 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     if (!active()) {
         return step;
     }
-    const auto id = std::to_underlying(m_action);
     // orig: 0x007317A0's first switch - 2 and 8 have no place (it stays 0, 0, 0) and turn to the stored facing; 4
     // and 10 go to the stored place; the others need their object.
-    const bool towardFacing = id == 2 || id == 8;
+    const bool towardFacing = m_action == ClickToMoveAction::TurnOnly || m_action == ClickToMoveAction::Action8;
     if (!towardFacing && !fixedDestination() && !targetPosition) {
         stop();
         return step;
@@ -122,7 +121,8 @@ ClickToMove::Step ClickToMove::update(const Mover& mover, const std::optional<gl
     }
     // Facing it and still getting further away: something carries us off, or the way is blocked.
     bool stuck = false;
-    const bool noAwayCheck = id == 2 || id == 3 || id == 5 || id == 8; // the client's switch
+    const bool noAwayCheck = m_action == ClickToMoveAction::TurnOnly || m_action == ClickToMoveAction::Follow ||
+                             m_action == ClickToMoveAction::Npc || m_action == ClickToMoveAction::Action8;
     if (r.moves && m_faced && !noAwayCheck && distanceSq(last, target) < away3) {
         stuck = true;
         if (++m_stuck > kStuckUpdates) {

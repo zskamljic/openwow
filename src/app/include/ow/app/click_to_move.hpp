@@ -23,6 +23,7 @@ enum class ClickToMoveAction : std::uint8_t {
     Npc = 5,           // talk to an NPC (CGPlayer_C_InteractNpc 0x006DDBB0)
     Loot = 6,          // loot a corpse (CGPlayer_C_LootUnit 0x006DAD90, CGPlayer_C_LootCorpse 0x006DAC40)
     GameObject = 7,    // use a game object
+    Action8 = 8,       // client action 8, meaning not yet RE'd (0x007317A0, table 0x00ADAAB8)
     Skin = 9,          // cast the skinning spell (0x006D6F40)
     Attack = 10,       // walk to where a unit stood, then attack it (0x0072EE20)
     RangedAttack = 11, // the same with autoRangedCombat and a ranged auto attack: walks after the unit
