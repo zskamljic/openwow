@@ -48,7 +48,7 @@ public:
     // dispatch): the strings are copied (owned storage below) and a pointer array is built from
     // them, so the (argc, argv) parser below sees pointers that stay valid for this parser's
     // lifetime.
-    explicit ArgParser(std::span<const std::string> args, std::string_view program) : m_i(1) {
+    explicit ArgParser(std::span<const std::string> args, std::string_view program) {
         m_stringArgv.reserve(args.size() + 1);
         m_stringArgv.emplace_back(program);
         for (const auto& a : args) {
@@ -315,7 +315,7 @@ private:
     }
 
     std::span<const char* const> m_argv;
-    std::size_t m_i = 0;
+    std::size_t m_i = 1;
     std::string_view m_flag;
     std::string_view m_errorFlag;
     std::optional<std::string> m_error;
