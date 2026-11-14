@@ -945,6 +945,19 @@ void SpellBar::updateSlots(const client::Session& session, const world::PlayerCo
     updateForms(session, me);
 }
 
+std::optional<bool> SpellBar::inRange(const client::Session& session, std::uint32_t spellId, const Target& target) {
+    const SpellInfo* info = m_book.find(spellId);
+    if (info == nullptr || info->passive) {
+        return std::nullopt;
+    }
+    const auto me = self(session, nullptr);
+    const auto other = castTarget(session, target);
+    if (!other || info->target == SpellTarget::None || !targetFits(*info, *other)) {
+        return std::nullopt;
+    }
+    return !checkRange(*info, me, *other).has_value();
+}
+
 // The forms bar's flags (orig: 0x0053CF10 and 0x0053D1B0, run on the events that change them: Spell_C_CanCast with
 // no target and Spell_C_HasPower for each form) and whether each is on (0x00802CB0 over the player's auras).
 void SpellBar::updateForms(const client::Session& session, const UnitState& me) {

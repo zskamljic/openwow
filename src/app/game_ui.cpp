@@ -737,6 +737,10 @@ std::optional<ui::SpellNumbers> HudWorld::spellNumbers(std::uint32_t id) const {
     };
 }
 
+std::optional<bool> HudWorld::spellInRange(std::uint32_t spell, std::uint64_t unit) const {
+    return m_hud->spellBar().inRange(*m_session, spell, m_hud->spellTargetFor(*m_session, unit));
+}
+
 // The player's numbers the description formulas read: level, sex, home zone, attack powers, armor, and the worn main
 // hand's damage and speed from the item cache.
 ui::SpellTextContext HudWorld::spellTextContext() const {

@@ -52,6 +52,11 @@ struct ActionWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, ow::ui::SpellNumbers> numbers;
     std::map<std::uint32_t, ow::net::ItemStats> cache;
     std::map<std::uint32_t, std::string> displayIcons;
+    std::map<std::pair<std::uint32_t, std::uint64_t>, bool> reach; // (spell, unit): in range
+    std::optional<bool> spellInRange(std::uint32_t spell, std::uint64_t unit) const override {
+        const auto it = reach.find({spell, unit});
+        return it != reach.end() ? std::optional(it->second) : std::nullopt;
+    }
     int page = 1, bonus = 0;
     void postChatLine(const ow::ui::ChatLineView& line) override { posted.push_back(line); }
     std::optional<ow::ui::SpellNumbers> spellNumbers(std::uint32_t id) const override {
@@ -238,6 +243,11 @@ TEST_CASE("actions: what a slot holds") {
     CHECK(ui.eval("local u, m = IsUsableAction(2) out = tostring(u) .. tostring(m)") == "1nil");
     CHECK(ui.eval("local u, m = IsUsableAction(3) out = tostring(u) .. tostring(m)") == "nilnil");
     CHECK(ui.eval("out = IsActionInRange(1) .. tostring(IsActionInRange(2))") == "0nil");
+    // With a unit, the spell's range to that unit (orig: 0x005A94C0 with the resolved guid); a token that names no
+    // unit asks about the target as without one.
+    ui.world.reach[{kFireball2, kPlayer}] = true;
+    CHECK(ui.eval("out = IsActionInRange(1, 'player') .. tostring(IsActionInRange(2, 'player')) .. "
+                  "IsActionInRange(1, 'nosuchtoken')") == "1nil0");
     CHECK(ui.eval("local s, d, e = GetActionCooldown(1) out = s .. ' ' .. d .. ' ' .. e") == "100 1.5 1");
     CHECK(ui.eval("local s, d = GetActionCooldown(2) out = s .. d") == "00");
     CHECK(ui.eval("out = tostring(IsAttackAction(2)) .. tostring(IsCurrentAction(2)) .. tostring(IsAttackAction(1))") ==

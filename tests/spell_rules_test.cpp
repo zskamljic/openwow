@@ -67,6 +67,17 @@ TEST_CASE("spell rules: power cost, percentage of base mana, school modifiers") 
     u.costModifier[2] = -1000;
     CHECK(powerCost(s, u) == 0); // never negative
 
+    // A channel's cost each second (orig: 0x007FF100): ManaPerSecond + (level - BaseLevel) * per level, not clamped
+    // below the base level; SPELLMOD_COST's percentage only when it is positive.
+    s = bolt();
+    u = caster();
+    s.manaPerSecond = 10;
+    s.manaPerSecondPerLevel = 2;
+    s.baseLevel = u.level - 3;
+    CHECK(powerCostPerSecond(s, u) == 16);
+    s.baseLevel = u.level + 10; // 10 - 20: below 0, kept
+    CHECK(powerCostPerSecond(s, u) == -10);
+
     // Health costs need more than the cost (a cast must not kill), mana only as much.
     s = bolt();
     u = caster();
@@ -404,6 +415,20 @@ TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and has
     CHECK(castTime(s, u) == 500);
     s.attributes[0] = 0;
 
+    // Auto Shot's SpellCastTimes row 18 is -1000000: castTime clamps at 0, GetSpellInfo's allowNegative does not
+    // (measured in the original: -908241 for a level 10 hunter with a 2300 ms Worn Shortbow and 2090 ms ranged attack
+    // time; here 3000 and 2000).
+    mods.flat[at(0, kSpellModCastTime)] = 0;
+    mods.pct[at(0, kSpellModCastTime)] = 0;
+    s.attributes[0] = 0x2;
+    s.castTime = static_cast<std::uint32_t>(-1000000);
+    u.rangedWeaponDelay = 3000;
+    CHECK(castTime(s, u) == 0);
+    CHECK(signedCastTime(s, u) == -666333); // (-1000000 + 500) * 2000 / 3000, truncated
+    s.castTime = 2500;
+    u.rangedWeaponDelay = 0;
+    s.attributes[0] = 0;
+
     // Op 11 on the spell's own recovery and its category's; op 21 on the global cooldown.
     mods.flat[at(0, kSpellModCooldown)] = -2000;
     CHECK(recovery(s, u) == 6000);
@@ -508,4 +533,25 @@ TEST_CASE("spell rules: the targeting cursor's grade of the place under the mous
     CHECK(placeState(blizzard, u, glm::vec3(0.0f, 0.0f, 127.0f)) == PlaceState::Far);   // past 4 x 31.5
     blizzard.minRange = 8.0f;                                                           // too close
     CHECK(placeState(blizzard, u, glm::vec3(5.0f, 0.0f, 0.0f)) == PlaceState::Unable);
+}
+
+// The spell's own kind (orig: 0x007FE1B0), which picks GetSpellInfo's friendly or hostile range.
+TEST_CASE("spell rules: a spell's own kind") {
+    SpellInfo s;
+    CHECK(spellKind(s) == 0);
+    s.targets = 0x100; // TARGET_FLAG_UNIT_ALLY
+    CHECK(spellKind(s) == 1);
+    s.targets = 0x80; // an enemy
+    CHECK(spellKind(s) == 2);
+    s.targets = 0;
+    s.implicitTargetA = {1, 0, 0}; // the caster, with a dummy aura: not helpful yet
+    s.auraName = {4, 0, 0};
+    CHECK(spellKind(s) == 0);
+    s.auraName = {0, 0, 0};
+    CHECK(spellKind(s) == 1);
+    s.implicitTargetB = {0, 6, 0}; // any effect at an enemy wins over the caster
+    CHECK(spellKind(s) == 2);
+    s.implicitTargetB = {0, 0, 0};
+    s.implicitTargetA = {0, 0, 21}; // a friendly unit
+    CHECK(spellKind(s) == 1);
 }

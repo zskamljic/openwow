@@ -668,9 +668,9 @@ void Hud::updateLife(client::Session& session) {
     }
 }
 
-SpellBar::Target Hud::spellTargetOf(const client::Session& session) const {
-    SpellBar::Target t{.guid = m_target};
-    if (const auto* o = (m_target != 0u) ? session.objects().find(m_target) : nullptr) {
+SpellBar::Target Hud::spellTargetFor(const client::Session& session, std::uint64_t guid) const {
+    SpellBar::Target t{.guid = guid};
+    if (const auto* o = (guid != 0u) ? session.objects().find(guid) : nullptr) {
         t.hostile = canAttack(*o, session);
         t.friendly = reactionOf(*o, session) >= kReactionFriendly;
     }

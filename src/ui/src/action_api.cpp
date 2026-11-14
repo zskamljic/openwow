@@ -396,15 +396,38 @@ int actionHasRange(lua_State* L) {
     return 1;
 }
 
+// The spell an action casts (orig: Action_GetSpell 0x005A8C30): a spell action's own; an item's use spell (the record's
+// first with charges, 0x005A89B0). A macro's (0x005A89F0) is not worked out: 0.
+std::uint32_t actionSpell(lua_State* L, std::size_t slot) {
+    const std::uint32_t action = actionAt(L, slot);
+    if (const std::uint32_t spell = spellAt(action); spell != 0) {
+        return spell;
+    }
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint32_t entry = slotItem(L, slot);
+    const net::ItemStats* stats = world != nullptr && entry != 0 ? world->cachedItem(entry) : nullptr;
+    const auto index = stats != nullptr ? recordCharges(stats).index : std::nullopt;
+    return index ? stats->spells.at(*index).id : 0;
+}
+
 // IsActionInRange(slot[, unit]) (orig: 0x005A9D50 -> 0x005A94C0): nil when there is nothing to be in range of,
-// else 1 or 0. The unit argument is resolved but only the target is checked yet.
+// else 1 or 0. Without a unit (or with a token that is no unit) it asks about the target, as the slot's state has it;
+// with one, Spell_C_CheckTargetAndRange about that unit for the action's spell (an item's use spell too).
 int isActionInRange(lua_State* L) {
     const auto slot = slotArg(L, "Usage: IsActionInRange(slot)");
-    const ActionState state = slot ? stateAt(L, *slot) : ActionState{};
-    if (!state.inRange) {
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint64_t unit =
+        slot && world != nullptr && lua_isstring(L, 2) != 0 ? resolveUnit(*world, lua_tostring(L, 2)).guid : 0;
+    std::optional<bool> inRange;
+    if (unit != 0) {
+        inRange = world->spellInRange(actionSpell(L, *slot), unit);
+    } else if (slot) {
+        inRange = stateAt(L, *slot).inRange;
+    }
+    if (!inRange) {
         return lua::returnNil(L);
     }
-    lua_pushnumber(L, *state.inRange ? 1 : 0);
+    lua_pushnumber(L, *inRange ? 1 : 0);
     return 1;
 }
 

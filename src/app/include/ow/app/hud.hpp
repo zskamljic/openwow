@@ -172,6 +172,8 @@ public:
     // The action keys, casts and spellbook (FrameXML's action and spell functions go through it; game_ui.hpp).
     [[nodiscard]] SpellBar& spellBar() { return *m_spellBar; }
     [[nodiscard]] const SpellBar& spellBar() const { return *m_spellBar; }
+    // The spell bar's view of a unit (hostile, friendly), as update() builds the target's; IsActionInRange's unit.
+    [[nodiscard]] SpellBar::Target spellTargetFor(const client::Session& session, std::uint64_t guid) const;
     [[nodiscard]] std::uint64_t target() const { return m_target; }
     // FrameXML's ClearTarget (Escape's TOGGLEGAMEMENU): the target cleared; true when there was one.
     bool clearTarget(client::Session& session) {
@@ -217,7 +219,8 @@ private:
     void runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id);
     static std::uint64_t unitNamed(client::Session& session, std::string_view name);
     // The spell bar's view of our target (hostile, friendly), as update() builds it.
-    SpellBar::Target spellTargetOf(const client::Session& session) const;
+    SpellBar::Target spellTargetOf(const client::Session& session) const { return spellTargetFor(session, m_target); }
+
     explicit Hud(const gx::Device& device);
 
     void setTarget(client::Session& session, std::uint64_t guid);

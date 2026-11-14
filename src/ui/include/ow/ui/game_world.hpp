@@ -456,6 +456,11 @@ public:
     [[nodiscard]] virtual const db::Database* database() const { return nullptr; }
     /// A spell's cost, reach, cast time and cooldown for the player, its rules applied; nullopt for no such spell.
     [[nodiscard]] virtual std::optional<SpellNumbers> spellNumbers(std::uint32_t /*id*/) const { return std::nullopt; }
+    /// Whether the spell reaches `unit` (orig: Spell_C_CheckTargetAndRange 0x00809610): nothing when the unit is not
+    /// one the spell takes (or the spell is unknown or passive).
+    [[nodiscard]] virtual std::optional<bool> spellInRange(std::uint32_t /*spell*/, std::uint64_t /*unit*/) const {
+        return std::nullopt;
+    }
     /// What the spell descriptions' formulas read of the player: level, sex, home, attack power, weapon, ...
     [[nodiscard]] virtual SpellTextContext spellTextContext() const { return {}; }
     /// Whether the player wears an item of `itemClass` whose subclass is in `subClassMask` (a spell's
