@@ -142,6 +142,70 @@ void TerrainRenderer::removeTile(int tx, int ty) {
     gx::retireIf(m_device, m_tiles, [&](const std::unique_ptr<Tile>& t) { return t->tx == tx && t->ty == ty; });
 }
 
+namespace {
+
+// Vertex `i` of a chunk's 9x9 + 8x8 grid, relative to the tile's origin.
+Vertex chunkVertex(const formats::AdtChunk& c, int i, const glm::dvec3& origin) {
+    const auto p = c.vertexPosition(i);
+    const int rem = i % 17;
+    const bool inner = rem >= 9;
+    const int whole = i / 17; // the vertex row, 9 outer and 8 inner vertices each
+    const float row = static_cast<float>(whole) + (inner ? 0.5f : 0.0f);
+    const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
+    const auto& n = c.normals[static_cast<std::size_t>(i)];
+    Vertex v{};
+    v.pos[0] = static_cast<float>(p[0] - origin.x);
+    v.pos[1] = static_cast<float>(p[1] - origin.y);
+    v.pos[2] = p[2];
+    const glm::vec3 normal = glm::normalize(glm::vec3(n[0], n[1], n[2]) / 127.0f + glm::vec3(0, 0, 1e-4f));
+    v.normal[0] = normal.x;
+    v.normal[1] = normal.y;
+    v.normal[2] = normal.z;
+    v.uv[0] = col / 8.0f;
+    v.uv[1] = row / 8.0f;
+    if (c.vertexColors) { // file order B,G,R,A -> the shader's R,G,B,A
+        const auto& mcvv = (*c.vertexColors)[static_cast<std::size_t>(i)];
+        v.color[0] = mcvv[2];
+        v.color[1] = mcvv[1];
+        v.color[2] = mcvv[0];
+        v.color[3] = mcvv[3];
+    } else {
+        std::ranges::fill(v.color, 0xFF);
+    }
+    return v;
+}
+
+// Four triangles per cell around its inner vertex, leaving out the 4x4 low-res hole mask's cells.
+void appendChunkIndices(const formats::AdtChunk& c, std::uint32_t base, std::vector<std::uint32_t>& indices) {
+    for (std::uint32_t r = 0; r < 8; ++r) {
+        for (std::uint32_t q = 0; q < 8; ++q) {
+            if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
+                continue;
+            }
+            const std::uint32_t tl = base + r * 17 + q;
+            const std::uint32_t tr = tl + 1;
+            const std::uint32_t bl = tl + 17;
+            const std::uint32_t br = bl + 1;
+            const std::uint32_t mid = tl + 9;
+            for (std::uint32_t idx : {tl, mid, tr, tr, mid, br, br, mid, bl, bl, mid, tl}) {
+                indices.push_back(idx);
+            }
+        }
+    }
+}
+
+// A chunk's alpha array layer: RGB = alpha of layers 1..3, A = shadow.
+void writeChunkAlpha(const formats::AdtChunk& c, std::span<std::uint8_t> dst) {
+    for (std::size_t t = 0; t < 64UZ * 64; ++t) {
+        for (std::size_t l = 1; l < c.alpha.size() && l < 4; ++l) {
+            dst[t * 4 + (l - 1)] = c.alpha[l][t];
+        }
+        dst[t * 4 + 3] = c.shadow ? (*c.shadow)[t] : 0;
+    }
+}
+
+} // namespace
+
 TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
     TerrainMesh out;
     // TileCoord::origin() carries WoW's tx-from-y transposition and is the tile's high corner
@@ -159,33 +223,7 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
         const auto& c = adt.chunks[ci];
         const auto base = static_cast<std::uint32_t>(vertices.size());
         for (int i = 0; i < formats::kChunkVertices; ++i) {
-            const auto p = c.vertexPosition(i);
-            const int rem = i % 17;
-            const bool inner = rem >= 9;
-            const int whole = i / 17; // the vertex row, 9 outer and 8 inner vertices each
-            const float row = static_cast<float>(whole) + (inner ? 0.5f : 0.0f);
-            const float col = static_cast<float>(inner ? rem - 9 : rem) + (inner ? 0.5f : 0.0f);
-            const auto& n = c.normals[static_cast<std::size_t>(i)];
-            Vertex v{};
-            v.pos[0] = static_cast<float>(p[0] - out.origin.x);
-            v.pos[1] = static_cast<float>(p[1] - out.origin.y);
-            v.pos[2] = p[2];
-            const glm::vec3 normal = glm::normalize(glm::vec3(n[0], n[1], n[2]) / 127.0f + glm::vec3(0, 0, 1e-4f));
-            v.normal[0] = normal.x;
-            v.normal[1] = normal.y;
-            v.normal[2] = normal.z;
-            v.uv[0] = col / 8.0f;
-            v.uv[1] = row / 8.0f;
-            if (c.vertexColors) { // file order B,G,R,A -> the shader's R,G,B,A
-                const auto& mcvv = (*c.vertexColors)[static_cast<std::size_t>(i)];
-                v.color[0] = mcvv[2];
-                v.color[1] = mcvv[1];
-                v.color[2] = mcvv[0];
-                v.color[3] = mcvv[3];
-            } else {
-                std::ranges::fill(v.color, 0xFF);
-            }
-            vertices.push_back(v);
+            vertices.push_back(chunkVertex(c, i, out.origin));
         }
         TerrainChunkDraw draw;
         glm::vec3 lo(1e9f);
@@ -198,36 +236,14 @@ TerrainMesh buildTerrainMesh(const formats::AdtFile& adt, int tx, int ty) {
         draw.centre = (lo + hi) * 0.5f;
         draw.radius = glm::length(hi - lo) * 0.5f;
         draw.firstIndex = static_cast<std::uint32_t>(indices.size());
-        for (std::uint32_t r = 0; r < 8; ++r) {
-            for (std::uint32_t q = 0; q < 8; ++q) {
-                if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
-                    continue; // 4x4 low-res hole mask
-                }
-                const std::uint32_t tl = base + r * 17 + q;
-                const std::uint32_t tr = tl + 1;
-                const std::uint32_t bl = tl + 17;
-                const std::uint32_t br = bl + 1;
-                const std::uint32_t mid = tl + 9;
-                for (std::uint32_t idx : {tl, mid, tr, tr, mid, br, br, mid, bl, bl, mid, tl}) {
-                    indices.push_back(idx);
-                }
-            }
-        }
+        appendChunkIndices(c, base, indices);
         draw.indexCount = static_cast<std::uint32_t>(indices.size()) - draw.firstIndex;
         for (std::size_t l = 0; l < c.layers.size() && l < 4; ++l) {
             draw.textures[static_cast<int>(l)] = static_cast<int>(c.layers[l].textureId);
         }
         draw.vertexColors = c.vertexColors.has_value();
         out.chunks.push_back(draw);
-
-        // alpha array layer `ci`: RGB = alpha of layers 1..3, A = shadow
-        const std::span dst = std::span{alpha}.subspan(ci * 64UZ * 64 * 4, 64UZ * 64 * 4);
-        for (std::size_t t = 0; t < 64UZ * 64; ++t) {
-            for (std::size_t l = 1; l < c.alpha.size() && l < 4; ++l) {
-                dst[t * 4 + (l - 1)] = c.alpha[l][t];
-            }
-            dst[t * 4 + 3] = c.shadow ? (*c.shadow)[t] : 0;
-        }
+        writeChunkAlpha(c, std::span{alpha}.subspan(ci * 64UZ * 64 * 4, 64UZ * 64 * 4));
     }
 
     return out;

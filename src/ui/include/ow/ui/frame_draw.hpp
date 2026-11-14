@@ -58,6 +58,10 @@ public:
 
 private:
     void addFrame(Frame& frame, const LayoutPass& layout, const Frame* highlighted);
+    // addFrame()'s parts: the regions of one draw layer, textures or text; a Cooldown's sweep.
+    void addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
+                    float alpha);
+    void addCooldownSweep(const Frame& frame, const LayoutPass& layout, float alpha);
 
     std::vector<DrawItem> m_items;
     std::vector<std::pair<Frame*, std::size_t>> m_frames; // the visible ones and their creation index

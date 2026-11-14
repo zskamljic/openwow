@@ -104,6 +104,34 @@ std::size_t sweepFan(float x, float y, float w, float h, float from, float to, s
     return n;
 }
 
+void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
+                          float alpha) {
+    for (const Region* region : frame.regions()) {
+        const bool wanted = std::to_underlying(region->layer) == layer && region->shown() && region->alpha() > 0.0f &&
+                            (region->type() == "FontString") == text;
+        if (!wanted) {
+            continue;
+        }
+        if (auto rect = layout.screenRect(*region)) {
+            if (region == bar && !cutBar(frame, *bar, *rect)) {
+                continue;
+            }
+            m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha()});
+        }
+    }
+}
+
+// A Cooldown's sweep, over its regions (it has none of its own in FrameXML), on GetTime's clock.
+void DrawList::addCooldownSweep(const Frame& frame, const LayoutPass& layout, float alpha) {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const auto elapsed = static_cast<float>((now - frame.cooldown.start) / frame.cooldown.duration);
+    if (const auto rect = layout.rect(frame); rect && elapsed >= 0.0f && elapsed < 1.0f) {
+        const CooldownSweep sweep = cooldownSweep(elapsed, frame.cooldown.reverse, alpha);
+        m_items.push_back(
+            {.region = nullptr, .rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
+    }
+}
+
 void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* highlighted) {
     const float alpha = effectiveAlpha(frame);
     if (alpha <= 0.0f) {
@@ -121,19 +149,7 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
             continue;
         }
         for (const bool text : {false, true}) {
-            for (const Region* region : frame.regions()) {
-                const bool wanted = std::to_underlying(region->layer) == layer && region->shown() &&
-                                    region->alpha() > 0.0f && (region->type() == "FontString") == text;
-                if (!wanted) {
-                    continue;
-                }
-                if (auto rect = layout.screenRect(*region)) {
-                    if (region == bar && !cutBar(frame, *bar, *rect)) {
-                        continue;
-                    }
-                    m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha()});
-                }
-            }
+            addRegions(frame, layout, layer, text, bar, alpha);
         }
         // The minimap's map goes after its BACKGROUND regions (orig: CGMinimapFrame's OnFrameRender 0x005832C0 queues
         // the draw 0x00581E80 for layer 0 only, after CSimpleFrame's for the layer).
@@ -143,15 +159,8 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
             }
         }
     }
-    // A Cooldown's sweep, over its regions (it has none of its own in FrameXML), on GetTime's clock.
     if (frame.cooldown.duration > 0.0 && frame.type() == "Cooldown") {
-        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        const auto elapsed = static_cast<float>((now - frame.cooldown.start) / frame.cooldown.duration);
-        if (const auto rect = layout.rect(frame); rect && elapsed >= 0.0f && elapsed < 1.0f) {
-            const CooldownSweep sweep = cooldownSweep(elapsed, frame.cooldown.reverse, alpha);
-            m_items.push_back(
-                {.region = nullptr, .rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
-        }
+        addCooldownSweep(frame, layout, alpha);
     }
 }
 
