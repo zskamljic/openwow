@@ -263,6 +263,8 @@ public:
     // Our macros by id, the account's and the character's (account data types 4 and 5, asked for on entering the
     // world when the server has any): what an action slot of type 0x40 names. Null for an id we don't have.
     const Macro* macro(std::uint32_t id) const;
+    // Both sets as they came: [0] the account's, [1] the character's.
+    [[nodiscard]] const std::array<std::vector<Macro>, 2>& macros() const { return m_macros; }
     void petAction(std::size_t slot, std::uint64_t target);
     bool requestStandState(std::uint8_t state);
 

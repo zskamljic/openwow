@@ -440,6 +440,22 @@ ui::SpellCooldown HudWorld::spellCooldown(std::uint32_t spellId) const {
 int HudWorld::actionPage() const { return m_hud->spellBar().page(); }
 int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
 std::uint32_t HudWorld::autoRepeatSpell() const { return m_session->autoRepeat(); }
+
+// orig: the list 0x00BEAE20 (0x00566240): each set sorted by name, ignoring case (qsort with 0x00564A80, 0x0076E780).
+std::optional<ui::MacroView> HudWorld::macro(std::uint32_t id) const {
+    constexpr std::size_t kPerSet = 36;
+    const auto& sets = m_session->macros();
+    for (std::size_t s = 0; s < sets.size(); ++s) {
+        const auto it = std::ranges::find(sets[s], id, &client::Macro::id);
+        if (it == sets[s].end()) {
+            continue;
+        }
+        const auto before = std::ranges::count_if(
+            sets[s], [&](const client::Macro& m) { return core::icompare(m.name, it->name) < 0; });
+        return ui::MacroView{.name = it->name, .icon = it->icon, .index = (s * kPerSet) + static_cast<std::size_t>(before)};
+    }
+    return std::nullopt;
+}
 void HudWorld::setActionPage(int page) { m_hud->spellBar().setPage(page); }
 void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot); }
 void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }

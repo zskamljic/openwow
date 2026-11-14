@@ -78,8 +78,8 @@ int hasAction(lua_State* L) {
 }
 
 // GetActionInfo(slot) (orig: 0x005A8F10): "spell", spellbook index, "spell", id; "item", id; "macro" and the macro's
-// id (the client: its index + 1; the UI has no macro list yet).
-// Nothing for an empty slot.
+// index in the client's list + 1 (0x00564AB0; 0 for one we don't have). Nothing for an empty slot. Not done: a
+// companion's ("companion", index, "CRITTER"/"MOUNT") and an equipment set's ("equipmentset", name): neither is kept.
 int getActionInfo(lua_State* L) {
     const auto slot = slotArg(L, "Usage: GetActionInfo(slot)");
     const std::uint32_t action = slot ? actionAt(L, *slot) : 0;
@@ -87,8 +87,9 @@ int getActionInfo(lua_State* L) {
         return 0;
     }
     if ((action & kTypeMask) == kMacro) {
+        const auto macro = lua::worldOf(L)->macro(action & 0xBFFFFFFFU);
         lua_pushstring(L, "macro");
-        lua_pushnumber(L, action & 0x0FFFFFFF);
+        lua_pushnumber(L, macro ? static_cast<double>(macro->index + 1) : 0.0);
         return 2;
     }
     if ((action >> 24) == 0x80) {
@@ -221,6 +222,13 @@ int getActionTexture(lua_State* L) {
     }
     if (world != nullptr && (action >> 24) == 0x80) {
         return pushIcon(L, itemEntryIcon(*world, action & 0x00FFFFFF));
+    }
+    // A macro's icon (orig: 0x00566AC0). The question mark stands for its spell's or item's icon, which the client
+    // works out from its lines (0x005650C0); ours shows the question mark.
+    if (world != nullptr && (action & kTypeMask) == kMacro) {
+        if (const auto macro = world->macro(action & 0xBFFFFFFFU)) {
+            return pushIcon(L, iconPath(macro->icon));
+        }
     }
     return lua::returnNil(L);
 }

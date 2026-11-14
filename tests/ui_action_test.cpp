@@ -54,6 +54,11 @@ struct ActionWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, std::string> displayIcons;
     std::map<std::pair<std::uint32_t, std::uint64_t>, bool> reach; // (spell, unit): in range
     std::uint32_t shooting = 0;                                     // the auto-repeat spell
+    std::map<std::uint32_t, ow::ui::MacroView> macros;
+    std::optional<ow::ui::MacroView> macro(std::uint32_t id) const override {
+        const auto it = macros.find(id);
+        return it != macros.end() ? std::optional(it->second) : std::nullopt;
+    }
     std::uint32_t autoRepeatSpell() const override { return shooting; }
     std::optional<bool> spellInRange(std::uint32_t spell, std::uint64_t unit) const override {
         const auto it = reach.find({spell, unit});
@@ -238,7 +243,12 @@ TEST_CASE("actions: what a slot holds") {
           "nil");
     // orig 0x005A8F10: "spell", the book index (1-based), "spell", the id.
     CHECK(ui.eval("local t, i, b, id = GetActionInfo(1) out = t .. i .. b .. id") == "spell4spell143");
-    CHECK(ui.eval("local t, i = GetActionInfo(12) out = t .. i") == "macro1");
+    CHECK(ui.eval("local t, i = GetActionInfo(12) out = t .. i") == "macro0"); // a macro we don't have (0x00564AB0: -1)
+    // The macro's place in the client's list + 1 (the character's second: 36 + 1), its name and its icon.
+    ui.world.macros[1] = {.name = "Pull", .icon = "Ability_Hunter_Pet_Wolf", .index = 37};
+    CHECK(ui.eval("local t, i = GetActionInfo(12) out = t .. i .. GetActionText(12) .. GetActionTexture(12)") ==
+          "macro38PullInterface\\Icons\\Ability_Hunter_Pet_Wolf");
+    CHECK(ui.eval("out = tostring(GetActionText(1))") == "nil");
     CHECK(ui.eval("out = select('#', GetActionInfo(3))") == "0");
     // IsUsableAction: nil, 1 when only the power is short (orig 0x005A7E60).
     CHECK(ui.eval("local u, m = IsUsableAction(1) out = tostring(u) .. tostring(m)") == "nil1");
@@ -255,9 +265,9 @@ TEST_CASE("actions: what a slot holds") {
     CHECK(ui.eval("out = tostring(IsAttackAction(2)) .. tostring(IsCurrentAction(2)) .. tostring(IsAttackAction(1))") ==
           "11nil");
     CHECK(ui.eval("out = GetActionCount(1) .. GetActionCount(500)") == "00");
-    // IsConsumableAction (orig 0x005A9360): a spell that uses reagents; GetActionText: no macros kept, nil.
+    // IsConsumableAction (orig 0x005A9360): a spell that uses reagents; GetActionText: a macro's name only.
     CHECK(ui.eval("out = tostring(IsConsumableAction(100)) .. tostring(IsConsumableAction(1))") == "1nil");
-    CHECK(ui.eval("out = tostring(GetActionText(12))") == "nil");
+    CHECK(ui.eval("out = tostring(GetActionText(12)) .. tostring(GetActionText(1))") == "Pullnil");
     CHECK(ui.eval("out = select(2, pcall(HasAction))") == "Usage: HasAction(slot)");
 }
 

@@ -148,6 +148,7 @@ public:
     [[nodiscard]] int actionPage() const override;
     [[nodiscard]] int bonusBarOffset() const override;
     [[nodiscard]] std::uint32_t autoRepeatSpell() const override;
+    [[nodiscard]] std::optional<ui::MacroView> macro(std::uint32_t id) const override;
     void setActionPage(int page) override;
     void useAction(std::size_t slot) override;
     void castSpell(std::uint32_t spellId) override;

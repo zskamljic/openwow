@@ -203,6 +203,15 @@ struct ChatLineView {
     return line;
 }
 
+/// A macro as the action functions see it (orig: the macro record 0x006F6020: +0x20 name, +0x60 icon) and its place in
+/// the client's list (0x00BEAE20, built by 0x00566240): the account's macros at 0..35 and the character's at 36..71,
+/// each set sorted by name, ignoring case (0x00564A80).
+struct MacroView {
+    std::string name;
+    std::string icon; ///< a texture name in Interface\Icons ("INV_Misc_QuestionMark": the macro's spell or item's)
+    std::size_t index = 0;
+};
+
 /// A spell's numbers for the player as its tooltip shows them (T-0333; orig: the tooltip builder 0x006238A0 asks
 /// Spell_C_GetPowerCost 0x008012F0, Spell_C_GetRange 0x007FF480, Spell_C_GetCastTime 0x007FF180 and the recovery
 /// with the player's modifiers): cost in display units (rage and runic power already divided by ten).
@@ -397,6 +406,8 @@ public:
     /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.
     [[nodiscard]] virtual int actionPage() const { return 1; }
     [[nodiscard]] virtual int bonusBarOffset() const { return 0; }
+    /// The macro with this id (an action of type 0x40 names it), nothing for one we don't have.
+    [[nodiscard]] virtual std::optional<MacroView> macro(std::uint32_t /*id*/) const { return std::nullopt; }
     /// The auto-repeat spell we are shooting (Auto Shot, Shoot), 0 for none (orig: 0x00D397D0).
     [[nodiscard]] virtual std::uint32_t autoRepeatSpell() const { return 0; }
     virtual void setActionPage(int /*page*/) {}

@@ -279,10 +279,18 @@ int setPortraitTexture(lua_State* L) {
 // --- action bars, pets, totems -------------------------------------------------------------------
 
 // GetActionText(slot) (orig: 0x005A7D90): a macro's name (record +0x20) or an equipment set's (+0x114), else nil.
-// Neither macros nor equipment sets are kept yet: nil, as for every other slot. IsEquippedAction and the other
-// item-slot queries are action_api.cpp's.
+// Equipment sets are not kept: nil. IsEquippedAction and the other item-slot queries are action_api.cpp's.
 int getActionText(lua_State* L) {
-    checkInt(L, 1, "Usage: GetActionText(slot)");
+    const int slot = checkInt(L, 1, "Usage: GetActionText(slot)");
+    const GameWorld* world = lua::worldOf(L);
+    constexpr std::uint32_t kMacro = 0x40000000;
+    const std::uint32_t action = world != nullptr && slot >= 1 && slot <= 144 ? world->action(static_cast<std::size_t>(slot - 1)) : 0;
+    if ((action & 0xF0000000U) == kMacro) {
+        if (const auto macro = world->macro(action & 0xBFFFFFFFU)) {
+            lua_pushlstring(L, macro->name.data(), macro->name.size());
+            return 1;
+        }
+    }
     return returnNil(L);
 }
 // GetActionBarToggles() (orig: 0x005A8790): the four extra bars, off.
