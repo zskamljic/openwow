@@ -326,20 +326,20 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
     return checkEquipped(spell, caster, items);
 }
 
-CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
-                          const db::DbcStore<db::schema::Item>* itemTable,
-                          const std::function<const net::ItemStats*(std::uint32_t)>& stats,
-                          const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool) {
-    namespace uf = net::uf;
-    CarriedItems out;
-    const auto* me = objects.find(self);
-    if (me == nullptr) {
-        return out;
-    }
-    const auto statsOf = [&](std::uint32_t entry) { return stats ? stats(entry) : nullptr; };
-    // An item's class and subclass: Item.dbc's, else the item query's (an item newer than the client's data).
+namespace {
+
+// carriedItems()'s reading of one item: its class and subclass, the tool it is, a bag item or a worn one.
+struct CarriedReader {
+    const db::DbcStore<db::schema::Item>* itemTable;
+    const std::function<const net::ItemStats*(std::uint32_t)>& stats;
+    const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool;
+    CarriedItems& out;
+
     using Kind = std::pair<std::int32_t, std::uint32_t>;
-    const auto kind = [&](std::uint32_t entry, const net::ItemStats* s) -> std::optional<Kind> {
+
+    [[nodiscard]] const net::ItemStats* statsOf(std::uint32_t entry) const { return stats ? stats(entry) : nullptr; }
+    // An item's class and subclass: Item.dbc's, else the item query's (an item newer than the client's data).
+    [[nodiscard]] std::optional<Kind> kind(std::uint32_t entry, const net::ItemStats* s) const {
         if (const auto row = itemTable != nullptr ? itemTable->find(entry) : std::nullopt) {
             return Kind{static_cast<std::int32_t>(row->getUInt32(db::schema::Item::kClass)),
                         row->getUInt32(db::schema::Item::kSubclass)};
@@ -348,16 +348,17 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
             return Kind{static_cast<std::int32_t>(s->itemClass), s->subClass};
         }
         return std::nullopt;
-    };
-    const auto addTool = [&](const net::ItemStats* s) {
+    }
+    void addTool(const net::ItemStats* s) const {
         if (s == nullptr || s->totemCategory == 0 || !tool) {
             return;
         }
         if (const auto t = tool(s->totemCategory)) {
             out.tools.push_back({.type = t->type, .mask = t->mask});
         }
-    };
-    const auto carry = [&](const object::Object& item) {
+    }
+    void carry(const object::Object& item) const {
+        namespace uf = net::uf;
         const auto entry = item.u32(uf::OBJECT_FIELD_ENTRY);
         const auto* s = statsOf(entry);
         CarriedItems::Carried c{.entry = entry, .count = std::max(item.u32(uf::ITEM_FIELD_STACK_COUNT), 1u)};
@@ -373,29 +374,46 @@ CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t se
         }
         addTool(s);
         out.bags.push_back(c);
-    };
-    for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
-        const auto guid = inventorySlotGuid(*me, slot);
-        const auto* item = guid != 0 ? objects.find(guid) : nullptr;
-        if (item == nullptr) {
-            continue;
-        }
-        const auto entry = item->u32(uf::OBJECT_FIELD_ENTRY);
+    }
+    void wear(std::size_t slot, const object::Object& item) const {
+        namespace uf = net::uf;
+        const auto entry = item.u32(uf::OBJECT_FIELD_ENTRY);
         const auto* s = statsOf(entry);
         addTool(s); // a worn tool counts too (a weapon that is also a mining pick)
         const auto k = kind(entry, s);
         if (!k) {
-            continue; // unknown until the item query answers
+            return; // unknown until the item query answers
         }
         out.worn[slot] = CarriedItems::Worn{
             .itemClass = k->first,
             .subClass = k->second,
-            .broken = item->u32(uf::ITEM_FIELD_MAXDURABILITY) > 0 && item->u32(uf::ITEM_FIELD_DURABILITY) == 0,
+            .broken = item.u32(uf::ITEM_FIELD_MAXDURABILITY) > 0 && item.u32(uf::ITEM_FIELD_DURABILITY) == 0,
             .ammoType = s != nullptr ? s->ammoType : 0,
         };
     }
+};
+
+} // namespace
+
+CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
+                          const db::DbcStore<db::schema::Item>* itemTable,
+                          const std::function<const net::ItemStats*(std::uint32_t)>& stats,
+                          const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool) {
+    namespace uf = net::uf;
+    CarriedItems out;
+    const auto* me = objects.find(self);
+    if (me == nullptr) {
+        return out;
+    }
+    const CarriedReader reader{.itemTable = itemTable, .stats = stats, .tool = tool, .out = out};
+    for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
+        const auto guid = inventorySlotGuid(*me, slot);
+        if (const auto* item = guid != 0 ? objects.find(guid) : nullptr) {
+            reader.wear(slot, *item);
+        }
+    }
     (void)walkCarried(objects, *me, [&](const net::ItemPlace&, const object::Object& item) {
-        carry(item);
+        reader.carry(item);
         return false;
     });
     for (std::size_t i = 0; i < out.noReagentCost.size(); ++i) {
@@ -835,6 +853,45 @@ std::optional<std::uint8_t> checkPet(const SpellInfo& spell, const UnitState& ca
     return std::nullopt;
 }
 
+// Lost control. The client also lets an aura the spell is immune to through (PREVENTED_BY_MECHANIC).
+std::optional<std::uint8_t> checkControl(const SpellInfo& spell, const UnitState& caster) {
+    const auto& attr = spell.attributes;
+    const bool anyway = (attr[7] & kAttr7UsableWhileControlLost) != 0;
+    if ((caster.flags & kUnitFlagStunned) != 0 && (attr[5] & kAttr5UsableWhileStunned) == 0 && !anyway) {
+        return cr::Stunned;
+    }
+    if (spell.preventionType == kPreventionSilence && (caster.flags & kUnitFlagSilenced) != 0) {
+        return cr::Silenced;
+    }
+    if (spell.preventionType == kPreventionPacify && (caster.flags & kUnitFlagPacified) != 0) {
+        return cr::Pacified;
+    }
+    if ((caster.flags & kUnitFlagFleeing) != 0 && (attr[5] & kAttr5UsableWhileFeared) == 0 && !anyway) {
+        return cr::Fleeing;
+    }
+    if ((caster.flags & kUnitFlagConfused) != 0 && (attr[5] & kAttr5UsableWhileConfused) == 0 && !anyway) {
+        return cr::Confused;
+    }
+    return std::nullopt;
+}
+
+// Moving: a channel the movement breaks, or a cast with a cast time that movement interrupts (0x007FF180:
+// a spell a modifier made instant may be cast on the move).
+std::optional<std::uint8_t> checkMoving(const SpellInfo& spell, const UnitState& caster) {
+    const auto& attr = spell.attributes;
+    if (!caster.moving || (spell.targets & kTargetLocations) != 0) {
+        return std::nullopt;
+    }
+    if ((attr[1] & kAttr1Channeled) != 0 && (spell.channelInterruptFlags & kInterruptMoveOrTurn) != 0) {
+        return cr::Moving;
+    }
+    if ((spell.interruptFlags & kInterruptMovement) != 0 && (attr[2] & kAttr2MoveWhileCasting) == 0 &&
+        (castTime(spell, caster) > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0)) {
+        return cr::Moving;
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& caster, const AutoActions& autos) {
@@ -846,22 +903,8 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
     }
     const auto& attr = spell.attributes;
     if (!caster.dead) {
-        // Lost control. The client also lets an aura the spell is immune to through (PREVENTED_BY_MECHANIC).
-        const bool anyway = (attr[7] & kAttr7UsableWhileControlLost) != 0;
-        if ((caster.flags & kUnitFlagStunned) != 0 && (attr[5] & kAttr5UsableWhileStunned) == 0 && !anyway) {
-            return cr::Stunned;
-        }
-        if (spell.preventionType == kPreventionSilence && (caster.flags & kUnitFlagSilenced) != 0) {
-            return cr::Silenced;
-        }
-        if (spell.preventionType == kPreventionPacify && (caster.flags & kUnitFlagPacified) != 0) {
-            return cr::Pacified;
-        }
-        if ((caster.flags & kUnitFlagFleeing) != 0 && (attr[5] & kAttr5UsableWhileFeared) == 0 && !anyway) {
-            return cr::Fleeing;
-        }
-        if ((caster.flags & kUnitFlagConfused) != 0 && (attr[5] & kAttr5UsableWhileConfused) == 0 && !anyway) {
-            return cr::Confused;
+        if (const auto control = checkControl(spell, caster)) {
+            return control;
         }
     }
     // (autoDismountFlying, "0" by default, would be needed on a flying mount; flying is not tracked yet.)
@@ -872,16 +915,8 @@ std::optional<std::uint8_t> checkCast(const SpellInfo& spell, const UnitState& c
     if ((attr[0] & kAttr0CastableWhileSitting) == 0 && caster.standState != 0 && !autos.stand) {
         return cr::NotStanding;
     }
-    // Moving: a channel the movement breaks, or a cast with a cast time that movement interrupts (0x007FF180:
-    // a spell a modifier made instant may be cast on the move).
-    if (caster.moving && (spell.targets & kTargetLocations) == 0) {
-        if ((attr[1] & kAttr1Channeled) != 0 && (spell.channelInterruptFlags & kInterruptMoveOrTurn) != 0) {
-            return cr::Moving;
-        }
-        if ((spell.interruptFlags & kInterruptMovement) != 0 && (attr[2] & kAttr2MoveWhileCasting) == 0 &&
-            (castTime(spell, caster) > 0 || (spell.auraInterruptFlags & kInterruptMoveOrTurn) != 0)) {
-            return cr::Moving;
-        }
+    if (const auto moving = checkMoving(spell, caster)) {
+        return moving;
     }
     // autoUnshift forgives NOT_SHAPESHIFT (the client leaves the form first), except on a taxi and in a form whose
     // flags have 0x100 (0x0071B130). Its flying case (a second CVar) waits for flying.

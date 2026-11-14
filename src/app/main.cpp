@@ -176,6 +176,49 @@ struct WorldUi {
     std::optional<Pending> pending;
 };
 
+// The clicks, keys, Lua and typed text an unattended run gives the frames (the world's when no frame takes them).
+void pressScriptedInput(const ow::app::ScriptedRun::Due& due, ow::app::Hud& hud, ow::app::GameUi* frames) {
+    for (const auto& at : due.clicks) { // --click-after, T-0201: the frames first, as a real click (T-0331)
+        if (frames == nullptr || !frames->clickAt(at.x, at.y)) {
+            hud.clickAt(at.x, at.y);
+        }
+    }
+    for (const auto& at : due.rightClicks) { // --right-click-after, T-0372: the world's (no frame takes it here)
+        hud.rightClickAt(at.x, at.y);
+    }
+    for (const auto& key : due.keys) { // --press-key-after, T-0328: the frames and the bindings, as a real key
+        if (frames == nullptr || !frames->pressKey(key)) {
+            ow::log::info("--press-key-after {}: nothing took it", key);
+        }
+    }
+    for (const auto& code : due.lua) { // --lua-after, T-0333
+        if (frames == nullptr || !frames->interface().vm().run(code, "--lua-after")) {
+            ow::log::warn("--lua-after: did not run (no game UI, or a Lua error)");
+        }
+    }
+    for (const auto& text : due.typed) { // --type-after, T-0329: as SDL's text input
+        if (frames == nullptr || !frames->typeText(text)) {
+            ow::log::info("--type-after {:?}: no edit box has the focus", text);
+        }
+    }
+}
+
+// The chat box without a keyboard (T-0124): the same lines the box would send, once.
+void speakScripted(const ow::app::Options& o, ow::client::Session& session) {
+    if (o.setAction) {
+        session.setActionButton(o.setAction->first, o.setAction->second);
+    }
+    if (o.sayText) {
+        ow::app::Hud::say(session, *o.sayText);
+    }
+    if (o.yellText) {
+        session.say(*o.yellText, ow::net::ChatType::Yell);
+    }
+    if (!o.whisperTo.first.empty()) {
+        session.whisper(o.whisperTo.first, o.whisperTo.second);
+    }
+}
+
 // The keys an unattended run presses (ScriptedRun says which are due).
 void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options& o, ow::app::Hud& hud,
                    ow::client::Session& session, ow::app::GameUi* frames) {
@@ -208,46 +251,12 @@ void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options&
     if (due.castSpell && o.castSpell) { // T-0196
         hud.castSpell(o.castSpell->what);
     }
-    for (const auto& at : due.clicks) { // --click-after, T-0201: the frames first, as a real click (T-0331)
-        if (frames == nullptr || !frames->clickAt(at.x, at.y)) {
-            hud.clickAt(at.x, at.y);
-        }
-    }
-    for (const auto& at : due.rightClicks) { // --right-click-after, T-0372: the world's (no frame takes it here)
-        hud.rightClickAt(at.x, at.y);
-    }
-    for (const auto& key : due.keys) { // --press-key-after, T-0328: the frames and the bindings, as a real key
-        if (frames == nullptr || !frames->pressKey(key)) {
-            ow::log::info("--press-key-after {}: nothing took it", key);
-        }
-    }
-    for (const auto& code : due.lua) { // --lua-after, T-0333
-        if (frames == nullptr || !frames->interface().vm().run(code, "--lua-after")) {
-            ow::log::warn("--lua-after: did not run (no game UI, or a Lua error)");
-        }
-    }
-    for (const auto& text : due.typed) { // --type-after, T-0329: as SDL's text input
-        if (frames == nullptr || !frames->typeText(text)) {
-            ow::log::info("--type-after {:?}: no edit box has the focus", text);
-        }
-    }
+    pressScriptedInput(due, hud, frames);
     if (due.petAction && o.petAction) { // Ctrl+N, T-0196
         hud.pressPetSlot(static_cast<std::size_t>(o.petAction->what - 1));
     }
-    // The chat box without a keyboard (T-0124): the same lines the box would send, once.
     if (due.speak) {
-        if (o.setAction) {
-            session.setActionButton(o.setAction->first, o.setAction->second);
-        }
-        if (o.sayText) {
-            ow::app::Hud::say(session, *o.sayText);
-        }
-        if (o.yellText) {
-            session.say(*o.yellText, ow::net::ChatType::Yell);
-        }
-        if (!o.whisperTo.first.empty()) {
-            session.whisper(o.whisperTo.first, o.whisperTo.second);
-        }
+        speakScripted(o, session);
     }
 }
 
@@ -352,6 +361,33 @@ struct FramePhases {
     }
 };
 
+// The keys an unattended run holds at f.t: --autorun, --autojump, --autosink after their delay, then the --keys
+// events up to now, in order.
+ow::app::HeldKeys scriptedKeys(const ow::app::Frame& f, const ow::app::Options& o) {
+    const bool automate = f.t >= o.autoDelay;
+    ow::app::HeldKeys held{
+        .forward = o.autorun && automate,
+        .jump = o.autojump && automate,
+        .sink = o.autosink && automate,
+    };
+    for (const auto& e : o.keyScript) {
+        if (e.time > f.t) {
+            break;
+        }
+        if (bool* key = held.named(e.key)) {
+            *key = e.down;
+        }
+    }
+    return held;
+}
+
+float windowAspect(SDL_Window* window) {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(window, &width, &height);
+    return height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
+}
+
 // What happens in the world this frame: the server's part, then the player (or the free camera).
 std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
@@ -367,20 +403,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         }
     }
     if (scene.player() != nullptr) {
-        const bool automate = f.t >= o.autoDelay;
-        ow::app::HeldKeys held{
-            .forward = o.autorun && automate,
-            .jump = o.autojump && automate,
-            .sink = o.autosink && automate,
-        };
-        for (const auto& e : o.keyScript) { // --keys: the events up to now, in order
-            if (e.time > f.t) {
-                break;
-            }
-            if (bool* key = held.named(e.key)) {
-                *key = e.down;
-            }
-        }
+        const ow::app::HeldKeys held = scriptedKeys(f, o);
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
         auto input = (hud != nullptr && hud->chatOpen())
@@ -389,10 +412,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         if ((session != nullptr) && (hud != nullptr)) {
             hud->clickToMove(*session, *scene.player(), input);
         }
-        int width = 0;
-        int height = 0;
-        SDL_GetWindowSizeInPixels(window, &width, &height);
-        const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
+        const float aspect = windowAspect(window);
         phases.time(FramePhases::Phase::Player, [&] { scene.updatePlayer(f.dt, input, camera, aspect); });
         wheel = 0.0f;
         if (session != nullptr) {

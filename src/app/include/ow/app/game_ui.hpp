@@ -254,6 +254,8 @@ public:
     [[nodiscard]] ui::InputControl& inputControl() { return m_ui->script().environment().input; }
 
 private:
+    // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
+    void fireWorldEvents();
     SDL_Window* m_window;       // never null
     const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
     std::unique_ptr<ui::Draw2d> m_draw;

@@ -1020,67 +1020,62 @@ void GameUi::setWorld(ui::GameWorld* world) {
     m_ui->script().environment().world = world;
 }
 
+namespace {
+
+// Fires each event with its arguments, in order (logged for the NPC dialogs, as their packets are few).
+template <typename Events> void fireAll(ui::FrameScript& script, const Events& events, bool logged = false) {
+    for (const auto& e : events) {
+        if (logged) {
+            log::debug("game ui: {}", e.name);
+        }
+        script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+    }
+}
+
+} // namespace
+
+void GameUi::fireWorldEvents() {
+    auto& script = m_ui->script();
+    // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
+    if (const std::uint64_t target = m_world->target(); target != m_target) {
+        m_target = target;
+        script.fireEvent("PLAYER_TARGET_CHANGED");
+    }
+    for (const auto& e : m_unitEvents.poll(*m_world)) {
+        script.fireEvent(e.name, std::span(&e.unit, 1));
+    }
+    fireAll(script, m_inventoryEvents.poll(*m_world));
+    fireAll(script, m_actionEvents.poll(*m_world));
+    auto& env = script.environment();
+    fireAll(script, env.loot.sync(*m_world), true);
+    const auto subject = [&script] { return ui::questTextSubject(script.environment()); };
+    fireAll(script, env.gossip.sync(*m_world, subject), true);
+    // Quests (T-0335): the dialog's packets, then the log's slots and updates.
+    const ui::QuestFrame::GlobalText text = [&script](std::string_view key) { return script.globalText(key); };
+    fireAll(script, env.quest.sync(*m_world, env.gossip, env.questLog, subject, text), true);
+    fireAll(script, env.questLog.sync(*m_world));
+    // Vendors and trainers (T-0336).
+    fireAll(script, env.merchant.sync(*m_world, env.gossip), true);
+    const core::CVar* filter = env.cvars != nullptr ? env.cvars->find("serviceTypeFilter") : nullptr;
+    const auto typeFilter = filter != nullptr ? static_cast<std::uint32_t>(filter->getInt()) : 3U;
+    fireAll(script, env.trainer.sync(*m_world, env.gossip, subject, typeFilter), true);
+    for (const auto& e : m_world->takeFollowEvents()) {
+        if (e.begin) {
+            script.fireEvent("AUTOFOLLOW_BEGIN", std::array{ui::EventArg(e.name)});
+        } else {
+            script.fireEvent("AUTOFOLLOW_END");
+        }
+    }
+    // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
+    const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
+    for (const auto& line : m_world->takeChatLines()) {
+        fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
+    }
+}
+
 void GameUi::update(float elapsed) {
     if (m_world != nullptr) {
-        auto& script = m_ui->script();
-        // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
-        if (const std::uint64_t target = m_world->target(); target != m_target) {
-            m_target = target;
-            script.fireEvent("PLAYER_TARGET_CHANGED");
-        }
-        for (const auto& e : m_unitEvents.poll(*m_world)) {
-            script.fireEvent(e.name, std::span(&e.unit, 1));
-        }
-        for (const auto& e : m_inventoryEvents.poll(*m_world)) {
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        for (const auto& e : m_actionEvents.poll(*m_world)) {
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        for (const auto& e : script.environment().loot.sync(*m_world)) {
-            log::debug("game ui: {}", e.name);
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        const auto subject = [&script] { return ui::questTextSubject(script.environment()); };
-        for (const auto& e : script.environment().gossip.sync(*m_world, subject)) {
-            log::debug("game ui: {}", e.name);
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        // Quests (T-0335): the dialog's packets, then the log's slots and updates.
-        auto& env = script.environment();
-        const ui::QuestFrame::GlobalText text = [&script](std::string_view key) { return script.globalText(key); };
-        for (const auto& e : env.quest.sync(*m_world, env.gossip, env.questLog, subject, text)) {
-            log::debug("game ui: {}", e.name);
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        for (const auto& e : env.questLog.sync(*m_world)) {
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        // Vendors and trainers (T-0336).
-        for (const auto& e : env.merchant.sync(*m_world, env.gossip)) {
-            log::debug("game ui: {}", e.name);
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        const core::CVar* filter = env.cvars != nullptr ? env.cvars->find("serviceTypeFilter") : nullptr;
-        const auto typeFilter = filter != nullptr ? static_cast<std::uint32_t>(filter->getInt()) : 3U;
-        for (const auto& e : env.trainer.sync(*m_world, env.gossip, subject, typeFilter)) {
-            log::debug("game ui: {}", e.name);
-            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-        }
-        for (const auto& e : m_world->takeFollowEvents()) {
-            if (e.begin) {
-                script.fireEvent("AUTOFOLLOW_BEGIN", std::array{ui::EventArg(e.name)});
-            } else {
-                script.fireEvent("AUTOFOLLOW_END");
-            }
-        }
-        // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
-        const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
-        for (const auto& line : m_world->takeChatLines()) {
-            for (const auto& e : script.environment().chat.lineEvents(*m_world, line, globalText)) {
-                script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
-            }
-        }
+        fireWorldEvents();
     }
     m_ui->script().update(elapsed);
     m_input.update(elapsed);
