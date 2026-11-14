@@ -66,10 +66,11 @@ struct PendingEquip {
     std::optional<ItemPlace> to;
 };
 
-/// Item.dbc's class and inventory type for an item entry (orig: 0x00707220, 0x00707280), which is what the client
-/// decides "worn or used" and "ammunition" by; the item cache's values without the table, zeros when neither knows.
+/// Item.dbc's class, subclass, display and inventory type for an item entry (orig: 0x00707220, 0x00707250,
+/// 0x0070AA00, 0x00707280), which is what the client decides "worn or used", "ammunition" and a weapon's icon by;
+/// the item cache's values without the table, zeros when neither knows.
 struct ItemKind {
-    std::uint32_t itemClass = 0, inventoryType = 0;
+    std::uint32_t itemClass = 0, subClass = 0, displayId = 0, inventoryType = 0;
 };
 [[nodiscard]] ItemKind itemKind(const GameWorld& world, std::uint32_t entry);
 

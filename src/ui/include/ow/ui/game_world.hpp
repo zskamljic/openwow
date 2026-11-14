@@ -48,7 +48,7 @@ struct SpellView {
     float minRange = 0.0f, maxRange = 0.0f;
     bool passive = false;      ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
     bool attack = false;       ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
-    bool funnel = false;       ///< GetSpellInfo's isFunnel
+    bool autoShot = false;     ///< Attributes 0x2 and AttributesEx2 0x20: a ranged auto-repeat (Auto Shot, Shoot)
     bool tradeSkill = false;   ///< Attributes 0x20
     bool channelNamed = false; ///< AttributesEx 0x20000000: the player's channel bar shows its name too
     bool reagents = false;     ///< a Reagent with a ReagentCount above 0 (IsConsumableAction, orig: 0x005A9360)
@@ -209,10 +209,23 @@ struct ChatLineView {
 /// with the player's modifiers): cost in display units (rage and runic power already divided by ten).
 struct SpellNumbers {
     std::int32_t powerType = 0;
-    std::int32_t cost = 0, costPerSecond = 0;
+    std::int32_t cost = 0, costPerSecond = 0; ///< both divided by powerDivisor (0x007FDE00), as shown
     float minRange = 0.0f, maxRange = 0.0f; ///< the hostile ranges
     std::int32_t castMs = 0, cooldownMs = 0;
+    /// What GetSpellInfo (orig: 0x00540A30) shows instead: the cast time as Spell_C_GetCastTime gives it with
+    /// allowNegative (0x007FF180; Auto Shot's is far below 0), and the range of the spell's own kind (0x007FE1B0
+    /// picks the friendly or hostile half), 0 and 0 for a melee range (SpellRange flag 1).
+    std::int32_t infoCastMs = 0;
+    float infoMinRange = 0.0f, infoMaxRange = 0.0f;
 };
+
+/// What a power type's values are divided by for showing (orig: 0x007FDE00 over the table 0x00AF5220): rage and runic
+/// power are kept in tenths, happiness in thousandths; 1 for a negative type (health) or one past the table.
+[[nodiscard]] inline std::uint32_t powerDivisor(int type) {
+    constexpr std::array<std::uint32_t, 7> kDivisor{1, 10, 1, 1, 1000, 1, 10};
+    return type >= 0 && static_cast<std::size_t>(type) < kDivisor.size() ? kDivisor[static_cast<std::size_t>(type)]
+                                                                         : 1;
+}
 
 class GameWorld {
 public:

@@ -100,6 +100,14 @@ std::uint32_t spellTargetMask(const SpellInfo& spell);
 
 // What casting `spell` costs `caster` in its power type. orig: 0x008012F0.
 std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster);
+// What a channel costs each second (orig: 0x007FF100): ManaPerSecond + (level - BaseLevel) * ManaPerSecondPerLevel,
+// not clamped at 0 as powerCost's levels are; when positive, times SPELLMOD_COST's percentage only (its flat part is
+// not added).
+std::int32_t powerCostPerSecond(const SpellInfo& spell, const UnitState& caster);
+// The spell's own kind (orig: 0x007FE1B0), which picks the friendly or hostile range when there is no target:
+// 1 helpful (Targets 0x100; else an effect at the caster that is no dummy aura, or at an ally/party/area of allies),
+// 2 harmful (Targets 0x80, or an implicit target at an enemy), 0 neither.
+int spellKind(const SpellInfo& spell);
 
 // What the caster's spell modifiers add to `spell` for modifier op `op` (5 range, 14 cost, ...): the flat sum and
 // the percentage (100 + the percent sum, at least 0) over the spell's SpellFamilyFlags bits; nullopt when nothing
@@ -117,6 +125,9 @@ std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std:
 // (AttributesEx3 0x20000000); a ranged attack (Attributes 0x2) adds 500, then all of it scales by
 // rangedAttackTime / rangedWeaponDelay when both are known. Never below 0.
 std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster);
+// The same before the clamp at 0 (the client's allowNegative, which GetSpellInfo asks for): Auto Shot's base of
+// -1000000 (SpellCastTimes 18) scaled by the ranged attack time over the bow's delay.
+std::int32_t signedCastTime(const SpellInfo& spell, const UnitState& caster);
 // A spell's own cooldowns when SMSG_SPELL_COOLDOWN gives 0 ms for it (orig: Spell_C_HandleSpellCooldown @
 // 0x00806DD0): its RecoveryTime and CategoryRecoveryTime with the cooldown modifier (op 11; the category's not for
 // AttributesEx6 0x80000000, 0x007FEF60, after SpellCategory flag 1's main-hand scaling and a ranged attack's

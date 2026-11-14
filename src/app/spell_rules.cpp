@@ -618,6 +618,10 @@ std::int32_t modifiedValue(const SpellInfo& spell, const UnitState& caster, std:
 }
 
 std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
+    return static_cast<std::uint32_t>(std::max(signedCastTime(spell, caster), 0));
+}
+
+std::int32_t signedCastTime(const SpellInfo& spell, const UnitState& caster) {
     constexpr std::int32_t kRangedExtra = 500;
     // SpellCastTimes' per-level term goes by a level from the unit's vtable (+0x13C, divided by 5, 0x007FF070);
     // only rows with a minimum of half a second or more have one, so it never makes a cast instant: the base
@@ -637,7 +641,7 @@ std::uint32_t castTime(const SpellInfo& spell, const UnitState& caster) {
                                              static_cast<double>(caster.rangedWeaponDelay) * time);
         }
     }
-    return static_cast<std::uint32_t>(std::max(time, 0));
+    return time;
 }
 
 namespace {
@@ -771,6 +775,91 @@ std::int32_t powerCost(const SpellInfo& spell, const UnitState& caster) {
         rounded = (rounded + mod->first) * mod->second / 100;
     }
     return std::max(rounded, 0);
+}
+
+std::int32_t powerCostPerSecond(const SpellInfo& spell, const UnitState& caster) {
+    // The level the client's unit vtable gives (+0x13C, divided by 5) is the caster's level for a player, as in
+    // powerCost.
+    const auto levels = static_cast<std::int32_t>(caster.level) - static_cast<std::int32_t>(spell.baseLevel);
+    std::int32_t cost =
+        (levels * static_cast<std::int32_t>(spell.manaPerSecondPerLevel)) + static_cast<std::int32_t>(spell.manaPerSecond);
+    if (cost > 0) {
+        if (const auto mod = spellModifier(spell, caster, kSpellModCost)) {
+            cost = mod->second * cost / 100;
+        }
+    }
+    return cost;
+}
+
+namespace {
+
+// 0x007FE1B0's implicit targets: at an enemy, and at the caster's side.
+bool harmfulTarget(std::uint32_t t) {
+    switch (t) {
+    case 2:
+    case 6:
+    case 15:
+    case 16:
+    case 24:
+    case 28:
+    case 53:
+    case 54:
+    case 93: return true;
+    default: return false;
+    }
+}
+bool helpfulTarget(std::uint32_t t) {
+    switch (t) {
+    case 3:
+    case 4:
+    case 5:
+    case 20:
+    case 21:
+    case 27:
+    case 29:
+    case 30:
+    case 31:
+    case 33:
+    case 34:
+    case 35:
+    case 45:
+    case 56:
+    case 57:
+    case 58:
+    case 59:
+    case 61:
+    case 62: return true;
+    default: return false;
+    }
+}
+
+} // namespace
+
+int spellKind(const SpellInfo& spell) {
+    constexpr int kHelpful = 1;
+    constexpr int kHarmful = 2;
+    constexpr std::uint32_t kTargetCaster = 1;
+    constexpr std::uint32_t kAuraDummy = 4;
+    if ((spell.targets & 0x100u) != 0) {
+        return kHelpful;
+    }
+    if ((spell.targets & 0x80u) != 0) {
+        return kHarmful;
+    }
+    for (std::size_t e = 0; e < 3; ++e) {
+        if (harmfulTarget(spell.implicitTargetA[e]) || harmfulTarget(spell.implicitTargetB[e])) {
+            return kHarmful;
+        }
+    }
+    for (std::size_t e = 0; e < 3; ++e) {
+        const bool notDummy = spell.auraName[e] != kAuraDummy;
+        for (const std::uint32_t t : {spell.implicitTargetA[e], spell.implicitTargetB[e]}) {
+            if ((t == kTargetCaster && notDummy) || helpfulTarget(t)) {
+                return kHelpful;
+            }
+        }
+    }
+    return 0;
 }
 
 bool hasPower(const SpellInfo& spell, const UnitState& caster) {

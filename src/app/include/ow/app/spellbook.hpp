@@ -112,6 +112,7 @@ struct SpellInfo {
     std::uint32_t casterAuraSpell = 0, targetAuraSpell = 0, excludeCasterAuraSpell = 0, excludeTargetAuraSpell = 0;
     std::int32_t powerType = 0; // 0 mana, 1 rage, 2 focus, 3 energy, 5 runes, 6 runic power, -2 health
     std::uint32_t manaCost = 0, manaCostPerLevel = 0, manaCostPct = 0;
+    std::uint32_t manaPerSecond = 0, manaPerSecondPerLevel = 0; // a channel's cost each second (0x007FF100)
     std::uint32_t baseLevel = 0;
     std::array<std::uint32_t, 3> runeCost{};        // SpellRuneCost: blood, unholy, frost runes (power type 5)
     float minRange = 0.0f, minRangeFriendly = 0.0f; // yards

@@ -74,20 +74,12 @@ bool showsFeigned(lua_State* L, const object::Object& unit) {
     return (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0 && !isSelfOrGroup(L, unit.guid());
 }
 
-// The power types' divisors (orig: 0x00AF5220, read by 0x007FDE00): rage and runic power are kept in tenths,
-// happiness in thousandths.
-constexpr std::array<std::uint32_t, 7> kPowerDivisor{1, 10, 1, 1, 1000, 1, 10};
 // The power types' tokens (orig: 0x007FE4B0); "" past them.
 constexpr std::array<const char*, 7> kPowerToken{
     "MANA", "RAGE", "FOCUS", "ENERGY", "HAPPINESS", "RUNES", "RUNIC_POWER",
 };
 /// The type a unit's bars show (UNIT_FIELD_BYTES_0 byte 3; orig: CGUnit_C+0xD0 +0x47).
 int displayPower(const object::Object& unit) { return unit.byte(uf::UNIT_FIELD_BYTES_0, 3); }
-std::uint32_t divisor(int type) {
-    return type >= 0 && static_cast<std::size_t>(type) < kPowerDivisor.size()
-               ? kPowerDivisor[static_cast<std::size_t>(type)]
-               : 1;
-}
 
 /// The power type argument of UnitPower/UnitPowerMax: 7 (the unit's own) when absent; nullopt when it lies
 /// outside 0..7, which answers 0.
@@ -192,7 +184,7 @@ int unitPower(lua_State* L) {
         return 1;
     }
     const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + t);
-    lua_pushnumber(L, t < 7 ? unit->u32(field) / divisor(t) : 0);
+    lua_pushnumber(L, t < 7 ? unit->u32(field) / powerDivisor(t) : 0);
     return 1;
 }
 
@@ -207,7 +199,7 @@ int unitPowerMax(lua_State* L) {
     }
     const int t = *type == 7 ? displayPower(*unit) : *type;
     const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_MAXPOWER1 + t);
-    lua_pushnumber(L, t < 7 ? unit->u32(field) / divisor(t) : 0);
+    lua_pushnumber(L, t < 7 ? unit->u32(field) / powerDivisor(t) : 0);
     return 1;
 }
 

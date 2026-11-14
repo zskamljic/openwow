@@ -2297,6 +2297,8 @@ struct SpellShapeshiftForm {
     static constexpr std::uint32_t kFlags = 76;
     // The form's creature type (CreatureType.dbc; 0x0071F300 reads it in memory at +0x10): Cat Form 1, a beast.
     static constexpr std::uint32_t kCreatureType = 80;
+    // The form's Auto Attack icon (SpellIcon.dbc; in memory at +0x14, read by 0x005A84D0): Cat Form 1534, Bear 496.
+    static constexpr std::uint32_t kAttackIcon = 84;
     // 8 x u32 preset spells (a possess-style bar); after the name locstring (8..0x4C), flags, creature type,
     // attack icon, combat round time and 4 display ids. 0x005A7C50 tests them (in memory at +0x2C).
     static constexpr std::uint32_t kPresetSpell = 108;

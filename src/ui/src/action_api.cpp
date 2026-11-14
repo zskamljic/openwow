@@ -8,6 +8,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/net/inventory.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
@@ -26,6 +27,8 @@
 namespace ow::ui {
 
 namespace {
+
+namespace uf = net::uf;
 
 using lua::owner;
 
@@ -109,24 +112,117 @@ int getActionInfo(lua_State* L) {
     return 4;
 }
 
-// GetActionTexture(slot) (orig: 0x005A9B30 -> 0x005A97F0): the spell's icon, the item's; nil for none.
+// The icons' directory and an icon in it (orig: FUN_00634910(3) and "%s%s%s" with a backslash between).
+std::string iconPath(std::string_view name) { return "Interface\\Icons\\" + std::string(name); }
+
+/// An item entry's icon (orig: 0x0070AA00 -> 0x0070A910): Item.dbc's DisplayInfoId's inventory icon, or
+/// INV_Misc_QuestionMark without one. The client takes ItemDisplayInfo's second icon when the visual level is low and
+/// it has one; ours always the first.
+std::string itemEntryIcon(const GameWorld& world, std::uint32_t entry) {
+    const std::uint32_t display = itemKind(world, entry).displayId;
+    const std::string name = display != 0 ? world.itemIcon(display) : std::string();
+    return iconPath(name.empty() ? std::string_view("INV_Misc_QuestionMark") : std::string_view(name));
+}
+
+/// The item entry in the player's inventory slot, 0 for none.
+std::uint32_t wornEntry(const GameWorld& world, std::uint8_t slot) {
+    const auto* item = itemAt(world, ItemPlace{.bag = net::kPlayerBag, .slot = slot});
+    return item != nullptr ? item->u32(uf::OBJECT_FIELD_ENTRY) : 0;
+}
+
+/// A SpellIcon's texture, empty for none.
+std::string spellIconPath(const GameWorld& world, std::uint32_t id) {
+    const db::Database* db = world.database();
+    const auto icons = db != nullptr && id != 0 ? db->table<db::schema::SpellIcon>() : std::unexpected(std::string());
+    const auto row = icons ? icons->get().find(id) : std::nullopt;
+    return row ? std::string(row->getString(db::schema::SpellIcon::kTextureFilename)) : std::string();
+}
+
+constexpr std::uint8_t kMainHand = 15;
+constexpr std::uint8_t kRanged = 17;
+constexpr std::uint32_t kWeaponClass = 2;
+constexpr std::uint32_t kThrownSubClass = 16;
+
+/// Auto Attack's icon (orig: 0x005A84D0): the form's attack icon (SpellShapeshiftForm, Cat and Bear), else the main
+/// hand weapon's, else Spell-Reset (also while disarmed of a weapon: 0x00718FC0, UNIT_FLAG_DISARMED and a weapon in
+/// the hand). Nothing without the player. The client skips the form while its player +0x9F4 is set (not known).
+std::optional<std::string> attackIcon(const GameWorld& world) {
+    const auto* player = world.objects().find(world.player());
+    if (player == nullptr) {
+        return std::nullopt;
+    }
+    if (const std::uint8_t form = player->byte(uf::UNIT_FIELD_BYTES_2, 3); form != 0) {
+        const db::Database* db = world.database();
+        const auto forms = db != nullptr ? db->table<db::schema::SpellShapeshiftForm>() : std::unexpected(std::string());
+        const auto row = forms ? forms->get().find(form) : std::nullopt;
+        if (row) {
+            if (std::string icon = spellIconPath(world, row->getUInt32(db::schema::SpellShapeshiftForm::kAttackIcon));
+                !icon.empty()) {
+                return icon;
+            }
+        }
+    }
+    constexpr std::uint32_t kDisarmed = 0x00200000;
+    const std::uint32_t weapon = wornEntry(world, kMainHand);
+    const bool disarmed = (player->u32(uf::UNIT_FIELD_FLAGS) & kDisarmed) != 0 && weapon != 0 &&
+                          itemKind(world, weapon).itemClass == kWeaponClass;
+    if (!disarmed && weapon != 0) {
+        return itemEntryIcon(world, weapon);
+    }
+    return std::string("Interface\\Buttons\\Spell-Reset");
+}
+
+/// Auto Shot's or Shoot's icon (orig: 0x005A85E0): the ranged slot's weapon's, unless it is thrown or the player is
+/// disarmed of it (UNIT_FLAG2_DISARM_RANGED 0x400); nothing otherwise.
+std::optional<std::string> rangedIcon(const GameWorld& world) {
+    constexpr std::uint32_t kDisarmRanged = 0x400;
+    const auto* player = world.objects().find(world.player());
+    if (player == nullptr || (player->u32(uf::UNIT_FIELD_FLAGS_2) & kDisarmRanged) != 0) {
+        return std::nullopt;
+    }
+    const std::uint32_t weapon = wornEntry(world, kRanged);
+    if (weapon == 0 || itemKind(world, weapon).subClass == kThrownSubClass) {
+        return std::nullopt;
+    }
+    return itemEntryIcon(world, weapon);
+}
+
+/// A spell's icon as GetSpellTexture and GetActionTexture show it (orig: 0x0053DC20, 0x005A97F0): Auto Attack's from
+/// the weapon or form, a ranged auto-repeat's from the ranged weapon when there is one, else its SpellIcon.
+std::optional<std::string> shownIcon(const GameWorld* world, const SpellView& spell) {
+    if (world != nullptr && spell.attack) {
+        return attackIcon(*world);
+    }
+    if (world != nullptr && spell.autoShot) {
+        if (auto icon = rangedIcon(*world)) {
+            return icon;
+        }
+    }
+    return spell.icon.empty() ? std::nullopt : std::optional<std::string>(spell.icon);
+}
+
+int pushIcon(lua_State* L, const std::optional<std::string>& icon) {
+    if (!icon || icon->empty()) {
+        return lua::returnNil(L);
+    }
+    lua_pushlstring(L, icon->data(), icon->size());
+    return 1;
+}
+
+// GetActionTexture(slot) (orig: 0x005A9B30 -> 0x005A97F0): the spell's icon (shownIcon), the item's (Item.dbc's
+// display, INV_Misc_QuestionMark without one); nil for none. Macros, equipment sets and the possess bar's pet
+// actions are not kept (none are placed).
 int getActionTexture(lua_State* L) {
     const auto slot = slotArg(L, "Usage: GetActionTexture(slot)");
     const std::uint32_t action = slot ? actionAt(L, *slot) : 0;
-    std::string icon;
+    const GameWorld* world = lua::worldOf(L);
     if (const auto spell = spellOf(L, spellAt(action))) {
-        icon = spell->icon;
-    } else if (const GameWorld* world = lua::worldOf(L); world != nullptr && (action >> 24) == 0x80) {
-        if (const auto* item = world->item(action & 0x00FFFFFF)) {
-            const std::string name = world->itemIcon(item->displayId);
-            icon = name.empty() ? std::string() : "Interface\\Icons\\" + name;
-        }
+        return pushIcon(L, shownIcon(world, *spell));
     }
-    if (icon.empty()) {
-        return lua::returnNil(L);
+    if (world != nullptr && (action >> 24) == 0x80) {
+        return pushIcon(L, itemEntryIcon(*world, action & 0x00FFFFFF));
     }
-    lua_pushlstring(L, icon.data(), icon.size());
-    return 1;
+    return lua::returnNil(L);
 }
 
 // --- the item slots (0x005A88B0, 0x005A9360, 0x005A8470) --------------------------------------------------------
@@ -533,18 +629,18 @@ int getSpellName(lua_State* L) {
     return 2;
 }
 
-// GetSpellTexture(index, "bookType") (orig: 0x00540D70 -> 0x0053DC20): the icon, nil for none.
+// GetSpellTexture(index, "bookType") (orig: 0x00540D70 -> 0x0053DC20): the icon as shownIcon picks it, nil for none.
 int getSpellTexture(lua_State* L) {
     const auto spell = spellOf(L, spellArg(L, R"(Usage: GetSpellTexture(index, "bookType"))"));
-    if (!spell || spell->icon.empty()) {
-        return lua::returnNil(L);
-    }
-    lua_pushlstring(L, spell->icon.data(), spell->icon.size());
-    return 1;
+    return spell ? pushIcon(L, shownIcon(lua::worldOf(L), *spell)) : lua::returnNil(L);
 }
 
 // GetSpellInfo(index, "bookType" | "name" | id) (orig: 0x00540A30): name, rank, icon, cost, isFunnel, powerType,
 // castTime, minRange, maxRange. A bare number is a spell id here, as the client takes it when there is no book type.
+// The icon: Auto Attack's from the weapon or form, a ranged auto-repeat's from the ranged weapon (nil when it has
+// none: unlike GetSpellTexture this does not fall back on the SpellIcon). The cost: the cost per second when it is at
+// least 1 (a channel: isFunnel true), else the cost, both shown divided (0x007FDE00). The cast time: 0 for a passive,
+// else Spell_C_GetCastTime with allowNegative. Without the player only the first seven.
 int getSpellInfo(lua_State* L) {
     std::uint32_t id = 0;
     if (lua_isnumber(L, 1) != 0 && lua_gettop(L) == 1) {
@@ -556,19 +652,30 @@ int getSpellInfo(lua_State* L) {
     if (!spell) {
         return 0;
     }
+    const GameWorld* world = lua::worldOf(L);
     lua_pushlstring(L, spell->name.data(), spell->name.size());
     lua_pushlstring(L, spell->rank.data(), spell->rank.size());
-    if (spell->icon.empty()) {
-        lua_pushnil(L);
-    } else {
-        lua_pushlstring(L, spell->icon.data(), spell->icon.size());
+    std::optional<std::string> icon;
+    if (world != nullptr && spell->attack) {
+        icon = attackIcon(*world);
+    } else if (world != nullptr && spell->autoShot) {
+        icon = rangedIcon(*world);
+    } else if (!spell->icon.empty()) {
+        icon = spell->icon;
     }
-    lua_pushnumber(L, spell->cost);
-    lua::pushFlag(L, spell->funnel);
+    (void)pushIcon(L, icon);
+    const auto numbers = world != nullptr ? world->spellNumbers(id) : std::nullopt;
+    const SpellNumbers n = numbers.value_or(SpellNumbers{});
+    const bool funnel = n.costPerSecond >= 1;
+    lua_pushnumber(L, funnel ? n.costPerSecond : n.cost);
+    lua_pushboolean(L, funnel ? 1 : 0);
     lua_pushnumber(L, spell->powerType);
-    lua_pushnumber(L, spell->castTime);
-    lua_pushnumber(L, spell->minRange);
-    lua_pushnumber(L, spell->maxRange);
+    lua_pushnumber(L, n.infoCastMs);
+    if (world == nullptr || world->objects().find(world->player()) == nullptr) {
+        return 7;
+    }
+    lua_pushnumber(L, n.infoMinRange);
+    lua_pushnumber(L, n.infoMaxRange);
     return 9;
 }
 

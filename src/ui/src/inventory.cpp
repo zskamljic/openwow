@@ -83,11 +83,16 @@ ItemKind itemKind(const GameWorld& world, std::uint32_t entry) {
     if (const auto items = db != nullptr ? db->table<db::schema::Item>() : std::unexpected(std::string())) {
         const auto row = items->get().find(entry);
         return row ? ItemKind{.itemClass = row->getUInt32(db::schema::Item::kClass),
+                              .subClass = row->getUInt32(db::schema::Item::kSubclass),
+                              .displayId = row->getUInt32(db::schema::Item::kDisplayInfoId),
                               .inventoryType = row->getUInt32(db::schema::Item::kInventoryType),}
                    : ItemKind{};
     }
     const net::ItemStats* stats = world.item(entry);
-    return stats != nullptr ? ItemKind{.itemClass = stats->itemClass, .inventoryType = stats->inventoryType}
+    return stats != nullptr ? ItemKind{.itemClass = stats->itemClass,
+                                       .subClass = stats->subClass,
+                                       .displayId = stats->displayId,
+                                       .inventoryType = stats->inventoryType,}
                             : ItemKind{};
 }
 

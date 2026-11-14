@@ -49,8 +49,43 @@ struct ActionWorld : ow::ui::GameWorld {
     std::vector<ow::ui::CastEvent> events;
     std::vector<std::string> done;
     std::vector<ow::ui::ChatLineView> posted;
+    std::map<std::uint32_t, ow::ui::SpellNumbers> numbers;
+    std::map<std::uint32_t, ow::net::ItemStats> cache;
+    std::map<std::uint32_t, std::string> displayIcons;
     int page = 1, bonus = 0;
     void postChatLine(const ow::ui::ChatLineView& line) override { posted.push_back(line); }
+    std::optional<ow::ui::SpellNumbers> spellNumbers(std::uint32_t id) const override {
+        const auto it = numbers.find(id);
+        return it != numbers.end() ? std::optional(it->second) : std::nullopt;
+    }
+    const ow::net::ItemStats* item(std::uint32_t entry) const override {
+        const auto it = cache.find(entry);
+        return it != cache.end() ? &it->second : nullptr;
+    }
+    std::string itemIcon(std::uint32_t displayId) const override {
+        const auto it = displayIcons.find(displayId);
+        return it != displayIcons.end() ? it->second : std::string();
+    }
+    // An item object of `entry` (class, subclass and display in the cache: no Item.dbc here) in inventory `slot`.
+    void wear(std::uint8_t slot, std::uint64_t guid, std::uint32_t entry, std::uint32_t itemClass,
+              std::uint32_t subClass, std::uint32_t display) {
+        ow::net::UpdateBlock create;
+        create.type = ow::net::UpdateType::CreateObject2;
+        create.guid = guid;
+        create.objectType = ow::net::ObjectTypeId::Item;
+        manager.apply(create);
+        manager.find(guid)->setField(ow::net::uf::OBJECT_FIELD_ENTRY, entry);
+        const auto field = static_cast<std::uint16_t>(ow::net::uf::PLAYER_FIELD_INV_SLOT_HEAD + (2 * slot));
+        manager.find(kPlayer)->setField(field, static_cast<std::uint32_t>(guid));
+        manager.find(kPlayer)->setField(static_cast<std::uint16_t>(field + 1), static_cast<std::uint32_t>(guid >> 32));
+        ow::net::ItemStats st;
+        st.entry = entry;
+        st.found = true;
+        st.itemClass = itemClass;
+        st.subClass = subClass;
+        st.displayId = display;
+        cache[entry] = st;
+    }
 
     ActionWorld() {
         ow::net::UpdateBlock create;
@@ -240,6 +275,40 @@ TEST_CASE("actions: UseAction, the page, and moving actions with the cursor") {
     CHECK_FALSE(ui.world.posted[0].errorInChat);
 }
 
+// Auto Attack's and Auto Shot's icons come from the weapons (orig: 0x005A84D0, 0x005A85E0; measured in the original:
+// a hunter's Auto Attack INV_Axe_11 from the Worn Axe, Auto Shot INV_Weapon_Bow_05 from the Worn Shortbow).
+TEST_CASE("actions: Auto Attack and Auto Shot show the weapons' icons") {
+    ActionUi ui;
+    constexpr std::uint32_t kShot = 75;
+    ui.world.spell(kShot, "Auto Shot", "", "Interface\\Icons\\Ability_Whirlwind").autoShot = true;
+    ui.world.book.spells.push_back(kShot);
+    ui.world.bar[2] = kShot;
+    // No weapons: Spell-Reset for the attack; Auto Shot keeps its own icon, but GetSpellInfo has none for it.
+    CHECK(ui.eval("out = GetActionTexture(2) .. ' ' .. GetSpellTexture(1, 'spell')") ==
+          "Interface\\Buttons\\Spell-Reset Interface\\Buttons\\Spell-Reset");
+    CHECK(ui.eval("out = GetActionTexture(3) .. ' ' .. tostring(select(3, GetSpellInfo(75)))") ==
+          "Interface\\Icons\\Ability_Whirlwind nil");
+    ui.world.displayIcons = {{8100, "INV_Axe_11"}, {8200, "INV_Weapon_Bow_05"}, {8300, "INV_ThrowingAxe_01"}};
+    ui.world.wear(15, 0x4000000000000001ULL, 37, 2, 0, 8100);
+    ui.world.wear(17, 0x4000000000000002ULL, 2504, 2, 2, 8200);
+    CHECK(ui.eval("out = GetActionTexture(2) .. ' ' .. GetActionTexture(3) .. ' ' .. select(3, GetSpellInfo(75))") ==
+          "Interface\\Icons\\INV_Axe_11 Interface\\Icons\\INV_Weapon_Bow_05 Interface\\Icons\\INV_Weapon_Bow_05");
+    // Disarmed (UNIT_FLAG_DISARMED) of the axe: Spell-Reset; disarmed of the bow (FLAG2 0x400): the spell's own icon.
+    auto* player = ui.world.manager.find(kPlayer);
+    player->setField(ow::net::uf::UNIT_FIELD_FLAGS, 0x00200000);
+    player->setField(ow::net::uf::UNIT_FIELD_FLAGS_2, 0x400);
+    CHECK(ui.eval("out = GetActionTexture(2) .. ' ' .. GetActionTexture(3)") ==
+          "Interface\\Buttons\\Spell-Reset Interface\\Icons\\Ability_Whirlwind");
+    player->setField(ow::net::uf::UNIT_FIELD_FLAGS, 0);
+    player->setField(ow::net::uf::UNIT_FIELD_FLAGS_2, 0);
+    // A thrown weapon (subclass 16) gives Auto Shot no icon of its own.
+    ui.world.wear(17, 0x4000000000000003ULL, 3131, 2, 16, 8300);
+    CHECK(ui.eval("out = GetActionTexture(3)") == "Interface\\Icons\\Ability_Whirlwind");
+    // An item without a display shows the question mark.
+    ui.world.wear(15, 0x4000000000000004ULL, 999, 2, 0, 0);
+    CHECK(ui.eval("out = GetActionTexture(2)") == "Interface\\Icons\\INV_Misc_QuestionMark");
+}
+
 TEST_CASE("actions: the spellbook") {
     ActionUi ui;
     CHECK(ui.eval("out = GetNumSpellTabs()") == "3");
@@ -258,7 +327,16 @@ TEST_CASE("actions: the spellbook") {
     CHECK(ui.eval("local n, r = GetSpellInfo(3, 'spell') out = n .. r") == "FireballRank 1");
     CHECK(ui.eval("local n, r = GetSpellInfo('Fireball') out = n .. r") == "FireballRank 2");
     CHECK(ui.eval("local n, r = GetSpellInfo('Fireball(Rank 1)') out = n .. r") == "FireballRank 1");
-    CHECK(ui.eval("local _, _, _, _, _, _, t = GetSpellInfo(133) out = t") == "2500");
+    // Cost, isFunnel, cast time and range from the client's rules (orig: 0x00540A30): the cost per second instead of
+    // the cost when it is 1 or more, the cast time as Spell_C_GetCastTime gives it with allowNegative.
+    ui.world.numbers[kFireball1] = {.powerType = 0, .cost = 30, .costPerSecond = 0, .minRange = 0, .maxRange = 35,
+                                    .castMs = 1500, .cooldownMs = 0, .infoCastMs = 1500, .infoMinRange = 0,
+                                    .infoMaxRange = 35};
+    CHECK(ui.eval("local _, _, _, c, f, p, t, lo, hi = GetSpellInfo(133) out = c .. tostring(f) .. p .. t .. lo .. hi") ==
+          "30false01500035");
+    ui.world.numbers[kFireball1].costPerSecond = 12;
+    ui.world.numbers[kFireball1].infoCastMs = -908241;
+    CHECK(ui.eval("local _, _, _, c, f, p, t = GetSpellInfo(133) out = c .. tostring(f) .. t") == "12true-908241");
     CHECK(ui.eval("local s, d, e = GetSpellCooldown(4, 'spell') out = s .. d .. e") == "1001.51");
     CHECK(ui.eval("CastSpell(4, 'spell') CastSpellByName('Fireball(Rank 1)') out = ''") == "");
     CHECK(ui.world.done == std::vector<std::string>{"cast 143", "cast 133"});

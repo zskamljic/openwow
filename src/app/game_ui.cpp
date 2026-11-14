@@ -370,7 +370,7 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .maxRange = info->maxRange,
         .passive = info->passive,
         .attack = info->attack,
-        .funnel = false, // GetSpellInfo's isFunnel: which attribute the client reads is not looked up yet
+        .autoShot = (info->attributes[0] & 0x2u) != 0 && (info->attributes[2] & 0x20u) != 0,
         .tradeSkill = (info->attributes[0] & 0x20u) != 0,
         .channelNamed = (info->attributes[1] & 0x20000000u) != 0,
         .reagents = std::ranges::any_of(std::views::iota(std::size_t{0}, info->reagents.size()),
@@ -710,21 +710,30 @@ std::optional<ui::SpellNumbers> HudWorld::spellNumbers(std::uint32_t id) const {
         return std::nullopt;
     }
     UnitState me = bar.caster(*m_session);
-    const std::int32_t divisor = info->powerType == 1 || info->powerType == 6 ? 10 : 1;
+    const auto divisor = static_cast<std::int32_t>(ui::powerDivisor(info->powerType));
     // The tooltip's range asks with no target and without the caster's reach (measured: "35 yd range", and a ranged
     // spell's 5 yard minimum), its cast time without a ranged attack's extra half second ("Instant cast").
     me.combatReach = 0.0f;
     const RangeLimits range = spellRange(*info, me, CastTarget{});
     SpellInfo unranged = *info;
     unranged.attributes[0] &= ~0x2u;
+    // GetSpellInfo's range (orig: 0x00540A30 -> Spell_C_GetRangeFor 0x00801650 without a target): the spell's own
+    // kind's half, no reach (measured: Auto Shot 5..35 with a 1.5 yard combat reach); none for a melee range.
+    constexpr std::uint32_t kRangeMelee = 1;
+    CastTarget ownKind;
+    ownKind.friendly = spellKind(*info) == 1;
+    const RangeLimits own = (info->rangeFlags & kRangeMelee) != 0 ? RangeLimits{} : spellRange(*info, me, ownKind);
     return ui::SpellNumbers{
         .powerType = info->powerType,
         .cost = powerCost(*info, me) / divisor,
-        .costPerSecond = 0, // ManaPerSecond is not read into SpellInfo yet
+        .costPerSecond = powerCostPerSecond(*info, me) / divisor,
         .minRange = range.min,
         .maxRange = range.max,
         .castMs = static_cast<std::int32_t>(castTime(unranged, me)),
         .cooldownMs = static_cast<std::int32_t>(std::max(recovery(*info, me), categoryRecovery(*info, me))),
+        .infoCastMs = info->passive ? 0 : signedCastTime(*info, me),
+        .infoMinRange = own.min,
+        .infoMaxRange = own.max,
     };
 }
 

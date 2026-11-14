@@ -218,6 +218,8 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.manaCost = row->getUInt32(S::kManaCost);
     info.manaCostPerLevel = row->getUInt32(S::kManaCostPerLevel);
     info.manaCostPct = row->getUInt32(S::kManaCostPercentage);
+    info.manaPerSecond = row->getUInt32(S::kManaPerSecond);
+    info.manaPerSecondPerLevel = row->getUInt32(S::kManaPerSecondPerLevel);
     info.baseLevel = row->getUInt32(S::kBaseLevel);
     info.maxLevel = row->getUInt32(S::kMaxLevel);
     info.preventionType = row->getUInt32(S::kPreventionType);
