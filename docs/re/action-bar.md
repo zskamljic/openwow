@@ -127,8 +127,13 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
 
 - Action slots live at 0x00C1E358[slot] (144). The type is in the top nibble (0x005A8160): 0 spell, 4 macro, and an
   item comes through 0x005A7890. `GetActionInfo` (0x005A8F10) returns "spell", the book index + 1, "spell" and the
-  id; "item" and the id; or "macro" and the macro's index + 1. We return the macro's id because the UI has no macro
-  list yet.
+  id; "item" and the id; or "macro" and the macro's index + 1 (0x00564AB0: the macro's place in the list 0x00BEAE20,
+  -1 when it is not there, so 0). A companion spell gives "companion", its index + 1 and "CRITTER"/"MOUNT"; an
+  equipment set "equipmentset" and its name: we keep neither.
+- **The macro list** (0x00BEAE20, 72 ids, built by 0x00566240): the account's macros at 0..35 and the character's
+  at 36..71, each set sorted by name ignoring case (qsort with 0x00564A80 -> 0x0076E780). A macro record
+  (0x006F6020 by id): +0x20 name, +0x60 icon name, +0x564 its spell and +0x568 its item as its lines name them
+  (0x005650C0), +0x56C a pet's. Ours: `HudWorld::macro` over the session's macros (account data 4 and 5).
 - `IsUsableAction` (0x005A7E60) reads two per-slot caches, usable 0x00C1DED8 and no-mana 0x00C1DC98, and answers
   `1, nil`, `nil, 1` (only the power is short) or `nil, nil`. `GetActionCount` reads 0x00C1E118 and gives 0 outside
   0..143. `GetActionCooldown` (0x005A91C0) and `GetSpellCooldown` (0x00540E80) return start / 1000,
@@ -136,8 +141,13 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
 - `IsCurrentAction` (0x005AA240): the spell being cast, or the attack spell while the swing is on (player +0xA20).
   `IsAttackAction` (0x005A96D0): Effect[0] is ATTACK (78).
 - `PlaceAction` (0x005AB120) swaps the cursor's action with the slot's and leaves slots 120..131 alone. A passive
-  spell is refused with GameError 0xAC (ERR_PASSIVE_ABILITY, kind 2: UI_ERROR_MESSAGE). `PickupAction` (0x005ABE70) takes the slot onto an
-  empty cursor.
+  spell is refused with GameError 0xAC (ERR_PASSIVE_ABILITY, kind 2: UI_ERROR_MESSAGE). `PickupAction` (0x005ABE70)
+  takes the slot onto an empty cursor, and with anything on the cursor (an item too) runs 0x005AB120.
+  - **An item on the cursor** (0x005AB120's item branch): the slot gets 0x80000000 | entry and its old action goes
+    onto the cursor (the item goes back). Refused (nothing changes) without the player or an Item.dbc row, or when
+    the item has no use spell (0x00706B90: the cache's first spell with an id and trigger 0; the client also tries
+    the item object's, which adds an enchantment's) and is not worn (InventoryType 0 or 18, a bag). The same item
+    already in the slot just clears the cursor. Ours: `placeItem` (T-0432).
 - The item slots (T-0351). 0x005A8070 gives a slot's item entry: an item action (top nibble 8, entry & 0x7FFFFFFF)
   or a macro that resolves to an item. Item cache record offsets as these read them: +0x28 InventoryType, +0x5C
   stackable.
@@ -147,9 +157,12 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
     ReagentCount above 0).
   - `IsEquippedAction` (0x005A88B0): needs the player, an Item.dbc row with InventoryType != 0 and a worn copy
     (Inventory_FindByEntry 0x81). For an item whose charges are neither 0 nor -1 it looks for a worn copy with
-    charges left (0xA1) first. If none, a charged copy anywhere (0x20) makes the answer nil.
+    charges left (0xA1) first. If none, a charged copy anywhere (0x20) makes the answer nil. "Anywhere": flags
+    without group bits walk the groups 0x247 (0x007546F0, groups tested by 0x00753A50): 1 worn 0..18, 2 the bag
+    slots 19..22 (and into the bags), 4 the backpack 23..38, 0x40 the keyring 86..117, 0x200 the tokens
+    118..149; not 8, the bank 39..73.
   - `GetActionText` (0x005A7D90): a macro's name (0x00566AA0 record +0x20) or an equipment set's (top nibble 2,
-    0x005AE5C0 +0x114). We keep neither yet, so the answer is nil.
+    0x005AE5C0 +0x114). Ours: the macro's; equipment sets are not kept (nil).
   - All of these push 1 (a number), not true.
 - `GetCursorInfo` (0x00515200): case 3 is "spell", book index + 1, "spell"; case 8 is "macro", index + 1.
 - The spellbook functions take `(index, "bookType")` (0x00540670): the index is 1-based (an FSUB of 1.0), at most
@@ -161,6 +174,33 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   (CGUnit_C+0xA80 spell, +0xA84 start, +0xA88 end), and only while the clock is before the end. Its text is the
   global `CHANNELING` when the argument is the string "player" (compared without case; "target" gives the name even
   when it is the player) and the spell lacks AttributesEx 0x20000000; otherwise it is the spell's name.
+- **`GetSpellInfo`** (0x00540A30, T-0432; checked against the original: a level 10 orc hunter's whole book gives the
+  same nine values): the icon is Auto Attack's (Effect 78, 0x005A84D0) or a ranged auto-repeat's (Attributes 0x2
+  and AttributesEx2 0x20, 0x005A85E0: nil when it gives none), else the SpellIcon. The cost is
+  Spell_C_GetPowerCost and the cost each second (0x007FF100: ManaPerSecond + (level - BaseLevel) * PerLevel, not
+  clamped, times SPELLMOD_COST's percentage when positive), both divided by 0x007FDE00 (table 0x00AF5220: 1, 10,
+  1, 1, 1000, 1, 10; 1 for a negative type); the cost each second wins when it is 1 or more, and isFunnel is then
+  true. The cast time is 0 for a passive (Attributes 0x40), else Spell_C_GetCastTime(spell, pet, 0, allowNegative
+  1): Auto Shot's SpellCastTimes row 18 has base and minimum -1000000, so it gives (-1000000 + 500) * the ranged
+  attack time / the bow's delay: -908241 for the hunter (Worn Shortbow). Without the player (or the pet for the pet
+  book) only these seven. Then the range: 0, 0 for a melee range (SpellRange flag 1, 0x007FF380), else
+  Spell_C_GetRangeFor without a target (no combat reach: Auto Shot 5..35), the friendly half when the spell's own
+  kind (0x007FE1B0) is 1; a ranged range (flag 2) has its minimum 5 + the DBC's (0x007FF400).
+- **The weapon icons**, in `GetSpellInfo`, `GetSpellTexture` (0x0053DC20) and `GetActionTexture` (0x005A97F0):
+  Auto Attack's (0x005A84D0) is the form's attack icon (SpellShapeshiftForm +84: Cat 1534, Bear 496; skipped while
+  player +0x9F4 is set), else Interface\Buttons\Spell-Reset when disarmed (UNIT_FLAG_DISARMED and a weapon in the
+  hand, 0x00718FC0) or with nothing in the main hand, else the main hand item's icon. Auto Shot's/Shoot's
+  (0x005A85E0): the ranged slot's item's, unless UNIT_FLAG2_DISARM_RANGED (0x400) or it is thrown (Item.dbc
+  subclass 16); `GetSpellTexture` and `GetActionTexture` fall back on the SpellIcon, `GetSpellInfo` does not. An
+  item's icon (0x0070AA00 -> 0x0070A910): Item.dbc's DisplayInfoId's ItemDisplayInfo inventory icon (the second
+  when the visual level is low and it has one), INV_Misc_QuestionMark without one, in Interface\Icons. A macro's
+  (0x00566AC0): its icon, the question mark standing for its spell's or item's icon (0x005650C0 works those out
+  from its lines; ours shows the question mark). Measured: the hunter's Auto Attack INV_Axe_11 (Worn Axe), Auto
+  Shot INV_Weapon_Bow_05.
+- **`IsActionInRange(slot, unit)`** (0x005A9D50 -> 0x005A94C0): the unit token's guid (0 without one, or for a token
+  that names nobody), then Spell_C_CheckTargetAndRange for the slot's spell (Action_GetSpell: an item's use spell
+  too); guid 0 asks about the target. Ours: `GameWorld::spellInRange` -> `SpellBar::inRange`. Measured: a hunter
+  next to a wolf: Auto Shot 0, Raptor Strike 1, Auto Shot at "player" nil.
 - `GetAttribute(prefix, name, suffix)` (0x0049F2D0) is the secure buttons' modifier lookup. It tries, in order,
   prefix..name..suffix, `*`..name..suffix, prefix..name..`*`, `*`..name..`*` and then name.
   `SecureActionButton_OnClick` reaches `UseAction` only through it.
@@ -229,8 +269,42 @@ and the HUD's other game errors (ERR_OUT_OF_RANGE, ERR_TOO_FAR_TO_INTERACT, ERR_
 the error table 0x00AC8AF0's kind 2 (checked for every key we use): UI_ERROR_MESSAGE, which FrameXML's
 UIErrorsFrame shows. Ours: with FrameXML, `SpellBar::error` hands its text to the game UI (`ui::uiErrorLine`, a
 ChatError line whose text is already filled in) instead of the interim HUD's error line (T-0431; seen live:
-Owcastbar's Fireball without a target fires `UI_ERROR_MESSAGE "You have no target."`). Not looked at: the entry's
-fields after the kind (+8 a string pointer, +0xC a small number; a sound?).
+Owcastbar's Fireball without a target fires `UI_ERROR_MESSAGE "You have no target."`).
+
+The rest of an entry (GameError_Show, T-0432): +0xC below 0x44 is an error speech line (0x00986D00: the character's
+voice, `Sound_EnableErrorSpeech`), 0x44 none, and then +8 names a UI sound to play unless empty (0x004C74A0); +0x10
+is the chat type for kind 0. Kind 3 goes to 0x00765360. Error 0xB also triggers tutorial 0x39 (0x00530840). We
+play no sounds yet (T-0127 has the note).
+
+## Auto-repeat (Auto Shot, Shoot; T-0432)
+
+The spell being shot is the global 0x00D397D0 (read by 0x007FE130); a second one, 0x00D397CC (0x007FE180), is the
+auto-ranged-combat switch below. Either counts for `IsAutoRepeatAction` (0x005A9C10 -> 0x005A9470: the slot's spell,
+not a pet's, is one of the two). Events: START_AUTOREPEAT_SPELL (0x1AD) and STOP_AUTOREPEAT_SPELL (0x1AE) when the
+first changes while the second is 0, and the other way round (0x00800A00, 0x007FE140, 0x00807560).
+
+- **Start** (0x00800A00, at the end of Spell_C_CastSpell 0x0080CCE0): a successful cast of ours of a spell with
+  AttributesEx2 0x20. Any other cast stops a wand's (the auto-repeat spell needs class 2, subclass mask 0x80000).
+- **Stop** (0x00807560(send)): nothing without one; else CMSG_CANCEL_AUTO_REPEAT_SPELL (0x26D, empty) when `send`,
+  the ranged attack state and animation (player +0xA38 0x200/0x4000, 0x0072AFE0) and the casts of it in flight
+  (0x00806440) end, and it clears. Called (send 1 unless said) from: the target cleared (GameUI_SetTarget with
+  nothing, ClearTarget, a click on nothing, TargetLastTarget and the other clearers), the target changed with
+  `stopAutoAttackOnTargetChange`, `SpellStopCasting` with no cast to stop (it then returns 1), casting the spell
+  being shot again (Spell_C_CastSpellById: a toggle), a melee swing (ClientServices_SendAttackSwing), our cast
+  failing with NEED_AMMO, NEED_AMMO_POUCH or NEED_EXOTIC_AMMO (SMSG_SPELL_FAILURE, 0x00809C70), Spell_C_CancelCast
+  (the spell being shot refused, unless DONT_REPORT; or NOT_READY / SPELL_IN_PROGRESS while shooting a spell with
+  AttributesEx3 0x400000, which also sends CMSG_CANCEL_CAST for it), our target's stand state changing (0x0071EE70),
+  SMSG_CANCEL_AUTO_REPEAT (0x29C, packed guid, ours: send 0, 0x0072D130) and leaving the world.
+- **Auto ranged combat** (0x00D397CC, the `autoRangedCombat` cvar, default 1, and g_rangedAutoAttackSpell 0x00BE5D84):
+  a timer callback (0x006E2BE0) while in combat with the target: in melee range it swings; otherwise it sets the
+  pending spell and, facing the target, not moving (movement flags & 0x33) and within the ranged spell's range,
+  casts it (Spell_C_CastSpellAsPlayer). SMSG_CANCEL_COMBAT (0x006E1660) clears it and stops the shooting when that
+  is the ranged auto attack. Seen in the original: a hunter's wolf closing in fired START then STOP within 0.3 s.
+
+Ours (T-0432): `Session::autoRepeat`, `startAutoRepeat`, `stopAutoRepeat`, SMSG_CANCEL_AUTO_REPEAT; the casts and
+refusals in `SpellBar` (`send`, `refusedAutoRepeat`, `cancel`, the Interrupted event); the target in
+`Hud::setTarget`; the events in `ui::ActionWatch` (polled). Not done: the auto-ranged-combat switch (0x00D397CC),
+the target's stand state stop, and the in-flight casts and animation the stop ends.
 
 ## Cooldown frames
 
@@ -263,5 +337,8 @@ second), star4.blp +0x2B0, edge.blp +0x3D4 (both loaded by the first SetCooldown
 
 Ours: `ui::stepCooldown` (FrameScript::update steps the shown Cooldown frames after every frame's OnUpdate, not per
 frame), `ui::cooldownSweep`/`sweepFan`, `ui::cooldownStar`, `ui::cooldownEdge`; DrawList adds the sweep, star and
-edge after the frame's regions (frame_draw.cpp). Checked in our client (T-0431): the star and an edge at half way
-over a grey backing; not yet compared with the original frame by frame.
+edge after the frame's regions, on the screen through the frame's effective scale as its regions are (T-0427).
+Compared with the original (T-0432, 1920x1200, UI scale 0.9): two 200x200 Cooldowns over a grey backing, one a
+quarter through, one half through with SetDrawEdge, match in place, size, shading and the edge (the original draws
+edge.blp blended despite its blend mode 0, as ours does); the star looped in both (re-armed from an OnUpdate) shows
+the same tint, turn and growth.

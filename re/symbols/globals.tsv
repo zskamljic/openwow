@@ -734,6 +734,7 @@ address	name	status	type	notes
 0x00BE8E3C	g_dispelTypes	named	int*	dispel types the player can remove from a friend, count 0x00BE8E38 (SpellBook_AddSpell; 0x0053BDF0) (T-0345)
 0x00BE8E4C	g_summonEntries	named	int*	creature entries the player's spells summon, count 0x00BE8E48 (SpellBook_AddSpell; 0x0053D750) (T-0345)
 0x00BEA570	g_activeBattlefieldInstanceType	named	int32_t	Map.dbc InstanceType (+8) of the active battlefield (status 3 in 0x0054AE40); 4 = arena (IsActiveBattlefieldArena 0x00549AD0, no ghost screen effect in 0x004F88B0) (T-0407)
+0x00BEAE20	g_macroList	understood	uint32[72]	the macro ids in list order: account 0..35, character 36..71, each sorted by name (0x00566240). T-0432
 0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)
 0x00BF90F8	g_merchantBuyback	reimpl	int[12]	buyback inventory slots by sale time; count 0x00BFA3F4 (T-0336)
 0x00BF9128	g_merchantRows	reimpl	MerchantRow[150]	0x20 each: slot, item, display, stock, price, durability, buy count, extended cost (T-0336)
@@ -833,6 +834,8 @@ address	name	status	type	notes
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize
 0x00D397B4	g_playerSpellFamily	named	uint32_t	the player's class SpellFamilyName; 0x007FD970 applies spell modifiers only to spells of this family. docs/re/spell-rules.md
+0x00D397CC	g_autoRangedPending	understood	uint32	the ranged auto attack the auto-ranged-combat switch waits on (0x007FE140/0x007FE180). T-0432
+0x00D397D0	g_autoRepeatSpell	understood	uint32	the auto-repeat spell being shot (0x00800A00 sets, 0x00807560 clears, 0x007FE130 reads). T-0432
 0x00D397D8	g_spellModPct	understood	int32_t[96*31]	percent spell modifiers, [bit*31 + op], set by SMSG_SET_PCT_SPELL_MODIFIER (0x007FDC60). docs/re/spell-rules.md
 0x00D3C658	g_spellModFlat	understood	int32_t[96*31]	flat spell modifiers, [bit*31 + op], set by SMSG_SET_FLAT_SPELL_MODIFIER (0x007FDC60). docs/re/spell-rules.md
 0x00D3F4E0	g_spellPendingMask	understood	uint32_t	Target bits the waiting cast still needs (SpellCastTargets flags); Spell_C_ResolveTargets
