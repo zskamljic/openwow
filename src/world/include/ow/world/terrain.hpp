@@ -60,6 +60,10 @@ public:
     TerrainRenderer(const gx::Device& device, TextureCache& textures, const FrameUniforms& uniforms,
                     vk::Format colorFormat, vk::Format depthFormat);
     ~TerrainRenderer();
+    TerrainRenderer(const TerrainRenderer&) = delete;
+    TerrainRenderer& operator=(const TerrainRenderer&) = delete;
+    TerrainRenderer(TerrainRenderer&&) = delete;
+    TerrainRenderer& operator=(TerrainRenderer&&) = delete;
 
     // `prepared`: the mesh the streaming thread built for this tile (taken), or null to build it here.
     std::expected<void, std::string> addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader,

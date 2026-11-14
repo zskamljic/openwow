@@ -21,12 +21,17 @@ using namespace ow::net;
 namespace {
 
 struct Fd {
+    explicit Fd(int descriptor) : fd(descriptor) {}
     int fd = -1;
     ~Fd() {
         if (fd >= 0) {
             ::close(fd);
         }
     }
+    Fd(const Fd&) = delete;
+    Fd& operator=(const Fd&) = delete;
+    Fd(Fd&&) = delete;
+    Fd& operator=(Fd&&) = delete;
 };
 
 bool readAll(int fd, void* data, std::size_t n) {

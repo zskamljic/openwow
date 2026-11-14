@@ -46,6 +46,8 @@ public:
     ~Scene();
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
+    Scene(Scene&&) = delete;
+    Scene& operator=(Scene&&) = delete;
 
     // (Re)creates the world for `map` around `position` and spawns the configured unit: the player
     // facing `yaw`, or a preview unit at --unit-at (default: 5 yards in front of `camera`).

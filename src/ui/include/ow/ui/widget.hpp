@@ -84,6 +84,8 @@ public:
     virtual ~ScriptObject() = default;
     ScriptObject(const ScriptObject&) = delete;
     ScriptObject& operator=(const ScriptObject&) = delete;
+    ScriptObject(ScriptObject&&) = delete;
+    ScriptObject& operator=(ScriptObject&&) = delete;
 
     [[nodiscard]] const std::string& type() const noexcept { return m_type; }
     [[nodiscard]] const std::string& name() const noexcept { return m_name; }

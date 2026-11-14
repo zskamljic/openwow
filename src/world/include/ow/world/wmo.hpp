@@ -58,6 +58,10 @@ public:
     WmoRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                 const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat);
     ~WmoRenderer();
+    WmoRenderer(const WmoRenderer&) = delete;
+    WmoRenderer& operator=(const WmoRenderer&) = delete;
+    WmoRenderer(WmoRenderer&&) = delete;
+    WmoRenderer& operator=(WmoRenderer&&) = delete;
 
     // Places the WMOs and returns, for the newly placed ones, the doodads of their active doodad
     // sets (set 0 plus the placement's set) for the M2 renderer and their group liquids.

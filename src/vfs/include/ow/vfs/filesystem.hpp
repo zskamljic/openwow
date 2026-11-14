@@ -34,6 +34,8 @@ public:
     ~FileSystem();
     FileSystem(FileSystem&&) noexcept;
     FileSystem& operator=(FileSystem&&) noexcept;
+    FileSystem(const FileSystem&) = delete;
+    FileSystem& operator=(const FileSystem&) = delete;
 
     // Mounts one archive on top of the current chain. Returns false (and logs) on failure.
     bool mount(const std::filesystem::path& mpqPath);

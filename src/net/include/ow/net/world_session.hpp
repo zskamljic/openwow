@@ -101,6 +101,8 @@ public:
 
     WorldSession(WorldSession&&) noexcept;
     WorldSession& operator=(WorldSession&&) noexcept;
+    WorldSession(const WorldSession&) = delete;
+    WorldSession& operator=(const WorldSession&) = delete;
     ~WorldSession();
 
 private:

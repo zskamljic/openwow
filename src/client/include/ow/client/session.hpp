@@ -167,6 +167,8 @@ public:
     ~Session();
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
+    Session(Session&&) = delete;
+    Session& operator=(Session&&) = delete;
 
     const net::CharacterInfo& character() const { return m_character; }
     std::uint64_t playerGuid() const { return m_character.guid; }

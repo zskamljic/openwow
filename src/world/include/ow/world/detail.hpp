@@ -91,6 +91,10 @@ public:
                          const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat,
                          GroundEffects effects, const core::RandomTable& table);
     ~DetailDoodadRenderer();
+    DetailDoodadRenderer(const DetailDoodadRenderer&) = delete;
+    DetailDoodadRenderer& operator=(const DetailDoodadRenderer&) = delete;
+    DetailDoodadRenderer(DetailDoodadRenderer&&) = delete;
+    DetailDoodadRenderer& operator=(DetailDoodadRenderer&&) = delete;
 
     // Keeps the chunks' generator inputs and loads every detail model their layers can produce.
     // `prepared`: DetailChunk::from of every chunk in `adt.chunks` order, built by the streaming thread

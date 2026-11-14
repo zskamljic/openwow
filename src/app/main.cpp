@@ -58,7 +58,12 @@ struct WindowDeleter {
 
 struct SdlSession {
     bool ok = SDL_Init(SDL_INIT_VIDEO);
+    SdlSession() = default;
     ~SdlSession() { SDL_Quit(); }
+    SdlSession(const SdlSession&) = delete;
+    SdlSession& operator=(const SdlSession&) = delete;
+    SdlSession(SdlSession&&) = delete;
+    SdlSession& operator=(SdlSession&&) = delete;
 };
 
 // Points the options at what the server decided about the character we play: the map, the position

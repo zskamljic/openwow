@@ -71,7 +71,12 @@ struct SpellKitData {
 // concrete DbVisualCatalog keeps stable pointers by caching each row in its map).
 class VisualCatalog {
 public:
+    VisualCatalog() = default;
     virtual ~VisualCatalog() = default;
+    VisualCatalog(const VisualCatalog&) = delete;
+    VisualCatalog& operator=(const VisualCatalog&) = delete;
+    VisualCatalog(VisualCatalog&&) = delete;
+    VisualCatalog& operator=(VisualCatalog&&) = delete;
     virtual const SpellVisualData* visualOf(std::uint32_t spellId) = 0; // null: that spell has none
     virtual const SpellKitData* kitOf(std::uint32_t kitId) = 0;         // null: none (or the id is 0)
 };
@@ -81,7 +86,12 @@ public:
 // ready() must call modelReady even for models it asked before (it is the ask that starts the read).
 class ModelHost {
 public:
+    ModelHost() = default;
     virtual ~ModelHost() = default;
+    ModelHost(const ModelHost&) = delete;
+    ModelHost& operator=(const ModelHost&) = delete;
+    ModelHost(ModelHost&&) = delete;
+    ModelHost& operator=(ModelHost&&) = delete;
     virtual bool modelReady(const std::string& model) = 0;
     // Standalone instances (missiles, a world effect) and things hung on a unit's attachment point.
     // Both return 0 when the model cannot be placed; removing it is removeUnit.

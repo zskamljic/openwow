@@ -22,6 +22,8 @@ struct TableFixture {
     ~TableFixture() { lua_close(m_l); }
     TableFixture(const TableFixture&) = delete;
     TableFixture& operator=(const TableFixture&) = delete;
+    TableFixture(TableFixture&&) = delete;
+    TableFixture& operator=(TableFixture&&) = delete;
 
     std::string str(const char* code) const {
         if (luaL_dostring(m_l, code) != 0) {

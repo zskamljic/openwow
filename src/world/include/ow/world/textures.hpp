@@ -80,6 +80,10 @@ public:
                                                                                           const vfs::FileSystem& fs);
     // Every TextureRef must be gone by now: World destroys its renderers first.
     ~TextureCache();
+    TextureCache(const TextureCache&) = delete;
+    TextureCache& operator=(const TextureCache&) = delete;
+    TextureCache(TextureCache&&) = delete;
+    TextureCache& operator=(TextureCache&&) = delete;
 
     // The texture at `path` with `mode` addressing, loading it on first use. Uploads are recorded into
     // `uploader`: flush it before the slot is sampled. Never fails: problems log a warning and give

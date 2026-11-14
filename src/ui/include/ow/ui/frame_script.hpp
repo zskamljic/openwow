@@ -53,6 +53,8 @@ protected:
     ~FrameFactory() = default;
     FrameFactory(const FrameFactory&) = default;
     FrameFactory& operator=(const FrameFactory&) = default;
+    FrameFactory(FrameFactory&&) = default;
+    FrameFactory& operator=(FrameFactory&&) = default;
 };
 
 class FrameScript {
@@ -63,6 +65,8 @@ public:
     ~FrameScript();
     FrameScript(const FrameScript&) = delete;
     FrameScript& operator=(const FrameScript&) = delete;
+    FrameScript(FrameScript&&) = delete;
+    FrameScript& operator=(FrameScript&&) = delete;
 
     [[nodiscard]] ScriptVm& vm() const noexcept { return m_vm; }
     [[nodiscard]] FrameRegistry& registry() const noexcept { return m_registry; }

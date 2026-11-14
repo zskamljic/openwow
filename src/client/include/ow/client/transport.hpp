@@ -17,7 +17,12 @@ namespace ow::client {
 
 class Transport {
 public:
+    Transport() = default;
     virtual ~Transport() = default;
+    Transport(const Transport&) = delete;
+    Transport& operator=(const Transport&) = delete;
+    Transport(Transport&&) = delete;
+    Transport& operator=(Transport&&) = delete;
     virtual std::expected<void, std::string> send(std::uint32_t opcode, std::span<const std::uint8_t> payload) = 0;
     // One packet, or net::kReceiveTimedOut when none came within the transport's timeout (harmless:
     // the caller asks again), or another error once the connection is gone.

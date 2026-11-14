@@ -119,6 +119,10 @@ public:
     create(const gx::Device& device, TextureCache& textures, const FrameUniforms& uniforms, vk::Format colorFormat,
            vk::Format depthFormat);
     ~ParticleSystem();
+    ParticleSystem(const ParticleSystem&) = delete;
+    ParticleSystem& operator=(const ParticleSystem&) = delete;
+    ParticleSystem(ParticleSystem&&) = delete;
+    ParticleSystem& operator=(ParticleSystem&&) = delete;
 
     // Once per frame for each visible instance whose model has emitters. `key` identifies the
     // instance; `textures` holds the texture slot of each emitter (parallel to model.particleEmitters);

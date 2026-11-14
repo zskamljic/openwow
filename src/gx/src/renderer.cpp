@@ -44,6 +44,8 @@ public:
     }
     ReadbackBuffer(const ReadbackBuffer&) = delete;
     ReadbackBuffer& operator=(const ReadbackBuffer&) = delete;
+    ReadbackBuffer(ReadbackBuffer&&) = delete;
+    ReadbackBuffer& operator=(ReadbackBuffer&&) = delete;
 
     [[nodiscard]] vk::Buffer buffer() const { return m_buffer; }
     const void* data() {

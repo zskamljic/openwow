@@ -96,6 +96,10 @@ public:
     create(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures, const FrameUniforms& uniforms,
            vk::Format colorFormat, vk::Format depthFormat);
     ~M2Renderer();
+    M2Renderer(const M2Renderer&) = delete;
+    M2Renderer& operator=(const M2Renderer&) = delete;
+    M2Renderer(M2Renderer&&) = delete;
+    M2Renderer& operator=(M2Renderer&&) = delete;
 
     void addPlacements(std::span<const formats::AdtDoodadPlacement> placements, gx::Uploader& uploader);
     void addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader);

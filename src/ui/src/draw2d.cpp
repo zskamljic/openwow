@@ -35,6 +35,8 @@ struct FtLibrary {
     }
     FtLibrary(const FtLibrary&) = delete;
     FtLibrary& operator=(const FtLibrary&) = delete;
+    FtLibrary(FtLibrary&&) = delete;
+    FtLibrary& operator=(FtLibrary&&) = delete;
 };
 
 struct FtFace {
@@ -47,6 +49,8 @@ struct FtFace {
     }
     FtFace(const FtFace&) = delete;
     FtFace& operator=(const FtFace&) = delete;
+    FtFace(FtFace&&) = delete;
+    FtFace& operator=(FtFace&&) = delete;
 };
 
 // A FreeType bitmap's rows, `pitch` bytes apart (FT_PIXEL_MODE_GRAY: a byte a texel, top row first).

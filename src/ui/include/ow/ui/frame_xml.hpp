@@ -29,6 +29,8 @@ public:
     ~FrameXmlLoader();
     FrameXmlLoader(const FrameXmlLoader&) = delete;
     FrameXmlLoader& operator=(const FrameXmlLoader&) = delete;
+    FrameXmlLoader(FrameXmlLoader&&) = delete;
+    FrameXmlLoader& operator=(FrameXmlLoader&&) = delete;
 
     /// orig: 0x00814340. False when the TOC cannot be read.
     bool loadToc(std::string_view tocPath, LoadLog& log);

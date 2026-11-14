@@ -146,6 +146,8 @@ public:
     ~Spellbook();
     Spellbook(const Spellbook&) = delete;
     Spellbook& operator=(const Spellbook&) = delete;
+    Spellbook(Spellbook&&) = delete;
+    Spellbook& operator=(Spellbook&&) = delete;
 
     // Null for an id Spell.dbc does not have.
     const SpellInfo* find(std::uint32_t id) const;

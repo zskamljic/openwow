@@ -79,6 +79,10 @@ public:
     // no public constructor (docs/ARCHITECTURE.md, error policy).
     [[nodiscard]] static std::expected<std::unique_ptr<FrameUniforms>, std::string> create(const gx::Device& device);
     ~FrameUniforms();
+    FrameUniforms(const FrameUniforms&) = delete;
+    FrameUniforms& operator=(const FrameUniforms&) = delete;
+    FrameUniforms(FrameUniforms&&) = delete;
+    FrameUniforms& operator=(FrameUniforms&&) = delete;
     void update(std::uint32_t frameSlot, const SceneUniformData& data);
     [[nodiscard]] vk::DescriptorSetLayout layout() const { return *m_layout; }
     [[nodiscard]] vk::DescriptorSet set(std::uint32_t frameSlot) const { return *m_frames[frameSlot].set; }
@@ -114,6 +118,10 @@ public:
     create(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,
            vk::Format depthFormat, const core::RandomTable& randomTable = core::fallbackRandomTable());
     ~World();
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+    World(World&&) = delete;
+    World& operator=(World&&) = delete;
 
     // Opens `mapDirectory` and loads every tile within the stream distance of world (x, y) before
     // returning (so the first frame is complete). Returns the number of tiles loaded.

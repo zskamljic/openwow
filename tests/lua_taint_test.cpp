@@ -32,6 +32,8 @@ struct TaintFixture {
     ~TaintFixture() { lua_close(m_l); }
     TaintFixture(const TaintFixture&) = delete;
     TaintFixture& operator=(const TaintFixture&) = delete;
+    TaintFixture(TaintFixture&&) = delete;
+    TaintFixture& operator=(TaintFixture&&) = delete;
 
     // One execution of `code`; returns the single result as a string. A raised error, or a chunk
     // that left the wrong number of results, comes back as a readable marker so one bad

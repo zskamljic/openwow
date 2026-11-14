@@ -33,6 +33,8 @@ struct ExpatParser {
     }
     ExpatParser(const ExpatParser&) = delete;
     ExpatParser& operator=(const ExpatParser&) = delete;
+    ExpatParser(ExpatParser&&) = delete;
+    ExpatParser& operator=(ExpatParser&&) = delete;
 };
 
 // The document is built top-down: `open` holds the path from the root to the element being read.

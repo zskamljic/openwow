@@ -56,8 +56,11 @@ template <typename Schema> std::expected<DbcStore<Schema>, std::string> loadDbc(
 class Database {
 public:
     explicit Database(const vfs::FileSystem& fs) : m_fs(fs) {}
+    ~Database() = default;
     Database(const Database&) = delete;
     Database& operator=(const Database&) = delete;
+    Database(Database&&) = delete;
+    Database& operator=(Database&&) = delete;
 
     template <typename Schema>
     std::expected<std::reference_wrapper<const DbcStore<Schema>>, std::string> table() const {
@@ -99,7 +102,12 @@ public:
 
 private:
     struct TableBase {
+        TableBase() = default;
         virtual ~TableBase() = default;
+        TableBase(const TableBase&) = delete;
+        TableBase& operator=(const TableBase&) = delete;
+        TableBase(TableBase&&) = delete;
+        TableBase& operator=(TableBase&&) = delete;
     };
     template <typename Schema> struct Table final : TableBase {
         explicit Table(DbcStore<Schema> s) : store(std::move(s)) {}

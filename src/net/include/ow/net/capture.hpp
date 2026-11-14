@@ -51,6 +51,8 @@ public:
 
     CaptureFileWriter(CaptureFileWriter&&) noexcept;
     CaptureFileWriter& operator=(CaptureFileWriter&&) noexcept;
+    CaptureFileWriter(const CaptureFileWriter&) = delete;
+    CaptureFileWriter& operator=(const CaptureFileWriter&) = delete;
     ~CaptureFileWriter();
 
 private:

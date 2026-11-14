@@ -25,6 +25,8 @@ struct LuaFixture {
 
     LuaFixture(const LuaFixture&) = delete;
     LuaFixture& operator=(const LuaFixture&) = delete;
+    LuaFixture(LuaFixture&&) = delete;
+    LuaFixture& operator=(LuaFixture&&) = delete;
 
     // Evaluates `code`, which must leave exactly one number on the stack.
     double eval(const char* code) const {

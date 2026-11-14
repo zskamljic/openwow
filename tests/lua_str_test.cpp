@@ -21,6 +21,8 @@ struct StrFixture {
     ~StrFixture() { lua_close(m_l); }
     StrFixture(const StrFixture&) = delete;
     StrFixture& operator=(const StrFixture&) = delete;
+    StrFixture(StrFixture&&) = delete;
+    StrFixture& operator=(StrFixture&&) = delete;
 
     // Runs `code` and returns its string result.
     std::string str(const char* code) const {

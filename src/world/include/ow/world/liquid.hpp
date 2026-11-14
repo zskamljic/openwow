@@ -119,6 +119,10 @@ public:
     LiquidRenderer(const gx::Device& device, const vfs::FileSystem& fs, TextureCache& textures,
                    const FrameUniforms& uniforms, vk::Format colorFormat, vk::Format depthFormat, LiquidTypes types);
     ~LiquidRenderer();
+    LiquidRenderer(const LiquidRenderer&) = delete;
+    LiquidRenderer& operator=(const LiquidRenderer&) = delete;
+    LiquidRenderer(LiquidRenderer&&) = delete;
+    LiquidRenderer& operator=(LiquidRenderer&&) = delete;
 
     void addTile(const formats::AdtFile& adt, int tx, int ty, gx::Uploader& uploader);
     // A WMO group's MLIQ, placed with world = rotation * modelPoint + position. `type` is the

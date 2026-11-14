@@ -180,8 +180,11 @@ public:
     // byte and stored r lowest. Static, so the tests can pin it (T-0175).
     static std::uint32_t pack(glm::vec4 color);
 
+    ~Draw2d() = default;
     Draw2d(const Draw2d&) = delete;
     Draw2d& operator=(const Draw2d&) = delete;
+    Draw2d(Draw2d&&) = delete;
+    Draw2d& operator=(Draw2d&&) = delete;
 
 private:
     Draw2d() = default;

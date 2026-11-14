@@ -80,6 +80,8 @@ public:
     ~Hud();
     Hud(const Hud&) = delete;
     Hud& operator=(const Hud&) = delete;
+    Hud(Hud&&) = delete;
+    Hud& operator=(Hud&&) = delete;
 
     // One SDL event while in the world: clicks and Tab target, the right button attacks, Escape
     // clears the target. False when the event is not the HUD's (Escape with nothing targeted: the

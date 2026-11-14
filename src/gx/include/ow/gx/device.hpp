@@ -63,6 +63,8 @@ public:
 
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
+    Device(Device&&) = delete;
+    Device& operator=(Device&&) = delete;
     ~Device();
 
 private:
@@ -80,7 +82,12 @@ private:
     std::string m_name;
 
     struct RetiredBase {
+        RetiredBase() = default;
         virtual ~RetiredBase() = default;
+        RetiredBase(const RetiredBase&) = delete;
+        RetiredBase& operator=(const RetiredBase&) = delete;
+        RetiredBase(RetiredBase&&) = delete;
+        RetiredBase& operator=(RetiredBase&&) = delete;
     };
     template <typename T> struct Retired final : RetiredBase {
         explicit Retired(T&& v) : value(std::move(v)) {}
