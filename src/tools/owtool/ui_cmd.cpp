@@ -121,7 +121,10 @@ void setCharacter(ow::ui::Interface& ui, const std::string& character) {
     c.level = number(f[4]);
 }
 
-int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
+namespace {
+
+// owtool ui load's options.
+struct LoadArgs {
     int debugLevel = 0;
     bool game = false;
     bool enterWorld = false;
@@ -132,42 +135,75 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     std::optional<std::pair<float, float>> screen;
     std::optional<float> pixelHeight; // --pixels: the window's height in pixels, which fonts are rasterised at
     std::vector<std::pair<std::string, std::string>> events; // --event NAME ARG: fired after the load, in order
+};
+
+std::optional<LoadArgs> parseLoadArgs(const std::vector<std::string>& args) {
+    LoadArgs a;
     ow::core::ArgParser p{std::span{args}.subspan(1), "owtool ui load"};
     while (p.next()) {
         if (p.is("--game")) {
-            game = true;
+            a.game = true;
         } else if (p.is("--enter-world")) {
-            enterWorld = true;
+            a.enterWorld = true;
         } else if (p.is("--character")) {
-            character = p.text();
+            a.character = p.text();
         } else if (p.is("--list-frames")) {
-            listFrames = true;
+            a.listFrames = true;
         } else if (p.is("--draw-list")) {
-            printDrawList = true;
+            a.printDrawList = true;
         } else if (p.is("--debug")) {
-            debugLevel = p.asInt32(debugLevel); // the client's FrameXML_Debug levels are small ints
+            a.debugLevel = p.asInt32(a.debugLevel); // the client's FrameXML_Debug levels are small ints
         } else if (p.is("--lua")) {
-            luaFile = p.text();
+            a.luaFile = p.text();
         } else if (p.is("--screen")) {
             const float width = p.asFloat();
-            screen = std::pair{width, p.asFloat()};
+            a.screen = std::pair{width, p.asFloat()};
         } else if (p.is("--pixels")) {
-            pixelHeight = p.asFloat();
+            a.pixelHeight = p.asFloat();
         } else if (p.is("--event")) {
             std::string name(p.text());
-            events.emplace_back(std::move(name), std::string(p.text()));
+            a.events.emplace_back(std::move(name), std::string(p.text()));
         } else {
             p.fail("unknown option");
         }
     }
     if (p.failed()) {
         std::println(stderr, "owtool ui load: {}", p.what());
+        return std::nullopt;
+    }
+    return a;
+}
+
+// The names, for the diff against the original's frame list (T-0146). Sorted so the diff does
+// not depend on creation order.
+void listFrameNames(const ow::ui::FrameRegistry& registry) {
+    std::vector<std::pair<std::string, bool>> names; // name, isFrame
+    for (const auto& frame : registry.frames()) {
+        names.emplace_back(std::string(frame->name()), true);
+    }
+    for (const auto& frame : registry.frames()) {
+        for (const auto* region : frame->regions()) {
+            names.emplace_back(std::string(region->name()), false);
+        }
+    }
+    std::ranges::sort(names);
+    for (const auto& [name, isFrame] : names) {
+        std::println("{} {}", isFrame ? "frame" : "region", name);
+    }
+}
+
+} // namespace
+
+int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
+    const auto parsed = parseLoadArgs(args);
+    if (!parsed) {
         return 2;
     }
-    ow::ui::InterfaceOptions options{.game = game, .pixelHeight = pixelHeight, .debugLevel = debugLevel};
-    if (screen) {
-        options.screenWidth = screen->first;
-        options.screenHeight = screen->second;
+    const LoadArgs& a = *parsed;
+    ow::ui::InterfaceOptions options{.game = a.game, .pixelHeight = a.pixelHeight, .debugLevel = a.debugLevel};
+    if (a.screen) {
+        options.screenWidth = a.screen->first;
+        options.screenHeight = a.screen->second;
     }
     auto created = ow::ui::Interface::create(fs, options);
     if (!created) {
@@ -175,28 +211,28 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
         return 1;
     }
     ow::ui::Interface& ui = **created;
-    if (!character.empty()) {
-        setCharacter(ui, character);
+    if (!a.character.empty()) {
+        setCharacter(ui, a.character);
     }
     const ow::ui::FrameRegistry& registry = ui.registry();
     ow::ui::ScriptVm* vm = &ui.vm();
     ow::ui::LoadLog log;
     const bool ok = ui.load(args[0], log);
     std::print("{}", log.text());
-    if (enterWorld) {
+    if (a.enterWorld) {
         ui.enterWorld();
     }
     // What LoadAddOn loaded, as the client appends it to FrameXML.log.
     std::print("{}", ui.addOnLog().text());
     // What the client does next, e.g. SET_GLUE_SCREEN login when it shows the login screen: the
     // options panels fill in their labels then (BlizzardOptionsPanel_OnEvent).
-    for (const auto& [event, arg] : events) {
+    for (const auto& [event, arg] : a.events) {
         const std::array eventArgs{arg};
         ui.script().fireEvent(event, eventArgs);
     }
     // One frame's layout for drawing, as the client lays out what it shows.
     const ow::ui::DrawList& drawList = ui.layout();
-    if (printDrawList && luaFile.empty()) {
+    if (a.printDrawList && a.luaFile.empty()) {
         printDrawItems(drawList);
     }
     std::println(stderr, "{} frames, {} templates, {} load-log problems, {} Lua errors", registry.frames().size(),
@@ -204,28 +240,14 @@ int runLoad(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args)
     for (const auto& error : vm->errors()) {
         std::println(stderr, "lua: {}", error);
     }
-    if (listFrames) {
-        // The names, for the diff against the original's frame list (T-0146). Sorted so the diff does
-        // not depend on creation order.
-        std::vector<std::pair<std::string, bool>> names; // name, isFrame
-        for (const auto& frame : registry.frames()) {
-            names.emplace_back(std::string(frame->name()), true);
-        }
-        for (const auto& frame : registry.frames()) {
-            for (const auto* region : frame->regions()) {
-                names.emplace_back(std::string(region->name()), false);
-            }
-        }
-        std::ranges::sort(names);
-        for (const auto& [name, isFrame] : names) {
-            std::println("{} {}", isFrame ? "frame" : "region", name);
-        }
+    if (a.listFrames) {
+        listFrameNames(registry);
     }
-    if (!luaFile.empty()) {
-        if (!runLuaFile(*vm, luaFile)) {
+    if (!a.luaFile.empty()) {
+        if (!runLuaFile(*vm, a.luaFile)) {
             return 1;
         }
-        if (printDrawList) {
+        if (a.printDrawList) {
             printDrawItems(ui.layout());
         }
     }

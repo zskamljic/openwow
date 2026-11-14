@@ -41,6 +41,33 @@ struct Vertex {
 static_assert(sizeof(Vertex) == 20);
 // NOLINTEND(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
 
+// The skin's vertices as detail.vert reads them; nothing when one indexes past the model's.
+std::optional<std::vector<Vertex>> detailVertices(const formats::M2Model& m2, const formats::M2Skin& skin) {
+    std::vector<Vertex> vertices;
+    vertices.reserve(skin.vertices.size());
+    for (auto const vi : skin.vertices) {
+        if (vi >= m2.vertices.size()) {
+            return std::nullopt;
+        }
+        const auto& v = m2.vertices[vi];
+        vertices.push_back({.pos = {v.position[0], v.position[1], v.position[2]}, .uv = {v.uv0[0], v.uv0[1]}});
+    }
+    return vertices;
+}
+
+// A batch's texture when it names a file (type 0) through the lookup table; null otherwise.
+const formats::M2Texture* batchFileTexture(const formats::M2Model& m2, const formats::M2Batch& b) {
+    if (b.textureComboIndex >= m2.textureLookup.size()) {
+        return nullptr;
+    }
+    const auto texIndex = m2.textureLookup[b.textureComboIndex];
+    if (texIndex < 0 || static_cast<std::size_t>(texIndex) >= m2.textures.size()) {
+        return nullptr;
+    }
+    const auto& tex = m2.textures[static_cast<std::size_t>(texIndex)];
+    return tex.type == 0 ? &tex : nullptr;
+}
+
 struct PushConstants {
     glm::ivec4 params; // x: texture slot
     glm::vec4 fade;    // x: distance where doodads vanish, y: 1 / fade length
@@ -142,6 +169,94 @@ DetailChunk DetailChunk::from(const formats::AdtChunk& chunk, int tileX, int til
     return d;
 }
 
+namespace {
+
+// The effect of cell (x, y): none where the chunk says so, in a hole, or for a layer without one.
+const GroundEffects::Effect* cellEffect(const DetailChunk& chunk, const GroundEffects& effects, std::uint32_t x,
+                                        std::uint32_t y) {
+    if (((chunk.noEffect[y] >> x) & 1) != 0) {
+        return nullptr;
+    }
+    if ((chunk.holes & (1u << ((x >> 1) + (y >> 1) * 4))) != 0) {
+        return nullptr;
+    }
+    const std::uint32_t layer = (chunk.lowQualityLayer[y] >> (x * 2)) & 3;
+    if (layer >= chunk.layerCount) {
+        return nullptr;
+    }
+    const auto effectIt = effects.effects.find(chunk.layerEffects[layer]);
+    return effectIt != effects.effects.end() ? &effectIt->second : nullptr;
+}
+
+// Doodad `id` at cell-local (ox, oy) of cell (x, y): on the ground triangle under it, tinted and shadowed; nothing
+// on a slope too steep. Its rotation and scale are left to the caller (they come from the random stream after it).
+std::optional<DetailPlacement> placeInCell(const DetailChunk& chunk, const GroundEffects& effects, std::uint32_t x,
+                                           std::uint32_t y, float ox, float oy, std::uint32_t id) {
+    // The cell is a fan of four triangles around its centre vertex; pick the one under the
+    // point (the client keys them 0 left, 1 top, 2 bottom, 3 right).
+    const int tri = (oy < ox ? 1 : 0) + (ox + oy > kUnit ? 2 : 0);
+    static constexpr std::array<std::array<std::array<std::uint32_t, 2>, 2>, 4> kEdges{
+        {
+            {{{1, 0}, {0, 0}}}, // left: (row+1, col), (row, col)
+            {{{0, 0}, {0, 1}}}, // top
+            {{{1, 1}, {1, 0}}}, // bottom
+            {{{0, 1}, {1, 1}}}, // right
+        },
+    };
+    const auto& edge = kEdges[static_cast<std::size_t>(tri)];
+    const std::size_t ia = outer(y + edge[0][0], x + edge[0][1]);
+    const std::size_t ib = outer(y + edge[1][0], x + edge[1][1]);
+    const std::size_t ic = centre(y, x);
+    // Cell-local (ox, oy) of the three vertices.
+    const glm::vec2 a(static_cast<float>(edge[0][1]) * kUnit, static_cast<float>(edge[0][0]) * kUnit);
+    const glm::vec2 b(static_cast<float>(edge[1][1]) * kUnit, static_cast<float>(edge[1][0]) * kUnit);
+    const glm::vec2 c(kHalfUnit, kHalfUnit);
+    // World offsets: ox runs along -y, oy along -x.
+    const auto world = [&](glm::vec2 p, std::size_t v) { return glm::vec3(-p.y, -p.x, chunk.heights[v]); };
+    const glm::vec3 pa = world(a, ia);
+    const glm::vec3 pb = world(b, ib);
+    const glm::vec3 pc = world(c, ic);
+    glm::vec3 normal = glm::cross(pb - pa, pc - pa);
+    if (normal.z < 0.0f) {
+        normal = -normal;
+    }
+    normal = glm::normalize(normal);
+    if (normal.z < kMinNormalZ) {
+        return std::nullopt;
+    }
+
+    // Barycentric weights of (ox, oy) in the triangle (for the vertex colour).
+    const glm::vec2 p(ox, oy);
+    const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+    const float wb = ((p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)) / area;
+    const float wc = ((b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)) / area;
+    const float wa = 1.0f - wb - wc;
+
+    DetailPlacement placement;
+    placement.doodadId = id;
+    placement.normal = normal;
+    const auto doodadIt = effects.doodads.find(id);
+    const bool tinted = doodadIt == effects.doodads.end() || (doodadIt->second.flags & 2) == 0;
+    if (tinted && chunk.vertexColors) {
+        tintPlacement(placement, *chunk.vertexColors, ia, ib, ic, wa, wb, wc);
+    }
+    if (chunk.shadow) {
+        const auto sx = static_cast<int>(std::nearbyint((ox + static_cast<float>(x) * kUnit) * kShadowScale - 0.5f));
+        const auto sy = static_cast<int>(std::nearbyint((oy + static_cast<float>(y) * kUnit) * kShadowScale - 0.5f));
+        // The client indexes the bitmap linearly, so x = 64 reads the next row's first texel.
+        const int bit = sy * 64 + sx;
+        if (bit >= 0 && bit < 64 * 64 && (*chunk.shadow)[static_cast<std::size_t>(bit)]) {
+            placement.color[3] = 0;
+        }
+    }
+    // The plane is in cell-local world offsets (-oy, -ox); the cell starts at (-y*U, -x*U).
+    const float pz = pa.z - (normal.x * (-oy - pa.x) + normal.y * (-ox - pa.y)) / normal.z;
+    placement.position = glm::vec3(-(oy + static_cast<float>(y) * kUnit), -(ox + static_cast<float>(x) * kUnit), pz);
+    return placement;
+}
+
+} // namespace
+
 // orig: CMapChunk::CreateDetailDoodads @ 0x7D3390
 void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effects, std::uint32_t density,
                            const core::RandomTable& table, std::vector<DetailPlacement>& out) {
@@ -161,101 +276,30 @@ void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effect
     // Pass 2: scatter the cell's effect over it.
     for (std::uint32_t i = 0; i < density; ++i) {
         const auto [x, y] = samples[i];
-        if (((chunk.noEffect[y] >> x) & 1) != 0) {
+        const auto* effect = cellEffect(chunk, effects, x, y);
+        if (effect == nullptr) {
             continue;
         }
-        if ((chunk.holes & (1u << ((x >> 1) + (y >> 1) * 4))) != 0) {
-            continue;
-        }
-        const std::uint32_t layer = (chunk.lowQualityLayer[y] >> (x * 2)) & 3;
-        if (layer >= chunk.layerCount) {
-            continue;
-        }
-        const auto effectIt = effects.effects.find(chunk.layerEffects[layer]);
-        if (effectIt == effects.effects.end()) {
-            continue;
-        }
-        const auto& effect = effectIt->second;
 
         // 16-entry pick table: each doodad takes `weight` slots, stepping by 13 (coprime with 16,
         // so 16 steps visit every slot); unclaimed slots cycle through the four doodads.
-        const std::array<std::uint32_t, 16> slots = effectSlots(effect);
+        const std::array<std::uint32_t, 16> slots = effectSlots(*effect);
 
-        for (std::uint32_t j = 0; j < effect.density; ++j) {
+        for (std::uint32_t j = 0; j < effect->density; ++j) {
             const float ox = rng.nextSigned() * kHalfUnit + kHalfUnit; // across columns (towards -y)
             const float oy = rng.nextSigned() * kHalfUnit + kHalfUnit; // across rows (towards -x)
             const std::uint32_t id = slots[(j + i) & 15];
             if (id == 0) {
                 continue;
             }
-
-            // The cell is a fan of four triangles around its centre vertex; pick the one under the
-            // point (the client keys them 0 left, 1 top, 2 bottom, 3 right).
-            const int tri = (oy < ox ? 1 : 0) + (ox + oy > kUnit ? 2 : 0);
-            static constexpr std::array<std::array<std::array<std::uint32_t, 2>, 2>, 4> kEdges{
-                {
-                    {{{1, 0}, {0, 0}}}, // left: (row+1, col), (row, col)
-                    {{{0, 0}, {0, 1}}}, // top
-                    {{{1, 1}, {1, 0}}}, // bottom
-                    {{{0, 1}, {1, 1}}}, // right
-                },
-            };
-            const auto& edge = kEdges[static_cast<std::size_t>(tri)];
-            const std::size_t ia = outer(y + edge[0][0], x + edge[0][1]);
-            const std::size_t ib = outer(y + edge[1][0], x + edge[1][1]);
-            const std::size_t ic = centre(y, x);
-            // Cell-local (ox, oy) of the three vertices.
-            const glm::vec2 a(static_cast<float>(edge[0][1]) * kUnit, static_cast<float>(edge[0][0]) * kUnit);
-            const glm::vec2 b(static_cast<float>(edge[1][1]) * kUnit, static_cast<float>(edge[1][0]) * kUnit);
-            const glm::vec2 c(kHalfUnit, kHalfUnit);
-            // World offsets: ox runs along -y, oy along -x.
-            const auto world = [&](glm::vec2 p, std::size_t v) { return glm::vec3(-p.y, -p.x, chunk.heights[v]); };
-            const glm::vec3 pa = world(a, ia);
-            const glm::vec3 pb = world(b, ib);
-            const glm::vec3 pc = world(c, ic);
-            glm::vec3 normal = glm::cross(pb - pa, pc - pa);
-            if (normal.z < 0.0f) {
-                normal = -normal;
-            }
-            normal = glm::normalize(normal);
-            if (normal.z < kMinNormalZ) {
+            auto placement = placeInCell(chunk, effects, x, y, ox, oy, id);
+            if (!placement) {
                 continue;
             }
-
-            // Barycentric weights of (ox, oy) in the triangle (for the vertex colour).
-            const glm::vec2 p(ox, oy);
-            const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-            const float wb = ((p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)) / area;
-            const float wc = ((b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)) / area;
-            const float wa = 1.0f - wb - wc;
-
-            DetailPlacement placement;
-            placement.doodadId = id;
-            placement.normal = normal;
-            const auto doodadIt = effects.doodads.find(id);
-            const bool tinted = doodadIt == effects.doodads.end() || (doodadIt->second.flags & 2) == 0;
-            if (tinted && chunk.vertexColors) {
-                tintPlacement(placement, *chunk.vertexColors, ia, ib, ic, wa, wb, wc);
-            }
-            if (chunk.shadow) {
-                const auto sx =
-                    static_cast<int>(std::nearbyint((ox + static_cast<float>(x) * kUnit) * kShadowScale - 0.5f));
-                const auto sy =
-                    static_cast<int>(std::nearbyint((oy + static_cast<float>(y) * kUnit) * kShadowScale - 0.5f));
-                // The client indexes the bitmap linearly, so x = 64 reads the next row's first texel.
-                const int bit = sy * 64 + sx;
-                if (bit >= 0 && bit < 64 * 64 && (*chunk.shadow)[static_cast<std::size_t>(bit)]) {
-                    placement.color[3] = 0;
-                }
-            }
-            // The plane is in cell-local world offsets (-oy, -ox); the cell starts at (-y*U, -x*U).
-            const float pz = pa.z - (normal.x * (-oy - pa.x) + normal.y * (-ox - pa.y)) / normal.z;
-            placement.position =
-                glm::vec3(-(oy + static_cast<float>(y) * kUnit), -(ox + static_cast<float>(x) * kUnit), pz);
             // Only placed doodads consume these two numbers.
-            placement.rotation = (rng.nextSigned() + 1.0f) * kPi;
-            placement.scale = rng.nextSigned() * kScaleRange + 1.0f;
-            out.push_back(placement);
+            placement->rotation = (rng.nextSigned() + 1.0f) * kPi;
+            placement->scale = rng.nextSigned() * kScaleRange + 1.0f;
+            out.push_back(*placement);
         }
     }
 }
@@ -385,15 +429,11 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
         return nullptr;
     }
 
-    std::vector<Vertex> vertices;
-    vertices.reserve(skin->vertices.size());
-    for (auto const vi : skin->vertices) {
-        if (vi >= m2->vertices.size()) {
-            return nullptr;
-        }
-        const auto& v = m2->vertices[vi];
-        vertices.push_back({.pos = {v.position[0], v.position[1], v.position[2]}, .uv = {v.uv0[0], v.uv0[1]}});
+    const auto skinned = detailVertices(*m2, *skin);
+    if (!skinned) {
+        return nullptr;
     }
+    const std::vector<Vertex>& vertices = *skinned;
     auto model = std::make_unique<Model>();
     for (const auto& b : skin->batches) {
         if (b.skinSectionIndex >= skin->sections.size()) {
@@ -405,17 +445,11 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
             .indexCount = section.indexCount,
             .texture = static_cast<int>(TextureCache::kFallbackSlot),
         };
-        if (b.textureComboIndex < m2->textureLookup.size()) {
-            const auto texIndex = m2->textureLookup[b.textureComboIndex];
-            if (texIndex >= 0 && static_cast<std::size_t>(texIndex) < m2->textures.size()) {
-                const auto& tex = m2->textures[static_cast<std::size_t>(texIndex)];
-                const auto mode =
-                    static_cast<SamplerMode>((((tex.flags & 1) != 0) ? 0 : 1) | (((tex.flags & 2) != 0) ? 0 : 2));
-                if (tex.type == 0) {
-                    model->textures.push_back(m_textures.acquire(tex.filename, uploader, mode));
-                    batch.texture = static_cast<int>(model->textures.back().slot());
-                }
-            }
+        if (const auto* tex = batchFileTexture(*m2, b)) {
+            const auto mode =
+                static_cast<SamplerMode>((((tex->flags & 1) != 0) ? 0 : 1) | (((tex->flags & 2) != 0) ? 0 : 2));
+            model->textures.push_back(m_textures.acquire(tex->filename, uploader, mode));
+            batch.texture = static_cast<int>(model->textures.back().slot());
         }
         model->batches.push_back(batch);
     }
@@ -472,6 +506,45 @@ void DetailDoodadRenderer::addTile(const formats::AdtFile& adt, int tileX, int t
     }
 }
 
+std::size_t DetailDoodadRenderer::gatherChunk(Chunk& chunk, const Camera& camera) {
+    const glm::dvec2 d = glm::dvec2(chunk.centre) - glm::dvec2(camera.position);
+    const double distance = std::max(0.0, glm::length(d) - kChunkRadius);
+    if (distance >= m_distance) {
+        if (chunk.generated && distance > m_distance * 1.5) { // keep memory bounded while flying
+            chunk.generated = false;
+            chunk.placements = {};
+            chunk.buckets = {};
+        }
+        return 0;
+    }
+    if (!chunk.generated) {
+        generateDetailDoodads(chunk.source, m_effects, m_density, m_table, chunk.placements);
+        chunk.buckets.clear();
+        for (const auto& p : chunk.placements) {
+            const auto it = m_models.find(p.doodadId);
+            chunk.buckets.push_back(it != m_models.end() && it->second ? it->second->bucket : ~0u);
+        }
+        chunk.generated = true;
+    }
+    const glm::vec3 offset(chunk.source.origin - camera.position);
+    std::size_t added = 0;
+    for (std::size_t i = 0; i < chunk.placements.size(); ++i) {
+        if (chunk.buckets[i] == ~0u) {
+            continue;
+        }
+        const auto& p = chunk.placements[i];
+        m_buckets[chunk.buckets[i]].push_back({
+            .position = offset + p.position,
+            .rotation = p.rotation,
+            .normal = p.normal,
+            .scale = p.scale,
+            .color = p.color,
+        });
+        ++added;
+    }
+    return added;
+}
+
 void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& camera) {
     if (m_density == 0 || m_distance <= 0.0f) {
         return;
@@ -482,40 +555,7 @@ void DetailDoodadRenderer::draw(const gx::FrameContext& frame, const Camera& cam
 
     std::size_t total = 0;
     for (auto& chunk : m_chunks) {
-        const glm::dvec2 d = glm::dvec2(chunk.centre) - glm::dvec2(camera.position);
-        const double distance = std::max(0.0, glm::length(d) - kChunkRadius);
-        if (distance >= m_distance) {
-            if (chunk.generated && distance > m_distance * 1.5) { // keep memory bounded while flying
-                chunk.generated = false;
-                chunk.placements = {};
-                chunk.buckets = {};
-            }
-            continue;
-        }
-        if (!chunk.generated) {
-            generateDetailDoodads(chunk.source, m_effects, m_density, m_table, chunk.placements);
-            chunk.buckets.clear();
-            for (const auto& p : chunk.placements) {
-                const auto it = m_models.find(p.doodadId);
-                chunk.buckets.push_back(it != m_models.end() && it->second ? it->second->bucket : ~0u);
-            }
-            chunk.generated = true;
-        }
-        const glm::vec3 offset(chunk.source.origin - camera.position);
-        for (std::size_t i = 0; i < chunk.placements.size(); ++i) {
-            if (chunk.buckets[i] == ~0u) {
-                continue;
-            }
-            const auto& p = chunk.placements[i];
-            m_buckets[chunk.buckets[i]].push_back({
-                .position = offset + p.position,
-                .rotation = p.rotation,
-                .normal = p.normal,
-                .scale = p.scale,
-                .color = p.color,
-            });
-            ++total;
-        }
+        total += gatherChunk(chunk, camera);
     }
     if (total == 0) {
         return;

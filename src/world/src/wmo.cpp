@@ -567,6 +567,44 @@ void WmoRenderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& 
     }
 }
 
+namespace {
+
+// One group's batches of the pass (opaque or blended), its buffers bound before its first. `cull` is the cull mode
+// last set this pass, nothing before the first draw.
+template <typename Group>
+void drawGroupBatches(const vk::raii::CommandBuffer& cmd, vk::PipelineLayout layout, const Group& g, PushConstants& pc,
+                      std::optional<vk::CullModeFlags>& cull, bool blended) {
+    bool bound = false;
+    for (const auto& b : g.batches) {
+        if ((b.blendMode >= 2) != blended || b.indexCount == 0) {
+            continue;
+        }
+        if (!bound) {
+            cmd.bindVertexBuffers(0, {g.vertices.handle()}, {0});
+            cmd.bindIndexBuffer(g.indices.handle(), 0, vk::IndexType::eUint16);
+            bound = true;
+        }
+        const bool bakedLighting = (g.flags & formats::wmoGroupFlag::kHasVertexColors) != 0 &&
+                                   (g.flags & formats::wmoGroupFlag::kOutside) == 0;
+        pc.params = glm::ivec4(b.texture, static_cast<int>(b.blendMode), static_cast<int>(b.materialFlags),
+                               bakedLighting ? 1 : 0);
+        cmd.pushConstants<PushConstants>(layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+                                         0, pc);
+        // orig: the batch loops 0x007AC6A0, 0x007AC9F0, 0x007A9380 set render state 0x11 (culling) to
+        // !(MOMT flags & 0x4): back faces are culled unless the material is two-sided.
+        const auto want = (b.materialFlags & formats::wmoMaterialFlag::kTwoSided) != 0
+                              ? vk::CullModeFlags(vk::CullModeFlagBits::eNone)
+                              : vk::CullModeFlags(kBackFace);
+        if (cull != want) {
+            cmd.setCullMode(want);
+            cull = want;
+        }
+        cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
+    }
+}
+
+} // namespace
+
 void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, bool blended) const {
     const auto& cmd = frame.cmd;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, blended ? *m_blended : *m_opaque);
@@ -597,33 +635,7 @@ void WmoRenderer::drawPass(const gx::FrameContext& frame, const Camera& camera, 
                                                  glm::length(hi - lo) * 0.5f)) {
                 continue;
             }
-            bool bound = false;
-            for (const auto& b : g.batches) {
-                if ((b.blendMode >= 2) != blended || b.indexCount == 0) {
-                    continue;
-                }
-                if (!bound) {
-                    cmd.bindVertexBuffers(0, {g.vertices.handle()}, {0});
-                    cmd.bindIndexBuffer(g.indices.handle(), 0, vk::IndexType::eUint16);
-                    bound = true;
-                }
-                const bool bakedLighting = (g.flags & formats::wmoGroupFlag::kHasVertexColors) != 0 &&
-                                           (g.flags & formats::wmoGroupFlag::kOutside) == 0;
-                pc.params = glm::ivec4(b.texture, static_cast<int>(b.blendMode), static_cast<int>(b.materialFlags),
-                                       bakedLighting ? 1 : 0);
-                cmd.pushConstants<PushConstants>(
-                    *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, pc);
-                // orig: the batch loops 0x007AC6A0, 0x007AC9F0, 0x007A9380 set render state 0x11 (culling) to
-                // !(MOMT flags & 0x4): back faces are culled unless the material is two-sided.
-                const auto want = (b.materialFlags & formats::wmoMaterialFlag::kTwoSided) != 0
-                                      ? vk::CullModeFlags(vk::CullModeFlagBits::eNone)
-                                      : vk::CullModeFlags(kBackFace);
-                if (cull != want) {
-                    cmd.setCullMode(want);
-                    cull = want;
-                }
-                cmd.drawIndexed(b.indexCount, 1, b.firstIndex, 0, 0);
-            }
+            drawGroupBatches(cmd, *m_layout, g, pc, cull, blended);
         }
     }
 }

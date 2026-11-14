@@ -122,6 +122,9 @@ private:
         bool generated = false;
     };
     const Model* model(std::uint32_t doodadId, gx::Uploader& uploader);
+    // draw()'s part per chunk: generated when it comes near, freed when far, its placements into the model buckets.
+    // How many it added.
+    std::size_t gatherChunk(Chunk& chunk, const Camera& camera);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
