@@ -91,10 +91,10 @@ int hasAction(lua_State* L) {
     return 1;
 }
 
-// GetActionInfo(slot) (orig: 0x005A8F10): "spell", spellbook index, "spell", id; "item", id; "macro" and the macro's
-// index in the client's list + 1 (0x00564AB0; 0 for one we don't have); "equipmentset" and the set's name (nothing
-// for a set gone). Nothing for an empty slot. Not done: a companion's ("companion", index, "CRITTER"/"MOUNT"): not
-// kept.
+// GetActionInfo(slot) (orig: 0x005A8F10): "spell", spellbook index, "spell", id; a companion's spell "companion", its
+// index in its list + 1 (0x0053D990; 0 for one not in it), "CRITTER"/"MOUNT"/"UNKNOWN" (0x0053B410), id; "item",
+// id; "macro" and the macro's index in the client's list + 1 (0x00564AB0; 0 for one we don't have); "equipmentset"
+// and the set's name (nothing for a set gone). Nothing for an empty slot.
 int getActionInfo(lua_State* L) {
     const auto slot = slotArg(L, "Usage: GetActionInfo(slot)");
     const std::uint32_t action = slot ? actionAt(L, *slot) : 0;
@@ -120,6 +120,10 @@ int getActionInfo(lua_State* L) {
         lua_pushstring(L, "item");
         lua_pushnumber(L, action & 0x00FFFFFF);
         return 2;
+    }
+    if (lua::pushCompanion(L, action)) {
+        lua_pushnumber(L, action);
+        return 4;
     }
     lua_pushstring(L, "spell");
     std::size_t index = 0;

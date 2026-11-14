@@ -709,6 +709,11 @@ bool Session::itemQueryPending(std::uint32_t entry) const {
     return it != m_items.end() && !it->second;
 }
 
+bool Session::creatureQueryPending(std::uint32_t entry) const {
+    const auto it = m_creatureNames.find(entry);
+    return it != m_creatureNames.end() && !it->second;
+}
+
 const net::ItemStats* Session::cachedItemStats(std::uint32_t entry) const {
     const auto it = m_items.find(entry);
     return it != m_items.end() && it->second && it->second->found ? &*it->second : nullptr;
@@ -1322,6 +1327,18 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
         stopAttack();
         ++m_combatCancels;
     }
+}
+
+void Session::dismissCritter(std::uint64_t critter) {
+    core::ByteWriter w;
+    w.put(critter);
+    send(opcode::CMSG_DISMISS_CRITTER, w.data());
+}
+
+void Session::cancelAura(std::uint32_t spellId) {
+    core::ByteWriter w;
+    w.put(spellId);
+    send(opcode::CMSG_CANCEL_AURA, w.data());
 }
 
 void Session::stopAutoRepeat(bool send) {

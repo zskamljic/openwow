@@ -19,9 +19,6 @@ namespace schema = db::schema;
 
 constexpr std::uint32_t kAttrPassive = 0x40; // SPELL_ATTR0_PASSIVE: never on a bar, never cast
 constexpr std::uint32_t kEffectAttack = 78;  // SPELL_EFFECT_ATTACK
-constexpr std::uint32_t kEffectSummon = 28;  // SPELL_EFFECT_SUMMON
-constexpr std::uint32_t kAuraMounted = 78;   // SPELL_AURA_MOUNTED
-constexpr std::uint32_t kSummonSlotCompanion = 5;
 
 SpellTarget targetOf(std::uint32_t implicitTarget) {
     switch (implicitTarget) {
@@ -174,12 +171,14 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.visual = row->getUInt32(S::kSpellVisual0);
     info.passive = (row->getUInt32(S::kAttributes) & kAttrPassive) != 0;
     info.attack = row->getUInt32(S::kEffect0) == kEffectAttack;
+    if (const auto properties = m_db.table<schema::SummonProperties>()) {
+        const auto p = properties->get().find(row->getUInt32(S::kEffectMiscValueB0));
+        info.summonSlot = p ? p->getUInt32(schema::SummonProperties::kSlot) : 0;
+    }
     if (row->getUInt32(S::kEffectApplyAuraName0) == kAuraMounted) {
         info.companion = true;
-    } else if (row->getUInt32(S::kEffect0) == kEffectSummon) {
-        const auto properties = m_db.table<schema::SummonProperties>();
-        const auto p = properties ? properties->get().find(row->getUInt32(S::kEffectMiscValueB0)) : std::nullopt;
-        info.companion = p && p->getUInt32(schema::SummonProperties::kSlot) == kSummonSlotCompanion;
+    } else if (row->getUInt32(S::kEffect0) == kEffectSpellSummon) {
+        info.companion = info.summonSlot == kSummonSlotCompanion;
     }
     for (std::uint32_t a = 0; a < info.attributes.size(); ++a) {
         info.attributes[a] = row->getUInt32(S::kAttributes + a * 4);

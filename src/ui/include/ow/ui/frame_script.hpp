@@ -95,6 +95,7 @@ public:
     /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
     void registerActionApi();
     void registerEquipmentSetApi();
+    void registerCompanionApi();
     /// The chat functions (chat_api.cpp, T-0329): the chat windows and colours, sending, channels, languages.
     void registerChatApi();
     /// The movement functions the bindings call (movement_api.cpp, T-0341): MoveForwardStart, ToggleRun, ...

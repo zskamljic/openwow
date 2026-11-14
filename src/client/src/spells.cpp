@@ -8,6 +8,7 @@
 namespace ow::client {
 
 void SpellState::initialSpells(const net::InitialSpells& spells, std::uint32_t now) {
+    ++m_initialSpellsCount;
     const auto previous = m_known;
     m_known = spells.spells;
     std::ranges::sort(m_known);

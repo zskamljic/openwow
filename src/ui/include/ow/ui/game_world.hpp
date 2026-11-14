@@ -37,6 +37,11 @@ namespace ow::ui {
 /// and "%b" formats).
 using EventArg = std::variant<std::string, double, bool>;
 
+/// The companion list a companion spell is kept in (orig: 0x0053B410: Effect[0] SUMMON a critter, else
+/// EffectApplyAuraName[0] MOUNTED a mount, else neither). The Lua names are "CRITTER" and "MOUNT" (0x00ACCCC4); the
+/// action and cursor functions say "UNKNOWN" for the third.
+enum class CompanionType : std::uint8_t { Critter, Mount, Unknown };
+
 /// A spell as GetSpellInfo and the spellbook functions answer it (orig: 0x00540A30 and friends).
 struct SpellView {
     std::uint32_t id = 0;
@@ -53,6 +58,10 @@ struct SpellView {
     bool tradeSkill = false;   ///< Attributes 0x20
     bool channelNamed = false; ///< AttributesEx 0x20000000: the player's channel bar shows its name too
     bool reagents = false;     ///< a Reagent with a ReagentCount above 0 (IsConsumableAction, orig: 0x005A9360)
+    /// A companion (Spell_IsCompanion 0x008009B0) and its list; nothing for any other spell.
+    std::optional<CompanionType> companion{};
+    std::int32_t creature = 0; ///< EffectMiscValue[0]: a companion's creature (GetCompanionInfo's first value)
+    std::uint32_t activeIconId = 0; ///< activeIconID: GetCompanionInfo shows activeIcon only with one
 };
 
 /// The spellbook (orig: built by 0x00542030): every known spell in book order (0x00BE6D88, count 0x00BE8D98), the
@@ -222,6 +231,18 @@ enum class EquipmentSetSave : std::uint8_t { Sent, Held, Refused };
 struct EquipmentSwapResult {
     std::uint8_t result = 0;
     std::optional<std::string> name;
+};
+
+/// A companion list's news (docs/re/companions.md), in the client's order. Announce is the chat line a learned
+/// companion gets once its creature's name is known (orig: 0x00542030 / 0x0053EBC0: GameError_Show 0x3E,
+/// ERR_LEARN_COMPANION_S with `learnedName`), followed by the sort's UPDATE and COMPANION_LEARNED; UNLEARNED after one
+/// was removed (0x0053FAD0); COMPANION_UPDATE after the lists were sorted (0x0053CEC0, no type), when a MOUNTED aura
+/// came or went on the player (type Mount) and when the player's critter changed (type Critter; 0x0053B440).
+struct CompanionEvent {
+    enum class Kind : std::uint8_t { Announce, Learned, Unlearned, Update };
+    Kind kind = Kind::Update;
+    std::optional<CompanionType> type;
+    std::string learnedName;
 };
 
 /// A spell's numbers for the player as its tooltip shows them (T-0333; orig: the tooltip builder 0x006238A0 asks
@@ -445,6 +466,17 @@ public:
     virtual void useEquipmentSet(std::uint32_t /*index*/,
                                  const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& /*slots*/) {}
     [[nodiscard]] virtual std::vector<EquipmentSwapResult> takeEquipmentSwapResults() { return {}; }
+    // --- companions (T-0435; docs/re/companions.md) ----------------------------------------------------------
+    /// A companion list (orig: 0x00BE8DF8 count, 0x00BE8DFC spells; 0x10 per type), in the client's order.
+    [[nodiscard]] virtual std::span<const std::uint32_t> companions(CompanionType /*type*/) const { return {}; }
+    /// Whether a spell is on for the player (orig: Spell_C_IsSpellOn 0x00802CB0): a companion's critter is out, its
+    /// mount's MOUNTED aura is on, or a toggled spell's positive aura is.
+    [[nodiscard]] virtual bool spellOn(std::uint32_t /*spellId*/) const { return false; }
+    /// Turns a companion that is on off (orig: 0x00802F80's companion part): its critter dismissed, its aura
+    /// cancelled.
+    virtual void turnCompanionOff(std::uint32_t /*spellId*/) {}
+    /// The events since the last call, in order.
+    [[nodiscard]] virtual std::vector<CompanionEvent> takeCompanionEvents() { return {}; }
     /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.
     virtual void useAction(std::size_t /*slot*/) {}
     virtual void castSpell(std::uint32_t /*spellId*/) {}

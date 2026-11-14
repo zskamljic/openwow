@@ -236,6 +236,8 @@ public:
     [[nodiscard]] const net::ItemStats* cachedItemStats(std::uint32_t entry) const;
     // Whether the record of `entry` was asked for and its answer has not come yet.
     [[nodiscard]] bool itemQueryPending(std::uint32_t entry) const;
+    // The same for a creature's (CMSG_CREATURE_QUERY).
+    [[nodiscard]] bool creatureQueryPending(std::uint32_t entry) const;
     const net::GameObjectStats* gameObjectStats(std::uint32_t entry, std::uint64_t guid);
     const net::GuildInfo* guildInfo(std::uint32_t guildId);
     const net::PetName* petName(std::uint32_t petNumber, std::uint64_t guid);
@@ -451,6 +453,10 @@ public:
     [[nodiscard]] std::uint32_t autoRepeat() const { return m_autoRepeat; }
     // A successful cast of one starts it (orig: 0x00800A00 from Spell_C_CastSpell).
     void startAutoRepeat(std::uint32_t spellId) { m_autoRepeat = spellId; }
+    // What turning a companion off sends (orig: 0x00802F80): CMSG_DISMISS_CRITTER with the critter's guid, and
+    // CMSG_CANCEL_AURA with a spell whose aura the player has (a mount's).
+    void dismissCritter(std::uint64_t critter);
+    void cancelAura(std::uint32_t spellId);
     // orig: 0x00807560: nothing without one; else CMSG_CANCEL_AUTO_REPEAT_SPELL when `send`, and none. Not done: the
     // casts of it still in flight it ends (0x00806440) and the ranged attack animation it stops (0x0072AFE0).
     void stopAutoRepeat(bool send);

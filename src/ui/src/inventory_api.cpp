@@ -386,8 +386,9 @@ int getMoney(lua_State* L) {
 
 // --- the cursor ------------------------------------------------------------------------------------------
 
-/// GetCursorInfo for an action (orig: 0x00515200, cases 3 and 8): "spell", book index + 1, "spell"; "macro" and the
-/// macro's id (the client: its index + 1, 0x00564AB0; the UI has no macro list yet); "equipmentset" and the name.
+/// GetCursorInfo for an action (orig: 0x00515200, cases 3 and 8): "spell", book index + 1, "spell"; a companion's
+/// "companion", its index + 1, its type (lua::pushCompanion); "macro" and the macro's id (the client: its index + 1,
+/// 0x00564AB0; the UI has no macro list yet); "equipmentset" and the name.
 int pushCursorAction(lua_State* L, std::uint32_t action) {
     if (net::isEquipmentSetAction(action)) {
         // orig: case 0xD: "equipmentset" and the set's name; nothing for a set gone (0x005AE5C0).
@@ -405,6 +406,9 @@ int pushCursorAction(lua_State* L, std::uint32_t action) {
         lua_pushstring(L, "macro");
         lua_pushnumber(L, action & 0x0FFFFFFF);
         return 2;
+    }
+    if (lua::pushCompanion(L, action)) {
+        return 3;
     }
     std::size_t index = 0;
     if (const GameWorld* world = lua::worldOf(L); world != nullptr && world->spellBook() != nullptr) {

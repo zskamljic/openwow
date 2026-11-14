@@ -378,6 +378,9 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
                                             return info->reagents[i] != 0 &&
                                                    static_cast<std::int32_t>(info->reagentCounts[i]) > 0;
                                         }),
+        .companion = info->companion ? std::optional(companionType(*info)) : std::nullopt,
+        .creature = info->miscValue[0],
+        .activeIconId = info->activeIconId,
     };
 }
 
@@ -482,6 +485,71 @@ void HudWorld::useEquipmentSet(std::uint32_t index,
                                const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots) {
     m_session->useEquipmentSet(index, slots);
 }
+std::span<const std::uint32_t> HudWorld::companions(ui::CompanionType type) const {
+    return m_companions.list(type);
+}
+
+std::vector<ui::CompanionEvent> HudWorld::takeCompanionEvents() {
+    m_companions.update(m_hud->spellBar().book(), *m_session);
+    return m_companions.takeEvents();
+}
+
+// orig: Spell_C_IsSpellOn 0x00802CB0 for the player: the companion's ways, and a toggled spell's positive aura.
+bool HudWorld::spellOn(std::uint32_t spellId) const {
+    const Spellbook& book = m_hud->spellBar().book();
+    const SpellInfo* info = book.find(spellId);
+    if (info == nullptr) {
+        return false;
+    }
+    if (companionOn(*info, book, *m_session)) {
+        return true;
+    }
+    const auto* auras = m_session->spells().aurasOf(m_session->playerGuid());
+    return auras != nullptr &&
+           app::spellOn(*info, std::views::values(*auras) | std::views::transform(&client::Aura::slot));
+}
+
+// orig: 0x00802F80 for the player and a companion. Nothing while the player is charmed (UNIT_FIELD_CHARMEDBY). A
+// SUMMON effect whose creature is the player's critter (with the first effect's SummonProperties slot the
+// companions') sends CMSG_DISMISS_CRITTER with it. A spell with an aura effect (0x007FDF20 -> 0x0076BE10: 6, 35, 65,
+// 119, 128, 129, 143) then: on a mount (UNIT_FIELD_MOUNTDISPLAYID) and applying MOUNTED, another of the player's
+// auras whose spell applies MOUNTED with the same creature is turned off instead; else CMSG_CANCEL_AURA. Not done:
+// the client takes the mount's model off at once (0x00740450(0)), ours when the server's update says so; the
+// AttributesEx 0x2000 case that sends nothing (with 0x006E2880), and the parts for forms and vehicles (no companion
+// has those effects).
+void HudWorld::turnCompanionOff(std::uint32_t spellId) {
+    const Spellbook& book = m_hud->spellBar().book();
+    const SpellInfo* info = book.find(spellId);
+    const auto* me = m_session->objects().find(m_session->playerGuid());
+    if (info == nullptr || me == nullptr || me->u64(net::uf::UNIT_FIELD_CHARMEDBY) != 0) {
+        return;
+    }
+    const std::uint64_t critter = me->u64(net::uf::UNIT_FIELD_CRITTER);
+    for (std::size_t e = 0; e < info->effect.size(); ++e) {
+        if (info->effect[e] == kEffectSpellSummon && info->summonSlot == kSummonSlotCompanion &&
+            guidEntry(critter) == static_cast<std::uint32_t>(info->miscValue[e])) {
+            m_session->dismissCritter(critter);
+        }
+    }
+    constexpr std::array<std::uint32_t, 7> kAuraEffects{6, 35, 65, 119, 128, 129, 143};
+    if (!std::ranges::any_of(info->effect, [&](std::uint32_t e) { return std::ranges::contains(kAuraEffects, e); })) {
+        return;
+    }
+    if (me->u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID) != 0 && std::ranges::contains(info->auraName, kAuraMounted)) {
+        if (const auto* auras = m_session->spells().aurasOf(m_session->playerGuid())) {
+            for (const auto& [slot, aura] : *auras) {
+                const SpellInfo* other = book.find(aura.slot.spellId);
+                if (other != nullptr && other->auraName[0] == kAuraMounted &&
+                    other->miscValue[0] == info->miscValue[0] && other->id != spellId) {
+                    turnCompanionOff(other->id);
+                    return;
+                }
+            }
+        }
+    }
+    m_session->cancelAura(spellId);
+}
+
 std::vector<ui::EquipmentSwapResult> HudWorld::takeEquipmentSwapResults() {
     std::vector<ui::EquipmentSwapResult> out;
     for (auto& r : m_session->takeEquipmentSwapResults()) {
@@ -1180,6 +1248,32 @@ void GameUi::fireWorldEvents() {
     }
     // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
+    // Companions (T-0435): the lists' events in the client's order; a learned one's line is the error table's kind
+    // 0 (a SYSTEM line; ERR_LEARN_COMPANION_S's entry at 0x00AC8FC8 plays no sound).
+    for (const auto& e : m_world->takeCompanionEvents()) {
+        switch (e.kind) {
+        case ui::CompanionEvent::Kind::Announce: {
+            ui::ChatLineView line;
+            line.origin = ui::ChatLineView::Origin::ChatError;
+            line.notice = "ERR_LEARN_COMPANION_S";
+            line.noticeArgs = {e.learnedName};
+            line.errorInChat = true;
+            fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
+            break;
+        }
+        case ui::CompanionEvent::Kind::Learned: script.fireEvent("COMPANION_LEARNED"); break;
+        case ui::CompanionEvent::Kind::Unlearned: script.fireEvent("COMPANION_UNLEARNED"); break;
+        case ui::CompanionEvent::Kind::Update:
+            if (e.type) {
+                script.fireEvent("COMPANION_UPDATE",
+                                 std::array{ui::EventArg(std::string(e.type == ui::CompanionType::Critter ? "CRITTER"
+                                                                                                          : "MOUNT"))});
+            } else {
+                script.fireEvent("COMPANION_UPDATE");
+            }
+            break;
+        }
+    }
     for (const auto& line : m_world->takeChatLines()) {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
     }

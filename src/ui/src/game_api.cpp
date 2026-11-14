@@ -357,13 +357,6 @@ int hasPetSpells(lua_State* L) {
     pushNils(L, 2);
     return 2;
 }
-// GetCompanionInfo(type, index) (orig: 0x0053E2C0): nothing for a companion that does not exist.
-int getCompanionInfo(lua_State* L) {
-    if (lua_isstring(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
-        return lua::raise(L, "Usage: GetCompanionInfo(type, index)");
-    }
-    return 0;
-}
 // SetSelectedSkill(index) (orig: 0x005CD860): selects nothing without skill lines.
 int setSelectedSkill(lua_State* L) {
     checkInt(L, 1, "Usage: SetSelectedSkill(index)");
@@ -1060,7 +1053,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetRuneType", .func = getRuneType},
     // spells, skills, inventory, quests
     {.name = "HasPetSpells", .func = hasPetSpells},
-    {.name = "GetCompanionInfo", .func = getCompanionInfo},
     {.name = "SetSelectedSkill", .func = setSelectedSkill},
     {.name = "GetNumSkillLines", .func = returnZero},       // orig: 0x005CD1B0
     {.name = "GetAdjustedSkillPoints", .func = returnZero}, // orig: 0x005CE540
@@ -1319,6 +1311,7 @@ void FrameScript::registerGameApi() {
     registerInventoryApi();
     registerActionApi();
     registerEquipmentSetApi();
+    registerCompanionApi();
     registerChatApi();
     registerMovementApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});

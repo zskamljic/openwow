@@ -302,4 +302,11 @@ inline std::string_view sexName(bool female, std::string_view femaleName, std::s
     return !second.empty() ? second : plain;
 }
 
+namespace lua {
+/// For a companion's spell, what GetActionInfo and GetCursorInfo say of it (orig: 0x005A8F10, 0x00515200):
+/// "companion", its index in its list + 1 (0 for one not in it), "CRITTER", "MOUNT" or "UNKNOWN"; true then. False,
+/// and nothing pushed, for any other spell. companion_api.cpp.
+bool pushCompanion(lua_State* L, std::uint32_t spell);
+} // namespace lua
+
 } // namespace ow::ui

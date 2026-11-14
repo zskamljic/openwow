@@ -37,6 +37,9 @@ enum class SpellTarget : std::uint8_t {
 
 // Spell.dbc attribute bits the rules read (Attributes is word 0, AttributesEx word 1, ...).
 // Shared by spell_rules.cpp and spell_bar.cpp; every one is defined here and only here (T-0179, T-0269).
+constexpr std::uint32_t kEffectSpellSummon = 28; // SPELL_EFFECT_SUMMON
+constexpr std::uint32_t kAuraMounted = 78;       // SPELL_AURA_MOUNTED
+constexpr std::uint32_t kSummonSlotCompanion = 5; // SummonProperties' slot of a companion (a critter)
 constexpr std::uint32_t kAttr0Ranged = 0x00000002;
 constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x00000030; // either bit
 constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404;         // either of the two on-next-swing bits
@@ -97,6 +100,9 @@ struct SpellInfo {
     // A companion or a mount: the first effect summons into SummonProperties slot 5, or applies MOUNTED (78). The
     // client keeps these in the companion lists, not the spellbook (orig: 0x008009B0).
     bool companion = false;
+    // The SummonProperties slot of the first effect's EffectMiscValueB (0 without a row). The client's companion
+    // checks read this one for every SUMMON effect (orig: 0x00802CB0 and 0x00802F80 read +0x1C4, not the effect's).
+    std::uint32_t summonSlot = 0;
 
     // What the client's own checks read (spell_rules.hpp, docs/re/spell-rules.md).
     std::array<std::uint32_t, 8> attributes{}; // Attributes, AttributesEx .. AttributesEx7

@@ -9,6 +9,7 @@
 // handle() says which; the world's polled keys and buttons are filtered through uiHolds().
 
 #include "ow/app/auras.hpp"
+#include "ow/app/companions.hpp"
 #include "ow/app/icons.hpp"
 #include "ow/app/minimap_map.hpp"
 #include "ow/app/ui_input.hpp"
@@ -164,6 +165,11 @@ public:
     void useEquipmentSet(std::uint32_t index,
                          const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots) override;
     [[nodiscard]] std::vector<ui::EquipmentSwapResult> takeEquipmentSwapResults() override;
+    // Companions (T-0435): the lists, brought up to the known spells by takeCompanionEvents once a frame.
+    [[nodiscard]] std::span<const std::uint32_t> companions(ui::CompanionType type) const override;
+    [[nodiscard]] bool spellOn(std::uint32_t spellId) const override;
+    void turnCompanionOff(std::uint32_t spellId) override;
+    [[nodiscard]] std::vector<ui::CompanionEvent> takeCompanionEvents() override;
     void useAction(std::size_t slot) override;
     void castSpell(std::uint32_t spellId) override;
     bool stopCasting() override;
@@ -202,6 +208,7 @@ public:
 private:
     client::Session* m_session;                      // never null; the name caches ask the server, so not const
     bool m_equipmentManager = false;                 // the equipmentManager CVar (setEquipmentManager)
+    Companions m_companions;
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
     // What the known spells say about auras (auras.hpp), rebuilt when the known spells change.
