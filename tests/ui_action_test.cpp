@@ -467,6 +467,7 @@ TEST_CASE("bindings: Bindings.xml's commands and the keys bound to them") {
     CHECK(b.commandFor("2") == nullptr);  // no such command
     CHECK(b.commandFor("F1") == nullptr); // unbound again
     CHECK(b.keysFor("ACTIONPAGE1") == std::vector<std::string>{"SHIFT-1"});
+    CHECK(b.keysFor("actionbutton1") == std::vector<std::string>{"1"}); // 0x0055E750 ignores the case
 }
 
 // The action keys the client's way: Bindings.xml's ACTIONBUTTON2 runs ActionButtonDown(2) on the press and
@@ -485,6 +486,14 @@ TEST_CASE("actions: the 2 key uses action slot 2 through FrameXML" * doctest::sk
     REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
     REQUIRE(ui.loadBindings());
     ui.enterWorld();
+    // The load's UPDATE_BINDINGS (0x00562B80) has the buttons read their keys: ActionButton_UpdateHotkeys shows
+    // GetBindingText(GetBindingKey("ACTIONBUTTON2"), "KEY_", 1) in the HotKey label; "-" has its KEY_MINUS text.
+    REQUIRE(ui.vm().run("out = ActionButton2HotKey:GetText() .. (ActionButton2HotKey:IsShown() and '+' or '-') .. "
+                        "' ' .. ActionButton11HotKey:GetText() .. ' ' .. select('#', GetBindingKey('ACTIONBUTTON2'))",
+                        "test"));
+    lua_getglobal(ui.vm().state(), "out");
+    CHECK(std::string(lua_tostring(ui.vm().state(), -1)) == "2+ - 1");
+    lua_pop(ui.vm().state(), 1);
     const auto errors = ui.vm().errorCount();
     const auto action = [](std::string_view) { return true; };
     CHECK(ui.runBinding("2", true, action));

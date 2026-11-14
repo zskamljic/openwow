@@ -10,6 +10,7 @@
 /// exists), so do we, through FrameScript::Environment::character. docs/re/ui.md "The in-game API".
 
 #include "lua_helpers.hpp"
+#include "ow/ui/bindings.hpp"
 
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
@@ -533,10 +534,24 @@ int getModifiedClick(lua_State* L) {
     checkString(L, 1, "Usage: GetModifiedClick(\"action\")");
     return returnNil(L);
 }
-// GetBindingKey("COMMAND"[, mode]) (orig: 0x0055E9B0): every key bound to the command; none are loaded yet.
+int getLocale(lua_State* L) {
+    lua_pushstring(L, owner(L).environment().locale.c_str());
+    return 1;
+}
+// GetBindingKey("COMMAND"[, mode]) (orig: 0x0055E9B0): every key bound to the command, one result each, in the
+// order the binding list holds them (0x0055E750 walks it for the n-th match). `mode` 1-4 picks a binding set
+// (default 4, the current one); we keep the current set only, so every mode answers from it.
 int getBindingKey(lua_State* L) {
     checkString(L, 1, R"(Usage: GetBindingKey("COMMAND"[, mode]))");
-    return 0;
+    const Bindings* bindings = owner(L).environment().bindings;
+    if (bindings == nullptr) {
+        return 0;
+    }
+    const auto keys = bindings->keysFor(lua_tostring(L, 1));
+    for (const auto& key : keys) {
+        lua::pushString(L, key);
+    }
+    return static_cast<int>(keys.size());
 }
 
 // --- the second round: what the load reaches once the first round answers --------------------------
@@ -988,6 +1003,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetScreenWidth", .func = getScreenWidth},
     {.name = "GetScreenHeight", .func = getScreenHeight},
     {.name = "IsMacClient", .func = returnNil}, // orig: 0x00510B90, the Windows build's nil
+    // orig: 0x004DBFD0, the glue's function, in the game table too (0x00AC8680); GetBindingText calls it.
+    {.name = "GetLocale", .func = getLocale},
     // orig: 0x00516760: 1 while a cinematic plays (0x00BD07FC), else nil. No in-game cinematics here: nil.
     {.name = "InCinematic", .func = returnNil},
     {.name = "IsLinuxClient", .func = returnNil}, // the same function

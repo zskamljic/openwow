@@ -39,6 +39,7 @@ class CVarRegistry;
 
 namespace ow::ui {
 
+class Bindings;
 class GameWorld;
 class LoadLog;
 
@@ -338,6 +339,9 @@ public:
         /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
         /// has one (FrameXML's load) or in tests: every unit is then missing.
         GameWorld* world = nullptr;
+        /// The key bindings GetBindingKey reads (bindings.hpp); a non-owning observer, null until the host loads
+        /// them (the glue screens and tests have none: every command is then unbound).
+        const Bindings* bindings = nullptr;
         /// The loot window LootFrame reads (loot_frame.hpp), kept in step with `world` by the host.
         LootFrame loot;
         /// The gossip state GossipFrame reads (gossip_frame.hpp), kept in step with `world` by the host.

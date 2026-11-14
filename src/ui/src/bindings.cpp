@@ -3,6 +3,7 @@
 
 #include "ow/ui/bindings.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/ui/xml.hpp"
 
 #include <algorithm>
@@ -101,7 +102,7 @@ std::optional<std::string> Bindings::resolve(std::string_view key) const {
 std::vector<std::string> Bindings::keysFor(std::string_view command) const {
     std::vector<std::string> keys;
     for (const auto& [key, name] : m_keys) {
-        if (name == command) {
+        if (core::iequals(name, command)) { // orig: 0x0055E750 compares the names with 0x0076E780, ignoring case
             keys.push_back(key);
         }
     }

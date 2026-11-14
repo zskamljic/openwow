@@ -276,7 +276,14 @@ bool Interface::loadBindings() {
         m_bindings.loadWtf(core::asChars(std::span<const std::uint8_t>(*wtf)));
     }
     const auto xml = m_fs->read(R"(Interface\FrameXML\Bindings.xml)");
-    return xml && m_bindings.loadXml(core::asChars(std::span<const std::uint8_t>(*xml)));
+    if (!xml || !m_bindings.loadXml(core::asChars(std::span<const std::uint8_t>(*xml)))) {
+        return false;
+    }
+    // orig: 0x00562B80 copies a loaded binding set into the current one (set 3) and then fires UPDATE_BINDINGS,
+    // which the action buttons answer by reading their keys (ActionButton_UpdateHotkeys).
+    m_script->environment().bindings = &m_bindings;
+    m_script->fireEvent("UPDATE_BINDINGS");
+    return true;
 }
 
 bool Interface::runBinding(std::string_view key, bool down, bool (*wanted)(std::string_view command)) {
