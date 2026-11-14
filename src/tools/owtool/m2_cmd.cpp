@@ -129,6 +129,20 @@ std::string_view checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
     return {};
 }
 
+// An emitter's type, blend, particle type, head/tail, flag bits and colour key count, into the scan's histogram.
+template <typename Emitter> void countEmitter(std::map<std::string, std::size_t>& histogram, const Emitter& p) {
+    ++histogram[std::format("type {}", p.emitterType)];
+    ++histogram[std::format("blend {}", p.blendMode)];
+    ++histogram[std::format("particleType {}", p.particleType)];
+    ++histogram[std::format("headOrTail {}", p.headOrTail)];
+    for (std::uint32_t bit = 0; bit < 32; ++bit) {
+        if (p.flags & (1u << bit)) {
+            ++histogram[std::format("flag {:#010x}", 1u << bit)];
+        }
+    }
+    ++histogram[std::format("colour keys {}", p.color.times.size())];
+}
+
 int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::size_t models = 0;
     std::size_t failed = 0;
@@ -161,16 +175,7 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
                     }
                     continue;
                 }
-                ++histogram[std::format("type {}", p.emitterType)];
-                ++histogram[std::format("blend {}", p.blendMode)];
-                ++histogram[std::format("particleType {}", p.particleType)];
-                ++histogram[std::format("headOrTail {}", p.headOrTail)];
-                for (std::uint32_t bit = 0; bit < 32; ++bit) {
-                    if (p.flags & (1u << bit)) {
-                        ++histogram[std::format("flag {:#010x}", 1u << bit)];
-                    }
-                }
-                ++histogram[std::format("colour keys {}", p.color.times.size())];
+                countEmitter(histogram, p);
             }
             for (const auto& r : m->ribbons) {
                 ++ribbons;

@@ -430,6 +430,21 @@ std::vector<ChatState::Event> ChatState::settingsEvents() const {
     return out;
 }
 
+namespace {
+
+// An empty say, yell or emote is the client's "says something unintelligible" emote (orig: 0x00509DD0).
+void unintelligible(std::uint8_t& type, std::string& text,
+                    const std::function<std::string(std::string_view)>& globalText) {
+    if (type == kSay || type == kYell) {
+        text = globalText(type == kSay ? "CHAT_SAY_UNKNOWN" : "CHAT_YELL_UNKNOWN");
+        type = kEmote;
+    } else if (type == kEmote) {
+        text = globalText("CHAT_EMOTE_UNKNOWN");
+    }
+}
+
+} // namespace
+
 std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, const ChatLineView& line,
                                                     const std::function<std::string(std::string_view)>& globalText) {
     std::vector<Event> out;
@@ -463,14 +478,8 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
     if (type == kWhisperForeign) {
         type = kWhisper; // orig: the reader 0x0050BE70
     }
-    // An empty say, yell or emote is the client's "says something unintelligible" emote (orig: 0x00509DD0).
     if (text.empty()) {
-        if (type == kSay || type == kYell) {
-            text = globalText(type == kSay ? "CHAT_SAY_UNKNOWN" : "CHAT_YELL_UNKNOWN");
-            type = kEmote;
-        } else if (type == kEmote) {
-            text = globalText("CHAT_EMOTE_UNKNOWN");
-        }
+        unintelligible(type, text, globalText);
     }
     // An empty text still fires (another player's CHANNEL_JOIN has none; measured, T-0329).
     const std::string event = chatEventName(type);

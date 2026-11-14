@@ -151,6 +151,31 @@ void printWorldSummary(const ow::client::Session& s, int seconds) {
     }
 }
 
+// Every chat line that arrived. The name comes from the cache, which asks the server the first time: if the answer
+// has not arrived yet, the guid shows instead of a question mark.
+void printChatLines(ow::client::Session& s) {
+    for (const auto& line : s.takeChatLines()) {
+        if (line.notification) {
+            std::println("{:>8.1f}s server: {}", line.at / 1000.0, ow::net::stripChatCodes(line.text));
+            continue;
+        }
+        const auto* name = s.playerName(line.sender);
+        std::println("{:>8.1f}s {} {}: {}", line.at / 1000.0, ow::net::chatTypeName(line.type),
+                     (name != nullptr) ? name->name : std::format("#{:#x}", line.sender),
+                     ow::net::stripChatCodes(line.text));
+    }
+}
+
+// --say and --whisper, once.
+void speak(ow::client::Session& s, const Args& a) {
+    if (!a.say.empty()) {
+        s.say(a.say);
+    }
+    if (!a.whisperTo.first.empty()) {
+        s.whisper(a.whisperTo.first, a.whisperTo.second);
+    }
+}
+
 // Enters the world as `a.enter`, handles the traffic for `a.seconds` (printing every received
 // packet unless -q), logs out and prints the summary.
 int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeNames* opNames) {
@@ -178,26 +203,10 @@ int playInWorld(ow::client::Session& s, const Args& a, const ow::net::OpcodeName
             ow::log::error("disconnected: {}", s.disconnectReason());
             return 1;
         }
-        for (const auto& line : s.takeChatLines()) {
-            if (line.notification) {
-                std::println("{:>8.1f}s server: {}", line.at / 1000.0, ow::net::stripChatCodes(line.text));
-                continue;
-            }
-            // The name comes from the cache, which asks the server the first time: if the answer has
-            // not arrived yet, show the guid instead of a question mark.
-            const auto* name = s.playerName(line.sender);
-            std::println("{:>8.1f}s {} {}: {}", line.at / 1000.0, ow::net::chatTypeName(line.type),
-                         (name != nullptr) ? name->name : std::format("#{:#x}", line.sender),
-                         ow::net::stripChatCodes(line.text));
-        }
+        printChatLines(s);
         if (!spoken) {
             spoken = true;
-            if (!a.say.empty()) {
-                s.say(a.say);
-            }
-            if (!a.whisperTo.first.empty()) {
-                s.whisper(a.whisperTo.first, a.whisperTo.second);
-            }
+            speak(s, a);
         }
         if (loot && !loot->update(s)) {
             break;

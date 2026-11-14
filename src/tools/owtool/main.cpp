@@ -166,6 +166,42 @@ int runPktUpdates(const std::string& path) {
 // is given to place them. Transports (types 11 and 15) add the packet's capture time, the create
 // block's transport time (UPDATEFLAG_TRANSPORT), GAMEOBJECT_LEVEL (a ship's period) and
 // GAMEOBJECT_DYNAMIC; their SMSG_GAMEOBJECT_QUERY_RESPONSEs print the first data fields.
+constexpr std::uint32_t kGoTypeTransport = 11;
+constexpr std::uint32_t kGoTypeMoTransport = 15;
+
+// A transport's SMSG_GAMEOBJECT_QUERY_RESPONSE: its entry, type and first nine data words.
+void printTransportQuery(std::span<const std::uint8_t> payload) {
+    auto stats = ow::net::parseGameObjectQueryResponse(payload);
+    if (stats && stats->found && (stats->type == kGoTypeTransport || stats->type == kGoTypeMoTransport)) {
+        const auto& d = stats->data;
+        std::println("query entry {} type {} data {} {} {} {} {} {} {} {} {}", stats->entry, stats->type, d[0], d[1],
+                     d[2], d[3], d[4], d[5], d[6], d[7], d[8]);
+    }
+}
+
+// A game object's create block: entry, display, place, rotation and its parent rotation, and a transport's time.
+template <typename Block, typename Movement>
+void printGameObjectBlock(const Block& b, const Movement& m, std::uint32_t timeMs) {
+    namespace uf = ow::net::uf;
+    ow::object::Object o(b.guid, b.objectType);
+    o.applyValues(b.values);
+    const auto pos = m.position.value_or(ow::net::Vec3{});
+    const auto q = ow::net::unpackRotation(m.rotation.value_or(0));
+    const float yaw = std::atan2(2.0f * (q.w * q.z + q.x * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+    std::println("{:#x} entry {} display {} at ({:.1f}, {:.1f}, {:.1f}) o {:.3f} | rot ({:.3f}, {:.3f}, {:.3f}, "
+                 "{:.3f}) yaw {:.3f} | parent ({:.3f}, {:.3f}, {:.3f}, {:.3f}) | bytes1 {:#010x}",
+                 b.guid, o.u32(uf::OBJECT_FIELD_ENTRY), o.u32(uf::GAMEOBJECT_DISPLAYID), pos.x, pos.y, pos.z,
+                 m.orientation, q.x, q.y, q.z, q.w, yaw, o.f32(uf::GAMEOBJECT_PARENTROTATION),
+                 o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2),
+                 o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.u32(uf::GAMEOBJECT_BYTES_1));
+    const auto type = o.byte(uf::GAMEOBJECT_BYTES_1, 1);
+    if (type == kGoTypeTransport || type == kGoTypeMoTransport) {
+        std::println("  transport: packet at {} ms, time {}, level {}, dynamic {:#010x}", timeMs,
+                     m.transportTime.has_value() ? std::to_string(*m.transportTime) : std::string("-"),
+                     o.u32(uf::GAMEOBJECT_LEVEL), o.u32(uf::GAMEOBJECT_DYNAMIC));
+    }
+}
+
 int runPktGameObjects(const std::string& path) {
     auto capture = ow::net::readCapture(path);
     if (!capture) {
@@ -173,20 +209,12 @@ int runPktGameObjects(const std::string& path) {
         return 1;
     }
     namespace op = ow::net::opcode;
-    namespace uf = ow::net::uf;
-    constexpr std::uint32_t kGoTypeTransport = 11;
-    constexpr std::uint32_t kGoTypeMoTransport = 15;
     for (const auto& p : capture->packets) {
         if (p.direction != ow::net::Direction::ServerToClient) {
             continue;
         }
         if (p.opcode == op::SMSG_GAMEOBJECT_QUERY_RESPONSE) {
-            auto stats = ow::net::parseGameObjectQueryResponse(p.payload);
-            if (stats && stats->found && (stats->type == kGoTypeTransport || stats->type == kGoTypeMoTransport)) {
-                const auto& d = stats->data;
-                std::println("query entry {} type {} data {} {} {} {} {} {} {} {} {}", stats->entry, stats->type, d[0],
-                             d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]);
-            }
+            printTransportQuery(p.payload);
             continue;
         }
         if (p.opcode != op::SMSG_UPDATE_OBJECT && p.opcode != op::SMSG_COMPRESSED_UPDATE_OBJECT) {
@@ -197,27 +225,8 @@ int runPktGameObjects(const std::string& path) {
             continue;
         }
         for (const auto& b : *parsed) {
-            if (b.objectType != ow::net::ObjectTypeId::GameObject || !b.movement) {
-                continue;
-            }
-            ow::object::Object o(b.guid, b.objectType);
-            o.applyValues(b.values);
-            const auto& m = *b.movement;
-            const auto pos = m.position.value_or(ow::net::Vec3{});
-            const auto q = ow::net::unpackRotation(m.rotation.value_or(0));
-            const float yaw = std::atan2(2.0f * (q.w * q.z + q.x * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
-            std::println(
-                "{:#x} entry {} display {} at ({:.1f}, {:.1f}, {:.1f}) o {:.3f} | rot ({:.3f}, {:.3f}, {:.3f}, "
-                "{:.3f}) yaw {:.3f} | parent ({:.3f}, {:.3f}, {:.3f}, {:.3f}) | bytes1 {:#010x}",
-                b.guid, o.u32(uf::OBJECT_FIELD_ENTRY), o.u32(uf::GAMEOBJECT_DISPLAYID), pos.x, pos.y, pos.z,
-                m.orientation, q.x, q.y, q.z, q.w, yaw, o.f32(uf::GAMEOBJECT_PARENTROTATION),
-                o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2),
-                o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.u32(uf::GAMEOBJECT_BYTES_1));
-            const auto type = o.byte(uf::GAMEOBJECT_BYTES_1, 1);
-            if (type == kGoTypeTransport || type == kGoTypeMoTransport) {
-                std::println("  transport: packet at {} ms, time {}, level {}, dynamic {:#010x}", p.timeMs,
-                             m.transportTime.has_value() ? std::to_string(*m.transportTime) : std::string("-"),
-                             o.u32(uf::GAMEOBJECT_LEVEL), o.u32(uf::GAMEOBJECT_DYNAMIC));
+            if (b.objectType == ow::net::ObjectTypeId::GameObject && b.movement) {
+                printGameObjectBlock(b, *b.movement, p.timeMs);
             }
         }
     }
@@ -284,6 +293,18 @@ int runPktObjects(const std::string& path) {
     return 0;
 }
 
+// $OPENWOW_OPCODES_H, else AzerothCore's Opcodes.h in the usual checkout under $HOME.
+std::string defaultOpcodesPath() {
+    const char* env =
+        std::getenv("OPENWOW_OPCODES_H");   // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
+    const char* home = std::getenv("HOME"); // NOLINT(concurrency-mt-unsafe) a command-line tool, one thread
+    return (env != nullptr) ? env
+                            : std::string(home != nullptr ? home : "") +
+                                  "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
+}
+
+int runPktDump(const std::vector<std::string>& args);
+
 int runPkt(const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "updates") {
         return runPktUpdates(args[1]);
@@ -300,14 +321,13 @@ int runPkt(const std::vector<std::string>& args) {
     if (args.size() < 2 || args[0] != "dump") {
         return usage();
     }
+    return runPktDump(args);
+}
+
+// pkt dump CAPTURE [--hex] [--opcodes Opcodes.h]: one line per packet, its opcode named from AzerothCore's list.
+int runPktDump(const std::vector<std::string>& args) {
     bool hex = false;
-    const char* env =
-        std::getenv("OPENWOW_OPCODES_H");   // NOLINT(concurrency-mt-unsafe) nothing in the process calls setenv
-    const char* home = std::getenv("HOME"); // NOLINT(concurrency-mt-unsafe) a command-line tool, one thread
-    std::string opcodesPath = (env != nullptr)
-                                  ? env
-                                  : std::string(home != nullptr ? home : "") +
-                                        "/git/cpp/azerothcore-wotlk/src/server/game/Server/Protocol/Opcodes.h";
+    std::string opcodesPath = defaultOpcodesPath();
     for (std::size_t i = 2; i < args.size(); ++i) {
         if (args[i] == "--hex") {
             hex = true;
