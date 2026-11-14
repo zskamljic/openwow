@@ -352,65 +352,52 @@ void SpellVisuals::flyMissiles(ModelHost& world, const UnitOf& unitOf, std::uint
     });
 }
 
-void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost& world, const CastingOf& casting,
-                          const UnitOf& unitOf, std::uint32_t now) {
-    for (const auto& e : events) {
-        switch (e.kind) {
-        case client::SpellEvent::Kind::Start: {
-            if (e.castTime == 0) {
-                break; // an instant: its go follows in the same breath
-            }
-            endPrecast(e.caster, world);
-            const auto* v = visual(e.spellId);
-            if (v == nullptr) {
-                break;
-            }
-            warm(*v, world); // the cast and impact models are read while it casts
-            if (const auto* k = kit(v->precastKit)) {
-                startKit(*k, e.caster, world, unitOf, now, true);
-            }
-            break;
+void SpellVisuals::castStarted(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
+    if (e.castTime == 0) {
+        return; // an instant: its go follows in the same breath
+    }
+    endPrecast(e.caster, world);
+    const auto* v = visual(e.spellId);
+    if (v == nullptr) {
+        return;
+    }
+    warm(*v, world); // the cast and impact models are read while it casts
+    if (const auto* k = kit(v->precastKit)) {
+        startKit(*k, e.caster, world, unitOf, now, true);
+    }
+}
+
+void SpellVisuals::castWent(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
+    endPrecast(e.caster, world);
+    const auto* v = visual(e.spellId);
+    if (v == nullptr) {
+        return;
+    }
+    if (const auto* k = kit(v->castKit)) {
+        startKit(*k, e.caster, world, unitOf, now, false);
+    }
+    // Who it went to: the units it hit, or its target when the server lists none.
+    std::vector<std::uint64_t> targets = e.hits;
+    if (targets.empty() && e.target != 0 && e.target != e.caster) {
+        targets.push_back(e.target);
+    }
+    for (const auto target : targets) {
+        if (v->missileModel.empty() || v->speed <= 0.0f || target == e.caster) {
+            impact(e.spellId, target, world, unitOf, now);
+            continue;
         }
-        case client::SpellEvent::Kind::Go: {
-            endPrecast(e.caster, world);
-            const auto* v = visual(e.spellId);
-            if (v == nullptr) {
-                break;
-            }
-            if (const auto* k = kit(v->castKit)) {
-                startKit(*k, e.caster, world, unitOf, now, false);
-            }
-            // Who it went to: the units it hit, or its target when the server lists none.
-            std::vector<std::uint64_t> targets = e.hits;
-            if (targets.empty() && e.target != 0 && e.target != e.caster) {
-                targets.push_back(e.target);
-            }
-            for (const auto target : targets) {
-                if (v->missileModel.empty() || v->speed <= 0.0f || target == e.caster) {
-                    impact(e.spellId, target, world, unitOf, now);
-                    continue;
-                }
-                if (world.modelReady(v->missileModel)) {
-                    launchMissile(*v, e.spellId, e.caster, target, world, unitOf, now);
-                } else {
-                    m_waitingMissiles.push_back(
-                        {.spellId = e.spellId, .caster = e.caster, .target = target, .since = now});
-                }
-            }
-            break;
-        }
-        case client::SpellEvent::Kind::Failed:
-        case client::SpellEvent::Kind::Interrupted: endPrecast(e.caster, world); break;
-        // A channel's visuals (the kits of SpellVisual's channel column) are not drawn yet.
-        case client::SpellEvent::Kind::ChannelStart:
-        case client::SpellEvent::Kind::ChannelUpdate:
-        case client::SpellEvent::Kind::ChannelStop:
-        case client::SpellEvent::Kind::Delayed: break;
+        if (world.modelReady(v->missileModel)) {
+            launchMissile(*v, e.spellId, e.caster, target, world, unitOf, now);
+        } else {
+            m_waitingMissiles.push_back({.spellId = e.spellId, .caster = e.caster, .target = target, .since = now});
         }
     }
-    // Kits whose models were still being read: placed on the first frame they are ready. A precast
-    // waits as long as its cast lasts; the others are dropped once they would show after the moment
-    // they belong to. A missile that waits too long is skipped and the spell lands at once.
+}
+
+// Kits whose models were still being read: placed on the first frame they are ready. A precast
+// waits as long as its cast lasts; the others are dropped once they would show after the moment
+// they belong to. A missile that waits too long is skipped and the spell lands at once.
+void SpellVisuals::placeWaiting(ModelHost& world, const CastingOf& casting, const UnitOf& unitOf, std::uint32_t now) {
     std::erase_if(m_waiting, [&](const Waiting& w) {
         if (w.held ? !casting(w.guid) : now - w.since > kMaxWaitMs) {
             return true;
@@ -440,6 +427,24 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
         launchMissile(*v, w.spellId, w.caster, w.target, world, unitOf, now);
         return true;
     });
+}
+
+void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost& world, const CastingOf& casting,
+                          const UnitOf& unitOf, std::uint32_t now) {
+    for (const auto& e : events) {
+        switch (e.kind) {
+        case client::SpellEvent::Kind::Start: castStarted(e, world, unitOf, now); break;
+        case client::SpellEvent::Kind::Go: castWent(e, world, unitOf, now); break;
+        case client::SpellEvent::Kind::Failed:
+        case client::SpellEvent::Kind::Interrupted: endPrecast(e.caster, world); break;
+        // A channel's visuals (the kits of SpellVisual's channel column) are not drawn yet.
+        case client::SpellEvent::Kind::ChannelStart:
+        case client::SpellEvent::Kind::ChannelUpdate:
+        case client::SpellEvent::Kind::ChannelStop:
+        case client::SpellEvent::Kind::Delayed: break;
+        }
+    }
+    placeWaiting(world, casting, unitOf, now);
     // A cast that is gone without a word (its caster went out of range): its precast goes too.
     for (auto it = m_precast.begin(); it != m_precast.end();) {
         const auto caster = (it++)->first;

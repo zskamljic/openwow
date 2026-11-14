@@ -370,66 +370,80 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         frame.text() = m_script.globalText(*text);
     }
     for (const auto& element : node.children) {
-        if (element.is("Layers")) {
-            loadLayers(frame, element, log);
-        } else if (element.is("Scripts")) {
-            loadScripts(frame, element, log);
-        } else if (element.is("Backdrop")) {
-            loadBackdrop(frame, element, log);
-        } else if (element.is("Attributes")) {
-            loadFrameAttributes(frame, element);
-        } else if (const auto layer = partLayer(element.name)) {
-            if (frame.type() == "StatusBar" && element.is("BarTexture")) {
-                loadBarTexture(frame, node, element, log);
-                continue;
-            }
-            frame.parts().emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
-        } else if (element.is("BarColor") && frame.type() == "StatusBar") {
-            // the bar texture's vertex colour (orig: vfunc +0xE8, SetStatusBarColor); kept for a texture set later
-            frame.barColor = readColor(element);
-            if (Region* bar = frame.part("BarTexture")) {
-                bar->setVertexColor(*frame.barColor);
-            }
-        } else if (element.is("FontString") &&
-                   (frame.type() == "SimpleHTML" || frame.type() == "ScrollingMessageFrame")) {
-            // its text's font, no region: it makes its FontStrings for its text (loadHtml, loadMessageLog)
-        } else if (Region* own = element.is("FontString") ? frame.part("FontString") : nullptr) {
-            loadRegion(frame, element, "FontString", log, DrawLayer::Artwork, own); // an edit box's text
-        } else if (element.is("ButtonText") || element.is("FontString")) {
-            frame.parts().emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
-        } else if (element.is("NormalFont") || element.is("DisabledFont") || element.is("HighlightFont")) {
-            if (const auto* style = nonEmpty(element.attribute("style"))) {
-                if (m_registry.findFont(*style) == nullptr) {
-                    log.warning(std::format("Couldn't find inherited font: {}", *style));
-                }
-                std::string* font = &frame.highlightFont;
-                if (element.is("NormalFont")) {
-                    font = &frame.normalFont;
-                } else if (element.is("DisabledFont")) {
-                    font = &frame.disabledFont;
-                }
-                *font = *style;
-            }
-        }
+        loadElement(frame, node, element, log);
     }
     if (frame.type() == "StatusBar") {
         loadStatusBarValues(frame, node, log);
     }
     m_script.applyButtonFont(frame);
     m_script.updateButtonLook(frame);
-    if (frame.type() != "ScrollFrame") {
+    if (frame.type() == "ScrollFrame") {
+        loadScrollChild(frame, node, log);
+    }
+}
+
+void FrameXmlLoader::loadElement(Frame& frame, const XmlNode& node, const XmlNode& element, LoadLog& log) {
+    if (element.is("Layers")) {
+        loadLayers(frame, element, log);
+    } else if (element.is("Scripts")) {
+        loadScripts(frame, element, log);
+    } else if (element.is("Backdrop")) {
+        loadBackdrop(frame, element, log);
+    } else if (element.is("Attributes")) {
+        loadFrameAttributes(frame, element);
+    } else if (const auto layer = partLayer(element.name)) {
+        if (frame.type() == "StatusBar" && element.is("BarTexture")) {
+            loadBarTexture(frame, node, element, log);
+            return;
+        }
+        frame.parts().emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
+    } else if (element.is("BarColor") && frame.type() == "StatusBar") {
+        // the bar texture's vertex colour (orig: vfunc +0xE8, SetStatusBarColor); kept for a texture set later
+        frame.barColor = readColor(element);
+        if (Region* bar = frame.part("BarTexture")) {
+            bar->setVertexColor(*frame.barColor);
+        }
+    } else if (element.is("FontString") && (frame.type() == "SimpleHTML" || frame.type() == "ScrollingMessageFrame")) {
+        // its text's font, no region: it makes its FontStrings for its text (loadHtml, loadMessageLog)
+    } else if (Region* own = element.is("FontString") ? frame.part("FontString") : nullptr) {
+        loadRegion(frame, element, "FontString", log, DrawLayer::Artwork, own); // an edit box's text
+    } else if (element.is("ButtonText") || element.is("FontString")) {
+        frame.parts().emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
+    } else if (element.is("NormalFont") || element.is("DisabledFont") || element.is("HighlightFont")) {
+        loadButtonFont(frame, element, log);
+    }
+}
+
+void FrameXmlLoader::loadButtonFont(Frame& frame, const XmlNode& element, LoadLog& log) {
+    const auto* style = nonEmpty(element.attribute("style"));
+    if (style == nullptr) {
         return;
     }
-    if (const XmlNode* scrollChild = node.child("ScrollChild")) {
-        if (scrollChild->children.empty()) {
-            log.warning(std::format("Frame {}: Scroll frame created without scroll child",
-                                    frame.name().empty() ? "<unnamed>" : frame.name()));
-        } else if (Frame* child = createFrame(scrollChild->children.front(), &frame, log)) {
-            frame.scrollChild = child;
-            // The scroll frame pins its child's top left to its own (the original's GetPoint(1) is
-            // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
-            child->layout.point(FramePoint::TopLeft) = Anchor{};
-        }
+    if (m_registry.findFont(*style) == nullptr) {
+        log.warning(std::format("Couldn't find inherited font: {}", *style));
+    }
+    std::string* font = &frame.highlightFont;
+    if (element.is("NormalFont")) {
+        font = &frame.normalFont;
+    } else if (element.is("DisabledFont")) {
+        font = &frame.disabledFont;
+    }
+    *font = *style;
+}
+
+void FrameXmlLoader::loadScrollChild(Frame& frame, const XmlNode& node, LoadLog& log) {
+    const XmlNode* scrollChild = node.child("ScrollChild");
+    if (scrollChild == nullptr) {
+        return;
+    }
+    if (scrollChild->children.empty()) {
+        log.warning(std::format("Frame {}: Scroll frame created without scroll child",
+                                frame.name().empty() ? "<unnamed>" : frame.name()));
+    } else if (Frame* child = createFrame(scrollChild->children.front(), &frame, log)) {
+        frame.scrollChild = child;
+        // The scroll frame pins its child's top left to its own (the original's GetPoint(1) is
+        // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
+        child->layout.point(FramePoint::TopLeft) = Anchor{};
     }
 }
 

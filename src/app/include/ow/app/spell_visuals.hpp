@@ -182,6 +182,11 @@ private:
     bool launchMissile(const SpellVisualData& visual, std::uint32_t spellId, std::uint64_t caster, std::uint64_t target,
                        ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
     void endPrecast(std::uint64_t caster, ModelHost& world);
+    // update()'s parts: a cast starting (its precast kit), a cast going off (its cast kit, then a missile or an
+    // impact per target), and the kits and missiles that waited for their models.
+    void castStarted(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
+    void castWent(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
+    void placeWaiting(ModelHost& world, const CastingOf& casting, const UnitOf& unitOf, std::uint32_t now);
     void impact(std::uint32_t spellId, std::uint64_t target, ModelHost& world, const UnitOf& unitOf, std::uint32_t now);
     // update()'s missiles: each a step nearer its target's chest; one that arrives lands (impact).
     void flyMissiles(ModelHost& world, const UnitOf& unitOf, std::uint32_t now);

@@ -201,11 +201,9 @@ bool reagentsWaived(const SpellInfo& spell, const UnitState& caster, const Carri
     return false;
 }
 
-} // namespace
-
-std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
+// orig: 0x008091D0. Totems are carried, not used up.
+std::optional<ItemRefusal> checkCarried(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
     namespace cr = net::cast_result;
-    // orig: 0x008091D0. Totems are carried, not used up.
     for (const auto totem : spell.totems) {
         if (totem != 0 && items.count(totem) == 0) {
             return ItemRefusal{.result = cr::Totems, .arg1 = totem};
@@ -216,33 +214,29 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
             return ItemRefusal{.result = cr::TotemCategory, .arg1 = need.id};
         }
     }
-    if (!items.reagentsFree && !reagentsWaived(spell, caster, items)) {
-        for (std::size_t i = 0; i < spell.reagents.size(); ++i) {
-            const auto reagent = spell.reagents[i];
-            if (reagent == 0) {
-                continue;
-            }
-            // A reagent that casts this spell itself (its on-use spell, with charges) needs one more of it: the one
-            // being used is not a reagent.
-            auto need = spell.reagentCounts[i];
-            if (const auto* carried = spell.id != 0 ? items.find(reagent) : nullptr) {
-                need += static_cast<std::uint32_t>(std::ranges::count(carried->chargedSpells, spell.id));
-            }
-            if (items.count(reagent) < need) {
-                return ItemRefusal{.result = cr::Reagents, .arg1 = reagent};
-            }
-        }
-    }
-
-    // orig: 0x008093D0. Nothing to wear for a spell on an item (Targets 0x10), or with no class or subclass mask.
-    constexpr std::uint32_t kTargetItem = 0x10;
-    if ((spell.targets & kTargetItem) != 0 || spell.equippedItemClass < 0 || spell.equippedItemSubClassMask == 0) {
+    if (items.reagentsFree || reagentsWaived(spell, caster, items)) {
         return std::nullopt;
     }
-    const auto attr3 = spell.attributes[3];
-    const bool mainHand = (attr3 & kAttr3MainHand) != 0;
-    const bool offHand = (attr3 & kAttr3OffHand) != 0;
-    // orig: 0x006DE230. A disarmed hand holds nothing (UNIT_FLAG_DISARMED, UNIT_FLAG2_DISARM_OFFHAND/_RANGED).
+    for (std::size_t i = 0; i < spell.reagents.size(); ++i) {
+        const auto reagent = spell.reagents[i];
+        if (reagent == 0) {
+            continue;
+        }
+        // A reagent that casts this spell itself (its on-use spell, with charges) needs one more of it: the one
+        // being used is not a reagent.
+        auto need = spell.reagentCounts[i];
+        if (const auto* carried = spell.id != 0 ? items.find(reagent) : nullptr) {
+            need += static_cast<std::uint32_t>(std::ranges::count(carried->chargedSpells, spell.id));
+        }
+        if (items.count(reagent) < need) {
+            return ItemRefusal{.result = cr::Reagents, .arg1 = reagent};
+        }
+    }
+    return std::nullopt;
+}
+
+// orig: 0x006DE230. A disarmed hand holds nothing (UNIT_FLAG_DISARMED, UNIT_FLAG2_DISARM_OFFHAND/_RANGED).
+std::uint32_t usableSlots(const UnitState& caster) {
     constexpr std::uint32_t kDisarmed = 0x200000;
     constexpr std::uint32_t kDisarmOffhand = 0x80;
     constexpr std::uint32_t kDisarmRanged = 0x400;
@@ -256,20 +250,35 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
     if ((caster.flags2 & kDisarmRanged) != 0) {
         usable &= ~(1u << kRangedSlot);
     }
-    const auto wornFor = [&](std::uint32_t slots) -> const CarriedItems::Worn* {
-        slots &= usable;
-        for (std::size_t slot = 0; slot < kEquipmentAndBagSlots; ++slot) {
-            const auto& w = items.worn[slot];
-            if ((slots & (1u << slot)) == 0 || !w.has_value() || w->broken) {
-                continue;
-            }
-            if (w->itemClass == spell.equippedItemClass && w->subClass < 32 &&
-                (spell.equippedItemSubClassMask & (1u << w->subClass)) != 0) {
-                return &*w;
-            }
+    return usable;
+}
+
+// The first whole item in `slots` of the class and a subclass the spell asks for.
+const CarriedItems::Worn* wornFor(const SpellInfo& spell, const CarriedItems& items, std::uint32_t slots) {
+    for (std::size_t slot = 0; slot < kEquipmentAndBagSlots; ++slot) {
+        const auto& w = items.worn[slot];
+        if ((slots & (1u << slot)) == 0 || !w.has_value() || w->broken) {
+            continue;
         }
-        return nullptr;
-    };
+        if (w->itemClass == spell.equippedItemClass && w->subClass < 32 &&
+            (spell.equippedItemSubClassMask & (1u << w->subClass)) != 0) {
+            return &*w;
+        }
+    }
+    return nullptr;
+}
+
+// orig: 0x008093D0. Nothing to wear for a spell on an item (Targets 0x10), or with no class or subclass mask.
+std::optional<ItemRefusal> checkEquipped(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
+    namespace cr = net::cast_result;
+    constexpr std::uint32_t kTargetItem = 0x10;
+    if ((spell.targets & kTargetItem) != 0 || spell.equippedItemClass < 0 || spell.equippedItemSubClassMask == 0) {
+        return std::nullopt;
+    }
+    const auto attr3 = spell.attributes[3];
+    const bool mainHand = (attr3 & kAttr3MainHand) != 0;
+    const bool offHand = (attr3 & kAttr3OffHand) != 0;
+    const std::uint32_t usable = usableSlots(caster);
     std::uint32_t slots = 0xFFFFFFFFu;
     if (mainHand) {
         slots = 1u << kMainHandSlot;
@@ -278,7 +287,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
     } else if ((spell.attributes[0] & kAttr0Ranged) != 0) {
         slots = 1u << kRangedSlot;
     }
-    const auto* weapon = wornFor(slots);
+    const auto* weapon = wornFor(spell, items, slots & usable);
     const auto wrongItem = [&](std::uint8_t result) {
         return ItemRefusal{
             .result = result,
@@ -293,7 +302,7 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
         return wrongItem(offHand ? cr::EquippedItemClassOffHand : cr::EquippedItemClass);
     }
     // Both hand flags: the off hand must hold one too.
-    if (mainHand && offHand && wornFor(1u << kOffHandSlot) == nullptr) {
+    if (mainHand && offHand && wornFor(spell, items, (1u << kOffHandSlot) & usable) == nullptr) {
         return wrongItem(cr::EquippedItemClassOffHand);
     }
     // A weapon that fires ammo: the ammo slot names a projectile of its type, and one is carried (0x007FFD60 looks
@@ -306,6 +315,15 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
         }
     }
     return std::nullopt;
+}
+
+} // namespace
+
+std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
+    if (auto refusal = checkCarried(spell, caster, items)) {
+        return refusal;
+    }
+    return checkEquipped(spell, caster, items);
 }
 
 CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,

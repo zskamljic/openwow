@@ -142,6 +142,14 @@ private:
     static bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking);
     // The object's look changed (or it is new): drops what was drawn and asks for the new look's model.
     static void relook(const object::Object& o, Shown& shown, Look look, world::World& world);
+    // sync()'s parts: one object; its model once the worker loaded it (false: not yet); a transport's WMO; a
+    // unit's or game object's model placed and animated; the ones no longer there removed.
+    void syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked);
+    static bool takeLoadedModel(Shown& shown, world::World& world);
+    static void placeWmo(Shown& shown, const Pose& pose, world::World& world);
+    static void placeModel(const object::Object& o, Shown& shown, const Pose& pose, world::World& world,
+                           std::uint32_t now);
+    void forgetUnseen(world::World& world);
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
     // A transport gameobject (types 11 and 15): `pose` (its own position and rotation) moved to where the client
     // puts it at `now`. False for any other gameobject, or a transport whose motion is not known (yet).

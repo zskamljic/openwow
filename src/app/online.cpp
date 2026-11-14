@@ -376,7 +376,6 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
 
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
                            std::uint32_t now, const client::AttackTargets& attacks, client::Session* session) {
-    namespace uf = net::uf;
     m_session = session;
     if (world.characters() == nullptr) {
         return;
@@ -386,92 +385,112 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
     }
 
     objects.forEach([&](const object::Object& o) {
-        if (o.guid() == self) {
-            return;
-        }
-        const bool isUnit = object::isUnit(o);
-        const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
-        const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
-        if (!isUnit && !isGameObject && !isCorpse) {
-            return;
-        }
-        auto [it, inserted] = m_shown.try_emplace(o.guid());
-        Shown& shown = it->second;
-        shown.seen = true;
-        // The look is read from the update fields, so only after they changed.
-        if (inserted || shown.valuesVersion != o.valuesVersion()) {
-            shown.valuesVersion = o.valuesVersion();
-            if (auto look = m_looks.of(o); inserted || look != shown.look) {
-                relook(o, shown, std::move(look), world);
-            }
-        }
-        // The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
-        if (shown.ticket) {
-            const auto unit = world.takeUnit(shown.ticket);
-            if (!unit) {
-                return;
-            }
-            shown.ticket = 0;
-            shown.unit = *unit;
-            if (shown.unit) {
-                // Which attack animations this model can swing with (World, T-0078 will make this depend on
-                // the weapon instead).
-                const auto [a, b] = world.unitSwingAnimations(shown.unit);
-                shown.swingAnim = {a, b};
-            }
-        }
-
-        // A corpse never moves: it is its owner's model in the death pose, where they fell.
-        Pose pose;
-        if (isCorpse) {
-            pose.position = glm::dvec3(o.position().x, o.position().y, o.position().z);
-            pose.rotation = glm::angleAxis(o.orientation(), glm::vec3(0.0f, 0.0f, 1.0f));
-            pose.animation = world::anim::kDeath;
-            pose.loop = false;
-        } else {
-            pose = isUnit ? unitPose(o, shown, world, now, attacks.contains(o.guid())) : gameObjectPose(o, shown, now);
-        }
-
-        if (shown.look.kind == Look::Kind::Wmo) {
-            if (shown.wmo == 0 && !shown.wmoFailed) {
-                shown.wmo = world.addMovableWmo(shown.look.model, pose.position, pose.rotation);
-                shown.wmoFailed = shown.wmo == 0; // tried again when the look changes
-            } else if (shown.wmo != 0) {
-                world.setMovableWmoTransform(shown.wmo, pose.position, pose.rotation);
-            }
-            if (shown.wmo != 0) {
-                shown.frame = TransportFrame{
-                    .position = pose.position,
-                    .rotation = pose.rotation,
-                    .time = shown.transportOwnTime,
-                    .wmo = shown.wmo,
-                };
-            }
-            return;
-        }
-
-        if (!shown.unit) {
-            return;
-        }
-
-        float scale = o.f32(uf::OBJECT_FIELD_SCALE_X);
-        if (!(scale > 0.0f)) {
-            scale = 1.0f;
-        }
-        world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
-        if (isUnit) {
-            world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
-        }
-        if (pose.animation != shown.animation) {
-            world.setUnitAnimation(shown.unit, pose.animation, pose.loop);
-            shown.animation = pose.animation;
-            // A gameobject's one-shot (Open/Close/Destroy) plays to its end before the held animation.
-            if (isGameObject && !pose.loop) {
-                shown.transitionEnd = now + world.unitAnimationDuration(shown.unit);
-            }
+        if (o.guid() != self) {
+            syncObject(o, world, now, attacks.contains(o.guid()));
         }
     });
+    forgetUnseen(world);
+}
 
+void ObjectPresenter::syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked) {
+    const bool isUnit = object::isUnit(o);
+    const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
+    const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
+    if (!isUnit && !isGameObject && !isCorpse) {
+        return;
+    }
+    auto [it, inserted] = m_shown.try_emplace(o.guid());
+    Shown& shown = it->second;
+    shown.seen = true;
+    // The look is read from the update fields, so only after they changed.
+    if (inserted || shown.valuesVersion != o.valuesVersion()) {
+        shown.valuesVersion = o.valuesVersion();
+        if (auto look = m_looks.of(o); inserted || look != shown.look) {
+            relook(o, shown, std::move(look), world);
+        }
+    }
+    if (!takeLoadedModel(shown, world)) {
+        return;
+    }
+
+    // A corpse never moves: it is its owner's model in the death pose, where they fell.
+    Pose pose;
+    if (isCorpse) {
+        pose.position = glm::dvec3(o.position().x, o.position().y, o.position().z);
+        pose.rotation = glm::angleAxis(o.orientation(), glm::vec3(0.0f, 0.0f, 1.0f));
+        pose.animation = world::anim::kDeath;
+        pose.loop = false;
+    } else {
+        pose = isUnit ? unitPose(o, shown, world, now, attacked) : gameObjectPose(o, shown, now);
+    }
+
+    if (shown.look.kind == Look::Kind::Wmo) {
+        placeWmo(shown, pose, world);
+        return;
+    }
+    if (shown.unit != 0) {
+        placeModel(o, shown, pose, world, now);
+    }
+}
+
+// The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
+bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
+    if (shown.ticket == 0) {
+        return true;
+    }
+    const auto unit = world.takeUnit(shown.ticket);
+    if (!unit) {
+        return false;
+    }
+    shown.ticket = 0;
+    shown.unit = *unit;
+    if (shown.unit != 0) {
+        // Which attack animations this model can swing with (World, T-0078 will make this depend on
+        // the weapon instead).
+        const auto [a, b] = world.unitSwingAnimations(shown.unit);
+        shown.swingAnim = {a, b};
+    }
+    return true;
+}
+
+void ObjectPresenter::placeWmo(Shown& shown, const Pose& pose, world::World& world) {
+    if (shown.wmo == 0 && !shown.wmoFailed) {
+        shown.wmo = world.addMovableWmo(shown.look.model, pose.position, pose.rotation);
+        shown.wmoFailed = shown.wmo == 0; // tried again when the look changes
+    } else if (shown.wmo != 0) {
+        world.setMovableWmoTransform(shown.wmo, pose.position, pose.rotation);
+    }
+    if (shown.wmo != 0) {
+        shown.frame = TransportFrame{
+            .position = pose.position,
+            .rotation = pose.rotation,
+            .time = shown.transportOwnTime,
+            .wmo = shown.wmo,
+        };
+    }
+}
+
+void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Pose& pose, world::World& world,
+                                 std::uint32_t now) {
+    float scale = o.f32(net::uf::OBJECT_FIELD_SCALE_X);
+    if (!(scale > 0.0f)) {
+        scale = 1.0f;
+    }
+    world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
+    if (object::isUnit(o)) {
+        world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
+    }
+    if (pose.animation != shown.animation) {
+        world.setUnitAnimation(shown.unit, pose.animation, pose.loop);
+        shown.animation = pose.animation;
+        // A gameobject's one-shot (Open/Close/Destroy) plays to its end before the held animation.
+        if (o.type() == net::ObjectTypeId::GameObject && !pose.loop) {
+            shown.transitionEnd = now + world.unitAnimationDuration(shown.unit);
+        }
+    }
+}
+
+void ObjectPresenter::forgetUnseen(world::World& world) {
     std::erase_if(m_shown, [&](const auto& entry) {
         if (entry.second.seen) {
             return false;

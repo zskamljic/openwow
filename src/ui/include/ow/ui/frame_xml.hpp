@@ -48,6 +48,10 @@ private:
     void addVirtual(const XmlNode& element, LoadLog& log);
     std::string_view inheritedParent(const XmlNode& node);
     void loadXml(Frame& frame, const XmlNode& node, LoadLog& log);
+    // loadXml()'s parts: one child element, a button's Normal/Disabled/HighlightFont, a ScrollFrame's ScrollChild.
+    void loadElement(Frame& frame, const XmlNode& node, const XmlNode& element, LoadLog& log);
+    void loadButtonFont(Frame& frame, const XmlNode& element, LoadLog& log);
+    void loadScrollChild(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadChildren(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadAttributes(ScriptObject& object, const XmlNode& node);
     static void loadStacking(Frame& frame, const XmlNode& node, LoadLog& log);
