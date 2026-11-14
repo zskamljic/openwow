@@ -149,9 +149,9 @@ std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::fun
                                           std::uint32_t itemTaught = 0);
 // Whether a toggled spell is on for the player: one of the player's `auras` (net::AuraSlot) is the spell's and
 // positive (orig: 0x00802CB0, which GetShapeshiftFormInfo and the cast's toggle ask). Only a spell with an active
-// icon, or a companion, is ever on. Not done: the client's other two ways, a companion's summoned pet (Effect
-// SUMMON) and a mount (aura 78) whose creature matches a MOUNTED aura's - neither is on the forms bar - and its
-// +0x9F4 override that turns a shapeshift off, which is not modelled (unit_names.cpp says the same).
+// icon, or a companion, is ever on. The client's other two ways, a companion's summoned critter and a mount whose
+// creature matches a MOUNTED aura's, are app::companionOn (companions.hpp). Not done: its +0x9F4 override that
+// turns a shapeshift off, which is not modelled (unit_names.cpp says the same).
 template <std::ranges::input_range Auras> bool spellOn(const SpellInfo& spell, const Auras& auras) {
     if (spell.activeIconId == 0 && !spell.companion) {
         return false;

@@ -149,7 +149,8 @@ public:
     void initialSpells(const net::InitialSpells& spells, std::uint32_t now);
     // SMSG_LEARNED_SPELL (0x006E7D60 -> 0x006E7B00), SMSG_SUPERCEDED_SPELL (0x006E7E00: the old rank goes, the new
     // comes) and SMSG_REMOVED_SPELL (0x006E7840 -> 0x006E71D0): the known spells, which the spellbook is built from.
-    // The rest of those functions (the announcement, companions, the talent and glyph lists) is not done yet.
+    // The companion lists follow known() in app::Companions; the rest of those functions (the announcement, the
+    // talent and glyph lists) is not done yet.
     void learnSpell(const net::SpellChange& change);
     void supersedeSpell(const net::SpellChange& change);
     void removeSpell(const net::SpellChange& change);

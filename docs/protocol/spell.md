@@ -37,6 +37,8 @@ Read by `FUN_009AB9C0` and written by `FUN_009AB8B0`. The mask decides what foll
 | `0x128` `CMSG_SET_ACTION_BUTTON` | C>S | u8 slot (0..143), u32 action (0 clears); no answer |
 | `0x12E` `CMSG_CAST_SPELL` | C>S | u8 cast count, u32 spell, u8 flags, targets. Flag 2 (missile trajectory) appends float pitch, float speed and a movement block. `FUN_0080AC90` |
 | `0x12F` `CMSG_CANCEL_CAST` | C>S | u8 **0**, u32 spell. The client always writes a 0 counter (`FUN_00808200`) |
+| `0x136` `CMSG_CANCEL_AURA` | C>S | u32 spell: turn a spell's aura off (`0x00802F80`; a mount, docs/re/companions.md) |
+| `0x48D` `CMSG_DISMISS_CRITTER` | C>S | u64 the critter (`0x00802F80`; docs/re/companions.md) |
 | `0x130` `SMSG_CAST_FAILED` | S>C | u8 cast count, u32 spell, u8 SpellCastResult, then u32, u32. The client reads each only *while bytes remain* (`FUN_00809AF0`) |
 | `0x131` `SMSG_SPELL_START` | S>C | header, then the start body below |
 | `0x132` `SMSG_SPELL_GO` | S>C | header, then the go body below |
