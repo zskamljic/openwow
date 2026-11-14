@@ -460,13 +460,13 @@ int isCurrentAction(lua_State* L) {
     lua::pushFlag(L, slot && stateAt(L, *slot).current);
     return 1;
 }
-// IsAutoRepeatAction: the slot's spell (Action_GetSpell, not a pet's) is the one we are shooting. The client also
-// answers 1 for the spell it waits to switch to (0x00D397CC, autoRangedCombat), which we don't keep.
+// IsAutoRepeatAction: the slot's spell (Action_GetSpell, not a pet's) is the one we are shooting or the one the
+// auto-ranged-combat switch waits to shoot (0x005A9470).
 int isAutoRepeatAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: IsAutorepeatAction(slot)");
     const GameWorld* world = lua::worldOf(L);
-    const std::uint32_t shooting = world != nullptr ? world->autoRepeatSpell() : 0;
-    lua::pushFlag(L, slot && shooting != 0 && actionSpell(L, *slot) == shooting);
+    const std::uint32_t spell = slot && world != nullptr ? actionSpell(L, *slot) : 0;
+    lua::pushFlag(L, spell != 0 && (spell == world->autoRepeatSpell() || spell == world->autoRangedPending()));
     return 1;
 }
 

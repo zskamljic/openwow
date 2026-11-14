@@ -1024,6 +1024,27 @@ std::optional<bool> SpellBar::inRange(const client::Session& session, std::uint3
     return !checkRange(*info, me, *other).has_value();
 }
 
+std::uint32_t SpellBar::rangedAutoAttack(const client::Session& session) const {
+    constexpr std::uint32_t kAttr4RangedAutoAttack = 0x1000000;
+    std::uint32_t found = 0;
+    for (const std::uint32_t id : session.spells().known()) {
+        if (const SpellInfo* info = m_book.find(id); info != nullptr && (info->attributes[4] & kAttr4RangedAutoAttack)) {
+            found = id;
+        }
+    }
+    return found;
+}
+
+std::optional<RangeLimits> SpellBar::rangeTo(const client::Session& session, std::uint32_t spellId,
+                                             const Target& target) {
+    const SpellInfo* info = m_book.find(spellId);
+    const auto other = info != nullptr ? castTarget(session, target) : std::nullopt;
+    if (!other) {
+        return std::nullopt;
+    }
+    return spellRange(*info, self(session, nullptr), *other);
+}
+
 // The forms bar's flags (orig: 0x0053CF10 and 0x0053D1B0, run on the events that change them: Spell_C_CanCast with
 // no target and Spell_C_HasPower for each form) and whether each is on (0x00802CB0 over the player's auras).
 void SpellBar::updateForms(const client::Session& session, const UnitState& me) {

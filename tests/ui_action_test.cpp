@@ -60,6 +60,8 @@ struct ActionWorld : ow::ui::GameWorld {
         return it != macros.end() ? std::optional(it->second) : std::nullopt;
     }
     std::uint32_t autoRepeatSpell() const override { return shooting; }
+    std::uint32_t pending = 0; // the auto-ranged switch's
+    std::uint32_t autoRangedPending() const override { return pending; }
     std::optional<bool> spellInRange(std::uint32_t spell, std::uint64_t unit) const override {
         const auto it = reach.find({spell, unit});
         return it != reach.end() ? std::optional(it->second) : std::nullopt;
@@ -416,6 +418,16 @@ TEST_CASE("actions: the bar events") {
     CHECK(names(watch.poll(w)) == std::vector<std::string>{"START_AUTOREPEAT_SPELL"});
     w.shooting = 0;
     CHECK(names(watch.poll(w)) == std::vector<std::string>{"STOP_AUTOREPEAT_SPELL"});
+    // The auto-ranged switch's spell (0x007FE140) the same way; while it waits, the shot starting and stopping is
+    // silent, and the switch letting go while shooting too.
+    w.pending = kFireball2;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"START_AUTOREPEAT_SPELL"});
+    w.shooting = kFireball2;
+    CHECK(names(watch.poll(w)).empty());
+    w.pending = 0;
+    CHECK(names(watch.poll(w)).empty());
+    w.shooting = 0;
+    CHECK(names(watch.poll(w)) == std::vector<std::string>{"STOP_AUTOREPEAT_SPELL"});
 }
 
 TEST_CASE("actions: IsAutoRepeatAction is the slot's spell being shot") {
@@ -423,6 +435,9 @@ TEST_CASE("actions: IsAutoRepeatAction is the slot's spell being shot") {
     CHECK(ui.eval("out = tostring(IsAutoRepeatAction(1))") == "nil");
     ui.world.shooting = kFireball2;
     CHECK(ui.eval("out = tostring(IsAutoRepeatAction(1)) .. tostring(IsAutoRepeatAction(2))") == "1nil");
+    ui.world.shooting = 0;
+    ui.world.pending = kFireball2; // the spell the auto-ranged switch waits to shoot counts too (0x005A9470)
+    CHECK(ui.eval("out = tostring(IsAutoRepeatAction(1))") == "1");
 }
 
 TEST_CASE("actions: the spellbook events") {

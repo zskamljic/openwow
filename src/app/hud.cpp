@@ -487,21 +487,29 @@ void Hud::tab(client::Session& session, bool reverse) {
 // behaves the same way.
 void Hud::attack(client::Session& session, world::PlayerController* player, const object::Object& target, bool face) {
     setTarget(session, target.guid());
+    // orig: CGPlayer_C_StartAttack 0x006E4950 sends no swing while autoRangedCombat has a ranged auto attack to use:
+    // the auto-ranged-combat tick swings in melee range and shoots beyond it (tickAutoCombat).
+    const bool ranged = rangedAttackSpell(session) != 0;
     if (player != nullptr && face) {
         const auto& self = player->position();
         const auto at = target.estimate(session.now()).position;
         // World orientation: 0 = north (+x), growing towards +y (west) - the same angle the
         // movement packets carry, so atan2(y, x) is the facing.
         player->faceToward(static_cast<float>(std::atan2(at.y - self.y, at.x - self.x)));
-        player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
+        if (!ranged) {
+            player->setCombatTarget(glm::dvec3(at.x, at.y, at.z));
+        }
     }
     m_attacking = target.guid();
-    m_attackChases = face;
+    m_attackChases = face && !ranged;
     m_lastSwingAsk = 0;
     m_attackStartedAt = session.now();
     m_hitsOnTarget = 0;
     m_inReachSince = 0;
-    session.attack(target.guid());
+    if (!ranged) {
+        session.attack(target.guid());
+    }
+    armAutoCombat(session, target);
     const auto at0 = target.estimate(session.now()).position;
     const double away = (player != nullptr) ? glm::distance(player->position(), glm::dvec3(at0.x, at0.y, at0.z)) : 0.0;
     log::debug("hud: attacking {:#x} (entry {}, type {}, {:.1f} yards away)", target.guid(),
@@ -509,12 +517,123 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
 }
 
 void Hud::stopAttack(client::Session& session) {
+    cancelAutoCombat(session);
     if (m_attacking == 0) {
         return;
     }
     m_attacking = 0;
     session.stopAttack();
     log::debug("hud: stopped attacking");
+}
+
+// orig: ClickToMove_RangedAttackSpell 0x006D71E0: the ranged auto attack while autoRangedCombat is on, else 0.
+std::uint32_t Hud::rangedAttackSpell(const client::Session& session) const {
+    if (m_autoRangedCombat == nullptr || !m_autoRangedCombat->getBool()) {
+        return 0;
+    }
+    return m_spellBar->rangedAutoAttack(session);
+}
+
+// orig: CGPlayer_C_StartAttack 0x006E4950's end: at a unit we may attack, the tick 0x006E2BE0 is armed (idle event 6,
+// player +0x1858 | 2) and, out of melee range, +0x1858 | 4. At one we may not, a fight in progress is called off.
+void Hud::armAutoCombat(client::Session& session, const object::Object& target) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (self == nullptr) {
+        return;
+    }
+    if (!canAttack(target, session)) {
+        if (session.attacking()) {
+            cancelAutoCombat(session);
+        }
+        return;
+    }
+    m_autoCombat.armed = true;
+    const auto there = target.estimatedPosition(session.now());
+    const auto here = self->estimatedPosition(session.now());
+    const glm::vec3 delta{there.x - here.x, there.y - here.y, there.z - here.z};
+    const float melee = client::lootRange(*self, target); // 0x0071B820: the melee range, as 0x004F5F40
+    if (glm::dot(delta, delta) >= melee * melee) {
+        m_autoCombat.outOfMelee = true;
+    }
+}
+
+// orig: the tick 0x006E2BE0, once a frame while armed (the idle event): in melee range swing; else, unless already
+// shooting, switch to the ranged auto attack (0x007FE140, STOP the melee swing) and shoot when the target is ahead,
+// we neither move nor turn (movement flags & 0x33) and it is within the spell's range.
+void Hud::tickAutoCombat(client::Session& session, world::PlayerController* player) {
+    const auto* self = session.objects().find(session.playerGuid());
+    const auto* target = m_target != 0 ? session.objects().find(m_target) : nullptr;
+    if (!m_autoCombat.armed || self == nullptr || target == nullptr) {
+        return;
+    }
+    const std::uint32_t ranged = rangedAttackSpell(session);
+    if (ranged == 0) {
+        session.setAutoRangedPending(0);
+        return;
+    }
+    if (player == nullptr) {
+        return; // no mover of ours to swing or shoot from
+    }
+    const auto there = target->estimatedPosition(session.now());
+    const glm::vec3 delta = glm::vec3(there.x, there.y, there.z) - glm::vec3(player->position());
+    const float distSq = glm::dot(delta, delta);
+    const float melee = client::lootRange(*self, *target);
+    if (distSq < melee * melee) {
+        if (!session.attacking()) {
+            session.attack(target->guid());
+        }
+        m_autoCombat.outOfMelee = false;
+        return;
+    }
+    if (session.autoRepeat() != 0) {
+        return;
+    }
+    if (!canAttack(*target, session)) {
+        stopAttack(session); // orig: CGPlayer_C_OnCancelCombat
+        return;
+    }
+    if (m_autoCombat.leaveAtRange) {
+        disarmAutoCombat(session);
+        return;
+    }
+    const auto range = m_spellBar->rangeTo(session, ranged, spellTargetFor(session, target->guid()));
+    const float minRange = range ? range->min : 0.0f;
+    const float maxRange = range ? range->max : 0.0f;
+    if (distSq <= minRange * minRange && session.attacking()) {
+        return;
+    }
+    if (session.attacking()) {
+        session.stopAttack(); // orig: 0x006D5F70
+    }
+    if (session.autoRangedPending() == 0) {
+        session.setAutoRangedPending(ranged);
+        m_autoCombat.outOfMelee = true;
+    }
+    constexpr std::uint32_t kMovingOrTurning = 0x33; // forward, backward, turning left or right
+    const float facing = player->orientation();
+    const bool ahead = (std::cos(facing) * delta.x) + (std::sin(facing) * delta.y) > 0.0f;
+    const bool still = (player->movementFlags() & kMovingOrTurning) == 0;
+    if (ahead && still && distSq < maxRange * maxRange) {
+        m_spellBar->castOn(session, player, ranged, spellTargetFor(session, target->guid()));
+    }
+}
+
+// orig: CGPlayer_C_OnCancelCombat 0x006E1660's auto-ranged part: a pending switch is dropped, and the shooting stops
+// when it is the ranged auto attack; then the tick is disarmed.
+void Hud::cancelAutoCombat(client::Session& session) {
+    if (session.autoRangedPending() != 0) {
+        session.setAutoRangedPending(0);
+        if (session.autoRepeat() == rangedAttackSpell(session)) {
+            session.stopAutoRepeat(true);
+        }
+    }
+    disarmAutoCombat(session);
+}
+
+// orig: 0x006CF2A0: no pending switch, the tick off, +0x1858 bits 2, 4 and 8 cleared.
+void Hud::disarmAutoCombat(client::Session& session) {
+    session.setAutoRangedPending(0);
+    m_autoCombat = {};
 }
 
 // Asking again while we close the distance: the server refuses a swing it considers out of reach, so
@@ -920,6 +1039,11 @@ void Hud::updateCombat(client::Session& session, world::PlayerController* player
     if (m_attacking != 0 && !session.attacking()) {
         retryAttack(session, player);
     }
+    if (session.combatCancels() != m_combatCancelsSeen) {
+        m_combatCancelsSeen = session.combatCancels();
+        cancelAutoCombat(session); // SMSG_CANCEL_COMBAT: the client's 0x006E1660
+    }
+    tickAutoCombat(session, player);
 }
 
 void Hud::updateSpellBar(client::Session& session, world::PlayerController* player) {

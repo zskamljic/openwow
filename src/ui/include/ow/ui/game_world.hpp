@@ -409,6 +409,8 @@ public:
     [[nodiscard]] virtual std::optional<MacroView> macro(std::uint32_t /*id*/) const { return std::nullopt; }
     /// The auto-repeat spell we are shooting (Auto Shot, Shoot), 0 for none (orig: 0x00D397D0).
     [[nodiscard]] virtual std::uint32_t autoRepeatSpell() const { return 0; }
+    /// The ranged auto attack the auto-ranged-combat switch waits to shoot (orig: 0x00D397CC), 0 for none.
+    [[nodiscard]] virtual std::uint32_t autoRangedPending() const { return 0; }
     virtual void setActionPage(int /*page*/) {}
     /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.
     virtual void useAction(std::size_t /*slot*/) {}

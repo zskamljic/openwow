@@ -160,6 +160,11 @@ public:
     // unit, 0x005A94C0): nothing for a spell we don't know, a passive one, or a target it does not take.
     std::optional<bool> inRange(const client::Session& session, std::uint32_t spellId, const Target& target);
     void refusedAutoRepeat(client::Session& session, std::uint32_t spellId, std::uint8_t result);
+    // The ranged auto attack (orig: 0x00BE5D84, set by SpellBook_AddSpell 0x00542030 for a known spell with
+    // AttributesEx4 0x1000000: Auto Shot, Shoot; the last such one learned), 0 for none.
+    [[nodiscard]] std::uint32_t rangedAutoAttack(const client::Session& session) const;
+    // `spellId`'s range to `target` (orig: Spell_C_GetRangeForId 0x00802C30); nothing for an unknown spell or target.
+    std::optional<RangeLimits> rangeTo(const client::Session& session, std::uint32_t spellId, const Target& target);
     // The state of spellBook().forms[index] as of the last update(); nothing past the end.
     [[nodiscard]] ui::ShapeshiftFormState formState(std::size_t index) const {
         return index < m_formState.size() ? m_formState[index] : ui::ShapeshiftFormState{};

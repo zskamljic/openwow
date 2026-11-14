@@ -1340,11 +1340,12 @@ void Session::onCancelAutoRepeat(const net::WorldPacket& p, std::uint32_t) {
     }
 }
 
-// SMSG_CANCEL_COMBAT (orig: CGPlayer_C_OnCancelCombat 0x006E1660). The client stops the auto-repeat here only for the
-// auto-ranged-combat switch it keeps (0x00D397CC), which we don't.
+// SMSG_CANCEL_COMBAT (orig: CGPlayer_C_OnCancelCombat 0x006E1660): the swing stops here; the auto-ranged-combat part
+// is the HUD's (Hud::cancelAutoCombat), which sees combatCancels() change.
 void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
     log::debug("session: the server cancelled our combat");
     stopAttack();
+    ++m_combatCancels;
 }
 
 void Session::onPowerUpdate(const net::WorldPacket& p, std::uint32_t) {

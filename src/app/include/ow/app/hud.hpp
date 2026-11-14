@@ -100,6 +100,7 @@ public:
     // there first (null: off, the client's default).
     void setAutoInteract(const core::CVar* cvar) { m_autoInteract = cvar; }
     void setStopAutoAttackOnTargetChange(const core::CVar* cvar) { m_stopOnTargetChange = cvar; }
+    void setAutoRangedCombat(const core::CVar* cvar) { m_autoRangedCombat = cvar; }
     // The names over units as the client writes them (T-0373), drawn while the HUD itself is not: FrameXML's
     // world, its CVars (UnitName*) and its GlobalStrings.
     void setUnitNames(const ui::GameWorld* world, const core::CVarRegistry& cvars, ui::UnitNameStrings strings);
@@ -221,6 +222,13 @@ private:
     static std::uint64_t unitNamed(client::Session& session, std::string_view name);
     // The spell bar's view of our target (hostile, friendly), as update() builds it.
     SpellBar::Target spellTargetOf(const client::Session& session) const { return spellTargetFor(session, m_target); }
+    // The auto-ranged-combat switch (orig: 0x006D71E0, CGPlayer_C_StartAttack 0x006E4950's part, the tick 0x006E2BE0,
+    // CGPlayer_C_OnCancelCombat 0x006E1660's part, 0x006CF2A0; docs/re/action-bar.md "Auto-repeat").
+    [[nodiscard]] std::uint32_t rangedAttackSpell(const client::Session& session) const;
+    void armAutoCombat(client::Session& session, const object::Object& target);
+    void tickAutoCombat(client::Session& session, world::PlayerController* player);
+    void cancelAutoCombat(client::Session& session);
+    void disarmAutoCombat(client::Session& session);
 
     explicit Hud(const gx::Device& device);
 
@@ -356,6 +364,15 @@ private:
     const core::CVar* m_autoLootDefault = nullptr;    // setAutoLootDefault
     const core::CVar* m_autoInteract = nullptr;       // setAutoInteract
     const core::CVar* m_stopOnTargetChange = nullptr; // stopAutoAttackOnTargetChange
+    const core::CVar* m_autoRangedCombat = nullptr;   // autoRangedCombat
+    // The auto-ranged-combat switch (orig: player +0x1858 bits 2, 4, 8 and the idle-event tick 0x006E2BE0; T-0432).
+    struct AutoCombat {
+        bool armed = false;       // bit 2: the tick runs
+        bool outOfMelee = false;  // bit 4: started (or switched) out of melee range
+        bool leaveAtRange = false; // bit 8: disarm instead of shooting (StartAttack's third argument)
+    };
+    AutoCombat m_autoCombat;
+    std::uint32_t m_combatCancelsSeen = 0;
     // setUnitNames: the client keeps one name entry per unit (PlayerName.cpp, the list 0x00AF46FC) and rebuilds its
     // text when marked dirty; openwow rebuilds a shown unit's text twice a second and when the mask changes.
     struct NameEntry {

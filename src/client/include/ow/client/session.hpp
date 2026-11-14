@@ -452,6 +452,12 @@ public:
     // orig: 0x00807560: nothing without one; else CMSG_CANCEL_AUTO_REPEAT_SPELL when `send`, and none. Not done: the
     // casts of it still in flight it ends (0x00806440) and the ranged attack animation it stops (0x0072AFE0).
     void stopAutoRepeat(bool send);
+    // The ranged auto attack the auto-ranged-combat switch is waiting to shoot (orig: 0x00D397CC, set by 0x007FE140), 0
+    // for none. It counts for IsAutoRepeatAction and the auto-repeat events as autoRepeat() does.
+    [[nodiscard]] std::uint32_t autoRangedPending() const { return m_autoRangedPending; }
+    void setAutoRangedPending(std::uint32_t spellId) { m_autoRangedPending = spellId; }
+    // How many SMSG_CANCEL_COMBAT have come: the HUD runs the client's combat cancel (0x006E1660) on a change.
+    [[nodiscard]] std::uint32_t combatCancels() const { return m_combatCancels; }
     const SpellState& spells() const { return m_spells; }
     // Spell.dbc for the channel and delay handlers (SpellState::setSpellShowLookup).
     void setSpellShowLookup(SpellShowLookup lookup) { m_spells.setSpellShowLookup(std::move(lookup)); }
@@ -813,7 +819,9 @@ private:
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
-    std::uint32_t m_autoRepeat = 0;                        // autoRepeat()
+    std::uint32_t m_autoRepeat = 0;        // autoRepeat()
+    std::uint32_t m_autoRangedPending = 0; // autoRangedPending()
+    std::uint32_t m_combatCancels = 0;     // combatCancels()
     std::vector<SpellEvent> m_spellEvents;                 // the last update()'s
     std::vector<std::uint64_t> m_auraUpdates;              // the last update()'s
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()

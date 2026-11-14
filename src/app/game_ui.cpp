@@ -440,6 +440,7 @@ ui::SpellCooldown HudWorld::spellCooldown(std::uint32_t spellId) const {
 int HudWorld::actionPage() const { return m_hud->spellBar().page(); }
 int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
 std::uint32_t HudWorld::autoRepeatSpell() const { return m_session->autoRepeat(); }
+std::uint32_t HudWorld::autoRangedPending() const { return m_session->autoRangedPending(); }
 
 // orig: the list 0x00BEAE20 (0x00566240): each set sorted by name, ignoring case (qsort with 0x00564A80, 0x0076E780).
 std::optional<ui::MacroView> HudWorld::macro(std::uint32_t id) const {

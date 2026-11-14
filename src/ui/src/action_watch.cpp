@@ -40,11 +40,22 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
         m_page = page;
         events.push_back({.name = "ACTIONBAR_PAGE_CHANGED", .args = {}});
     }
-    // orig: 0x00800A00 and 0x00807560 fire START_AUTOREPEAT_SPELL (0x1AD) and STOP_AUTOREPEAT_SPELL (0x1AE) when the
-    // auto-repeat spell starts or stops (from one to another: the start alone).
-    if (const std::uint32_t shooting = world.autoRepeatSpell(); shooting != m_autoRepeat) {
+    // orig: 0x00800A00 / 0x00807560 (the spell being shot) and 0x007FE140 (the auto-ranged switch's) fire
+    // START_AUTOREPEAT_SPELL (0x1AD) or STOP_AUTOREPEAT_SPELL (0x1AE) when one changes while the other is 0 (from one
+    // spell to another: the start alone). Polled: the shot's change is looked at first.
+    const std::uint32_t shooting = world.autoRepeatSpell();
+    const std::uint32_t pending = world.autoRangedPending();
+    if (shooting != m_autoRepeat) {
         m_autoRepeat = shooting;
-        events.push_back({.name = shooting != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
+        if (m_autoRangedPending == 0) {
+            events.push_back({.name = shooting != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
+        }
+    }
+    if (pending != m_autoRangedPending) {
+        m_autoRangedPending = pending;
+        if (m_autoRepeat == 0) {
+            events.push_back({.name = pending != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
+        }
     }
     if (const int bonus = world.bonusBarOffset(); bonus != m_bonus) {
         m_bonus = bonus; // orig: 0x005A83C0 fires it when the offset changes
