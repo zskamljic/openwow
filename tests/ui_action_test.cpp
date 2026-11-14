@@ -717,3 +717,54 @@ TEST_CASE("actions: the cooldown star and edge") {
     CHECK(edge[1].x == doctest::Approx(0.0f).epsilon(1e-4));
     CHECK(edge[1].y == doctest::Approx(0.0f).epsilon(1e-4));
 }
+
+// A Cooldown's sweep lies over its own regions, through the frame's effective scale as they are (T-0427: it was placed
+// in the frame's own scale); nothing before SetCooldown, and the star in place of the sweep once it is over.
+TEST_CASE("ui draw: a Cooldown's sweep is placed as its regions are") {
+    ActionUi ui;
+    ui.files["t.toc"] = "t.xml";
+    ui.files["t.xml"] = R"(<Ui>
+  <Frame name="Scaled">
+    <Size x="400" y="400"/>
+    <Anchors><Anchor point="CENTER"/></Anchors>
+    <Frames>
+      <Cooldown name="Cd">
+        <Size x="100" y="100"/>
+        <Anchors><Anchor point="CENTER"/></Anchors>
+        <Layers><Layer level="BACKGROUND"><Texture name="$parentIcon" setAllPoints="true"/></Layer></Layers>
+      </Cooldown>
+    </Frames>
+  </Frame>
+</Ui>)";
+    const std::string log = ui.load("t.toc");
+    INFO(log);
+    ow::ui::Frame* found = ui.registry.findFrame("Cd");
+    REQUIRE(found != nullptr);
+    CHECK(ui.eval("Scaled:SetScale(0.5) out = Cd:GetEffectiveScale()") == "0.5");
+    ow::ui::Frame& cd = *found;
+    const ow::ui::Screen screen{.width = 1024.0f, .height = 768.0f};
+    ow::ui::DrawList list;
+    const auto sweeps = [&] {
+        list.collect(ui.registry, screen);
+        return std::ranges::count_if(list.items(), [](const ow::ui::DrawItem& i) { return i.region == nullptr; });
+    };
+    CHECK(sweeps() == 0); // no SetCooldown yet
+    cd.cooldown = {.startMs = 0, .durationMs = 1000, .elapsedMs = 250, .set = true};
+    list.collect(ui.registry, screen);
+    const auto items = list.items();
+    const auto icon = std::ranges::find_if(items, [](const ow::ui::DrawItem& i) { return i.region != nullptr; });
+    const auto sweep = std::ranges::find_if(items, [](const ow::ui::DrawItem& i) { return i.region == nullptr; });
+    REQUIRE(icon != items.end());
+    REQUIRE(sweep != items.end());
+    CHECK(sweep->rect.left == doctest::Approx(icon->rect.left));
+    CHECK(sweep->rect.right == doctest::Approx(icon->rect.right));
+    CHECK(sweep->rect.top == doctest::Approx(icon->rect.top));
+    CHECK(sweep->rect.right - sweep->rect.left == doctest::Approx(50.0f)); // 100 at scale 0.5
+    CHECK(sweep->sweepFrom == doctest::Approx(0.25f));
+    cd.cooldown.finishing = true;
+    list.collect(ui.registry, screen);
+    const auto star = std::ranges::find_if(list.items(), [](const ow::ui::DrawItem& i) { return i.region == nullptr; });
+    REQUIRE(star != list.items().end());
+    CHECK(star->texture == "interface\\cooldown\\star4.blp");
+    CHECK(star->additive);
+}

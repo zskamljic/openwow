@@ -185,7 +185,8 @@ void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::siz
 // the edge in OVERLAY; the client's colours 0x005EC790 leave only the star in its second, only the others before).
 void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float alpha) {
     const auto& c = frame.cooldown;
-    const auto rect = layout.rect(frame);
+    // On the screen as the frame's regions are, through its effective scale (T-0427).
+    const auto rect = layout.screenRect(frame);
     if (!rect || !c.set) {
         return;
     }

@@ -626,7 +626,7 @@ std::int32_t signedCastTime(const SpellInfo& spell, const UnitState& caster) {
     // SpellCastTimes' per-level term goes by a level from the unit's vtable (+0x13C, divided by 5, 0x007FF070);
     // only rows with a minimum of half a second or more have one, so it never makes a cast instant: the base
     // stands in for it.
-    auto time = modifiedValue(spell, caster, kSpellModCastTime, static_cast<std::int32_t>(spell.castTime));
+    auto time = modifiedValue(spell, caster, kSpellModCastTime, spell.castTime);
     if ((spell.attributes[0] & kAttr0AbilityOrTradeskill) == 0 && (spell.attributes[3] & kAttr3NoSpellMods) == 0 &&
         time > 0 && caster.modCastSpeed != 1.0f) {
         // ROUND: the x87's default, to nearest even

@@ -421,7 +421,7 @@ TEST_CASE("spell rules: cast time and cooldowns with the spell modifiers and has
     mods.flat[at(0, kSpellModCastTime)] = 0;
     mods.pct[at(0, kSpellModCastTime)] = 0;
     s.attributes[0] = 0x2;
-    s.castTime = static_cast<std::uint32_t>(-1000000);
+    s.castTime = -1000000;
     u.rangedWeaponDelay = 3000;
     CHECK(castTime(s, u) == 0);
     CHECK(signedCastTime(s, u) == -666333); // (-1000000 + 500) * 2000 / 3000, truncated

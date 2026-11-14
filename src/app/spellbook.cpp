@@ -115,7 +115,9 @@ std::uint32_t Spellbook::categoryFlags(std::uint32_t category) const {
 void Spellbook::readLinks(SpellInfo& info, const Links& links) const {
     if (const auto times = m_db.table<schema::SpellCastTimes>()) {
         if (const auto t = times->get().find(links.castTimes)) {
-            info.castTime = static_cast<std::uint32_t>(std::max(0, t->getInt32(schema::SpellCastTimes::kBase)));
+            // orig: 0x007FF180 takes the base, at least the row's minimum (the per-level term: castTime's comment).
+            info.castTime = std::max(t->getInt32(schema::SpellCastTimes::kBase),
+                                     t->getInt32(schema::SpellCastTimes::kMinimum));
         }
     }
     if (const auto costs = m_db.table<schema::SpellRuneCost>()) {

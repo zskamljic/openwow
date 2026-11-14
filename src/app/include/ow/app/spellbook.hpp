@@ -77,7 +77,7 @@ struct ToolCategory {
 struct SpellInfo {
     std::uint32_t id = 0;
     std::string name, rank;
-    std::uint32_t castTime = 0;                       // ms, SpellCastTimes' base
+    std::int32_t castTime = 0; // ms, SpellCastTimes' base, at least its minimum (Auto Shot's row 18: -1000000)
     std::uint32_t recovery = 0, categoryRecovery = 0; // ms
     std::uint32_t category = 0, categoryFlags = 0;    // SpellCategory.dbc's flags
     std::uint32_t gcdCategory = 0, gcd = 0;           // StartRecoveryCategory (133: the global cooldown), ms

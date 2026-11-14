@@ -365,7 +365,7 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .activeIcon = info->activeIcon,
         .cost = info->manaCost, // the base cost; ManaCostPercentage and the modifiers are not applied here yet
         .powerType = info->powerType,
-        .castTime = info->castTime,
+        .castTime = static_cast<std::uint32_t>(std::max(info->castTime, 0)),
         .minRange = info->minRange,
         .maxRange = info->maxRange,
         .passive = info->passive,
