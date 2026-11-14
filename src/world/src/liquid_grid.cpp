@@ -88,59 +88,64 @@ void LiquidGrid::removeWmo(std::uint32_t owner) {
     std::erase_if(m_wmos, [owner](const WmoGrid& l) { return l.owner == owner; });
 }
 
+namespace {
+
+// A WMO group's MLIQ height at xz, in the group's model space (the renderer places its vertices with
+// rotation * model + position); nothing off its grid or on a tile without liquid.
+template <typename Group> std::optional<float> wmoLiquidHeight(const Group& g, const glm::dvec2& xz) {
+    const auto unit = static_cast<double>(formats::kUnitSize);
+    const glm::dvec3 local = Placement{.position = g.position, .rotation = g.rotation}.toModel({xz.x, xz.y, 0.0});
+    const double gx = (local.x - g.corner[0]) / unit;
+    const double gy = (local.y - g.corner[1]) / unit;
+    const int column = static_cast<int>(std::floor(gx));
+    const int row = static_cast<int>(std::floor(gy));
+    if (column < 0 || row < 0 || std::cmp_greater_equal(column, g.xTiles) || std::cmp_greater_equal(row, g.yTiles)) {
+        return std::nullopt;
+    }
+    if (!g.hasTile(static_cast<std::uint32_t>(column), static_cast<std::uint32_t>(row))) {
+        return std::nullopt;
+    }
+    return interpolate(g.heights, static_cast<int>(g.xVerts), row, column, static_cast<float>(gy - row),
+                       static_cast<float>(gx - column)) +
+           static_cast<float>(g.position.z);
+}
+
+// An MH2O instance's height at xz. Vertex (r, c) is at (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) *
+// kUnitSize), which is what LiquidRenderer::addTile builds, so the two grids are the same grid.
+template <typename Liquid> std::optional<float> tileLiquidHeight(const Liquid& l, const glm::dvec2& xz) {
+    const auto unit = static_cast<double>(formats::kUnitSize);
+    const double r = (l.chunkOrigin.x - xz.x) / unit - l.y;
+    const double c = (l.chunkOrigin.y - xz.y) / unit - l.x;
+    if (r < 0.0 || c < 0.0) {
+        return std::nullopt;
+    }
+    const int row = static_cast<int>(std::floor(r));
+    const int column = static_cast<int>(std::floor(c));
+    if (std::cmp_greater_equal(column, l.width) || std::cmp_greater_equal(row, l.height) || !l.hasCell(column, row)) {
+        return std::nullopt;
+    }
+    if (l.vertexFormat == 2) {
+        return l.minHeight;
+    }
+    return interpolate(l.heights, l.width + 1, row, column, static_cast<float>(r - row),
+                       static_cast<float>(c - column));
+}
+
+} // namespace
+
 LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
     LiquidSurface best;
-    const auto unit = static_cast<double>(formats::kUnitSize);
-
-    // A WMO group's MLIQ, in the group's model space (the renderer places its vertices with
-    // rotation * model + position).
     for (const auto& g : m_wmos) {
-        const glm::dvec3 local = Placement{.position = g.position, .rotation = g.rotation}.toModel({xz.x, xz.y, 0.0});
-        const double gx = (local.x - g.corner[0]) / unit;
-        const double gy = (local.y - g.corner[1]) / unit;
-        const int column = static_cast<int>(std::floor(gx));
-        const int row = static_cast<int>(std::floor(gy));
-        if (column < 0 || row < 0 || std::cmp_greater_equal(column, g.xTiles) ||
-            std::cmp_greater_equal(row, g.yTiles)) {
-            continue;
-        }
-        if (!g.hasTile(static_cast<std::uint32_t>(column), static_cast<std::uint32_t>(row))) {
-            continue;
-        }
-        const float height = interpolate(g.heights, static_cast<int>(g.xVerts), row, column,
-                                         static_cast<float>(gy - row), static_cast<float>(gx - column)) +
-                             static_cast<float>(g.position.z);
-        if (!best.has || height > best.height) {
-            best = {.has = true, .height = height, .wmo = true, .type = g.type};
+        if (const auto height = wmoLiquidHeight(g, xz); height && (!best.has || *height > best.height)) {
+            best = {.has = true, .height = *height, .wmo = true, .type = g.type};
         }
     }
-
-    // The MH2O of the tile under the point (a tile's instances never reach past it). Vertex (r, c) is at
-    // (chunk.x - (y + r) * kUnitSize, chunk.y - (x + c) * kUnitSize), which is what LiquidRenderer::addTile
-    // builds, so the two grids are the same grid.
+    // The MH2O of the tile under the point (a tile's instances never reach past it).
     const auto tile = formats::TileCoord::at(static_cast<float>(xz.x), static_cast<float>(xz.y));
     if (const auto it = m_tiles.find(tileKey(tile.tx, tile.ty)); it != m_tiles.end()) {
         for (const auto& l : it->second) {
-            const double r = (l.chunkOrigin.x - xz.x) / unit - l.y;
-            const double c = (l.chunkOrigin.y - xz.y) / unit - l.x;
-            if (r < 0.0 || c < 0.0) {
-                continue;
-            }
-            const int row = static_cast<int>(std::floor(r));
-            const int column = static_cast<int>(std::floor(c));
-            if (std::cmp_greater_equal(column, l.width) || std::cmp_greater_equal(row, l.height)) {
-                continue;
-            }
-            if (!l.hasCell(column, row)) {
-                continue;
-            }
-            float height = l.minHeight;
-            if (l.vertexFormat != 2) {
-                height = interpolate(l.heights, l.width + 1, row, column, static_cast<float>(r - row),
-                                     static_cast<float>(c - column));
-            }
-            if (!best.has || height > best.height) {
-                best = {.has = true, .height = height, .wmo = false, .type = l.type};
+            if (const auto height = tileLiquidHeight(l, xz); height && (!best.has || *height > best.height)) {
+                best = {.has = true, .height = *height, .wmo = false, .type = l.type};
             }
         }
     }

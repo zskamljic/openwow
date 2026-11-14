@@ -66,18 +66,22 @@ struct Impact {
     glm::vec3 axis; // pointing back against the motion
 };
 
-// Separating-axis time of impact of `shape` (at `from`, moving by `motion`) against `tri`: on every
-// candidate axis the two projected intervals overlap during [enter, exit]; the shapes touch during
-// the intersection of those ranges, and the axis that opens it last is the contact normal.
-std::optional<Impact> timeOfImpact(const ConvexShape& shape, const glm::vec3& from, const glm::vec3& motion,
-                                   const CollisionTriangle& tri) {
-    constexpr float kInf = std::numeric_limits<float>::infinity();
+// The separating-axis sweep timeOfImpact runs: per candidate axis the two projected intervals overlap during
+// [enter, exit]; the shapes touch during the intersection of those ranges, and the axis that opens it last is the
+// contact normal.
+struct AxisSweep {
+    static constexpr float kInf = std::numeric_limits<float>::infinity();
+    const ConvexShape& shape;
+    const glm::vec3& from;
+    const glm::vec3& motion;
+    const CollisionTriangle& tri;
     float enter = -kInf;
     float exit = kInf;
     glm::vec3 enterAxis{0.0f};
     float enterSpeed = 0.0f; // along enterAxis
-    // false once the shapes are found to stay apart for the whole motion.
-    const auto test = [&](glm::vec3 n) {
+
+    // False once the shapes are found to stay apart for the whole motion.
+    bool test(glm::vec3 n) {
         const float length2 = glm::dot(n, n);
         if (length2 < 1e-10f) {
             return true; // parallel edges: no axis
@@ -116,33 +120,39 @@ std::optional<Impact> timeOfImpact(const ConvexShape& shape, const glm::vec3& fr
         }
         exit = std::min(exit, t1);
         return enter <= exit && enter <= 1.0f && exit >= 0.0f;
-    };
-    if (!test(tri.normal)) {
+    }
+};
+
+// Separating-axis time of impact of `shape` (at `from`, moving by `motion`) against `tri` (AxisSweep).
+std::optional<Impact> timeOfImpact(const ConvexShape& shape, const glm::vec3& from, const glm::vec3& motion,
+                                   const CollisionTriangle& tri) {
+    AxisSweep axes{.shape = shape, .from = from, .motion = motion, .tri = tri};
+    if (!axes.test(tri.normal)) {
         return std::nullopt;
     }
     for (const auto& n : shape.faceNormals) {
-        if (!test(n)) {
+        if (!axes.test(n)) {
             return std::nullopt;
         }
     }
     const std::array<glm::vec3, 3> triEdges{tri.v[1] - tri.v[0], tri.v[2] - tri.v[1], tri.v[0] - tri.v[2]};
     for (const auto& e : shape.edges) {
         for (const auto& f : triEdges) {
-            if (!test(glm::cross(e, f))) {
+            if (!axes.test(glm::cross(e, f))) {
                 return std::nullopt;
             }
         }
     }
-    if (enter < 0.0f) {
+    if (axes.enter < 0.0f) {
         // Overlapping at the start. Rounding leaves a shape resting on a surface a hair inside it:
         // that is a contact now. Deeper, the shape started inside the triangle: let it leave.
         constexpr float kResting = 0.01f;
-        if (-enter * enterSpeed > kResting) {
+        if (-axes.enter * axes.enterSpeed > kResting) {
             return std::nullopt;
         }
-        enter = 0.0f;
+        axes.enter = 0.0f;
     }
-    return Impact{.time = enter, .axis = enterAxis};
+    return Impact{.time = axes.enter, .axis = axes.enterAxis};
 }
 
 } // namespace

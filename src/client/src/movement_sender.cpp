@@ -19,6 +19,8 @@ int direction(bool positive, bool negative) {
     return 0;
 }
 
+constexpr std::uint32_t flagIf(bool on, std::uint32_t flag) { return on ? flag : 0; }
+
 std::uint32_t directionOpcode(int d, std::uint32_t positive, std::uint32_t negative, std::uint32_t stop) {
     if (d > 0) {
         return positive;
@@ -57,17 +59,13 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     using namespace net::movement_flag;
     net::MovementInfo m;
     const bool air = s.airborne;
-    if (air ? s.motionForward : s.forward) {
-        m.flags |= Forward;
-    }
-    if (air ? s.motionBackward : s.backward) {
-        m.flags |= Backward;
-    }
-    if (air ? s.motionStrafeLeft : s.strafeLeft) {
-        m.flags |= StrafeLeft;
-    }
-    if (air ? s.motionStrafeRight : s.strafeRight) {
-        m.flags |= StrafeRight;
+    // In the air the flags say the motion the take-off carries on, on the ground the keys.
+    if (air) {
+        m.flags |= flagIf(s.motionForward, Forward) | flagIf(s.motionBackward, Backward) |
+                   flagIf(s.motionStrafeLeft, StrafeLeft) | flagIf(s.motionStrafeRight, StrafeRight);
+    } else {
+        m.flags |= flagIf(s.forward, Forward) | flagIf(s.backward, Backward) | flagIf(s.strafeLeft, StrafeLeft) |
+                   flagIf(s.strafeRight, StrafeRight);
     }
     if (air) {
         const bool moving = (m.flags & MoveMask) != 0;
@@ -80,29 +78,11 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
             m.flags |= FallingFar;
         }
     }
-    if (s.turnLeft) {
-        m.flags |= TurnLeft;
-    }
-    if (s.turnRight) {
-        m.flags |= TurnRight;
-    }
-    if (s.walking) {
-        m.flags |= Walking;
-    }
-    if (s.swimming) {
-        m.flags |= Swimming;
-    }
-    if (s.flying) {
-        m.flags |= Flying;
-    }
+    m.flags |= flagIf(s.turnLeft, TurnLeft) | flagIf(s.turnRight, TurnRight) | flagIf(s.walking, Walking) |
+               flagIf(s.swimming, Swimming) | flagIf(s.flying, Flying);
     // Vertical control while swimming or flying: the flags say it, the position carries the motion itself (AC's
     // Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
-    if (s.rising) {
-        m.flags |= Ascending;
-    }
-    if (s.sinking) {
-        m.flags |= Descending;
-    }
+    m.flags |= flagIf(s.rising, Ascending) | flagIf(s.sinking, Descending);
     m.flags |= s.serverFlags; // what the server imposed: Root, CanFly, WaterWalking, Hover
     // orig CMovement_SetRoot 0x0098C4F0: a rooted mover carries no direction or turn keys.
     if ((m.flags & Root) != 0) {
