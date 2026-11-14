@@ -8,6 +8,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/inventory.hpp"
+#include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -385,8 +387,20 @@ int getMoney(lua_State* L) {
 // --- the cursor ------------------------------------------------------------------------------------------
 
 /// GetCursorInfo for an action (orig: 0x00515200, cases 3 and 8): "spell", book index + 1, "spell"; "macro" and the
-/// macro's id (the client: its index + 1, 0x00564AB0; the UI has no macro list yet).
+/// macro's id (the client: its index + 1, 0x00564AB0; the UI has no macro list yet); "equipmentset" and the name.
 int pushCursorAction(lua_State* L, std::uint32_t action) {
+    if (net::isEquipmentSetAction(action)) {
+        // orig: case 0xD: "equipmentset" and the set's name; nothing for a set gone (0x005AE5C0).
+        const GameWorld* world = lua::worldOf(L);
+        const auto sets = world != nullptr ? world->equipmentSets() : std::span<const net::EquipmentSetRecord>();
+        const auto it = std::ranges::find(sets, net::equipmentSetIndex(action), &net::EquipmentSetRecord::index);
+        if (it == sets.end()) {
+            return 0;
+        }
+        lua_pushstring(L, "equipmentset");
+        lua::pushString(L, it->name);
+        return 2;
+    }
     if ((action & 0xF0000000) == 0x40000000) {
         lua_pushstring(L, "macro");
         lua_pushnumber(L, action & 0x0FFFFFFF);

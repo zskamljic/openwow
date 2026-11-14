@@ -151,6 +151,19 @@ public:
     [[nodiscard]] std::uint32_t autoRangedPending() const override;
     [[nodiscard]] std::optional<ui::MacroView> macro(std::uint32_t id) const override;
     void setActionPage(int page) override;
+    [[nodiscard]] std::span<const net::EquipmentSetRecord> equipmentSets() const override;
+    [[nodiscard]] bool equipmentSetsReceived() const override;
+    [[nodiscard]] bool equipmentSetUsePending() const override;
+    void setEquipmentManager(bool on) override { m_equipmentManager = on; }
+    ui::EquipmentSetSave saveEquipmentSet(std::string_view name, std::string_view icon,
+                                          const std::array<std::uint64_t, net::kEquipmentSetSlots>& items) override;
+    std::optional<ui::EquipmentSetSave>
+    renameEquipmentSet(std::string_view oldName, std::string_view newName,
+                       const std::array<std::uint64_t, net::kEquipmentSetSlots>& items) override;
+    bool deleteEquipmentSet(std::string_view name) override;
+    void useEquipmentSet(std::uint32_t index,
+                         const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots) override;
+    [[nodiscard]] std::vector<ui::EquipmentSwapResult> takeEquipmentSwapResults() override;
     void useAction(std::size_t slot) override;
     void castSpell(std::uint32_t spellId) override;
     bool stopCasting() override;
@@ -188,6 +201,7 @@ public:
 
 private:
     client::Session* m_session;                      // never null; the name caches ask the server, so not const
+    bool m_equipmentManager = false;                 // the equipmentManager CVar (setEquipmentManager)
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
     // What the known spells say about auras (auras.hpp), rebuilt when the known spells change.

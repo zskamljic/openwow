@@ -4,6 +4,7 @@
 
 #include "ow/core/bytes.hpp"
 
+#include <cstdint>
 #include <span>
 #include <string>
 
@@ -50,6 +51,17 @@ public:
             s->resize(cap - 1);
         }
         return std::move(*s);
+    }
+    // A packed guid (CDataStore_ReadPackedGuid): the mask byte, then a byte for each bit set; zeros past the end.
+    std::uint64_t packedGuid() {
+        const auto mask = read<std::uint8_t>();
+        std::uint64_t guid = 0;
+        for (unsigned i = 0; i < 8; ++i) {
+            if ((mask & (1U << i)) != 0) {
+                guid |= static_cast<std::uint64_t>(read<std::uint8_t>()) << (8 * i);
+            }
+        }
+        return guid;
     }
     [[nodiscard]] bool past() const { return m_past; }
     [[nodiscard]] std::size_t remaining() const { return m_past ? 0 : m_r.remaining(); }

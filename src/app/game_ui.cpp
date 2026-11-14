@@ -396,6 +396,16 @@ ui::ActionState HudWorld::actionState(std::size_t slot) const {
     if (value == 0) {
         return {};
     }
+    if (net::isEquipmentSetAction(value)) {
+        // orig: 0x005A9E20's set branch: usable while the manager is on and no use is pending (0x005AD6B0) and the
+        // set is kept; then full control (g_hasFullControl, or the player flag 0x100000). Not done: the set's locked
+        // items (0x005AD940, 0x005AE040: the item lock is not kept, T-0368) and the control test (always had).
+        const std::uint32_t index = net::equipmentSetIndex(value);
+        const bool kept = std::ranges::contains(m_session->equipmentSets(), index, &net::EquipmentSetRecord::index);
+        ui::ActionState state;
+        state.usable = m_equipmentManager && !m_session->equipmentSetUsePending() && kept;
+        return state;
+    }
     const SpellBar& bar = m_hud->spellBar();
     const SpellBar::SlotState& s = bar.slotState(slot);
     ui::ActionState state{
@@ -441,6 +451,44 @@ int HudWorld::actionPage() const { return m_hud->spellBar().page(); }
 int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
 std::uint32_t HudWorld::autoRepeatSpell() const { return m_session->autoRepeat(); }
 std::uint32_t HudWorld::autoRangedPending() const { return m_session->autoRangedPending(); }
+
+std::span<const net::EquipmentSetRecord> HudWorld::equipmentSets() const { return m_session->equipmentSets(); }
+bool HudWorld::equipmentSetsReceived() const { return m_session->equipmentSetsReceived(); }
+bool HudWorld::equipmentSetUsePending() const { return m_session->equipmentSetUsePending(); }
+
+namespace {
+ui::EquipmentSetSave toUi(client::Session::EquipmentSetSave save) {
+    switch (save) {
+    case client::Session::EquipmentSetSave::Sent: return ui::EquipmentSetSave::Sent;
+    case client::Session::EquipmentSetSave::Held: return ui::EquipmentSetSave::Held;
+    case client::Session::EquipmentSetSave::Refused: break;
+    }
+    return ui::EquipmentSetSave::Refused;
+}
+} // namespace
+
+ui::EquipmentSetSave HudWorld::saveEquipmentSet(std::string_view name, std::string_view icon,
+                                                const std::array<std::uint64_t, net::kEquipmentSetSlots>& items) {
+    return toUi(m_session->saveEquipmentSet(name, icon, items));
+}
+std::optional<ui::EquipmentSetSave>
+HudWorld::renameEquipmentSet(std::string_view oldName, std::string_view newName,
+                             const std::array<std::uint64_t, net::kEquipmentSetSlots>& items) {
+    const auto save = m_session->renameEquipmentSet(oldName, newName, items);
+    return save ? std::optional(toUi(*save)) : std::nullopt;
+}
+bool HudWorld::deleteEquipmentSet(std::string_view name) { return m_session->deleteEquipmentSet(name); }
+void HudWorld::useEquipmentSet(std::uint32_t index,
+                               const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots) {
+    m_session->useEquipmentSet(index, slots);
+}
+std::vector<ui::EquipmentSwapResult> HudWorld::takeEquipmentSwapResults() {
+    std::vector<ui::EquipmentSwapResult> out;
+    for (auto& r : m_session->takeEquipmentSwapResults()) {
+        out.push_back({.result = r.result, .name = std::move(r.name)});
+    }
+    return out;
+}
 
 // orig: the list 0x00BEAE20 (0x00566240): each set sorted by name, ignoring case (qsort with 0x00564A80, 0x0076E780).
 std::optional<ui::MacroView> HudWorld::macro(std::uint32_t id) const {
@@ -1114,6 +1162,20 @@ void GameUi::fireWorldEvents() {
             script.fireEvent("AUTOFOLLOW_BEGIN", std::array{ui::EventArg(e.name)});
         } else {
             script.fireEvent("AUTOFOLLOW_END");
+        }
+    }
+    // Equipment sets (T-0434): the manager CVar for the set slots' usability, then each use's answer (orig: 0x005AF710:
+    // EQUIPMENT_SWAP_FINISHED with success and the set's name; result 4 also EQUIPMENT_MANAGER_BAGS_FULL).
+    const core::CVar* manager = env.cvars != nullptr ? env.cvars->find("equipmentManager") : nullptr;
+    m_world->setEquipmentManager(manager != nullptr && manager->getInt() != 0);
+    for (const auto& r : m_world->takeEquipmentSwapResults()) {
+        std::vector<ui::EventArg> args{ui::EventArg(r.result == 0)}; // no name: arg2 is nil, as the client's null
+        if (r.name) {
+            args.emplace_back(*r.name);
+        }
+        script.fireEvent("EQUIPMENT_SWAP_FINISHED", args);
+        if (r.result == 4) {
+            m_world->postChatLine(ui::uiErrorLine("EQUIPMENT_MANAGER_BAGS_FULL"));
         }
     }
     // Chat (T-0329): each line's events, as the client fires them while it reads the packet.

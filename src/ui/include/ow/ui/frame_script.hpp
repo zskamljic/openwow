@@ -94,6 +94,7 @@ public:
     void registerInventoryApi();
     /// The action bar, spellbook and casting functions (action_api.cpp, T-0328).
     void registerActionApi();
+    void registerEquipmentSetApi();
     /// The chat functions (chat_api.cpp, T-0329): the chat windows and colours, sending, channels, languages.
     void registerChatApi();
     /// The movement functions the bindings call (movement_api.cpp, T-0341): MoveForwardStart, ToggleRun, ...
@@ -356,6 +357,9 @@ public:
         TrainerFrame trainer;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
+        /// The equipment slots SaveEquipmentSet leaves out of a set (EquipmentManagerIgnoreSlotForSave; orig:
+        /// 0x00C1E908, 19 dwords): a set saved with one ignored keeps it as it is (net::kIgnoredSlot).
+        std::array<bool, 19> ignoredForSave{};
         /// The equips waiting for a bind-on-equip answer, by the index their events carry (inventory.hpp).
         std::vector<PendingEquip> pendingEquips;
         /// The movement keys the bindings press (input_control.hpp, movement_api.cpp); the host's player reads them.

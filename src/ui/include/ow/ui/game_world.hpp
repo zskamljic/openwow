@@ -9,6 +9,7 @@
 /// ("player", "target", "party1pet", "targettarget", a name; orig 0x0060ABF0) and the field events it fires
 /// for the units it watches (orig 0x00614190; docs/re/ui.md "Units").
 
+#include "ow/net/equipment_set.hpp"
 #include "ow/net/gossip.hpp"
 #include "ow/net/loot.hpp"
 #include "ow/net/merchant.hpp"
@@ -213,6 +214,15 @@ struct MacroView {
     std::string body; ///< its lines, joined with '\n' (orig: record +0x160)
 };
 
+/// What saving an equipment set did (client::Session::EquipmentSetSave): sent, kept back (the set waits for the
+/// server's SMSG_EQUIPMENT_SET_SAVED: the client sends and fires nothing), or refused (no room for a new one).
+enum class EquipmentSetSave : std::uint8_t { Sent, Held, Refused };
+/// An SMSG_EQUIPMENT_SET_USE_RESULT: the result (0 success, 4 the bags are full) and the set's name, if it is still kept.
+struct EquipmentSwapResult {
+    std::uint8_t result = 0;
+    std::optional<std::string> name;
+};
+
 /// A spell's numbers for the player as its tooltip shows them (T-0333; orig: the tooltip builder 0x006238A0 asks
 /// Spell_C_GetPowerCost 0x008012F0, Spell_C_GetRange 0x007FF480, Spell_C_GetCastTime 0x007FF180 and the recovery
 /// with the player's modifiers): cost in display units (rage and runic power already divided by ten).
@@ -413,6 +423,27 @@ public:
     /// The ranged auto attack the auto-ranged-combat switch waits to shoot (orig: 0x00D397CC), 0 for none.
     [[nodiscard]] virtual std::uint32_t autoRangedPending() const { return 0; }
     virtual void setActionPage(int /*page*/) {}
+    /// Our equipment sets in the client's order (T-0434; client::Session::equipmentSets, docs/re/equipment-sets.md),
+    /// whether a list has come (0x00C1E955) and whether a use waits for its answer (0x00C1E956).
+    [[nodiscard]] virtual std::span<const net::EquipmentSetRecord> equipmentSets() const { return {}; }
+    [[nodiscard]] virtual bool equipmentSetsReceived() const { return false; }
+    [[nodiscard]] virtual bool equipmentSetUsePending() const { return false; }
+    /// The equipment manager CVar as the UI last read it (equipmentManager): set slots are usable only with it on.
+    virtual void setEquipmentManager(bool /*on*/) {}
+    /// Save, rename, delete and use (client::Session's); `items` are the 19 guids taken from our equipment.
+    virtual EquipmentSetSave saveEquipmentSet(std::string_view /*name*/, std::string_view /*icon*/,
+                                              const std::array<std::uint64_t, net::kEquipmentSetSlots>& /*items*/) {
+        return EquipmentSetSave::Refused;
+    }
+    virtual std::optional<EquipmentSetSave>
+    renameEquipmentSet(std::string_view /*oldName*/, std::string_view /*newName*/,
+                       const std::array<std::uint64_t, net::kEquipmentSetSlots>& /*items*/) {
+        return std::nullopt;
+    }
+    virtual bool deleteEquipmentSet(std::string_view /*name*/) { return false; }
+    virtual void useEquipmentSet(std::uint32_t /*index*/,
+                                 const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& /*slots*/) {}
+    [[nodiscard]] virtual std::vector<EquipmentSwapResult> takeEquipmentSwapResults() { return {}; }
     /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.
     virtual void useAction(std::size_t /*slot*/) {}
     virtual void castSpell(std::uint32_t /*spellId*/) {}

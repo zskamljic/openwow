@@ -1,6 +1,7 @@
 add_library(ow_client STATIC
     src/interact.cpp
     src/logon.cpp
+    src/equipment_sets.cpp
     src/inventory.cpp
     src/gossip.cpp
     src/merchant.cpp

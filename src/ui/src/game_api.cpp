@@ -15,7 +15,9 @@
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/net/spell.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -279,7 +281,7 @@ int setPortraitTexture(lua_State* L) {
 // --- action bars, pets, totems -------------------------------------------------------------------
 
 // GetActionText(slot) (orig: 0x005A7D90): a macro's name (record +0x20) or an equipment set's (+0x114), else nil.
-// Equipment sets are not kept: nil. IsEquippedAction and the other item-slot queries are action_api.cpp's.
+// IsEquippedAction and the other item-slot queries are action_api.cpp's.
 int getActionText(lua_State* L) {
     const int slot = checkInt(L, 1, "Usage: GetActionText(slot)");
     const GameWorld* world = lua::worldOf(L);
@@ -289,6 +291,14 @@ int getActionText(lua_State* L) {
     if ((action & 0xF0000000U) == kMacro) {
         if (const auto macro = world->macro(action & 0xBFFFFFFFU)) {
             lua_pushlstring(L, macro->name.data(), macro->name.size());
+            return 1;
+        }
+    }
+    if (net::isEquipmentSetAction(action)) {
+        const auto sets = world->equipmentSets();
+        const auto it = std::ranges::find(sets, net::equipmentSetIndex(action), &net::EquipmentSetRecord::index);
+        if (it != sets.end()) {
+            lua_pushlstring(L, it->name.data(), it->name.size());
             return 1;
         }
     }
@@ -916,9 +926,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "ConvertToRaid", .orig = 0x00574A00},
     {.name = "DelMute", .orig = 0x006B7DA0},
     {.name = "DemoteAssistant", .orig = 0x00573FD0},
-    {.name = "EquipmentManagerClearIgnoredSlotsForSave", .orig = 0x005AD820},
-    {.name = "EquipmentManagerIgnoreSlotForSave", .orig = 0x005AD770},
-    {.name = "EquipmentManagerUnignoreSlotForSave", .orig = 0x005AD830},
     {.name = "FocusUnit", .orig = 0x00522480},
     {.name = "GrantLevel", .orig = 0x00523160},
     {.name = "GuildRoster", .orig = 0x005CB810},
@@ -943,7 +950,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "RequestBattlefieldScoreData", .orig = 0x0054DCA0},
     {.name = "ResetCursor", .orig = 0x00510920},
     {.name = "RunBinding", .orig = 0x0055FAD0},
-    {.name = "SaveEquipmentSet", .orig = 0x005AF9C0},
     {.name = "SetChannelOwner", .orig = 0x004FE810},
     {.name = "SetCurrentTitle", .orig = 0x00522E30},
     {.name = "SetDungeonDifficulty", .orig = 0x00526050},
@@ -1248,16 +1254,12 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumBattlefieldPositions", .func = returnZero},
     {.name = "GetNumBattlefieldVehicles", .func = returnZero},
     {.name = "GetNumDungeonMapLevels", .func = returnZero},
-    {.name = "GetNumEquipmentSets", .func = returnZero},
     {.name = "GetNumMapDebugObjects", .func = returnZero},
     {.name = "GetNumMapLandmarks", .func = returnZero},
     {.name = "GetNumMapOverlays", .func = returnZero},
     {.name = "GetNumQuestItemDrops", .func = returnZero},
     {.name = "GetCombatRatingBonus", .func = returnZero},
     {.name = "GetBattlefieldVehicleInfo", .func = accept},
-    {.name = "GetEquipmentSetInfo", .func = accept},
-    {.name = "GetEquipmentSetInfoByName", .func = accept},
-    {.name = "GetEquipmentSetItemIDs", .func = accept},
     {.name = "GetInventoryItemsForSlot", .func = accept},
     {.name = "GetMaxCombatRatingBonus", .func = accept},
     {.name = "GetWintergraspWaitTime", .func = accept},
@@ -1316,6 +1318,7 @@ void FrameScript::registerGameApi() {
     registerTrainerApi();
     registerInventoryApi();
     registerActionApi();
+    registerEquipmentSetApi();
     registerChatApi();
     registerMovementApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});

@@ -10,12 +10,14 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/inventory.hpp"
 #include "ow/net/query.hpp"
+#include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/macro_resolve.hpp"
 #include "ow/ui/xml.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -40,6 +42,16 @@ constexpr std::size_t kPossessLast = 131;
 constexpr std::uint32_t kTypeMask = 0xF0000000; // the client tests the top nibble (0x005A8160)
 constexpr std::uint32_t kMacro = 0x40000000;
 constexpr std::uint32_t kItem = 0x80000000;
+
+/// The equipment set an action slot of type 0x20 names (orig: 0x005A7950 -> 0x005AE5C0); null for none or a set gone.
+const net::EquipmentSetRecord* slotSet(const GameWorld* world, std::uint32_t action) {
+    if (world == nullptr || action == 0 || !net::isEquipmentSetAction(action)) {
+        return nullptr;
+    }
+    const auto sets = world->equipmentSets();
+    const auto it = std::ranges::find(sets, net::equipmentSetIndex(action), &net::EquipmentSetRecord::index);
+    return it != sets.end() ? &*it : nullptr;
+}
 
 /// The 0-based slot of an action function's first argument; nullopt outside 0..143 (every helper the client
 /// calls returns its "nothing" there).
@@ -80,8 +92,8 @@ int hasAction(lua_State* L) {
 }
 
 // GetActionInfo(slot) (orig: 0x005A8F10): "spell", spellbook index, "spell", id; "item", id; "macro" and the macro's
-// index in the client's list + 1 (0x00564AB0; 0 for one we don't have). Nothing for an empty slot. Not done: a
-// companion's ("companion", index, "CRITTER"/"MOUNT") and an equipment set's ("equipmentset", name): neither is kept.
+// index in the client's list + 1 (0x00564AB0; 0 for one we don't have); "equipmentset" and the set's name (nothing
+// for a set gone). Nothing for an empty slot. Not done: a companion's ("companion", index, "CRITTER"/"MOUNT"): not kept.
 int getActionInfo(lua_State* L) {
     const auto slot = slotArg(L, "Usage: GetActionInfo(slot)");
     const std::uint32_t action = slot ? actionAt(L, *slot) : 0;
@@ -92,6 +104,15 @@ int getActionInfo(lua_State* L) {
         const auto macro = lua::worldOf(L)->macro(action & 0xBFFFFFFFU);
         lua_pushstring(L, "macro");
         lua_pushnumber(L, macro ? static_cast<double>(macro->index + 1) : 0.0);
+        return 2;
+    }
+    if (net::isEquipmentSetAction(action)) {
+        const auto* set = slotSet(lua::worldOf(L), action);
+        if (set == nullptr) {
+            return 0;
+        }
+        lua_pushstring(L, "equipmentset");
+        lua::pushString(L, set->name);
         return 2;
     }
     if ((action >> 24) == 0x80) {
@@ -372,8 +393,8 @@ std::string macroIcon(lua_State* L, const GameWorld& world, const MacroView& vie
 }
 
 // GetActionTexture(slot) (orig: 0x005A9B30 -> 0x005A97F0): the spell's icon (shownIcon), the item's (Item.dbc's
-// display, INV_Misc_QuestionMark without one); nil for none. Macros, equipment sets and the possess bar's pet
-// actions are not kept (none are placed).
+// display, INV_Misc_QuestionMark without one), the macro's; an equipment set's "Interface\Icons\" + its icon, ""
+// for a set gone or without an icon (0x005AE6B0); nil for none. The possess bar's pet actions are not kept.
 int getActionTexture(lua_State* L) {
     const auto slot = slotArg(L, "Usage: GetActionTexture(slot)");
     const std::uint32_t action = slot ? actionAt(L, *slot) : 0;
@@ -386,6 +407,11 @@ int getActionTexture(lua_State* L) {
     }
     if (const auto macro = slotMacro(L, action)) {
         return pushIcon(L, macroIcon(L, *world, *macro));
+    }
+    if (action != 0 && net::isEquipmentSetAction(action)) {
+        const auto* set = slotSet(world, action);
+        lua::pushString(L, set != nullptr && !set->icon.empty() ? iconPath(set->icon) : std::string());
+        return 1;
     }
     return lua::returnNil(L);
 }
@@ -649,18 +675,25 @@ int useAction(lua_State* L) {
     if (lua_isstring(L, 2) != 0 && !resolveUnit(*world, lua_tostring(L, 2)).valid) {
         return 0;
     }
+    // orig: an equipment set's slot fires WEAR_EQUIPMENT_SET with its name (0x005AE660); EquipmentManager.lua uses it.
+    if (const std::uint32_t action = world->action(*slot); action != 0 && net::isEquipmentSetAction(action)) {
+        if (const auto* set = slotSet(world, action)) {
+            owner(L).fireEvent("WEAR_EQUIPMENT_SET", std::array{EventArg(set->name)});
+        }
+        return 0;
+    }
     world->useAction(*slot);
     return 0;
 }
 
 /// Puts `action` in slot `slot` and whatever was there on the cursor (orig: 0x005AAE80 sets it and tells the server;
-/// 0x00520960/0x00520BE0 put a spell or macro on the cursor).
+/// 0x00520960/0x00520BE0 put a spell or macro on the cursor, 0x00520DC0 an equipment set: only one still kept).
 void swapIntoSlot(lua_State* L, std::size_t slot, std::uint32_t action) {
     GameWorld* world = lua::worldOf(L);
     auto& cursor = owner(L).environment().cursor;
     const std::uint32_t old = world->action(slot);
     world->setAction(slot, action);
-    cursor.action = old;
+    cursor.action = old != 0 && net::isEquipmentSetAction(old) && slotSet(world, old) == nullptr ? 0 : old;
     lua::fireEvent(L, "CURSOR_UPDATE"); // ACTIONBAR_SLOT_CHANGED comes from ActionWatch, which sees the slot change
 }
 
@@ -742,6 +775,11 @@ int placeAction(lua_State* L) {
     }
     if (const auto spell = spellOf(L, spellAt(cursor.action)); spell && spell->passive) {
         lua::worldOf(L)->postChatLine(uiErrorLine("ERR_PASSIVE_ABILITY")); // orig: GameError_Show(0xAC)
+        return 0;
+    }
+    if (net::isEquipmentSetAction(cursor.action) && actionAt(L, *slot) == cursor.action) {
+        owner(L).environment().cursor.action = 0; // orig: the set the slot holds already: the cursor just clears
+        lua::fireEvent(L, "CURSOR_UPDATE");
         return 0;
     }
     swapIntoSlot(L, *slot, cursor.action);

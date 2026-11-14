@@ -14,6 +14,7 @@
 
 #include "ow/client/interact.hpp"
 #include "ow/client/macros.hpp"
+#include "ow/net/equipment_set.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
 #include "ow/client/transport.hpp"
@@ -47,6 +48,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -456,6 +458,35 @@ public:
     // for none. It counts for IsAutoRepeatAction and the auto-repeat events as autoRepeat() does.
     [[nodiscard]] std::uint32_t autoRangedPending() const { return m_autoRangedPending; }
     void setAutoRangedPending(std::uint32_t spellId) { m_autoRangedPending = spellId; }
+    // Our equipment sets (T-0434; orig: EquipmentManager.cpp, the list at 0x00ACFC04; docs/re/equipment-sets.md), in
+    // the order the list and our saves added them. received(): a list has come (0x00C1E955; SaveEquipmentSet and
+    // the list's skip need it). usePending(): a CMSG_EQUIPMENT_SET_USE has no answer yet (0x00C1E956).
+    [[nodiscard]] std::span<const net::EquipmentSetRecord> equipmentSets() const { return m_equipmentSets; }
+    [[nodiscard]] bool equipmentSetsReceived() const { return m_equipmentSetsReceived; }
+    [[nodiscard]] bool equipmentSetUsePending() const { return m_equipmentSetUse.has_value(); }
+    // What a save did: sent, kept back (the set has no SMSG_EQUIPMENT_SET_SAVED yet: 0x005ADE50 sends nothing and
+    // fires nothing), or refused (a new set past ten, or no free index).
+    enum class EquipmentSetSave : std::uint8_t { Sent, Held, Refused };
+    // SaveEquipmentSet's tail (0x005AF9C0): a set named `name` is saved again (0x005AF8E0), else a new one takes the
+    // first free index 0..9 (0x005AF7E0). `items` are the 19 guids the caller took from our equipment (0x005ADE50).
+    EquipmentSetSave saveEquipmentSet(std::string_view name, std::string_view icon,
+                                      const std::array<std::uint64_t, net::kEquipmentSetSlots>& items);
+    // RenameEquipmentSet's 0x005AF400: nothing (nullopt) when no set is `oldName` or one is `newName` already;
+    // else the set renamed and saved as saveEquipmentSet does.
+    std::optional<EquipmentSetSave> renameEquipmentSet(std::string_view oldName, std::string_view newName,
+                                                       const std::array<std::uint64_t, net::kEquipmentSetSlots>& items);
+    // DeleteEquipmentSet's 0x005AE260: the action slots that hold it are cleared (0x005AAE20), the set dropped and
+    // CMSG_DELETEEQUIPMENT_SET sent with its guid. False when no set has that name.
+    bool deleteEquipmentSet(std::string_view name);
+    // UseEquipmentSet's packet (0x005ADA20): sent, and the use pending until SMSG_EQUIPMENT_SET_USE_RESULT.
+    void useEquipmentSet(std::uint32_t index, const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots);
+    // The SMSG_EQUIPMENT_SET_USE_RESULTs since the last call: the result (0 success) and the name of the set the use
+    // was for, as the client looks it up when the answer comes (nullopt for a set gone since).
+    struct EquipmentSwapResult {
+        std::uint8_t result = 0;
+        std::optional<std::string> name;
+    };
+    [[nodiscard]] std::vector<EquipmentSwapResult> takeEquipmentSwapResults() { return std::exchange(m_swapResults, {}); }
     // How many SMSG_CANCEL_COMBAT have come: the HUD runs the client's combat cancel (0x006E1660) on a change.
     [[nodiscard]] std::uint32_t combatCancels() const { return m_combatCancels; }
     const SpellState& spells() const { return m_spells; }
@@ -733,6 +764,11 @@ private:
     static void addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void onLootResponse(const net::WorldPacket& p, std::uint32_t now);
     void onInventoryChangeFailure(const net::WorldPacket& p, std::uint32_t now);
+    void onEquipmentSetList(const net::WorldPacket& p, std::uint32_t now);
+    void onEquipmentSetSaved(const net::WorldPacket& p, std::uint32_t now);
+    void onEquipmentSetUseResult(const net::WorldPacket& p, std::uint32_t now);
+    EquipmentSetSave sendEquipmentSet(net::EquipmentSetRecord& set,
+                                      const std::array<std::uint64_t, net::kEquipmentSetSlots>& items);
     void onLootReleaseResponse(const net::WorldPacket& p, std::uint32_t now);
     void onLootRemoved(const net::WorldPacket& p, std::uint32_t now);
     void onLootMoneyNotify(const net::WorldPacket& p, std::uint32_t now);
@@ -836,6 +872,10 @@ private:
     std::optional<net::PetSpells> m_pet;
     // The macros of account data types 4 (index 0) and 5 (index 1), and the types we asked for already.
     std::array<std::vector<Macro>, 2> m_macros;
+    std::vector<net::EquipmentSetRecord> m_equipmentSets;
+    bool m_equipmentSetsReceived = false;           // 0x00C1E955
+    std::optional<std::uint32_t> m_equipmentSetUse; // 0x00C1E956 (pending) and 0x00C1E958 (the set's index)
+    std::vector<EquipmentSwapResult> m_swapResults;
     std::uint32_t m_accountDataAsked = 0;
     bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
     std::uint64_t m_lootGuid = 0;    // player +0x18E0

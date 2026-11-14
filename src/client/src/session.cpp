@@ -475,6 +475,9 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         addNpcHandlers(t);
         addQuestHandlers(t);
         t.emplace(opcode::SMSG_INVENTORY_CHANGE_FAILURE, &Session::onInventoryChangeFailure);
+        t.emplace(opcode::SMSG_EQUIPMENT_SET_LIST, &Session::onEquipmentSetList);
+        t.emplace(opcode::SMSG_EQUIPMENT_SET_SAVED, &Session::onEquipmentSetSaved);
+        t.emplace(opcode::SMSG_EQUIPMENT_SET_USE_RESULT, &Session::onEquipmentSetUseResult);
         for (const auto op : {
                  MSG_MOVE_SET_WALK_SPEED,
                  MSG_MOVE_SET_RUN_SPEED,
