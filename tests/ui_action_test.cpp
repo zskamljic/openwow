@@ -21,8 +21,8 @@
 #include <array>
 #include <cstdint>
 #include <map>
-#include <string>
 #include <set>
+#include <string>
 #include <vector>
 
 using ow::test::UiFixture;
@@ -248,7 +248,12 @@ TEST_CASE("actions: a macro's question-mark icon") {
     ActionUi ui;
     ui.eval("SLASH_CAST1 = '/cast' SLASH_USE1 = '/use' SLASH_USE2 = '/u' SLASH_EQUIP_TO_SLOT1 = '/equipslot'");
     ui.world.bar[11] = 0x40000001;
-    ui.world.macros[1] = {.name = "M", .icon = "INV_Misc_QuestionMark", .index = 0, .body = "#showtooltip\n/cast Fireball"};
+    ui.world.macros[1] = {
+        .name = "M",
+        .icon = "INV_Misc_QuestionMark",
+        .index = 0,
+        .body = "#showtooltip\n/cast Fireball",
+    };
     CHECK(ui.eval("out = GetActionTexture(12)") == "Interface\\Icons\\Spell_Fire_FlameBolt");
     CHECK(ui.eval("out = IsActionInRange(12, 'player') or 'nil'") == "nil"); // the spell is the highest Fireball
     ui.world.reach[{kFireball2, kPlayer}] = true;

@@ -183,6 +183,12 @@ luaL_error(L, "strsplit(): Stack overflow");
 The `lua_rawgeti` guards are a decompilation artefact of the success test rather than a real
 bounds check; the behaviour that matters is the final remainder push and the error string.
 
+**Correction (T-0433):** the pieces are returned as separate values on the stack (`return n + 1`), not in a
+table: the `lua_newtable` above is a misnamed call (the guards are `lua_checkstack`, 0x0084DAB0). Checked in the
+original: `strsplit(",", "a, b,c")` gives three strings `a`, ` b`, `c`, and with a cap of 2 `a`, `b,c`. Ours
+returned a table until then, which broke FrameXML's `local a, b = strsplit(...)` callers (QueryCastSequence,
+ItemRef.lua, SecureTemplates.lua).
+
 ### `strjoin(sep, ...)` — implemented
 
 Joins everything after the separator with the separator. The earlier reading of this function on

@@ -2,6 +2,7 @@
 
 #include "ow/app/auras.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
@@ -268,7 +269,9 @@ const client::Aura* findAura(client::AuraOrder& order, const AuraSlots& slots, c
             continue;
         }
         const SpellInfo* info = ctx.spell(aura.slot.spellId);
-        if (info != nullptr && info->name == name && (!query.rank || info->rank == *query.rank)) {
+        // 0x0076EA40 reads both as UTF-8 and upper-cases each character (a-z at 0x0076EA09) before comparing.
+        if (info != nullptr && core::iequals(info->name, name) &&
+            (!query.rank || core::iequals(info->rank, *query.rank))) {
             return &aura;
         }
     }

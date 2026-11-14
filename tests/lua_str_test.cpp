@@ -54,20 +54,21 @@ struct StrFixture {
 } // namespace
 
 TEST_CASE("strsplit: splits on a single delimiter") {
+    // The pieces come back as separate values (checked in the original: strsplit(",", "a, b,c") gives "a", " b", "c").
     StrFixture const fx;
-    CHECK(fx.str("return table.concat(strsplit(',', 'a,b,c'), '|')") == "a|b|c");
-    CHECK(fx.str("return #strsplit(',', 'a,b,c')") == "3");
-    CHECK(fx.str("return table.concat(strsplit(',', 'a,,b'), '|')") == "a||b");
+    CHECK(fx.str("return table.concat({strsplit(',', 'a,b,c')}, '|')") == "a|b|c");
+    CHECK(fx.str("return #{strsplit(',', 'a,b,c')}") == "3");
+    CHECK(fx.str("return table.concat({strsplit(',', 'a,,b')}, '|')") == "a||b");
 }
 
 TEST_CASE("strsplit: the delimiter is a SET of characters, not a substring") {
     StrFixture const fx;
     // Every '.' and ':' splits, not just the literal pair.
-    CHECK(fx.str("return table.concat(strsplit('.:', '1.2:3'), '|')") == "1|2|3");
-    CHECK(fx.str("return table.concat(strsplit('ab', '1a2b3'), '|')") == "1|2|3");
+    CHECK(fx.str("return table.concat({strsplit('.:', '1.2:3')}, '|')") == "1|2|3");
+    CHECK(fx.str("return table.concat({strsplit('ab', '1a2b3')}, '|')") == "1|2|3");
     // Every delimiter character splits, so "aab" under the set {a,b} is four empty pieces.
-    CHECK(fx.str("return table.concat(strsplit('ab', 'aab'), '|')") == "|||");
-    CHECK(fx.str("return #strsplit('ab', 'aab')") == "4");
+    CHECK(fx.str("return table.concat({strsplit('ab', 'aab')}, '|')") == "|||");
+    CHECK(fx.str("return #{strsplit('ab', 'aab')}") == "4");
 }
 
 TEST_CASE("strsplit: the delimiter is the FIRST argument") {
@@ -75,36 +76,36 @@ TEST_CASE("strsplit: the delimiter is the FIRST argument") {
     // strsplit(delim, str). Arguments the other way round do not raise anything - the *second*
     // argument is split using the first as a character set. The set {a, ',', b} applied to ","
     // gives two empty pieces, which is the mistake this documents.
-    CHECK(fx.str("return table.concat(strsplit(',', 'a,b'), '|')") == "a|b");
-    CHECK(fx.str("return table.concat(strsplit('a,b', ','), '|')") == "|");
+    CHECK(fx.str("return table.concat({strsplit(',', 'a,b')}, '|')") == "a|b");
+    CHECK(fx.str("return table.concat({strsplit('a,b', ',')}, '|')") == "|");
 }
 
 TEST_CASE("strsplit: handles the ends of the string") {
     StrFixture const fx;
     // An empty string has nothing to split, so it yields a single empty piece - not an empty
     // leading piece plus a remainder.
-    CHECK(fx.str("return table.concat(strsplit(',', ''), '|')") == "");
-    CHECK(fx.str("return #strsplit(',', '')") == "1");
-    CHECK(fx.str("return table.concat(strsplit(',', 'abc'), '|')") == "abc");
-    CHECK(fx.str("return table.concat(strsplit(',', ',abc'), '|')") == "|abc");
-    CHECK(fx.str("return table.concat(strsplit(',', 'abc,'), '|')") == "abc|");
-    CHECK(fx.str("return table.concat(strsplit(',', ',abc,'), '|')") == "|abc|");
+    CHECK(fx.str("return table.concat({strsplit(',', '')}, '|')") == "");
+    CHECK(fx.str("return #{strsplit(',', '')}") == "1");
+    CHECK(fx.str("return table.concat({strsplit(',', 'abc')}, '|')") == "abc");
+    CHECK(fx.str("return table.concat({strsplit(',', ',abc')}, '|')") == "|abc");
+    CHECK(fx.str("return table.concat({strsplit(',', 'abc,')}, '|')") == "abc|");
+    CHECK(fx.str("return table.concat({strsplit(',', ',abc,')}, '|')") == "|abc|");
 }
 
 TEST_CASE("strsplit: a delimiter absent from the string gives one whole piece") {
     StrFixture const fx;
-    CHECK(fx.str("return table.concat(strsplit(',', 'abc'), '|')") == "abc");
-    CHECK(fx.str("return #strsplit(',', 'abc')") == "1");
+    CHECK(fx.str("return table.concat({strsplit(',', 'abc')}, '|')") == "abc");
+    CHECK(fx.str("return #{strsplit(',', 'abc')}") == "1");
 }
 
 TEST_CASE("strsplit: maxsplits caps the number of splits") {
     StrFixture const fx;
     // Third argument is the cap; the remainder is kept whole in the last element.
-    CHECK(fx.str("return table.concat(strsplit(',', 'a,b,c,d', 2), '|')") == "a|b,c,d");
-    CHECK(fx.str("return #strsplit(',', 'a,b,c,d', 2)") == "2");
-    CHECK(fx.str("return table.concat(strsplit(',', 'a,b,c,d', 0), '|')") == "a|b|c|d");
+    CHECK(fx.str("return table.concat({strsplit(',', 'a,b,c,d', 2)}, '|')") == "a|b,c,d");
+    CHECK(fx.str("return #{strsplit(',', 'a,b,c,d', 2)}") == "2");
+    CHECK(fx.str("return table.concat({strsplit(',', 'a,b,c,d', 0)}, '|')") == "a|b|c|d");
     // A cap of 1 is degenerate: the original skips the loop entirely.
-    CHECK(fx.str("return table.concat(strsplit(',', 'a,b,c', 1), '|')") == "a,b,c");
+    CHECK(fx.str("return table.concat({strsplit(',', 'a,b,c', 1)}, '|')") == "a,b,c");
 }
 
 TEST_CASE("strsplit: raises the client's own error rather than growing the stack") {
@@ -115,7 +116,7 @@ TEST_CASE("strsplit: raises the client's own error rather than growing the stack
     CHECK(msg.find("strsplit(): Stack overflow") != std::string::npos);
     // A count that fits is fine. string.rep('a,', 100) has 100 commas and a trailing empty
     // remainder, so the split yields 100 empty pieces plus that remainder.
-    CHECK(fx.str("return #strsplit(',', string.rep('a,', 100))") == "101");
+    CHECK(fx.str("return #{strsplit(',', string.rep('a,', 100))}") == "101");
 }
 
 TEST_CASE("strtrim: strips whitespace by default") {

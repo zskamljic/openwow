@@ -134,6 +134,46 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   at 36..71, each set sorted by name ignoring case (qsort with 0x00564A80 -> 0x0076E780). A macro record
   (0x006F6020 by id): +0x20 name, +0x60 icon name, +0x564 its spell and +0x568 its item as its lines name them
   (0x005650C0), +0x56C a pet's. Ours: `HudWorld::macro` over the session's macros (account data 4 and 5).
+- **A macro's spell and item** (T-0433; ours: `ow::ui::macro`, `macro_resolve.cpp`, and `macroTarget` in
+  action_api.cpp).
+  - **The lines kept** (0x00565C40, on each body change; record +0x588 {command, begin, end} x +0x584): the body
+    (+0x160) is read line by line (split at '\n', trimmed of spaces), each split at its first space into a word and
+    the rest (trimmed). The word is `#show...` (strncmp, so the case counts; `#showtooltip` sets +0x570) or one of
+    the table 0x00ACE300, built on first use from the globals SLASH_<name>1..9 (up to the first nil or empty one,
+    the same byte length and 0x0076EA40, which ignores case): SLASH_CAST 2, SLASH_CASTRANDOM 3,
+    SLASH_CASTSEQUENCE 4, SLASH_USE 2, SLASH_USERANDOM 3, SLASH_EQUIP 5, SLASH_EQUIP_TO_SLOT 6 (#show is 1).
+    Other lines, and lines with nothing after the word, are passed over. A rest of exactly `none` (0x005EEB30, the
+    case counts) ends the reading. The macro becomes dynamic (+0x574) for a cast sequence, a rest starting with
+    '[', or one starting with a digit (for /equipslot: after its own slot number and spaces). The line is kept;
+    the reading ends after a #show line or once a kept line leaves the macro static. A dynamic macro is linked into
+    the list 0x00ACE2A4 when +0x560 > 0. Then 0x005650C0.
+  - **The option** (0x005F0DF0, also SecureCmdOptionParse's): options split at ';'; each is any number of
+    `[conditions]` groups and its value (what follows the last ']'). The first group that passes (0x005EF5C0; the
+    rest are not tested) or an option with no group picks that value, trimmed. An empty group passes. No ']' leaves
+    the value empty. Not modelled: the conditions (T-0437).
+  - **The target** (0x005650C0; +0x568 item, +0x564 spell, +0x56C the spell is the pet's, +0x578/+0x57C the
+    option's unit; returns whether they changed): the first kept line whose option picks something non-empty (a
+    line without '[' always does) decides. /castrandom takes the first of its comma list; /castsequence asks the
+    Lua QueryCastSequence(rest) (0x00564900: three results, the second's text, else the third's; on an error the
+    rest stays); /equipslot drops its slot number. A value starting with a digit is an inventory slot: `n` is the
+    player's slot n - 1 (0..22: equipment and the bag slots), `0 s` the backpack's (s - 1 + 23, at most 38; s = 0
+    gives 22), `b s` bag b (1..4)'s slot s - 1 within its size. Else the name (at most 1023 bytes) is an item
+    (0x00709DE0) or, except for /equip and /equipslot, a spell in the books (0x00540200). Found: item and spell
+    (spell 0 with an item). Nothing found (a name or an empty slot): item 0, spell **0xFFFFFFFF**. No line: 0, 0.
+  - **The item by name** (0x00709DE0): the number after an `item:` anywhere in the text, else the name table
+    0x00CA1168 (hash 0x0076F640 and compare 0x0076EA40, both folding case), filled by 0x0070AA40 from each item
+    object the client makes (its name with the random suffix, 0x00706D70; record +0x18 the entry). Ours: the item
+    objects there are now, by their cached names (no suffix); GetItemInfo and GetItemCooldown by name use it too.
+  - **The spell by name** (0x00540200): a leading '!' dropped; the text as a name (0x0053F5E0), then the part
+    before its first '(' with the rank up to the next ')'.
+  - **The icon** (Macro_GetIcon 0x00566AC0): a dynamic macro (with +0x560 0) is worked out again first. The
+    record's own icon unless it is `INV_Misc_QuestionMark` (strcmp); then the item's (the item cache record +0x10
+    display, ItemDisplay_InventoryIcon, under the icon directory 0x00634910(3)); else the spell's SpellIconID,
+    or its ActiveIconID while the player (the pet for a pet spell) has an aura slot of that spell with flag 0x10
+    (0x00565510); a spell without a SpellIcon row, or no target, gives the question mark.
+  - **The slot's spell** (Action_GetSpell 0x005A8C30 -> 0x005A89F0 for a macro that exists): the spell when it
+    names no item (the pet flag too), else the item's use spell; **the slot's item** (0x005A8070 -> 0x005A7A90):
+    +0x568. Ours works the target out on each call rather than keeping it in the record.
 - `IsUsableAction` (0x005A7E60) reads two per-slot caches, usable 0x00C1DED8 and no-mana 0x00C1DC98, and answers
   `1, nil`, `nil, 1` (only the power is short) or `nil, nil`. `GetActionCount` reads 0x00C1E118 and gives 0 outside
   0..143. `GetActionCooldown` (0x005A91C0) and `GetSpellCooldown` (0x00540E80) return start / 1000,
@@ -194,8 +234,8 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   subclass 16); `GetSpellTexture` and `GetActionTexture` fall back on the SpellIcon, `GetSpellInfo` does not. An
   item's icon (0x0070AA00 -> 0x0070A910): Item.dbc's DisplayInfoId's ItemDisplayInfo inventory icon (the second
   when the visual level is low and it has one), INV_Misc_QuestionMark without one, in Interface\Icons. A macro's
-  (0x00566AC0): its icon, the question mark standing for its spell's or item's icon (0x005650C0 works those out
-  from its lines; ours shows the question mark). Measured: the hunter's Auto Attack INV_Axe_11 (Worn Axe), Auto
+  (0x00566AC0): its icon, the question mark standing for its spell's or item's icon (see "A macro's spell and
+  item" below). Measured: the hunter's Auto Attack INV_Axe_11 (Worn Axe), Auto
   Shot INV_Weapon_Bow_05.
 - **`IsActionInRange(slot, unit)`** (0x005A9D50 -> 0x005A94C0): the unit token's guid (0 without one, or for a token
   that names nobody), then Spell_C_CheckTargetAndRange for the slot's spell (Action_GetSpell: an item's use spell

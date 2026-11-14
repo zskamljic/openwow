@@ -88,12 +88,63 @@ Target slotTarget(std::string_view text, const Lookups& lookups) {
     return {.item = 0, .spell = kNoSpell};
 }
 
+/// /equipslot's slot number and the spaces after it (orig: 0x00565C40 and 0x005650C0 both pass over them).
+std::string_view afterSlotNumber(std::string_view text) {
+    std::size_t at = 0;
+    while (at < text.size() && isDigit(text[at])) {
+        ++at;
+    }
+    while (at < text.size() && text[at] == ' ') {
+        ++at;
+    }
+    return text.substr(at);
+}
+
+/// A line's command word: "#show..." (setting showTooltip for "#showtooltip"; strncmp, so the case counts) or one
+/// of the table's slash commands.
+std::optional<Command> lineCommand(std::string_view word, const CommandOf& commandOf, Parsed& parsed) {
+    constexpr std::size_t kShow = 5;     // "#show"
+    constexpr std::size_t kTooltip = 12; // "#showtooltip"
+    if (word.starts_with('/')) {
+        return commandOf(word);
+    }
+    if (!word.starts_with("#show")) {
+        return std::nullopt;
+    }
+    if (word.size() >= kTooltip && word.substr(kShow, kTooltip - kShow) == "tooltip") {
+        parsed.showTooltip = true;
+    }
+    return Command::Show;
+}
+
+/// Whether a kept line depends on the moment: conditions, a cast sequence, or an inventory slot number.
+bool dependsOnMoment(Command command, std::string_view text) {
+    if (command == Command::Sequence || text.starts_with('[')) {
+        return true;
+    }
+    return startsWithDigit(command == Command::EquipSlot ? afterSlotNumber(text) : text);
+}
+
+/// The name or slot a line's value gives once its command has had its say (0x005650C0's switch); `sequence` keeps
+/// QueryCastSequence's answer, which the result then points into.
+std::string_view commandValue(Command command, std::string_view text, const Lookups& lookups, std::string& sequence) {
+    switch (command) {
+    case Command::Random: return upTo(text, ',');
+    case Command::Sequence:
+        if (auto step = lookups.castSequence(text)) {
+            sequence = std::move(*step);
+            return trim(sequence);
+        }
+        return text;
+    case Command::EquipSlot: return afterSlotNumber(text);
+    default: return text;
+    }
+}
+
 } // namespace
 
 // orig: 0x00565C40 (docs/re/action-bar.md "A macro's spell and item").
 Parsed parse(std::string_view body, const CommandOf& commandOf) {
-    constexpr std::size_t kShow = 5;     // "#show"
-    constexpr std::size_t kTooltip = 12; // "#showtooltip"
     Parsed parsed;
     std::string_view rest = body;
     while (!rest.empty()) {
@@ -101,19 +152,7 @@ Parsed parse(std::string_view body, const CommandOf& commandOf) {
         const std::string_view line = upTo(rest, '\n', &next);
         rest = next.empty() ? next : next.substr(1);
         std::string_view args;
-        const std::string_view word = upTo(line, ' ', &args);
-        std::optional<Command> command;
-        if (word.starts_with('#')) {
-            // strncmp: the case counts here.
-            if (word.size() >= kShow && word.starts_with("#show")) {
-                if (word.size() >= kTooltip && word.substr(kShow, kTooltip - kShow) == "tooltip") {
-                    parsed.showTooltip = true;
-                }
-                command = Command::Show;
-            }
-        } else if (word.starts_with('/')) {
-            command = commandOf(word);
-        }
+        const std::optional<Command> command = lineCommand(upTo(line, ' ', &args), commandOf, parsed);
         const std::string_view text = trim(args);
         if (!command || text.empty()) {
             continue;
@@ -121,22 +160,7 @@ Parsed parse(std::string_view body, const CommandOf& commandOf) {
         if (text == "none") { // compared with the case (0x005EEB30)
             break;
         }
-        if (*command != Command::Sequence && !text.starts_with('[')) {
-            std::size_t at = 0;
-            if (*command == Command::EquipSlot) { // the slot number before the item's name
-                while (at < text.size() && isDigit(text[at])) {
-                    ++at;
-                }
-                while (at < text.size() && text[at] == ' ') {
-                    ++at;
-                }
-            }
-            if (startsWithDigit(text.substr(at))) {
-                parsed.dynamic = true;
-            }
-        } else {
-            parsed.dynamic = true;
-        }
+        parsed.dynamic = parsed.dynamic || dependsOnMoment(*command, text);
         parsed.lines.push_back({.command = *command, .text = text});
         if (*command == Command::Show || !parsed.dynamic) {
             break;
@@ -204,28 +228,8 @@ Target resolve(const Parsed& parsed, const Lookups& lookups) {
             }
             text = *pick.value;
         }
-        std::string sequence; // QueryCastSequence's answer, which `text` then points into
-        switch (line.command) {
-        case Command::Random: text = upTo(text, ','); break;
-        case Command::Sequence:
-            if (auto step = lookups.castSequence(text)) {
-                sequence = std::move(*step);
-                text = trim(sequence);
-            }
-            break;
-        case Command::EquipSlot: {
-            std::size_t at = 0;
-            while (at < text.size() && isDigit(text[at])) {
-                ++at;
-            }
-            while (at < text.size() && text[at] == ' ') {
-                ++at;
-            }
-            text.remove_prefix(at);
-            break;
-        }
-        default: break;
-        }
+        std::string sequence;
+        text = commandValue(line.command, text, lookups, sequence);
         if (startsWithDigit(text)) {
             return slotTarget(text, lookups);
         }

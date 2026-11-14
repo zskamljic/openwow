@@ -195,7 +195,9 @@ TEST_CASE("auras: by name and rank, and the filter words' bits") {
     CHECK(w.find(byName("Fortitude")) == 100);
     CHECK(w.find(byName("Fortitude", "Rank 2")) == 100);
     CHECK(w.find(byName("Fortitude", "Rank 1")) == 0);
-    CHECK(w.find(byName("fortitude")) == 0);     // the case counts
+    // 0x0076EA40 upper-cases a-z (0x0076EA09) before comparing: the case does not count.
+    CHECK(w.find(byName("fortitude")) == 100);
+    CHECK(w.find(byName("FORTITUDE", "rank 2")) == 100);
     CHECK(w.find(byName("Curse of Doom")) == 0); // helpful is the default
     CHECK(w.find(byName("Curse of Doom", {}, Q::Harmful)) == 300);
     CHECK(w.find({}) == 0); // neither an index nor a name

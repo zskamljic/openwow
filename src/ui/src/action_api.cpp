@@ -255,15 +255,17 @@ std::optional<macro::Command> macroCommand(lua_State* L, std::string_view word) 
         const char* name;
         macro::Command command;
     };
-    static constexpr std::array<Entry, 7> kTable{{
-        {.name = "SLASH_CAST", .command = macro::Command::Cast},
-        {.name = "SLASH_CASTRANDOM", .command = macro::Command::Random},
-        {.name = "SLASH_CASTSEQUENCE", .command = macro::Command::Sequence},
-        {.name = "SLASH_USE", .command = macro::Command::Cast},
-        {.name = "SLASH_USERANDOM", .command = macro::Command::Random},
-        {.name = "SLASH_EQUIP", .command = macro::Command::Equip},
-        {.name = "SLASH_EQUIP_TO_SLOT", .command = macro::Command::EquipSlot},
-    }};
+    static constexpr std::array<Entry, 7> kTable{
+        {
+            {.name = "SLASH_CAST", .command = macro::Command::Cast},
+            {.name = "SLASH_CASTRANDOM", .command = macro::Command::Random},
+            {.name = "SLASH_CASTSEQUENCE", .command = macro::Command::Sequence},
+            {.name = "SLASH_USE", .command = macro::Command::Cast},
+            {.name = "SLASH_USERANDOM", .command = macro::Command::Random},
+            {.name = "SLASH_EQUIP", .command = macro::Command::Equip},
+            {.name = "SLASH_EQUIP_TO_SLOT", .command = macro::Command::EquipSlot},
+        },
+    };
     constexpr int kMaxIndex = 9;
     for (const Entry& entry : kTable) {
         for (int i = 1; i <= kMaxIndex; ++i) {
@@ -310,11 +312,11 @@ std::optional<std::string> queryCastSequence(lua_State* L, std::string_view sequ
 /// client keeps the answer in the record and works it out again when the lines change, on its events (0x00566160,
 /// 0x00566660, 0x005AA5C0, 0x005AAB90) and, for a dynamic macro, each time the icon is asked for.
 macro::Target macroTarget(lua_State* L, const GameWorld& world, const MacroView& view) {
-    const macro::Parsed parsed =
-        macro::parse(view.body, [L](std::string_view word) { return macroCommand(L, word); });
+    const macro::Parsed parsed = macro::parse(view.body, [L](std::string_view word) { return macroCommand(L, word); });
     const macro::Lookups lookups{
         // T-0437: the conditions (0x005EF5C0, the table 0x00AD1560) are not evaluated; only an empty group passes.
-        .test = [](std::string_view conditions) { return conditions.empty() ? macro::Test::True : macro::Test::Unknown; },
+        .test =
+            [](std::string_view conditions) { return conditions.empty() ? macro::Test::True : macro::Test::Unknown; },
         .castSequence = [L](std::string_view sequence) { return queryCastSequence(L, sequence); },
         .itemByName = [&world](std::string_view name) { return itemByName(world, name); },
         .spellByName = [&world](std::string_view name) { return bookSpellByName(world, name); },

@@ -116,7 +116,8 @@ With neither an index nor a name: none. Else walk the list (`+0xE58` with filter
 is passed over when its slot is empty, when "helpful" (slot flag `0x80` clear) differs from filter bit 1, when the
 filter has `PLAYER` and the aura is not mine, or when the slot's flag `0x10` is set and the filter has
 `NOT_CANCELABLE` - or clear and it has `CANCELABLE`. Of the rest, the index counts from 0; a name must equal the
-spell's name exactly (`0x0076EA40`, case counts), and the rank too when one was given.
+spell's name (`0x0076EA40`, which ignores case: it upper-cases each UTF-8 character, a-z at `0x0076EA09`,
+Latin-1 and Cyrillic too; corrected by T-0433), and the rank too when one was given.
 
 ## isStealable (`0x0053D680`)
 

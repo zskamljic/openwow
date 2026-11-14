@@ -48,7 +48,8 @@ static const char *find_plain(const char *hay, size_t haylen, const char *needle
  * The third argument caps the number of splits; 0 (the default) means no cap. When the cap is
  * reached the rest of the string is kept whole as the final element.
  *
- * Returns a table of the pieces, the last of which is the remainder.
+ * Returns the pieces as separate values, the last of which is the remainder (checked in the original:
+ * strsplit(",", "a, b,c") gives "a", " b", "c"; with a cap of 2, "a", "b,c"; T-0433 - it returned a table before).
  */
 static int ow_strsplit(lua_State *L)
 {
@@ -56,8 +57,6 @@ static int ow_strsplit(lua_State *L)
     const char *str = luaL_checkstring(L, 2);
     int maxsplits = luaL_optint(L, 3, 0);
     size_t n = 0;
-
-    lua_newtable(L);
 
     /* The original only enters the loop when there is no cap or the cap is greater than one,
      * because with maxsplits == 1 it would split once and then stop anyway. */
@@ -71,12 +70,9 @@ static int ow_strsplit(lua_State *L)
                 n++;
                 /* FUN_0084dab0 is lua_checkstack. The original raises "Stack overflow" rather
                  * than growing the stack, so a pathological split count is an error, not a crash. */
-                if (!lua_checkstack(L, (int)n)) {
-                    lua_pop(L, 1); /* drop the table, keep the error readable */
+                if (!lua_checkstack(L, 1))
                     return luaL_error(L, "strsplit(): Stack overflow");
-                }
                 lua_pushlstring(L, str, (size_t)(p - str));
-                lua_rawseti(L, -2, (int)n);
                 str = p + 1;
                 if (n == (size_t)maxsplits - 1)
                     goto done;
@@ -86,13 +82,10 @@ static int ow_strsplit(lua_State *L)
     }
 
 done:
-    if (!lua_checkstack(L, (int)n + 1)) {
-        lua_pop(L, 1);
+    if (!lua_checkstack(L, 1))
         return luaL_error(L, "strsplit(): Stack overflow");
-    }
     lua_pushstring(L, str); /* the remainder */
-    lua_rawseti(L, -2, (int)n + 1);
-    return 1;
+    return (int)n + 1;
 }
 
 /* ---------------------------------------------------------------- strtrim

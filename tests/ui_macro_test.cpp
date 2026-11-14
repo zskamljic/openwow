@@ -16,9 +16,13 @@ namespace {
 // FrameXML's SLASH_*1 values (GlobalStrings.lua).
 std::optional<Command> commandOf(std::string_view word) {
     static const std::map<std::string, Command, std::less<>> kWords{
-        {"/cast", Command::Cast},           {"/use", Command::Cast},     {"/castrandom", Command::Random},
-        {"/userandom", Command::Random},    {"/castsequence", Command::Sequence},
-        {"/equip", Command::Equip},         {"/equipslot", Command::EquipSlot},
+        {"/cast", Command::Cast},
+        {"/use", Command::Cast},
+        {"/castrandom", Command::Random},
+        {"/userandom", Command::Random},
+        {"/castsequence", Command::Sequence},
+        {"/equip", Command::Equip},
+        {"/equipslot", Command::EquipSlot},
     };
     for (const auto& [name, command] : kWords) {
         if (ow::core::iequals(name, word)) {
@@ -30,20 +34,31 @@ std::optional<Command> commandOf(std::string_view word) {
 
 Lookups lookups() {
     return Lookups{
-        .test = [](std::string_view conditions) {
-            if (conditions.empty() || conditions == "yes") {
-                return Test::True;
-            }
-            return conditions == "no" ? Test::False : Test::Unknown;
-        },
+        .test =
+            [](std::string_view conditions) {
+                if (conditions.empty() || conditions == "yes") {
+                    return Test::True;
+                }
+                return conditions == "no" ? Test::False : Test::Unknown;
+            },
         .castSequence = [](std::string_view) { return std::optional<std::string>("Frostbolt"); },
         .itemByName = [](std::string_view name) -> std::uint32_t { return name == "Hearthstone" ? 6948 : 0; },
         .spellByName = [](std::string_view name) -> std::uint32_t {
-            return name == "Fireball" ? 133 : name == "Frostbolt" ? 116 : 0;
+            static const std::map<std::string, std::uint32_t, std::less<>> kSpells{
+                {"Fireball", 133},
+                {"Frostbolt", 116},
+            };
+            const auto it = kSpells.find(name);
+            return it != kSpells.end() ? it->second : 0;
         },
         .entryAt = [](int bag, int slot) -> std::optional<std::uint32_t> {
             if (bag == 0) {
-                return slot == 12 ? 9000U : slot == 23 ? 9001U : 0U; // trinket 1 (13), the backpack's first
+                static const std::map<int, std::uint32_t> kWorn{
+                    {12, 9000}, // trinket 1 (13)
+                    {23, 9001}, // the backpack's first
+                };
+                const auto it = kWorn.find(slot);
+                return it != kWorn.end() ? it->second : 0U;
             }
             if (bag > 2) {
                 return std::nullopt;
@@ -66,7 +81,8 @@ TEST_CASE("macro: the lines kept end at the first that does not depend on the mo
     CHECK_FALSE(p.dynamic);
 
     // A conditional line is dynamic: the reading goes on past it, to a #show line or the end.
-    const Parsed q = parse("/cast [combat] Fireball\n  /use   13  \n/cast Frostbolt\n#show Fireball\n/cast X", commandOf);
+    const Parsed q =
+        parse("/cast [combat] Fireball\n  /use   13  \n/cast Frostbolt\n#show Fireball\n/cast X", commandOf);
     REQUIRE(q.lines.size() == 4);
     CHECK(q.lines[1].text == "13");
     CHECK(q.lines[3].command == Command::Show);
@@ -75,7 +91,7 @@ TEST_CASE("macro: the lines kept end at the first that does not depend on the mo
 }
 
 TEST_CASE("macro: the reading's stops and passes") {
-    CHECK(parse("/cast none\n/cast Fireball", commandOf).lines.empty());   // "none" ends it
+    CHECK(parse("/cast none\n/cast Fireball", commandOf).lines.empty());     // "none" ends it
     CHECK(parse("/cast None\n/cast Fireball", commandOf).lines.size() == 1); // with the case
     CHECK(parse("#SHOW Fireball\n", commandOf).lines.empty());               // strncmp: "#show" only
     CHECK(parse("#showtooltipx Fireball", commandOf).showTooltip);
@@ -113,11 +129,11 @@ TEST_CASE("macro: what the first applicable line names") {
 
 TEST_CASE("macro: inventory slot numbers") {
     CHECK(target("/use 13") == Target{.item = 9000, .spell = 0});
-    CHECK(target("/use 14") == Target{.item = 0, .spell = kNoSpell}); // empty
-    CHECK(target("/use 0") == Target{.item = 0, .spell = kNoSpell});  // slot -1
-    CHECK(target("/use 24") == Target{.item = 0, .spell = kNoSpell}); // past 23
-    CHECK(target("/use 0 1") == Target{.item = 9001, .spell = 0});    // the backpack
-    CHECK(target("/use 1 2") == Target{.item = 9002, .spell = 0});    // bag 1
+    CHECK(target("/use 14") == Target{.item = 0, .spell = kNoSpell});  // empty
+    CHECK(target("/use 0") == Target{.item = 0, .spell = kNoSpell});   // slot -1
+    CHECK(target("/use 24") == Target{.item = 0, .spell = kNoSpell});  // past 23
+    CHECK(target("/use 0 1") == Target{.item = 9001, .spell = 0});     // the backpack
+    CHECK(target("/use 1 2") == Target{.item = 9002, .spell = 0});     // bag 1
     CHECK(target("/use 4 2") == Target{.item = 0, .spell = kNoSpell}); // a bag that is not there
     CHECK(target("/use 5 2") == Target{.item = 0, .spell = kNoSpell});
     CHECK(target("/equipslot 14 13") == Target{.item = 9000, .spell = 0});
