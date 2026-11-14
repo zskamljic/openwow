@@ -225,7 +225,7 @@ FrameScript::~FrameScript() = default;
 
 void FrameScript::bind(ScriptObject& object) const {
     lua_State* L = state();
-    if (object.luaRef != 0) {
+    if (object.luaRef() != 0) {
         return;
     }
     lua_newtable(L);
@@ -247,23 +247,23 @@ void FrameScript::bind(ScriptObject& object) const {
             lua_setfield(L, LUA_GLOBALSINDEX, object.name().c_str());
         }
     }
-    object.luaRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    object.setLuaRef(luaL_ref(L, LUA_REGISTRYINDEX));
 }
 
 void FrameScript::push(ScriptObject& object) const {
     bind(object);
-    lua_rawgeti(state(), LUA_REGISTRYINDEX, object.luaRef);
+    lua_rawgeti(state(), LUA_REGISTRYINDEX, object.luaRef());
 }
 
 void FrameScript::destroyRegion(Region& region) const {
-    if (region.luaRef != 0) {
+    if (region.luaRef() != 0) {
         lua_State* L = state();
-        lua_rawgeti(L, LUA_REGISTRYINDEX, region.luaRef);
+        lua_rawgeti(L, LUA_REGISTRYINDEX, region.luaRef());
         lua_pushnil(L);
         lua_rawseti(L, -2, 0);
         lua_pop(L, 1);
-        luaL_unref(L, LUA_REGISTRYINDEX, region.luaRef);
-        region.luaRef = 0;
+        luaL_unref(L, LUA_REGISTRYINDEX, region.luaRef());
+        region.setLuaRef(0);
     }
     m_registry.destroyRegion(region);
 }
@@ -320,7 +320,7 @@ void FrameScript::updateButtonLook(Frame& button) const {
     Region* pushed = button.part("PushedTexture");
     Region* disabled = button.part("DisabledTexture");
     const Region* current = button.pushed ? pushed : normal;
-    if (!button.enabled) {
+    if (!button.enabled()) {
         current = disabled;
     }
     if (current == nullptr) {
@@ -328,19 +328,19 @@ void FrameScript::updateButtonLook(Frame& button) const {
     }
     for (Region* state : {normal, pushed, disabled}) {
         if (state != nullptr) {
-            state->shown = state == current;
+            state->setShown(state == current);
         }
     }
     Region* checked = button.part("CheckedTexture");
     Region* disabledChecked = button.part("DisabledCheckedTexture");
-    const bool isChecked = button.value != 0.0f;
-    const Region* check = button.enabled || disabledChecked == nullptr ? checked : disabledChecked;
+    const bool isChecked = button.value() != 0.0f;
+    const Region* check = button.enabled() || disabledChecked == nullptr ? checked : disabledChecked;
     if (!isChecked) {
         check = nullptr;
     }
     for (Region* state : {checked, disabledChecked}) {
         if (state != nullptr) {
-            state->shown = state == check;
+            state->setShown(state == check);
         }
     }
     if (!button.disabledFont.empty() && button.part("ButtonText") != nullptr) {
@@ -353,22 +353,22 @@ void FrameScript::applyButtonFont(Frame& button) const {
     if (text == nullptr) {
         // A button with a text and no <ButtonText> makes one for it, after its textures (the original's
         // GetRegions on ConnectionHelpOkay, T-0218; orig: CSimpleButton::SetText).
-        if (button.text.empty() || (button.type() != "Button" && button.type() != "CheckButton")) {
+        if (button.text().empty() || (button.type() != "Button" && button.type() != "CheckButton")) {
             return;
         }
         text = &m_registry.createRegion("FontString", {}, button);
-        button.parts.emplace_back("ButtonText", text);
+        button.parts().emplace_back("ButtonText", text);
         placeUnanchored(*text, text->font.justifyH);
     }
-    if (!button.text.empty()) {
-        text->text = button.text; // a text= on the button is its ButtonText's
+    if (!button.text().empty()) {
+        text->text = button.text(); // a text= on the button is its ButtonText's
     }
     // Disabled, its text takes the DisabledFont when it has one (SecurityMatrixKeypadButtonOK, T-0218);
     // under the mouse, its HighlightFont.
     const std::string* fontName = &button.normalFont;
-    if (!button.enabled && !button.disabledFont.empty()) {
+    if (!button.enabled() && !button.disabledFont.empty()) {
         fontName = &button.disabledFont;
-    } else if (button.enabled && button.hovered && !button.highlightFont.empty()) {
+    } else if (button.enabled() && button.hovered && !button.highlightFont.empty()) {
         fontName = &button.highlightFont;
     }
     if (const FontObject* font = fontName->empty() ? nullptr : m_registry.findFont(*fontName)) {
@@ -413,18 +413,18 @@ void FrameScript::update(float elapsed) {
 }
 
 void FrameScript::setFocus(Frame* edit) {
-    if (focus == edit) {
+    if (m_focus == edit) {
         return;
     }
-    if (Frame* old = std::exchange(focus, nullptr)) {
+    if (Frame* old = std::exchange(m_focus, nullptr)) {
         updateEditLook(*old);
         run(*old, "OnEditFocusLost");
     }
     // OnEditFocusLost may have given the focus to another box already: that one keeps it.
-    if (edit == nullptr || focus != nullptr) {
+    if (edit == nullptr || m_focus != nullptr) {
         return;
     }
-    focus = edit;
+    m_focus = edit;
     edit->edit.blink = 0.0f;
     updateEditLook(*edit);
     run(*edit, "OnEditFocusGained");
@@ -451,16 +451,16 @@ void FrameScript::editTextChanged(Frame& edit, bool userInput) {
 }
 
 void FrameScript::showEditText(Frame& edit) const {
-    edit.edit.cursor = std::min(edit.edit.cursor, edit.text.size());
+    edit.edit.cursor = std::min(edit.edit.cursor, edit.text().size());
     if (Region* shown = edit.part("FontString")) {
         if (edit.edit.password) {
             std::size_t letters = 0;
-            for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) {
+            for (std::size_t at = 0; at < edit.text().size(); at += core::utf8Length(edit.text(), at)) {
                 ++letters;
             }
             shown->text.assign(letters, '*');
         } else {
-            shown->text = edit.text;
+            shown->text = edit.text();
         }
         updateTextSize(*shown);
     }
@@ -470,12 +470,12 @@ void FrameScript::showEditText(Frame& edit) const {
 // orig: CSimpleEditBox's insert, which keeps to letters= (characters) and SetMaxBytes; numeric= takes digits only.
 void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userInput) {
     std::size_t letters = 0;
-    for (std::size_t at = 0; at < edit.text.size(); at += core::utf8Length(edit.text, at)) {
+    for (std::size_t at = 0; at < edit.text().size(); at += core::utf8Length(edit.text(), at)) {
         ++letters;
     }
     std::size_t& cursor = edit.edit.cursor;
-    cursor = std::min(cursor, edit.text.size());
-    const std::size_t before = edit.text.size();
+    cursor = std::min(cursor, edit.text().size());
+    const std::size_t before = edit.text().size();
     for (std::size_t at = 0; at < text.size();) {
         const std::size_t length = core::utf8Length(text, at);
         const std::string_view letter = text.substr(at, length);
@@ -486,14 +486,14 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
         if (edit.edit.maxLetters > 0 && std::cmp_greater_equal(letters, edit.edit.maxLetters)) {
             break;
         }
-        if (edit.edit.maxBytes > 0 && std::cmp_greater(edit.text.size() + letter.size(), edit.edit.maxBytes)) {
+        if (edit.edit.maxBytes > 0 && std::cmp_greater(edit.text().size() + letter.size(), edit.edit.maxBytes)) {
             break;
         }
-        edit.text.insert(cursor, letter);
+        edit.text().insert(cursor, letter);
         cursor += letter.size();
         ++letters;
     }
-    if (edit.text.size() != before) {
+    if (edit.text().size() != before) {
         editTextChanged(edit, userInput);
     }
 }
@@ -508,14 +508,14 @@ void FrameScript::updateEditLook(Frame& edit) const {
     }
     constexpr float kBlinkSeconds = 0.5f;
     const bool on = static_cast<int>(edit.edit.blink / kBlinkSeconds) % 2 == 0;
-    cursor->shown = focus == &edit && on;
-    if (!cursor->shown) {
+    cursor->setShown(m_focus == &edit && on);
+    if (!cursor->shown()) {
         return;
     }
-    std::size_t before = std::min(edit.edit.cursor, edit.text.size());
+    std::size_t before = std::min(edit.edit.cursor, edit.text().size());
     if (edit.edit.password) {
         std::size_t letters = 0;
-        for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text, at)) {
+        for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text(), at)) {
             ++letters;
         }
         before = letters; // the shown text is one '*' a character
@@ -716,10 +716,10 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
 }
 
 void FrameScript::registerEvent(Frame& frame, std::string_view event) {
-    if (std::ranges::any_of(frame.events, [&](const std::string& e) { return core::iequals(e, event); })) {
+    if (std::ranges::any_of(frame.events(), [&](const std::string& e) { return core::iequals(e, event); })) {
         return;
     }
-    frame.events.emplace_back(event);
+    frame.events().emplace_back(event);
     auto it = m_eventFrames.find(event);
     if (it == m_eventFrames.end()) {
         it = m_eventFrames.emplace(std::string(event), std::vector<Frame*>{}).first;
@@ -728,7 +728,7 @@ void FrameScript::registerEvent(Frame& frame, std::string_view event) {
 }
 
 void FrameScript::unregisterEvent(Frame& frame, std::string_view event) {
-    if (std::erase_if(frame.events, [&](const std::string& e) { return core::iequals(e, event); }) == 0) {
+    if (std::erase_if(frame.events(), [&](const std::string& e) { return core::iequals(e, event); }) == 0) {
         return;
     }
     if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) {
@@ -737,12 +737,12 @@ void FrameScript::unregisterEvent(Frame& frame, std::string_view event) {
 }
 
 void FrameScript::unregisterAllEvents(Frame& frame) {
-    for (const auto& event : frame.events) {
+    for (const auto& event : frame.events()) {
         if (const auto it = m_eventFrames.find(event); it != m_eventFrames.end()) {
             std::erase(it->second, &frame);
         }
     }
-    frame.events.clear();
+    frame.events().clear();
 }
 
 } // namespace ow::ui

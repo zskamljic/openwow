@@ -96,7 +96,7 @@ int pushLink(lua_State* L, const Held& h) {
 
 /// Locked: on the cursor (the client's item +0x394 bit 0, set while it is picked up or moving).
 bool locked(lua_State* L, std::optional<ItemPlace> place) {
-    const auto& cursor = owner(L).environment.cursor.item;
+    const auto& cursor = owner(L).environment().cursor.item;
     return place && cursor && *cursor == *place;
 }
 
@@ -406,14 +406,14 @@ int pushCursorAction(lua_State* L, std::uint32_t action) {
 
 // CursorHasItem() (orig: 0x00515100) and GetCursorInfo() (orig: 0x00515200: "item", id, link).
 int cursorHasItem(lua_State* L) {
-    lua::pushFlag(L, owner(L).environment.cursor.item.has_value());
+    lua::pushFlag(L, owner(L).environment().cursor.item.has_value());
     return 1;
 }
 int getCursorInfo(lua_State* L) {
-    if (const std::uint32_t action = owner(L).environment.cursor.action; action != 0) {
+    if (const std::uint32_t action = owner(L).environment().cursor.action; action != 0) {
         return pushCursorAction(L, action);
     }
-    const auto& cursor = owner(L).environment.cursor.item;
+    const auto& cursor = owner(L).environment().cursor.item;
     const Held h = held(L, cursor);
     if (h.item == nullptr) {
         return 0;
@@ -425,7 +425,7 @@ int getCursorInfo(lua_State* L) {
 }
 // ClearCursor() (orig: 0x0051A3B0): the item goes back where it was; an action picked up is dropped.
 int clearCursor(lua_State* L) {
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     if (cursor.item.has_value() || cursor.action != 0) {
         cursor.item.reset();
         cursor.action = 0;
@@ -436,7 +436,7 @@ int clearCursor(lua_State* L) {
 
 /// A free entry of the pending equips filled (orig: 0x006DF850): its index, which the bind events carry.
 double pend(lua_State* L, ItemPlace from, std::optional<ItemPlace> to) {
-    auto& table = owner(L).environment.pendingEquips;
+    auto& table = owner(L).environment().pendingEquips;
     auto it = std::ranges::find_if(table, [](const PendingEquip& p) { return !p.from.has_value(); });
     if (it == table.end()) {
         it = table.emplace(table.end());
@@ -486,7 +486,7 @@ void move(lua_State* L, ItemPlace from, ItemPlace to, bool noConfirm) {
         case BindCheck::Go: break;
         }
     }
-    owner(L).environment.cursor.item.reset();
+    owner(L).environment().cursor.item.reset();
     if (from != to) {
         if (from.bag == net::kPlayerBag && to.bag == net::kPlayerBag) {
             world->swapInvItem(to.slot, from.slot);
@@ -499,7 +499,7 @@ void move(lua_State* L, ItemPlace from, ItemPlace to, bool noConfirm) {
 
 /// Puts the cursor's item down at `to`.
 void drop(lua_State* L, ItemPlace to) {
-    const auto& cursor = owner(L).environment.cursor.item;
+    const auto& cursor = owner(L).environment().cursor.item;
     if (cursor && lua::worldOf(L) != nullptr) {
         move(L, *cursor, to, false);
     }
@@ -510,8 +510,8 @@ void drop(lua_State* L, ItemPlace to) {
 /// when the cursor is not the repair cursor or the vendor does not repair (the click goes on as usual).
 bool repairClick(lua_State* L, const object::Object& item) {
     GameWorld* world = lua::worldOf(L);
-    const std::uint64_t vendor = owner(L).environment.merchant.vendor();
-    if (!owner(L).environment.cursor.repair || !canRepair(*world, vendor)) {
+    const std::uint64_t vendor = owner(L).environment().merchant.vendor();
+    if (!owner(L).environment().cursor.repair || !canRepair(*world, vendor)) {
         return false;
     }
     const auto* self = world->objects().find(world->player());
@@ -540,7 +540,7 @@ void pickup(lua_State* L, std::optional<ItemPlace> place) {
     if (bank) {
         return; // orig: refused while no banker is open (0x00BEB9A0)
     }
-    auto& cursor = owner(L).environment.cursor.item;
+    auto& cursor = owner(L).environment().cursor.item;
     if (cursor) {
         drop(L, *place);
         return;
@@ -575,7 +575,7 @@ int equipCursorItem(lua_State* L) {
 }
 // AutoEquipCursorItem() (orig: 0x0051A680): CMSG_AUTOEQUIP_ITEM for where the cursor's item came from.
 int autoEquipCursorItem(lua_State* L) {
-    auto& cursor = owner(L).environment.cursor.item;
+    auto& cursor = owner(L).environment().cursor.item;
     if (cursor && lua::worldOf(L) != nullptr) {
         lua::worldOf(L)->autoEquipItem(cursor->bag, cursor->slot);
         cursor.reset();
@@ -588,7 +588,7 @@ int autoEquipCursorItem(lua_State* L) {
 /// index; the cursor keeps it) unless `noConfirm`; ammunition (Item.dbc class 6) is CMSG_SET_AMMO with its entry, the
 /// rest CMSG_AUTOEQUIP_ITEM. The client also locks the item until the server answers (not kept, T-0368).
 void autoEquipCursor(lua_State* L, bool noConfirm) {
-    auto& cursor = owner(L).environment.cursor.item;
+    auto& cursor = owner(L).environment().cursor.item;
     GameWorld* world = lua::worldOf(L);
     if (!cursor) {
         return;
@@ -627,7 +627,7 @@ void autoEquip(lua_State* L, ItemPlace place, bool noConfirm) {
     if (itemAt(*lua::worldOf(L), place) == nullptr) {
         return;
     }
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     cursor.item = place;
     cursor.action = 0;
     lua::fireEvent(L, "CURSOR_UPDATE");
@@ -639,7 +639,7 @@ void autoEquip(lua_State* L, ItemPlace place, bool noConfirm) {
 // freed (an index past the table or a free entry does nothing). Cancelling unlocks the items (not kept, T-0368).
 int equipPendingItem(lua_State* L) {
     const int index = lua::roundedArg(L, 1, "Usage: EquipPendingItem(index)");
-    auto& table = owner(L).environment.pendingEquips;
+    auto& table = owner(L).environment().pendingEquips;
     if (lua::worldOf(L) == nullptr || index < 0 || static_cast<std::size_t>(index) >= table.size()) {
         return 0;
     }
@@ -656,7 +656,7 @@ int equipPendingItem(lua_State* L) {
 }
 int cancelPendingEquip(lua_State* L) {
     const int index = lua::roundedArg(L, 1, "Usage: CancelPendingEquip(index)");
-    auto& table = owner(L).environment.pendingEquips;
+    auto& table = owner(L).environment().pendingEquips;
     if (index >= 0 && static_cast<std::size_t>(index) < table.size()) {
         table[static_cast<std::size_t>(index)] = {};
     }
@@ -665,7 +665,7 @@ int cancelPendingEquip(lua_State* L) {
 
 /// The cursor emptied before an item is used (orig: 0x00519280(1, 1) at the top of both use functions).
 void emptyCursor(lua_State* L) {
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     cursor.item.reset();
     cursor.action = 0;
     lua::fireEvent(L, "CURSOR_UPDATE");
@@ -688,7 +688,7 @@ int useContainerItem(lua_State* L) {
     if (h.item == nullptr || repairClick(L, *h.item)) {
         return 0;
     }
-    if (const std::uint64_t vendor = owner(L).environment.merchant.vendor(); vendor != 0) {
+    if (const std::uint64_t vendor = owner(L).environment().merchant.vendor(); vendor != 0) {
         world->sellItem(vendor, h.item->guid(), 0);
         return 0;
     }
@@ -852,7 +852,7 @@ int getItemInfo(lua_State* L) {
 
 /// The cursor's item stored in a bag (orig: 0x006DBAE0, CMSG_AUTOSTORE_BAG_ITEM).
 void store(lua_State* L, std::uint8_t dstBag) {
-    auto& cursor = owner(L).environment.cursor.item;
+    auto& cursor = owner(L).environment().cursor.item;
     if (!cursor.has_value()) {
         return;
     }
@@ -865,7 +865,7 @@ void store(lua_State* L, std::uint8_t dstBag) {
 // PutItemInBackpack() (orig: 0x005EA7F0 -> 0x005E8D30 with the player): the cursor's item into the backpack's first
 // free slot, 1; nil with nothing on the cursor (the backpack button then opens the backpack).
 int putItemInBackpack(lua_State* L) {
-    if (!owner(L).environment.cursor.item || lua::worldOf(L) == nullptr) {
+    if (!owner(L).environment().cursor.item || lua::worldOf(L) == nullptr) {
         lua_pushnil(L);
         return 1;
     }
@@ -878,7 +878,7 @@ int putItemInBackpack(lua_State* L) {
 int putItemInBag(lua_State* L) {
     const int slot = lua::roundedArg(L, 1, "Usage: PutItemInBag(slot)") - 1;
     const GameWorld* world = lua::worldOf(L);
-    if (!owner(L).environment.cursor.item || world == nullptr || slot < invslot::kBagsStart ||
+    if (!owner(L).environment().cursor.item || world == nullptr || slot < invslot::kBagsStart ||
         slot >= invslot::kPackStart) {
         return 0;
     }

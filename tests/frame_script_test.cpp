@@ -124,7 +124,7 @@ TEST_CASE("frame script: CreateFrame needs a live loader, and fails cleanly with
     CHECK(ui.vm.run("RUNTIME = CreateFrame('Frame', 'Runtime') and 'made'", "t"));
     CHECK(ui.global("RUNTIME") == "made");
     ui.loader.reset();
-    CHECK(ui.script->frameFactory == nullptr);
+    CHECK(ui.script->frameFactory() == nullptr);
     CHECK_FALSE(ui.vm.run("CreateFrame('Frame')", "t"));
     CHECK(ui.vm.errors().back().contains("CreateFrame: couldn't create a Frame"));
 }
@@ -134,7 +134,7 @@ TEST_CASE("frame script: a second loader stays the factory when the first one go
     auto first = std::make_unique<ow::ui::FrameXmlLoader>(nullptr, ui.registry, *ui.script);
     ow::ui::FrameXmlLoader const second(nullptr, ui.registry, *ui.script);
     first.reset();
-    CHECK(ui.script->frameFactory != nullptr);
+    CHECK(ui.script->frameFactory() != nullptr);
     CHECK(ui.vm.run("assert(CreateFrame('Frame'))", "t"));
 }
 

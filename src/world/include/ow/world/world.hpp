@@ -258,9 +258,11 @@ public:
     [[nodiscard]] LiquidSurface liquidSurfaceAt(const glm::dvec2& xz) const { return m_liquidGrid.surfaceAt(xz); }
 
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
-    float timeOfDay = 0.5f;
+    [[nodiscard]] float timeOfDay() const noexcept { return m_timeOfDay; }
+    void setTimeOfDay(float timeOfDay) noexcept { m_timeOfDay = timeOfDay; }
 
 private:
+    float m_timeOfDay = 0.5f;
     // Builds everything downstream of the three fallible GPU resources, which create() has already
     // made: from here on the renderers only create pipelines (Vulkan errors are caught in the app).
     World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,

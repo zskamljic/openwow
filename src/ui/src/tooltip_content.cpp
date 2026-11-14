@@ -676,12 +676,12 @@ UnitKind playerKind(const FrameScript& script, const object::Object& unit) {
     const auto raceId = unit.byte(uf::UNIT_FIELD_BYTES_0, 0);
     const auto classId = unit.byte(uf::UNIT_FIELD_BYTES_0, 1);
     const bool female = unit.byte(uf::UNIT_FIELD_BYTES_0, 2) == 1;
-    for (const auto& r : script.environment.races) {
+    for (const auto& r : script.environment().races) {
         if (std::cmp_equal(r.id, raceId)) {
             kind.race = female && !r.female.empty() ? r.female : r.name;
         }
     }
-    for (const auto& c : script.environment.classes) {
+    for (const auto& c : script.environment().classes) {
         if (std::cmp_equal(c.id, classId)) {
             kind.cls = female && !c.female.empty() ? c.female : c.name;
         }
@@ -871,7 +871,7 @@ int setBagItem(lua_State* L) {
 int setLootItem(lua_State* L) {
     Frame& tooltip = frameSelf(L);
     bool money = false;
-    const LootFrame::Row* row = owner(L).environment.loot.row(static_cast<int>(numberAt(L, 2)) - 1, &money);
+    const LootFrame::Row* row = owner(L).environment().loot.row(static_cast<int>(numberAt(L, 2)) - 1, &money);
     const std::uint32_t entry = row != nullptr && !money ? row->itemId : 0;
     if (entry == 0 || !showItem(L, tooltip, entry, nullptr)) {
         owner(L).clearTooltip(tooltip);

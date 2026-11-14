@@ -133,7 +133,7 @@ struct BagUi : UiFixture {
     BagWorld world;
     BagUi() {
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
     }
     std::string eval(const std::string& code) {
         if (!vm.run(code, "test")) {

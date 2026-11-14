@@ -133,12 +133,12 @@ std::string siblingPath(std::string_view base, std::string_view file) {
 
 FrameXmlLoader::FrameXmlLoader(FileReader reader, FrameRegistry& registry, FrameScript& script, int debugLevel)
     : m_reader(std::move(reader)), m_registry(registry), m_script(script), m_debugLevel(debugLevel) {
-    m_script.frameFactory = this;
+    m_script.setFrameFactory(this);
 }
 
 FrameXmlLoader::~FrameXmlLoader() {
-    if (m_script.frameFactory == this) {
-        m_script.frameFactory = nullptr;
+    if (m_script.frameFactory() == this) {
+        m_script.setFrameFactory(nullptr);
     }
     for (const auto& [node, ref] : m_compiled) {
         if (ref != 0) {
@@ -364,10 +364,10 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         loadMessageLog(frame, node, log);
     }
     if (const auto* id = node.attribute("id")) {
-        frame.id = parseId(*id);
+        frame.setId(parseId(*id));
     }
     if (const auto* text = nonEmpty(node.attribute("text"))) {
-        frame.text = m_script.globalText(*text);
+        frame.text() = m_script.globalText(*text);
     }
     for (const auto& element : node.children) {
         if (element.is("Layers")) {
@@ -383,7 +383,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
                 loadBarTexture(frame, node, element, log);
                 continue;
             }
-            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
+            frame.parts().emplace_back(element.name, &loadRegion(frame, element, "Texture", log, *layer));
         } else if (element.is("BarColor") && frame.type() == "StatusBar") {
             // the bar texture's vertex colour (orig: vfunc +0xE8, SetStatusBarColor); kept for a texture set later
             frame.barColor = readColor(element);
@@ -396,7 +396,7 @@ void FrameXmlLoader::loadXml(Frame& frame, const XmlNode& node, LoadLog& log) {
         } else if (Region* own = element.is("FontString") ? frame.part("FontString") : nullptr) {
             loadRegion(frame, element, "FontString", log, DrawLayer::Artwork, own); // an edit box's text
         } else if (element.is("ButtonText") || element.is("FontString")) {
-            frame.parts.emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
+            frame.parts().emplace_back(element.name, &loadRegion(frame, element, "FontString", log));
         } else if (element.is("NormalFont") || element.is("DisabledFont") || element.is("HighlightFont")) {
             if (const auto* style = nonEmpty(element.attribute("style"))) {
                 if (m_registry.findFont(*style) == nullptr) {
@@ -441,14 +441,14 @@ void FrameXmlLoader::createBuiltInRegions(Frame& frame) {
         return;
     }
     Region& text = m_registry.createRegion("FontString", {}, frame);
-    frame.parts.emplace_back("FontString", &text);
+    frame.parts().emplace_back("FontString", &text);
     for (const DrawLayer layer : {DrawLayer::Artwork, DrawLayer::Artwork, DrawLayer::Artwork, DrawLayer::Overlay}) {
         Region& texture = m_registry.createRegion("Texture", {}, frame);
         texture.layer = layer;
         texture.solidColor = glm::vec4{1.0f};
-        texture.shown = false;
+        texture.setShown(false);
         if (layer == DrawLayer::Overlay) {
-            frame.parts.emplace_back("EditCursor", &texture);
+            frame.parts().emplace_back("EditCursor", &texture);
         }
     }
 }
@@ -690,7 +690,7 @@ void FrameXmlLoader::loadAttributes(ScriptObject& object, const XmlNode& node) {
         m_script.setParentKey(object, *key);
     }
     if (const auto* hidden = node.attribute("hidden")) {
-        object.shown = !xmlTrue(hidden);
+        object.setShown(!xmlTrue(hidden));
     }
 }
 
@@ -982,7 +982,7 @@ void FrameXmlLoader::loadTextureLook(Region& region, const XmlNode& node, LoadLo
     if (const auto* alpha = nonEmpty(node.attribute("alpha"))) {
         // a byte, as the client keeps it (0.85 reads back 0.851)
         region.vertexColor.a = quantizeColor({0.0f, 0.0f, 0.0f, std::strtof(alpha->c_str(), nullptr)}).a;
-        region.alpha = region.vertexColor.a;
+        region.setAlpha(region.vertexColor.a);
     }
     if (const XmlNode* coords = node.child("TexCoords")) {
         loadTexCoords(region, *coords, name, log);
@@ -1136,7 +1136,7 @@ void FrameXmlLoader::loadBarTexture(Frame& frame, const XmlNode& node, const Xml
     if (frame.barColor) {
         bar.setVertexColor(*frame.barColor);
     }
-    frame.parts.emplace_back("BarTexture", &bar);
+    frame.parts().emplace_back("BarTexture", &bar);
 }
 
 // minValue and maxValue (both or neither; orig: 0x00961E30): each within +-1e12 (0x00A9F8F0, 0x00A4C4E0) and
@@ -1159,10 +1159,10 @@ void FrameXmlLoader::loadStatusBarValues(Frame& frame, const XmlNode& node, Load
         log.warning(std::format("Frame {}: Min and Max too far apart", name));
         return;
     }
-    frame.minValue = static_cast<float>(std::min(lo, hi)); // 0x00961800 takes min = max when min > max
-    frame.maxValue = static_cast<float>(hi);
+    frame.setMinValue(static_cast<float>(std::min(lo, hi))); // 0x00961800 takes min = max when min > max
+    frame.setMaxValue(static_cast<float>(hi));
     if (const auto* value = nonEmpty(node.attribute("defaultValue"))) {
-        frame.value = std::clamp(std::strtof(value->c_str(), nullptr), frame.minValue, frame.maxValue);
+        frame.setValue(std::clamp(std::strtof(value->c_str(), nullptr), frame.minValue(), frame.maxValue()));
     }
 }
 

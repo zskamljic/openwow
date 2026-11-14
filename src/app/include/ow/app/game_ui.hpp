@@ -251,7 +251,7 @@ public:
     // Whether Bindings.xml loaded, so the bindings drive the movement keys; the movement keys' state they set
     // (MoveForwardStart, ...; ui::InputControl).
     [[nodiscard]] bool bindsKeys() const { return m_bindsKeys; }
-    [[nodiscard]] ui::InputControl& inputControl() { return m_ui->script().environment.input; }
+    [[nodiscard]] ui::InputControl& inputControl() { return m_ui->script().environment().input; }
 
 private:
     SDL_Window* m_window;       // never null

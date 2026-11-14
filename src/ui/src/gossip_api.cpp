@@ -27,7 +27,7 @@ constexpr std::array<const char*, 22> kOptionIcons{
     "gossip", "gossip",       "gossip",     "gossip",  "gossip", nullptr,
 };
 
-GossipFrame& gossipOf(lua_State* L) { return owner(L).environment.gossip; }
+GossipFrame& gossipOf(lua_State* L) { return owner(L).environment().gossip; }
 
 /// An index argument as lua_isnumber accepts it, else `usage` is raised.
 double indexArg(lua_State* L, const char* usage) {
@@ -104,8 +104,8 @@ int getGossipActiveQuests(lua_State* L) {
         lua_pushlstring(L, q->title.data(), q->title.size());
         lua_pushnumber(L, q->level);
         lua::pushFlag(L, lua::isTrivialQuestLevel(L, q->level));
-        GameWorld* world = owner(L).environment.world;
-        lua::pushFlag(L, world != nullptr && owner(L).environment.questLog.readyToHandIn(*world, q->id));
+        GameWorld* world = owner(L).environment().world;
+        lua::pushFlag(L, world != nullptr && owner(L).environment().questLog.readyToHandIn(*world, q->id));
         pushed += 4;
     }
     return pushed;
@@ -117,7 +117,7 @@ int selectGossipOption(lua_State* L) {
     const auto index = static_cast<int>(indexArg(L, "Usage: SelectGossipOption(index)"));
     const char* text = lua_tostring(L, 2);
     const bool confirmed = lua_toboolean(L, 3) != 0;
-    if (GameWorld* world = owner(L).environment.world) {
+    if (GameWorld* world = owner(L).environment().world) {
         lua::fireEvents(L, gossipOf(L).selectOption(*world, index - 1, text != nullptr ? text : "", confirmed));
     }
     return 0;
@@ -126,14 +126,14 @@ int selectGossipOption(lua_State* L) {
 // SelectGossipAvailableQuest(index) / SelectGossipActiveQuest(index) (orig: 0x0058B600 / 0x0058B670).
 int selectGossipAvailableQuest(lua_State* L) {
     const auto index = static_cast<int>(std::lround(indexArg(L, "Usage: SelectGossipAvailableQuest(index)")));
-    if (GameWorld* world = owner(L).environment.world) {
+    if (GameWorld* world = owner(L).environment().world) {
         gossipOf(L).selectQuest(*world, index - 1, false);
     }
     return 0;
 }
 int selectGossipActiveQuest(lua_State* L) {
     const auto index = static_cast<int>(std::lround(indexArg(L, "Usage: SelectGossipActiveQuest(index)")));
-    if (GameWorld* world = owner(L).environment.world) {
+    if (GameWorld* world = owner(L).environment().world) {
         gossipOf(L).selectQuest(*world, index - 1, true);
     }
     return 0;
@@ -142,7 +142,7 @@ int selectGossipActiveQuest(lua_State* L) {
 // CloseGossip() (orig: 0x0058AA40): SetGossipNpc(0); nothing goes to the server.
 int closeGossip(lua_State* L) {
     log::debug("ui: CloseGossip()");
-    if (GameWorld* world = owner(L).environment.world) {
+    if (GameWorld* world = owner(L).environment().world) {
         lua::fireEvents(L, gossipOf(L).close(*world));
     }
     return 0;
@@ -152,7 +152,7 @@ int closeGossip(lua_State* L) {
 // boolean.
 int forceGossip(lua_State* L) {
     bool force = false;
-    if (const GameWorld* world = owner(L).environment.world) {
+    if (const GameWorld* world = owner(L).environment().world) {
         if (const auto* npc = world->objects().find(gossipOf(L).npc()); npc != nullptr) {
             const auto* record = world->creature(*npc);
             force = record != nullptr && (record->typeFlags & 0x08000000) != 0;

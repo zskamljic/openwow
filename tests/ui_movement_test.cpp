@@ -91,7 +91,7 @@ struct MoveUi : UiFixture {
     MoveWorld world;
     MoveUi() : UiFixture(ow::ui::kGameFrameTypes) {
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
     }
     std::string eval(const std::string& code) {
         if (!vm.run(code, "test")) {
@@ -100,7 +100,7 @@ struct MoveUi : UiFixture {
         return global("out");
     }
     bool run(const std::string& code) { return vm.run(code, "test"); }
-    InputControl& input() { return script->environment.input; }
+    InputControl& input() { return script->environment().input; }
 };
 
 } // namespace
@@ -312,14 +312,14 @@ TEST_CASE("movement: W and Escape through FrameXML's bindings" * doctest::skip(!
     ow::ui::Interface& ui = **created;
     MoveWorld world;
     world.targetGuid = 0x99;
-    ui.script().environment.world = &world;
+    ui.script().environment().world = &world;
     ow::ui::LoadLog log;
     REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
     REQUIRE(ui.loadBindings());
     ui.enterWorld();
     const auto errors = ui.vm().errorCount();
     const auto any = [](std::string_view) { return true; };
-    const InputControl& input = ui.script().environment.input;
+    const InputControl& input = ui.script().environment().input;
 
     CHECK(ui.bindings().resolve("SHIFT-W") == "W");
     CHECK(ui.runBinding("W", true, any));

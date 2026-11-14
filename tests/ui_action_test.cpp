@@ -162,7 +162,7 @@ struct ActionUi : UiFixture {
     ActionWorld world;
     ActionUi() : UiFixture(ow::ui::kGameFrameTypes) {
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
     }
     std::string eval(const std::string& code) {
         if (!vm.run(code, "test")) {
@@ -480,7 +480,7 @@ TEST_CASE("actions: the 2 key uses action slot 2 through FrameXML" * doctest::sk
     REQUIRE(created.has_value());
     ow::ui::Interface& ui = **created;
     ActionWorld world;
-    ui.script().environment.world = &world;
+    ui.script().environment().world = &world;
     ow::ui::LoadLog log;
     REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
     REQUIRE(ui.loadBindings());

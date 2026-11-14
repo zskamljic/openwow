@@ -493,14 +493,14 @@ TEST_CASE("player: the controller's speed defaults are the client's") {
 
     // And a fresh controller starts at those defaults.
     const PlayerController pc;
-    CHECK(pc.walkSpeed == doctest::Approx(d.walk));
-    CHECK(pc.runSpeed == doctest::Approx(d.run));
-    CHECK(pc.backwardSpeed == doctest::Approx(d.runBack));
+    CHECK(pc.walkSpeed() == doctest::Approx(d.walk));
+    CHECK(pc.runSpeed() == doctest::Approx(d.run));
+    CHECK(pc.backwardSpeed() == doctest::Approx(d.runBack));
     CHECK(pc.swimSpeed == doctest::Approx(d.swim));
     CHECK(pc.swimBackSpeed == doctest::Approx(d.swimBack));
     CHECK(pc.flightSpeed == doctest::Approx(d.flight));
     CHECK(pc.flightBackSpeed == doctest::Approx(d.flightBack));
-    CHECK(pc.turnRate == doctest::Approx(d.turnRate));
+    CHECK(pc.turnRate() == doctest::Approx(d.turnRate));
 }
 
 TEST_CASE("player: attacking alternates the two swings at the server's attack time") {
@@ -571,8 +571,8 @@ TEST_CASE("player: dead we lie where we fell, and nothing moves us") {
     pc.setDead(false);
     pc.setGhost(true);
     CHECK(pc.ghost());
-    pc.runSpeed = 4.0f;
-    pc.walkSpeed = 1.5f; // the run animation needs more than twice the walk speed (0x00717050)
+    pc.setSpeeds(4.0f, 1.5f, pc.backwardSpeed(),
+                 pc.turnRate()); // the run animation needs more than twice the walk speed (0x00717050)
     run(pc, forward(), ground, 1.0f);
     CHECK(pc.position().x > 0.0f);
     CHECK(pc.animation() == anim::kRun);
@@ -915,7 +915,7 @@ TEST_CASE("player: under water the camera stops below the surface and keeps 2/9 
     // Looking down from 15 yards back, the camera would be above the water; it stops at the surface
     // from below and then keeps 2/9 yard under it, as the client's (0x006061D0, Lake Everstill: 3 mm).
     player.setCameraPitch(-1.0f);
-    player.cameraDistance = 15.0f;
+    player.setCameraDistance(15.0f);
     CHECK(player.camera(world.collide()).position.z == doctest::Approx(-kWaterLift).epsilon(1e-3));
 }
 

@@ -251,7 +251,7 @@ int setPlayerTextureSize(lua_State* L) {
 
 // GetZoom (orig: 0x0057BF90 -> 0x007F3B40): the outdoor zoom (the indoor one is not told apart yet).
 int getZoom(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.minimap.zoom);
+    lua_pushnumber(L, owner(L).environment().minimap.zoom);
     return 1;
 }
 // SetZoom(level) (orig: 0x0057BFD0 -> 0x007F3AE0): minimapZoomLevel's level; when it changes, the minimapZoom CVar too.
@@ -261,10 +261,10 @@ int setZoom(lua_State* L) {
     }
     FrameScript& script = owner(L);
     const int level = minimapZoomLevel(lua_tonumber(L, 2));
-    if (level != script.environment.minimap.zoom) {
-        script.environment.minimap.zoom = level;
-        if (script.environment.cvars != nullptr) {
-            (void)script.environment.cvars->set("minimapZoom", std::to_string(level));
+    if (level != script.environment().minimap.zoom) {
+        script.environment().minimap.zoom = level;
+        if (script.environment().cvars != nullptr) {
+            (void)script.environment().cvars->set("minimapZoom", std::to_string(level));
         }
     }
     return 0;
@@ -282,10 +282,10 @@ int setMaskTexture(lua_State* L) {
         return lua::raise(L, "Usage: {}:SetMaskTexture(\"file\")", displayName(minimap));
     }
     FrameScript& script = owner(L);
-    script.environment.minimap.mask = lua_tostring(L, 2);
-    if (script.imageSize && !script.imageSize(script.environment.minimap.mask)) {
+    script.environment().minimap.mask = lua_tostring(L, 2);
+    if (script.imageSize && !script.imageSize(script.environment().minimap.mask)) {
         return lua::raise(L, "{}:SetMaskTexture(): Couldn't load the file {}", displayName(minimap),
-                          script.environment.minimap.mask);
+                          script.environment().minimap.mask);
     }
     return 0;
 }

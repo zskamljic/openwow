@@ -93,9 +93,13 @@ public:
     [[nodiscard]] virtual bool isFrame() const noexcept { return false; }
 
     /// The Lua table's registry reference; 0 until FrameScript created it.
-    int luaRef = 0;
-    bool shown = true; ///< Show()/Hide(); `hidden="true"` at load
-    float alpha = 1.0f;
+    [[nodiscard]] int luaRef() const noexcept { return m_luaRef; }
+    void setLuaRef(int ref) noexcept { m_luaRef = ref; }
+    /// Show()/Hide(); `hidden="true"` at load. The flag only: FrameScript::setShown also runs OnShow/OnHide.
+    [[nodiscard]] bool shown() const noexcept { return m_shown; }
+    void setShown(bool shown) noexcept { m_shown = shown; }
+    [[nodiscard]] float alpha() const noexcept { return m_alpha; }
+    void setAlpha(float alpha) noexcept { m_alpha = alpha; }
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) script state, beside shown and alpha
     Layout layout; ///< anchors, size and scale (layoutRect places it)
 
@@ -103,6 +107,9 @@ protected:
     void setParent(Frame* parent) noexcept { m_parent = parent; }
 
 private:
+    int m_luaRef = 0;
+    bool m_shown = true;
+    float m_alpha = 1.0f;
     std::string m_type; ///< canonical type name ("Button", "FontString")
     std::string m_name; ///< resolved ("$parent" substituted); empty when unnamed
     Frame* m_parent;
@@ -126,7 +133,7 @@ public:
     glm::vec4 vertexColor{1.0f};
     void setVertexColor(glm::vec4 color) {
         vertexColor = color;
-        alpha = color.a;
+        setAlpha(color.a);
     }
     BlendMode blend = BlendMode::Blend;
     /// A texture of one colour (a <Texture>'s <Color>, SetTexture(r, g, b, a)): GetTexture says "SolidTexture".
@@ -191,13 +198,27 @@ public:
     /// Its index in FrameRegistry::frames(): the order frames were made.
     [[nodiscard]] std::size_t order() const noexcept { return m_order; }
 
-    std::vector<std::string> events; ///< RegisterEvent, in registration order; changed only through FrameScript,
-                                     ///< which keeps its event index in step
-    int id = 0;
-    int attributes = 0;                          ///< registry reference of the SetAttribute table; 0 = none yet
-    bool enabled = true;                         ///< buttons, edit boxes: Enable/Disable
-    std::string text;                            ///< buttons and edit boxes: SetText (their own FontString is T-0114)
-    float minValue = 0, maxValue = 0, value = 0; ///< sliders, status bars
+    /// RegisterEvent, in registration order; changed only through FrameScript, which keeps its event index in step.
+    [[nodiscard]] const std::vector<std::string>& events() const noexcept { return m_events; }
+    [[nodiscard]] std::vector<std::string>& events() noexcept { return m_events; }
+    [[nodiscard]] int id() const noexcept { return m_id; }
+    void setId(int id) noexcept { m_id = id; }
+    /// The registry reference of the SetAttribute table; 0 = none yet.
+    [[nodiscard]] int attributes() const noexcept { return m_attributes; }
+    void setAttributes(int ref) noexcept { m_attributes = ref; }
+    /// Buttons, edit boxes: Enable/Disable.
+    [[nodiscard]] bool enabled() const noexcept { return m_enabled; }
+    void setEnabled(bool enabled) noexcept { m_enabled = enabled; }
+    /// Buttons and edit boxes: SetText (their own FontString is T-0114).
+    [[nodiscard]] const std::string& text() const noexcept { return m_text; }
+    [[nodiscard]] std::string& text() noexcept { return m_text; }
+    /// Sliders, status bars.
+    [[nodiscard]] float minValue() const noexcept { return m_minValue; }
+    [[nodiscard]] float maxValue() const noexcept { return m_maxValue; }
+    [[nodiscard]] float value() const noexcept { return m_value; }
+    void setMinValue(float v) noexcept { m_minValue = v; }
+    void setMaxValue(float v) noexcept { m_maxValue = v; }
+    void setValue(float v) noexcept { m_value = v; }
     /// A Cooldown frame's (orig: CGCooldown, SetCooldown 0x005ECE80 keeps ms at +0x29C/+0x2A0): when it started and
     /// how long it is, in GetTime's seconds (duration 0: none), and SetReverse/SetDrawEdge.
     struct CooldownState {
@@ -212,7 +233,8 @@ public:
     std::optional<glm::vec4> barColor;
     /// The regions a button, slider or status bar keeps by role ("NormalTexture", "ButtonText",
     /// "ThumbTexture", ...), as the XML element named them. Non-owning: the registry owns regions.
-    std::vector<std::pair<std::string, Region*>> parts;
+    [[nodiscard]] const std::vector<std::pair<std::string, Region*>>& parts() const noexcept { return m_parts; }
+    [[nodiscard]] std::vector<std::pair<std::string, Region*>>& parts() noexcept { return m_parts; }
     [[nodiscard]] Region* part(std::string_view role) const;
     /// A button's <NormalFont style=> (or SetNormalFontObject): the font object its ButtonText uses.
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) loader and script state, like parts
@@ -365,6 +387,13 @@ public:
     void setLevel(int to, bool children = true);
 
 private:
+    std::vector<std::string> m_events;
+    int m_id = 0;
+    int m_attributes = 0;
+    bool m_enabled = true;
+    std::string m_text;
+    float m_minValue = 0, m_maxValue = 0, m_value = 0;
+    std::vector<std::pair<std::string, Region*>> m_parts;
     std::vector<Frame*> m_children;
     std::vector<Region*> m_regions;
     std::vector<std::pair<std::string, int>> m_scripts;

@@ -134,7 +134,7 @@ int unitGuid(lua_State* L) {
 int unitName(lua_State* L) {
     const char* token = lua::checkString(L, 1, "Usage: UnitName(\"unit\")");
     if (isPlayerToken(token)) {
-        lua_pushstring(L, owner(L).environment.character.name.c_str());
+        lua_pushstring(L, owner(L).environment().character.name.c_str());
         lua_pushnil(L);
         return 2;
     }
@@ -236,7 +236,7 @@ int unitLevel(lua_State* L) {
     const char* token = lua::checkString(L, 1, "Usage: UnitLevel(\"unit\")");
     const auto* unit = unitOf(L, token);
     if (unit == nullptr) {
-        lua_pushnumber(L, isPlayerToken(token) ? owner(L).environment.character.level : 0);
+        lua_pushnumber(L, isPlayerToken(token) ? owner(L).environment().character.level : 0);
         return 1;
     }
     const GameWorld& world = *lua::worldOf(L);
@@ -276,7 +276,7 @@ template <typename Row> const Row* rowWithId(const std::vector<Row>& rows, int i
 // class here).
 int unitClass(lua_State* L) {
     const char* token = lua::checkString(L, 1, "Usage: UnitClass(\"unit\")");
-    const auto& env = owner(L).environment;
+    const auto& env = owner(L).environment();
     if (isPlayerToken(token)) {
         return pushSexedRow(L, rowWithId(env.classes, env.character.classId), env.character.sex == 1);
     }
@@ -292,7 +292,7 @@ int unitClass(lua_State* L) {
 // name (the row's +0x2C).
 int unitRace(lua_State* L) {
     const char* token = lua::checkString(L, 1, "Usage: UnitRace(\"unit\")");
-    const auto& env = owner(L).environment;
+    const auto& env = owner(L).environment();
     if (isPlayerToken(token)) {
         return pushSexedRow(L, rowWithId(env.races, env.character.race), env.character.sex == 1);
     }
@@ -310,7 +310,7 @@ int unitSex(lua_State* L) {
     const char* token = lua::checkString(L, 1, "Usage: UnitSex(\"unit\")");
     int sex = 2; // past the table: "neither"
     if (isPlayerToken(token)) {
-        sex = owner(L).environment.character.sex;
+        sex = owner(L).environment().character.sex;
     } else if (const auto* unit = unitOf(L, token)) {
         sex = unit->byte(uf::UNIT_FIELD_BYTES_0, 2);
     }

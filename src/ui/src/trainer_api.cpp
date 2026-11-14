@@ -26,7 +26,7 @@ namespace {
 using db::schema::Spell;
 using lua::owner;
 
-TrainerFrame& trainerOf(lua_State* L) { return owner(L).environment.trainer; }
+TrainerFrame& trainerOf(lua_State* L) { return owner(L).environment().trainer; }
 
 void pushString(lua_State* L, std::string_view s) { lua_pushlstring(L, s.data(), s.size()); }
 /// A C string the client pushes with lua_pushstring: nil for a null one.
@@ -40,13 +40,13 @@ void pushText(lua_State* L, std::string_view s, bool present) {
 
 /// The service-type filter: the cvar serviceTypeFilter (orig: 0x00BD09E4), 3 (available, unavailable) by default.
 std::uint32_t typeFilter(lua_State* L) {
-    const auto* cvars = owner(L).environment.cvars;
+    const auto* cvars = owner(L).environment().cvars;
     const core::CVar* cvar = cvars != nullptr ? cvars->find("serviceTypeFilter") : nullptr;
     return cvar != nullptr ? static_cast<std::uint32_t>(cvar->getInt()) : 3;
 }
 
 void setTypeFilter(lua_State* L, std::uint32_t mask) {
-    if (auto* cvars = owner(L).environment.cvars; cvars != nullptr) {
+    if (auto* cvars = owner(L).environment().cvars; cvars != nullptr) {
         cvars->setInt("serviceTypeFilter", static_cast<std::int32_t>(mask));
     }
     if (const GameWorld* world = lua::worldOf(L); world != nullptr) {

@@ -99,7 +99,7 @@ TEST_CASE("ui input: the frame under the mouse is the top mouse frame, inside it
 
     // A frame hidden under a still mouse is left when the input next updates, not by motion.
     input.mouseMove(10, 10);
-    frame(ui, "Low").shown = false;
+    frame(ui, "Low").setShown(false);
     input.update(0.0f);
     CHECK(ui.global("LOG") == "+lowtrue,-lowtrue,+high,-high,+lowtrue,-lowfalse,");
     CHECK(errors(ui).empty());
@@ -261,22 +261,22 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     ui::InputRouter input(*ui.script, kScreen);
     ui::Frame& name = frame(ui, "Name");
     clickAt(input, 50, 10);
-    CHECK(ui.script->focus == &name);
+    CHECK(ui.script->focus() == &name);
     CHECK(input.text("héllo!!")); // five letters at most: "!!" do not fit
-    CHECK(name.text == "héllo");
+    CHECK(name.text() == "héllo");
     CHECK(ui.global("CHANGED") == "héllo:true");
     input.keyDown("BACKSPACE");
     input.keyDown("LEFT");
     input.keyDown("LEFT");
     input.text("X"); // two characters back from the end: "hé|ll"
-    CHECK(name.text == "héXll");
+    CHECK(name.text() == "héXll");
     input.keyDown("HOME");
     input.keyDown("DELETE");
-    CHECK(name.text == "éXll");
+    CHECK(name.text() == "éXll");
     CHECK(ui.global("CHANGED") == "éXll:true");
     input.keyDown("BACKSPACE"); // nothing before the cursor
     input.keyDown("DELETE");    // a whole two-byte character
-    CHECK(name.text == "Xll");
+    CHECK(name.text() == "Xll");
 
     // Its FontString shows the text, inside the insets, from the left.
     const ui::Region* shown = name.part("FontString");
@@ -292,18 +292,18 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     // The cursor shows while it has the focus, then blinks.
     const ui::Region* cursor = name.part("EditCursor");
     REQUIRE(cursor != nullptr);
-    CHECK(cursor->shown);
+    CHECK(cursor->shown());
     input.update(0.6f);
-    CHECK_FALSE(cursor->shown);
+    CHECK_FALSE(cursor->shown());
 
     // Tab and Enter run their handlers; the password box shows a star a character.
     input.keyDown("ENTER");
     input.keyDown("TAB");
     ui::Frame& pass = frame(ui, "Pass");
-    CHECK(ui.script->focus == &pass);
-    CHECK_FALSE(cursor->shown);
+    CHECK(ui.script->focus() == &pass);
+    CHECK_FALSE(cursor->shown());
     input.text("pä55");
-    CHECK(pass.text == "pä55");
+    CHECK(pass.text() == "pä55");
     CHECK(pass.part("FontString")->text == "****");
     CHECK(ui.global("LOG") == "gained,enter,lost,pass,");
 
@@ -315,7 +315,7 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     // numeric= takes digits only.
     clickAt(input, 50, 210);
     input.text("a1b2");
-    CHECK(frame(ui, "Digits").text == "12");
+    CHECK(frame(ui, "Digits").text() == "12");
     CHECK(errors(ui).empty());
 }
 
@@ -384,7 +384,7 @@ TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::sk
 
     const ui::Frame* account = glue.registry().findFrame("AccountLoginAccountEdit");
     REQUIRE(account != nullptr);
-    CHECK(glue.script().focus == account);
+    CHECK(glue.script().focus() == account);
     input.text("owtest");
     input.keyDown("TAB");
     input.text("secret");
@@ -392,7 +392,7 @@ TEST_CASE("ui input: typing into the GlueXML login screen logs in" * doctest::sk
     REQUIRE(logins.size() == 1);
     CHECK(logins[0] == std::pair<std::string, std::string>{"owtest", "secret"});
     // AccountLogin_Login empties the password box; type it again and press the Login button.
-    CHECK(glue.registry().findFrame("AccountLoginPasswordEdit")->text.empty());
+    CHECK(glue.registry().findFrame("AccountLoginPasswordEdit")->text().empty());
     input.text("again");
     const ui::Frame* login = glue.registry().findFrame("AccountLoginLoginButton");
     REQUIRE(login != nullptr);
@@ -495,25 +495,25 @@ TEST_CASE("ui input: a chat edit box's history comes back with Alt-Up and Alt-Do
     CHECK(ui.global("A") == "1");
     CHECK(ui.global("M") == "nil");
     clickAt(input, 50, 10);
-    REQUIRE(ui.script->focus == &chat);
+    REQUIRE(ui.script->focus() == &chat);
     input.text("draft");
 
     // Without Alt the arrows are the bindings' (the character turns); the text stays.
     CHECK_FALSE(input.keyDown("UP"));
     CHECK_FALSE(input.keyDown("LEFT"));
-    CHECK(chat.text == "draft");
+    CHECK(chat.text() == "draft");
 
     const ui::KeyModifiers alt{.alt = true};
     CHECK(input.keyDown("UP", alt));
-    CHECK(chat.text == "two");
+    CHECK(chat.text() == "two");
     CHECK(chat.edit.cursor == 3);
     CHECK(ui.global("CHANGED") == "two:true");
     CHECK(input.keyDown("UP", alt));
-    CHECK(chat.text == "one");
+    CHECK(chat.text() == "one");
     CHECK(input.keyDown("UP", alt)); // round to the last again
-    CHECK(chat.text == "two");
+    CHECK(chat.text() == "two");
     CHECK(input.keyDown("DOWN", alt));
-    CHECK(chat.text == "one");
+    CHECK(chat.text() == "one");
     CHECK(input.keyDown("LEFT", alt)); // Alt-Left moves the cursor
     CHECK(chat.edit.cursor == 2);
 
@@ -521,11 +521,11 @@ TEST_CASE("ui input: a chat edit box's history comes back with Alt-Up and Alt-Do
     REQUIRE(ui.vm.run("Chat:SetAltArrowKeyMode(false) A = tostring(Chat:GetAltArrowKeyMode())", "t"));
     CHECK(ui.global("A") == "nil");
     CHECK(input.keyDown("DOWN"));
-    CHECK(chat.text == "two");
+    CHECK(chat.text() == "two");
     // A multi-line box's Up and Down are its lines', not the history's.
     REQUIRE(ui.vm.run("Chat:SetMultiLine(true) Chat:ClearHistory()", "t"));
     CHECK(input.keyDown("UP"));
-    CHECK(chat.text == "two");
+    CHECK(chat.text() == "two");
     CHECK_FALSE(ui.vm.run("Chat:SetHistoryLines(0)", "t")); // a usage error, as in the client
     CHECK_FALSE(ui.vm.run("Chat:AddHistoryLine()", "t"));
 }

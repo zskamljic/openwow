@@ -38,7 +38,7 @@ namespace uf = net::uf;
 constexpr std::uint32_t kEffectLearnSpell = 36, kEffectLearnPetSpell = 57;
 constexpr double kMaxDailyQuests = 25.0; // 0x00A13578
 
-QuestFrame& questOf(lua_State* L) { return owner(L).environment.quest; }
+QuestFrame& questOf(lua_State* L) { return owner(L).environment().quest; }
 
 const QuestFrame::ListQuest* listQuest(lua_State* L, int index, bool active) {
     const auto& list = active ? questOf(L).active() : questOf(L).available();
@@ -84,7 +84,7 @@ int getActiveTitle(lua_State* L) {
     lua::pushString(L, q->title);
     bool complete = false;
     if (GameWorld* world = lua::worldOf(L)) {
-        complete = owner(L).environment.questLog.readyToHandIn(*world, q->id);
+        complete = owner(L).environment().questLog.readyToHandIn(*world, q->id);
     }
     lua::pushBoolean(L, complete ? 1 : 0);
     return 2;
@@ -312,7 +312,7 @@ int getRewardTitle(lua_State* L) {
     }
     constexpr std::uint32_t kMale = 8; // the two locstrings after id and condition
     constexpr std::uint32_t kFemale = 8 + 68;
-    const auto& who = owner(L).environment.character;
+    const auto& who = owner(L).environment().character;
     const std::string_view male = row->getLocString(kMale);
     const std::string_view female = row->getLocString(kFemale);
     std::string_view title = who.sex == 1 ? female : male;
@@ -332,13 +332,13 @@ int getQuestBackgroundMaterial(lua_State* L) {
 // --- buttons ----------------------------------------------------------------------------------------------------
 int acceptQuest(lua_State* L) {
     if (GameWorld* world = lua::worldOf(L)) {
-        lua::fireEvents(L, questOf(L).accept(*world, owner(L).environment.gossip));
+        lua::fireEvents(L, questOf(L).accept(*world, owner(L).environment().gossip));
     }
     return 0;
 }
 int declineQuest(lua_State* L) {
     if (GameWorld* world = lua::worldOf(L)) {
-        lua::fireEvents(L, questOf(L).decline(*world, owner(L).environment.gossip));
+        lua::fireEvents(L, questOf(L).decline(*world, owner(L).environment().gossip));
     }
     return 0;
 }
@@ -350,7 +350,7 @@ int completeQuest(lua_State* L) {
 }
 int closeQuest(lua_State* L) {
     if (GameWorld* world = lua::worldOf(L)) {
-        lua::fireEvents(L, questOf(L).close(*world, owner(L).environment.gossip));
+        lua::fireEvents(L, questOf(L).close(*world, owner(L).environment().gossip));
     }
     return 0;
 }

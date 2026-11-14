@@ -21,7 +21,7 @@ namespace {
 using lua::owner;
 namespace uf = net::uf;
 
-QuestLog& logOf(lua_State* L) { return owner(L).environment.questLog; }
+QuestLog& logOf(lua_State* L) { return owner(L).environment().questLog; }
 
 /// The quest of the row given by an optional index argument, else the selection (the functions that take one).
 std::uint32_t questArg(lua_State* L) {
@@ -158,7 +158,7 @@ int getQuestLogQuestText(lua_State* L) {
         lua_pushnil(L);
         return 2;
     }
-    const auto who = questTextSubject(owner(L).environment);
+    const auto who = questTextSubject(owner(L).environment());
     lua::pushString(L, expandQuestText(q->details, who));
     lua::pushString(L, expandQuestText(q->objectives, who));
     return 2;
@@ -170,7 +170,7 @@ int getQuestLogCompletionText(lua_State* L) {
         return 0;
     }
     const auto& text = (q->flags & 0x40000) == 0 && !q->completedText.empty() ? q->completedText : q->objectives;
-    lua::pushString(L, expandQuestText(text, questTextSubject(owner(L).environment)));
+    lua::pushString(L, expandQuestText(text, questTextSubject(owner(L).environment())));
     return 1;
 }
 int getQuestLogGroupNum(lua_State* L) {
@@ -450,7 +450,7 @@ int getQuestLogLeaderBoard(lua_State* L) {
     if (!o->key.empty()) {
         text = fillFormat(owner(L).globalText(o->key), o->args);
     } else if (o->expand) {
-        text = expandQuestText(text, questTextSubject(owner(L).environment));
+        text = expandQuestText(text, questTextSubject(owner(L).environment()));
     }
     lua::pushString(L, text);
     lua::pushString(L, o->type);

@@ -28,11 +28,11 @@ namespace {
 namespace uf = net::uf;
 using lua::owner;
 
-InputControl& inputOf(lua_State* L) { return owner(L).environment.input; }
+InputControl& inputOf(lua_State* L) { return owner(L).environment().input; }
 
 // The active player's unit, or null (orig: ObjectManager_FindByGuid on the active player's guid, type mask 8).
 const object::Object* playerOf(lua_State* L) {
-    const GameWorld* world = owner(L).environment.world;
+    const GameWorld* world = owner(L).environment().world;
     if (world == nullptr) {
         return nullptr;
     }
@@ -95,13 +95,13 @@ int sitStandOrDescendStart(lua_State* L) {
         return 0;
     }
     inputOf(L).set(InputControl::kDescend);
-    owner(L).environment.world->requestStandState(player->byte(uf::UNIT_FIELD_BYTES_1, 0) == 0 ? 1 : 0);
+    owner(L).environment().world->requestStandState(player->byte(uf::UNIT_FIELD_BYTES_1, 0) == 0 ? 1 : 0);
     return 0;
 }
 
 // ClearTarget() (orig: Script_ClearTarget @ 0x00525FC0): 1 when there was a target, else nil.
 int clearTarget(lua_State* L) {
-    GameWorld* world = owner(L).environment.world;
+    GameWorld* world = owner(L).environment().world;
     lua::pushFlag(L, world != nullptr && world->clearTarget());
     return 1;
 }
@@ -109,7 +109,7 @@ int clearTarget(lua_State* L) {
 // SpellStopTargeting() (orig: Script_SpellStopTargeting @ 0x00809E30): a cast waiting for its target is dropped
 // (0x00806200); 1 when there was one, else nil.
 int spellStopTargeting(lua_State* L) {
-    GameWorld* world = owner(L).environment.world;
+    GameWorld* world = owner(L).environment().world;
     lua::pushFlag(L, world != nullptr && world->stopTargeting());
     return 1;
 }
@@ -118,7 +118,7 @@ int spellStopTargeting(lua_State* L) {
 // target) or a player by name (click-to-move action 3); the refusals are game errors, which GameWorld::followUnit
 // makes. Nothing returns.
 int followUnit(lua_State* L) {
-    GameWorld* world = owner(L).environment.world;
+    GameWorld* world = owner(L).environment().world;
     if (world == nullptr) {
         return 0;
     }

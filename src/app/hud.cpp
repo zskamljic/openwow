@@ -1217,7 +1217,7 @@ ClickToMove::Mover clickToMoveMover(const client::Session& session, const world:
         .moving = (flags & (flag::Forward | flag::Backward)) != 0,
         .swimsOrFlies = (flags & (flag::Swimming | flag::Flying)) != 0,
         // orig: 0x007317A0 reads the mover's walk speed with MovementFlags & 0x100, else the run speed.
-        .speed = (flags & flag::Walking) != 0 ? player.walkSpeed : player.runSpeed,
+        .speed = (flags & flag::Walking) != 0 ? player.walkSpeed() : player.runSpeed(),
     };
 }
 

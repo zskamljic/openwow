@@ -27,7 +27,7 @@ using lua::owner;
 namespace uf = net::uf;
 namespace schema = db::schema;
 
-MerchantFrame& merchantOf(lua_State* L) { return owner(L).environment.merchant; }
+MerchantFrame& merchantOf(lua_State* L) { return owner(L).environment().merchant; }
 
 const object::Object* playerOf(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
@@ -245,7 +245,7 @@ int buyMerchantItem(lua_State* L) {
     if (playerOf(L) == nullptr) {
         return 0;
     }
-    owner(L).environment.cursor.item.reset(); // 0x00519280(1, 1): the cursor is cleared first
+    owner(L).environment().cursor.item.reset(); // 0x00519280(1, 1): the cursor is cleared first
     int count = 1;
     if (lua_isnumber(L, 2) != 0 && static_cast<int>(lua_tonumber(L, 2)) > 0) {
         count = std::min(static_cast<int>(lua_tonumber(L, 2)), 255);
@@ -272,7 +272,7 @@ int buybackItemLua(lua_State* L) {
 // stack) and the cursor cleared. An empty cursor would take the vendor's item (cursor type 5, bought where it is
 // put down): not done yet.
 int pickupMerchantItem(lua_State* L) {
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     GameWorld* world = lua::worldOf(L);
     if (world == nullptr || playerOf(L) == nullptr) {
         return 0;
@@ -379,7 +379,7 @@ int repairAllItems(lua_State* L) {
 // ShowRepairCursor() (orig: 0x00584A60): at a vendor that repairs, the cursor is cleared and turns into the repair
 // cursor (mode 0x11). HideRepairCursor() (orig: 0x00584390) turns it back. InRepairMode() (orig: 0x005843B0).
 int showRepairCursor(lua_State* L) {
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     if (lua::worldOf(L) != nullptr && canRepair(*lua::worldOf(L), merchantOf(L).vendor())) {
         cursor.item.reset();
         cursor.action = 0;
@@ -389,12 +389,12 @@ int showRepairCursor(lua_State* L) {
 }
 
 int hideRepairCursor(lua_State* L) {
-    owner(L).environment.cursor.repair = false;
+    owner(L).environment().cursor.repair = false;
     return 0;
 }
 
 int inRepairMode(lua_State* L) {
-    lua::pushFlag(L, owner(L).environment.cursor.repair);
+    lua::pushFlag(L, owner(L).environment().cursor.repair);
     return 1;
 }
 

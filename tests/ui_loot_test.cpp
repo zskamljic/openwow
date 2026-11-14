@@ -106,7 +106,7 @@ struct LootUi : UiFixture {
     std::vector<std::string> events;
     LootUi() {
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
         // Every event the frames could see, with arg1 (a frame needs the loader's factory: a TOC).
         files["T.toc"] = "A.lua\n";
         files["A.lua"] = R"(
@@ -122,7 +122,7 @@ GOLD_AMOUNT = "%d Gold" SILVER_AMOUNT = "%d Silver" COPPER_AMOUNT = "%d Copper"
         CHECK(vm.errors().empty());
     }
     std::string sync() {
-        for (const auto& e : script->environment.loot.sync(world)) {
+        for (const auto& e : script->environment().loot.sync(world)) {
             script->fireEvent(e.name, std::span<const ow::ui::EventArg>(e.args));
         }
         std::string seen = global("seen");

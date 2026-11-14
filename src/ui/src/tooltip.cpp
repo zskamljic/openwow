@@ -65,9 +65,9 @@ float unwrappedWidth(const Frame::Tooltip& tip, float width, const auto& measure
         if (line.wrap) {
             continue;
         }
-        float w = line.left->shown && line.right->shown ? kDoubleLineGap : 0.0f;
-        w += line.left->shown ? measure(*line.left, 0.0f) : 0.0f;
-        w += line.right->shown ? measure(*line.right, 0.0f) : 0.0f;
+        float w = line.left->shown() && line.right->shown() ? kDoubleLineGap : 0.0f;
+        w += line.left->shown() ? measure(*line.left, 0.0f) : 0.0f;
+        w += line.right->shown() ? measure(*line.right, 0.0f) : 0.0f;
         width = std::max(width, w);
     }
     return width;
@@ -77,7 +77,7 @@ float unwrappedWidth(const Frame::Tooltip& tip, float width, const auto& measure
 void placeRightTexts(const Frame::Tooltip& tip, float width) {
     for (std::size_t i = 0; i < tip.numLines; ++i) {
         const auto& line = tip.lines[i];
-        if (line.right->shown) {
+        if (line.right->shown()) {
             line.right->layout.clearPoints();
             line.right->layout.point(FramePoint::Right) =
                 Anchor{.relativeTo = line.left, .relativePoint = FramePoint::Left, .x = width, .y = 0.0f};
@@ -90,7 +90,7 @@ float linesHeight(const Frame::Tooltip& tip) {
     float height = 0.0f;
     for (std::size_t i = 0; i < tip.numLines; ++i) {
         const auto& line = tip.lines[i];
-        if (line.left->shown) {
+        if (line.left->shown()) {
             height += (height != 0.0f ? kLineSpacing : 0.0f) + line.left->layout.textHeight;
         }
     }
@@ -126,9 +126,9 @@ void FrameScript::clearTooltip(Frame& tooltip) {
         auto& line = tip.lines[i];
         line.left->layout.width = 0.0f;
         line.left->text.clear();
-        line.left->shown = false;
+        line.left->setShown(false);
         line.right->text.clear();
-        line.right->shown = false;
+        line.right->setShown(false);
         line.wrap = false;
         updateTextSize(*line.left);
         updateTextSize(*line.right);
@@ -166,7 +166,7 @@ void FrameScript::addTooltipLine(Frame& tooltip, std::string_view left, std::str
             made->font = last.left->font;
             made->fontObject = last.left->fontObject;
             made->layer = last.left->layer;
-            made->shown = false;
+            made->setShown(false);
         }
         newLeft.layout.point(FramePoint::TopLeft) =
             Anchor{.relativeTo = last.left, .relativePoint = FramePoint::BottomLeft, .x = 0.0f, .y = kNewLineOffset};
@@ -178,13 +178,13 @@ void FrameScript::addTooltipLine(Frame& tooltip, std::string_view left, std::str
     if (!left.empty()) {
         line.left->font.color = leftColor;
         line.left->text = left;
-        line.left->shown = true;
+        line.left->setShown(true);
         updateTextSize(*line.left);
     }
     if (!right.empty()) {
         line.right->font.color = rightColor;
         line.right->text = right;
-        line.right->shown = true;
+        line.right->setShown(true);
         updateTextSize(*line.right);
         wrap = false;
     }
@@ -231,7 +231,7 @@ void FrameScript::showTooltip(Frame& tooltip) {
         setShown(tooltip, false);
         return;
     }
-    tooltip.alpha = 1.0f;
+    tooltip.setAlpha(1.0f);
     layoutTooltip(tooltip);
     setShown(tooltip, true);
 }
@@ -278,7 +278,7 @@ void FrameScript::anchorTooltip(Frame& tooltip, bool owning) {
 void FrameScript::setTooltipOwner(Frame& tooltip, Frame* owner, std::string_view anchor, float x, float y) {
     setShown(tooltip, false);
     clearTooltip(tooltip);
-    tooltip.alpha = 1.0f;
+    tooltip.setAlpha(1.0f);
     auto& tip = tooltip.tooltip;
     const std::string_view newAnchor = owner != nullptr ? tooltipAnchorName(anchorIndex(anchor)) : "ANCHOR_NONE";
     if (tip.owner == owner && tip.anchor == newAnchor && tip.offsetX == x && tip.offsetY == y) {

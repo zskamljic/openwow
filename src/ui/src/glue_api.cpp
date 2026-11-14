@@ -37,8 +37,8 @@ int createFrame(lua_State* L) {
     if (script.registry().frameType(type).empty()) {
         return lua::raise(L, "CreateFrame: Unknown frame type '{}'", type);
     }
-    Frame* frame = script.frameFactory != nullptr
-                       ? script.frameFactory->createFrameFromLua(type, name, parent, inherits)
+    Frame* frame = script.frameFactory() != nullptr
+                       ? script.frameFactory()->createFrameFromLua(type, name, parent, inherits)
                        : nullptr;
     if (frame == nullptr) {
         return lua::raise(L, "CreateFrame: couldn't create a {}", type);
@@ -65,15 +65,15 @@ int getBuildInfo(lua_State* L) {
     return 5;
 }
 int getLocale(lua_State* L) { // orig: 0x004DBFD0
-    lua_pushstring(L, owner(L).environment.locale.c_str());
+    lua_pushstring(L, owner(L).environment().locale.c_str());
     return 1;
 }
 int getClientExpansionLevel(lua_State* L) { // orig: 0x004DCBF0: the expansion plus one
-    lua_pushnumber(L, owner(L).environment.expansion + 1);
+    lua_pushnumber(L, owner(L).environment().expansion + 1);
     return 1;
 }
 int getAccountExpansionLevel(lua_State* L) { // orig: 0x004DDC20: what the login said; the client's own before
-    lua_pushnumber(L, owner(L).environment.expansion);
+    lua_pushnumber(L, owner(L).environment().expansion);
     return 1;
 }
 int getScreenWidth(lua_State* L) { // orig: 0x004DCC20, in pixel units (unscaled, unlike the game API)
@@ -97,7 +97,7 @@ int setCVar(lua_State* L) {
         return lua::raise(L, "\"{}\" is read-only", name);
     }
     const char* value = lua_tostring(L, 2);
-    (void)owner(L).environment.cvars->set(name, value != nullptr ? value : "");
+    (void)owner(L).environment().cvars->set(name, value != nullptr ? value : "");
     return 0;
 }
 // GetCVarDefault (orig: 0x004DDE10): the value the CVar was registered with, not its current value.
@@ -107,7 +107,7 @@ int getCVarMin(lua_State* L) { return lua::cvarBound(L, false, false); }
 int getCVarMax(lua_State* L) { return lua::cvarBound(L, true, false); }
 // GetSavedAccountName (orig: 0x004DD5D0): the accountName CVar.
 int getSavedAccountName(lua_State* L) {
-    core::CVarRegistry const* cvars = owner(L).environment.cvars;
+    core::CVarRegistry const* cvars = owner(L).environment().cvars;
     const auto value = cvars != nullptr ? cvars->getString("accountName") : std::unexpected(std::string{});
     lua_pushstring(L, value ? value->c_str() : "");
     return 1;
@@ -118,7 +118,7 @@ int setSavedAccountName(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
         return lua::raise(L, "Usage: SetSavedAccountName(\"accountName\")");
     }
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    core::CVarRegistry* cvars = owner(L).environment().cvars;
     if (cvars == nullptr || !cvars->set("accountName", lua_tostring(L, 1))) {
         log::warn("ui: MISSINGCVAR accountName");
     }
@@ -128,7 +128,7 @@ int setSavedAccountName(lua_State* L) {
 // GetSavedAccountList (orig: 0x004DD5F0): the accountList CVar, the Battle.net account's WoW accounts as
 // AccountLogin keeps them ("name|!selected|..."; empty for a plain account).
 int getSavedAccountList(lua_State* L) {
-    core::CVarRegistry const* cvars = owner(L).environment.cvars;
+    core::CVarRegistry const* cvars = owner(L).environment().cvars;
     const auto value = cvars != nullptr ? cvars->getString("accountList") : std::unexpected(std::string{});
     lua_pushstring(L, value ? value->c_str() : "");
     return 1;
@@ -139,7 +139,7 @@ int setSavedAccountList(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
         return lua::raise(L, "Usage: SetSavedAccountList(\"accountList\")");
     }
-    core::CVarRegistry* cvars = owner(L).environment.cvars;
+    core::CVarRegistry* cvars = owner(L).environment().cvars;
     if (cvars == nullptr || !cvars->set("accountList", lua_tostring(L, 1))) {
         log::warn("ui: MISSINGCVAR accountList");
     }
@@ -161,7 +161,7 @@ int setUsesToken(lua_State* L) {
 // (SDL_GetDisplayModes), so we offer the window's own resolution: the shape is what the video panel
 // needs, and a one-entry dropdown is what it builds from it.
 int pushResolution(lua_State* L) {
-    const auto& env = owner(L).environment;
+    const auto& env = owner(L).environment();
     const std::string resolution = std::format("{}x{}", env.pixelWidth, env.pixelHeight);
     lua_pushlstring(L, resolution.data(), resolution.size());
     return 1;
@@ -180,7 +180,7 @@ int getMultisampleFormats(lua_State* L) {
 // resolution. The client lists every rate the display offers for the mode; like the resolutions we
 // offer one, the rate the window runs at (Environment::refreshRate, which the host fills in).
 int getRefreshRates(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.refreshRate);
+    lua_pushnumber(L, owner(L).environment().refreshRate);
     return 1;
 }
 
@@ -209,7 +209,7 @@ int setCurrentScreen(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
         return lua::raise(L, "Usage: SetCurrentScreen(\"screen\")");
     }
-    owner(L).environment.currentScreen = lua_tostring(L, 1);
+    owner(L).environment().currentScreen = lua_tostring(L, 1);
     return 0;
 }
 // PlayGlueMusic("filename") (orig: 0x004DC070); there is no glue music yet.
@@ -233,7 +233,7 @@ int playGlueAmbience(lua_State* L) {
 // GetServerName(): the realm last played on (the realmName CVar), then whether it is PvP, RP and down;
 // nil without one (the original: "Paradise", nil, nil, 1 on its test install, T-0239).
 int getServerName(lua_State* L) {
-    const core::CVarRegistry* cvars = owner(L).environment.cvars;
+    const core::CVarRegistry* cvars = owner(L).environment().cvars;
     const auto name = cvars != nullptr ? cvars->getString("realmName") : std::unexpected(std::string{});
     if (!name || name->empty()) {
         lua_pushnil(L);

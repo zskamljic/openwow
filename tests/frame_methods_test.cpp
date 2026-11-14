@@ -276,7 +276,7 @@ TEST_CASE("frame methods: GetCVarBool and SetCVar on the glue API") {
     cvars.add("owReadOnly", "", ow::core::CVarType::String, 0x04).setRaw("a");
     cvars.add("owHidden", "", ow::core::CVarType::String, 0x140).setRaw("a");     // the game's hidden and 0x100
     cvars.add("owConfigOnly", "", ow::core::CVarType::String).setFindable(false); // a Config.wtf line's
-    ui.script->environment.cvars = &cvars;
+    ui.script->environment().cvars = &cvars;
     ui.script->registerGlueApi();
     loadXml(ui, R"(<Ui><Script>
     MISSING = tostring(GetCVarBool("Nope"))
@@ -323,7 +323,7 @@ TEST_CASE("frame methods: the glue API the login screen calls") {
     ow::core::CVarRegistry cvars;
     cvars.add("realmName", "", ow::core::CVarType::String);
     REQUIRE(cvars.set("realmName", "Paradise"));
-    ui.script->environment.cvars = &cvars;
+    ui.script->environment().cvars = &cvars;
     ui.script->registerGlueApi();
     loadXml(ui, R"(<Ui><Script>
     SetCurrentScreen("login")
@@ -342,7 +342,7 @@ TEST_CASE("frame methods: the glue API the login screen calls") {
   <Script>Volume:Disable() SLIDER = tostring(Volume:IsEnabled()) Volume:Enable() SLIDER = SLIDER .. tostring(Volume:IsEnabled())</Script>
   </Ui>)");
     INFO(errors(ui));
-    CHECK(ui.script->environment.currentScreen == "login");
+    CHECK(ui.script->environment().currentScreen == "login");
     CHECK(ui.global("WARNINGS") == "nil");
     CHECK(ui.global("AGREED") == "11nil");
     CHECK(ui.global("SYSTEM") == "11");
@@ -422,8 +422,8 @@ TEST_CASE("frame methods: debugstack reports the caller's frames") {
 // answered 317399 x 316498 at 1920x1200 (16:10, the UI 1228.8 x 768 wide).
 TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's box for its size") {
     UiFixture ui;
-    ui.script->environment.screenWidth = 1228.8f;
-    ui.script->environment.screenHeight = 768.0f;
+    ui.script->environment().screenWidth = 1228.8f;
+    ui.script->environment().screenHeight = 768.0f;
     ui.script->modelInfo = [](std::string_view path) -> std::optional<ow::ui::FrameScript::ModelInfo> {
         if (path != "Bg.m2") {
             return std::nullopt;
@@ -519,8 +519,8 @@ TEST_CASE("frame methods: a ModelFFX keeps the light sets GlueParent's SetLighti
 // (0x0096D890 and its helpers; checked against the original's TOS, EULA and credits in docs/re/ui.md).
 TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     UiFixture ui;
-    ui.script->environment.pixelHeight = 1200;
-    ui.script->environment.screenHeight = 768.0f;
+    ui.script->environment().pixelHeight = 1200;
+    ui.script->environment().screenHeight = 768.0f;
     ui.files["doc.html"] =
         "\xEF\xBB\xBF<html>\n<body>\n<p align = 'right'>Top</p>\n<br/>\n"
         "<h2 align='Center'>Title\n  of   it </h2>\n"

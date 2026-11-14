@@ -792,7 +792,7 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
         return std::unexpected(interface.error());
     }
     // "player" answers with the character we entered the world with until its object exists (T-0327).
-    auto& selected = (*interface)->script().environment.character;
+    auto& selected = (*interface)->script().environment().character;
     selected.name = character.name;
     selected.race = character.race;
     selected.classId = character.cls;
@@ -838,7 +838,7 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, co
       m_minimap(device, fs, *m_draw), m_ui(std::move(ui)),
       m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }),
       m_screen(m_ui->screen()), m_input(m_ui->script(), m_screen) {
-    auto& minimap = m_ui->script().environment.minimap;
+    auto& minimap = m_ui->script().environment().minimap;
     // The zoom outdoors is the minimapZoom CVar's at world load (orig: 0x007F6730 -> 0x00AF4E4C).
     if (const auto zoom = m_ui->cvars().getInt("minimapZoom")) {
         minimap.zoom = ui::minimapZoomLevel(*zoom);
@@ -950,7 +950,7 @@ bool GameUi::clickAt(float x, float y) {
 }
 
 bool GameUi::typeText(const std::string& text) {
-    if (m_ui->script().focus == nullptr) {
+    if (m_ui->script().focus() == nullptr) {
         return false;
     }
     SDL_Event e{};
@@ -1011,13 +1011,13 @@ bool GameUi::pressKey(std::string_view name) {
 }
 
 bool GameUi::holdsKey(std::size_t key) const {
-    return m_ui->script().focus != nullptr || (key < m_uiKeys.size() && m_uiKeys.test(key)) ||
+    return m_ui->script().focus() != nullptr || (key < m_uiKeys.size() && m_uiKeys.test(key)) ||
            m_boundKeys.contains(static_cast<SDL_Scancode>(key));
 }
 
 void GameUi::setWorld(ui::GameWorld* world) {
     m_world = world;
-    m_ui->script().environment.world = world;
+    m_ui->script().environment().world = world;
 }
 
 void GameUi::update(float elapsed) {
@@ -1037,17 +1037,17 @@ void GameUi::update(float elapsed) {
         for (const auto& e : m_actionEvents.poll(*m_world)) {
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
-        for (const auto& e : script.environment.loot.sync(*m_world)) {
+        for (const auto& e : script.environment().loot.sync(*m_world)) {
             log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
-        const auto subject = [&script] { return ui::questTextSubject(script.environment); };
-        for (const auto& e : script.environment.gossip.sync(*m_world, subject)) {
+        const auto subject = [&script] { return ui::questTextSubject(script.environment()); };
+        for (const auto& e : script.environment().gossip.sync(*m_world, subject)) {
             log::debug("game ui: {}", e.name);
             script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
         }
         // Quests (T-0335): the dialog's packets, then the log's slots and updates.
-        auto& env = script.environment;
+        auto& env = script.environment();
         const ui::QuestFrame::GlobalText text = [&script](std::string_view key) { return script.globalText(key); };
         for (const auto& e : env.quest.sync(*m_world, env.gossip, env.questLog, subject, text)) {
             log::debug("game ui: {}", e.name);
@@ -1077,7 +1077,7 @@ void GameUi::update(float elapsed) {
         // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
         const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
         for (const auto& line : m_world->takeChatLines()) {
-            for (const auto& e : script.environment.chat.lineEvents(*m_world, line, globalText)) {
+            for (const auto& e : script.environment().chat.lineEvents(*m_world, line, globalText)) {
                 script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
             }
         }
@@ -1085,7 +1085,7 @@ void GameUi::update(float elapsed) {
     m_ui->script().update(elapsed);
     m_input.update(elapsed);
     // Text only while an edit box has the focus, so the movement keys are never an input method's.
-    const bool wantText = m_ui->script().focus != nullptr;
+    const bool wantText = m_ui->script().focus() != nullptr;
     if (wantText != m_textInput) {
         m_textInput = wantText;
         if (wantText) {

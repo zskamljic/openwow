@@ -108,7 +108,7 @@ void FrameRegistry::destroyRegion(Region& region) {
     std::ranges::for_each(m_frames, [&](const auto& frame) { unanchor(*frame); });
     std::ranges::for_each(m_regions, [&](const auto& other) { unanchor(*other); });
     region.parent()->removeRegion(region);
-    std::erase_if(region.parent()->parts, [&](const auto& part) { return part.second == &region; });
+    std::erase_if(region.parent()->parts(), [&](const auto& part) { return part.second == &region; });
     std::erase_if(m_regions, [&](const auto& owned) { return owned.get() == &region; });
 }
 
@@ -173,7 +173,7 @@ void Frame::setLevel(int to, bool children) {
 
 bool Frame::visible() const noexcept {
     for (const Frame* f = this; f != nullptr; f = f->parent()) {
-        if (!f->shown) {
+        if (!f->shown()) {
             return false;
         }
     }
@@ -195,8 +195,8 @@ void Frame::setScript(std::string_view name, int ref) {
 }
 
 Region* Frame::part(std::string_view role) const {
-    const auto it = std::ranges::find_if(parts, [&](const auto& p) { return core::iequals(p.first, role); });
-    return it == parts.end() ? nullptr : it->second;
+    const auto it = std::ranges::find_if(m_parts, [&](const auto& p) { return core::iequals(p.first, role); });
+    return it == m_parts.end() ? nullptr : it->second;
 }
 
 Frame* FrameRegistry::findFrame(std::string_view name) const {

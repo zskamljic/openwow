@@ -535,7 +535,7 @@ void PlayerController::updateModelYaw(float dt, const PlayerInput& in) {
         .flags = movementFlags(),
         .dt = dt,
         .nowMs = static_cast<std::uint32_t>(std::fmod(m_clockMs, 4294967296.0)),
-        .turnRate = turnRate,
+        .turnRate = m_turnRate,
         .alive = !m_dead,
         .hasSpine = m_hasSpine,
         .hasHead = m_hasHead,
@@ -574,12 +574,12 @@ void PlayerController::updateCombat(float dt) {
 void PlayerController::steer(float dt, const PlayerInput& in) {
     m_cameraYaw -= in.lookX * kMouseRadiansPerPixel;
     m_cameraPitch = std::clamp(m_cameraPitch - in.lookY * kMouseRadiansPerPixel, -kMaxCameraPitch, kMaxCameraPitch);
-    cameraDistance = std::clamp(cameraDistance - in.zoom * kZoomPerStep, kMinCameraDistance, kMaxCameraDistance);
+    m_cameraDistance = std::clamp(m_cameraDistance - in.zoom * kZoomPerStep, kMinCameraDistance, kMaxCameraDistance);
     if (in.steer) {
         m_orientation = m_cameraYaw;
         return;
     }
-    const float turn = axis(in.turnLeft, in.turnRight) * turnRate * dt;
+    const float turn = axis(in.turnLeft, in.turnRight) * m_turnRate * dt;
     m_orientation += turn;
     m_cameraYaw += turn;
 }
@@ -592,11 +592,11 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
         return dir;
     }
     dir = glm::normalize(dir);
-    float speed = runSpeed;
+    float speed = m_runSpeed;
     if (walk) {
-        speed = walkSpeed;
+        speed = m_walkSpeed;
     } else if (fwd < 0.0f) {
-        speed = backwardSpeed;
+        speed = m_backwardSpeed;
     }
     const float c = std::cos(m_orientation);
     const float s = std::sin(m_orientation);
@@ -686,7 +686,7 @@ void PlayerController::updateMoveState(const PlayerInput& in, const MoveState::M
 // place (0x0071E180); the jump and fall come first here, the stand state and spells after.
 void PlayerController::updateAnimation(bool walk) {
     const auto flags = movementFlags();
-    const auto moving = moveAnimation(flags, walk ? walkSpeed : runSpeed, walkSpeed);
+    const auto moving = moveAnimation(flags, walk ? m_walkSpeed : m_runSpeed, m_walkSpeed);
     const auto turning = turnAnimation(flags, m_modelPose.turn);
     if (m_airborne) {
         if (!m_jumped) {
@@ -756,7 +756,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
     cam.pitch = m_cameraPitch;
-    const float height = std::max(eyeHeight, kCameraMinHeight);
+    const float height = std::max(m_eyeHeight, kCameraMinHeight);
     // Where the ray up starts and how high the pivot may go: in the water these follow the surface.
     float start = kCameraMinHeight;
     float bound = height;
@@ -768,7 +768,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
         bound = std::max(depth - kCameraMinHeight, kCameraMinHeight);
     }
     const glm::vec3 back = -cam.forward();
-    const glm::vec3 end = back * cameraDistance;
+    const glm::vec3 end = back * m_cameraDistance;
     const glm::vec3 up(0.0f, 0.0f, std::max(height, bound));
     const glm::vec3 lo = glm::min(glm::min(end, glm::vec3(0.0f)), glm::vec3(0.0f, 0.0f, start)) - 1.0f;
     const glm::vec3 hi = glm::max(end + up, up) + 1.0f;
@@ -802,9 +802,9 @@ Camera PlayerController::camera(const CollisionFn& collide) {
     const float pivot = std::clamp(start + pulledIn(rise, ceiling, kCameraMargin, kCameraMargin), start, bound);
 
     const glm::vec3 from(0.0f, 0.0f, pivot);
-    float distance = cameraDistance;
-    if (cameraDistance - kCameraNearClip > kCameraPullInMin) {
-        if (const auto hit = probe(from, back, cameraDistance)) {
+    float distance = m_cameraDistance;
+    if (m_cameraDistance - kCameraNearClip > kCameraPullInMin) {
+        if (const auto hit = probe(from, back, m_cameraDistance)) {
             distance = std::min(hit->distance, distance);
         }
         if (distance > kCameraPullInMin) {
@@ -816,7 +816,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
                                      cameraNearPlane(kCameraNearClip, kCameraFov, m_cameraAspect), passes)
                            .distance;
         }
-        distance = pulledIn(cameraDistance, distance, kCameraMargin, 0.0f);
+        distance = pulledIn(m_cameraDistance, distance, kCameraMargin, 0.0f);
     }
     glm::vec3 eye = from + back * distance;
     // orig: 0x006061D0. The camera never sits within kCameraWaterLift of a water surface: one that close

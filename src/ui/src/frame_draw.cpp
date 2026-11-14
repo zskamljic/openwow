@@ -15,9 +15,9 @@ namespace {
 
 // A frame's alpha times its ancestors' (the client keeps it as the frame's effective alpha, 0x004911B0).
 float effectiveAlpha(const Frame& frame) {
-    float alpha = frame.alpha;
+    float alpha = frame.alpha();
     for (const Frame* parent = frame.parent(); parent != nullptr; parent = parent->parent()) {
-        alpha *= parent->alpha;
+        alpha *= parent->alpha();
     }
     return alpha;
 }
@@ -27,8 +27,8 @@ float effectiveAlpha(const Frame& frame) {
 // (What the client's update does is not read yet - CSimpleStatusBar's SetValue is vfunc +0xE4 - so vertical bars
 // and SetRotatesTexture are not done; FrameXML's unit frames are horizontal.)
 bool cutBar(const Frame& frame, Region& bar, UiRect& rect) {
-    const float range = frame.maxValue - frame.minValue;
-    const float share = range > 0.0f ? std::clamp((frame.value - frame.minValue) / range, 0.0f, 1.0f) : 0.0f;
+    const float range = frame.maxValue() - frame.minValue();
+    const float share = range > 0.0f ? std::clamp((frame.value() - frame.minValue()) / range, 0.0f, 1.0f) : 0.0f;
     if (share <= 0.0f) {
         return false;
     }
@@ -122,8 +122,8 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
         }
         for (const bool text : {false, true}) {
             for (const Region* region : frame.regions()) {
-                const bool wanted = std::to_underlying(region->layer) == layer && region->shown &&
-                                    region->alpha > 0.0f && (region->type() == "FontString") == text;
+                const bool wanted = std::to_underlying(region->layer) == layer && region->shown() &&
+                                    region->alpha() > 0.0f && (region->type() == "FontString") == text;
                 if (!wanted) {
                     continue;
                 }
@@ -131,7 +131,7 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
                     if (region == bar && !cutBar(frame, *bar, *rect)) {
                         continue;
                     }
-                    m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
+                    m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha()});
                 }
             }
         }

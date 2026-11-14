@@ -33,7 +33,7 @@ constexpr std::uint32_t kCustomize = 0x1;
 constexpr std::uint32_t kCustomizeFaction = 0x10000;
 constexpr std::uint32_t kCustomizeRace = 0x100000;
 
-FrameScript::GlueCharacters& glue(lua_State* L) { return owner(L).environment.glue; }
+FrameScript::GlueCharacters& glue(lua_State* L) { return owner(L).environment().glue; }
 
 // The listed character at a 0-based index, or null.
 const FrameScript::GlueCharacter* character(const FrameScript::GlueCharacters& glue, int index) {
@@ -76,7 +76,7 @@ void rebuildModel(FrameScript::GlueCharacters& g) {
 }
 
 void signalSelected(FrameScript& script) {
-    const std::array<EventArg, 1> args{static_cast<double>(script.environment.glue.selected + 1)};
+    const std::array<EventArg, 1> args{static_cast<double>(script.environment().glue.selected + 1)};
     script.fireEvent("UPDATE_SELECTED_CHARACTER", args);
 }
 
@@ -92,7 +92,7 @@ int getNumCharacters(lua_State* L) {
 int getCharacterInfo(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetCharacterInfo(index)") - 1;
     const FrameScript& script = owner(L);
-    const FrameScript::GlueCharacter* c = character(script.environment.glue, index);
+    const FrameScript::GlueCharacter* c = character(script.environment().glue, index);
     if (c == nullptr) {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -105,10 +105,10 @@ int getCharacterInfo(lua_State* L) {
         return 10;
     }
     lua_pushlstring(L, c->name.data(), c->name.size());
-    const auto* race = findRow(script.environment.races, c->race);
+    const auto* race = findRow(script.environment().races, c->race);
     const std::string_view raceName = race != nullptr ? sexedName(*race, c->sex) : std::string_view{};
     lua_pushlstring(L, raceName.data(), raceName.size());
-    const auto* cls = findRow(script.environment.classes, c->classId);
+    const auto* cls = findRow(script.environment().classes, c->classId);
     const std::string_view className = cls != nullptr ? sexedName(*cls, c->sex) : std::string_view{};
     lua_pushlstring(L, className.data(), className.size());
     lua_pushnumber(L, c->level);
@@ -132,7 +132,7 @@ int getCharacterInfo(lua_State* L) {
 int selectCharacter(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: SelectCharacter(index)") - 1;
     FrameScript& script = owner(L);
-    FrameScript::GlueCharacters& g = script.environment.glue;
+    FrameScript::GlueCharacters& g = script.environment().glue;
     g.selected = character(g, index) != nullptr ? index : 0;
     rebuildModel(g);
     signalSelected(script);
@@ -147,7 +147,7 @@ int selectCharacter(lua_State* L) {
 int getSelectBackgroundModel(lua_State* L) {
     const int index = lua::truncatedArg(L, 1, "Usage: GetSelectBackgroundModel(index)") - 1;
     const FrameScript& script = owner(L);
-    const auto& env = script.environment;
+    const auto& env = script.environment();
     const std::string* file = nullptr;
     constexpr int kDeathKnight = 6;
     constexpr int kDwarf = 3;
@@ -181,7 +181,7 @@ int getSelectBackgroundModel(lua_State* L) {
 // Not modelled: the client's declension check (FORCE_DECLINE_CHARACTER), which only a Russian client makes.
 int enterWorld(lua_State* L) {
     FrameScript& script = owner(L);
-    const auto& env = script.environment;
+    const auto& env = script.environment();
     const FrameScript::GlueCharacter* c = character(env.glue, env.glue.selected);
     if (!env.glue.connected || c == nullptr) {
         return 0;
@@ -219,7 +219,7 @@ int enterWorld(lua_State* L) {
 // DisconnectFromServer() (orig: 0x004DDA10): the realm connection closes; the host drops its session.
 int disconnectFromServer(lua_State* L) {
     FrameScript& script = owner(L);
-    script.environment.glue.connected = false;
+    script.environment().glue.connected = false;
     if (script.disconnectFromServer) {
         script.disconnectFromServer();
     }
@@ -236,7 +236,7 @@ int isConnectedToServer(lua_State* L) {
 // says CHAR_LIST_RETRIEVING (0x004D95C0) and the host sends CMSG_CHAR_ENUM, answering with setGlueCharacters.
 int getCharacterListUpdate(lua_State* L) {
     FrameScript& script = owner(L);
-    script.environment.glue.characters.clear();
+    script.environment().glue.characters.clear();
     const std::array<std::string, 2> args{"CANCEL", script.globalText("CHAR_LIST_RETRIEVING")};
     script.fireEvent("OPEN_STATUS_DIALOG", args);
     if (script.characterListUpdate) {
@@ -254,7 +254,7 @@ int setCharSelectModelFrame(lua_State* L) {
     FrameScript& script = owner(L);
     const char* name = lua_tostring(L, 1);
     if (script.registry().findFrame(name) != nullptr) {
-        script.environment.glue.modelFrame = name;
+        script.environment().glue.modelFrame = name;
     }
     return 0;
 }
@@ -267,9 +267,9 @@ int setCharSelectBackground(lua_State* L) {
     }
     const FrameScript& script = owner(L);
     const std::string path = lua_tostring(L, 1);
-    Frame* frame = script.environment.glue.modelFrame.empty()
+    Frame* frame = script.environment().glue.modelFrame.empty()
                        ? nullptr
-                       : script.registry().findFrame(script.environment.glue.modelFrame);
+                       : script.registry().findFrame(script.environment().glue.modelFrame);
     if (frame == nullptr || path.empty() || core::iequals(frame->model.file, path)) {
         return 0;
     }
@@ -319,9 +319,10 @@ constexpr auto kCharacterGlobals = std::to_array<luaL_Reg>({
 } // namespace
 
 void FrameScript::setGlueCharacters(std::vector<GlueCharacter> characters) {
-    GlueCharacters& g = environment.glue;
+    GlueCharacters& g = m_environment.glue;
     g.characters = std::move(characters);
-    const int index = environment.cvars != nullptr ? environment.cvars->getInt("lastCharacterIndex").value_or(0) : 0;
+    const int index =
+        m_environment.cvars != nullptr ? m_environment.cvars->getInt("lastCharacterIndex").value_or(0) : 0;
     g.selected = character(g, index) != nullptr ? index : 0;
     rebuildModel(g);
     signalSelected(*this);

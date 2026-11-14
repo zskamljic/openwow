@@ -126,10 +126,10 @@ struct UnitUi : UiFixture {
     FakeWorld world;
     UnitUi() {
         script->registerGameApi();
-        script->environment.classes = {
+        script->environment().classes = {
             {.id = 1, .name = "Warrior", .female = "", .male = "Warrior", .file = "WARRIOR"},
         };
-        script->environment.races = {
+        script->environment().races = {
             {
                 .id = 1,
                 .name = "Human",
@@ -140,8 +140,8 @@ struct UnitUi : UiFixture {
                 .factionName = "Alliance",
             },
         };
-        script->environment.character = {.name = "Arthas", .race = 1, .classId = 1, .sex = 0, .level = 10};
-        script->environment.world = &world;
+        script->environment().character = {.name = "Arthas", .race = 1, .classId = 1, .sex = 0, .level = 10};
+        script->environment().world = &world;
     }
     std::string eval(const std::string& code) {
         if (!vm.run(code, "test")) {
@@ -221,7 +221,7 @@ TEST_CASE("unit functions answer from the objects") {
     ui.world.set(kWolf, uf::UNIT_DYNAMIC_FLAGS, 0x20);
     CHECK(ui.eval("out = UnitHealth('target') .. tostring(UnitIsDead('target'))") == "01");
     // With no world every unit is missing; "player" falls back to the selected character.
-    ui.script->environment.world = nullptr;
+    ui.script->environment().world = nullptr;
     CHECK(ui.eval("out = UnitHealth('player') .. UnitLevel('player') .. tostring(UnitExists('player'))") == "010nil");
 }
 

@@ -255,9 +255,11 @@ struct World::Streamer {
         }
     }
 
-    std::set<int> pending; // tile keys requested and not yet integrated (main thread only)
+    // Tile keys requested and not yet integrated (main thread only).
+    [[nodiscard]] std::set<int>& pending() noexcept { return m_pending; }
 
 private:
+    std::set<int> m_pending;
     // Prepares the models the tile places (its doodads, its WMOs and their doodad sets) and decodes the
     // textures they and the terrain show, as the renderers would load them; what is loaded already is
     // left out. The main thread then only uploads (T-0202).
@@ -804,7 +806,7 @@ void World::update(const glm::dvec3& position) {
     std::vector<formats::TileCoord> missing;
     for (int ty = centre.ty - reach; ty <= centre.ty + reach; ++ty) {
         for (int tx = centre.tx - reach; tx <= centre.tx + reach; ++tx) {
-            if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending.contains(tileKey(tx, ty)) &&
+            if (!m_tiles.contains(tileKey(tx, ty)) && !m_streamer->pending().contains(tileKey(tx, ty)) &&
                 wanted({.tx = tx, .ty = ty}, position, m_streamDistance)) {
                 missing.emplace_back(tx, ty);
             }
@@ -815,14 +817,14 @@ void World::update(const glm::dvec3& position) {
         return std::abs(t.tx - centre.tx) + std::abs(t.ty - centre.ty);
     });
     for (const auto& [tx, ty] : missing) {
-        m_streamer->pending.insert(tileKey(tx, ty));
+        m_streamer->pending().insert(tileKey(tx, ty));
         m_streamer->request(tx, ty);
     }
 
     // Integrate at most one parsed tile per frame; it uploads its GPU data synchronously.
     if (auto r = m_streamer->poll()) {
         const int key = tileKey(r->tx, r->ty);
-        m_streamer->pending.erase(key);
+        m_streamer->pending().erase(key);
         if (!r->adt) {
             log::warn("world: {}", r->adt.error());
         } else if (!m_tiles.contains(key) &&
@@ -999,13 +1001,13 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     if (m_sceneLight) {
         light = *m_sceneLight;
     } else if (m_lights) {
-        light = m_lights->evaluate(m_mapId, camera.position, timeOfDay, m_lightParamsSlot);
+        light = m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot);
     } else { // fallback: neutral daylight
         light.colors.fill(glm::vec3(0.6f));
-        const auto bodies = skyBodies(timeOfDay);
+        const auto bodies = skyBodies(m_timeOfDay);
         light.sunDirection = bodies.sun;
         light.moonDirection = bodies.moon;
-        light.lightDirection = lightDirection(timeOfDay);
+        light.lightDirection = lightDirection(m_timeOfDay);
     }
     // Which WMO groups the camera is in and sees through their portals; outdoors only when a way out is in view
     // (docs/formats/wmo.md#portals). The ray down from the eye stops at the terrain (0x00795D40: 1760 yards).

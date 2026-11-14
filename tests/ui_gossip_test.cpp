@@ -111,9 +111,9 @@ struct GossipUi : UiFixture {
     GossipWorld world;
     float random = 0.0f;
     GossipUi() {
-        script->environment.gossip = ow::ui::GossipFrame([this] { return random; });
+        script->environment().gossip = ow::ui::GossipFrame([this] { return random; });
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
         files["T.toc"] = "A.lua\n";
         files["A.lua"] = R"(
 seen = ""
@@ -134,7 +134,7 @@ end)
         const auto who = [] {
             return ow::ui::QuestTextSubject{.name = "Owcastbar", .className = "Mage", .raceName = "Human", .sex = 1};
         };
-        for (const auto& e : script->environment.gossip.sync(world, who)) {
+        for (const auto& e : script->environment().gossip.sync(world, who)) {
             script->fireEvent(e.name, std::span<const ow::ui::EventArg>(e.args));
         }
         std::string seen = global("seen");

@@ -75,7 +75,7 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     auto* copy = static_cast<Frame**>(lua_newuserdata(L, count * sizeof(Frame*)));
     std::ranges::copy(frame.children(), copy);
     for (Frame* child : std::span(copy, count)) {
-        if (child->parent() == &frame && child->shown) {
+        if (child->parent() == &frame && child->shown()) {
             visibilityChanged(script, *child, nowVisible);
         }
     }
@@ -83,12 +83,12 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     // An edit box that hides with the keyboard focus loses it (OnEditFocusLost), after OnHide and its children
     // (orig: CSimpleEditBox::OnFrameHide @ 0x009655F0, vtable 0x00A9FD20 +0x74, after CSimpleFrame's
     // 0x00490300). Otherwise the hidden glue login box keeps every key from CharacterSelect (T-0361).
-    if (!nowVisible && script.focus == &frame) {
+    if (!nowVisible && script.focus() == &frame) {
         script.setFocus(nullptr);
     }
     // An autoFocus edit box that shows while nothing has the focus takes it, after OnShow and its children
     // (orig: CSimpleEditBox_OnFrameShow @ 0x009655C0, vtable +0x70, after CSimpleFrame's 0x004902D0).
-    if (nowVisible && script.focus == nullptr && frame.type() == "EditBox" && frame.edit.autoFocus) {
+    if (nowVisible && script.focus() == nullptr && frame.type() == "EditBox" && frame.edit.autoFocus) {
         log::debug("ui: {} takes the keyboard focus (autoFocus)", frame.name().empty() ? "an edit box" : frame.name());
         script.setFocus(&frame);
     }
@@ -96,7 +96,7 @@ void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
 void setShown(lua_State* L, bool shown) {
     ScriptObject& object = self(L);
     if (!object.isFrame()) {
-        object.shown = shown;
+        object.setShown(shown);
         return;
     }
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast) guarded by isFrame()
@@ -111,27 +111,28 @@ int hide(lua_State* L) {
     return 0;
 }
 int isShown(lua_State* L) {
-    lua::pushBoolean(L, static_cast<int>(self(L).shown));
+    lua::pushBoolean(L, static_cast<int>(self(L).shown()));
     return 1;
 }
 int isVisible(lua_State* L) {
     ScriptObject& object = self(L);
     const Frame* frame = asFrame(&object);
-    const bool visible = frame != nullptr ? frame->visible()
-                                          : object.shown && (object.parent() == nullptr || object.parent()->visible());
+    const bool visible = frame != nullptr
+                             ? frame->visible()
+                             : object.shown() && (object.parent() == nullptr || object.parent()->visible());
     lua::pushBoolean(L, static_cast<int>(visible));
     return 1;
 }
 int setAlpha(lua_State* L) {
     ScriptObject& object = self(L);
-    object.alpha = static_cast<float>(luaL_checknumber(L, 2));
+    object.setAlpha(static_cast<float>(luaL_checknumber(L, 2)));
     if (auto* region = dynamic_cast<Region*>(&object); region != nullptr && region->type() == "Texture") {
-        region->vertexColor.a = object.alpha; // one byte for both (Region::vertexColor)
+        region->vertexColor.a = object.alpha(); // one byte for both (Region::vertexColor)
     }
     return 0;
 }
 int getAlpha(lua_State* L) {
-    lua_pushnumber(L, self(L).alpha);
+    lua_pushnumber(L, self(L).alpha());
     return 1;
 }
 
@@ -152,7 +153,7 @@ constexpr std::string_view kSetPointUsage =
     R"(Usage: {}:SetPoint("point" [, region or nil] [, "relativePoint"] [, offsetX, offsetY]))";
 
 Screen screenOf(lua_State* L) {
-    const auto& environment = owner(L).environment;
+    const auto& environment = owner(L).environment();
     return {.width = environment.screenWidth, .height = environment.screenHeight};
 }
 
@@ -315,7 +316,7 @@ int isMouseOver(lua_State* L) {
     const auto offset = [L](int index) {
         return lua_isnumber(L, index) != 0 ? static_cast<float>(lua_tonumber(L, index)) : 0.0f;
     };
-    const auto& env = owner(L).environment;
+    const auto& env = owner(L).environment();
     const LayoutPass layout(screenOf(L));
     const auto rect = layout.screenRect(self(L));
     const bool over = rect && env.mouseX >= rect->left + offset(4) && env.mouseX <= rect->right + offset(5) &&
@@ -876,7 +877,7 @@ int isEventRegistered(lua_State* L) {
     Frame& frame = frameSelf(L);
     const std::string_view event = luaL_checkstring(L, 2);
     lua::pushBoolean(L, static_cast<int>(std::ranges::any_of(
-                            frame.events, [&](const std::string& e) { return core::iequals(e, event); })));
+                            frame.events(), [&](const std::string& e) { return core::iequals(e, event); })));
     return 1;
 }
 
@@ -943,21 +944,21 @@ int hookScript(lua_State* L) {
 }
 
 int setId(lua_State* L) {
-    frameSelf(L).id = static_cast<int>(luaL_checknumber(L, 2));
+    frameSelf(L).setId(static_cast<int>(luaL_checknumber(L, 2)));
     return 0;
 }
 int getId(lua_State* L) {
-    lua_pushnumber(L, frameSelf(L).id);
+    lua_pushnumber(L, frameSelf(L).id());
     return 1;
 }
 
 // Attributes live in a table of the frame's own; OnAttributeChanged runs on every set.
 void pushAttributes(lua_State* L, Frame& frame) {
-    if (frame.attributes == 0) {
+    if (frame.attributes() == 0) {
         lua_newtable(L);
-        frame.attributes = luaL_ref(L, LUA_REGISTRYINDEX);
+        frame.setAttributes(luaL_ref(L, LUA_REGISTRYINDEX));
     }
-    lua_rawgeti(L, LUA_REGISTRYINDEX, frame.attributes);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, frame.attributes());
 }
 int setAttribute(lua_State* L) {
     Frame& frame = frameSelf(L);
@@ -1211,12 +1212,12 @@ void addBounds(const Frame& frame, const Screen& screen, std::optional<UiRect>& 
     };
     add(frame);
     for (const Region* region : frame.regions()) {
-        if (region->shown) {
+        if (region->shown()) {
             add(*region);
         }
     }
     for (const Frame* child : frame.children()) {
-        if (child->shown) {
+        if (child->shown()) {
             addBounds(*child, screen, bounds);
         }
     }
@@ -1350,7 +1351,7 @@ constexpr std::array<luaL_Reg, 63> kFrameMethods{
 // A button's text is its ButtonText's (orig: CSimpleButton::SetText into its font string).
 void buttonTextChanged(lua_State* L, Frame& frame) {
     if (Region* text = frame.part("ButtonText")) {
-        text->text = frame.text;
+        text->text = frame.text();
         owner(L).updateTextSize(*text);
     } else {
         owner(L).applyButtonFont(frame); // makes it
@@ -1358,17 +1359,17 @@ void buttonTextChanged(lua_State* L, Frame& frame) {
 }
 int setFrameText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    frame.text = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
+    frame.text() = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
     buttonTextChanged(L, frame);
     return 0;
 }
 int getFrameText(lua_State* L) {
-    pushString(L, frameSelf(L).text);
+    pushString(L, frameSelf(L).text());
     return 1;
 }
 int setFrameFormattedText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    const int results = formatText(L, frame.text);
+    const int results = formatText(L, frame.text());
     buttonTextChanged(L, frame);
     return results;
 }
@@ -1402,8 +1403,8 @@ template <std::string Frame::* Font> int setButtonFontObject(lua_State* L) {
 }
 int enable(lua_State* L) {
     Frame& frame = frameSelf(L);
-    if (!frame.enabled) {
-        frame.enabled = true;
+    if (!frame.enabled()) {
+        frame.setEnabled(true);
         owner(L).updateButtonLook(frame);
         owner(L).run(frame, "OnEnable");
     }
@@ -1411,21 +1412,21 @@ int enable(lua_State* L) {
 }
 int disable(lua_State* L) {
     Frame& frame = frameSelf(L);
-    if (frame.enabled) {
-        frame.enabled = false;
+    if (frame.enabled()) {
+        frame.setEnabled(false);
         owner(L).updateButtonLook(frame);
         owner(L).run(frame, "OnDisable");
     }
     return 0;
 }
 int isEnabled(lua_State* L) {
-    lua::pushBoolean(L, static_cast<int>(frameSelf(L).enabled));
+    lua::pushBoolean(L, static_cast<int>(frameSelf(L).enabled()));
     return 1;
 }
 // Click([button[, down]]): PreClick, OnClick, PostClick on an enabled button.
 int click(lua_State* L) {
     Frame& frame = frameSelf(L);
-    if (!frame.enabled) {
+    if (!frame.enabled()) {
         return 0;
     }
     FrameScript& script = owner(L);
@@ -1442,7 +1443,7 @@ int setChecked(lua_State* L) {
     Frame& frame = frameSelf(L);
     // A number, as the original reads it: SetChecked(0) and SetChecked("0") uncheck (checked live, T-0218).
     const bool checked = lua_isboolean(L, 2) ? lua_toboolean(L, 2) != 0 : lua_tonumber(L, 2) != 0.0;
-    frame.value = checked ? 1.0f : 0.0f;
+    frame.setValue(checked ? 1.0f : 0.0f);
     owner(L).updateButtonLook(frame);
     return 0;
 }
@@ -1456,7 +1457,7 @@ int setButtonState(lua_State* L) {
 int getButtonState(lua_State* L) {
     const Frame& frame = frameSelf(L);
     const char* state = frame.pushed ? "PUSHED" : "NORMAL";
-    lua_pushstring(L, frame.enabled ? state : "DISABLED");
+    lua_pushstring(L, frame.enabled() ? state : "DISABLED");
     return 1;
 }
 // RegisterForClicks("LeftButtonUp", "RightButtonDown", "AnyUp", ...): which presses and releases click the
@@ -1493,7 +1494,7 @@ template <bool Locked> int lockHighlight(lua_State* L) {
     return 0;
 }
 int getChecked(lua_State* L) {
-    if (frameSelf(L).value != 0) {
+    if (frameSelf(L).value() != 0) {
         lua_pushnumber(L, 1);
     } else {
         lua_pushnil(L);
@@ -1518,35 +1519,35 @@ template <const char* Role> int getPart(lua_State* L) {
 template <const char* Role, DrawLayer Layer> int setPart(lua_State* L) {
     Frame& frame = frameSelf(L);
     const std::string_view role = Role; // NOLINT(cppcoreguidelines-pro-bounds-array-to-pointer-decay) a char[] NTTP
-    const auto it = std::ranges::find_if(frame.parts, [&](const auto& p) { return core::iequals(p.first, role); });
+    const auto it = std::ranges::find_if(frame.parts(), [&](const auto& p) { return core::iequals(p.first, role); });
     if (lua_istable(L, 2)) {
         auto* texture = dynamic_cast<Region*>(FrameScript::toObject(L, 2));
         if (texture == nullptr || texture->type() != "Texture") {
             return lua::raise(L, "{}:Set{}(): Wrong object type, expected texture", displayName(frame), role);
         }
-        if (it != frame.parts.end()) {
+        if (it != frame.parts().end()) {
             it->second = texture;
         } else {
-            frame.parts.emplace_back(std::string(role), texture);
+            frame.parts().emplace_back(std::string(role), texture);
         }
         return 0;
     }
     if (lua_isnoneornil(L, 2)) {
-        if (it != frame.parts.end()) {
-            frame.parts.erase(it);
+        if (it != frame.parts().end()) {
+            frame.parts().erase(it);
         }
         return 0;
     }
     if (lua_isstring(L, 2) == 0) {
         return lua::raise(L, "Usage: {}:Set{}(texture or \"texture\")", displayName(frame), role);
     }
-    Region* texture = it != frame.parts.end() ? it->second : nullptr;
+    Region* texture = it != frame.parts().end() ? it->second : nullptr;
     if (texture == nullptr) {
         texture = &owner(L).registry().createRegion("Texture", {}, frame);
         texture->layer = Layer;
         texture->layout.point(FramePoint::TopLeft) = Anchor{};
         texture->layout.point(FramePoint::BottomRight) = Anchor{.relativePoint = FramePoint::BottomRight};
-        frame.parts.emplace_back(std::string(role), texture);
+        frame.parts().emplace_back(std::string(role), texture);
     }
     texture->texture = lua_tostring(L, 2);
     return 0;
@@ -1608,33 +1609,33 @@ int setFocus(lua_State* L) {
 int clearFocus(lua_State* L) {
     Frame& frame = frameSelf(L);
     FrameScript& script = owner(L);
-    if (script.focus == &frame) {
+    if (script.focus() == &frame) {
         script.setFocus(nullptr);
     }
     return 0;
 }
 int hasFocus(lua_State* L) {
     Frame& frame = frameSelf(L);
-    lua::pushBoolean(L, static_cast<int>(owner(L).focus == &frame));
+    lua::pushBoolean(L, static_cast<int>(owner(L).focus() == &frame));
     return 1;
 }
 // SetText on an edit box: the cursor goes to the end, then OnTextChanged with userInput false, as the
 // client fires it.
 int setEditText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    frame.text = (lua_isstring(L, 2) != 0) ? lua_tostring(L, 2) : "";
-    frame.edit.cursor = frame.text.size();
+    frame.text() = (lua_isstring(L, 2) != 0) ? lua_tostring(L, 2) : "";
+    frame.edit.cursor = frame.text().size();
     owner(L).editTextChanged(frame, false);
     return 0;
 }
 int getEditText(lua_State* L) {
-    const std::string& text = frameSelf(L).text;
+    const std::string& text = frameSelf(L).text();
     lua_pushlstring(L, text.data(), text.size()); // "" rather than nil, like the client
     return 1;
 }
 // Characters, not bytes.
 int getNumLetters(lua_State* L) {
-    const std::string& text = frameSelf(L).text;
+    const std::string& text = frameSelf(L).text();
     std::size_t letters = 0;
     for (std::size_t at = 0; at < text.size(); at += core::utf8Length(text, at)) {
         ++letters;
@@ -1643,7 +1644,7 @@ int getNumLetters(lua_State* L) {
     return 1;
 }
 int getNumber(lua_State* L) {
-    lua_pushnumber(L, std::strtod(frameSelf(L).text.c_str(), nullptr));
+    lua_pushnumber(L, std::strtod(frameSelf(L).text().c_str(), nullptr));
     return 1;
 }
 int insertText(lua_State* L) {
@@ -1719,7 +1720,7 @@ int setHistoryLines(lua_State* L) {
 int setCursorPosition(lua_State* L) {
     Frame& frame = frameSelf(L);
     const auto at = static_cast<std::size_t>(std::max(0.0, luaL_checknumber(L, 2)));
-    frame.edit.cursor = std::min(at, frame.text.size());
+    frame.edit.cursor = std::min(at, frame.text().size());
     owner(L).updateEditLook(frame);
     return 0;
 }
@@ -1730,7 +1731,7 @@ int getCursorPosition(lua_State* L) {
 // GetUTF8CursorPosition() (orig: 0x00976A70 -> 0x0076EEE0): the characters before the cursor, not its bytes.
 int getUtf8CursorPosition(lua_State* L) {
     const Frame& frame = frameSelf(L);
-    const std::string_view before = std::string_view(frame.text).substr(0, frame.edit.cursor);
+    const std::string_view before = std::string_view(frame.text()).substr(0, frame.edit.cursor);
     const auto characters =
         std::ranges::count_if(before, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
     lua_pushnumber(L, static_cast<double>(characters));
@@ -1803,39 +1804,39 @@ constexpr std::array<luaL_Reg, 36> kEditBoxMethods{
 
 int setMinMaxValues(lua_State* L) {
     Frame& frame = frameSelf(L);
-    frame.minValue = static_cast<float>(luaL_checknumber(L, 2));
-    frame.maxValue = static_cast<float>(luaL_checknumber(L, 3));
-    lua_pushnumber(L, frame.minValue);
-    lua_pushnumber(L, frame.maxValue);
+    frame.setMinValue(static_cast<float>(luaL_checknumber(L, 2)));
+    frame.setMaxValue(static_cast<float>(luaL_checknumber(L, 3)));
+    lua_pushnumber(L, frame.minValue());
+    lua_pushnumber(L, frame.maxValue());
     owner(L).run(frame, "OnMinMaxChanged", 2);
-    const float clamped = std::clamp(frame.value, frame.minValue, std::max(frame.minValue, frame.maxValue));
-    if (clamped != frame.value) {
-        frame.value = clamped;
-        lua_pushnumber(L, frame.value);
+    const float clamped = std::clamp(frame.value(), frame.minValue(), std::max(frame.minValue(), frame.maxValue()));
+    if (clamped != frame.value()) {
+        frame.setValue(clamped);
+        lua_pushnumber(L, frame.value());
         owner(L).run(frame, "OnValueChanged", 1);
     }
     return 0;
 }
 int getMinMaxValues(lua_State* L) {
     Frame const& frame = frameSelf(L);
-    lua_pushnumber(L, frame.minValue);
-    lua_pushnumber(L, frame.maxValue);
+    lua_pushnumber(L, frame.minValue());
+    lua_pushnumber(L, frame.maxValue());
     return 2;
 }
 int setValue(lua_State* L) {
     Frame& frame = frameSelf(L);
-    const float value = std::clamp(static_cast<float>(luaL_checknumber(L, 2)), frame.minValue,
-                                   std::max(frame.minValue, frame.maxValue));
-    if (value == frame.value) {
+    const float value = std::clamp(static_cast<float>(luaL_checknumber(L, 2)), frame.minValue(),
+                                   std::max(frame.minValue(), frame.maxValue()));
+    if (value == frame.value()) {
         return 0;
     }
-    frame.value = value;
+    frame.setValue(value);
     lua_pushnumber(L, value);
     owner(L).run(frame, "OnValueChanged", 1);
     return 0;
 }
 int getValue(lua_State* L) {
-    lua_pushnumber(L, frameSelf(L).value);
+    lua_pushnumber(L, frameSelf(L).value());
     return 1;
 }
 
@@ -1865,8 +1866,8 @@ int setStatusBarTexture(lua_State* L) {
         if (frame.barColor) {
             region->setVertexColor(*frame.barColor);
         }
-        std::erase_if(frame.parts, [](const auto& part) { return part.first == "BarTexture"; });
-        frame.parts.emplace_back("BarTexture", region);
+        std::erase_if(frame.parts(), [](const auto& part) { return part.first == "BarTexture"; });
+        frame.parts().emplace_back("BarTexture", region);
     } else if (Region* bar = frame.part("BarTexture"); bar != nullptr && lua_isstring(L, 2) != 0) {
         bar->solidColor.reset();
         owner(L).setTexture(*bar, lua_tostring(L, 2));
@@ -2241,7 +2242,7 @@ struct TypeMethods {
 
 void FrameScript::setShown(Frame& frame, bool shown) {
     const bool wasVisible = frame.visible();
-    frame.shown = shown;
+    frame.setShown(shown);
     if (frame.visible() != wasVisible) {
         visibilityChanged(*this, frame, !wasVisible);
     }

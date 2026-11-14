@@ -208,7 +208,7 @@ int useAction(lua_State* L) {
 /// 0x00520960/0x00520BE0 put a spell or macro on the cursor).
 void swapIntoSlot(lua_State* L, std::size_t slot, std::uint32_t action) {
     GameWorld* world = lua::worldOf(L);
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     const std::uint32_t old = world->action(slot);
     world->setAction(slot, action);
     cursor.action = old;
@@ -222,7 +222,7 @@ int pickupAction(lua_State* L) {
     if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast)) {
         return 0;
     }
-    const auto& cursor = owner(L).environment.cursor;
+    const auto& cursor = owner(L).environment().cursor;
     if (cursor.action != 0 || cursor.item) {
         if (cursor.action != 0) {
             swapIntoSlot(L, *slot, cursor.action);
@@ -240,7 +240,7 @@ int pickupAction(lua_State* L) {
 // the cursor is not placed yet (it needs the item's use spell, 0x005AB120's item branch).
 int placeAction(lua_State* L) {
     const auto slot = slotArg(L, "Usage: PlaceAction(slot)");
-    const auto& cursor = owner(L).environment.cursor;
+    const auto& cursor = owner(L).environment().cursor;
     if (!slot || lua::worldOf(L) == nullptr || (*slot >= kPossessFirst && *slot <= kPossessLast) ||
         cursor.action == 0) {
         return 0;
@@ -462,7 +462,7 @@ int isAttackSpell(lua_State* L) {
 // cleared first; picking up the spell already there just drops it).
 int pickupSpell(lua_State* L) {
     const std::uint32_t id = spellArg(L, R"(Usage: PickupSpell(index, "bookType"))");
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     const bool same = id != 0 && cursor.action == id;
     cursor.item.reset();
     cursor.action = same ? 0 : id;
@@ -476,7 +476,7 @@ int pickupSpell(lua_State* L) {
 // the cursor is cleared and the spell cast (Spell_C_CastSpellById). The pet's book sends a pet action (no pet yet).
 int castSpell(lua_State* L) {
     const std::uint32_t id = spellArg(L, R"(Usage: CastSpell(index, "bookType"))");
-    auto& cursor = owner(L).environment.cursor;
+    auto& cursor = owner(L).environment().cursor;
     if (cursor.action != 0 && (cursor.action & 0xFF000000) == 0) {
         return pickupSpell(L);
     }
@@ -589,12 +589,12 @@ int unitChannelInfo(lua_State* L) {
 
 // CursorHasSpell() (orig: 0x00515140) and CursorHasMacro() (orig: 0x00515180).
 int cursorHasSpell(lua_State* L) {
-    const std::uint32_t action = owner(L).environment.cursor.action;
+    const std::uint32_t action = owner(L).environment().cursor.action;
     lua::pushFlag(L, action != 0 && (action & 0xFF000000) == 0);
     return 1;
 }
 int cursorHasMacro(lua_State* L) {
-    lua::pushFlag(L, (owner(L).environment.cursor.action & kTypeMask) == kMacro);
+    lua::pushFlag(L, (owner(L).environment().cursor.action & kTypeMask) == kMacro);
     return 1;
 }
 

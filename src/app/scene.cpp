@@ -37,7 +37,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
         return std::unexpected(world.error());
     }
     m_world = std::move(*world);
-    m_world->timeOfDay = m_options.timeOfDay;
+    m_world->setTimeOfDay(m_options.timeOfDay);
     m_world->setGroundEffects(m_options.groundDensity == 0 ? 0 : std::clamp(m_options.groundDensity, 16u, 256u),
                               m_options.groundDistance);
     m_world->setSpecular(m_options.specular);
@@ -87,10 +87,10 @@ void Scene::setupUnit(const world::CharacterLook& look, std::uint32_t id, glm::d
             m_player->setCameraPitch(glm::radians(*m_options.cameraPitch));
         }
         if (m_options.cameraDistance.has_value()) {
-            m_player->cameraDistance = *m_options.cameraDistance;
+            m_player->setCameraDistance(*m_options.cameraDistance);
         }
         if (m_options.eyeHeight.has_value()) {
-            m_player->eyeHeight = *m_options.eyeHeight;
+            m_player->setEyeHeight(*m_options.eyeHeight);
         }
         m_playerUnit = id;
         m_swingAnimations = m_world->unitSwingAnimations(id);

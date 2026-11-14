@@ -22,8 +22,8 @@ namespace {
 
 using lua::owner;
 
-ChatState& chat(lua_State* L) { return owner(L).environment.chat; }
-GameWorld* world(lua_State* L) { return owner(L).environment.world; }
+ChatState& chat(lua_State* L) { return owner(L).environment().chat; }
+GameWorld* world(lua_State* L) { return owner(L).environment().world; }
 
 // The window argument: 1..10, else null (the client answers nothing for another).
 ChatWindowSettings* windowArg(lua_State* L, const char* usage) {

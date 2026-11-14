@@ -23,7 +23,7 @@ struct GameUi : UiFixture {
         script->registerGameApi();
         ow::core::registerClientCVars(cvars, "enUS");
         ow::core::registerWorldCVars(cvars, "enUS"); // the game UI exists only in the world
-        script->environment.cvars = &cvars;
+        script->environment().cvars = &cvars;
     }
     // Runs `code` and returns what it set the global `out` to ("<nil>" for nil), or the Lua error.
     std::string eval(const std::string& code) {
@@ -142,7 +142,7 @@ TEST_CASE("game API: no character data answers as the client does without it") {
     CHECK(ui.eval("local a, b = IsInInstance() out = tostring(a) .. b") == "nilnone");
     CHECK(ui.eval("out = GetTotemInfo(5)").find("Totem slot must be in range of 1 to 4") != std::string::npos);
     CHECK(ui.eval("local a, b = LoadAddOn('Blizzard_Nothing') out = tostring(a) .. b") == "nilMISSING");
-    ui.script->environment.character.name = "Owtest";
+    ui.script->environment().character.name = "Owtest";
     CHECK(ui.eval("out = UnitName('player')") == "Owtest");
 }
 

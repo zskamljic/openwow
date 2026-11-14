@@ -69,7 +69,7 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
         }
         self->m_work = {}; // the step finishes on its own thread and drops what it built
         if (self->m_session == nullptr) {
-            self->m_ui->script().environment.glue.connected = false; // the step had the realm's session
+            self->m_ui->script().environment().glue.connected = false; // the step had the realm's session
         }
     };
     script.quitGame = [self] { self->m_quit = true; };
@@ -148,7 +148,7 @@ void GlueScreen::update(float elapsed) {
     m_input.update(elapsed);
     m_modelFrame = modelFrame();
     if (m_scene) {
-        m_scene->setCharacter(selectedCharacter(), m_ui->script().environment.glue.facing);
+        m_scene->setCharacter(selectedCharacter(), m_ui->script().environment().glue.facing);
         m_scene->update(m_modelFrame, elapsed);
     }
     m_errorLog.drain(m_ui->vm(), "glue");
@@ -157,7 +157,7 @@ void GlueScreen::update(float elapsed) {
 // The character the character screen shows: the selection while the frame SetCharSelectModelFrame named is the
 // model frame shown (the client hangs the character on that frame's background, 0x004E3CD0).
 const net::CharacterInfo* GlueScreen::selectedCharacter() const {
-    const auto& glue = m_ui->script().environment.glue;
+    const auto& glue = m_ui->script().environment().glue;
     if (m_modelFrame == nullptr || glue.modelFrame.empty() || !core::iequals(m_modelFrame->name(), glue.modelFrame) ||
         glue.selected < 0 || static_cast<std::size_t>(glue.selected) >= m_characters.size()) {
         return nullptr;
@@ -304,7 +304,7 @@ void GlueScreen::collectStep() {
         log::error("glue: {}", result.error);
         // A step that had the realm's session and failed lost it (character list, entering the world).
         m_session = std::move(result.session);
-        script.environment.glue.connected = m_session != nullptr;
+        script.environment().glue.connected = m_session != nullptr;
         if (result.loginError) {
             loginErrorDialog(*result.loginError);
         } else {
@@ -332,8 +332,8 @@ void GlueScreen::collectStep() {
             out.session = std::move(*session);
         });
         // The realm the character screen names (GetServerName reads the CVar the client sets here).
-        if (script.environment.cvars != nullptr) {
-            script.environment.cvars->setString("realmName", m_logon->realms()[*realm].name);
+        if (script.environment().cvars != nullptr) {
+            script.environment().cvars->setString("realmName", m_logon->realms()[*realm].name);
         }
         return;
     }
@@ -352,7 +352,7 @@ void GlueScreen::collectStep() {
     }
     // At the realm: the character screen's OnShow asks for the list (GetCharacterListUpdate).
     log::info("glue: at the character screen");
-    script.environment.glue.connected = true;
+    script.environment().glue.connected = true;
     statusDialog("CLOSE_STATUS_DIALOG", {});
     script.fireEvent("SET_GLUE_SCREEN", std::array{std::string("charselect")});
 }
@@ -391,7 +391,7 @@ void GlueScreen::enterWorld(std::size_t index) {
         out.session = std::move(session);
         out.entered = true;
     });
-    m_ui->script().environment.glue.connected = false; // until the step gives the session back
+    m_ui->script().environment().glue.connected = false; // until the step gives the session back
 }
 
 // DisconnectFromServer: the realm's session and the logon go; the screen goes back to the login itself.
@@ -400,7 +400,7 @@ void GlueScreen::disconnect() {
     m_session.reset();
     m_logon.reset();
     m_characters.clear();
-    m_ui->script().environment.glue.characters.clear();
+    m_ui->script().environment().glue.characters.clear();
     log::info("glue: disconnected");
 }
 

@@ -146,8 +146,8 @@ TEST_CASE("ui layout: SetPoint, GetPoint, the size getters and their errors from
         R"(<Ui><Frame name="P"><Size x="300" y="200"/><Anchors><Anchor point="BOTTOMLEFT"/></Anchors>
       <Frames><Frame name="$parentA"/><Frame name="$parentB"/></Frames></Frame></Ui>)";
     ui.load("UI\\T.toc", 0);
-    ui.script->environment.screenWidth = 1000.0f;
-    ui.script->environment.screenHeight = 800.0f;
+    ui.script->environment().screenWidth = 1000.0f;
+    ui.script->environment().screenHeight = 800.0f;
 
     // SetPoint("point", x, y) leaves the region out; GetPoint reports the parent as the relative.
     CHECK(lua(ui, R"(PA:SetPoint("TOPLEFT", 10, -10) PA:SetPoint("BOTTOMRIGHT", "$parent", "CENTER")

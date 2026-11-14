@@ -69,7 +69,7 @@ int setCVar(lua_State* L) {
     }
     const char* given = lua_tostring(L, 2);
     const std::string value = given != nullptr ? given : "";
-    (void)owner(L).environment.cvars->set(name, value); // a callback may refuse it; the client says nothing then
+    (void)owner(L).environment().cvars->set(name, value); // a callback may refuse it; the client says nothing then
     if (lua_isstring(L, 3) != 0) {
         const std::array<std::string, 2> args{lua_tostring(L, 3), value};
         owner(L).fireEvent("CVAR_UPDATE", args);
@@ -91,12 +91,12 @@ int getTime(lua_State* L) {
 }
 // GetExistingLocales() (orig: 0x00511C80): every locale the install has data for; ours is the client's own.
 int getExistingLocales(lua_State* L) {
-    lua_pushstring(L, owner(L).environment.locale.c_str());
+    lua_pushstring(L, owner(L).environment().locale.c_str());
     return 1;
 }
 // GetExpansionLevel and GetAccountExpansionLevel are one function (orig: 0x004DDC20): the account's.
 int getExpansionLevel(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.expansion);
+    lua_pushnumber(L, owner(L).environment().expansion);
     return 1;
 }
 // GetScreenWidth/GetScreenHeight (orig: 0x0051AEF0, 0x0051AF50): the screen in UIParent's units.
@@ -156,7 +156,7 @@ int fillLocalizedClassList(lua_State* L) {
     }
     const bool female = lua_toboolean(L, 2) != 0;
     lua_settop(L, 1);
-    for (const auto& c : owner(L).environment.classes) {
+    for (const auto& c : owner(L).environment().classes) {
         const std::string_view name = sexName(female, c.female, c.male, c.name);
         lua_pushstring(L, c.file.c_str());
         lua_pushlstring(L, name.data(), name.size());
@@ -211,7 +211,7 @@ int getItemQualityColor(lua_State* L) {
 int getInventorySlotInfo(lua_State* L) {
     if (lua_isstring(L, 1) != 0) {
         const std::string_view name = lua_tostring(L, 1);
-        for (const auto& slot : owner(L).environment.inventorySlots) {
+        for (const auto& slot : owner(L).environment().inventorySlots) {
             if (!core::iequals(slot.name, name)) {
                 continue;
             }
@@ -233,8 +233,8 @@ const FrameScript::RaceInfo* playerRace(lua_State* L, const char* unit) {
     if (!isPlayer(unit)) {
         return nullptr;
     }
-    for (const auto& r : owner(L).environment.races) {
-        if (r.id == owner(L).environment.character.race) {
+    for (const auto& r : owner(L).environment().races) {
+        if (r.id == owner(L).environment().character.race) {
             return &r;
         }
     }
@@ -577,10 +577,10 @@ int createWorldMapArrowFrame(lua_State* L) {
     }
     const FrameScript& script = owner(L);
     for (const char* name : {"PlayerArrowFrame", "PlayerArrowEffectFrame"}) {
-        if (script.registry().findFrame(name) != nullptr || script.frameFactory == nullptr) {
+        if (script.registry().findFrame(name) != nullptr || script.frameFactory() == nullptr) {
             continue;
         }
-        if (Frame* arrow = script.frameFactory->createFrameFromLua("Model", name, parent, "")) {
+        if (Frame* arrow = script.frameFactory()->createFrameFromLua("Model", name, parent, "")) {
             arrow->model.file = "Interface\\Minimap\\MinimapArrow.mdx";
         }
     }
@@ -784,7 +784,7 @@ int checkInteractDistance(lua_State* L) {
 
 // GetNumTitles() (orig: 0x005165E0): CharTitles' highest id plus one (the table's max id, 0x00AD337C).
 int getNumTitles(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.maxTitleId + 1);
+    lua_pushnumber(L, owner(L).environment().maxTitleId + 1);
     return 1;
 }
 // GetCombatRating(index) (orig: 0x0060DDB0): ratings 1 to 25; 0 without the player.

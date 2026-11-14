@@ -138,8 +138,8 @@ void InputRouter::setHovered(Frame* frame, bool motion) {
 void InputRouter::mouseMove(float x, float y) {
     m_x = x;
     m_y = y;
-    m_script->environment.mouseX = x;
-    m_script->environment.mouseY = y;
+    m_script->environment().mouseX = x;
+    m_script->environment().mouseY = y;
     setHovered(frameAt(x, y), true);
 }
 
@@ -162,7 +162,7 @@ bool InputRouter::mouseDown(MouseButton button) {
     m_script->run(*frame, "OnMouseDown", 1);
     if (isEditBox(*frame)) {
         m_script->setFocus(frame);
-    } else if (isButton(*frame) && frame->enabled && mouseOn(*frame)) {
+    } else if (isButton(*frame) && frame->enabled() && mouseOn(*frame)) {
         if ((frame->clickDown & buttonBit(button)) != 0) {
             click(*frame, button, true, false);
         }
@@ -192,7 +192,7 @@ bool InputRouter::mouseUp(MouseButton button, bool doubleClick) {
     if (!isButton(*frame) || !frame->pushed) {
         return true;
     }
-    if (frame->enabled && mouseOn(*frame) && (frame->clickUp & buttonBit(button)) != 0) {
+    if (frame->enabled() && mouseOn(*frame) && (frame->clickUp & buttonBit(button)) != 0) {
         click(*frame, button, false, doubleClick);
     }
     frame->pushed = false;
@@ -211,7 +211,7 @@ void InputRouter::click(Frame& button, MouseButton mouse, bool down, bool double
         return;
     }
     if (button.type() == "CheckButton") {
-        button.value = button.value != 0.0f ? 0.0f : 1.0f;
+        button.setValue(button.value() != 0.0f ? 0.0f : 1.0f);
         m_script->updateButtonLook(button);
     }
     for (const char* handler : {"PreClick", "OnClick", "PostClick"}) {
@@ -222,7 +222,7 @@ void InputRouter::click(Frame& button, MouseButton mouse, bool down, bool double
 }
 
 bool InputRouter::keyDown(std::string_view key, KeyModifiers modifiers) {
-    if (Frame* edit = m_script->focus) {
+    if (Frame* edit = m_script->focus()) {
         return editKey(*edit, key, modifiers);
     }
     // Without an edit box's focus the key goes to the top shown frame that takes the keyboard.
@@ -250,7 +250,7 @@ bool InputRouter::keyDown(std::string_view key, KeyModifiers modifiers) {
 }
 
 bool InputRouter::keyUp(std::string_view key) {
-    if (m_script->focus != nullptr) {
+    if (m_script->focus() != nullptr) {
         return true;
     }
     Frame* frame = std::exchange(m_keyDown, nullptr);
@@ -277,7 +277,7 @@ bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifi
     if (edit.edit.ignoreArrows && !modifiers.alt && isArrowKey(key)) {
         return false;
     }
-    std::string& value = edit.text;
+    std::string& value = edit.text();
     std::size_t& cursor = edit.edit.cursor;
     cursor = std::min(cursor, value.size());
     // The cursor moves and deletes whole UTF-8 characters.
@@ -345,22 +345,22 @@ void InputRouter::historyKey(Frame& edit, bool up) {
 // the line goes in as typed (the numeric filter skipped, the length limits kept), the cursor after it. The client
 // then runs a handler of its own (0x009654E0, +0x3A8 of the box, not identified): not run here.
 void InputRouter::recallHistoryLine(Frame& edit, std::optional<std::string_view> line) {
-    if (!line || *line == edit.text) {
+    if (!line || *line == edit.text()) {
         return;
     }
-    const bool had = !edit.text.empty();
-    edit.text.clear();
+    const bool had = !edit.text().empty();
+    edit.text().clear();
     edit.edit.cursor = 0;
     const bool numeric = std::exchange(edit.edit.numeric, false);
     m_script->insertEditText(edit, *line, true);
     edit.edit.numeric = numeric;
-    if (edit.text.empty() && had) {
+    if (edit.text().empty() && had) {
         m_script->editTextChanged(edit, true);
     }
 }
 
 bool InputRouter::text(std::string_view typed) {
-    Frame* edit = m_script->focus;
+    Frame* edit = m_script->focus();
     if (edit == nullptr || typed.empty()) {
         return false;
     }
@@ -374,7 +374,7 @@ void InputRouter::update(float elapsed) {
     if (m_x >= 0.0f) {
         setHovered(frameAt(m_x, m_y), false);
     }
-    if (Frame* edit = m_script->focus) {
+    if (Frame* edit = m_script->focus()) {
         edit->edit.blink += elapsed;
         m_script->updateEditLook(*edit);
     }

@@ -139,7 +139,7 @@ struct QuestUi : UiFixture {
     QuestWorld world;
     QuestUi() {
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
         files["T.toc"] = "A.lua\n";
         files["A.lua"] = R"(
 QUEST_MONSTERS_KILLED = "%s slain: %d/%d"
@@ -160,7 +160,7 @@ end)
         CHECK(vm.errors().empty());
     }
     std::string sync() {
-        auto& env = script->environment;
+        auto& env = script->environment();
         const auto who = [] {
             return ow::ui::QuestTextSubject{.name = "Owcastbar", .className = "Mage", .raceName = "Human", .sex = 0};
         };

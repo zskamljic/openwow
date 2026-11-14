@@ -338,8 +338,8 @@ void showMessage(Region& line, Frame& frame, const Frame::MessageLog::Message& m
     line.layout.width = at.width;
     line.layout.textWidth = at.width;
     line.layout.textHeight = std::max(message.height - log.font.spacing, 1.0f);
-    line.alpha = messageAlpha(log, message, at.now);
-    line.shown = line.alpha > 0.0f;
+    line.setAlpha(messageAlpha(log, message, at.now));
+    line.setShown(line.alpha() > 0.0f);
 }
 
 } // namespace
@@ -393,7 +393,7 @@ void FrameScript::addMessage(Frame& frame, std::string text, glm::vec4 color, Me
 // message that has faded out keeps its place, hidden.
 void FrameScript::layoutMessageLog(Frame& frame) {
     auto& log = frame.messageLog;
-    const Screen screen{.width = environment.screenWidth, .height = environment.screenHeight};
+    const Screen screen{.width = m_environment.screenWidth, .height = m_environment.screenHeight};
     const auto rect = layoutRect(frame, screen);
     const auto& [left, right, top, bottom] = log.insets;
     const float width = rect ? std::max(rect->right - rect->left - left - right, 0.0f) : 0.0f;
@@ -419,7 +419,7 @@ void FrameScript::layoutMessageLog(Frame& frame) {
         y += message.height;
     }
     for (std::size_t i = used; i < log.lines.size(); ++i) {
-        log.lines[i]->shown = false;
+        log.lines[i]->setShown(false);
     }
     log.shown = used;
     if (log.drawn) {

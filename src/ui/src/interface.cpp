@@ -120,7 +120,7 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
       m_script(FrameScript::create(m_vm, m_registry)) {
     if (options.game) {
         m_script->registerGameApi();
-        loadGameTables(fs, m_script->environment);
+        loadGameTables(fs, m_script->environment());
         m_script->loadAddOn = [this](std::string_view name) { return loadAddOn(name); };
         m_script->addOnLoaded = [this](std::string_view name) {
             return std::ranges::any_of(m_loadedAddOns, [&](const std::string& n) { return core::iequals(n, name); });
@@ -128,19 +128,19 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
     } else {
         m_script->registerGlueApi();
         // The character screen reads the race and class tables.
-        loadGameTables(fs, m_script->environment);
+        loadGameTables(fs, m_script->environment());
     }
     // The client registers its CVars before either UI (lastCharacterIndex, realmName, ...); a host's registry
     // already has them (and Config.wtf's values).
     if (options.cvars == nullptr) {
-        core::registerClientCVars(m_ownCVars, m_script->environment.locale);
+        core::registerClientCVars(m_ownCVars, m_script->environment().locale);
     }
     // The rest the client registers once the world is entered (the game UI's 0x0051D9B0, the camera, the
     // full-screen effects ...), before FrameXML loads; the glue screens do not know them. A second world keeps them.
     if (options.game) {
-        core::registerWorldCVars(*m_cvars, m_script->environment.locale);
+        core::registerWorldCVars(*m_cvars, m_script->environment().locale);
     }
-    m_script->environment.cvars = m_cvars;
+    m_script->environment().cvars = m_cvars;
     // A texture's image size, from its BLP header (".blp" when the path has none).
     m_script->imageSize = [this](std::string_view path) -> std::optional<std::pair<float, float>> {
         std::string file(path);
@@ -169,7 +169,7 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         }
         return FrameScript::ModelInfo{.box = m2->bounds, .cameras = m2->cameras.size()};
     };
-    auto& environment = m_script->environment;
+    auto& environment = m_script->environment();
     environment.screenWidth = options.screenWidth;
     environment.screenHeight = options.screenHeight;
     // Pixels per UI unit: the window's pixel height over the UI's height (768); without one, one.
@@ -296,7 +296,7 @@ void Interface::enterWorld() {
     m_script->fireEvent("VARIABLES_LOADED");
     // The character's chat settings (orig: 0x00508320 without a chat-cache.txt): the original fires these right
     // after VARIABLES_LOADED (measured, T-0329).
-    for (const auto& e : m_script->environment.chat.settingsEvents()) {
+    for (const auto& e : m_script->environment().chat.settingsEvents()) {
         m_script->fireEvent(e.name, std::span<const EventArg>(e.args));
     }
     // orig: 0x005240E0 after the account data (VARIABLES_LOADED) and before PLAYER_LOGIN.
@@ -308,7 +308,7 @@ void Interface::enterWorld() {
 
 void Interface::applyUiScale() {
     if (Frame* parent = m_registry.findFrame("UIParent")) {
-        auto& environment = m_script->environment;
+        auto& environment = m_script->environment();
         const core::CVar* widescreen = m_cvars->find("widescreen");
         const core::CVar* useUiScale = m_cvars->find("useUiScale");
         const core::CVar* uiScale = m_cvars->find("uiScale");
@@ -330,7 +330,7 @@ void Interface::applyUiScale() {
 }
 
 void Interface::resize(float screenWidth, float pixelHeight) {
-    auto& environment = m_script->environment;
+    auto& environment = m_script->environment();
     environment.screenWidth = screenWidth;
     m_pixelsPerUnit = pixelHeight / environment.screenHeight;
     environment.pixelHeight = static_cast<int>(pixelHeight);
@@ -354,7 +354,7 @@ const DrawList& Interface::layout(const Frame* highlighted) {
 }
 
 Screen Interface::screen() const {
-    return {.width = m_script->environment.screenWidth, .height = m_script->environment.screenHeight};
+    return {.width = m_script->environment().screenWidth, .height = m_script->environment().screenHeight};
 }
 
 } // namespace ow::ui

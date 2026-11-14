@@ -113,7 +113,7 @@ void setCharacter(ow::ui::Interface& ui, const std::string& character) {
         const auto [end, ec] = std::from_chars(s.begin(), s.end(), value);
         return ec == std::errc{} && end == s.end() ? value : 0;
     };
-    auto& c = ui.script().environment.character;
+    auto& c = ui.script().environment().character;
     c.name = f[0];
     c.race = number(f[1]);
     c.classId = number(f[2]);

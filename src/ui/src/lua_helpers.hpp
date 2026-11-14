@@ -28,7 +28,7 @@ namespace ow::ui::lua {
 
 /// The FrameScript a function was registered for: its first upvalue (see setFunctions).
 inline FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
-inline GameWorld* worldOf(lua_State* L) { return owner(L).environment.world; }
+inline GameWorld* worldOf(lua_State* L) { return owner(L).environment().world; }
 inline void pushString(lua_State* L, std::string_view text) { lua_pushlstring(L, text.data(), text.size()); }
 
 /// Deliver the common event-vector shape used by the chat, gossip, loot, merchant, quest, and trainer APIs.
@@ -90,7 +90,7 @@ template <typename... Args> int raise(lua_State* L, std::format_string<Args...> 
 /// Look up a CVar, optionally applying the in-game API's script visibility mask. The original game API
 /// returns nil for a missing GetCVar but errors for the other readers; the caller chooses that policy.
 inline const core::CVar* findCVar(lua_State* L, const char* name, bool scriptVisibleOnly, bool errorIfMissing) {
-    const core::CVarRegistry* registry = owner(L).environment.cvars;
+    const core::CVarRegistry* registry = owner(L).environment().cvars;
     const core::CVar* var = registry != nullptr ? registry->lookup(name) : nullptr; // orig: ConsoleVar_Find 0x00767460
     if (scriptVisibleOnly && var != nullptr && (var->flags() & 0x40U) != 0) {
         var = nullptr;
@@ -222,7 +222,7 @@ inline int acceptString(lua_State* L, int arg, const char* usage) {
 
 /// Screen dimensions are raw pixels on GlueXML and UIParent units in-game; both use this reader.
 inline int screenDimension(lua_State* L, bool height, bool uiParentUnits) {
-    const auto& environment = owner(L).environment;
+    const auto& environment = owner(L).environment();
     double value = height ? environment.screenHeight : environment.screenWidth;
     if (uiParentUnits) {
         value /= environment.uiParentScale;

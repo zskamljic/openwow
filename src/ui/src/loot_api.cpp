@@ -69,7 +69,7 @@ std::string moneyText(lua_State* L, std::int64_t copper) {
 
 // GetNumLootItems() (orig: 0x00588540 -> 0x00588190).
 int getNumLootItems(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment.loot.count());
+    lua_pushnumber(L, owner(L).environment().loot.count());
     return 1;
 }
 
@@ -79,7 +79,7 @@ int getNumLootItems(lua_State* L) {
 // the random property's suffix ("of the Bear"; ItemRandomProperties, not read yet).
 int getLootSlotInfo(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: GetLootSlotInfo(slot)");
-    const LootFrame& loot = owner(L).environment.loot;
+    const LootFrame& loot = owner(L).environment().loot;
     const GameWorld* world = lua::worldOf(L);
     bool isMoney = false;
     const LootFrame::Row* row = loot.row(index, &isMoney);
@@ -123,7 +123,7 @@ int getLootSlotLink(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: GetLootSlotLink(slot)");
     const GameWorld* world = lua::worldOf(L);
     bool isMoney = false;
-    const LootFrame::Row* row = owner(L).environment.loot.row(index, &isMoney);
+    const LootFrame::Row* row = owner(L).environment().loot.row(index, &isMoney);
     const net::ItemStats* item =
         row != nullptr && row->itemId != 0 && world != nullptr ? world->item(row->itemId) : nullptr;
     if (item == nullptr) {
@@ -142,13 +142,13 @@ int getLootSlotLink(lua_State* L) {
 
 // LootSlotIsItem(slot) (orig: 0x00588750) and LootSlotIsCoin(slot) (orig: 0x00588810): 1 or nil.
 int lootSlotIsItem(lua_State* L) {
-    const LootFrame::Row* row = owner(L).environment.loot.row(lua::slotArg(L, 1, "Usage: LootSlotIsItem(slot)"));
+    const LootFrame::Row* row = owner(L).environment().loot.row(lua::slotArg(L, 1, "Usage: LootSlotIsItem(slot)"));
     lua::pushFlag(L, row != nullptr && row->itemId != 0);
     return 1;
 }
 int lootSlotIsCoin(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: LootSlotIsCoin(slot)");
-    const LootFrame& loot = owner(L).environment.loot;
+    const LootFrame& loot = owner(L).environment().loot;
     lua::pushFlag(L, loot.open() && loot.money() > 0 && index == 0);
     return 1;
 }
@@ -158,14 +158,14 @@ int lootSlotIsCoin(lua_State* L) {
 int lootSlot(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: LootSlot(slot)");
     if (GameWorld* world = lua::worldOf(L)) {
-        lua::fireEvents(L, owner(L).environment.loot.take(*world, index));
+        lua::fireEvents(L, owner(L).environment().loot.take(*world, index));
     }
     return 0;
 }
 int confirmLootSlot(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: LootSlot(slot)");
     if (GameWorld* world = lua::worldOf(L)) {
-        owner(L).environment.loot.confirm(*world, index);
+        owner(L).environment().loot.confirm(*world, index);
     }
     return 0;
 }
@@ -175,14 +175,14 @@ int confirmLootSlot(lua_State* L) {
 int closeLoot(lua_State* L) {
     if (GameWorld* world = lua::worldOf(L)) {
         log::debug("ui: CloseLoot()");
-        lua::fireEvents(L, owner(L).environment.loot.close(*world));
+        lua::fireEvents(L, owner(L).environment().loot.close(*world));
     }
     return 0;
 }
 
 // IsFishingLoot() (orig: 0x005888E0): the window's loot type is 3.
 int isFishingLoot(lua_State* L) {
-    lua::pushFlag(L, owner(L).environment.loot.open() && owner(L).environment.loot.type() == 3);
+    lua::pushFlag(L, owner(L).environment().loot.open() && owner(L).environment().loot.type() == 3);
     return 1;
 }
 

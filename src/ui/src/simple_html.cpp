@@ -163,7 +163,7 @@ private:
     // The font's spacing, rounded up to whole pixels of the screen (orig: 0x00493E00 -> 0x00493B90; measured at
     // 1200 pixels for 768 units: spacing 2 -> 4 px = 2.56, 4 -> 7 px = 4.48).
     [[nodiscard]] float wholePixels(float units) const {
-        const auto& env = m_script->environment;
+        const auto& env = m_script->environment();
         const float perUnit = env.screenHeight > 0.0f ? static_cast<float>(env.pixelHeight) / env.screenHeight : 1.0f;
         constexpr float kSlack = 1e-4f; // a spacing that is already whole pixels stays
         return std::ceil((units * perUnit) - kSlack) / perUnit;

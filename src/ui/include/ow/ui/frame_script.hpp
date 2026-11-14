@@ -149,11 +149,12 @@ public:
 
     /// Creates a frame from Lua (CreateFrame). A non-owning observer: the XML loader sets it and
     /// clears it again before it dies, so CreateFrame works while a loader lives. Null until then.
-    FrameFactory* frameFactory = nullptr;
+    [[nodiscard]] FrameFactory* frameFactory() const noexcept { return m_frameFactory; }
+    void setFrameFactory(FrameFactory* factory) noexcept { m_frameFactory = factory; }
 
     /// The edit box with the keyboard focus (SetFocus/ClearFocus); a non-owning observer. Change it with
     /// setFocus.
-    Frame* focus = nullptr;
+    [[nodiscard]] Frame* focus() const noexcept { return m_focus; }
     /// Show/Hide: OnShow/OnHide on the frame and its children whose visibility changes.
     void setShown(Frame& frame, bool shown);
 
@@ -364,7 +365,9 @@ public:
         } minimap;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.
         float mouseX = -1.0f, mouseY = -1.0f;
-    } environment;
+    };
+    [[nodiscard]] Environment& environment() noexcept { return m_environment; }
+    [[nodiscard]] const Environment& environment() const noexcept { return m_environment; }
 
     /// LoadAddOn("name"): loads Interface\AddOns\<name>\<name>.toc and answers "" or why it could not
     /// ("MISSING", ...; orig 0x00ad17b4). IsAddOnLoaded asks addOnLoaded. The host (Interface) sets both.
@@ -374,6 +377,9 @@ public:
     std::function<bool(std::string_view name)> addOnLoaded;
 
 private:
+    Environment m_environment;
+    FrameFactory* m_frameFactory = nullptr;
+    Frame* m_focus = nullptr;
     /// CreateFrame and the other globals every UI has (orig table 0x00AF5848).
     void registerFrameGlobals();
     /// The video options and sound drivers both UIs register (orig: 0x0054EC00, 0x00985EA0).

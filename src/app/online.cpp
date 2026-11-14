@@ -640,10 +640,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
     if (auto* player = scene.player()) {
         // The server's speeds for us; PlayerController's own defaults are the client's.
         const auto& speeds = session.moverSpeeds();
-        player->walkSpeed = speeds.walk;
-        player->runSpeed = speeds.run;
-        player->backwardSpeed = speeds.runBack;
-        player->turnRate = speeds.turnRate;
+        player->setSpeeds(speeds.run, speeds.walk, speeds.runBack, speeds.turnRate);
         player->swimSpeed = speeds.swim;
         player->swimBackSpeed = speeds.swimBack;
         player->flightSpeed = speeds.flight;
@@ -698,10 +695,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
                      world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneHead),
                      self != nullptr && self->u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0);
     if (session.ghost() && (self != nullptr)) {
-        player->runSpeed = self->speeds().run;
-        player->walkSpeed = self->speeds().walk;
-        player->backwardSpeed = self->speeds().runBack;
-        player->turnRate = self->speeds().turnRate;
+        player->setSpeeds(self->speeds().run, self->speeds().walk, self->speeds().runBack, self->speeds().turnRate);
     }
     scene.setGhostLook(session.ghost());
     // orig: 0x004F88B0 runs from the world frame; the arena test has no source here (no battlefield status kept).

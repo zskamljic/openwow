@@ -238,7 +238,16 @@ public:
     }
 
     // Speeds from the server (MovementInfo speeds, SMSG_FORCE_*_SPEED_CHANGE); defaults are the client's.
-    float runSpeed = kRunSpeed, walkSpeed = kWalkSpeed, backwardSpeed = kBackwardSpeed, turnRate = kTurnRate;
+    [[nodiscard]] float runSpeed() const noexcept { return m_runSpeed; }
+    [[nodiscard]] float walkSpeed() const noexcept { return m_walkSpeed; }
+    [[nodiscard]] float backwardSpeed() const noexcept { return m_backwardSpeed; }
+    [[nodiscard]] float turnRate() const noexcept { return m_turnRate; }
+    void setSpeeds(float run, float walk, float backward, float turnRate) noexcept {
+        m_runSpeed = run;
+        m_walkSpeed = walk;
+        m_backwardSpeed = backward;
+        m_turnRate = turnRate;
+    }
     // Server-set inputs, public like the speeds above.
     // NOLINTBEGIN(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
     float swimSpeed = kSwimSpeed, swimBackSpeed = kSwimBackSpeed;
@@ -326,14 +335,19 @@ public:
     // Third-person camera orbiting the head (eyeHeight above the feet), as the client collides it: the
     // pivot drops under a low ceiling, and the camera stops short of walls and the ground behind.
     Camera camera(const CollisionFn& collide);
-    float eyeHeight = 1.8f;
-    float cameraDistance = 6.0f;
+    [[nodiscard]] float eyeHeight() const noexcept { return m_eyeHeight; }
+    void setEyeHeight(float height) noexcept { m_eyeHeight = height; }
+    [[nodiscard]] float cameraDistance() const noexcept { return m_cameraDistance; }
+    void setCameraDistance(float distance) noexcept { m_cameraDistance = distance; }
     // The camera's pitch (radians, positive looks up), as the mouse sets it.
     void setCameraPitch(float pitch);
     // The window's width / height: the shape of the camera's frustum test (T-0214).
     void setCameraAspect(float aspect) { m_cameraAspect = aspect; }
 
 private:
+    float m_runSpeed = kRunSpeed, m_walkSpeed = kWalkSpeed, m_backwardSpeed = kBackwardSpeed, m_turnRate = kTurnRate;
+    float m_eyeHeight = 1.8f;
+    float m_cameraDistance = 6.0f;
     // The steps of update().
     void steer(float dt, const PlayerInput& in);
     [[nodiscard]] glm::vec2 groundVelocity(float fwd, float side, bool walk) const;

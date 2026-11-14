@@ -197,7 +197,7 @@ struct ChatUi : UiFixture {
     ChatWorld world;
     ChatUi() : UiFixture(ow::ui::kGameFrameTypes) {
         script->registerGameApi();
-        script->environment.world = &world;
+        script->environment().world = &world;
         // Every line 12 units high, wrapped at nothing: enough for the message frame's layout.
         script->textSize = [](const ow::ui::FontSpec& /*font*/, std::string_view /*text*/, float /*wrap*/) {
             return std::optional(std::pair{100.0f, 12.0f});
@@ -239,7 +239,7 @@ TEST_CASE("chat api: the windows and colours start as the original's without a c
     CHECK(ui.eval("out = GetChatTypeIndex('SAY') .. ' ' .. GetChatTypeIndex('CHANNEL1') .. ' ' .. "
                   "GetChatTypeIndex('BOGUS')") == "2 63 0");
     // The colour events the login fires (UPDATE_CHAT_COLOR, then by class), 72 types.
-    const auto events = ui.script->environment.chat.settingsEvents();
+    const auto events = ui.script->environment().chat.settingsEvents();
     REQUIRE(events.size() == 1 + 72 * 2);
     CHECK(joined(events[0]) == "UPDATE_CHAT_WINDOWS");
     CHECK(joined(events[3]).starts_with("UPDATE_CHAT_COLOR|SAY|1|1|1"));

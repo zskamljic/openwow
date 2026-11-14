@@ -41,7 +41,7 @@ struct Screen {
 
     Screen() {
         cvars.add("lastCharacterIndex", "", ow::core::CVarType::Int);
-        auto& env = ui.script->environment;
+        auto& env = ui.script->environment();
         env.cvars = &cvars;
         env.expansion = 2;
         for (const auto& [id, name] : {std::pair{1, "Human"}, {2, "Orc"}, {3, "Dwarf"}, {7, "Gnome"}}) {
@@ -122,7 +122,7 @@ TEST_CASE("glue characters: the list selects lastCharacterIndex, SelectCharacter
     REQUIRE(s.cvars.set("lastCharacterIndex", "1"));
     s.list({warrior("One"), warrior("Two")});
     CHECK(s.events() == "UPDATE_SELECTED_CHARACTER(2) CHARACTER_LIST_UPDATE() ");
-    CHECK(s.ui.script->environment.glue.selected == 1);
+    CHECK(s.ui.script->environment().glue.selected == 1);
 
     REQUIRE(s.cvars.set("lastCharacterIndex", "5")); // not listed: the first
     s.list({warrior("One"), warrior("Two")});
@@ -164,7 +164,7 @@ void enterWorldList(Screen& s) {
     dk.classId = 6;
     s.list({warrior("One"), locked, rename, dk});
     s.events();
-    s.ui.script->environment.glue.connected = true;
+    s.ui.script->environment().glue.connected = true;
 }
 
 } // namespace
@@ -178,7 +178,7 @@ TEST_CASE("glue characters: EnterWorld refuses a locked character, one to rename
     CHECK(s.events() == "UPDATE_SELECTED_CHARACTER(2) OPEN_STATUS_DIALOG(OKAY,locked) ");
     run(s.ui, "SelectCharacter(3) EnterWorld()");
     CHECK(s.events() == "UPDATE_SELECTED_CHARACTER(3) FORCE_RENAME_CHARACTER(CHAR_RENAME_DESCRIPTION) ");
-    s.ui.script->environment.expansion = 1; // the death knight needs Wrath
+    s.ui.script->environment().expansion = 1; // the death knight needs Wrath
     run(s.ui, "CHAR_LOGIN_DISABLED = 'disabled' SelectCharacter(4) EnterWorld()");
     CHECK(s.events() == "UPDATE_SELECTED_CHARACTER(4) OPEN_STATUS_DIALOG(OKAY,disabled) ");
     CHECK_FALSE(entered.has_value());
@@ -189,10 +189,10 @@ TEST_CASE("glue characters: EnterWorld when connected remembers the character an
     std::optional<std::size_t> entered;
     s.ui.script->enterWorld = [&](std::size_t index) { entered = index; };
     enterWorldList(s);
-    s.ui.script->environment.glue.connected = false;
+    s.ui.script->environment().glue.connected = false;
     run(s.ui, "SelectCharacter(4) EnterWorld()"); // not connected: nothing
     CHECK_FALSE(entered.has_value());
-    s.ui.script->environment.glue.connected = true;
+    s.ui.script->environment().glue.connected = true;
     run(s.ui, "EnterWorld()");
     INFO(errors(s.ui));
     CHECK(entered.value_or(99) == 3);
@@ -207,7 +207,7 @@ TEST_CASE("glue characters: the connection and the list request") {
     s.ui.script->disconnectFromServer = [&] { ++disconnects; };
     s.list({warrior("One")});
     s.events();
-    s.ui.script->environment.glue.connected = true;
+    s.ui.script->environment().glue.connected = true;
     run(s.ui, R"(
         CHAR_LIST_RETRIEVING = "Retrieving"
         CONNECTED = tostring(IsConnectedToServer())
