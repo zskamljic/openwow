@@ -120,6 +120,12 @@ private:
     // Hair and facial-hair geoset groups for the appearance (from CharHairGeosets and
     // CharacterFacialHairStyles); bald is the scalp cap (geoset 1).
     void applyHairGeosets(GeosetSelection& geosets, const CharacterAppearance& a) const;
+    // character()'s parts: the race's collision shape, the CharSections body textures (an error without a skin),
+    // and the worn items' textures, attachments, geosets and cape.
+    void raceCollision(const CharacterAppearance& a, CharacterLook& look) const;
+    std::expected<void, std::string> bodyTextures(const CharacterAppearance& a, CharacterLook& look) const;
+    void dress(const CharacterAppearance& a, const Equipment& equipment, CharacterLook& look,
+               GeosetSelection& geosets) const;
 
     using CharSectionsTable = db::DbcStore<db::schema::CharSections>;
     using HairGeosetsTable = db::DbcStore<db::schema::CharHairGeosets>;

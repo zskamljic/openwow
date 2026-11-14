@@ -207,24 +207,22 @@ std::optional<CharacterLibrary::Section> CharacterLibrary::section(const Charact
     return std::nullopt;
 }
 
-std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a,
-                                                                      const Equipment& equipment) const {
-    auto model = raceModel(a.race, a.gender);
-    if (!model) {
-        return std::unexpected(model.error());
+// The race's display: ChrRaces male/female display -> CreatureDisplayInfo -> CreatureModelData.
+void CharacterLibrary::raceCollision(const CharacterAppearance& a, CharacterLook& look) const {
+    const auto race = m_races.find(a.race);
+    if (!race) {
+        return;
     }
-    CharacterLook look;
-    look.model = *model;
-    // The race's display: ChrRaces male/female display -> CreatureDisplayInfo -> CreatureModelData.
-    if (const auto race = m_races.find(a.race)) {
-        const auto display = race->getUInt32(a.gender == 0 ? ChrRaces::kMaleDisplayId : ChrRaces::kFemaleDisplayId);
-        if (const auto info = m_displayInfo.find(display)) {
-            if (const auto modelData = m_modelData.find(info->getUInt32(CreatureDisplayInfo::kModelId))) {
-                look.collision = collisionShape(*modelData, 1.0f);
-            }
+    const auto display = race->getUInt32(a.gender == 0 ? ChrRaces::kMaleDisplayId : ChrRaces::kFemaleDisplayId);
+    if (const auto info = m_displayInfo.find(display)) {
+        if (const auto modelData = m_modelData.find(info->getUInt32(CreatureDisplayInfo::kModelId))) {
+            look.collision = collisionShape(*modelData, 1.0f);
         }
     }
+}
 
+std::expected<void, std::string> CharacterLibrary::bodyTextures(const CharacterAppearance& a,
+                                                                CharacterLook& look) const {
     // Missing combinations fall back to style/colour 0.
     const auto find = [&](std::uint32_t type, std::uint32_t variation, std::uint32_t color) {
         auto s = section(a, type, variation, color);
@@ -264,8 +262,10 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         layer(hair->textures[1], BodyRegion::FaceLower);
         layer(hair->textures[2], BodyRegion::FaceUpper);
     }
+    return {};
+}
 
-    GeosetSelection geosets = GeosetSelection::naked();
+void CharacterLibrary::applyHairGeosets(GeosetSelection& geosets, const CharacterAppearance& a) const {
     for (auto const rec : m_hairGeosets) {
         if (rec.getUInt32(CharHairGeosets::kRaceId) == a.race && rec.getUInt32(CharHairGeosets::kSexId) == a.gender &&
             rec.getUInt32(CharHairGeosets::kVariationId) == a.hairStyle) {
@@ -287,8 +287,11 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
             break;
         }
     }
+}
 
-    // Worn items (equipment.hpp): textures over the skin, geosets, cape.
+// Worn items (equipment.hpp): textures over the skin, geosets, cape.
+void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equipment, CharacterLook& look,
+                             GeosetSelection& geosets) const {
     std::array<std::optional<ItemDisplay>, kComponentSlots> items;
     Dressed dressed;
     for (std::size_t s = 0; s < kEquipmentSlots; ++s) {
@@ -321,6 +324,23 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
         look.body.push_back(std::move(item));
     }
     look.cape = capeTexture(dressed);
+}
+
+std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a,
+                                                                      const Equipment& equipment) const {
+    auto model = raceModel(a.race, a.gender);
+    if (!model) {
+        return std::unexpected(model.error());
+    }
+    CharacterLook look;
+    look.model = *model;
+    raceCollision(a, look);
+    if (auto body = bodyTextures(a, look); !body) {
+        return std::unexpected(std::move(body.error()));
+    }
+    GeosetSelection geosets = GeosetSelection::naked();
+    applyHairGeosets(geosets, a);
+    dress(a, equipment, look, geosets);
 
     look.geosets = geosets;
     return look;

@@ -265,33 +265,44 @@ private:
     // left out. The main thread then only uploads (T-0202).
     static void prepareAssets(const vfs::FileSystem& fs, const Config& config, const formats::AdtFile& adt,
                               TileAssets& out, const std::stop_token& stop) {
-        const auto failed = [&](const std::string& key) { return config.resident && config.resident->failed(key); };
-        const auto loaded = [&](const std::string& key) { return config.resident && config.resident->contains(key); };
         AssetPreparer prepare(fs, config.resident, out, stop);
-        const auto texture = [&](std::string_view path) { prepare.texture(path); };
-        const auto m2 = [&](std::string_view path) { prepare.m2(path); };
         for (const auto& t : adt.textures) { // as TextureCache::acquireSpecular picks
             const auto specular = specularPath(t);
-            texture(config.specular && specular != t && fs.exists(specular) ? std::string_view(specular)
-                                                                            : std::string_view(t));
+            prepare.texture(config.specular && specular != t && fs.exists(specular) ? std::string_view(specular)
+                                                                                    : std::string_view(t));
         }
-        // Set 0 is always placed, plus the placement's own (WmoRenderer::addPlacements).
-        const auto doodads = [&](const formats::WmoRoot& root, std::uint32_t placementSet) {
-            for (std::size_t set = 0; set < root.doodadSets.size(); ++set) {
-                if (set != 0 && set != placementSet) {
-                    continue;
-                }
-                const auto& range = root.doodadSets[set];
-                for (std::uint32_t i = range.first; i < range.first + range.count && i < root.doodads.size(); ++i) {
-                    if (const auto offset = root.doodads[i].nameOffset; offset < root.doodadNames.size()) {
-                        m2(std::string_view(std::span(root.doodadNames).subspan(offset).data()));
-                    }
+        if (!prepareWmos(fs, config, adt, out, prepare, stop)) {
+            return;
+        }
+        for (const auto& p : adt.doodads) {
+            prepare.m2(p.model);
+        }
+        prepareLiquids(fs, config, adt, prepare);
+    }
+
+    // Set 0 is always placed, plus the placement's own (WmoRenderer::addPlacements).
+    static void prepareWmoDoodads(AssetPreparer& prepare, const formats::WmoRoot& root, std::uint32_t placementSet) {
+        for (std::size_t set = 0; set < root.doodadSets.size(); ++set) {
+            if (set != 0 && set != placementSet) {
+                continue;
+            }
+            const auto& range = root.doodadSets[set];
+            for (std::uint32_t i = range.first; i < range.first + range.count && i < root.doodads.size(); ++i) {
+                if (const auto offset = root.doodads[i].nameOffset; offset < root.doodadNames.size()) {
+                    prepare.m2(std::string_view(std::span(root.doodadNames).subspan(offset).data()));
                 }
             }
-        };
+        }
+    }
+
+    // The tile's WMOs, their textures and doodads. False: stopped.
+    static bool prepareWmos(const vfs::FileSystem& fs, const Config& config, const formats::AdtFile& adt,
+                            TileAssets& out, AssetPreparer& prepare, const std::stop_token& stop) {
+        const auto failed = [&](const std::string& key) { return config.resident && config.resident->failed(key); };
+        const auto loaded = [&](const std::string& key) { return config.resident && config.resident->contains(key); };
         for (const auto& p : adt.wmos) {
             if (stop.stop_requested()) {
-                return;
+                return false;
             }
             auto key = core::toLowerAscii(p.model);
             if (out.wmos.contains(key) || failed(key)) { // a failed WMO places no doodads either
@@ -300,7 +311,7 @@ private:
             if (loaded(key)) { // its doodads may still be new (another set, or freed): the root names them
                 if (const auto bytes = fs.read(p.model)) {
                     if (const auto root = formats::parseWmoRoot(*bytes)) {
-                        doodads(*root, p.doodadSet);
+                        prepareWmoDoodads(prepare, *root, p.doodadSet);
                     }
                 }
                 continue;
@@ -308,25 +319,28 @@ private:
             auto prepared = prepareWmo(fs, p.model);
             if (prepared) {
                 for (const auto& m : prepared->root.materials) {
-                    texture(m.texture1);
+                    prepare.texture(m.texture1);
                 }
-                doodads(prepared->root, p.doodadSet);
+                prepareWmoDoodads(prepare, prepared->root, p.doodadSet);
             }
             out.wmos.emplace(std::move(key), std::move(prepared));
         }
-        for (const auto& p : adt.doodads) {
-            m2(p.model);
+        return true;
+    }
+
+    // A liquid type's animation frames, the first time it shows (LiquidRenderer::animation).
+    static void prepareLiquids(const vfs::FileSystem& fs, const Config& config, const formats::AdtFile& adt,
+                               AssetPreparer& prepare) {
+        if (config.liquids == nullptr) {
+            return;
         }
-        // A liquid type's animation frames, the first time it shows (LiquidRenderer::animation).
-        if (config.liquids != nullptr) {
-            std::set<std::uint32_t> types;
-            for (const auto& l : adt.liquids) {
-                types.insert(l.type);
-            }
-            for (const auto type : types) {
-                for (const auto& path : liquidFramePaths(fs, config.liquids->find(type))) {
-                    texture(path);
-                }
+        std::set<std::uint32_t> types;
+        for (const auto& l : adt.liquids) {
+            types.insert(l.type);
+        }
+        for (const auto type : types) {
+            for (const auto& path : liquidFramePaths(fs, config.liquids->find(type))) {
+                prepare.texture(path);
             }
         }
     }

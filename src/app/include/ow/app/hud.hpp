@@ -38,8 +38,11 @@
 #include <utility>
 #include <vector>
 
-// NOLINTNEXTLINE(readability-identifier-naming) SDL's public event type.
+// NOLINTBEGIN(readability-identifier-naming) SDL's public event types.
 union SDL_Event;
+struct SDL_KeyboardEvent;
+struct SDL_MouseButtonEvent;
+// NOLINTEND(readability-identifier-naming)
 
 struct SDL_Cursor;
 
@@ -192,6 +195,11 @@ public:
     [[nodiscard]] const Factions& factions() const { return m_factions; }
 
 private:
+    // handle()'s parts: a mouse button pressed and released, a key pressed (the chat line's own while it is open).
+    bool mouseDown(const SDL_MouseButtonEvent& button);
+    bool mouseUp(const SDL_MouseButtonEvent& button);
+    bool keyDown(const SDL_KeyboardEvent& key);
+    void chatKey(const SDL_KeyboardEvent& key);
     // Death, ghost, the resurrect answers and the sit/stand key, from update().
     void updateLife(client::Session& session);
     void updateTargeting(client::Session& session, world::PlayerController* player, const world::World& world,

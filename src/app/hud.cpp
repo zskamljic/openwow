@@ -159,6 +159,91 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
 
 // --- input -------------------------------------------------------------------------------------
 
+bool Hud::mouseDown(const SDL_MouseButtonEvent& button) {
+    if (button.button != SDL_BUTTON_LEFT && button.button != SDL_BUTTON_RIGHT) {
+        return true;
+    }
+    m_pressed = true;
+    m_pressX = button.x;
+    m_pressY = button.y;
+    m_dragged = 0;
+    // The right button attacks: pressed on a hostile it starts, released it stops - the
+    // vanilla "hold the button to attack" (Script_StartAttack / Script_StopAttack).
+    if (button.button == SDL_BUTTON_RIGHT) {
+        m_rightDown = true;
+        m_rightClick = std::pair{button.x, button.y};
+    }
+    return true;
+}
+
+bool Hud::mouseUp(const SDL_MouseButtonEvent& button) {
+    m_mouseMoved = true; // the mouse-over was off while the button was held
+    if (button.button == SDL_BUTTON_RIGHT) {
+        m_rightDown = false;
+        // The world takes a right click on release, not after a drag (the camera's): a place to walk to.
+        if (m_pressed && m_dragged <= kClickSlop) {
+            m_rightRelease = std::pair{m_pressX, m_pressY};
+        }
+    }
+    if (m_pressed && m_dragged <= kClickSlop && button.button == SDL_BUTTON_LEFT) {
+        m_click = std::pair{m_pressX, m_pressY};
+    }
+    m_pressed = false;
+    return true;
+}
+
+// While the chat line is open the keys are the line's, not the character's: that includes the
+// movement keys, which main.cpp keeps out of the player by asking chatOpen().
+void Hud::chatKey(const SDL_KeyboardEvent& key) {
+    if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER) {
+        m_sendChatPressed = true;
+    } else if (key.key == SDLK_BACKSPACE) {
+        m_chatInput.backspace();
+    } else if (key.key == SDLK_ESCAPE) {
+        cancelChat();
+    }
+}
+
+bool Hud::keyDown(const SDL_KeyboardEvent& key) {
+    if (m_chatOpen) {
+        chatKey(key);
+        return true; // no Tab, no target, no attack while typing
+    }
+    if (m_drawn && (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)) {
+        openChat();
+        return true;
+    }
+    switch (key.key) {
+    case SDLK_TAB:
+        m_tabPressed = true;
+        m_tabReverse = (key.mod & SDL_KMOD_SHIFT) != 0;
+        return true;
+    // Death and ghost: our own stand-ins for the client's buttons. The client puts "Release
+    // Spirit" on the unit frame and a spirit healer's "Accept"/"Decline" in a popup; there is no
+    // frame yet (T-0114), so R releases, Y accepts and N declines - each only when it applies.
+    case SDLK_R: m_releaseSpirit = true; return true;
+    // X sits down and stands up again (the client's SITORSTAND binding); swimming, it is a crouch key
+    // and sinks us instead (input.cpp), and the session refuses to sit while we swim.
+    case SDLK_X: m_sitStandPressed = true; return true;
+    case SDLK_Y: m_acceptResurrect = true; return true;
+    case SDLK_N: m_declineResurrect = true; return true;
+    default: break;
+    }
+    // 1..9, 0, -, =: the bar's buttons; with Shift, 1..6 and Up/Down: its pages.
+    if (m_spellBar->key(key.key, (key.mod & SDL_KMOD_SHIFT) != 0, (key.mod & SDL_KMOD_CTRL) != 0)) {
+        return true;
+    }
+    if (key.key == SDLK_ESCAPE && m_casting) { // the client's Escape stops a cast first...
+        m_cancelCastPressed = true;
+        return true;
+    }
+    if (key.key == SDLK_ESCAPE && m_target != 0) { // ... then clears the target
+        m_clearPressed = true;
+        return true;
+    }
+    return key.key != SDLK_ESCAPE;
+}
+
 bool Hud::handle(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_MOUSE_MOTION:
@@ -169,35 +254,8 @@ bool Hud::handle(const SDL_Event& e) {
             m_dragged += std::abs(e.motion.xrel) + std::abs(e.motion.yrel);
         }
         return true;
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        if (e.button.button != SDL_BUTTON_LEFT && e.button.button != SDL_BUTTON_RIGHT) {
-            return true;
-        }
-        m_pressed = true;
-        m_pressX = e.button.x;
-        m_pressY = e.button.y;
-        m_dragged = 0;
-        // The right button attacks: pressed on a hostile it starts, released it stops - the
-        // vanilla "hold the button to attack" (Script_StartAttack / Script_StopAttack).
-        if (e.button.button == SDL_BUTTON_RIGHT) {
-            m_rightDown = true;
-            m_rightClick = std::pair{e.button.x, e.button.y};
-        }
-        return true;
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        m_mouseMoved = true; // the mouse-over was off while the button was held
-        if (e.button.button == SDL_BUTTON_RIGHT) {
-            m_rightDown = false;
-            // The world takes a right click on release, not after a drag (the camera's): a place to walk to.
-            if (m_pressed && m_dragged <= kClickSlop) {
-                m_rightRelease = std::pair{m_pressX, m_pressY};
-            }
-        }
-        if (m_pressed && m_dragged <= kClickSlop && e.button.button == SDL_BUTTON_LEFT) {
-            m_click = std::pair{m_pressX, m_pressY};
-        }
-        m_pressed = false;
-        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN: return mouseDown(e.button);
+    case SDL_EVENT_MOUSE_BUTTON_UP: return mouseUp(e.button);
     case SDL_EVENT_TEXT_INPUT: {
         // Text goes to the chat box, which opens by itself - as in the client, where typing opens the
         // chat frame if it is closed. SDL gives a zero-terminated string.
@@ -211,62 +269,7 @@ bool Hud::handle(const SDL_Event& e) {
         m_chatInput.insert(typed);
         return true;
     }
-    case SDL_EVENT_KEY_DOWN:
-        // While the chat line is open the keys are the line's, not the character's: that includes the
-        // movement keys, which main.cpp keeps out of the player by asking chatOpen().
-        if (m_chatOpen) {
-            if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
-                m_sendChatPressed = true;
-            } else if (e.key.key == SDLK_BACKSPACE) {
-                m_chatInput.backspace();
-            } else if (e.key.key == SDLK_ESCAPE) {
-                cancelChat();
-            }
-            return true; // no Tab, no target, no attack while typing
-        }
-        if (m_drawn && (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER)) {
-            openChat();
-            return true;
-        }
-        if (e.key.key == SDLK_TAB) {
-            m_tabPressed = true;
-            m_tabReverse = (e.key.mod & SDL_KMOD_SHIFT) != 0;
-            return true;
-        }
-        // Death and ghost: our own stand-ins for the client's buttons. The client puts "Release
-        // Spirit" on the unit frame and a spirit healer's "Accept"/"Decline" in a popup; there is no
-        // frame yet (T-0114), so R releases, Y accepts and N declines - each only when it applies.
-        if (e.key.key == SDLK_R) {
-            m_releaseSpirit = true;
-            return true;
-        }
-        // X sits down and stands up again (the client's SITORSTAND binding); swimming, it is a crouch key
-        // and sinks us instead (input.cpp), and the session refuses to sit while we swim.
-        if (e.key.key == SDLK_X) {
-            m_sitStandPressed = true;
-            return true;
-        }
-        if (e.key.key == SDLK_Y) {
-            m_acceptResurrect = true;
-            return true;
-        }
-        if (e.key.key == SDLK_N) {
-            m_declineResurrect = true;
-            return true;
-        }
-        // 1..9, 0, -, =: the bar's buttons; with Shift, 1..6 and Up/Down: its pages.
-        if (m_spellBar->key(e.key.key, (e.key.mod & SDL_KMOD_SHIFT) != 0, (e.key.mod & SDL_KMOD_CTRL) != 0)) {
-            return true;
-        }
-        if (e.key.key == SDLK_ESCAPE && m_casting) { // the client's Escape stops a cast first...
-            m_cancelCastPressed = true;
-            return true;
-        }
-        if (e.key.key == SDLK_ESCAPE && m_target != 0) { // ... then clears the target
-            m_clearPressed = true;
-            return true;
-        }
-        return e.key.key != SDLK_ESCAPE;
+    case SDL_EVENT_KEY_DOWN: return keyDown(e.key);
     default: return true;
     }
 }
