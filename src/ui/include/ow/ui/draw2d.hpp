@@ -115,6 +115,9 @@ public:
     // How many images one Draw2d holds: the HUD's icons are the spells it shows, a few dozen; the glue
     // screens' textures a few hundred.
     static constexpr std::uint32_t kMaxImages = 512;
+    // The images replaceImage may have replaced within the frames in flight (their sets wait to be retired): the
+    // minimap's four tiles at once, a few times over.
+    static constexpr std::uint32_t kReplacedImages = 16;
 
     static std::expected<std::unique_ptr<Draw2d>, std::string> create(const gx::Device& device, vk::Format colorFormat);
 
@@ -132,6 +135,10 @@ public:
     // recorded in an uploader, which must be flushed before the end() that first draws it. Fails
     // once kMaxImages are held.
     std::expected<ImageId, std::string> addImage(gx::Image image);
+    // Puts `image` in place of what `id` showed (the minimap's tiles as the player moves); the old image and its
+    // descriptor sets go to the device's retire queue, as the frames in flight may still read them. Its upload
+    // must be flushed before the next end(), as addImage's.
+    std::expected<void, std::string> replaceImage(ImageId id, gx::Image image);
 
     // Hands the GPU objects to the device's retire queue, in the order they must be destroyed: the
     // frames already submitted may still read them (gx::Device::retire). Nothing draws afterwards.
@@ -161,6 +168,11 @@ public:
     // `image` (0: a solid quad) over `r`, the texture coordinates of its corners given top left, top
     // right, bottom right, bottom left.
     void image(Rect r, ImageId image, const std::array<glm::vec2, 4>& uv, glm::vec4 tint, QuadStyle style);
+    // `image` over `r` (clamped), its texture coordinates from `uvMin` (top left) to `uvMax` (bottom right), its alpha
+    // multiplied by `mask`'s at `maskMin`..`maskMax` (clamped): the minimap's tiles through its round mask. Nothing
+    // without either image.
+    void maskedImage(Rect r, ImageId image, glm::vec2 uvMin, glm::vec2 uvMax, ImageId mask, glm::vec2 maskMin,
+                     glm::vec2 maskMax, glm::vec4 tint);
     // One glyph of `font` with its pen at `x` on the baseline `baselineY` (pixels).
     void glyph(const Font& font, float x, float baselineY, char32_t c, glm::vec4 color);
 
@@ -178,16 +190,19 @@ private:
         glm::vec2 position;
         glm::vec2 uv;
         std::uint32_t color;
+        glm::vec2 maskUv{}; // a masked batch's mask coordinates
     };
     struct PushConstants {
         glm::vec2 extent;       // pixels, so the shader can go to clip space
-        std::uint32_t rgba = 0; // 0: the atlas, whose R is coverage; 1: an image, whose texels are colours
+        std::uint32_t rgba = 0; // 0: the atlas, whose R is coverage; 1: an image, whose texels are colours; 2: an
+                                // image times its mask's alpha
     };
-    // A run of vertices that sample the same texture: 0 the atlas, otherwise an image.
+    // A run of vertices that sample the same texture: 0 the atlas, otherwise an image; with a mask, through it.
     struct Batch {
         ImageId image = 0;
         std::uint32_t first = 0;
         QuadStyle style;
+        ImageId mask = 0;
     };
     struct ImageEntry {
         gx::Image image;
@@ -195,10 +210,12 @@ private:
         vk::raii::DescriptorSet repeatSet{nullptr}; // the same image through the wrapping sampler
     };
 
+    // An image's clamped and repeating descriptor sets.
+    std::expected<ImageEntry, std::string> makeEntry(gx::Image image);
     // Starts a new batch when the next quads sample another texture, or blend or wrap otherwise, than
     // the last ones.
     void use(ImageId image) { use(image, QuadStyle{}); }
-    void use(ImageId image, QuadStyle style);
+    void use(ImageId image, QuadStyle style, ImageId mask = 0);
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);
     // Any four corners (in order around the quad), solid.
     void quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color);

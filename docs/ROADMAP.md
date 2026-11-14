@@ -60,7 +60,7 @@ when a component changes status.
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; docs/re/lighting.md |
 | Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |
 | Weather, shadows, projected textures | — | |
-| WDL far terrain, minimap | — | |
+| WDL far terrain, minimap | partial | WDL far terrain: none. Minimap: FrameXML's Minimap draws the outdoor terrain tiles (md5translate, the 2x2 ADT block, the round mask, the light's tint, zoom; T-0340, docs/re/minimap.md); not yet the arrow (T-0424), blips (T-0425), indoor maps and rotateMinimap (T-0426) |
 
 ## M4: UI engine
 

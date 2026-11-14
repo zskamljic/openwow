@@ -253,13 +253,15 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
         .stageFlags = vk::ShaderStageFlagBits::eFragment,
     };
     draw->m_setLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &binding});
+    // Clamped and repeating sets for every image, and the replaced images' sets until they are retired.
+    constexpr std::uint32_t kImageSets = 2 * (kMaxImages + kReplacedImages);
     const vk::DescriptorPoolSize imageSize{
         .type = vk::DescriptorType::eCombinedImageSampler,
-        .descriptorCount = 2 * kMaxImages,
+        .descriptorCount = kImageSets,
     };
     draw->m_imagePool = vk::raii::DescriptorPool(dev, {
                                                           .flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet,
-                                                          .maxSets = 2 * kMaxImages, // clamped and repeating
+                                                          .maxSets = kImageSets,
                                                           .poolSizeCount = 1,
                                                           .pPoolSizes = &imageSize,
                                                       });
@@ -272,8 +274,13 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
         .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
         .size = sizeof(PushConstants),
     };
-    draw->m_layout = vk::raii::PipelineLayout(
-        dev, {.setLayoutCount = 1, .pSetLayouts = &layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push});
+    const std::array setLayouts{layout, layout}; // set 1: a masked batch's mask (else the atlas, unread)
+    draw->m_layout = vk::raii::PipelineLayout(dev, {
+                                                       .setLayoutCount = static_cast<std::uint32_t>(setLayouts.size()),
+                                                       .pSetLayouts = setLayouts.data(),
+                                                       .pushConstantRangeCount = 1,
+                                                       .pPushConstantRanges = &push,
+                                                   });
     const std::array bindings = {
         vk::VertexInputBindingDescription{
             .binding = 0,
@@ -299,6 +306,12 @@ std::expected<std::unique_ptr<Draw2d>, std::string> Draw2d::create(const gx::Dev
             .binding = 0,
             .format = vk::Format::eR8G8B8A8Unorm,
             .offset = offsetof(Vertex, color),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 3,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, maskUv),
         },
     };
     // With the scene's depth attachment but no depth test or write: the overlay always wins.
@@ -407,13 +420,41 @@ std::expected<void, std::string> Draw2d::build(gx::Uploader& uploader) {
     return {};
 }
 
-std::expected<ImageId, std::string> Draw2d::addImage(gx::Image image) try {
+std::expected<ImageId, std::string> Draw2d::addImage(gx::Image image) {
     if (!image) {
         return std::unexpected("draw2d: no image");
     }
     if (m_images.size() >= kMaxImages) {
         return std::unexpected(std::format("draw2d: over {} images", kMaxImages));
     }
+    auto entry = makeEntry(std::move(image));
+    if (!entry) {
+        return std::unexpected(entry.error());
+    }
+    m_images.push_back(std::move(*entry));
+    return static_cast<ImageId>(m_images.size());
+}
+
+std::expected<void, std::string> Draw2d::replaceImage(ImageId id, gx::Image image) {
+    if (!image) {
+        return std::unexpected("draw2d: no image");
+    }
+    if (id == 0 || id > m_images.size()) {
+        return std::unexpected(std::format("draw2d: no image {}", id));
+    }
+    auto entry = makeEntry(std::move(image));
+    if (!entry) {
+        return std::unexpected(entry.error());
+    }
+    ImageEntry& old = m_images[id - 1];
+    m_device->retire(std::move(old.set)); // the sets refer to the image: first
+    m_device->retire(std::move(old.repeatSet));
+    m_device->retire(std::move(old.image));
+    old = std::move(*entry);
+    return {};
+}
+
+std::expected<Draw2d::ImageEntry, std::string> Draw2d::makeEntry(gx::Image image) try {
     const auto& dev = m_device->device();
     const vk::DescriptorSetLayout layout = *m_setLayout;
     ImageEntry entry{.image = std::move(image), .set = {nullptr}, .repeatSet = {nullptr}};
@@ -436,8 +477,7 @@ std::expected<ImageId, std::string> Draw2d::addImage(gx::Image image) try {
             },
             {});
     }
-    m_images.push_back(std::move(entry));
-    return static_cast<ImageId>(m_images.size());
+    return entry;
 } catch (const vk::SystemError& e) {
     return std::unexpected(std::format("draw2d: image: {}", e.what()));
 }
@@ -472,13 +512,14 @@ void Draw2d::begin(const gx::FrameContext& frame) {
     m_batches.clear();
 }
 
-void Draw2d::use(ImageId image, QuadStyle style) {
+void Draw2d::use(ImageId image, QuadStyle style, ImageId mask) {
     if (image == 0) {
         style.repeat = false; // the atlas is always clamped
     }
     if (m_batches.empty() || m_batches.back().image != image || m_batches.back().style.additive != style.additive ||
-        m_batches.back().style.repeat != style.repeat) {
-        m_batches.push_back({.image = image, .first = static_cast<std::uint32_t>(m_vertices.size()), .style = style});
+        m_batches.back().style.repeat != style.repeat || m_batches.back().mask != mask) {
+        m_batches.push_back(
+            {.image = image, .first = static_cast<std::uint32_t>(m_vertices.size()), .style = style, .mask = mask});
     }
 }
 
@@ -575,6 +616,34 @@ void Draw2d::image(Rect r, ImageId image, const std::array<glm::vec2, 4>& uv, gl
     }
 }
 
+void Draw2d::maskedImage(Rect r, ImageId image, glm::vec2 uvMin, glm::vec2 uvMax, ImageId mask, glm::vec2 maskMin,
+                         glm::vec2 maskMax, glm::vec4 tint) {
+    if (image == 0 || image > m_images.size() || mask == 0 || mask > m_images.size()) {
+        return;
+    }
+    use(image, QuadStyle(), mask);
+    if (m_vertices.size() + 6 > kMaxVertices) {
+        if (!m_overflowed) {
+            log::warn("draw2d: over {} quads in one frame; the rest are dropped", kMaxVertices / 6);
+        }
+        m_overflowed = true;
+        return;
+    }
+    const std::uint32_t color = pack(tint);
+    const auto corner = [&](float fx, float fy) {
+        return Vertex{
+            .position = {r.x + fx * r.w, r.y + fy * r.h},
+            .uv = glm::mix(uvMin, uvMax, glm::vec2(fx, fy)),
+            .color = color,
+            .maskUv = glm::mix(maskMin, maskMax, glm::vec2(fx, fy)),
+        };
+    };
+    const std::array<Vertex, 4> corners{corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)};
+    for (const std::size_t i : {0u, 1u, 2u, 0u, 2u, 3u}) {
+        m_vertices.push_back(corners.at(i));
+    }
+}
+
 void Draw2d::glyph(const Font& font, float x, float baselineY, char32_t c, glm::vec4 color) {
     const Font::Glyph* g = font.glyph(c);
     if (g == nullptr || g->w <= 0.0f) {
@@ -647,8 +716,13 @@ void Draw2d::end() {
             const ImageEntry& entry = m_images[batch.image - 1];
             set = batch.style.repeat ? *entry.repeatSet : *entry.set;
         }
-        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {set}, {});
-        const PushConstants push{.extent = extent, .rgba = batch.image == 0 ? 0u : 1u};
+        const vk::DescriptorSet maskSet = batch.mask != 0 ? *m_images[batch.mask - 1].set : *m_set;
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {set, maskSet}, {});
+        std::uint32_t rgba = 0; // the atlas
+        if (batch.image != 0) {
+            rgba = batch.mask != 0 ? 2u : 1u;
+        }
+        const PushConstants push{.extent = extent, .rgba = rgba};
         cmd.pushConstants<PushConstants>(
             *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, push);
         cmd.draw(last - batch.first, 1, batch.first, 0);

@@ -5,6 +5,7 @@
 /// systems behind them.
 
 #include "lua_helpers.hpp"
+#include "ow/ui/minimap.hpp"
 
 #include <glm/vec4.hpp>
 
@@ -248,10 +249,51 @@ int setPlayerTextureSize(lua_State* L) {
     return 0;
 }
 
+// GetZoom (orig: 0x0057BF90 -> 0x007F3B40): the outdoor zoom (the indoor one is not told apart yet).
+int getZoom(lua_State* L) {
+    lua_pushnumber(L, owner(L).environment.minimap.zoom);
+    return 1;
+}
+// SetZoom(level) (orig: 0x0057BFD0 -> 0x007F3AE0): minimapZoomLevel's level; when it changes, the minimapZoom CVar too.
+int setZoom(lua_State* L) {
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: SetZoom(level)");
+    }
+    FrameScript& script = owner(L);
+    const int level = minimapZoomLevel(lua_tonumber(L, 2));
+    if (level != script.environment.minimap.zoom) {
+        script.environment.minimap.zoom = level;
+        if (script.environment.cvars != nullptr) {
+            (void)script.environment.cvars->set("minimapZoom", std::to_string(level));
+        }
+    }
+    return 0;
+}
+// GetZoomLevels (orig: 0x0057BF50 -> 0x007F3B60): 6.
+int getZoomLevels(lua_State* L) {
+    lua_pushnumber(L, kMinimapZoomLevels);
+    return 1;
+}
+// SetMaskTexture("file") (orig: 0x00583860): the mask every minimap draws its map through; a file that does not load
+// is kept all the same, with an error.
+int setMaskTexture(lua_State* L) {
+    const Frame& minimap = frameSelf(L);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:SetMaskTexture(\"file\")", displayName(minimap));
+    }
+    FrameScript& script = owner(L);
+    script.environment.minimap.mask = lua_tostring(L, 2);
+    if (script.imageSize && !script.imageSize(script.environment.minimap.mask)) {
+        return lua::raise(L, "{}:SetMaskTexture(): Couldn't load the file {}", displayName(minimap),
+                          script.environment.minimap.mask);
+    }
+    return 0;
+}
+
 constexpr auto kMinimapMethods = std::to_array<luaL_Reg>({
     {.name = "SetPlayerTextureHeight", .func = setPlayerTextureSize},
     {.name = "SetPlayerTextureWidth", .func = setPlayerTextureSize},
-    {.name = "SetMaskTexture", .func = accept},
+    {.name = "SetMaskTexture", .func = setMaskTexture},
     {.name = "SetIconTexture", .func = accept},
     {.name = "SetBlipTexture", .func = accept},
     {.name = "SetClassBlipTexture", .func = accept},
@@ -259,7 +301,9 @@ constexpr auto kMinimapMethods = std::to_array<luaL_Reg>({
     {.name = "SetStaticPOIArrowTexture", .func = accept},
     {.name = "SetCorpsePOIArrowTexture", .func = accept},
     {.name = "SetPlayerTexture", .func = accept},
-    {.name = "GetZoom", .func = returnZero},
+    {.name = "GetZoom", .func = getZoom},
+    {.name = "SetZoom", .func = setZoom},
+    {.name = "GetZoomLevels", .func = getZoomLevels},
 });
 
 // --- PlayerModel ---------------------------------------------------------------------------------

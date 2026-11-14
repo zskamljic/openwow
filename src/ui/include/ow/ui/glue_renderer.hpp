@@ -43,6 +43,11 @@ public:
     // re-rasterises every font at the new pixel height).
     std::expected<void, std::string> clearFonts();
 
+    // Draws a Minimap frame's map (DrawItem::minimap) into `pixels` (the frame's rect in pixels, y down); none: not
+    // drawn.
+    using MinimapPainter = std::function<void(const DrawItem& item, const Rect& pixels)>;
+    void setMinimapPainter(MinimapPainter painter) { m_minimap = std::move(painter); }
+
     // Draws the list between the Draw2d's begin() and end(). `screen` is in UI units.
     void draw(const DrawList& list, const Screen& screen, float pixelsPerUnit);
 
@@ -78,6 +83,7 @@ private:
     FontMeasure* m_fonts; // never null
     FontMeasure::FileReader m_reader;
     ImageSource m_images;
+    MinimapPainter m_minimap;
     std::map<std::tuple<std::string, int, int>, Font> m_rasterised; // by lower-case file, pixel size, outline
     std::unordered_map<const Region*, LaidText> m_texts;            // the font strings drawn lately
     std::uint64_t m_drawCount = 0;

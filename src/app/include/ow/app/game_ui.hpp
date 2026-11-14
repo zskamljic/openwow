@@ -10,6 +10,7 @@
 
 #include "ow/app/auras.hpp"
 #include "ow/app/icons.hpp"
+#include "ow/app/minimap_map.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
@@ -32,6 +33,7 @@
 #include <expected>
 #include <flat_map>
 #include <memory>
+#include <optional>
 #include <string>
 
 struct SDL_Window;
@@ -234,6 +236,8 @@ public:
     // Once a frame, before draw(): the unit events (PLAYER_TARGET_CHANGED, the field events of
     // ui::UnitEventWatch), OnUpdate, the input's frame, text input while an edit box has the focus.
     void update(float elapsed);
+    // Where the Minimap frame's map is seen from this frame (MinimapMap::setView), before draw(); nullopt: no map.
+    void setMinimapView(std::optional<MinimapView> view) { m_minimap.setView(view); }
     // The 2D layer, after the world was drawn into `frame`.
     void draw(const gx::FrameContext& frame);
 
@@ -254,6 +258,7 @@ private:
     const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
     std::unique_ptr<ui::Draw2d> m_draw;
     IconCache m_images;
+    MinimapMap m_minimap;
     std::unique_ptr<ui::Interface> m_ui;
     ui::GlueRenderer m_renderer;
     ui::Screen m_screen; // the UI's size, which the input router reads

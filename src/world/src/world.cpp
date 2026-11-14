@@ -1031,6 +1031,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     SceneUniformData u{};
     u.viewProj = viewProj;
     u.invViewProj = glm::inverse(u.viewProj);
+    m_drawnLight = light;
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.lightDirection = glm::vec4(light.lightDirection, 0);
     if (frame.glow != nullptr) {

@@ -46,8 +46,9 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
     const auto all = registry.frames();
     for (std::size_t i = 0; i < all.size(); ++i) {
         Frame& frame = *all[i];
-        // A Cooldown draws its sweep without a region of its own.
-        if (frame.visible() && (!frame.regions().empty() || frame.cooldown.duration > 0.0)) {
+        // A Cooldown draws its sweep without a region of its own, a Minimap its map.
+        if (frame.visible() &&
+            (!frame.regions().empty() || frame.cooldown.duration > 0.0 || frame.type() == "Minimap")) {
             m_frames.emplace_back(&frame, i);
         }
     }
@@ -132,6 +133,13 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
                     }
                     m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha});
                 }
+            }
+        }
+        // The minimap's map goes after its BACKGROUND regions (orig: CGMinimapFrame's OnFrameRender 0x005832C0 queues
+        // the draw 0x00581E80 for layer 0 only, after CSimpleFrame's for the layer).
+        if (layer == std::to_underlying(DrawLayer::Background) && frame.type() == "Minimap") {
+            if (const auto rect = layout.screenRect(frame)) {
+                m_items.push_back({.region = nullptr, .minimap = &frame, .rect = *rect, .alpha = alpha});
             }
         }
     }

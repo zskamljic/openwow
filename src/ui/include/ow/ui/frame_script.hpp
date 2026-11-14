@@ -351,6 +351,13 @@ public:
         std::vector<PendingEquip> pendingEquips;
         /// The movement keys the bindings press (input_control.hpp, movement_api.cpp); the host's player reads them.
         InputControl input;
+        /// The minimap's settings (minimap.hpp, docs/re/minimap.md): the outdoor zoom (orig: 0x00AF4E4C, the
+        /// minimapZoom CVar's at world load) and the mask every Minimap draws through (orig: 0x00BEBA30,
+        /// SetMaskTexture). Indoors (WMO maps) is not told apart yet, so minimapInsideZoom is never used.
+        struct Minimap {
+            int zoom = 3;
+            std::string mask = R"(Textures\MinimapMask)";
+        } minimap;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.
         float mouseX = -1.0f, mouseY = -1.0f;
     } environment;

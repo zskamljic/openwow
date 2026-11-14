@@ -140,6 +140,11 @@ public:
     // False leaves the sky undrawn, so the frame's clear colour shows behind the scene (the front
     // end's character preview has no map around it).
     void setSkyVisible(bool visible) { m_skyVisible = visible; }
+    // The map loadAround opened (Map.dbc's directory, "Azeroth"); empty before.
+    [[nodiscard]] const std::string& mapDirectory() const { return m_mapDirectory; }
+    // The light the last draw() lit the world with (the zone's, fog overrides and all): what the minimap's tiles are
+    // tinted by (orig: g_dayNightLight, docs/re/minimap.md).
+    [[nodiscard]] const LightState& drawnLight() const { return m_drawnLight; }
     // A light of the scene's own in place of the map's (the glue screens' model frames light their
     // models with the model's lights and the frame's fog); nullopt goes back to the map's.
     void setSceneLight(std::optional<LightState> light) { m_sceneLight = light; }
@@ -287,6 +292,7 @@ private:
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
     std::optional<LightState> m_sceneLight;                              // setSceneLight
+    LightState m_drawnLight;                                             // drawnLight
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight

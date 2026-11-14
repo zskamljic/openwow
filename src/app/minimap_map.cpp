@@ -1,0 +1,120 @@
+#include "ow/app/minimap_map.hpp"
+
+#include "ow/app/icons.hpp"
+#include "ow/core/bytes.hpp"
+#include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
+#include "ow/gx/resources.hpp"
+#include "ow/ui/frame_draw.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/textures.hpp"
+
+#include <algorithm>
+#include <string>
+
+namespace ow::app {
+
+MinimapMap::MinimapMap(const gx::Device& device, const vfs::FileSystem& fs, ui::Draw2d& draw)
+    : m_device(&device), m_fs(&fs), m_draw(&draw) {
+    if (auto text = fs.read(ui::MinimapTextures::kTable)) {
+        m_textures = ui::MinimapTextures::parse(core::asChars(*text));
+        log::debug("minimap: {} tiles in md5translate", m_textures.size());
+    } else {
+        log::warn("minimap: {} not read: no terrain on the minimap", ui::MinimapTextures::kTable);
+    }
+}
+
+ui::ImageId MinimapMap::tile(std::string_view directory, int col, int row) {
+    const auto holds = [&](const Slot& slot) {
+        return slot.col == col && slot.row == row && core::iequals(slot.directory, directory);
+    };
+    if (auto* it = std::ranges::find_if(m_slots, holds); it != m_slots.end()) {
+        it->wanted = true;
+        return it->loaded ? it->image : 0;
+    }
+    // A texture already in a slot stays there while the block still shows its tile (orig: 0x007F5760 moves it to
+    // the tile's new slot); this one goes into a slot the block has left.
+    auto* free = std::ranges::find_if(m_slots, [](const Slot& slot) { return !slot.wanted; });
+    if (free == m_slots.end()) {
+        return 0; // four tiles at most are asked for a frame
+    }
+    Slot& slot = *free;
+    slot.directory = directory;
+    slot.col = col;
+    slot.row = row;
+    slot.wanted = true;
+    slot.loaded = false;
+    const auto path = m_textures.tile(directory, col, row);
+    if (!path) {
+        log::debug("minimap: no texture for {} {} {} (MINIMAPCHUNKNOTFOUND)", directory, col, row);
+        return 0;
+    }
+    gx::Uploader uploader(*m_device);
+    auto image = world::loadBlpImage(*m_device, *m_fs, *path, uploader);
+    if (!image) {
+        log::warn("minimap: {}: {}", *path, image.error());
+        return 0;
+    }
+    uploader.flush(); // before the end() that draws it
+    if (slot.image == 0) {
+        auto added = m_draw->addImage(std::move(*image));
+        if (!added) {
+            log::warn("minimap: {}: {}", *path, added.error());
+            return 0;
+        }
+        slot.image = *added;
+    } else if (auto replaced = m_draw->replaceImage(slot.image, std::move(*image)); !replaced) {
+        log::warn("minimap: {}: {}", *path, replaced.error());
+        return 0;
+    }
+    slot.loaded = true;
+    return slot.image;
+}
+
+void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
+                       IconCache& masks) {
+    if (!m_view || m_view->mapDirectory.empty()) {
+        return;
+    }
+    const MinimapView view = *m_view;
+    const ui::ImageId maskImage = masks.get(mask);
+    if (maskImage == 0) {
+        return; // orig: 0x00581E80 draws nothing without its mask
+    }
+    for (Slot& slot : m_slots) {
+        slot.wanted = false;
+    }
+    const ui::MinimapBlock block = ui::minimapBlock(view.position.x, view.position.y, ui::minimapRadius(zoom));
+    std::array<ui::MinimapQuad, 4> quads{};
+    const std::size_t count = ui::minimapQuads(block, quads);
+    // Mark the tiles still shown before loading any, so that a new tile never takes the slot of one still in view.
+    for (std::size_t i = 0; i < count; ++i) {
+        for (Slot& slot : m_slots) {
+            if (slot.col == quads.at(i).col && slot.row == quads.at(i).row &&
+                core::iequals(slot.directory, view.mapDirectory)) {
+                slot.wanted = true;
+            }
+        }
+    }
+    const glm::vec4 tint = ui::minimapTint(view.ambient, view.direct, item.alpha);
+    // The map is a square the frame's width across, up from the frame's bottom (orig: 0x0057D5F0 places it in
+    // width units in the frame's viewport, y up; the height is not used).
+    const float w = pixels.w;
+    const float bottom = pixels.y + pixels.h;
+    for (std::size_t i = 0; i < count; ++i) {
+        const ui::MinimapQuad& quad = quads.at(i);
+        const ui::ImageId image = tile(view.mapDirectory, quad.col, quad.row);
+        if (image == 0) {
+            continue;
+        }
+        const ui::Rect r{
+            .x = pixels.x + w * quad.min.x,
+            .y = bottom - w * (1.0f - quad.min.y),
+            .w = w * (quad.max.x - quad.min.x),
+            .h = w * (quad.max.y - quad.min.y),
+        };
+        m_draw->maskedImage(r, image, quad.uvMin, quad.uvMax, maskImage, quad.min, quad.max, tint);
+    }
+}
+
+} // namespace ow::app

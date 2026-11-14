@@ -1,0 +1,72 @@
+#pragma once
+
+// The Minimap frame's map (T-0340, docs/re/minimap.md): the terrain tiles of the 2x2 ADT block around the player
+// (ui::minimapBlock), through the minimap's mask, tinted by the world's light, drawn into the frame's rect where the
+// draw list puts it (after the frame's BACKGROUND layer; orig: CGMinimapFrame's draw 0x00581E80). Outdoors only:
+// the indoor WMO maps, the player arrow, blips and the rest are not drawn yet (docs/re/minimap.md "Not done yet").
+
+#include "ow/ui/draw2d.hpp"
+#include "ow/ui/minimap.hpp"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include <glm/glm.hpp>
+
+namespace ow::gx {
+class Device;
+}
+namespace ow::vfs {
+class FileSystem;
+}
+namespace ow::ui {
+struct DrawItem;
+}
+
+namespace ow::app {
+
+class IconCache;
+
+// Where the map is looked at from this frame: the host's player and the light the world was drawn with.
+struct MinimapView {
+    std::string_view mapDirectory; // Map.dbc's ("Azeroth"); must stay alive until the draw
+    glm::dvec3 position{0.0};      // the player, world coordinates
+    glm::vec3 ambient{0.0f};       // LightIntBand 1
+    glm::vec3 direct{0.0f};        // LightIntBand 0
+};
+
+class MinimapMap {
+public:
+    // All three are non-owning and must outlive the map. Reads Textures\Minimap\md5translate.trs (orig: at world
+    // load, 0x007F6540); without it no tile is drawn.
+    MinimapMap(const gx::Device& device, const vfs::FileSystem& fs, ui::Draw2d& draw);
+
+    // This frame's view, before the UI is drawn; nullopt draws no map (no player yet).
+    void setView(std::optional<MinimapView> view) { m_view = view; }
+    // Draws the map of `item` (a DrawItem::minimap) into `pixels`, at `zoom`, through `mask` (an image of `masks`).
+    void paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask, IconCache& masks);
+
+private:
+    // One of the four tiles' textures (orig: the tile slots at 0x00BEBB10, +0x90): which tile it holds, and the
+    // Draw2d image it is in (replaced when the slot takes another tile).
+    struct Slot {
+        std::string directory;
+        int col = -1, row = -1;
+        ui::ImageId image = 0; // the slot's Draw2d image, made on its first tile
+        bool loaded = false;   // the tile's texture is in `image`
+        bool wanted = false;   // this frame's block shows it
+    };
+    // The image showing (col, row), loading it into a slot the block no longer shows; 0 when the tile has no texture.
+    ui::ImageId tile(std::string_view directory, int col, int row);
+
+    const gx::Device* m_device;
+    const vfs::FileSystem* m_fs;
+    ui::Draw2d* m_draw;
+    ui::MinimapTextures m_textures;
+    std::array<Slot, 4> m_slots;
+    std::optional<MinimapView> m_view;
+};
+
+} // namespace ow::app

@@ -425,7 +425,8 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                                         float t, HudView hud = {}) {
     ow::gx::RecordFn record;
     if (auto* world = scene.world()) {
-        record = [world, &camera, hud, &effect = scene.frameEffect()](const ow::gx::FrameContext& frame) {
+        record = [world, &camera, hud, &effect = scene.frameEffect(),
+                  player = scene.player()](const ow::gx::FrameContext& frame) {
             world->draw(frame, camera);
             effect.apply(*frame.glow);
             (*frame.endScene)(); // the HUD and the UI are drawn over the effect
@@ -433,6 +434,17 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
             }
             if (hud.frames != nullptr) {
+                std::optional<ow::app::MinimapView> view;
+                if (player != nullptr) {
+                    const ow::world::LightState& light = world->drawnLight();
+                    view = ow::app::MinimapView{
+                        .mapDirectory = world->mapDirectory(),
+                        .position = player->position(),
+                        .ambient = light.color(ow::world::LightColor::Ambient),
+                        .direct = light.color(ow::world::LightColor::Direct),
+                    };
+                }
+                hud.frames->setMinimapView(view);
                 hud.frames->draw(frame);
             }
         };

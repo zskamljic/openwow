@@ -834,9 +834,19 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
 
 GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
                std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui)
-    : m_window(window), m_device(&device), m_draw(std::move(draw)), m_images(device, fs, *m_draw), m_ui(std::move(ui)),
+    : m_window(window), m_device(&device), m_draw(std::move(draw)), m_images(device, fs, *m_draw),
+      m_minimap(device, fs, *m_draw), m_ui(std::move(ui)),
       m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }),
-      m_screen(m_ui->screen()), m_input(m_ui->script(), m_screen) {}
+      m_screen(m_ui->screen()), m_input(m_ui->script(), m_screen) {
+    auto& minimap = m_ui->script().environment.minimap;
+    // The zoom outdoors is the minimapZoom CVar's at world load (orig: 0x007F6730 -> 0x00AF4E4C).
+    if (const auto zoom = m_ui->cvars().getInt("minimapZoom")) {
+        minimap.zoom = ui::minimapZoomLevel(*zoom);
+    }
+    m_renderer.setMinimapPainter([this, &minimap](const ui::DrawItem& item, const ui::Rect& pixels) {
+        m_minimap.paint(item, pixels, minimap.zoom, minimap.mask, m_images);
+    });
+}
 
 GameUi::~GameUi() {
     if (m_textInput) {

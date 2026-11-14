@@ -1,0 +1,105 @@
+# The minimap (CGMinimapFrame)
+
+FrameXML's `Minimap` (Minimap.xml: 140x140, `minimapPlayerModel="Interface\Minimap\MinimapArrow.mdx"`,
+`minimapArrowModel="Interface\Minimap\Rotating-MinimapArrow.mdl"`) is the game frame type `Minimap`
+(`FrameXML_RegisterGameFrameTypes` 0x00521040). Found for T-0340; addresses are build 12340.
+
+## The frame type
+
+- Factory 0x00514230 allocates `CGMinimapFrame` (RTTI 0x00ACC420) and runs its constructor 0x0057DCA0:
+  CSimpleFrame's (0x004922F0), vtable **0x00A11DD8** (CSimpleFrame's is 0x009EB8F8), the first one made is
+  remembered at 0x00BEBA88; `EnableEvent(2)`; the blip/arrow quad sizes at 0x00BEBA44..0x00BEBA5C and the corner
+  tables at 0x00BF7FC8.. (sizes x 0.5 around 0); a child `CSimpleTexture` at this+0x2A0 anchored CENTER.
+- Overridden slots (the rest are CSimpleFrame's):
+
+| Slot | Function | What |
+|---|---|---|
+| +0x00 | 0x0057DFD0 | destructor |
+| +0x5C | 0x0057BEA0 | PostLoadXML: the `minimapPlayerTexture` CVar (else `Interface\Minimap\MinimapArrow.tga`) must load ("Invalid minimapPlayerTexture in Minimap.xml"); the child `MinimapCompassTexture` -> this+0x2A8 (turned with the facing when `rotateMinimap`) |
+| +0x78 | 0x0057C6A0 | OnLayerUpdate: CSimpleFrame's, then the player's facing (vtable +0x34) -> 0x0057BCC0 (this+0x2A4) |
+| +0x7C | 0x0057C720 | the mouse over the minimap (blip tooltips) |
+| +0x84 | 0x005832C0 | OnFrameRender(batch, layer): CSimpleFrame's (0x00490840) for the layer, then **for layer 0 (BACKGROUND) only** queues the draw callback 0x005832A0 -> **0x00581E80** |
+| +0x94 | 0x0057D580 | 0x0048F620 then CSimpleFrame's 0x00490980 |
+| +0xD0 | 0x0057BC90 | CSimpleFrame's 0x004915A0; when it is true, 0x00ACEBAC = 1 (the tiles are placed again on the next draw) |
+
+So the map is drawn **after the frame's BACKGROUND regions and before its BORDER layer**.
+
+## Textures (0x005832F0, the minimap's init)
+
+`Textures\MinimapMask` (0x00BEBA30, replaced by `Minimap:SetMaskTexture(file)` 0x00583860, a global, not per
+frame), `Interface\Minimap\POIIcons` (0x00BEBA3C), `ObjectIcons` (0x00BEBA38), `PartyRaidBlips` (0x00BEBA34), the
+vehicle icons (0x00BEBA04..), `Rotating-MinimapArrow` (0x00BEBA24), `-GuideArrow` (0x00BEBA2C), `-CorpseArrow`
+(0x00BEBA28), `-GroupArrow` (0x00BEBA20). Freed by 0x0057BD90.
+
+## Zoom
+
+- `minimapZoom` / `minimapInsideZoom` CVars (default 3) read into 0x00AF4E4C (outdoors) / 0x00AF4E50 (indoors) by
+  0x007F6730 (which also loads md5translate and signals event 0xA9).
+- `GetZoom` 0x0057BF90 -> 0x007F3B40: the indoor one when indoors (0x00D39434), else the outdoor one.
+  `GetZoomLevels` 0x0057BF50 -> 0x007F3B60: **6**. `SetZoom(level)` 0x0057BFD0 -> 0x007F3AE0: "Usage:
+  SetZoom(level)" without a number; the number rounded, **unsigned above 4 becomes 5** (so negatives are 5), stored
+  in the current one and, when it changed, its CVar set and the tiles redone (0x00D3922C |= 1).
+- The radius (yards from the centre to the edge, 0x007F3B90): outdoors `chunks[zoom] * 0.5 * 33.3333`
+  with chunks 0x00A41E04 = {14, 12, 10, 8, 6, 4} (233.33 .. 66.67); indoors 0x00A41E1C = {150, 120, 90, 60, 40,
+  25}. The outdoor tile path (0x007F5930) uses `(chunks >> 1) * 33.3333`, the same for these even counts.
+
+## The draw (0x00581E80)
+
+Nothing without the mask (0x00BEBA30), without a rect (frame +0x60 bit 0x100) or without the POI icons. Then:
+1. The player's position and facing (object vtable +0x2C, +0xB8 field; the camera's without the object).
+2. Its rect (0x00489230) becomes the viewport (0x00681F60), an orthographic view over it; with `rotateMinimap`
+   (0x00BD093C+0x30) a rotation by -facing about the centre.
+3. The tiles: 0x007F5BA0(mapId, position, &normalised, &radius, tiles 0x00BEBB10, &indoors 0x00BF5F10, force
+   0x00ACEBAC). Outdoors (not in a WMO group with a minimap) -> 0x007F5930, below. When the window moved or
+   force, every tile's quad is made again (0x0057E780 -> 0x0057E630 / 0x0057D5F0).
+4. The colour (all four tiles, 0x00582275..0x005822E3): `d = DayNight+0x180` (g_dayNightLight+0, LightIntBand 0,
+   direct) lerped toward white by `lum(d) + 0x60` (clamped to 0xFF; lum 0x0057C260 = (G*0x97 + R*0x4D + B*0x1C) >>
+   8), then `a = DayNight+0x17C` (g_dayNightLight+4, band 1, ambient) lerped toward that by 0xC0; lerp 0x0057E480
+   (thiscall, `this` the colour changed) is `c + ((o - c) * t >> 8)` per byte; the alpha byte is the frame's
+   alpha (0x00482E60).
+5. Outdoors: 0x0057E540 for each of the 4 tiles: stage 0 the tile's texture (tile +0x90, only when it is placed,
+   +0x94 bit 1), stage 1 the mask with the second set of texture coordinates, a quad (index list 0x00ACECE4:
+   0,1,2, 2,1,3... as 4 indices). Indoors: the WMO group's map (0x00581740), not done here.
+6. Blips (DAT_00BF5FBC entries; POIIcons cells), party and raid members, the POI arrows (0x0057D860: corpse,
+   guide, group arrows on the ring), tracked objects (0x0057FF70..0x00580EC0).
+
+### Outdoor tiles (0x007F5930, 0x007F5760, 0x007F5240)
+
+The four tiles are a 2x2 block of ADT tiles (533.333 yards) around the player:
+- `a = tile(position + 266.667)` and `b = tile(position - 266.667)` (both axes; 0x007F3C80), tile indices being
+  `col = floor((17066.667 - y) / 533.333)`, `row = floor((17066.667 - x) / 533.333)`. Equal on an axis: `b = a + 1`
+  (or `a - 1` at 63). The block's first tile is `a` (its north-west one).
+- The block's origin is that tile's north-west corner `(17066.667 - row * 533.333, 17066.667 - col * 533.333)`;
+  the player in the block's unit square is `u = (originY - y) / 1066.667` (east), `v = (originX - x) / 1066.667`
+  (south); the radius `r / 1066.667`.
+- The slots 0..3 take the tiles at (col, row) + {(0,0), (1,0), (1,1), (0,1)} (0x00A41EF0) and the quarters of
+  the unit square 0x00BEBAB0 {u 0-.5 v 0-.5}, {.5-1, 0-.5}, {.5-1, .5-1}, {0-.5, .5-1} (0x009CA3B0). A texture
+  already loaded for a tile another slot now shows moves there; a slot whose name is not in md5translate draws
+  nothing ("MINIMAPCHUNKNOTFOUND|%d|%d").
+- Its texture: `<Map.dbc directory>\map%d_%02d.blp` with (col, row) looked up in md5translate; found ->
+  `Textures\Minimap\<value>` (else "No minimap texture: ..."; "NOCONTINENTNAME|%d" without a directory).
+- A slot's quad (0x0057E630, 0x0057D5F0): the view square `[u - r, u + r] x [v - r, v + r]` clipped to the
+  slot's quarter; nothing when they do not overlap. Its texture coordinates are `(p - quarter's min) * 2`, its
+  mask's `(p - (centre - r)) / 2r`, and its position in the frame `W * (u - (cu - r)) / 2r` across and
+  `W - W * (v - (cv - r)) / 2r` up (`W` the frame's width times this+0x7C: the map is square, its height unused).
+
+### md5translate (0x007F6540)
+
+`Textures\Minimap\md5translate.trs`, read at world load: lines (String_NextToken on "\r\n");
+lines starting `dir:` are skipped; otherwise the name up to the tab is the key (hashed, case-insensitively
+0x0076F640) and the part after the tab (at most 0x28 bytes) the file under `Textures\Minimap`.
+
+## Not done yet (T-0340 drew the outdoor tiles only)
+
+The player arrow (the `minimapPlayerModel` model, T-0424); blips, party members, POI arrows, tracking, pings and the
+mouse-over tooltips (T-0425); the indoor WMO maps (0x00581740, the 252 other tile slots) and `rotateMinimap`
+(T-0426). Ours loads a tile's texture synchronously when the block moves (IconCache-style), a brief hitch at a
+tile border.
+
+## Ours (T-0340)
+
+`ow::ui::minimap` (md5translate, radius, block, quads, tint; tests/ui_minimap_test.cpp), `ow::app::MinimapMap`
+(four Draw2d images replaced as the block moves, Draw2d::replaceImage; masked quads, Draw2d::maskedImage), drawn
+from the DrawList item the Minimap frame gets after its BACKGROUND layer. Checked against the original at
+Northshire (Owshield, 1920x1200, zoom 3): same tiles, placement and mask; colour within ~10% (each client's own
+light).

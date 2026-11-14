@@ -23,7 +23,9 @@ class Region;
 
 // One region to draw: where on the screen (UI units, y up from the bottom) and how opaque.
 struct DrawItem {
-    const Region* region = nullptr; ///< null: a Cooldown frame's sweep over `rect`
+    const Region* region = nullptr; ///< null: a Cooldown frame's sweep over `rect`, or the minimap's map
+    /// A Minimap frame's map over `rect` (its frame's), drawn by the host's painter (GlueRenderer::setMinimapPainter).
+    const Frame* minimap = nullptr;
     UiRect rect;
     float alpha = 1.0f; // the region's alpha times its frame's and every ancestor's
     /// A sweep: the shaded part runs clockwise from 12 o'clock, from `sweepFrom` to `sweepTo` turns (0..1).

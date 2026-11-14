@@ -1,0 +1,70 @@
+#pragma once
+// What the Minimap frame draws, without a GPU (docs/re/minimap.md): the md5translate table that names the
+// terrain map's tiles, the zoom's radius, the 2x2 block of ADT tiles around the player and each tile's quad in
+// the frame, and the colour the light gives them. GameUi draws the quads (orig: CGMinimapFrame's draw 0x00581E80).
+
+#include "ow/core/strings.hpp"
+
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+#include <glm/glm.hpp>
+
+namespace ow::ui {
+
+/// Textures\Minimap\md5translate.trs (orig: 0x007F6540): "<map directory>\map<col>_<row>.blp" -> the texture's
+/// file under Textures\Minimap.
+class MinimapTextures {
+public:
+    static constexpr std::string_view kTable = R"(Textures\Minimap\md5translate.trs)";
+
+    /// The table's lines: "dir: ..." lines are skipped, the others are the name, a tab and the file (at most
+    /// 0x27 bytes kept, as the client's 0x28-byte buffer).
+    [[nodiscard]] static MinimapTextures parse(std::string_view text);
+    /// "Textures\Minimap\<file>" for the tile at (`col`, `row`) of `mapDirectory` (orig: 0x007F5240,
+    /// "%s\map%d_%02d.blp"); nullopt when the table does not list it.
+    [[nodiscard]] std::optional<std::string> tile(std::string_view mapDirectory, int col, int row) const;
+    [[nodiscard]] std::size_t size() const { return m_files.size(); }
+
+private:
+    std::unordered_map<std::string, std::string, core::CaseInsensitiveHash, core::CaseInsensitiveEqual> m_files;
+};
+
+/// The zoom levels (orig: GetZoomLevels 0x0057BF50 -> 0x007F3B60).
+inline constexpr int kMinimapZoomLevels = 6;
+/// SetZoom's level (orig: 0x007F3AE0): rounded, and anything above 4 as an unsigned number (so negatives too) is 5.
+[[nodiscard]] int minimapZoomLevel(double level);
+/// Yards from the minimap's centre to its edge outdoors at `zoom` (orig: 0x007F3B90, chunks 0x00A41E04
+/// {14, 12, 10, 8, 6, 4} times half a chunk's 33.333 yards).
+[[nodiscard]] float minimapRadius(int zoom);
+
+/// The 2x2 block of ADT tiles the minimap shows (orig: 0x007F5930) and the player in it.
+struct MinimapBlock {
+    int col = 0, row = 0; ///< the block's north-west tile (ADT indices: col from y, row from x)
+    glm::vec2 player{};   ///< in the block's unit square: x east, y south (0..1 over 1066.667 yards)
+    float radius = 0.0f;  ///< the view's half size in the same units
+};
+/// The block around world (`x`, `y`) for a view of `radiusYards`.
+[[nodiscard]] MinimapBlock minimapBlock(double x, double y, float radiusYards);
+
+/// One tile of the block drawn into the frame (orig: 0x0057E630 / 0x0057D5F0): the part of the view square it
+/// covers, axis-aligned.
+struct MinimapQuad {
+    int col = 0, row = 0; ///< the ADT tile whose texture it shows
+    /// The quad in fractions of the view: x from the left, y from the top; also the mask's texture coordinates.
+    glm::vec2 min{}, max{};
+    glm::vec2 uvMin{}, uvMax{}; ///< the tile's texture coordinates at min and max
+};
+/// The quads of the block's four tiles the view overlaps, in the client's slot order; returns how many.
+std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& out);
+
+/// The tiles' colour (orig: in 0x00581E80): the light's direct colour (LightIntBand 0) lerped toward white by its
+/// luminance + 0x60, and the ambient (band 1) lerped toward that by 0xC0/0x100, in bytes as the client keeps them;
+/// `alpha` is the frame's.
+[[nodiscard]] glm::vec4 minimapTint(glm::vec3 ambient, glm::vec3 direct, float alpha);
+
+} // namespace ow::ui

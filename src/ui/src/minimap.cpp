@@ -1,0 +1,140 @@
+#include "ow/ui/minimap.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace ow::ui {
+
+namespace {
+
+constexpr float kMapMax = 17066.666f;        // 0x46855555: 32 tiles from the map's centre
+constexpr float kTileSize = 533.33333f;      // 0x44055555: an ADT tile
+constexpr float kHalfTile = 266.66666f;      // 0x43855555
+constexpr float kBlockSize = 1066.6666f;     // 0x44855555: the 2x2 block
+constexpr float kHalfChunk = 33.333332f;     // 0x42055555, times 0.5 a chunk count
+constexpr int kTilesPerSide = 64;            // 0x40
+constexpr std::size_t kFileBytes = 0x28 - 1; // the table's file buffer (orig: ConsoleVar_StrCopyBounded 0x28)
+constexpr std::array<int, kMinimapZoomLevels> kZoomChunks{14, 12, 10, 8, 6, 4}; // 0x00A41E04
+
+// The ADT tile index of a world coordinate along one axis (orig: 0x007F3C80).
+int tileIndex(float coordinate) { return static_cast<int>(std::floor((kMapMax - coordinate) / kTileSize)); }
+
+// The block's two tiles along one axis: the first from coordinate + half a tile, the second from - half a tile,
+// apart by one even when both halves fall in the same tile (then the next one, or the one before at the edge).
+int firstTile(float coordinate) {
+    const int first = tileIndex(coordinate + kHalfTile);
+    const int second = tileIndex(coordinate - kHalfTile);
+    if (first == second && first + 1 >= kTilesPerSide) {
+        return first - 1;
+    }
+    return first;
+}
+
+struct Slot {
+    int dCol, dRow;   // 0x00A41EF0
+    glm::vec2 lo, hi; // 0x00BEBAB0 (0x009CA3B0): the slot's quarter of the block
+};
+constexpr auto kSlots = std::to_array<Slot>({
+    {.dCol = 0, .dRow = 0, .lo = {0.0f, 0.0f}, .hi = {0.5f, 0.5f}},
+    {.dCol = 1, .dRow = 0, .lo = {0.5f, 0.0f}, .hi = {1.0f, 0.5f}},
+    {.dCol = 1, .dRow = 1, .lo = {0.5f, 0.5f}, .hi = {1.0f, 1.0f}},
+    {.dCol = 0, .dRow = 1, .lo = {0.0f, 0.5f}, .hi = {0.5f, 1.0f}},
+});
+
+std::uint8_t toByte(float c) { return static_cast<std::uint8_t>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); }
+
+// 0x0057E480: c + ((o - c) * t >> 8), per byte.
+std::uint8_t lerpByte(std::uint8_t c, std::uint8_t o, int t) {
+    return static_cast<std::uint8_t>(c + ((static_cast<int>(o) - static_cast<int>(c)) * t >> 8));
+}
+
+} // namespace
+
+MinimapTextures MinimapTextures::parse(std::string_view text) {
+    MinimapTextures table;
+    while (!text.empty()) {
+        const std::size_t end = text.find_first_of("\r\n");
+        const std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        if (line.empty() || core::iequals(line.substr(0, 4), "dir:")) {
+            continue;
+        }
+        const std::size_t tab = line.find('\t');
+        if (tab == std::string_view::npos) {
+            continue;
+        }
+        table.m_files.insert_or_assign(std::string(line.substr(0, tab)), std::string(line.substr(tab + 1, kFileBytes)));
+    }
+    return table;
+}
+
+std::optional<std::string> MinimapTextures::tile(std::string_view mapDirectory, int col, int row) const {
+    const auto found = m_files.find(std::format("{}\\map{}_{:02}.blp", mapDirectory, col, row));
+    if (found == m_files.end()) {
+        return std::nullopt;
+    }
+    return std::format("Textures\\Minimap\\{}", found->second);
+}
+
+int minimapZoomLevel(double level) {
+    const double rounded = std::nearbyint(level);
+    // Out of an int's range the x87 store gives 0x80000000, above 4 as unsigned like every negative.
+    if (std::isnan(rounded) || rounded < 0.0 || rounded > 4.0) {
+        return kMinimapZoomLevels - 1;
+    }
+    return static_cast<int>(rounded);
+}
+
+float minimapRadius(int zoom) {
+    const auto index = static_cast<std::size_t>(std::clamp(zoom, 0, kMinimapZoomLevels - 1));
+    return static_cast<float>(kZoomChunks.at(index)) * 0.5f * kHalfChunk;
+}
+
+MinimapBlock minimapBlock(double x, double y, float radiusYards) {
+    const auto fx = static_cast<float>(x);
+    const auto fy = static_cast<float>(y);
+    MinimapBlock block{.col = firstTile(fy), .row = firstTile(fx)};
+    const float originX = kMapMax - static_cast<float>(block.row) * kTileSize; // the block's north edge
+    const float originY = kMapMax - static_cast<float>(block.col) * kTileSize; // and its west edge
+    block.player = {(originY - fy) / kBlockSize, (originX - fx) / kBlockSize};
+    block.radius = radiusYards / kBlockSize;
+    return block;
+}
+
+std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& out) {
+    const glm::vec2 viewLo = block.player - block.radius;
+    const glm::vec2 viewHi = block.player + block.radius;
+    const float toView = 1.0f / (block.radius * 2.0f);
+    std::size_t count = 0;
+    for (const Slot& slot : kSlots) {
+        const glm::vec2 lo = glm::max(viewLo, slot.lo);
+        const glm::vec2 hi = glm::min(viewHi, slot.hi);
+        if (hi.x <= lo.x || hi.y <= lo.y) {
+            continue;
+        }
+        out.at(count++) = MinimapQuad{
+            .col = block.col + slot.dCol,
+            .row = block.row + slot.dRow,
+            .min = (lo - viewLo) * toView,
+            .max = (hi - viewLo) * toView,
+            .uvMin = (lo - slot.lo) * 2.0f,
+            .uvMax = (hi - slot.lo) * 2.0f,
+        };
+    }
+    return count;
+}
+
+glm::vec4 minimapTint(glm::vec3 ambient, glm::vec3 direct, float alpha) {
+    const std::array<std::uint8_t, 3> d{toByte(direct.r), toByte(direct.g), toByte(direct.b)};
+    std::array<std::uint8_t, 3> c{toByte(ambient.r), toByte(ambient.g), toByte(ambient.b)};
+    const int luminance = (d[1] * 0x97 + d[0] * 0x4D + d[2] * 0x1C) >> 8; // 0x0057C260
+    const int towardWhite = std::min(luminance + 0x60, 0xFF);
+    for (std::size_t i = 0; i < c.size(); ++i) {
+        c.at(i) = lerpByte(c.at(i), lerpByte(d.at(i), 0xFF, towardWhite), 0xC0);
+    }
+    return {static_cast<float>(c[0]) / 255.0f, static_cast<float>(c[1]) / 255.0f, static_cast<float>(c[2]) / 255.0f,
+            std::clamp(alpha, 0.0f, 1.0f)};
+}
+
+} // namespace ow::ui

@@ -7,7 +7,7 @@ target_include_directories(ow_app PUBLIC include)
 target_link_libraries(ow_app PUBLIC ow::client ow::core ow::db ow::gx ow::net ow::object ow::ui ow::world)
 openwow_target_warnings(ow_app)
 
-add_executable(openwow main.cpp game_ui.cpp glue_model.cpp glue_screen.cpp hud.cpp icons.cpp input.cpp online.cpp scene.cpp
+add_executable(openwow main.cpp game_ui.cpp glue_model.cpp minimap_map.cpp glue_screen.cpp hud.cpp icons.cpp input.cpp online.cpp scene.cpp
     spell_bar.cpp ui_input.cpp)
 target_link_libraries(openwow PRIVATE ow::app ow::core ow::gx ow::ui ow::vfs ow::db ow::world ow::client SDL3::SDL3)
 openwow_target_warnings(openwow)

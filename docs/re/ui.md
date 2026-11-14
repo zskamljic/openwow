@@ -1110,7 +1110,7 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   is still the default (T-0361). No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
   T-0326; "The world's input"); PlayerFrame and TargetFrame read the units (T-0327, "Units"), but there are
-  no portraits, auras or minimap yet; chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). With `--game
+  no portraits or auras yet, and the minimap draws only its terrain (T-0340, docs/re/minimap.md); chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). With `--game
   --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
   object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
