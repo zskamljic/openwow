@@ -1704,77 +1704,77 @@ Session::ChatChannel* Session::channelSlot(std::uint32_t zoneId, std::string_vie
     return it != m_chatChannels.end() ? &*it : nullptr;
 }
 
+// What the client's reader (0x0050E120) turns the notice into: CHAT_MSG_CHANNEL_NOTICE with its word.
+Session::ChatLine Session::channelNoticeLine(const net::ChannelNotice& notice, std::string word, std::uint32_t now) {
+    auto line = chatLine(0, net::ChatType::Notification, {}, now, true, ChatLine::Origin::ChannelNotice);
+    line.channelName = notice.name;
+    line.notice = std::move(word);
+    return line;
+}
+
+void Session::channelYouJoined(const net::ChannelNotice& notice, std::uint32_t now) {
+    if (std::ranges::find(m_channels, notice.name) == m_channels.end()) {
+        m_channels.push_back(notice.name);
+    }
+    // YOU_CHANGED when the slot was active already (orig: 0x0050E120 case 2), then the slot takes it (0x00507880).
+    ChatChannel* slot = channelSlot(notice.channelId, notice.name);
+    auto line = channelNoticeLine(notice, slot != nullptr && slot->active ? "YOU_CHANGED" : "YOU_JOINED", now);
+    if (slot != nullptr) {
+        slot->active = true;
+        slot->flags = notice.flags;
+        if (slot->zoneId != 0) {
+            slot->name = notice.name;
+        }
+        line.channel = *slot;
+    }
+    line.text = "Joined channel: [" + notice.name + "]";
+    m_chatLines.push_back(std::move(line));
+    log::debug("session: we joined [{}]", notice.name);
+}
+
+void Session::channelYouLeft(const net::ChannelNotice& notice, std::uint32_t now) {
+    if (const auto it = std::ranges::find(m_channels, notice.name); it != m_channels.end()) {
+        m_channels.erase(it);
+    }
+    auto line = channelNoticeLine(notice, "YOU_LEFT", now);
+    line.text = "Left channel: [" + notice.name + "]";
+    m_chatLines.push_back(std::move(line));
+    if (ChatChannel* slot = channelSlot(notice.channelId, notice.name)) {
+        m_chatLines.back().channel = *slot;
+        *slot = ChatChannel{}; // orig: 0x00507900, then 0x00507A30 frees the number
+    }
+    log::debug("session: we left [{}]", notice.name);
+}
+
+// Somebody else: the name comes from the same cache as any other sender, so ask for it.
+void Session::channelMember(const net::ChannelNotice& notice, std::uint32_t now) {
+    const auto* who = playerName(notice.guid);
+    const bool joined = notice.kind == net::ChannelNotice::Kind::Joined;
+    const auto* const verb = joined ? " joined " : " left ";
+    // The client's line is CHAT_MSG_CHANNEL_JOIN / _LEAVE from that guid, only for a channel in its table
+    // (orig: 0x0050E120 cases 0 and 1, 0x004FDEE0).
+    const bool slotted = channelSlot(0, notice.name) != nullptr;
+    auto line = chatLine(notice.guid, joined ? net::ChatType::ChannelJoin : net::ChatType::ChannelLeave,
+                         ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice.name + "]", now,
+                         true, slotted ? ChatLine::Origin::Chat : ChatLine::Origin::HudOnly);
+    line.channelName = notice.name;
+    m_chatLines.push_back(std::move(line));
+    log::debug("session: {:#x} {} [{}]", notice.guid, verb, notice.name);
+}
+
 void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
     auto notice = net::parseChannelNotice(p.payload);
     if (!notice) {
-        {
-            parseError(p, "channel notice", notice.error());
-        }
+        parseError(p, "channel notice", notice.error());
         return;
     }
-    const auto it = std::ranges::find(m_channels, notice->name);
-    const bool there = it != m_channels.end();
-    // What the client's reader (0x0050E120) turns the notice into: CHAT_MSG_CHANNEL_NOTICE with its word.
-    const auto channelNotice = [&](std::string word) {
-        auto line = chatLine(0, net::ChatType::Notification, {}, now, true, ChatLine::Origin::ChannelNotice);
-        line.channelName = notice->name;
-        line.notice = std::move(word);
-        return line;
-    };
     switch (notice->kind) {
-    case net::ChannelNotice::Kind::YouJoined: {
-        if (!there) {
-            m_channels.push_back(notice->name);
-        }
-        // YOU_CHANGED when the slot was active already (orig: 0x0050E120 case 2), then the slot takes it (0x00507880).
-        ChatChannel* slot = channelSlot(notice->channelId, notice->name);
-        auto line = channelNotice(slot != nullptr && slot->active ? "YOU_CHANGED" : "YOU_JOINED");
-        if (slot != nullptr) {
-            slot->active = true;
-            slot->flags = notice->flags;
-            if (slot->zoneId != 0) {
-                slot->name = notice->name;
-            }
-            line.channel = *slot;
-        }
-        line.text = "Joined channel: [" + notice->name + "]";
-        m_chatLines.push_back(std::move(line));
-        log::debug("session: we joined [{}]", notice->name);
-        break;
-    }
-    case net::ChannelNotice::Kind::YouLeft: {
-        if (there) {
-            m_channels.erase(it);
-        }
-        auto line = channelNotice("YOU_LEFT");
-        line.text = "Left channel: [" + notice->name + "]";
-        m_chatLines.push_back(std::move(line));
-        if (ChatChannel* slot = channelSlot(notice->channelId, notice->name)) {
-            m_chatLines.back().channel = *slot;
-            *slot = ChatChannel{}; // orig: 0x00507900, then 0x00507A30 frees the number
-        }
-        log::debug("session: we left [{}]", notice->name);
-        break;
-    }
+    case net::ChannelNotice::Kind::YouJoined: channelYouJoined(*notice, now); break;
+    case net::ChannelNotice::Kind::YouLeft: channelYouLeft(*notice, now); break;
     case net::ChannelNotice::Kind::Joined:
-    case net::ChannelNotice::Kind::Left: {
-        // Somebody else: the name comes from the same cache as any other sender, so ask for it.
-        const auto* who = playerName(notice->guid);
-        const auto* const verb = notice->kind == net::ChannelNotice::Kind::Joined ? " joined " : " left ";
-        // The client's line is CHAT_MSG_CHANNEL_JOIN / _LEAVE from that guid, only for a channel in its table
-        // (orig: 0x0050E120 cases 0 and 1, 0x004FDEE0).
-        const bool joined = notice->kind == net::ChannelNotice::Kind::Joined;
-        const bool slotted = channelSlot(0, notice->name) != nullptr;
-        auto line = chatLine(notice->guid, joined ? net::ChatType::ChannelJoin : net::ChatType::ChannelLeave,
-                             ((who != nullptr) ? who->name : std::string("Someone")) + verb + "[" + notice->name + "]",
-                             now, true, slotted ? ChatLine::Origin::Chat : ChatLine::Origin::HudOnly);
-        line.channelName = notice->name;
-        m_chatLines.push_back(std::move(line));
-        log::debug("session: {:#x} {} [{}]", notice->guid, verb, notice->name);
-        break;
-    }
+    case net::ChannelNotice::Kind::Left: channelMember(*notice, now); break;
     case net::ChannelNotice::Kind::WrongPassword: {
-        auto line = channelNotice("WRONG_PASSWORD");
+        auto line = channelNoticeLine(*notice, "WRONG_PASSWORD", now);
         line.text = "Wrong password for " + notice->name + ".";
         m_chatLines.push_back(std::move(line));
         if (ChatChannel* slot = channelSlot(0, notice->name)) {
@@ -1789,8 +1789,8 @@ void Session::onChannelNotify(const net::WorldPacket& p, std::uint32_t now) {
         const bool ours = std::erase(m_channelQueries, notice->name) > 0;
         log::debug("session: [{}]: not a member", notice->name);
         if (!ours) {
-            auto line =
-                channelNotice(notice->kind == net::ChannelNotice::Kind::NotMember ? "NOT_MEMBER" : "NOT_MODERATOR");
+            auto line = channelNoticeLine(
+                *notice, notice->kind == net::ChannelNotice::Kind::NotMember ? "NOT_MEMBER" : "NOT_MODERATOR", now);
             line.notification = false; // the HUD never showed these
             m_chatLines.push_back(std::move(line));
         }
@@ -1861,21 +1861,7 @@ void Session::checkLifeState(std::uint32_t now) {
     const auto isDead = dead();
     const auto isGhost = ghost();
     if (!m_death.loggedLife) {
-        m_death.loggedLife = true;
-        askForChannels(); // which channels we are on is only knowable by asking
-        // The account's data times (the glue screens send this before the character list; the server answers in
-        // the world too). The character's arrive by themselves on entering it.
-        send(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES);
-        if (const auto* self = m_objects.find(playerGuid())) {
-            // A ghost has 1 health, so it is not dead by its health: the flag says it (T-0220).
-            std::string_view state = isDead ? "dead" : "alive";
-            if (isGhost) {
-                state = "a ghost";
-            }
-            log::debug("session: our own state at login: {}/{} health, PLAYER_FLAGS {:#x} ({})",
-                       self->u32(net::uf::UNIT_FIELD_HEALTH), self->u32(net::uf::UNIT_FIELD_MAXHEALTH),
-                       self->u32(net::uf::PLAYER_FLAGS), state);
-        }
+        firstLifeCheck(isDead, isGhost);
     }
     if (isDead != m_death.wasDead) {
         m_death.wasDead = isDead;
@@ -1901,22 +1887,44 @@ void Session::checkLifeState(std::uint32_t now) {
         }
     }
     if (m_death.corpseGuid == 0 && (isDead || isGhost)) {
-        // The corpse is a CORPSE object whose CORPSE_FIELD_OWNER is us (the server creates it right
-        // where we fell and sends it to the owner - AzerothCore's Corpse::UpdateToPlayer). It can
-        // turn up a moment after either state, so this keeps looking until it arrives.
-        m_objects.forEach([&](const object::Object& o) {
-            if (m_death.corpseGuid != 0 || o.type() != net::ObjectTypeId::Corpse) {
-                return;
-            }
-            if (o.u64(net::uf::CORPSE_FIELD_OWNER) == playerGuid()) {
-                m_death.corpseGuid = o.guid();
-                log::debug("session: our corpse is {:#x}", o.guid());
-            } else if (!m_sawForeignCorpse) {
-                m_sawForeignCorpse = true;
-                log::debug("session: a corpse {:#x} belonging to someone else", o.guid());
-            }
-        });
+        findOwnCorpse();
     }
+}
+
+void Session::firstLifeCheck(bool isDead, bool isGhost) {
+    m_death.loggedLife = true;
+    askForChannels(); // which channels we are on is only knowable by asking
+    // The account's data times (the glue screens send this before the character list; the server answers in
+    // the world too). The character's arrive by themselves on entering it.
+    send(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES);
+    if (const auto* self = m_objects.find(playerGuid())) {
+        // A ghost has 1 health, so it is not dead by its health: the flag says it (T-0220).
+        std::string_view state = isDead ? "dead" : "alive";
+        if (isGhost) {
+            state = "a ghost";
+        }
+        log::debug("session: our own state at login: {}/{} health, PLAYER_FLAGS {:#x} ({})",
+                   self->u32(net::uf::UNIT_FIELD_HEALTH), self->u32(net::uf::UNIT_FIELD_MAXHEALTH),
+                   self->u32(net::uf::PLAYER_FLAGS), state);
+    }
+}
+
+// The corpse is a CORPSE object whose CORPSE_FIELD_OWNER is us (the server creates it right
+// where we fell and sends it to the owner - AzerothCore's Corpse::UpdateToPlayer). It can
+// turn up a moment after either state, so this keeps looking until it arrives.
+void Session::findOwnCorpse() {
+    m_objects.forEach([&](const object::Object& o) {
+        if (m_death.corpseGuid != 0 || o.type() != net::ObjectTypeId::Corpse) {
+            return;
+        }
+        if (o.u64(net::uf::CORPSE_FIELD_OWNER) == playerGuid()) {
+            m_death.corpseGuid = o.guid();
+            log::debug("session: our corpse is {:#x}", o.guid());
+        } else if (!m_sawForeignCorpse) {
+            m_sawForeignCorpse = true;
+            log::debug("session: a corpse {:#x} belonging to someone else", o.guid());
+        }
+    });
 }
 
 std::vector<Session::LifeEvent> Session::takeLifeEvents() { return std::exchange(m_death.events, {}); }

@@ -706,6 +706,11 @@ private:
     void onChatNotice(const net::WorldPacket& p, std::uint32_t now);
     void onChannelList(const net::WorldPacket& p, std::uint32_t now);
     void onChannelNotify(const net::WorldPacket& p, std::uint32_t now);
+    // onChannelNotify()'s parts: a CHAT_MSG_CHANNEL_NOTICE line with its word; we joined or left; someone else did.
+    static ChatLine channelNoticeLine(const net::ChannelNotice& notice, std::string word, std::uint32_t now);
+    void channelYouJoined(const net::ChannelNotice& notice, std::uint32_t now);
+    void channelYouLeft(const net::ChannelNotice& notice, std::uint32_t now);
+    void channelMember(const net::ChannelNotice& notice, std::uint32_t now);
     static void addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void onLootResponse(const net::WorldPacket& p, std::uint32_t now);
     void onInventoryChangeFailure(const net::WorldPacket& p, std::uint32_t now);
@@ -740,6 +745,10 @@ private:
     // Compares our own health and PLAYER_FLAGS with what we last saw and queues a LifeEvent for
     // each change; also notes our corpse when the server creates it. Called from update().
     void checkLifeState(std::uint32_t now);
+    // checkLifeState()'s parts: the first check in the world (channels, account data times, our state logged) and
+    // the search for our corpse.
+    void firstLifeCheck(bool isDead, bool isGhost);
+    void findOwnCorpse();
     // The MovementInfo our mover sends now: the app's state with m_moverFlags merged in. Every ack
     // for a server-imposed state change answers with this.
     [[nodiscard]] net::MovementInfo moverInfo(std::uint32_t time);

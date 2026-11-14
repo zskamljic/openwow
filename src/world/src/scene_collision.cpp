@@ -471,10 +471,54 @@ std::optional<double> TerrainCollision::height(double x, double y) const {
     return h ? std::optional<double>(*h) : std::nullopt;
 }
 
+namespace {
+
+// One chunk's ground triangles under [x0, x1] x [y0, y1]: four per cell around its inner vertex, facing up, holes
+// left out; relative to `origin`.
+template <typename Chunk>
+void chunkTriangles(const Chunk& c, const glm::dvec3& origin, double x0, double x1, double y0, double y1,
+                    std::vector<CollisionTriangle>& out) {
+    constexpr double kUnit = formats::kUnitSize;
+    const auto cell = [&](float corner, double w) {
+        return std::clamp(static_cast<int>(std::floor((corner - w) / kUnit)), 0, 7);
+    };
+    const auto vertex = [&](float r, float q, std::size_t i) {
+        return glm::vec3(static_cast<float>(c.position[0] - r * kUnit - origin.x),
+                         static_cast<float>(c.position[1] - q * kUnit - origin.y),
+                         static_cast<float>(c.position[2] + c.heights[i] - origin.z));
+    };
+    for (int r = cell(c.position[0], x1); r <= cell(c.position[0], x0); ++r) {
+        for (int q = cell(c.position[1], y1); q <= cell(c.position[1], y0); ++q) {
+            if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
+                continue;
+            }
+            const auto rf = static_cast<float>(r);
+            const auto qf = static_cast<float>(q);
+            const auto outer = [&](int dr, int dq) {
+                return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),
+                              (static_cast<std::size_t>(r + dr) * 17) + static_cast<std::size_t>(q + dq));
+            };
+            const glm::vec3 centre =
+                vertex(rf + 0.5f, qf + 0.5f, (static_cast<std::size_t>(r) * 17) + 9 + static_cast<std::size_t>(q));
+            const std::array<glm::vec3, 4> ring{outer(0, 0), outer(0, 1), outer(1, 1), outer(1, 0)};
+            for (std::size_t k = 0; k < 4; ++k) {
+                auto t = CollisionTriangle::make(centre, ring[k], ring[(k + 1) % 4]);
+                if (t && t->normal.z < 0.0f) {
+                    t = CollisionTriangle::make(centre, ring[(k + 1) % 4], ring[k]);
+                }
+                if (t) {
+                    out.push_back(*t);
+                }
+            }
+        }
+    }
+}
+
+} // namespace
+
 void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                           std::vector<CollisionTriangle>& out) const {
     constexpr double kTile = 1600.0 / 3.0;
-    constexpr double kUnit = formats::kUnitSize;
     const double x0 = origin.x + lo.x;
     const double x1 = origin.x + hi.x;
     const double y0 = origin.y + lo.y;
@@ -487,42 +531,9 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
     for (int row = std::max(chunkIndex(x1), 0); row <= std::min(chunkIndex(x0), kLast); ++row) {
         for (int col = std::max(chunkIndex(y1), 0); col <= std::min(chunkIndex(y0), kLast); ++col) {
             const auto it = m_tiles.find(formats::TileCoord{.tx = col / 16, .ty = row / 16}.key());
-            if (it == m_tiles.end()) {
-                continue;
-            }
-            const auto& c = it->second[static_cast<std::size_t>((row % 16) * 16 + col % 16)];
-            const auto cell = [&](float corner, double w) {
-                return std::clamp(static_cast<int>(std::floor((corner - w) / kUnit)), 0, 7);
-            };
-            const auto vertex = [&](float r, float q, std::size_t i) {
-                return glm::vec3(static_cast<float>(c.position[0] - r * kUnit - origin.x),
-                                 static_cast<float>(c.position[1] - q * kUnit - origin.y),
-                                 static_cast<float>(c.position[2] + c.heights[i] - origin.z));
-            };
-            for (int r = cell(c.position[0], x1); r <= cell(c.position[0], x0); ++r) {
-                for (int q = cell(c.position[1], y1); q <= cell(c.position[1], y0); ++q) {
-                    if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
-                        continue;
-                    }
-                    const auto rf = static_cast<float>(r);
-                    const auto qf = static_cast<float>(q);
-                    const auto outer = [&](int dr, int dq) {
-                        return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),
-                                      (static_cast<std::size_t>(r + dr) * 17) + static_cast<std::size_t>(q + dq));
-                    };
-                    const glm::vec3 centre = vertex(
-                        rf + 0.5f, qf + 0.5f, (static_cast<std::size_t>(r) * 17) + 9 + static_cast<std::size_t>(q));
-                    const std::array<glm::vec3, 4> ring{outer(0, 0), outer(0, 1), outer(1, 1), outer(1, 0)};
-                    for (std::size_t k = 0; k < 4; ++k) {
-                        auto t = CollisionTriangle::make(centre, ring[k], ring[(k + 1) % 4]);
-                        if (t && t->normal.z < 0.0f) {
-                            t = CollisionTriangle::make(centre, ring[(k + 1) % 4], ring[k]);
-                        }
-                        if (t) {
-                            out.push_back(*t);
-                        }
-                    }
-                }
+            if (it != m_tiles.end()) {
+                chunkTriangles(it->second[static_cast<std::size_t>((row % 16) * 16 + col % 16)], origin, x0, x1, y0, y1,
+                               out);
             }
         }
     }

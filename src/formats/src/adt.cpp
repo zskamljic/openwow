@@ -14,46 +14,58 @@
 namespace ow::formats {
 namespace {
 
+using AlphaMap = std::array<std::uint8_t, 64UZ * 64>;
+
+// An RLE-compressed 8-bit alpha map: a count byte, its top bit set for a fill of the next byte, else a copy.
+void decodeAlphaRle(std::span<const std::uint8_t> src, AlphaMap& out) {
+    std::size_t o = 0;
+    std::size_t i = 0;
+    while (o < out.size() && i < src.size()) {
+        const std::uint8_t info = src[i++];
+        const std::size_t count = info & 0x7F;
+        if ((info & 0x80) != 0) { // fill
+            const std::uint8_t v = i < src.size() ? src[i++] : 0;
+            for (std::size_t k = 0; k < count && o < out.size(); ++k) {
+                out[o++] = v;
+            }
+        } else { // copy
+            for (std::size_t k = 0; k < count && o < out.size() && i < src.size(); ++k) {
+                out[o++] = src[i++];
+            }
+        }
+    }
+}
+
+// A 4-bit alpha map, low nibble first.
+void decodeAlpha4(std::span<const std::uint8_t> src, bool fixAlpha, AlphaMap& out) {
+    for (std::size_t i = 0; i < 2048 && i < src.size(); ++i) {
+        out[i * 2] = static_cast<std::uint8_t>((src[i] & 0x0F) * 17);
+        out[i * 2 + 1] = static_cast<std::uint8_t>((src[i] >> 4) * 17);
+    }
+    if (fixAlpha) { // only 63x63 texels are meaningful: replicate the last row and column
+        for (int y = 0; y < 64; ++y) {
+            out[y * 64 + 63] = out[y * 64 + 62];
+        }
+        for (int x = 0; x < 64; ++x) {
+            out[63 * 64 + x] = out[62 * 64 + x];
+        }
+    }
+}
+
 // Decodes one layer's alpha map into 64x64 8-bit values.
 void decodeAlpha(std::span<const std::uint8_t> mcal, const AdtLayer& layer, bool bigAlpha, bool fixAlpha,
-                 std::array<std::uint8_t, 64UZ * 64>& out) {
+                 AlphaMap& out) {
     out.fill(0);
     if (layer.alphaOffset >= mcal.size()) {
         return;
     }
     const auto src = mcal.subspan(layer.alphaOffset);
-    if ((layer.flags & 0x200) != 0u) { // RLE-compressed 8-bit
-        std::size_t o = 0;
-        std::size_t i = 0;
-        while (o < out.size() && i < src.size()) {
-            const std::uint8_t info = src[i++];
-            const std::size_t count = info & 0x7F;
-            if ((info & 0x80) != 0) { // fill
-                const std::uint8_t v = i < src.size() ? src[i++] : 0;
-                for (std::size_t k = 0; k < count && o < out.size(); ++k) {
-                    out[o++] = v;
-                }
-            } else { // copy
-                for (std::size_t k = 0; k < count && o < out.size() && i < src.size(); ++k) {
-                    out[o++] = src[i++];
-                }
-            }
-        }
+    if ((layer.flags & 0x200) != 0u) {
+        decodeAlphaRle(src, out);
     } else if (bigAlpha) {
         std::memcpy(out.data(), src.data(), std::min(src.size(), out.size()));
-    } else { // 4-bit, low nibble first
-        for (std::size_t i = 0; i < 2048 && i < src.size(); ++i) {
-            out[i * 2] = static_cast<std::uint8_t>((src[i] & 0x0F) * 17);
-            out[i * 2 + 1] = static_cast<std::uint8_t>((src[i] >> 4) * 17);
-        }
-        if (fixAlpha) { // only 63x63 texels are meaningful: replicate the last row and column
-            for (int y = 0; y < 64; ++y) {
-                out[y * 64 + 63] = out[y * 64 + 62];
-            }
-            for (int x = 0; x < 64; ++x) {
-                out[63 * 64 + x] = out[62 * 64 + x];
-            }
-        }
+    } else {
+        decodeAlpha4(src, fixAlpha, out);
     }
 }
 
