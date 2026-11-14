@@ -13,9 +13,9 @@
 
 namespace ow::net {
 
-inline constexpr std::size_t kEquipmentSetSlots = 19;   // the equipment slots 0..18
-inline constexpr std::size_t kMaxEquipmentSets = 10;    // the client keeps at most ten (0x005AF460)
-inline constexpr std::uint64_t kIgnoredSlot = 1;        // a slot the set leaves as it is
+inline constexpr std::size_t kEquipmentSetSlots = 19;       // the equipment slots 0..18
+inline constexpr std::size_t kMaxEquipmentSets = 10;        // the client keeps at most ten (0x005AF460)
+inline constexpr std::uint64_t kIgnoredSlot = 1;            // a slot the set leaves as it is
 inline constexpr std::size_t kEquipmentSetNameSize = 0x80;  // record +0x114
 inline constexpr std::size_t kEquipmentSetIconSize = 0x100; // record +0x14
 

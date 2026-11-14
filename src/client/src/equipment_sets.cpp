@@ -98,11 +98,10 @@ Session::EquipmentSetSave Session::saveEquipmentSet(std::string_view name, std::
         return EquipmentSetSave::Refused;
     }
     // orig: 0x005AE530: the first index 0..9 no set has.
-    const auto free = std::ranges::find_if(std::views::iota(0U, static_cast<std::uint32_t>(net::kMaxEquipmentSets)),
-                                           [this](std::uint32_t i) {
-                                               return !std::ranges::contains(m_equipmentSets, i,
-                                                                             &net::EquipmentSetRecord::index);
-                                           });
+    const auto free = std::ranges::find_if(
+        std::views::iota(0U, static_cast<std::uint32_t>(net::kMaxEquipmentSets)), [this](std::uint32_t i) {
+            return !std::ranges::contains(m_equipmentSets, i, &net::EquipmentSetRecord::index);
+        });
     if (*free >= net::kMaxEquipmentSets) {
         return EquipmentSetSave::Refused;
     }

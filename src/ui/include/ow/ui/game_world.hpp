@@ -217,7 +217,8 @@ struct MacroView {
 /// What saving an equipment set did (client::Session::EquipmentSetSave): sent, kept back (the set waits for the
 /// server's SMSG_EQUIPMENT_SET_SAVED: the client sends and fires nothing), or refused (no room for a new one).
 enum class EquipmentSetSave : std::uint8_t { Sent, Held, Refused };
-/// An SMSG_EQUIPMENT_SET_USE_RESULT: the result (0 success, 4 the bags are full) and the set's name, if it is still kept.
+/// An SMSG_EQUIPMENT_SET_USE_RESULT: the result (0 success, 4 the bags are full) and the set's name, if it is still
+/// kept.
 struct EquipmentSwapResult {
     std::uint8_t result = 0;
     std::optional<std::string> name;

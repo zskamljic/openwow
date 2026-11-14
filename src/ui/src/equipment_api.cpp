@@ -19,6 +19,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace ow::ui {
 
@@ -197,7 +199,7 @@ int getNumEquipmentSets(lua_State* L) {
 // what the client keys it by); nothing past the list. A position outside 1..10 is an error.
 int getEquipmentSetInfo(lua_State* L) {
     const int position = lua::truncatedArg(L, 1, "Usage: GetEquipmentSetInfo(setIndex)");
-    if (position < 1 || position > static_cast<int>(net::kMaxEquipmentSets)) {
+    if (position < 1 || std::cmp_greater(position, net::kMaxEquipmentSets)) {
         return lua::raise(L, "Usage: GetEquipmentSetInfo(setIndex)");
     }
     const GameWorld* world = lua::worldOf(L);
@@ -249,10 +251,10 @@ int getEquipmentSetItemIds(lua_State* L) {
     pushResultTable(L);
     for (std::size_t i = 0; i < kSlots; ++i) {
         const std::uint64_t guid = set->items[i];
-        double value = static_cast<double>(guid); // 0 or 1
+        auto value = static_cast<double>(guid); // 0 or 1
         if (guid > net::kIgnoredSlot) {
             const auto* item = world->objects().find(guid);
-            value = item != nullptr ? item->u32(uf::OBJECT_FIELD_ENTRY) : kItemMissing;
+            value = item != nullptr ? static_cast<double>(item->u32(uf::OBJECT_FIELD_ENTRY)) : kItemMissing;
         }
         setSlot(L, i, value);
     }
@@ -264,7 +266,7 @@ int getEquipmentSetItemIds(lua_State* L) {
 struct LocationSearch {
     const net::EquipmentSetRecord& set;
     std::vector<std::size_t> pending; ///< the set slots not found yet, in slot order
-    lua_State* L;
+    lua_State* state;
 
     void offer(std::uint64_t guid, int location) {
         if (guid == 0) {
@@ -272,7 +274,7 @@ struct LocationSearch {
         }
         const auto it = std::ranges::find_if(pending, [&](std::size_t s) { return set.items[s] == guid; });
         if (it != pending.end()) {
-            setSlot(L, *it, location);
+            setSlot(state, *it, location);
             pending.erase(it);
         }
     }
@@ -294,7 +296,7 @@ int getEquipmentSetLocations(lua_State* L) {
         return 0;
     }
     pushResultTable(L);
-    LocationSearch search{.set = *set, .pending = {}, .L = L};
+    LocationSearch search{.set = *set, .pending = {}, .state = L};
     for (std::size_t i = 0; i < kSlots; ++i) {
         if (set->items[i] <= net::kIgnoredSlot) {
             setSlot(L, i, static_cast<double>(set->items[i]));
@@ -365,7 +367,8 @@ Found findForUse(const GameWorld& world, std::uint64_t guid) {
             continue;
         }
         // orig: a buyback slot, or the bank's without a banker (never open here), is not taken.
-        if ((slot >= kBuybackStart && slot < kBuybackEnd) || (slot >= invslot::kBankStart && slot < invslot::kBankBags)) {
+        if ((slot >= kBuybackStart && slot < kBuybackEnd) ||
+            (slot >= invslot::kBankStart && slot < invslot::kBankBags)) {
             out.slot.slot = 0;
             return out;
         }
@@ -388,8 +391,24 @@ Found findForUse(const GameWorld& world, std::uint64_t guid) {
     return out;
 }
 
-// UseEquipmentSet("name") (orig: 0x005AF380 -> 0x005ADA20): true once CMSG_EQUIPMENT_SET_USE is sent, else nil. Refused:
-// the manager off (EQUIPMENT_MANAGER_IS_DISABLED), a use pending (silently), an item on the cursor
+/// One slot of the use packet outside combat's limits: ignored and empty as they are, else the item where we keep it;
+/// not found (no object, or nowhere 0x006D6820 takes it): sent as ignored, with the bag and slot the search left.
+Found useSlot(const GameWorld& world, std::uint64_t guid) {
+    if (guid <= net::kIgnoredSlot) {
+        return {.found = true, .slot = {.item = guid, .bag = 0, .slot = 0}};
+    }
+    Found found;
+    if (world.objects().find(guid) != nullptr) {
+        found = findForUse(world, guid);
+    }
+    if (!found.found) {
+        found.slot.item = net::kIgnoredSlot;
+    }
+    return found;
+}
+
+// UseEquipmentSet("name") (orig: 0x005AF380 -> 0x005ADA20): true once CMSG_EQUIPMENT_SET_USE is sent, else nil.
+// Refused: the manager off (EQUIPMENT_MANAGER_IS_DISABLED), a use pending (silently), an item on the cursor
 // (SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW). In combat only the weapon slots (15..17) are sent, the others as ignored (a
 // different item there: EQUIPMENT_MANAGER_COMBAT_SWAP, once); an item not found is sent as ignored
 // (EQUIPMENT_MANAGER_MISSING_ITEM, once). Then EQUIPMENT_SWAP_PENDING.
@@ -419,7 +438,6 @@ int useEquipmentSet(lua_State* L) {
     bool combatShown = false;
     for (std::size_t i = 0; i < kSlots; ++i) {
         const std::uint64_t guid = set->items[i];
-        auto& out = slots[i];
         if (combat && (i < kMainHand || i > kRanged)) {
             const std::uint64_t worn = itemGuid(*world, {.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(i)});
             if (!combatShown && guid != net::kIgnoredSlot && worn != guid) {
@@ -428,35 +446,23 @@ int useEquipmentSet(lua_State* L) {
             }
             continue;
         }
-        if (guid == net::kIgnoredSlot) {
-            continue;
-        }
-        if (guid == 0) {
-            out.item = 0;
-            continue;
-        }
-        Found found;
-        if (world->objects().find(guid) != nullptr) {
-            found = findForUse(*world, guid);
-            out = found.slot;
-        }
-        if (!found.found) {
-            out.item = net::kIgnoredSlot;
-            if (!missingShown) {
-                showError(L, "EQUIPMENT_MANAGER_MISSING_ITEM", set->name);
-                missingShown = true;
-            }
+        const Found found = useSlot(*world, guid);
+        slots[i] = found.slot;
+        if (!found.found && !missingShown) {
+            showError(L, "EQUIPMENT_MANAGER_MISSING_ITEM", set->name);
+            missingShown = true;
         }
     }
     world->useEquipmentSet(set->index, slots);
     lua::fireEvent(L, "EQUIPMENT_SWAP_PENDING");
-    lua_pushboolean(L, 1);
+    lua::pushBoolean(L, true);
     return 1;
 }
 
-// SaveEquipmentSet("name", iconIndex) (orig: 0x005AF9C0): only once the server's list has come (else nothing). The icon:
-// a negative index the item worn in slot -index (its inventory icon), a positive one the macro icon list's (not built
-// yet: none), INV_Misc_QuestionMark without one. A name taken saves that set again; else a new set, an error past ten.
+// SaveEquipmentSet("name", iconIndex) (orig: 0x005AF9C0): only once the server's list has come (else nothing). The
+// icon: a negative index the item worn in slot -index (its inventory icon), a positive one the macro icon list's (not
+// built yet: none), INV_Misc_QuestionMark without one. A name taken saves that set again; else a new set, an error past
+// ten.
 int saveEquipmentSet(lua_State* L) {
     constexpr const char* kUsage = R"(Usage: SaveEquipmentSet("setName", iconIndex))";
     GameWorld* world = lua::worldOf(L);
@@ -476,7 +482,7 @@ int saveEquipmentSet(lua_State* L) {
         // orig: abs(index) - 1, the worn item's ItemDisplay_InventoryIcon. Not done: the pending-swap copy 0x006DE330
         // and the item flag +0xBC 0x10000 the client checks first.
         const int slot = -iconIndex - 1;
-        if (slot < static_cast<int>(kSlots)) {
+        if (std::cmp_less(slot, kSlots)) {
             if (const auto* item = itemAt(*world, {.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)})) {
                 const std::uint32_t display = itemKind(*world, item->u32(uf::OBJECT_FIELD_ENTRY)).displayId;
                 icon = display != 0 ? world->itemIcon(display) : std::string();
@@ -538,7 +544,7 @@ int deleteEquipmentSet(lua_State* L) {
 /// The 0-based equipment slot of argument 1 (1..19), else `usage` is raised.
 std::size_t ignoreSlotArg(lua_State* L, const char* usage) {
     const int slot = lua::truncatedArg(L, 1, usage);
-    if (slot < 1 || slot > static_cast<int>(kSlots)) {
+    if (slot < 1 || std::cmp_greater(slot, kSlots)) {
         lua::raise(L, "{}", usage);
     }
     return static_cast<std::size_t>(slot - 1);

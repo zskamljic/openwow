@@ -38,6 +38,7 @@ add_executable(ow_tests
     session_test.cpp
     session_world_state_test.cpp
     session_login_state_test.cpp
+    session_equipment_set_test.cpp
     session_inventory_test.cpp
     stand_state_test.cpp
     stand_state_rules_test.cpp
@@ -95,6 +96,7 @@ add_executable(ow_tests
     utf8_test.cpp
     textures_test.cpp
     ui_action_test.cpp
+    ui_equipment_set_test.cpp
     ui_macro_test.cpp
     ui_chat_test.cpp
     ui_log_lines_test.cpp

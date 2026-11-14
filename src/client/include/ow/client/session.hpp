@@ -14,7 +14,6 @@
 
 #include "ow/client/interact.hpp"
 #include "ow/client/macros.hpp"
-#include "ow/net/equipment_set.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
 #include "ow/client/transport.hpp"
@@ -22,6 +21,7 @@
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
+#include "ow/net/equipment_set.hpp"
 #include "ow/net/gossip.hpp"
 #include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
@@ -479,14 +479,17 @@ public:
     // CMSG_DELETEEQUIPMENT_SET sent with its guid. False when no set has that name.
     bool deleteEquipmentSet(std::string_view name);
     // UseEquipmentSet's packet (0x005ADA20): sent, and the use pending until SMSG_EQUIPMENT_SET_USE_RESULT.
-    void useEquipmentSet(std::uint32_t index, const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots);
+    void useEquipmentSet(std::uint32_t index,
+                         const std::array<net::EquipmentSetUseSlot, net::kEquipmentSetSlots>& slots);
     // The SMSG_EQUIPMENT_SET_USE_RESULTs since the last call: the result (0 success) and the name of the set the use
     // was for, as the client looks it up when the answer comes (nullopt for a set gone since).
     struct EquipmentSwapResult {
         std::uint8_t result = 0;
         std::optional<std::string> name;
     };
-    [[nodiscard]] std::vector<EquipmentSwapResult> takeEquipmentSwapResults() { return std::exchange(m_swapResults, {}); }
+    [[nodiscard]] std::vector<EquipmentSwapResult> takeEquipmentSwapResults() {
+        return std::exchange(m_swapResults, {});
+    }
     // How many SMSG_CANCEL_COMBAT have come: the HUD runs the client's combat cancel (0x006E1660) on a change.
     [[nodiscard]] std::uint32_t combatCancels() const { return m_combatCancels; }
     const SpellState& spells() const { return m_spells; }
