@@ -12,9 +12,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
 #include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <string_view>
@@ -72,9 +72,7 @@ std::uint32_t spellAt(const GameWorld* world, const Pick& pick) {
     return pick.index < list.size() ? list[pick.index] : 0;
 }
 
-bool hasPlayer(const GameWorld* world) {
-    return world != nullptr && world->objects().find(world->player()) != nullptr;
-}
+bool hasPlayer(const GameWorld* world) { return world != nullptr && world->objects().find(world->player()) != nullptr; }
 
 // GetNumCompanions(type) (orig: 0x0053C2A0): the list's count.
 int getNumCompanions(lua_State* L) {
@@ -100,8 +98,8 @@ int getCompanionInfo(lua_State* L) {
         return 0;
     }
     lua_pushnumber(L, spell->creature);
-    const auto name = spell->creature != 0 ? world->creatureName(static_cast<std::uint32_t>(spell->creature))
-                                           : std::string_view();
+    const auto name =
+        spell->creature != 0 ? world->creatureName(static_cast<std::uint32_t>(spell->creature)) : std::string_view();
     if (name.empty()) {
         lua_pushnil(L);
     } else {
@@ -198,7 +196,8 @@ int summonRandomCritter(lua_State* L) {
     }
     const auto list = world->companions(CompanionType::Critter);
     if (!list.empty()) {
-        world->castSpell(list[static_cast<std::size_t>(std::rand()) % list.size()]); // NOLINT(cert-msc30-c,cert-msc50-cpp): the client's rand()
+        static std::minstd_rand random{std::random_device{}()}; // the client: the CRT's rand()
+        world->castSpell(list[std::uniform_int_distribution<std::size_t>(0, list.size() - 1)(random)]);
     }
     return 0;
 }

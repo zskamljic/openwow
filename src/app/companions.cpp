@@ -102,7 +102,8 @@ void Companions::update(const Spellbook& book, client::Session& session) {
     } else if (spells.known() != m_known) {
         // SMSG_REMOVED_SPELL / SMSG_LEARNED_SPELL / SMSG_SUPERCEDED_SPELL: the old goes before the new comes.
         const auto& now = spells.known();
-        std::vector<std::uint32_t> gone, come;
+        std::vector<std::uint32_t> gone;
+        std::vector<std::uint32_t> come;
         std::ranges::set_difference(m_known, now, std::back_inserter(gone));
         std::ranges::set_difference(now, m_known, std::back_inserter(come));
         m_known = now;
@@ -149,9 +150,11 @@ void Companions::add(const Spellbook& book, client::Session& session, std::uint3
 // (GameError_Show 0x3E, ERR_LEARN_COMPANION_S with the creature's name), the sort, COMPANION_LEARNED.
 void Companions::learned(const Spellbook& book, client::Session& session, std::uint32_t creature) {
     const auto* name = session.creatureName(creature, 0);
-    m_events.push_back({.kind = ui::CompanionEvent::Kind::Announce,
-                        .type = {},
-                        .learnedName = name != nullptr ? name->name : std::string()});
+    m_events.push_back({
+        .kind = ui::CompanionEvent::Kind::Announce,
+        .type = {},
+        .learnedName = name != nullptr ? name->name : std::string(),
+    });
     sort(book, session);
     m_events.push_back({.kind = ui::CompanionEvent::Kind::Learned, .type = {}, .learnedName = {}});
 }

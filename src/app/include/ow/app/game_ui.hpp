@@ -206,8 +206,8 @@ public:
     [[nodiscard]] bool wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const override;
 
 private:
-    client::Session* m_session;                      // never null; the name caches ask the server, so not const
-    bool m_equipmentManager = false;                 // the equipmentManager CVar (setEquipmentManager)
+    client::Session* m_session;      // never null; the name caches ask the server, so not const
+    bool m_equipmentManager = false; // the equipmentManager CVar (setEquipmentManager)
     Companions m_companions;
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call

@@ -37,8 +37,8 @@ enum class SpellTarget : std::uint8_t {
 
 // Spell.dbc attribute bits the rules read (Attributes is word 0, AttributesEx word 1, ...).
 // Shared by spell_rules.cpp and spell_bar.cpp; every one is defined here and only here (T-0179, T-0269).
-constexpr std::uint32_t kEffectSpellSummon = 28; // SPELL_EFFECT_SUMMON
-constexpr std::uint32_t kAuraMounted = 78;       // SPELL_AURA_MOUNTED
+constexpr std::uint32_t kEffectSpellSummon = 28;  // SPELL_EFFECT_SUMMON
+constexpr std::uint32_t kAuraMounted = 78;        // SPELL_AURA_MOUNTED
 constexpr std::uint32_t kSummonSlotCompanion = 5; // SummonProperties' slot of a companion (a critter)
 constexpr std::uint32_t kAttr0Ranged = 0x00000002;
 constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x00000030; // either bit

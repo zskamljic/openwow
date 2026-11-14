@@ -59,8 +59,8 @@ struct SpellView {
     bool channelNamed = false; ///< AttributesEx 0x20000000: the player's channel bar shows its name too
     bool reagents = false;     ///< a Reagent with a ReagentCount above 0 (IsConsumableAction, orig: 0x005A9360)
     /// A companion (Spell_IsCompanion 0x008009B0) and its list; nothing for any other spell.
-    std::optional<CompanionType> companion{};
-    std::int32_t creature = 0; ///< EffectMiscValue[0]: a companion's creature (GetCompanionInfo's first value)
+    std::optional<CompanionType> companion;
+    std::int32_t creature = 0;      ///< EffectMiscValue[0]: a companion's creature (GetCompanionInfo's first value)
     std::uint32_t activeIconId = 0; ///< activeIconID: GetCompanionInfo shows activeIcon only with one
 };
 

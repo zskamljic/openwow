@@ -57,7 +57,7 @@ struct ActionWorld : ow::ui::GameWorld {
     std::uint32_t shooting = 0;                                    // the auto-repeat spell
     std::map<std::uint32_t, ow::ui::MacroView> macros;
     std::array<std::vector<std::uint32_t>, 2> companionLists;
-    std::vector<std::uint32_t> on;           // spellOn's answer
+    std::vector<std::uint32_t> on;                  // spellOn's answer
     std::map<std::uint32_t, std::string> creatures; // creatureName's
     std::span<const std::uint32_t> companions(ow::ui::CompanionType type) const override {
         return type == ow::ui::CompanionType::Unknown ? std::span<const std::uint32_t>()
@@ -164,6 +164,7 @@ struct ActionWorld : ow::ui::GameWorld {
             .icon = std::move(icon),
             .activeIcon = {},
             .castTime = 2500,
+            .companion = std::nullopt,
         };
         return s;
     }
@@ -336,7 +337,9 @@ TEST_CASE("actions: what a slot holds") {
 // functions say of a companion (0x005A8F10, 0x00515200).
 TEST_CASE("actions: companions") {
     ActionUi ui;
-    constexpr std::uint32_t kBombay = 10673, kRex = 10674, kHorse = 458;
+    constexpr std::uint32_t kBombay = 10673;
+    constexpr std::uint32_t kRex = 10674;
+    constexpr std::uint32_t kHorse = 458;
     auto& cat = ui.world.spell(kBombay, "Bombay Cat", "", "Interface\\Icons\\INV_Box_PetCarrier_01");
     cat.companion = ow::ui::CompanionType::Critter;
     cat.creature = 7385;
@@ -349,8 +352,10 @@ TEST_CASE("actions: companions") {
     ui.world.companionLists = {std::vector<std::uint32_t>{kRex, kBombay}, std::vector<std::uint32_t>{kHorse}};
     ui.world.creatures[7385] = "Bombay Cat";
 
-    CHECK(ui.eval("out = GetNumCompanions('CRITTER') .. GetNumCompanions('mount') .. GetNumCompanions(1 == 1 and 'Mount')") ==
-          "211");
+    CHECK(
+        ui.eval(
+            "out = GetNumCompanions('CRITTER') .. GetNumCompanions('mount') .. GetNumCompanions(1 == 1 and 'Mount')") ==
+        "211");
     CHECK(ui.eval("out = select(2, pcall(GetNumCompanions, 'PET'))") == "Usage: GetNumCompanions(type)");
     // creature, its name (nil while not cached), spell, icon, on (1 or nil); nothing past the end.
     CHECK(ui.eval("local c, n, s, i, a = GetCompanionInfo('CRITTER', 2) out = c .. n .. s .. i .. tostring(a)") ==

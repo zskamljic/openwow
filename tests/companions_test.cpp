@@ -153,8 +153,10 @@ TEST_CASE("companions: the lists, their sort by name and the events" * doctest::
 
     // The player's critter changed: COMPANION_UPDATE "CRITTER"; and it is on for the spell that summons its creature.
     const std::uint64_t critter = 0xF130000000000000ULL | (std::uint64_t{creatureOf(book, kBombayCat)} << 24) | 0x42;
-    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_CRITTER, static_cast<std::uint32_t>(critter)},
-                                        {uf::UNIT_FIELD_CRITTER + 1, static_cast<std::uint32_t>(critter >> 32)}});
+    f.setValues(SessionFixture::kSelf, {
+                                           {uf::UNIT_FIELD_CRITTER, static_cast<std::uint32_t>(critter)},
+                                           {uf::UNIT_FIELD_CRITTER + 1, static_cast<std::uint32_t>(critter >> 32)},
+                                       });
     companions.update(book, session);
     {
         const auto events = companions.takeEvents();
