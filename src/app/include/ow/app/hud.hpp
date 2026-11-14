@@ -367,8 +367,8 @@ private:
     const core::CVar* m_autoRangedCombat = nullptr;   // autoRangedCombat
     // The auto-ranged-combat switch (orig: player +0x1858 bits 2, 4, 8 and the idle-event tick 0x006E2BE0; T-0432).
     struct AutoCombat {
-        bool armed = false;       // bit 2: the tick runs
-        bool outOfMelee = false;  // bit 4: started (or switched) out of melee range
+        bool armed = false;        // bit 2: the tick runs
+        bool outOfMelee = false;   // bit 4: started (or switched) out of melee range
         bool leaveAtRange = false; // bit 8: disarm instead of shooting (StartAttack's third argument)
     };
     AutoCombat m_autoCombat;

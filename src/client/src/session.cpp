@@ -1313,11 +1313,14 @@ void Session::onSwingError(const net::WorldPacket& p, std::uint32_t) {
     }
     m_swingErrors.push_back(*error);
     log::debug("session: swing refused ({:#x})", p.opcode);
+    // orig: NetClient_HandleCombat 0x00756800: a dead target or one we cannot attack calls the combat off
+    // (CGPlayer_C_OnCancelCombat 0x006E1660), as SMSG_CANCEL_COMBAT does.
+    if (*error == net::SwingError::DeadTarget || *error == net::SwingError::CantAttack) {
+        stopAttack();
+        ++m_combatCancels;
+    }
 }
 
-// The server ended our combat (an empty packet; AzerothCore's Unit::CombatStop). The client stops
-// its own swing if it still has a target: it sends CMSG_ATTACKSTOP itself and lets SMSG_ATTACKSTOP
-// clear the target. orig: NetClient_HandleCancelCombat @ 0x006E2210 -> 0x006E1660 (docs/protocol/combat.md)
 void Session::stopAutoRepeat(bool send) {
     if (m_autoRepeat == 0) {
         return;
@@ -1340,8 +1343,10 @@ void Session::onCancelAutoRepeat(const net::WorldPacket& p, std::uint32_t) {
     }
 }
 
-// SMSG_CANCEL_COMBAT (orig: CGPlayer_C_OnCancelCombat 0x006E1660): the swing stops here; the auto-ranged-combat part
-// is the HUD's (Hud::cancelAutoCombat), which sees combatCancels() change.
+// The server ended our combat (an empty packet; AzerothCore's Unit::CombatStop). The client stops
+// its own swing if it still has a target: it sends CMSG_ATTACKSTOP itself and lets SMSG_ATTACKSTOP
+// clear the target. orig: NetClient_HandleCancelCombat @ 0x006E2210 -> 0x006E1660 (docs/protocol/combat.md)
+// The auto-ranged-combat part of 0x006E1660 is the HUD's (Hud::cancelAutoCombat), which sees combatCancels() change.
 void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
     log::debug("session: the server cancelled our combat");
     stopAttack();

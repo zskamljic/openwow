@@ -1028,7 +1028,8 @@ std::uint32_t SpellBar::rangedAutoAttack(const client::Session& session) const {
     constexpr std::uint32_t kAttr4RangedAutoAttack = 0x1000000;
     std::uint32_t found = 0;
     for (const std::uint32_t id : session.spells().known()) {
-        if (const SpellInfo* info = m_book.find(id); info != nullptr && (info->attributes[4] & kAttr4RangedAutoAttack)) {
+        if (const SpellInfo* info = m_book.find(id);
+            info != nullptr && (info->attributes[4] & kAttr4RangedAutoAttack) != 0) {
             found = id;
         }
     }

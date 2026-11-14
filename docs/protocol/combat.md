@@ -23,8 +23,8 @@ mistake, it makes the server throw `ByteBufferException` (for the request) or pr
 | `0x144` `SMSG_ATTACKSTOP` | S>C | packed attacker, packed target, u32 nowDead (13 bytes for a wolf and a player) |
 | `0x145` `SMSG_ATTACKSWING_NOTINRANGE` | S>C | none |
 | `0x146` `SMSG_ATTACKSWING_BADFACING` | S>C | none |
-| `0x147` `SMSG_ATTACKSWING_CANT_ATTACK` | S>C | none |
-| `0x148` `SMSG_ATTACKSWING_DEADTARGET` | S>C | none |
+| `0x148` `SMSG_ATTACKSWING_DEADTARGET` | S>C | none; the client calls the combat off (0x00756800 -> 0x006E1660) |
+| `0x149` `SMSG_ATTACKSWING_CANT_ATTACK` | S>C | none; the same. (Listed here as 0x147 until T-0432: 0x147 is SMSG_INSTANCE_LOCK_WARNING_QUERY, which the client's combat handler does not take) |
 | `0x14A` `SMSG_ATTACKERSTATEUPDATE` | S>C | packed attacker, packed target, then see below |
 | `0x14E` `SMSG_CANCEL_COMBAT` | S>C | none: the server ended *our* combat (see below) |
 

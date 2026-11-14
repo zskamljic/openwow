@@ -295,16 +295,27 @@ first changes while the second is 0, and the other way round (0x00800A00, 0x007F
   (the spell being shot refused, unless DONT_REPORT; or NOT_READY / SPELL_IN_PROGRESS while shooting a spell with
   AttributesEx3 0x400000, which also sends CMSG_CANCEL_CAST for it), our target's stand state changing (0x0071EE70),
   SMSG_CANCEL_AUTO_REPEAT (0x29C, packed guid, ours: send 0, 0x0072D130) and leaving the world.
-- **Auto ranged combat** (0x00D397CC, the `autoRangedCombat` cvar, default 1, and g_rangedAutoAttackSpell 0x00BE5D84):
-  a timer callback (0x006E2BE0) while in combat with the target: in melee range it swings; otherwise it sets the
-  pending spell and, facing the target, not moving (movement flags & 0x33) and within the ranged spell's range,
-  casts it (Spell_C_CastSpellAsPlayer). SMSG_CANCEL_COMBAT (0x006E1660) clears it and stops the shooting when that
-  is the ranged auto attack. Seen in the original: a hunter's wolf closing in fired START then STOP within 0.3 s.
+- **Auto ranged combat** (0x00D397CC, the `autoRangedCombat` cvar, default 1, and g_rangedAutoAttackSpell 0x00BE5D84,
+  the last known spell with AttributesEx4 0x1000000): CGPlayer_C_StartAttack (0x006E4950) sends no swing while
+  0x006D71E0 gives a ranged spell; at a unit it may attack it arms the idle-event (every frame) tick 0x006E2BE0
+  (player +0x1858 | 2, | 4 when out of melee range). The tick, with the player and the target: no cvar or spell ->
+  0x00D397CC = 0; in melee range (0x0071B820: both combat reaches + 4/3, at least 5, 3D) swing unless swinging,
+  +0x1858 &= ~4; shooting already -> nothing; a target it may not attack -> CGPlayer_C_OnCancelCombat; +0x1858 & 8
+  -> 0x006CF2A0; within the spell's minimum while swinging -> nothing; else stop the swing (0x006D5F70), set
+  0x00D397CC (START) and, with the target ahead (facing vector . delta > 0), neither moving nor turning (movement
+  flags & 0x33) and within the maximum, cast the spell (Spell_C_CastSpellAsPlayer). CGPlayer_C_OnCancelCombat
+  (0x006E1660: SMSG_CANCEL_COMBAT, SMSG_ATTACKSWING_DEADTARGET 0x148 and _CANT_ATTACK 0x149 in 0x00756800,
+  GameUI_ClearTarget 0x005241B0, ...) clears it, stops the shooting when that is the ranged auto attack and disarms
+  the tick. Seen in the original: a hunter's wolf closing in fired START then STOP within 0.3 s; ours (T-0432,
+  Owhunt at a Young Wolf 11.8 yards away, Auto Attack pressed): START, Auto Shot cast, the wolf closes and is
+  meleed, STOP once it dies.
 
-Ours (T-0432): `Session::autoRepeat`, `startAutoRepeat`, `stopAutoRepeat`, SMSG_CANCEL_AUTO_REPEAT; the casts and
-refusals in `SpellBar` (`send`, `refusedAutoRepeat`, `cancel`, the Interrupted event); the target in
-`Hud::setTarget`; the events in `ui::ActionWatch` (polled). Not done: the auto-ranged-combat switch (0x00D397CC),
-the target's stand state stop, and the in-flight casts and animation the stop ends.
+Ours (T-0432): `Session::autoRepeat`, `startAutoRepeat`, `stopAutoRepeat`, `autoRangedPending`, SMSG_CANCEL_AUTO_REPEAT,
+the combat cancels (SMSG_CANCEL_COMBAT, 0x148, 0x149: `combatCancels`); the casts and refusals in `SpellBar` (`send`,
+`refusedAutoRepeat`, `cancel`, the Interrupted event, `rangedAutoAttack`); the target and the switch in `Hud`
+(`setTarget`, `rangedAttackSpell`, `armAutoCombat`, `tickAutoCombat`, `cancelAutoCombat`); the events in
+`ui::ActionWatch` (polled). Not done: the target's stand state stop (0x0071EE70), the in-flight casts and animation
+the stop ends, StartAttack's third argument (+0x1858 | 8) and the cast result 0xBB it records (0x007FE190).
 
 ## Cooldown frames
 

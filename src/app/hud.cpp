@@ -338,6 +338,9 @@ void Hud::setTarget(client::Session& session, std::uint64_t guid) {
     if (guid == 0 || (m_stopOnTargetChange != nullptr && m_stopOnTargetChange->getBool())) {
         session.stopAutoRepeat(true);
     }
+    if (guid == 0) {
+        stopAttack(session); // orig: GameUI_ClearTarget 0x005241B0 -> CGPlayer_C_OnCancelCombat
+    }
 }
 
 std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, const world::World& world,
@@ -892,6 +895,10 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
                  const ObjectPresenter& presenter, const world::Camera& camera) {
     if (m_target != 0 && session.objects().find(m_target) == nullptr) {
         m_target = 0; // gone: out of range
+        // orig: 0x00524350 for the target going away: the shooting stops, then GameUI_ClearTarget 0x005241B0 calls the
+        // combat off (CGPlayer_C_OnCancelCombat).
+        session.stopAutoRepeat(true);
+        stopAttack(session);
     }
     if (m_attacking != 0 && session.objects().find(m_attacking) == nullptr) {
         m_attacking = 0;

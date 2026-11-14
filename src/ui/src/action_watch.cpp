@@ -40,23 +40,7 @@ std::vector<ActionWatch::Event> ActionWatch::poll(const GameWorld& world) {
         m_page = page;
         events.push_back({.name = "ACTIONBAR_PAGE_CHANGED", .args = {}});
     }
-    // orig: 0x00800A00 / 0x00807560 (the spell being shot) and 0x007FE140 (the auto-ranged switch's) fire
-    // START_AUTOREPEAT_SPELL (0x1AD) or STOP_AUTOREPEAT_SPELL (0x1AE) when one changes while the other is 0 (from one
-    // spell to another: the start alone). Polled: the shot's change is looked at first.
-    const std::uint32_t shooting = world.autoRepeatSpell();
-    const std::uint32_t pending = world.autoRangedPending();
-    if (shooting != m_autoRepeat) {
-        m_autoRepeat = shooting;
-        if (m_autoRangedPending == 0) {
-            events.push_back({.name = shooting != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
-        }
-    }
-    if (pending != m_autoRangedPending) {
-        m_autoRangedPending = pending;
-        if (m_autoRepeat == 0) {
-            events.push_back({.name = pending != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
-        }
-    }
+    autoRepeatEvents(world, events);
     if (const int bonus = world.bonusBarOffset(); bonus != m_bonus) {
         m_bonus = bonus; // orig: 0x005A83C0 fires it when the offset changes
         events.push_back({.name = "UPDATE_BONUS_ACTIONBAR", .args = {}});
@@ -192,6 +176,26 @@ void ActionWatch::bookEvents(const GameWorld& world, std::vector<Event>& events)
 // - UPDATE_SHAPESHIFT_FORM when the player's form byte changed (0x006DA130, 0x179; once on entering the world in a
 //   form, 0x006E7F50), or the aura of a form without MOD_SHAPESHIFT came or went on the player (0x00722090 and
 //   0x00727760 on the aura update: Stealth's form byte says it, a paladin aura's does not).
+void ActionWatch::autoRepeatEvents(const GameWorld& world, std::vector<Event>& events) {
+    // orig: 0x00800A00 / 0x00807560 (the spell being shot) and 0x007FE140 (the auto-ranged switch's) fire
+    // START_AUTOREPEAT_SPELL (0x1AD) or STOP_AUTOREPEAT_SPELL (0x1AE) when one changes while the other is 0 (from one
+    // spell to another: the start alone). Polled: the shot's change is looked at first.
+    const std::uint32_t shooting = world.autoRepeatSpell();
+    const std::uint32_t pending = world.autoRangedPending();
+    if (shooting != m_autoRepeat) {
+        m_autoRepeat = shooting;
+        if (m_autoRangedPending == 0) {
+            events.push_back({.name = shooting != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
+        }
+    }
+    if (pending != m_autoRangedPending) {
+        m_autoRangedPending = pending;
+        if (m_autoRepeat == 0) {
+            events.push_back({.name = pending != 0 ? "START_AUTOREPEAT_SPELL" : "STOP_AUTOREPEAT_SPELL", .args = {}});
+        }
+    }
+}
+
 void ActionWatch::formEvents(const GameWorld& world, std::vector<Event>& events) {
     const SpellBook* book = world.spellBook();
     const std::span<const std::uint32_t> forms =
