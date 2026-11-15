@@ -209,7 +209,30 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
 - `GetCursorInfo` (0x00515200): case 3 is "spell", book index + 1, "spell"; case 8 is "macro", index + 1.
 - The spellbook functions take `(index, "bookType")` (0x00540670): the index is 1-based (an FSUB of 1.0), at most
   0x400, and "pet" selects the pet's book. A name such as "Fireball(Rank 2)" is looked up instead.
-  `GetSpellInfo` / `GetSpellCooldown` with one numeric argument take a spell id.
+  `GetSpellInfo` / `GetSpellCooldown` / `GetSpellLink` with one numeric argument take a spell id. A bad index
+  (outside 1..0x400) or a missing argument raises "<name>(): Invalid spell slot" (0x00A0B138), the name from Lua's
+  debug info (0x00817EE0: "UNKNOWN" without one, as under `pcall(GetSpellName, 0)`; a method call's would be
+  "object:name", 0x00817DE0). Measured in the original for all eleven functions that use 0x00540670.
+  `CastSpellByName` (0x00540310) does not use it: it checks for a string itself ("Usage: CastSpellByName(name[,
+  target])", no quotes) and looks the name up on its own.
+- **`GetSpellLink`** (0x005408E0, T-0436): returns the link and the trade link. nil, nil for no spell or a spell
+  with Attributes 0x80 and 0x100 both (836, 1843); nothing at all for a name not in the book (0x00540670 fails).
+  The link (0x0061E4B0): `"%s|Hspell:%d|h[%s]|h%s"` with the colour 0x00AD2AAC -> "|cff71d5ff" (nothing writes it)
+  and "|r" after it. The trade link (0x005DB060) only for a spell whose Effect[0] is TRADE_SKILL (47), whose skill
+  line (SkillLineAbility_Find for the player's race and class, 0x005DA5F0) has SkillLine.CanLink (row +0x1C, the
+  file's byte 220) and a recipe list: `"|cffffd000|Htrade:%d:%d:%d:%I64X:"` spell, the player's slot value and
+  maximum with the permanent bonus (0x0051A250, 0x00594710; slot from 0x006DC1C0, -1 when missing, which the
+  client then reads anyway), the player's guid in upper hex; then one base64 character
+  ("A..Za..z0..9+/") per six recipes, the first recipe in the lowest bit, a bit set when the player knows the spell
+  and the row's race and class masks allow them (0x00810320: 0 allows all; the exclusion masks are not read); then
+  `"|h[%s]|h|r"` with the name. Everything goes into a 0x100 buffer; the client gives up when the bits do not fit.
+  The recipe list (0x00812030, built once, kept at 0x00D3F690 with count 0x00D3F68C, found by 0x008104A0): in
+  SkillLineAbility's table order, each row of a CanLink line other than the one being counted starts an entry
+  (row, 1); a row of the counted line adds 1; any other row ends the count. A line's first entry is the one found,
+  so it is the run starting at its first row: Tailoring 439 rows from 3908 (all of its rows are in one run).
+  Measured on Owcastbar after `.learn 2550 2538 2540 3273 3275`, ours and the original the same:
+  `|cffffd000|Htrade:2550:1:75:432:HAAAAABAEAAAAAAAAAAAAAAAAAAAAAA|h[Cooking]|h|r`,
+  `|cffffd000|Htrade:3273:1:75:432:FAAAAA|h[First Aid]|h|r`.
 - `UnitCastingInfo` (0x00611DF0) gives the start and end in ms and the castID (the cast-count byte, CGUnit_C+0xA5C).
   isTradeSkill and notInterruptible are booleans (false, not nil); notInterruptible (0x0071AB20) is not modelled.
 - `UnitChannelInfo` (0x00612090) gives the same eight values without the castID, from the unit's channel

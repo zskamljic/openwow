@@ -407,9 +407,11 @@ std::vector<Spellbook::LinkRecipe> Spellbook::linkRecipes(std::uint32_t skillLin
     recipes.reserve(found->second.second);
     for (std::uint32_t i = 0; i < found->second.second; ++i) {
         const auto row = abilities->get().file()->record(found->second.first + i);
-        recipes.push_back({.spell = row.getUInt32(A::kSpell),
-                           .raceMask = row.getUInt32(A::kRaceMask),
-                           .classMask = row.getUInt32(A::kClassMask)});
+        recipes.push_back({
+            .spell = row.getUInt32(A::kSpell),
+            .raceMask = row.getUInt32(A::kRaceMask),
+            .classMask = row.getUInt32(A::kClassMask),
+        });
     }
     return recipes;
 }

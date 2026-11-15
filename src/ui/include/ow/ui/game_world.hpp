@@ -53,12 +53,12 @@ struct SpellView {
     std::uint32_t castTime = 0; ///< ms
     float minRange = 0.0f, maxRange = 0.0f;
     std::uint32_t attributes = 0; ///< Spell.dbc's Attributes (the first word)
-    bool passive = false;      ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
-    bool attack = false;       ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
-    bool autoShot = false;     ///< Attributes 0x2 and AttributesEx2 0x20: a ranged auto-repeat (Auto Shot, Shoot)
-    bool tradeSkill = false;   ///< Attributes 0x20
-    bool channelNamed = false; ///< AttributesEx 0x20000000: the player's channel bar shows its name too
-    bool reagents = false;     ///< a Reagent with a ReagentCount above 0 (IsConsumableAction, orig: 0x005A9360)
+    bool passive = false;         ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
+    bool attack = false;          ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
+    bool autoShot = false;        ///< Attributes 0x2 and AttributesEx2 0x20: a ranged auto-repeat (Auto Shot, Shoot)
+    bool tradeSkill = false;      ///< Attributes 0x20
+    bool channelNamed = false;    ///< AttributesEx 0x20000000: the player's channel bar shows its name too
+    bool reagents = false;        ///< a Reagent with a ReagentCount above 0 (IsConsumableAction, orig: 0x005A9360)
     /// A companion (Spell_IsCompanion 0x008009B0) and its list; nothing for any other spell.
     std::optional<CompanionType> companion;
     std::int32_t creature = 0;      ///< EffectMiscValue[0]: a companion's creature (GetCompanionInfo's first value)

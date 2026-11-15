@@ -310,8 +310,9 @@ std::string HudWorld::tradeLink(std::uint32_t spell) const {
         return {};
     }
     const auto slot = object::skillSlot(*self, skill);
-    std::string link = std::format("|cffffd000|Htrade:{}:{}:{}:{:X}:", spell, slot ? object::skillValue(*self, *slot) : 0,
-                                   slot ? object::skillMax(*self, *slot) : 0, m_session->playerGuid());
+    std::string link =
+        std::format("|cffffd000|Htrade:{}:{}:{}:{:X}:", spell, slot ? object::skillValue(*self, *slot) : 0,
+                    slot ? object::skillMax(*self, *slot) : 0, m_session->playerGuid());
     constexpr std::size_t kBuffer = 0x100;
     if (link.size() + 1 + ((recipes.size() + 5) / 6) >= kBuffer) {
         return {};
