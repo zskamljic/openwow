@@ -6,6 +6,7 @@
 #include "lua_helpers.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/net/spell.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <algorithm>
@@ -146,7 +147,7 @@ int pickupCompanion(lua_State* L) {
         return 0;
     }
     auto& cursor = owner(L).environment().cursor;
-    const std::uint32_t held = (cursor.action & 0xFF000000U) == 0 ? cursor.action : 0;
+    const std::uint32_t held = net::isSpellAction(cursor.action) ? cursor.action : 0;
     cursor.item.reset();
     cursor.action = held == 0 ? id : 0;
     lua::fireEvent(L, "CURSOR_UPDATE");

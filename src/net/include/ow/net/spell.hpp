@@ -285,15 +285,36 @@ inline constexpr std::uint8_t Item = 0x80;
 // NOLINTEND(readability-identifier-naming)
 [[nodiscard]] constexpr std::uint32_t actionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }
 [[nodiscard]] constexpr std::uint8_t actionType(std::uint32_t slot) { return static_cast<std::uint8_t>(slot >> 24); }
+// A spell slot: the top byte 0, the spell id the whole value (CursorHasSpell 0x00515140; also how GetActionInfo,
+// GetActionTexture and GameTooltip:SetAction read a spell here). An empty slot (0) passes too: callers that mean
+// "holds a spell" test 0 as well.
+[[nodiscard]] constexpr bool isSpellAction(std::uint32_t slot) { return actionType(slot) == action_type::Spell; }
+// An item slot as GetActionInfo, GetActionTexture and GameTooltip:SetAction read it here: the top byte 0x80, the entry
+// in the low 24 bits (actionId). Not checked against those client functions; the item-slot queries use itemActionEntry.
+[[nodiscard]] constexpr bool isItemAction(std::uint32_t slot) { return actionType(slot) == action_type::Item; }
+// The entry Action_GetItemEntry (0x005A8070) reads from an item slot: the top nibble 8 and the low 31 bits; 0 for
+// another type. Wider than actionId on purpose: that function does not clear bits 24..30.
+[[nodiscard]] constexpr std::uint32_t itemActionEntry(std::uint32_t slot) {
+    return (slot & 0xF0000000) == 0x80000000 ? slot & 0x7FFFFFFF : 0;
+}
+// The slot PlaceAction gives an item (0x005AB120's item branch): 0x80000000 | the entry.
+[[nodiscard]] constexpr std::uint32_t itemAction(std::uint32_t entry) { return 0x80000000 | entry; }
 // A macro slot: the client tests only the top nibble (0x005648A0: `& 0xF0000000 == 0x40000000`) and the macro's id is
 // the low 28 bits - a character macro is stored as type 0x41, id 1 (0x41000001: macro id 0x01000001), measured with
 // the original on 2026-10-21 (T-0195).
 [[nodiscard]] constexpr bool isMacroAction(std::uint32_t slot) { return (slot & 0xF0000000) == 0x40000000; }
 [[nodiscard]] constexpr std::uint32_t macroId(std::uint32_t slot) { return slot & 0x0FFFFFFF; }
+// The id the client's macro lookups take from a macro slot (Macro_IndexOfId's caller 0x005A7A40, 0x005A7A90,
+// GetActionText 0x005A7D90: `& 0xBFFFFFFF`): only bit 30 cleared, so a character macro's 0x01000000 stays.
+// GetCursorInfo reports macroId's narrower value instead.
+[[nodiscard]] constexpr std::uint32_t macroRecordId(std::uint32_t slot) { return slot & 0xBFFFFFFF; }
 // An equipment set slot (T-0434): the top nibble 2 (0x005A78F0) and the set's index 0..9 in the rest, the slot's
 // value with bit 29 cleared (0x005A7950: `& 0xDFFFFFFF`).
 [[nodiscard]] constexpr bool isEquipmentSetAction(std::uint32_t slot) { return (slot & 0xF0000000) == 0x20000000; }
 [[nodiscard]] constexpr std::uint32_t equipmentSetIndex(std::uint32_t slot) { return slot & 0xDFFFFFFF; }
+// An action slot holding set `index` (isEquipmentSetAction): 0x20000000 | index. Our cursor keeps a picked-up set
+// in the same form; the client's keeps the index apart (cursor type 0xD, 0x00520DC0).
+[[nodiscard]] constexpr std::uint32_t equipmentSetAction(std::uint32_t index) { return 0x20000000 | index; }
 [[nodiscard]] std::expected<ActionButtons, std::string> parseActionButtons(std::span<const std::uint8_t> payload);
 // CMSG_SET_ACTION_BUTTON (0x128): u8 slot (0..143), u32 the action as SMSG_ACTION_BUTTONS has it (0 clears it). The
 // server answers nothing; the client changes its own bar (PlaceAction). Opcode from AzerothCore's table.

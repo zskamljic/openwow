@@ -8,6 +8,7 @@
 
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
@@ -782,12 +783,13 @@ int setAction(lua_State* L) {
     Frame& tooltip = frameSelf(L);
     const GameWorld* world = lua::worldOf(L);
     const std::uint32_t slot = numberAt(L, 2);
-    const std::uint32_t value = world != nullptr && slot >= 1 && slot <= 144 ? world->action(slot - 1) : 0;
+    const std::uint32_t value =
+        world != nullptr && slot >= 1 && slot <= net::kActionButtons ? world->action(slot - 1) : 0;
     bool shown = false;
-    if (value != 0 && (value >> 24) == 0) {
-        shown = showSpell(L, tooltip, value & 0xFFFFFF, true);
-    } else if ((value >> 24) == 0x80) {
-        shown = showItem(L, tooltip, value & 0xFFFFFF, nullptr);
+    if (value != 0 && net::isSpellAction(value)) {
+        shown = showSpell(L, tooltip, net::actionId(value), true);
+    } else if (net::isItemAction(value)) {
+        shown = showItem(L, tooltip, net::actionId(value), nullptr);
     } else {
         owner(L).clearTooltip(tooltip);
         owner(L).showTooltip(tooltip);

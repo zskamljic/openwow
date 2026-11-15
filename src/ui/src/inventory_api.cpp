@@ -402,9 +402,9 @@ int pushCursorAction(lua_State* L, std::uint32_t action) {
         lua::pushString(L, it->name);
         return 2;
     }
-    if ((action & 0xF0000000) == 0x40000000) {
+    if (net::isMacroAction(action)) {
         lua_pushstring(L, "macro");
-        lua_pushnumber(L, action & 0x0FFFFFFF);
+        lua_pushnumber(L, net::macroId(action));
         return 2;
     }
     if (lua::pushCompanion(L, action)) {

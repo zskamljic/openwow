@@ -39,9 +39,6 @@ using lua::owner;
 constexpr std::size_t kSlots = 144;        // the action slots (0x90)
 constexpr std::size_t kPossessFirst = 120; // slots 120..131, the possess bar, which PlaceAction leaves alone
 constexpr std::size_t kPossessLast = 131;
-constexpr std::uint32_t kTypeMask = 0xF0000000; // the client tests the top nibble (0x005A8160)
-constexpr std::uint32_t kMacro = 0x40000000;
-constexpr std::uint32_t kItem = 0x80000000;
 
 /// The equipment set an action slot of type 0x20 names (orig: 0x005A7950 -> 0x005AE5C0); null for none or a set gone.
 const net::EquipmentSetRecord* slotSet(const GameWorld* world, std::uint32_t action) {
@@ -70,7 +67,7 @@ std::uint32_t actionAt(lua_State* L, std::size_t slot) {
 }
 
 /// The spell a slot holds (its type byte 0), else 0. A macro's spell is not looked into yet.
-std::uint32_t spellAt(std::uint32_t action) { return (action & 0xFF000000) == 0 ? action : 0; }
+std::uint32_t spellAt(std::uint32_t action) { return net::isSpellAction(action) ? action : 0; }
 
 std::optional<SpellView> spellOf(lua_State* L, std::uint32_t id) {
     const GameWorld* world = lua::worldOf(L);
@@ -101,8 +98,8 @@ int getActionInfo(lua_State* L) {
     if (action == 0) {
         return 0;
     }
-    if ((action & kTypeMask) == kMacro) {
-        const auto macro = lua::worldOf(L)->macro(action & 0xBFFFFFFFU);
+    if (net::isMacroAction(action)) {
+        const auto macro = lua::worldOf(L)->macro(net::macroRecordId(action));
         lua_pushstring(L, "macro");
         lua_pushnumber(L, macro ? static_cast<double>(macro->index + 1) : 0.0);
         return 2;
@@ -116,9 +113,9 @@ int getActionInfo(lua_State* L) {
         lua::pushString(L, set->name);
         return 2;
     }
-    if ((action >> 24) == 0x80) {
+    if (net::isItemAction(action)) {
         lua_pushstring(L, "item");
-        lua_pushnumber(L, action & 0x00FFFFFF);
+        lua_pushnumber(L, net::actionId(action));
         return 2;
     }
     if (lua::pushCompanion(L, action)) {
@@ -366,10 +363,10 @@ macro::Target macroTarget(lua_State* L, const GameWorld& world, const MacroView&
 /// The macro a slot holds, nullopt for another action or a macro that is gone (orig: 0x005A7A40, Macro_IndexOfId).
 std::optional<MacroView> slotMacro(lua_State* L, std::uint32_t action) {
     const GameWorld* world = lua::worldOf(L);
-    if (world == nullptr || action == 0 || (action & kTypeMask) != kMacro) {
+    if (world == nullptr || action == 0 || !net::isMacroAction(action)) {
         return std::nullopt;
     }
-    return world->macro(action & 0xBFFFFFFFU);
+    return world->macro(net::macroRecordId(action));
 }
 
 /// A macro's icon (orig: Macro_GetIcon 0x00566AC0): its own, unless that is INV_Misc_QuestionMark (compared with the
@@ -407,8 +404,8 @@ int getActionTexture(lua_State* L) {
     if (const auto spell = spellOf(L, spellAt(action))) {
         return pushIcon(L, shownIcon(world, *spell));
     }
-    if (world != nullptr && (action >> 24) == 0x80) {
-        return pushIcon(L, itemEntryIcon(*world, action & 0x00FFFFFF));
+    if (world != nullptr && net::isItemAction(action)) {
+        return pushIcon(L, itemEntryIcon(*world, net::actionId(action)));
     }
     if (const auto macro = slotMacro(L, action)) {
         return pushIcon(L, macroIcon(L, *world, *macro));
@@ -430,7 +427,7 @@ std::uint32_t slotItem(lua_State* L, std::size_t slot) {
     if (const auto macro = slotMacro(L, action)) {
         return macroTarget(L, *lua::worldOf(L), *macro).item;
     }
-    return (action & kTypeMask) == kItem ? action & 0x7FFFFFFFU : 0;
+    return net::itemActionEntry(action);
 }
 
 /// An item's use-spell charges as the record has them (orig: 0x00706BF0, the first spell with an id and trigger 0;
@@ -730,7 +727,7 @@ void placeItem(lua_State* L, std::size_t slot) {
     if (!row || (!used && (type == 0 || type == kBag))) {
         return;
     }
-    const std::uint32_t action = 0x80000000U | entry;
+    const std::uint32_t action = net::itemAction(entry);
     if (world->action(slot) == action) {
         cursor.item.reset();
         lua::fireEvent(L, "CURSOR_UPDATE");
@@ -1013,7 +1010,7 @@ int pickupSpell(lua_State* L) {
 int castSpell(lua_State* L) {
     const std::uint32_t id = spellArg(L, R"(Usage: CastSpell(index, "bookType"))");
     auto& cursor = owner(L).environment().cursor;
-    if (cursor.action != 0 && (cursor.action & 0xFF000000) == 0) {
+    if (cursor.action != 0 && net::isSpellAction(cursor.action)) {
         return pickupSpell(L);
     }
     cursor.item.reset();
@@ -1126,11 +1123,11 @@ int unitChannelInfo(lua_State* L) {
 // CursorHasSpell() (orig: 0x00515140) and CursorHasMacro() (orig: 0x00515180).
 int cursorHasSpell(lua_State* L) {
     const std::uint32_t action = owner(L).environment().cursor.action;
-    lua::pushFlag(L, action != 0 && (action & 0xFF000000) == 0);
+    lua::pushFlag(L, action != 0 && net::isSpellAction(action));
     return 1;
 }
 int cursorHasMacro(lua_State* L) {
-    lua::pushFlag(L, (owner(L).environment().cursor.action & kTypeMask) == kMacro);
+    lua::pushFlag(L, net::isMacroAction(owner(L).environment().cursor.action));
     return 1;
 }
 

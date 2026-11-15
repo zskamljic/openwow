@@ -101,6 +101,11 @@ RULES = [
     Rule("lua-pushboolean", rx(r"\blua_pushboolean\s*\("),
          "push Lua booleans through ow::ui::lua::pushBoolean (see T-0323)", dirs=("src/ui/",),
          exempt=("src/ui/src/lua_helpers.hpp",)),
+    Rule("action-encoding",
+         rx(r"\b(cursor\.)?action\b\s*(&|>>)\s*(0x[0-9A-Fa-f]{8}|24\b|kTypeMask)|\b0x[248]0000000U?\s*\|\s*\w"),
+         "decode and build action slots through ow/net/spell.hpp's helpers (actionType, isMacroAction, "
+         "itemActionEntry, itemAction, ...), each with the client function's mask (see T-0439)",
+         dirs=("src/ui/", "src/app/", "src/client/")),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")

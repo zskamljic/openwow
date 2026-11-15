@@ -176,7 +176,7 @@ void pickUp(lua_State* L, std::uint32_t index) {
     }
     auto& cursor = owner(L).environment().cursor;
     cursor.item.reset();
-    cursor.action = 0x20000000U | index;
+    cursor.action = net::equipmentSetAction(index);
     lua::fireEvent(L, "CURSOR_UPDATE");
 }
 
