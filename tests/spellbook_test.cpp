@@ -126,6 +126,25 @@ TEST_CASE("spellbook: parseGlobalStrings reads the shipped file as Lua does" * d
     CHECK(ours.size() == strings);
 }
 
+// orig: 0x00812030 / 0x008104A0. Expected values from SkillLineAbility.dbc read by a separate Python script (its
+// rows from 3684: 439 of Tailoring in a row, from Tailoring 3908 to 75597).
+TEST_CASE("spellbook: a trade link's recipes" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    const Spellbook book(db, fs);
+    const auto tailoring = book.linkRecipes(197);
+    REQUIRE(tailoring.size() == 439);
+    CHECK(tailoring.front().spell == 3908);
+    CHECK(tailoring[1].spell == 3909);
+    CHECK(tailoring.back().spell == 75597);
+    const auto leather = book.linkRecipes(165);
+    CHECK(!leather.empty());
+    CHECK(book.linkRecipes(129).size() == 34); // First Aid
+    CHECK(book.linkRecipes(8).empty());        // Fire: CanLink is 0
+    CHECK(book.linkRecipes(0).empty());
+}
+
 // orig: 0x0071A670 -> 0x00812410: SkillLineAbility's SupercededBySpell, for the rows our race and class may use.
 TEST_CASE("spellbook: the next rank, by race and class" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;

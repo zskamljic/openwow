@@ -1799,6 +1799,7 @@ struct SkillLine {
     static constexpr std::uint32_t kCategory = 4;     // 7: a class's own (Frost, Fire, ...)
     static constexpr std::uint32_t kDisplayName = 12; // enUS of 17 locale strings
     static constexpr std::uint32_t kSpellIcon = 148;  // SpellIcon.dbc (the spellbook tab's icon; 0x0053BE70)
+    static constexpr std::uint32_t kCanLink = 220;    // a profession with a trade link (0x00812030 reads row +0x1C)
 };
 
 /// SkillLineAbility.dbc — 10219 records, 14 fields, 56 bytes/record.

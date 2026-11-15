@@ -816,14 +816,18 @@ int getBonusBarOffset(lua_State* L) {
 
 /// A spellbook function's (index or name, "bookType") (orig: 0x00540670): index is 1-based into the player's book,
 /// or "pet"'s (no pet spells yet); a name ("Fireball", "Fireball(Rank 2)") is looked up in the book. The spell's
-/// id, 0 for none. A number outside 1..1024 is an error, as is a missing argument when `nameAllowed` is false.
-std::uint32_t spellArg(lua_State* L, const char* usage, bool nameAllowed = true) {
+/// id, 0 for none. A number outside 1..1024 is an error, as is a missing argument when `nameAllowed` is false:
+/// "<function>(): Invalid spell slot" (0x00A0B138), the function named as 0x00817EE0 names it.
+std::uint32_t spellArg(lua_State* L, bool nameAllowed = true) {
+    const auto invalid = [L] {
+        return static_cast<std::uint32_t>(lua::raise(L, "{}(): Invalid spell slot", lua::functionName(L)));
+    };
     const GameWorld* world = lua::worldOf(L);
     const SpellBook* book = world != nullptr ? world->spellBook() : nullptr;
     if (lua_isnumber(L, 1) != 0) {
         const int index = static_cast<int>(lua_tonumber(L, 1) - 1.0);
         if (index < 0 || index >= 0x400) {
-            return static_cast<std::uint32_t>(lua::raise(L, "{}", usage));
+            return invalid();
         }
         const bool pet = lua_isstring(L, 2) != 0 && core::iequals(lua_tostring(L, 2), "pet");
         if (pet || book == nullptr || static_cast<std::size_t>(index) >= book->spells.size()) {
@@ -832,7 +836,7 @@ std::uint32_t spellArg(lua_State* L, const char* usage, bool nameAllowed = true)
         return book->spells[static_cast<std::size_t>(index)];
     }
     if (!nameAllowed || lua_isstring(L, 1) == 0) {
-        return static_cast<std::uint32_t>(lua::raise(L, "{}", usage));
+        return invalid();
     }
     if (book == nullptr) {
         return 0;
@@ -902,7 +906,7 @@ int getKnownSlotFromHighestRankSlot(lua_State* L) {
 
 // GetSpellName(index, "bookType") (orig: 0x005407F0): name and rank, nil, nil for no spell.
 int getSpellName(lua_State* L) {
-    const auto spell = spellOf(L, spellArg(L, R"(Usage: GetSpellName(index, "bookType"))"));
+    const auto spell = spellOf(L, spellArg(L));
     if (!spell) {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -915,7 +919,7 @@ int getSpellName(lua_State* L) {
 
 // GetSpellTexture(index, "bookType") (orig: 0x00540D70 -> 0x0053DC20): the icon as shownIcon picks it, nil for none.
 int getSpellTexture(lua_State* L) {
-    const auto spell = spellOf(L, spellArg(L, R"(Usage: GetSpellTexture(index, "bookType"))"));
+    const auto spell = spellOf(L, spellArg(L));
     return spell ? pushIcon(L, shownIcon(lua::worldOf(L), *spell)) : lua::returnNil(L);
 }
 
@@ -930,7 +934,7 @@ int getSpellInfo(lua_State* L) {
     if (lua_isnumber(L, 1) != 0 && lua_gettop(L) == 1) {
         id = static_cast<std::uint32_t>(lua_tonumber(L, 1));
     } else {
-        id = spellArg(L, R"(Usage: GetSpellInfo(index, "bookType") or GetSpellInfo("name") or GetSpellInfo(spellID))");
+        id = spellArg(L);
     }
     const auto spell = spellOf(L, id);
     if (!spell) {
@@ -963,13 +967,45 @@ int getSpellInfo(lua_State* L) {
     return 9;
 }
 
+// GetSpellLink(index, "bookType" | "name" | id) (orig: 0x005408E0): the spell's link (0x0061E4B0) and a
+// profession's trade link (0x005DB060; nil for any other spell). nil, nil for no spell, and for one with Attributes
+// 0x80 and 0x100 both (shown neither on the client nor in the combat log). A name the book does not have returns
+// nothing (0x00540670 fails). A bare number is a spell id, as in GetSpellInfo.
+int getSpellLink(lua_State* L) {
+    std::uint32_t id = 0;
+    if (lua_isnumber(L, 1) != 0 && lua_gettop(L) == 1) {
+        id = static_cast<std::uint32_t>(lua::truncatedArg(L, 1, "")); // a number: no usage to raise
+    } else {
+        id = spellArg(L);
+        if (id == 0 && lua_isnumber(L, 1) == 0) {
+            return 0;
+        }
+    }
+    const auto spell = spellOf(L, id);
+    constexpr std::uint32_t kHidden = 0x80u | 0x100u;
+    if (!spell || (spell->attributes & kHidden) == kHidden) {
+        lua_pushnil(L);
+        lua_pushnil(L);
+        return 2;
+    }
+    lua::pushString(L, spellLink(id, spell->name));
+    const GameWorld* world = lua::worldOf(L);
+    const std::string trade = world != nullptr ? world->tradeLink(id) : std::string();
+    if (trade.empty()) {
+        lua_pushnil(L);
+    } else {
+        lua::pushString(L, trade);
+    }
+    return 2;
+}
+
 // GetSpellCooldown(index, "bookType" | "name" | id) (orig: 0x00540E80 -> 0x00809000): start, duration, enable.
 int getSpellCooldown(lua_State* L) {
     std::uint32_t id = 0;
     if (lua_isnumber(L, 1) != 0 && lua_gettop(L) == 1) {
         id = static_cast<std::uint32_t>(lua_tonumber(L, 1));
     } else {
-        id = spellArg(L, R"(Usage: GetSpellCooldown(index, "bookType") or GetSpellCooldown("name"))");
+        id = spellArg(L);
     }
     const GameWorld* world = lua::worldOf(L);
     const SpellCooldown cd = world != nullptr && id != 0 ? world->spellCooldown(id) : SpellCooldown{};
@@ -981,12 +1017,12 @@ int getSpellCooldown(lua_State* L) {
 
 // IsPassiveSpell (orig: 0x00541340, Attributes 0x40) and IsAttackSpell (orig: 0x00541420, Effect[0] 78): 1 or nil.
 int isPassiveSpell(lua_State* L) {
-    const auto spell = spellOf(L, spellArg(L, R"(Usage: IsPassiveSpell(index, "bookType"))"));
+    const auto spell = spellOf(L, spellArg(L));
     lua::pushFlag(L, spell && spell->passive);
     return 1;
 }
 int isAttackSpell(lua_State* L) {
-    const auto spell = spellOf(L, spellArg(L, R"(Usage: IsAttackSpell(index, "bookType"))"));
+    const auto spell = spellOf(L, spellArg(L));
     lua::pushFlag(L, spell && spell->attack);
     return 1;
 }
@@ -994,7 +1030,7 @@ int isAttackSpell(lua_State* L) {
 // PickupSpell(index, "bookType") (orig: 0x00541200 -> 0x0053BAF0): the spell goes on the cursor (the cursor is
 // cleared first; picking up the spell already there just drops it).
 int pickupSpell(lua_State* L) {
-    const std::uint32_t id = spellArg(L, R"(Usage: PickupSpell(index, "bookType"))");
+    const std::uint32_t id = spellArg(L);
     auto& cursor = owner(L).environment().cursor;
     const bool same = id != 0 && cursor.action == id;
     cursor.item.reset();
@@ -1008,7 +1044,7 @@ int pickupSpell(lua_State* L) {
 // CastSpell(index, "bookType") (orig: 0x00541250 -> 0x0053BC40): with a spell on the cursor it is PickupSpell; else
 // the cursor is cleared and the spell cast (Spell_C_CastSpellById). The pet's book sends a pet action (no pet yet).
 int castSpell(lua_State* L) {
-    const std::uint32_t id = spellArg(L, R"(Usage: CastSpell(index, "bookType"))");
+    const std::uint32_t id = spellArg(L);
     auto& cursor = owner(L).environment().cursor;
     if (cursor.action != 0 && net::isSpellAction(cursor.action)) {
         return pickupSpell(L);
@@ -1023,7 +1059,10 @@ int castSpell(lua_State* L) {
 
 // CastSpellByName("name"[, target]) (orig: 0x00540310) and CastSpellByID(id) (orig: 0x0053E060).
 int castSpellByName(lua_State* L) {
-    const std::uint32_t id = spellArg(L, R"(Usage: CastSpellByName("name"[, "target"]))");
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "Usage: CastSpellByName(name[, target])");
+    }
+    const std::uint32_t id = spellArg(L); // the client looks the name up itself (0x00540310, not 0x00540670)
     if (GameWorld* world = lua::worldOf(L); world != nullptr && id != 0) {
         world->castSpell(id);
     }
@@ -1046,7 +1085,7 @@ int spellStopCasting(lua_State* L) {
 
 // GetSpellAutocast(index, "bookType") (orig: 0x00541010): the player's spells have none: nil, nil.
 int getSpellAutocast(lua_State* L) {
-    spellArg(L, R"(Usage: GetSpellAutocast(index, "bookType"))");
+    spellArg(L);
     lua_pushnil(L);
     lua_pushnil(L);
     return 2;
@@ -1055,7 +1094,7 @@ int getSpellAutocast(lua_State* L) {
 // IsSelectedSpell(index, "bookType") (orig: 0x005412C0): the spell waiting for a target; never, until targeting
 // spells come to the UI.
 int isSelectedSpell(lua_State* L) {
-    spellArg(L, R"(Usage: IsSelectedSpell(index, "bookType"))");
+    spellArg(L);
     return lua::returnNil(L);
 }
 
@@ -1274,6 +1313,7 @@ constexpr auto kActionGlobals = std::to_array<luaL_Reg>({
     {.name = "GetSpellName", .func = getSpellName},
     {.name = "GetSpellTexture", .func = getSpellTexture},
     {.name = "GetSpellInfo", .func = getSpellInfo},
+    {.name = "GetSpellLink", .func = getSpellLink},
     {.name = "GetSpellCooldown", .func = getSpellCooldown},
     {.name = "IsPassiveSpell", .func = isPassiveSpell},
     {.name = "IsAttackSpell", .func = isAttackSpell},

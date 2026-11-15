@@ -15,6 +15,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/object/skills.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/log_lines.hpp"
 
@@ -289,6 +290,58 @@ std::uint32_t HudWorld::spellSkillLine(std::uint32_t spell) const {
     const auto [race, cls] = raceAndClass(*m_session);
     return m_hud->spellBar().book().skillLine(spell, race, cls);
 }
+// orig: 0x005DB060. Only a spell whose first effect is TRADE_SKILL (47), of a skill line with CanLink (0x005DA5F0
+// through SkillLineAbility_Find for the player's race and class) and a recipe list. The rank and maximum are the
+// player's slot's value and maximum with the permanent bonus (0x0051A250, 0x00594710); without the skill the client
+// reads slot -1, the fields before PLAYER_SKILL_INFO, where this says 0. A recipe's bit (six to a character of
+// the base64 alphabet, the lowest first) is set when the player knows it and the race and class masks allow them
+// (0x00810320: a mask of 0 allows all). The client gives up when the bits do not fit its 0x100 buffer, and cuts
+// the name to fit it.
+std::string HudWorld::tradeLink(std::uint32_t spell) const {
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    const auto& book = m_hud->spellBar().book();
+    const SpellInfo* info = book.find(spell);
+    if (self == nullptr || info == nullptr || info->effect[0] != 47) {
+        return {};
+    }
+    const std::uint32_t skill = spellSkillLine(spell);
+    const auto recipes = book.linkRecipes(skill);
+    if (recipes.empty()) {
+        return {};
+    }
+    const auto slot = object::skillSlot(*self, skill);
+    std::string link = std::format("|cffffd000|Htrade:{}:{}:{}:{:X}:", spell, slot ? object::skillValue(*self, *slot) : 0,
+                                   slot ? object::skillMax(*self, *slot) : 0, m_session->playerGuid());
+    constexpr std::size_t kBuffer = 0x100;
+    if (link.size() + 1 + ((recipes.size() + 5) / 6) >= kBuffer) {
+        return {};
+    }
+    constexpr std::string_view kBase64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const auto [race, cls] = raceAndClass(*m_session);
+    const auto allows = [](std::uint32_t mask, std::uint8_t id) {
+        return mask == 0 || (mask & (1u << ((id - 1u) & 31u))) != 0;
+    };
+    unsigned bits = 0;
+    unsigned count = 0;
+    for (const auto& recipe : recipes) {
+        if (m_session->spells().knows(recipe.spell) && allows(recipe.raceMask, race) && allows(recipe.classMask, cls)) {
+            bits |= 1u << count;
+        }
+        if (++count == 6) {
+            link += kBase64[bits];
+            bits = 0;
+            count = 0;
+        }
+    }
+    if (count != 0) {
+        link += kBase64[bits];
+    }
+    link += std::format("|h[{}]|h|r", info->name);
+    if (link.size() >= kBuffer) {
+        link.resize(kBuffer - 1);
+    }
+    return link;
+}
 // orig: 0x00754D00 with flag 8 also counts the bank; the bags are what openwow reads (the bank is not kept yet).
 std::uint32_t HudWorld::itemCount(std::uint32_t entry) const {
     return carriedCount(m_session->objects(), m_session->playerGuid(), entry);
@@ -369,6 +422,7 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .castTime = static_cast<std::uint32_t>(std::max(info->castTime, 0)),
         .minRange = info->minRange,
         .maxRange = info->maxRange,
+        .attributes = info->attributes[0],
         .passive = info->passive,
         .attack = info->attack,
         .autoShot = (info->attributes[0] & 0x2u) != 0 && (info->attributes[2] & 0x20u) != 0,

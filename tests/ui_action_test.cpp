@@ -186,6 +186,11 @@ struct ActionWorld : ow::ui::GameWorld {
         return it != spells.end() ? std::optional(it->second) : std::nullopt;
     }
     const ow::ui::SpellBook* spellBook() const override { return &book; }
+    std::map<std::uint32_t, std::string> trades;
+    std::string tradeLink(std::uint32_t id) const override {
+        const auto it = trades.find(id);
+        return it != trades.end() ? it->second : std::string();
+    }
     std::vector<ow::ui::ShapeshiftFormState> forms;
     ow::ui::ShapeshiftFormState shapeshiftFormState(std::size_t index) const override {
         return index < forms.size() ? forms[index] : ow::ui::ShapeshiftFormState{};
@@ -486,6 +491,33 @@ TEST_CASE("actions: the spellbook") {
     CHECK(ui.eval("local s, d, e = GetSpellCooldown(4, 'spell') out = s .. d .. e") == "1001.51");
     CHECK(ui.eval("CastSpell(4, 'spell') CastSpellByName('Fireball(Rank 1)') out = ''") == "");
     CHECK(ui.world.done == std::vector<std::string>{"cast 143", "cast 133"});
+}
+
+// orig: 0x005408E0 -> 0x0061E4B0 (the link) and 0x005DB060 (a profession's trade link).
+TEST_CASE("actions: GetSpellLink") {
+    ActionUi ui;
+    CHECK(ui.eval("out = GetSpellLink(133)") == "|cff71d5ff|Hspell:133|h[Fireball]|h|r");
+    CHECK(ui.eval("local l, t = GetSpellLink(3, 'spell') out = l .. tostring(t)") ==
+          "|cff71d5ff|Hspell:133|h[Fireball]|h|rnil");
+    CHECK(ui.eval("out = GetSpellLink('Fireball(Rank 1)')") == "|cff71d5ff|Hspell:133|h[Fireball]|h|r");
+    // An index past the book: nil, nil; a name the book does not have: nothing at all.
+    CHECK(ui.eval("out = select('#', GetSpellLink(9, 'spell')) .. tostring(GetSpellLink(9, 'spell'))") == "2nil");
+    CHECK(ui.eval("out = select('#', GetSpellLink('Nothing'))") == "0");
+    CHECK(ui.eval("out = select('#', GetSpellLink(999999)) .. tostring(GetSpellLink(999999))") == "2nil");
+    // The error names the function as Lua's debug info does (0x00817EE0): through pcall it has no name.
+    CHECK(ui.eval("local ok, e = pcall(function() GetSpellLink(0, 'spell') end) out = e") ==
+          "[string \"test\"]:1: GetSpellLink(): Invalid spell slot");
+    CHECK(ui.eval("local ok, e = pcall(GetSpellLink, 0, 'spell') out = e") == "UNKNOWN(): Invalid spell slot");
+    CHECK(ui.eval("local ok, e = pcall(function() GetSpellName() end) out = e") ==
+          "[string \"test\"]:1: GetSpellName(): Invalid spell slot");
+    CHECK(ui.eval("local ok, e = pcall(CastSpellByName) out = e") == "Usage: CastSpellByName(name[, target])");
+    ui.world.trades[kFireball1] = "|cffffd000|Htrade:133:1:75:3:A|h[Fireball]|h|r";
+    CHECK(ui.eval("local _, t = GetSpellLink(133) out = t") == ui.world.trades[kFireball1]);
+    // Attributes 0x80 and 0x100 together hide it; either alone does not.
+    ui.world.spells[kFireball1].attributes = 0x80;
+    CHECK(ui.eval("out = tostring(GetSpellLink(133) ~= nil)") == "true");
+    ui.world.spells[kFireball1].attributes = 0x180;
+    CHECK(ui.eval("local l, t = GetSpellLink(133) out = tostring(l) .. tostring(t)") == "nilnil");
 }
 
 TEST_CASE("actions: UnitCastingInfo") {

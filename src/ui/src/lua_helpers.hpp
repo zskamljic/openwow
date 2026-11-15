@@ -164,6 +164,18 @@ inline int truncatedArg(lua_State* L, int arg, const char* usage) {
     return static_cast<int>(bounded);
 }
 
+/// The name a C function's own errors give it (orig: 0x00817EE0): the name Lua's debug info has for the running
+/// function, "UNKNOWN" without one (called through pcall, say). The client's "object:name" for a method call
+/// (0x00817DE0) is not done: only global functions use this.
+/// The name is a string of the calling function's (it lives as long as that), so it can go into raise().
+inline const char* functionName(lua_State* L) {
+    lua_Debug ar{};
+    if (lua_getstack(L, 0, &ar) == 0 || lua_getinfo(L, "n", &ar) == 0 || ar.name == nullptr) {
+        return "UNKNOWN";
+    }
+    return ar.name;
+}
+
 /// A string argument as lua_isstring accepts it (including numbers), else `usage` is raised.
 inline const char* checkString(lua_State* L, int arg, const char* usage) {
     if (lua_isstring(L, arg) == 0) {
@@ -289,6 +301,12 @@ inline std::string itemLink(const net::ItemStats& item, std::uint32_t id, std::u
     const auto quality = item.quality < kItemQualityEscapes.size() ? item.quality : 1;
     return std::format("{}|Hitem:{}:{}:0:0:0:0:{}:{}:{}|h[{}]|h|r", kItemQualityEscapes[quality], id, enchant, property,
                        suffix, level, item.name);
+}
+
+/// A spell's chat link (orig: 0x0061E4B0): "|cff71d5ff|Hspell:id|h[name]|h|r" (the colour from 0x00AD2AAC, which
+/// nothing changes; the client writes it into a 0x400 buffer, more than a Spell.dbc name needs).
+inline std::string spellLink(std::uint32_t id, std::string_view name) {
+    return std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", id, name);
 }
 
 // A class's or race's name for a sex (orig: 0x007159E0): that sex's name, else the other's, else the plain one.

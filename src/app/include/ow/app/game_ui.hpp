@@ -121,6 +121,7 @@ public:
     void trainerBuySpell(std::uint64_t trainer, std::uint32_t spell) override;
     [[nodiscard]] bool knowsSpell(std::uint32_t spell, bool orHigherRank) const override;
     [[nodiscard]] std::uint32_t spellSkillLine(std::uint32_t spell) const override;
+    [[nodiscard]] std::string tradeLink(std::uint32_t spell) const override;
     [[nodiscard]] std::uint32_t itemCount(std::uint32_t entry) const override;
     [[nodiscard]] std::string_view creatureName(std::uint32_t entry) const override;
     [[nodiscard]] std::string_view gameObjectName(std::uint32_t entry) const override;

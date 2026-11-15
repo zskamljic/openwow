@@ -335,7 +335,7 @@ int getQuestLogSpellLink(lua_State* L) {
     if (!spell) {
         lua_pushnil(L);
     } else {
-        lua::pushString(L, std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", q->rewardSpell, spell->name));
+        lua::pushString(L, spellLink(q->rewardSpell, spell->name));
     }
     return 1;
 }

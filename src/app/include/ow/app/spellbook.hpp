@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace ow::db {
 class Database;
@@ -173,6 +174,14 @@ public:
     // The rank after `spellId` for a character of `race` and `cls`: its SkillLineAbility row's SupercededBySpell
     // (orig: 0x0071A670 -> 0x00812410, rows by spell and the race/class masks); 0 for none.
     std::uint32_t nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const;
+    // A SkillLineAbility row as a trade link reads it: the spell and the race and class masks (no exclusions).
+    struct LinkRecipe {
+        std::uint32_t spell = 0, raceMask = 0, classMask = 0;
+    };
+    // The recipes a trade link of `skillLine` has a bit for, in order: the run of consecutive SkillLineAbility rows
+    // of that line starting at its first row, for a line whose CanLink is set; empty for any other (orig: the list
+    // 0x00D3F690 that 0x00812030 builds once over the whole table, found by 0x008104A0).
+    [[nodiscard]] std::vector<LinkRecipe> linkRecipes(std::uint32_t skillLine) const;
     // TotemCategory.dbc's row `id` (type and mask), or nothing; and its name, as 0x82 TOTEM_CATEGORY says it.
     [[nodiscard]] std::optional<ToolCategory> toolCategory(std::uint32_t id) const;
     [[nodiscard]] std::string toolCategoryName(std::uint32_t id) const;
@@ -199,6 +208,9 @@ private:
     std::unordered_map<std::string, std::string> m_strings;
     mutable std::unordered_map<std::uint32_t, std::optional<SpellInfo>> m_spells;
     mutable std::unordered_multimap<std::uint32_t, std::uint32_t> m_abilities; // spell -> SkillLineAbility row index
+    // skill line -> its first linkable run of SkillLineAbility rows (first row index, count), built on first use.
+    mutable std::unordered_map<std::uint32_t, std::pair<std::uint32_t, std::uint32_t>> m_linkRuns;
+    mutable bool m_linkRunsBuilt = false;
 };
 
 // GlobalStrings.lua is a list of `KEY = "text";` lines; this reads them without a Lua VM (the client

@@ -297,7 +297,7 @@ int getQuestSpellLink(lua_State* L) {
         lua_pushnil(L);
         return 1;
     }
-    lua::pushString(L, std::format("|cff71d5ff|Hspell:{}|h[{}]|h|r", id, spell->name)); // 0x0061E4B0
+    lua::pushString(L, spellLink(id, spell->name));
     return 1;
 }
 // GetRewardTitle() (0x0058D810): CharTitles' name in the player's sex with the player's name in it.

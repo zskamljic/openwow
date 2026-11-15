@@ -52,6 +52,7 @@ struct SpellView {
     std::int32_t powerType = 0;
     std::uint32_t castTime = 0; ///< ms
     float minRange = 0.0f, maxRange = 0.0f;
+    std::uint32_t attributes = 0; ///< Spell.dbc's Attributes (the first word)
     bool passive = false;      ///< Attributes 0x40 (orig: IsPassiveSpell 0x00541340)
     bool attack = false;       ///< Effect[0] is ATTACK (78): Auto Attack (orig: 0x005A96D0)
     bool autoShot = false;     ///< Attributes 0x2 and AttributesEx2 0x20: a ranged auto-repeat (Auto Shot, Shoot)
@@ -389,6 +390,10 @@ public:
     [[nodiscard]] virtual bool knowsSpell(std::uint32_t /*spell*/, bool /*orHigherRank*/) const { return false; }
     /// The skill line SkillLineAbility.dbc gives `spell` for the player's race and class (0x0071A700); 0 for none.
     [[nodiscard]] virtual std::uint32_t spellSkillLine(std::uint32_t /*spell*/) const { return 0; }
+    /// A profession spell's trade link, GetSpellLink's second value (orig: 0x005DB060): "|cffffd000|Htrade:spell:
+    /// rank:max:GUID:bits|h[name]|h|r", the bits saying which of the profession's recipes the player knows. Empty
+    /// for a spell that has none.
+    [[nodiscard]] virtual std::string tradeLink(std::uint32_t /*spell*/) const { return {}; }
     /// How many of item `entry` the player carries (orig: 0x00754D00; the client's flag 8 also counts the bank).
     [[nodiscard]] virtual std::uint32_t itemCount(std::uint32_t /*entry*/) const { return 0; }
     /// A creature's or a game object's name by its entry from the caches (asking the first time); empty until known.

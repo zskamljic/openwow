@@ -42,6 +42,14 @@ inline int skillValue(const Object& player, std::uint16_t slot) {
     return value != 0 ? value + permanent : 0;
 }
 
+// A slot's maximum with the permanent bonus; 0 stays 0. orig: 0x00594710.
+inline int skillMax(const Object& player, std::uint16_t slot) {
+    const auto base = skillField(slot);
+    const auto max = static_cast<int>(player.u32(static_cast<std::uint16_t>(base + 1)) >> 16);
+    const auto permanent = static_cast<int>(player.u32(static_cast<std::uint16_t>(base + 2)) >> 16);
+    return max != 0 ? max + permanent : 0;
+}
+
 // The player's value in `skill` as a spell of that skill reads it: skillValue plus the temporary bonus (a signed
 // short), never below 0; 0 without the skill. orig: 0x006DC2C0.
 inline int skillWithBonuses(const Object& player, std::uint32_t skill) {

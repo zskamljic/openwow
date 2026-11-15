@@ -366,6 +366,54 @@ std::uint32_t Spellbook::skillLine(std::uint32_t spellId, std::uint8_t race, std
     return 0;
 }
 
+// orig: 0x00812030 walks SkillLineAbility in table order. A row of the skill line it is counting adds to the run; a
+// row of another line whose SkillLine row has CanLink starts a new run; any other row ends the run (it keeps the
+// line, so a later row of it adds nothing). 0x008104A0 takes a line's first run.
+std::vector<Spellbook::LinkRecipe> Spellbook::linkRecipes(std::uint32_t skillLine) const {
+    using A = schema::SkillLineAbility;
+    const auto abilities = m_db.table<A>();
+    const auto lines = m_db.table<schema::SkillLine>();
+    if (!abilities || !lines) {
+        return {};
+    }
+    if (!m_linkRunsBuilt) {
+        m_linkRunsBuilt = true;
+        std::optional<std::uint32_t> counting; // the line of the last run started (local_18)
+        std::pair<std::uint32_t, std::uint32_t>* run = nullptr;
+        std::uint32_t index = 0;
+        for (const auto row : abilities->get()) {
+            const std::uint32_t line = row.getUInt32(A::kSkillLine);
+            if (counting == line) {
+                if (run != nullptr) {
+                    ++run->second;
+                }
+            } else if (const auto skill = lines->get().find(line);
+                       skill && skill->getUInt32(schema::SkillLine::kCanLink) != 0) {
+                // A later run of a line goes into an entry 0x008104A0 never finds: only the first is kept.
+                const auto [it, added] = m_linkRuns.try_emplace(line, index, 1);
+                run = added ? &it->second : nullptr;
+                counting = line;
+            } else {
+                run = nullptr;
+            }
+            ++index;
+        }
+    }
+    const auto found = m_linkRuns.find(skillLine);
+    if (found == m_linkRuns.end()) {
+        return {};
+    }
+    std::vector<LinkRecipe> recipes;
+    recipes.reserve(found->second.second);
+    for (std::uint32_t i = 0; i < found->second.second; ++i) {
+        const auto row = abilities->get().file()->record(found->second.first + i);
+        recipes.push_back({.spell = row.getUInt32(A::kSpell),
+                           .raceMask = row.getUInt32(A::kRaceMask),
+                           .classMask = row.getUInt32(A::kClassMask)});
+    }
+    return recipes;
+}
+
 std::uint32_t Spellbook::nextRank(std::uint32_t spellId, std::uint8_t race, std::uint8_t cls) const {
     using A = schema::SkillLineAbility;
     const auto abilities = m_db.table<A>();
