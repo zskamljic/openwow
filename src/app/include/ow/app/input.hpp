@@ -24,7 +24,7 @@ struct HeldKeys {
     // The key a test script's hold() name stands for (TestScript accepts only these); nullptr for another name.
     bool* named(std::string_view name);
 };
-// `live` false (--no-input): only `held` counts, the keyboard and mouse are not read. `frames` (FrameXML, may be
+// `live` false (Options::noInput): only `held` counts, the keyboard and mouse are not read. `frames` (FrameXML, may be
 // null): the movement keys are its bindings' (the input control MoveForwardStart and the others set, T-0341), and
 // the buttons it holds are not the world's (GameUi::heldButtons); without it the keys are read directly (WASD).
 world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, bool live = true,

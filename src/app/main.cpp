@@ -304,8 +304,8 @@ bool handleInput(const SDL_Event& e, float& wheel, ow::app::GlueScreen* glue, co
     return true;
 }
 
-// Window events; false once the user asked to quit (window closed, or handleInput). `input` false (--no-input,
-// T-0272): the keyboard and mouse are ignored; closing the window still quits.
+// Window events; false once the user asked to quit (window closed, or handleInput). `input` false (a --frames run or a
+// script, T-0272): the keyboard and mouse are ignored; closing the window still quits.
 bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::GlueScreen* glue, const WorldUi& world, bool input) {
     bool running = true;
     SDL_Event e;
@@ -396,7 +396,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         // in the client while the chat frame has the keyboard.
         auto input = (hud != nullptr && hud->chatOpen())
                          ? ow::world::PlayerInput{}
-                         : ow::app::playerInput(window, held, wheel, !o.noInput.value_or(false), ui.frames.get());
+                         : ow::app::playerInput(window, held, wheel, !o.noInput, ui.frames.get());
         if ((session != nullptr) && (hud != nullptr)) {
             hud->clickToMove(*session, *scene.player(), input);
         }
@@ -417,7 +417,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
             phases.time(FramePhases::Phase::Ui, [&] { ui.frames->update(f.dt); });
         }
     } else if (scene.world() != nullptr) {
-        ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput.value_or(false));
+        ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput);
         if (o.flySpeed != 0.0f) {
             camera.position += glm::dvec3(camera.forward() * o.flySpeed * f.dt);
         }
@@ -682,7 +682,8 @@ struct ScriptState {
 // One frame of the test script, `t` seconds after it started: what it asks for goes to the HUD and the frames (online
 // only), its screenshots to the renderer; a login() comes back for the caller to make.
 std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, WorldUi& ui, ow::client::Session* session,
-                                                     ow::gx::Renderer& gpu) {
+                                                     ow::gx::Renderer& gpu, ow::app::Options& options,
+                                                     SDL_Window* window) {
     if (!s.script || s.script->finished()) {
         return std::nullopt;
     }
@@ -693,6 +694,14 @@ std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, Wo
     }
     if (a.face) {
         s.face = a.face;
+    }
+    if (a.input) { // input(on): the keyboard and mouse, and the focus a window without them refuses (T-0446)
+        options.noInput = !*a.input;
+        SDL_SetWindowFocusable(window, *a.input);
+        if (*a.input) {
+            SDL_RaiseWindow(window);
+        }
+        ow::log::info("script: input {}", *a.input ? "on" : "off");
     }
     if (ui.hud != nullptr && session != nullptr) {
         deliverScripted(a, *ui.hud, *session, ui.frames.get());
@@ -738,7 +747,7 @@ struct FrameLoop {
         StatusReport report(start);
         std::uint64_t frames = 0; // counted for --frames; at the glue screens only while no login step runs
         FramePhases phases;
-        while (pumpEvents(gpu, wheel, glue.get(), ui, !options.noInput.value_or(false))) {
+        while (pumpEvents(gpu, wheel, glue.get(), ui, !options.noInput)) {
             const auto now = std::chrono::steady_clock::now();
             phases.ms = {};
             const ow::app::Frame frame = frameClock.next(now);
@@ -820,7 +829,7 @@ private:
         auto& ui = *m_ui;
         auto& wheel = *m_wheel;
         requestShots(gpu, options, frames, settled);
-        if (const auto login = stepScript(script, frame.t, ui, session.get(), gpu)) {
+        if (const auto login = stepScript(script, frame.t, ui, session.get(), gpu, options, m_window)) {
             if (!loginScripted(*login, frame.t)) {
                 return false;
             }
@@ -852,10 +861,9 @@ private:
 
 int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::Database& db,
               ow::app::ClientConfig& config, ScriptState& script) {
-    const std::unique_ptr<SDL_Window, WindowDeleter> window(
-        SDL_CreateWindow("openwow", o.width, o.height,
-                         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
-                             (o.noInput.value_or(false) ? SDL_WINDOW_NOT_FOCUSABLE : SDL_WindowFlags{0})));
+    const std::unique_ptr<SDL_Window, WindowDeleter> window(SDL_CreateWindow(
+        "openwow", o.width, o.height,
+        SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (o.noInput ? SDL_WINDOW_NOT_FOCUSABLE : SDL_WindowFlags{0})));
     if (!window) {
         ow::log::error("SDL_CreateWindow: {}", SDL_GetError());
         return 1;

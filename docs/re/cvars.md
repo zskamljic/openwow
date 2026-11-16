@@ -99,8 +99,7 @@ that is corroboration, not proof: they are left blank rather than filled in.
 
 openwow (`ow::app::ClientConfig`): one registry for both UIs, registered first, then Config.wtf and the locale;
 saved at Enter World and at exit. The file lives beside openwow's executable (`<exe dir>/WTF/Config.wtf`, T-0393),
-never in the client's directory; an automated run (`--login`, `--glue-type`, `--frames`, `--screenshot`,
-`--no-input`) neither reads nor writes it. Unlike the client, openwow reads no realmlist.wtf and logs in to the
+never in the client's directory; an automated run (`--script`, `--glue-type`, `--frames`, `--screenshot`) neither reads nor writes it. Unlike the client, openwow reads no realmlist.wtf and logs in to the
 local server unless `--server` is given (user, 2026-11-12); `realmList` is only kept and saved.
 
 ## How much to trust this

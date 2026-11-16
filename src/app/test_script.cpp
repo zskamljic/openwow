@@ -177,6 +177,12 @@ int luaLogin(lua_State* L) {
     return lua_yield(L, 0);
 }
 
+int luaInput(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    actions(L).input = lua_toboolean(L, 1) != 0;
+    return 0;
+}
+
 int luaQuit(lua_State* L) {
     actions(L).quit = true;
     return 0;
@@ -199,7 +205,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using A = TestScript::Actions;
-    const std::array<std::pair<const char*, lua_CFunction>, 27> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 28> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
@@ -228,6 +234,7 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"unhold", luaHold<false>},
             {"quit", luaQuit},
             {"login", luaLogin},
+            {"input", luaInput},
         },
     };
     for (const auto& [name, fn] : functions) {

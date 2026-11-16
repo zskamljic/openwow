@@ -89,7 +89,7 @@ TEST_CASE("options: the frame rate caps default to the original's, and --novsync
     CHECK(set->maxFpsBk == 10u);
 }
 
-TEST_CASE("options: a --frames run ignores the keyboard and mouse unless --input says otherwise (T-0272)") {
+TEST_CASE("options: a --frames run ignores the keyboard and mouse (T-0272); the flags for it are gone (T-0446)") {
     const auto plain = parse({});
     REQUIRE(plain);
     CHECK(plain->noInput == false);
@@ -99,12 +99,8 @@ TEST_CASE("options: a --frames run ignores the keyboard and mouse unless --input
     const auto shot = parse({"--screenshot", "a.ppm"}); // --frames 60 implied
     REQUIRE(shot);
     CHECK(shot->noInput == true);
-    const auto asked = parse({"--frames", "60", "--input"});
-    REQUIRE(asked);
-    CHECK(asked->noInput == false);
-    const auto told = parse({"--no-input"});
-    REQUIRE(told);
-    CHECK(told->noInput == true);
+    CHECK_FALSE(parse({"--frames", "60", "--input"})); // a script's input(true) instead
+    CHECK_FALSE(parse({"--no-input"}));
 }
 
 TEST_CASE("options: a test script is a file or a string, and runs unattended (T-0444)") {
@@ -113,9 +109,8 @@ TEST_CASE("options: a test script is a file or a string, and runs unattended (T-
     CHECK(file->scriptPath == "t.lua");
     CHECK(file->hasScript());
     CHECK(file->noInput == true);
-    const auto code = parse({"--script-string", "quit()", "--input"});
+    const auto code = parse({"--script-string", "quit()"});
     REQUIRE(code);
     CHECK(code->scriptCode == "quit()");
-    CHECK(code->noInput == false);
     CHECK_FALSE(parse({})->hasScript());
 }

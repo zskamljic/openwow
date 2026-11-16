@@ -25,6 +25,8 @@
 //   interact(name)         right-click the nearest unit so named (teleporting next to it when out of reach)
 //   face(deg)              turn the character to that heading
 //   hold(key), unhold(key) movement keys: forward backward turnleft turnright strafeleft straferight jump sink walk
+//   input(on)              the keyboard and mouse on (true) or off (false, how a script starts); the window takes
+//                          the focus with them (T-0446)
 //   screenshot(path)       write this frame to path (binary PPM)
 //   quit()                 end the run after this frame
 //
@@ -62,6 +64,7 @@ public:
         std::vector<std::pair<std::uint8_t, std::uint32_t>> setActions;
         int tabs = 0, attacks = 0, loots = 0, releases = 0, sits = 0;
         std::optional<float> face;
+        std::optional<bool> input; // input(on): the last call this frame
         std::optional<Login> login;
         bool quit = false;
     };

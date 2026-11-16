@@ -19,7 +19,6 @@ int usage() {
     std::println(
         stderr,
         "usage: openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N] "
-        "[--no-input|--input] "
         "[--screenshot out.ppm] "
         "[--stats] [--fly "
         "SPEED]\n"
@@ -58,10 +57,6 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.maxFps = static_cast<unsigned>(args.asUInt());
     } else if (a == "--max-fps-bk") { // in the background (no keyboard focus, covered or minimised)
         o.maxFpsBk = static_cast<unsigned>(args.asUInt());
-    } else if (a == "--no-input") {
-        o.noInput = true;
-    } else if (a == "--input") {
-        o.noInput = false;
     } else if (a == "--frames") {
         o.maxFrames = args.asUInt();
     } else if (a == "--frame-ms") { // a synthetic clock: exactly N ms per frame, for reproducible captures
@@ -243,9 +238,7 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     if (!o.scriptPath.empty() && !o.scriptCode.empty()) {
         return std::unexpected("--script and --script-string: one or the other");
     }
-    if (!o.noInput) { // an unattended run: --frames or a test script
-        o.noInput = o.maxFrames.has_value() || o.hasScript();
-    }
+    o.noInput = o.maxFrames.has_value() || o.hasScript(); // an unattended run; a script's input(true) turns it on
     if (!o.maxFps) {
         o.maxFps = o.renderer.vsync ? FrameLimiter::kMaxFps : 0;
     }

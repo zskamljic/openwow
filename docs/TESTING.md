@@ -124,10 +124,11 @@ build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quit
                                                               # lists every directory
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm
                                                               # automation: save frame 120 and exit
-                                                              # --frames (and --screenshot) imply --no-input
+                                                              # --frames (and --screenshot) take no input
                                                               # (T-0272): the window takes no focus and ignores
                                                               # the keyboard and mouse, so typing elsewhere does
-                                                              # not steer the run; --input turns that off. Being
+                                                              # not steer the run (a script's input(true) turns
+                                                              # them on, T-0446). Being
                                                               # in the background it runs at maxFPSBk (30) with
                                                               # vsync
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 --frames 120 --screenshot a.ppm
@@ -206,7 +207,7 @@ clicking it (Owmage at 830,160) or with Up/Down (they wrap), then Enter World (5
 2026-11-12: Owmage and Owcastbar each entered the world, FrameXML up.
 
 T-0391, saved settings: a run driven at the glue screens (no `--glue-type`, `--frames`, `--screenshot`,
-`--no-input`, `--login`) loads and saves `WTF/Config.wtf` beside the executable (`build/debug/src/app/WTF/`, T-0393;
+`--script`) loads and saves `WTF/Config.wtf` beside the executable (`build/debug/src/app/WTF/`, T-0393;
 delete it to start from the defaults). The login goes to the local server (127.0.0.1:3724) unless `--server`; the
 client's realmlist.wtf and the `realmList` CVar are not used (user, 2026-11-12). Observed on 2026-11-12 with the recipe above: run 1 typed `owtest`, ticked Remember Account Name
 (428,604), logged in and entered the world as Owmage (Config.wtf written at Enter World); run 2 showed `owtest` in
@@ -219,7 +220,8 @@ state of its own (not FrameXML's; `ui(code)` reaches that one) as a coroutine fr
 waits s seconds of frame time (`--frame-ms` makes that reproducible). `login(user, password, character)` logs in
 straight to the world (`--server`/`--realm` say where, as for the glue screens) and returns once the world UI is up,
 so what follows counts from there; a refused login ends the run with exit code 1. With a script and no `--map` the
-glue screens are not shown (`--glue` brings them back). Each call acts on the frame it is made in. It implies `--no-input`. A Lua
+glue screens are not shown (`--glue` brings them back). Each call acts on the frame it is made in. It starts without the keyboard and mouse; `input(true)` turns them on
+(and lets the window take the focus), `input(false)` off again (T-0446). A Lua
 error, a bad argument or a loop that runs 50 million instructions without `sleep` ends the run with exit code 1;
 a script that ends without `quit()` leaves the run going (until `--frames`, or the window is closed).
 
@@ -238,6 +240,7 @@ a script that ends without `quit()` leaves the run going (until `--frames`, or t
 | `interact(name)` | right-click the nearest unit so named (`.go xyz` next to it first when out of reach: a GM account) |
 | `face(deg)` | turn the character to a heading |
 | `hold(key)`, `unhold(key)` | movement keys: forward backward turnleft turnright strafeleft straferight jump sink walk |
+| `input(on)` | the keyboard and mouse on (`true`) or off (`false`, how a script starts) (T-0446) |
 | `screenshot(path)` | write this frame (binary PPM); one per frame |
 | `quit()` | end the run after this frame |
 
@@ -262,13 +265,15 @@ Observed 2026-11-16 (T-0444): the first run drew the circle, `say` reached the s
 spell"), and the run quit at 11.5 s with exit code 0; offline (`--map Azeroth --pos -8950 -132 90 --script-string
 "sleep(0.5) screenshot(...) sleep(0.5) error('x')"`) the screenshot was written and the run exited 1. With login() in
 the script (T-0445): the same circle and exit 0; `login("owtest", "nope", "Owcastbar")` logged "login rejected: unknown
-account or wrong password" and exited 1 after one frame.
+account or wrong password" and exited 1 after one frame. `login(...) input(true) sleep(12) quit()` (T-0446): with W held
+through xdotool the player ran ~21 yards; nothing in the script moved it.
 
 **The flags it replaced.** Recipes in these docs from before T-0444 use the timed flags, which are gone. They
 translate one to one; times were seconds after the world UI came up, as `sleep` counts after `login()`:
 
 | Old flag | Script |
 |---|---|
+| `--input`, `--no-input` | `input(true)`, `input(false)` (T-0446) |
 | `--login USER:PASS [--char NAME]` | `login(USER, PASS, NAME)` first (T-0445); `--server`/`--realm`/`--capture` stay flags |
 | `--tab-after S`, `--attack-after S`, `--loot-after S` | `sleep(..) tab()`, `attack()`, `loot()` |
 | `--release-after S`, `--sit-after S` | `release()`, `sit()` |
@@ -286,7 +291,7 @@ translate one to one; times were seconds after the world UI came up, as `sleep` 
 
 ```sh
 tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
-build/debug/src/app/openwow -v --input --script-string 'login("owtest", "owtest", "Owtwo")'   # --server HOST[:PORT] (or [IPv6]:PORT), --realm NAME
+build/debug/src/app/openwow -v --script-string 'login("owtest", "owtest", "Owtwo") input(true)'   # --server HOST[:PORT] (or [IPv6]:PORT), --realm NAME
     # same controls as the offline player; -v logs every 2 s the object count and each other player's
     # estimated position. --script (below) and --capture FILE.owpk for automation.
 ```

@@ -47,7 +47,7 @@ std::filesystem::path defaultConfigFile() {
 
 std::filesystem::path configFileFor(const Options& options) {
     const bool automated = !options.glueScreens() || !options.glueType.empty() || options.maxFrames.has_value() ||
-                           !options.screenshot.empty() || options.noInput.value_or(false);
+                           !options.screenshot.empty() || options.noInput;
     return automated ? std::filesystem::path{} : defaultConfigFile();
 }
 

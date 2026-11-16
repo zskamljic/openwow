@@ -27,10 +27,10 @@ struct Options {
     // nothing. Always set once parseOptions returns: 200 and 30 by default, none with --novsync, which is
     // the as-fast-as-it-goes mode unattended runs and --stats use.
     std::optional<unsigned> maxFps, maxFpsBk;
-    // --no-input: the window takes no focus and ignores the keyboard and mouse, so a test run is not steered by
-    // whatever the user types meanwhile (T-0272). Implied by --frames and --script; --input turns it back off. Always
-    // set once parseOptions returns.
-    std::optional<bool> noInput;
+    // No keyboard and mouse: the window takes no focus and ignores them, so a test run is not steered by whatever
+    // the user types meanwhile (T-0272). Set for a --frames run and a test script, whose input(true) turns them
+    // back on while it runs (T-0446).
+    bool noInput = false;
     std::uint64_t shotEvery = 0; // --shot-every N: also a numbered screenshot every N frames (<screenshot>-NNNNN.ppm)
     float frameMs = 0.0f;        // --frame-ms N: advance the frame clock by exactly N ms each frame
                                  // instead of the wall clock, so captures are reproducible
@@ -65,7 +65,7 @@ struct Options {
     std::optional<float> cameraDistance;       // --camera-distance N: how far behind the head it wants to be
     std::optional<float> eyeHeight;            // --eye-height N: the camera's pivot above the feet (for comparisons)
     // --script FILE / --script-string CODE: the Lua test script run once the world is up (test_script.hpp, T-0444).
-    // Implies --no-input.
+    // Starts without the keyboard and mouse (noInput; input(true) turns them on).
     std::string scriptPath, scriptCode;
 
     [[nodiscard]] bool hasScript() const { return !scriptPath.empty() || !scriptCode.empty(); }

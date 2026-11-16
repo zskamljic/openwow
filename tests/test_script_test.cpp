@@ -128,3 +128,14 @@ TEST_CASE("test script: login() asks once and waits for the world (T-0445)") {
     CHECK(refused->finished());
     CHECK(refused->error() == "login(): bad password");
 }
+
+TEST_CASE("test script: input() turns the keyboard and mouse on or off (T-0446)") {
+    auto script = TestScript::load("input(true) sleep(1) input(false) input(true) input(false)", "t8");
+    REQUIRE(script);
+    CHECK(script->step(0.0f).input == true);
+    CHECK(script->step(1.0f).input == false); // the last call of the frame
+    auto bad = TestScript::load("input(1)", "t9");
+    REQUIRE(bad);
+    (void)bad->step(0.0f);
+    CHECK(bad->error());
+}

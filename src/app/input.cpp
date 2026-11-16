@@ -117,7 +117,8 @@ world::PlayerInput playerInput(SDL_Window* window, HeldKeys held, float wheel, b
 
 void updateFreeCamera(world::Camera& cam, float dt, SDL_Window* window, bool live) {
     if (!live) {
-        return; // --no-input: the camera stays where the command line put it (--fly still moves it)
+        return; // no input (a --frames run or a script without input(true)): the camera stays where the command line
+                // put it (--fly still moves it)
     }
     const bool* keys = SDL_GetKeyboardState(nullptr);
     // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic) SDL's key table, indexed by scancode
