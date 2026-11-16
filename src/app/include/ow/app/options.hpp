@@ -40,13 +40,6 @@ struct Options {
     float groundDistance = 70.0f;
     bool specular = true; // the original's `specular` CVar; --no-specular = `specular 0`
     bool stats = false;
-    // --bootstrap: the developer smoke test (the gx test triangle) when no map is loaded.
-    bool bootstrap = false;
-    // --glue: the GlueXML screens even with --script (they are the default without it, T-0361), which take the
-    // mouse and keyboard and log in (T-0243; --server and --realm apply).
-    bool glue = false;
-    // --glue-type TEXT: typed into the glue login screen once it shows; key names in braces ({TAB}, {ENTER}).
-    std::string glueType;
     // --interim-hud: in the world, draw the interim HUD (hud.hpp) instead of FrameXML (game_ui.hpp, T-0326). Its
     // targeting, keys and a test script's presses (tab(), slot(), ...) work under FrameXML too.
     bool interimHud = false;
@@ -68,9 +61,9 @@ struct Options {
 
     [[nodiscard]] bool hasScript() const { return !scriptPath.empty() || !scriptCode.empty(); }
     [[nodiscard]] bool online() const { return login.has_value(); }
-    // The GlueXML login and character screens (glue_screen.hpp): what a bare `openwow` shows, also with only
-    // --server/--realm. --map, --script and --bootstrap bypass them; --glue forces them.
-    [[nodiscard]] bool glueScreens() const { return glue || (mapName.empty() && !bootstrap && !hasScript()); }
+    // The GlueXML login and character screens (glue_screen.hpp): without --map they come up on the first frame, unless
+    // a test script's first step logged in (T-0448); --server/--realm say where their login goes.
+    [[nodiscard]] bool glueScreens() const { return mapName.empty(); }
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.

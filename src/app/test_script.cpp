@@ -91,51 +91,57 @@ int luaTime(lua_State* L) {
 
 int luaClick(lua_State* L) {
     const auto at = checkPoint(L);
-    actions(L).clicks.push_back(at);
+    actions(L).calls.emplace_back(TestScript::Click{at});
     return 0;
 }
 
 int luaRightClick(lua_State* L) {
     const auto at = checkPoint(L);
-    actions(L).rightClicks.push_back(at);
+    actions(L).calls.emplace_back(TestScript::RightClick{at});
     return 0;
 }
 
 int luaHover(lua_State* L) {
     const auto at = checkPoint(L);
-    actions(L).hovers.push_back(at);
+    actions(L).calls.emplace_back(TestScript::Hover{at});
     return 0;
 }
 
-// The functions taking one string, each appending to its list.
-template <std::vector<std::string> TestScript::Actions::* List> int luaText(lua_State* L) {
+// The calls taking one string: key, type, ui, say, yell, interact.
+template <class Call> int luaText(lua_State* L) {
     const char* text = luaL_checkstring(L, 1);
-    (actions(L).*List).emplace_back(text);
+    actions(L).calls.emplace_back(Call{text});
+    return 0;
+}
+
+int luaScreenshot(lua_State* L) {
+    const char* path = luaL_checkstring(L, 1);
+    actions(L).screenshots.emplace_back(path);
     return 0;
 }
 
 int luaWhisper(lua_State* L) {
     const char* name = luaL_checkstring(L, 1);
     const char* text = luaL_checkstring(L, 2);
-    actions(L).whispers.emplace_back(name, text);
+    actions(L).calls.emplace_back(TestScript::Whisper{.name = name, .text = text});
     return 0;
 }
 
 int luaCast(lua_State* L) {
     const int spell = checkInt(L, 1, 1, 0x7FFFFFFF);
-    actions(L).casts.push_back(static_cast<std::uint32_t>(spell));
+    actions(L).calls.emplace_back(TestScript::Cast{static_cast<std::uint32_t>(spell)});
     return 0;
 }
 
 int luaSlot(lua_State* L) {
     const int n = checkInt(L, 1, 1, static_cast<lua_Integer>(net::kSlotsPerBar));
-    actions(L).slots.push_back(n);
+    actions(L).calls.emplace_back(TestScript::Slot{n});
     return 0;
 }
 
 int luaPet(lua_State* L) {
     const int n = checkInt(L, 1, 1, 10);
-    actions(L).pets.push_back(n);
+    actions(L).calls.emplace_back(TestScript::Pet{n});
     return 0;
 }
 
@@ -143,15 +149,16 @@ int luaSetAction(lua_State* L) {
     const int slot = checkInt(L, 1, 0, static_cast<lua_Integer>(net::kActionButtons) - 1);
     const int type = checkInt(L, 2, 0, 0xFF);
     const int id = checkInt(L, 3, 0, 0xFFFFFF);
-    actions(L).setActions.emplace_back(
-        static_cast<std::uint8_t>(slot),
-        net::makeAction(static_cast<std::uint8_t>(type), static_cast<std::uint32_t>(id)));
+    actions(L).calls.emplace_back(TestScript::SetAction{
+        .slot = static_cast<std::uint8_t>(slot),
+        .action = net::makeAction(static_cast<std::uint8_t>(type), static_cast<std::uint32_t>(id)),
+    });
     return 0;
 }
 
-// tab(), attack(), loot(), release(), sit(): counted presses.
-template <int TestScript::Actions::* Count> int luaPress(lua_State* L) {
-    ++(actions(L).*Count);
+// tab(), attack(), loot(), release(), sit().
+template <TestScript::Press Which> int luaPress(lua_State* L) {
+    actions(L).calls.emplace_back(Which);
     return 0;
 }
 
@@ -220,7 +227,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 }
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
-    using A = TestScript::Actions;
+    using P = TestScript::Press;
     const std::array<std::pair<const char*, lua_CFunction>, 30> functions{
         {
             {"sleep", luaSleep},
@@ -228,23 +235,23 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"click", luaClick},
             {"right_click", luaRightClick},
             {"hover", luaHover},
-            {"key", luaText<&A::keys>},
-            {"type", luaText<&A::typed>},
-            {"ui", luaText<&A::ui>},
-            {"say", luaText<&A::says>},
-            {"yell", luaText<&A::yells>},
+            {"key", luaText<TestScript::Key>},
+            {"type", luaText<TestScript::Type>},
+            {"ui", luaText<TestScript::Ui>},
+            {"say", luaText<TestScript::Say>},
+            {"yell", luaText<TestScript::Yell>},
             {"whisper", luaWhisper},
-            {"interact", luaText<&A::interacts>},
-            {"screenshot", luaText<&A::screenshots>},
+            {"interact", luaText<TestScript::Interact>},
+            {"screenshot", luaScreenshot},
             {"cast", luaCast},
             {"slot", luaSlot},
             {"pet", luaPet},
             {"set_action", luaSetAction},
-            {"tab", luaPress<&A::tabs>},
-            {"attack", luaPress<&A::attacks>},
-            {"loot", luaPress<&A::loots>},
-            {"release", luaPress<&A::releases>},
-            {"sit", luaPress<&A::sits>},
+            {"tab", luaPress<P::Tab>},
+            {"attack", luaPress<P::Attack>},
+            {"loot", luaPress<P::Loot>},
+            {"release", luaPress<P::Release>},
+            {"sit", luaPress<P::Sit>},
             {"face", luaFace},
             {"hold", luaHold<true>},
             {"unhold", luaHold<false>},

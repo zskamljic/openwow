@@ -15,13 +15,14 @@
 
 namespace ow::app {
 
+// lint: allow(duplicate-body) owtool's usage() differs only in its text, which the check does not compare
 int usage() {
     std::println(
         stderr,
         "usage: openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] "
         "[--stats] [--fly "
         "SPEED]\n"
-        "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--glue-type TEXT]\n"
+        "               [--frame-ms N] [--size WxH] [-v] [--client DIR]\n"
         "               [--interim-hud]\n"
         "               [--map NAME --pos X Y Z [--yaw DEG] [--pitch DEG] [--fov DEG] [--radius N] [--time HH:MM]\n"
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
@@ -31,11 +32,9 @@ int usage() {
         "               [--server HOST[:PORT]] [--realm NAME] [--capture FILE.owpk]\n"
         "               [--script FILE.lua | --script-string CODE]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
-        "               [--bootstrap]\n"
-        "with none of --map, --script or --bootstrap, openwow shows the GlueXML login and character screens and\n"
-        "plays the character you pick (--server and --realm say where; --glue-type types into the login screen for\n"
-        "captures). --bootstrap draws the gx test triangle and needs no client data. --script runs a Lua test\n"
-        "script (login, sleep, click, key, cast, say, screenshot, quit, ...: docs/TESTING.md).");
+        "without --map openwow shows the GlueXML login and character screens and plays the character you pick\n"
+        "(--server and --realm say where). --script runs a Lua test script (login, sleep, click, key, type, cast,\n"
+        "say, screenshot, quit, ...: docs/TESTING.md); it drives the login screens too unless it logs in first.");
     return 2;
 }
 
@@ -65,12 +64,6 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         }
     } else if (a == "--stats") {
         o.stats = true;
-    } else if (a == "--bootstrap") { // the gx test triangle, no map
-        o.bootstrap = true;
-    } else if (a == "--glue") { // the GlueXML screens even with --script (the default without, T-0361)
-        o.glue = true;
-    } else if (a == "--glue-type") { // typed into the glue login screen once it shows: text, {TAB}, {ENTER}, ...
-        o.glueType = args.text();
     } else if (a == "--interim-hud") { // the interim HUD drawn in the world instead of FrameXML (T-0326)
         o.interimHud = true;
     } else if (a == "-v") {

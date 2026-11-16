@@ -3,6 +3,7 @@
 #include "ow/app/ui_input.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/glue_renderer.hpp"
@@ -12,7 +13,10 @@
 #include <SDL3/SDL_video.h>
 
 #include <array>
+#include <charconv>
 #include <format>
+#include <memory>
+#include <utility>
 
 namespace ow::app {
 
@@ -134,6 +138,106 @@ std::expected<void, std::string> followWindowSize(UiPixels pixels, UiPixels& las
     log::debug("ui: the window is {}x{} pixels, the screen {:.1f}x{:.0f} units", pixels.width, pixels.height,
                screen.width, screen.height);
     return {};
+}
+
+bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle, const std::function<void()>& settle) {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(window, &width, &height);
+    const float px = x * static_cast<float>(width);
+    const float py = y * static_cast<float>(height);
+    SDL_Event e{};
+    e.motion.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.x = px;
+    e.motion.y = py;
+    handle(e);
+    settle();
+    e = SDL_Event{};
+    e.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    e.button.button = SDL_BUTTON_LEFT;
+    e.button.down = true;
+    e.button.clicks = 1;
+    e.button.x = px;
+    e.button.y = py;
+    const bool took = handle(e);
+    e.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.down = false;
+    handle(e);
+    return took;
+}
+
+namespace {
+
+// The keycode a script's key name stands for, SDLK_UNKNOWN for none (modifiers already stripped).
+SDL_Keycode scriptedKeycode(std::string_view name) {
+    if (name.size() == 1) {
+        return static_cast<SDL_Keycode>(static_cast<unsigned char>(core::toLowerAscii(name[0])));
+    }
+    static constexpr std::array<std::pair<std::string_view, SDL_Keycode>, 9> kNamed{
+        {
+            {"UP", SDLK_UP},
+            {"DOWN", SDLK_DOWN},
+            {"LEFT", SDLK_LEFT},
+            {"RIGHT", SDLK_RIGHT},
+            {"ENTER", SDLK_RETURN},
+            {"ESCAPE", SDLK_ESCAPE},
+            {"TAB", SDLK_TAB},
+            {"SPACE", SDLK_SPACE},
+            {"BACKSPACE", SDLK_BACKSPACE},
+        },
+    };
+    for (const auto& [n, key] : kNamed) {
+        if (name == n) {
+            return key;
+        }
+    }
+    if (name.starts_with('F') && name.size() <= 3) {
+        int n = 0;
+        const auto digits = name.substr(1);
+        const char* last = std::to_address(digits.end());
+        const auto [end, ec] = std::from_chars(std::to_address(digits.begin()), last, n);
+        const bool whole = ec == std::errc{} && end == last;
+        return whole && n >= 1 && n <= 12 ? static_cast<SDL_Keycode>(SDLK_F1 + n - 1) : SDLK_UNKNOWN;
+    }
+    return SDLK_UNKNOWN;
+}
+
+} // namespace
+
+bool scriptedKey(std::string_view name, const EventSink& handle) {
+    SDL_Keymod mod = SDL_KMOD_NONE;
+    for (const auto& [prefix, bit] : {
+             std::pair{std::string_view("ALT-"), SDL_KMOD_LALT},
+             std::pair{std::string_view("CTRL-"), SDL_KMOD_LCTRL},
+             std::pair{std::string_view("SHIFT-"), SDL_KMOD_LSHIFT},
+         }) {
+        if (name.starts_with(prefix) && name.size() > prefix.size()) {
+            mod = static_cast<SDL_Keymod>(mod | bit);
+            name.remove_prefix(prefix.size());
+        }
+    }
+    const SDL_Keycode key = scriptedKeycode(name);
+    if (key == SDLK_UNKNOWN) {
+        return false;
+    }
+    SDL_Event e{};
+    e.key.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = key;
+    e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+    e.key.mod = mod;
+    e.key.down = true;
+    const bool took = handle(e);
+    e.key.type = SDL_EVENT_KEY_UP;
+    e.key.down = false;
+    handle(e);
+    return took;
+}
+
+bool scriptedText(const std::string& text, const EventSink& handle) {
+    SDL_Event e{};
+    e.text.type = SDL_EVENT_TEXT_INPUT;
+    e.text.text = text.c_str();
+    return handle(e);
 }
 
 } // namespace ow::app

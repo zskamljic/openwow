@@ -8,6 +8,23 @@
 
 using ow::app::TestScript;
 
+namespace {
+
+// The texts of one kind of call (say, key, ...), in order.
+template <class Call> std::vector<std::string> texts(const TestScript::Actions& a) {
+    std::vector<std::string> out;
+    for (const auto& c : a.all<Call>()) {
+        if constexpr (requires { c.text; }) {
+            out.push_back(c.text);
+        } else {
+            out.push_back(c.name);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
 TEST_CASE("test script: actions come on the frame they are called, sleep waits for the frame time") {
     auto script = TestScript::load(R"(
         say(".revive")
@@ -24,19 +41,20 @@ TEST_CASE("test script: actions come on the frame they are called, sleep waits f
                                    "t1");
     REQUIRE(script);
     auto a = script->step(0.0f);
-    CHECK(a.says == std::vector<std::string>{".revive"});
-    CHECK(a.casts == std::vector<std::uint32_t>{10});
-    CHECK(a.hovers.empty());
-    CHECK(script->step(1.4f).hovers.empty()); // still asleep
+    CHECK(texts<TestScript::Say>(a) == std::vector<std::string>{".revive"});
+    REQUIRE(a.all<TestScript::Cast>().size() == 1);
+    CHECK(a.all<TestScript::Cast>()[0].spell == 10u);
+    CHECK(a.all<TestScript::Hover>().empty());
+    CHECK(script->step(1.4f).calls.empty()); // still asleep
     a = script->step(1.5f);
-    REQUIRE(a.hovers.size() == 1);
-    CHECK(a.hovers[0].y == doctest::Approx(0.62f));
-    REQUIRE(a.clicks.size() == 1);
-    CHECK(a.keys == std::vector<std::string>{"SHIFT-2"});
+    REQUIRE(a.all<TestScript::Hover>().size() == 1);
+    CHECK(a.all<TestScript::Hover>()[0].at.y == doctest::Approx(0.62f));
+    REQUIRE(a.all<TestScript::Click>().size() == 1);
+    CHECK(texts<TestScript::Key>(a) == std::vector<std::string>{"SHIFT-2"});
     CHECK(a.screenshots.empty()); // sleep(0): the next frame
     a = script->step(1.51f);
     CHECK(a.screenshots == std::vector<std::string>{"a.ppm"});
-    CHECK(a.tabs == 2);
+    CHECK(a.all<TestScript::Press>() == std::vector<TestScript::Press>{TestScript::Press::Tab, TestScript::Press::Tab});
     CHECK(a.quit);
     CHECK(script->finished());
     CHECK_FALSE(script->error());
@@ -48,7 +66,7 @@ TEST_CASE("test script: a loop with sleep repeats, time() counts from the start"
     REQUIRE(script);
     int presses = 0;
     for (int frame = 0; frame < 20; ++frame) { // 0.25 s apart
-        presses += static_cast<int>(script->step(static_cast<float>(frame) * 0.25f).slots.size());
+        presses += static_cast<int>(script->step(static_cast<float>(frame) * 0.25f).all<TestScript::Slot>().size());
     }
     CHECK(presses == 3); // at 0, 1, 2
     CHECK(script->finished());
@@ -98,11 +116,12 @@ TEST_CASE("test script: set_action packs the slot as CMSG_SET_ACTION_BUTTON carr
     auto script = TestScript::load("set_action(5, 128, 6948) whisper('Owtwo', 'psst') face(90)", "t5");
     REQUIRE(script);
     const auto a = script->step(0.0f);
-    REQUIRE(a.setActions.size() == 1);
-    CHECK(a.setActions[0].first == 5);
-    CHECK(a.setActions[0].second == 0x80001B24u);
-    REQUIRE(a.whispers.size() == 1);
-    CHECK(a.whispers[0].second == "psst");
+    const auto set = a.all<TestScript::SetAction>();
+    REQUIRE(set.size() == 1);
+    CHECK(set[0].slot == 5);
+    CHECK(set[0].action == 0x80001B24u);
+    REQUIRE(a.all<TestScript::Whisper>().size() == 1);
+    CHECK(a.all<TestScript::Whisper>()[0].text == "psst");
     CHECK(a.face == 90.0f);
 }
 
@@ -113,10 +132,10 @@ TEST_CASE("test script: login() asks once and waits for the world (T-0445)") {
     REQUIRE(a.login);
     CHECK(a.login->user == "owtest");
     CHECK(a.login->character == "Owcastbar");
-    CHECK(script->step(1.0f).says.empty()); // still waiting for the world
+    CHECK(script->step(1.0f).calls.empty()); // still waiting for the world
     script->worldUp();
     a = script->step(2.0f);
-    CHECK(a.says == std::vector<std::string>{"hi"});
+    CHECK(texts<TestScript::Say>(a) == std::vector<std::string>{"hi"});
     REQUIRE(script->error()); // the second login()
     CHECK(script->error()->find("already logged in") != std::string::npos);
 
@@ -158,4 +177,15 @@ TEST_CASE("test script: wait_frames counts the run's frames, frame() reads them 
         }
     }
     CHECK(taken == std::vector<std::string>{"f0", "f5"});
+}
+
+TEST_CASE("test script: a frame's calls keep the order they were made in (T-0448)") {
+    auto script = TestScript::load("type('owtest') key('TAB') type('secret') key('ENTER')", "t12");
+    REQUIRE(script);
+    const auto a = script->step(0.0f);
+    REQUIRE(a.calls.size() == 4);
+    CHECK(std::get<TestScript::Type>(a.calls[0]).text == "owtest");
+    CHECK(std::get<TestScript::Key>(a.calls[1]).name == "TAB");
+    CHECK(std::get<TestScript::Type>(a.calls[2]).text == "secret");
+    CHECK(std::get<TestScript::Key>(a.calls[3]).name == "ENTER");
 }

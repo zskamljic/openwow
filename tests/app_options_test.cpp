@@ -33,9 +33,14 @@ TEST_CASE("options: a bare openwow shows the GlueXML screens") {
     const auto server = parse({"--server", "example.org"});
     REQUIRE(server);
     CHECK(server->glueScreens());
-    const auto bootstrap = parse({"--bootstrap"});
-    REQUIRE(bootstrap);
-    CHECK_FALSE(bootstrap->glueScreens());
+    const auto map = parse({"--map", "Azeroth", "--pos", "0", "0", "0"});
+    REQUIRE(map);
+    CHECK_FALSE(map->glueScreens());
+    // A script drives them (T-0448): its login() closes them; the flags that forced or typed into them are gone.
+    CHECK(parse({"--script-string", "quit()"})->glueScreens());
+    CHECK_FALSE(parse({"--glue"}));
+    CHECK_FALSE(parse({"--glue-type", "owtest{TAB}"}));
+    CHECK_FALSE(parse({"--bootstrap"}));
 }
 
 TEST_CASE("options: --server and --realm say where a login goes; the account is a test script's (T-0445)") {
@@ -46,7 +51,6 @@ TEST_CASE("options: --server and --realm say where a login goes; the account is 
     CHECK(o->login->host == "example.org");
     CHECK(o->login->port == 8086);
     CHECK(o->login->realm == "AzerothCore");
-    CHECK_FALSE(o->glueScreens());                    // a script's login() goes straight into the world
     CHECK_FALSE(parse({"--login", "owtest:secret"})); // gone: login() in the script
     CHECK_FALSE(parse({"--char", "Owmage"}));
 }

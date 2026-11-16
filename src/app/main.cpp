@@ -2,13 +2,12 @@
 //
 //   openwow [--client DIR]                      # the GlueXML login and character screens
 //   openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow]
-//           [--size WxH] [-v] [--glue-type TEXT] [--script F.lua] ...
+//           [--size WxH] [-v] [--script F.lua] ...
 //
-// With none of --map, --script or --bootstrap the app shows the GlueXML screens (glue_screen.hpp):
-// log in (--server and --realm say where), pick a character and enter the world. --glue-type types into the
-// login screen, and a script's frame() counts once its login is done, so a screenshot captures a step
-// deterministically.
-// --bootstrap draws the gx test triangle (no client data needed). With --map: renders that map's
+// Without --map the app shows the GlueXML screens (glue_screen.hpp), unless a test script logs in first:
+// log in (--server and --realm say where), pick a character and enter the world. A script's key() and type()
+// drive them, and its frame() counts once their login is done, so a screenshot captures a step deterministically.
+// With --map: renders that map's
 // terrain around the given world position (WoW coordinates: x north, y west, z up; yaw 0 = north,
 // like the server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
 // A test script's login(user, password, character) logs in to a server (--server, default 127.0.0.1:3724),
@@ -168,92 +167,96 @@ struct WorldUi {
     std::optional<Pending> pending;
 };
 
-// A test script's clicks, keys, Lua and typed text, to the frames first (the world's when no frame takes them).
-void deliverInput(const ow::app::TestScript::Actions& a, ow::app::Hud& hud, ow::app::GameUi* frames) {
-    for (const auto& at : a.clicks) { // T-0201: the frames first, as a real click (T-0331)
-        if (frames == nullptr || !frames->clickAt(at.x, at.y)) {
-            hud.clickAt(at.x, at.y);
+using Script = ow::app::TestScript;
+
+// A test script's clicks, keys, text and Lua for the world's frames, as the mouse and keyboard would deliver them
+// (the world's when no frame takes a click). False when `call` is not one of them.
+bool deliverWorldInput(const Script::Action& call, ow::app::Hud& hud, ow::app::GameUi* frames) {
+    if (const auto* c = std::get_if<Script::Click>(&call)) { // T-0201: the frames first, as a real click (T-0331)
+        if (frames == nullptr || !frames->clickAt(c->at.x, c->at.y)) {
+            hud.clickAt(c->at.x, c->at.y);
         }
-    }
-    for (const auto& at : a.hovers) { // T-0259
-        hud.hoverAt(at.x, at.y);
-    }
-    for (const auto& at : a.rightClicks) { // T-0372: the world's (no frame takes it here)
-        hud.rightClickAt(at.x, at.y);
-    }
-    for (const auto& key : a.keys) { // T-0328: the frames and the bindings, as a real key
-        if (frames == nullptr || !frames->pressKey(key)) {
-            ow::log::info("script key({}): nothing took it", key);
+    } else if (const auto* r = std::get_if<Script::RightClick>(&call)) { // T-0372: the world's
+        hud.rightClickAt(r->at.x, r->at.y);
+    } else if (const auto* h = std::get_if<Script::Hover>(&call)) { // T-0259
+        hud.hoverAt(h->at.x, h->at.y);
+    } else if (const auto* k = std::get_if<Script::Key>(&call)) { // T-0328: the frames and the bindings
+        if (frames == nullptr || !frames->pressKey(k->name)) {
+            ow::log::info("script key({}): nothing took it", k->name);
         }
-    }
-    for (const auto& code : a.ui) { // T-0333
-        if (frames == nullptr || !frames->interface().vm().run(code, "script ui()")) {
+    } else if (const auto* t = std::get_if<Script::Type>(&call)) { // T-0329: as SDL's text input
+        if (frames == nullptr || !frames->typeText(t->text)) {
+            ow::log::info("script type({:?}): no edit box has the focus", t->text);
+        }
+    } else if (const auto* u = std::get_if<Script::Ui>(&call)) { // T-0333
+        if (frames == nullptr || !frames->interface().vm().run(u->code, "script ui()")) {
             ow::log::warn("script ui(): did not run (no game UI, or a Lua error)");
         }
+    } else {
+        return false;
     }
-    for (const auto& text : a.typed) { // T-0329: as SDL's text input
-        if (frames == nullptr || !frames->typeText(text)) {
-            ow::log::info("script type({:?}): no edit box has the focus", text);
-        }
+    return true;
+}
+
+// tab(), attack(), loot(), release(), sit(): the keys they stand for.
+void pressScripted(Script::Press press, ow::app::Hud& hud) {
+    switch (press) {
+    case Script::Press::Tab: hud.pressTab(); break;
+    case Script::Press::Attack: hud.pressAttackNearest(); break;
+    case Script::Press::Loot: hud.pressLootNearest(); break;
+    case Script::Press::Release: hud.pressReleaseSpirit(); break; // the R key: a ghost walks out (T-0075)
+    case Script::Press::Sit: hud.pressSitStand(); break;          // the X key (T-0166)
     }
 }
 
-// The chat box without a keyboard (T-0124): the lines the box would send.
-void deliverChat(const ow::app::TestScript::Actions& a, ow::client::Session& session) {
-    for (const auto& [slot, action] : a.setActions) {
-        session.setActionButton(slot, action);
-    }
-    for (const auto& text : a.says) {
-        ow::app::Hud::say(session, text);
-    }
-    for (const auto& text : a.yells) {
-        session.say(text, ow::net::ChatType::Yell);
-    }
-    for (const auto& [name, text] : a.whispers) {
-        session.whisper(name, text);
-    }
-}
-
-// The presses a test script asked for this frame, as the keys and the mouse would make them.
-void deliverScripted(const ow::app::TestScript::Actions& a, ow::app::Hud& hud, ow::client::Session& session,
+// One of a test script's calls in the world, in the order the script made them (T-0448).
+void deliverScripted(const Script::Action& call, ow::app::Hud& hud, ow::client::Session& session,
                      ow::app::GameUi* frames) {
-    for (int i = 0; i < a.tabs; ++i) {
-        hud.pressTab();
+    if (deliverWorldInput(call, hud, frames)) {
+        return;
     }
-    for (int i = 0; i < a.attacks; ++i) {
-        hud.pressAttackNearest();
+    if (const auto* say = std::get_if<Script::Say>(&call)) { // the chat box's lines (T-0124); a GM command too
+        ow::app::Hud::say(session, say->text);
+    } else if (const auto* yell = std::get_if<Script::Yell>(&call)) {
+        session.say(yell->text, ow::net::ChatType::Yell);
+    } else if (const auto* whisper = std::get_if<Script::Whisper>(&call)) {
+        session.whisper(whisper->name, whisper->text);
+    } else if (const auto* interact = std::get_if<Script::Interact>(&call)) { // T-0334
+        hud.pressInteract(interact->name);
+    } else if (const auto* cast = std::get_if<Script::Cast>(&call)) { // T-0196
+        hud.castSpell(cast->spell);
+    } else if (const auto* slot = std::get_if<Script::Slot>(&call)) { // T-0126: a fight with spells, no keyboard
+        hud.pressSlot(static_cast<std::size_t>(slot->n - 1));
+    } else if (const auto* pet = std::get_if<Script::Pet>(&call)) { // Ctrl+N, T-0196
+        hud.pressPetSlot(static_cast<std::size_t>(pet->n - 1));
+    } else if (const auto* set = std::get_if<Script::SetAction>(&call)) {
+        session.setActionButton(set->slot, set->action);
+    } else if (const auto* press = std::get_if<Script::Press>(&call)) {
+        pressScripted(*press, hud);
     }
-    for (int i = 0; i < a.loots; ++i) {
-        hud.pressLootNearest();
-    }
-    for (const auto& name : a.interacts) { // T-0334
-        hud.pressInteract(name);
-    }
-    for (const int n : a.slots) { // T-0126: a fight fought with spells and no keyboard
-        hud.pressSlot(static_cast<std::size_t>(n - 1));
-    }
-    for (int i = 0; i < a.releases; ++i) { // the R key, so a run can walk its ghost out of the graveyard (T-0075)
-        hud.pressReleaseSpirit();
-    }
-    for (int i = 0; i < a.sits; ++i) { // the X key (T-0166)
-        hud.pressSitStand();
-    }
-    for (const auto spell : a.casts) { // T-0196
-        hud.castSpell(spell);
-    }
-    deliverInput(a, hud, frames);
-    for (const int n : a.pets) { // Ctrl+N, T-0196
-        hud.pressPetSlot(static_cast<std::size_t>(n - 1));
-    }
-    deliverChat(a, session);
 }
 
-// Whether a frame's actions need the world UI (online) that this run lacks.
-bool needsWorldUi(const ow::app::TestScript::Actions& a) {
-    return !a.clicks.empty() || !a.rightClicks.empty() || !a.hovers.empty() || !a.keys.empty() || !a.typed.empty() ||
-           !a.ui.empty() || !a.says.empty() || !a.yells.empty() || !a.whispers.empty() || !a.interacts.empty() ||
-           !a.casts.empty() || !a.slots.empty() || !a.pets.empty() || !a.setActions.empty() || a.tabs != 0 ||
-           a.attacks != 0 || a.loots != 0 || a.releases != 0 || a.sits != 0;
+// One of a test script's calls at the glue screens (T-0448): clicks, keys, text and Lua. False for one that needs
+// the world.
+bool deliverGlue(const Script::Action& call, ow::app::GlueScreen& glue) {
+    if (const auto* c = std::get_if<Script::Click>(&call)) {
+        glue.clickAt(c->at.x, c->at.y);
+    } else if (const auto* k = std::get_if<Script::Key>(&call)) {
+        if (!glue.pressKey(k->name)) {
+            ow::log::info("script key({}): nothing took it", k->name);
+        }
+    } else if (const auto* t = std::get_if<Script::Type>(&call)) {
+        if (!glue.typeText(t->text)) {
+            ow::log::info("script type({:?}): no edit box has the focus", t->text);
+        }
+    } else if (const auto* u = std::get_if<Script::Ui>(&call)) {
+        if (!glue.runLua(u->code)) {
+            ow::log::warn("script ui(): a Lua error at the glue screens");
+        }
+    } else {
+        return false;
+    }
+    return true;
 }
 
 void logFrameTimes(std::vector<float> ms) {
@@ -496,9 +499,6 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
         return false;
     }
     glue = std::move(*created);
-    if (!o.glueType.empty()) {
-        glue->type(o.glueType);
-    }
     return true;
 }
 
@@ -665,8 +665,9 @@ struct ScriptState {
 // One frame of the test script, `t` seconds after it started: what it asks for goes to the HUD and the frames (online
 // only), its screenshots to the renderer; a login() comes back for the caller to make.
 std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, std::uint64_t frame, WorldUi& ui,
-                                                     ow::client::Session* session, ow::gx::Renderer& gpu,
-                                                     ow::app::Options& options, SDL_Window* window) {
+                                                     ow::client::Session* session, ow::app::GlueScreen* glue,
+                                                     ow::gx::Renderer& gpu, ow::app::Options& options,
+                                                     SDL_Window* window) {
     if (!s.script || s.script->finished()) {
         return std::nullopt;
     }
@@ -686,10 +687,21 @@ std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, st
         }
         ow::log::info("script: input {}", *a.input ? "on" : "off");
     }
-    if (ui.hud != nullptr && session != nullptr) {
-        deliverScripted(a, *ui.hud, *session, ui.frames.get());
-    } else if (needsWorldUi(a)) {
-        ow::log::warn("script: clicks, keys, chat and casts need the world UI (login()); ignored");
+    bool ignored = false;
+    for (const auto& call : a.calls) {
+        if (glue != nullptr) { // the login screens take the clicks, keys, text and Lua (T-0448)
+            ignored = !deliverGlue(call, *glue) || ignored;
+        } else if (ui.hud != nullptr && session != nullptr) {
+            deliverScripted(call, *ui.hud, *session, ui.frames.get());
+        } else {
+            ignored = true;
+        }
+    }
+    if (glue != nullptr) {
+        s.quit = s.quit || glue->quitAsked();
+    }
+    if (ignored) {
+        ow::log::warn("script: calls that need the world (login() first, or the world UI) were ignored");
     }
     s.quit = s.quit || a.quit || s.script->error().has_value();
     return a.login;
@@ -780,9 +792,12 @@ private:
     [[nodiscard]] bool loginScripted(const ow::app::TestScript::Login& request, float now) const {
         auto& options = *m_options;
         auto& script = *m_script->script; // NOLINT(bugprone-unchecked-optional-access) only a script asks
-        if (*m_glue != nullptr || *m_session != nullptr) {
-            script.fail("login(): not from the glue screens or a second time");
+        if (*m_session != nullptr) {
+            script.fail("login(): already in the world");
             return true;
+        }
+        if (*m_glue != nullptr) { // login() from the glue screens: they close and the login goes straight in
+            m_glue->reset();
         }
         auto& login = options.login ? *options.login : options.login.emplace(); // --server, --realm, --capture
         login.user = request.user;
@@ -811,11 +826,17 @@ private:
         auto& script = *m_script;
         auto& ui = *m_ui;
         auto& wheel = *m_wheel;
-        if (const auto login = stepScript(script, frame.t, frames, ui, session.get(), gpu, options, m_window)) {
+        if (const auto login =
+                stepScript(script, frame.t, frames, ui, session.get(), m_glue->get(), gpu, options, m_window)) {
             if (!loginScripted(*login, frame.t)) {
                 return false;
             }
             script.quit = script.quit || (script.script && script.script->error()); // a refused login ends the run
+        }
+        // Without --map the glue screens come up on the first frame, unless the script's first step logged in.
+        if (frames == 1 && *m_glue == nullptr && session == nullptr && options.glueScreens() &&
+            !startGlue(m_window, gpu, *m_fs, *m_db, options, *m_config, *m_glue)) {
+            return false;
         }
         std::expected<void, std::string> step;
         if (*m_glue != nullptr) {
@@ -863,10 +884,7 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
     }
     ow::app::ObjectPresenter presenter(db);
 
-    std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens before the world
-    if (!startGlue(window.get(), gpu, fs, db, o, config, glue)) {
-        return 1;
-    }
+    std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens: FrameLoop starts them on frame 1
 
     WorldUi hud; // the HUD and FrameXML once we play online: declared after the renderer, like the scene
     std::unique_ptr<ow::client::Session> session; // from the glue screens or a test script's login()

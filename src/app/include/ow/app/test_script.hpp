@@ -44,6 +44,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 struct lua_State;
@@ -52,23 +53,78 @@ namespace ow::app {
 
 class TestScript {
 public:
-    // What the script asked for since the last step, in call order within each kind.
     // login()'s request: main.cpp logs in, then calls worldUp() (or fail()).
     struct Login {
         std::string user, password, character;
     };
+    // One call that does something in the UI or the world, delivered in the order the script made them (T-0448:
+    // type() key("TAB") type() must reach the edit boxes in that order).
+    struct Click {
+        glm::vec2 at;
+    };
+    struct RightClick {
+        glm::vec2 at;
+    };
+    struct Hover {
+        glm::vec2 at;
+    };
+    struct Key {
+        std::string name;
+    };
+    struct Type {
+        std::string text;
+    };
+    struct Ui {
+        std::string code;
+    };
+    struct Say {
+        std::string text;
+    };
+    struct Yell {
+        std::string text;
+    };
+    struct Whisper {
+        std::string name, text;
+    };
+    struct Interact {
+        std::string name;
+    };
+    struct Cast {
+        std::uint32_t spell;
+    };
+    struct Slot {
+        int n;
+    };
+    struct Pet {
+        int n;
+    };
+    struct SetAction {
+        std::uint8_t slot;
+        std::uint32_t action;
+    };
+    enum class Press : std::uint8_t { Tab, Attack, Loot, Release, Sit };
+    using Action = std::variant<Click, RightClick, Hover, Key, Type, Ui, Say, Yell, Whisper, Interact, Cast, Slot, Pet,
+                                SetAction, Press>;
+
+    // What the script asked for since the last step.
     struct Actions {
-        std::vector<glm::vec2> clicks, rightClicks, hovers;
-        std::vector<std::string> keys, typed, ui, says, yells, interacts, screenshots;
-        std::vector<std::pair<std::string, std::string>> whispers;
-        std::vector<std::uint32_t> casts;
-        std::vector<int> slots, pets;
-        std::vector<std::pair<std::uint8_t, std::uint32_t>> setActions;
-        int tabs = 0, attacks = 0, loots = 0, releases = 0, sits = 0;
+        std::vector<Action> calls; // in call order
+        std::vector<std::string> screenshots;
         std::optional<float> face;
         std::optional<bool> input; // input(on): the last call this frame
         std::optional<Login> login;
         bool quit = false;
+
+        // The calls of one kind, in order (for tests and logs).
+        template <class T> [[nodiscard]] std::vector<T> all() const {
+            std::vector<T> out;
+            for (const auto& c : calls) {
+                if (const auto* t = std::get_if<T>(&c)) {
+                    out.push_back(*t);
+                }
+            }
+            return out;
+        }
     };
 
     // Compiles `code` (named `chunkName` in error messages); the error message when it does not compile.

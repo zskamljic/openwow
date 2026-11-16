@@ -5,12 +5,15 @@
 
 #include "ow/ui/input.hpp"
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 
 struct SDL_Window;
 union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
@@ -51,5 +54,17 @@ struct UiPixels {
 std::expected<void, std::string> followWindowSize(UiPixels pixels, UiPixels& last, ui::Interface& ui,
                                                   ui::GlueRenderer& renderer, ui::Draw2d& draw,
                                                   const gx::Device& device, ui::Screen& screen);
+
+// A test script's input (test_script.hpp) as the SDL events the mouse and keyboard would make, handed to `handle`
+// (GameUi's or GlueScreen's): the same path a real event takes.
+using EventSink = std::function<bool(const SDL_Event&)>;
+// A left click at fractions (0..1) of the window: the motion, `settle` (the hover follows it, as a frame in between
+// would), the press and the release. Whether a frame took the press.
+bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle, const std::function<void()>& settle);
+// A key pressed and released by its binding name ("1", "SHIFT-2", "CTRL-F1", "TAB", "ENTER", "ESCAPE", "UP", ...).
+// False for a name it does not know, or when nothing took it.
+bool scriptedKey(std::string_view name, const EventSink& handle);
+// Text typed as SDL's text input delivers it. Whether something took it.
+bool scriptedText(const std::string& text, const EventSink& handle);
 
 } // namespace ow::app

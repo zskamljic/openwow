@@ -67,8 +67,14 @@ public:
 
     // One SDL event: the mouse and keys into the frames. False once the UI asked to quit (QuitGame).
     bool handle(const SDL_Event& event);
-    // Typed as if from the keyboard (--glue-type): text, with {TAB}, {ENTER} and other key names in braces.
-    void type(std::string_view keys);
+    // A test script's input (test_script.hpp, T-0448), as GameUi takes it: a left click at window fractions, a key by
+    // its name ("TAB", "ENTER"), text into the focused edit box, Lua in the glue VM. Whether something took it.
+    bool clickAt(float x, float y);
+    bool pressKey(std::string_view name);
+    bool typeText(const std::string& text);
+    bool runLua(std::string_view code);
+    // The UI asked to quit (QuitGame), from an event or a script's input.
+    [[nodiscard]] bool quitAsked() const { return m_quit; }
     // Once a frame, before draw(): the input's frame (the mouse's frame, the cursor's blink) and the login.
     void update(float elapsed);
     void draw(const gx::FrameContext& frame);

@@ -1146,90 +1146,17 @@ bool GameUi::handle(const SDL_Event& event) {
 }
 
 bool GameUi::clickAt(float x, float y) {
-    int width = 0;
-    int height = 0;
-    SDL_GetWindowSizeInPixels(m_window, &width, &height);
-    const float px = x * static_cast<float>(width);
-    const float py = y * static_cast<float>(height);
-    SDL_Event e{};
-    e.motion.type = SDL_EVENT_MOUSE_MOTION;
-    e.motion.x = px;
-    e.motion.y = py;
-    handle(e);
-    update(0.0f); // the hover follows the motion before the press, as a frame in between would
-    e = SDL_Event{};
-    e.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-    e.button.button = SDL_BUTTON_LEFT;
-    e.button.down = true;
-    e.button.clicks = 1;
-    e.button.x = px;
-    e.button.y = py;
-    const bool took = handle(e);
-    e.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
-    e.button.down = false;
-    handle(e);
-    return took;
+    return scriptedClick(
+        m_window, x, y, [this](const SDL_Event& e) { return handle(e); },
+        [this] { update(0.0f); }); // the hover follows the motion before the press, as a frame in between would
 }
 
 bool GameUi::typeText(const std::string& text) {
-    if (m_ui->script().focus() == nullptr) {
-        return false;
-    }
-    SDL_Event e{};
-    e.text.type = SDL_EVENT_TEXT_INPUT;
-    e.text.text = text.c_str();
-    return handle(e);
+    return m_ui->script().focus() != nullptr && scriptedText(text, [this](const SDL_Event& e) { return handle(e); });
 }
 
 bool GameUi::pressKey(std::string_view name) {
-    SDL_Keymod mod = SDL_KMOD_NONE;
-    for (const auto& [prefix, bit] : {
-             std::pair{std::string_view("ALT-"), SDL_KMOD_LALT},
-             std::pair{std::string_view("CTRL-"), SDL_KMOD_LCTRL},
-             std::pair{std::string_view("SHIFT-"), SDL_KMOD_LSHIFT},
-         }) {
-        if (name.starts_with(prefix) && name.size() > prefix.size()) {
-            mod = static_cast<SDL_Keymod>(mod | bit);
-            name.remove_prefix(prefix.size());
-        }
-    }
-    SDL_Keycode key = SDLK_UNKNOWN;
-    if (name.size() == 1) {
-        key = static_cast<SDL_Keycode>(static_cast<unsigned char>(core::toLowerAscii(name[0])));
-    } else if (name == "UP") {
-        key = SDLK_UP;
-    } else if (name == "DOWN") {
-        key = SDLK_DOWN;
-    } else if (name == "LEFT") {
-        key = SDLK_LEFT;
-    } else if (name == "RIGHT") {
-        key = SDLK_RIGHT;
-    } else if (name == "ENTER") {
-        key = SDLK_RETURN;
-    } else if (name == "ESCAPE") {
-        key = SDLK_ESCAPE;
-    } else if (name.starts_with('F') && name.size() <= 3) {
-        int n = 0;
-        const auto digits = name.substr(1);
-        const char* last = std::to_address(digits.end());
-        const auto [end, ec] = std::from_chars(std::to_address(digits.begin()), last, n);
-        const bool whole = ec == std::errc{} && end == last;
-        key = whole && n >= 1 && n <= 12 ? static_cast<SDL_Keycode>(SDLK_F1 + n - 1) : SDLK_UNKNOWN;
-    }
-    if (key == SDLK_UNKNOWN) {
-        return false;
-    }
-    SDL_Event e{};
-    e.key.type = SDL_EVENT_KEY_DOWN;
-    e.key.key = key;
-    e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
-    e.key.mod = mod;
-    e.key.down = true;
-    const bool took = handle(e);
-    e.key.type = SDL_EVENT_KEY_UP;
-    e.key.down = false;
-    handle(e);
-    return took;
+    return scriptedKey(name, [this](const SDL_Event& e) { return handle(e); });
 }
 
 bool GameUi::holdsKey(std::size_t key) const {

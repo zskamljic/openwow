@@ -120,27 +120,22 @@ bool GlueScreen::handle(const SDL_Event& event) {
     return !m_quit;
 }
 
-void GlueScreen::type(std::string_view keys) {
-    while (!keys.empty()) {
-        const std::size_t open = keys.find('{');
-        if (open != 0) {
-            m_input.text(keys.substr(0, open));
-            if (open == std::string_view::npos) {
-                break;
-            }
-            keys.remove_prefix(open);
-        }
-        const std::size_t close = keys.find('}');
-        if (close == std::string_view::npos) {
-            m_input.text(keys);
-            break;
-        }
-        const std::string_view key = keys.substr(1, close - 1);
-        m_input.keyDown(key);
-        m_input.keyUp(key);
-        keys.remove_prefix(close + 1);
-    }
+bool GlueScreen::clickAt(float x, float y) {
+    return scriptedClick(
+        m_window, x, y, [this](const SDL_Event& e) { return feedUi(m_input, m_window, m_screen, e); },
+        [this] { m_input.update(0.0f); }); // the hover follows the motion before the press
 }
+
+bool GlueScreen::pressKey(std::string_view name) {
+    return scriptedKey(name, [this](const SDL_Event& e) { return feedUi(m_input, m_window, m_screen, e); });
+}
+
+bool GlueScreen::typeText(const std::string& text) {
+    return m_ui->script().focus() != nullptr &&
+           scriptedText(text, [this](const SDL_Event& e) { return feedUi(m_input, m_window, m_screen, e); });
+}
+
+bool GlueScreen::runLua(std::string_view code) { return m_ui->vm().run(code, "script ui()"); }
 
 void GlueScreen::update(float elapsed) {
     collectStep();
