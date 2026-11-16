@@ -23,6 +23,8 @@ struct TestScript::State {
     float wake = 0.0f;            // sleep()'s end
     std::uint64_t instructions{}; // since the last resume, in kHookEvery steps
     bool finished = false;
+    bool awaitingWorld = false; // login() waits for worldUp()
+    bool loggedIn = false;      // login() was called: once per run
     std::optional<std::string> error;
     lua_State* thread = nullptr; // the coroutine (kept alive by a registry reference)
 };
@@ -160,6 +162,21 @@ template <bool Down> int luaHold(lua_State* L) {
     return 0;
 }
 
+int luaLogin(lua_State* L) {
+    const char* user = luaL_checkstring(L, 1);
+    const char* password = luaL_checkstring(L, 2);
+    const char* character = luaL_optstring(L, 3, "");
+    auto& s = state(L);
+    if (s.awaitingWorld || s.loggedIn) {
+        lua_pushliteral(L, "login(): already logged in");
+        return lua_error(L);
+    }
+    s.actions.login = TestScript::Login{.user = user, .password = password, .character = character};
+    s.awaitingWorld = true;
+    s.loggedIn = true;
+    return lua_yield(L, 0);
+}
+
 int luaQuit(lua_State* L) {
     actions(L).quit = true;
     return 0;
@@ -182,7 +199,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using A = TestScript::Actions;
-    const std::array<std::pair<const char*, lua_CFunction>, 26> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 27> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
@@ -210,6 +227,7 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"hold", luaHold<true>},
             {"unhold", luaHold<false>},
             {"quit", luaQuit},
+            {"login", luaLogin},
         },
     };
     for (const auto& [name, fn] : functions) {
@@ -264,7 +282,7 @@ TestScript::Actions TestScript::step(float t) {
     State& s = *m_state;
     s.now = t;
     s.actions = {};
-    if (s.finished || t < s.wake) {
+    if (s.finished || s.awaitingWorld || t < s.wake) {
         return {};
     }
     s.instructions = 0;
@@ -283,6 +301,19 @@ TestScript::Actions TestScript::step(float t) {
 
 const std::set<std::string, std::less<>>& TestScript::held() const { return m_state->held; }
 bool TestScript::finished() const { return m_state->finished; }
+
+void TestScript::worldUp() {
+    m_state->awaitingWorld = false;
+    m_state->wake = 0.0f;
+}
+
+void TestScript::fail(std::string message) {
+    if (!m_state->finished) {
+        log::error("test script: {}", message);
+        m_state->error = std::move(message);
+        m_state->finished = true;
+    }
+}
 const std::optional<std::string>& TestScript::error() const { return m_state->error; }
 
 } // namespace ow::app

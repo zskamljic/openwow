@@ -1,10 +1,12 @@
 #pragma once
 
 // A test script (T-0444): `--script FILE` or `--script-string CODE` runs Lua 5.1 in a state of its own (not
-// FrameXML's) as a coroutine, from the moment the world is up (online: the HUD; offline: the first frame). Its
-// functions do what a player at the keyboard would, on the frame they are called; sleep(s) waits. main.cpp
-// delivers each frame's actions. The functions, as the script sees them (docs/TESTING.md "Test scripts"):
+// FrameXML's) as a coroutine from the first frame. Its functions do what a player at the keyboard would, on the
+// frame they are called; sleep(s) waits. main.cpp delivers each frame's actions. The functions, as the script sees
+// them (docs/TESTING.md "Test scripts"):
 //
+//   login(user, password[, character])  log in straight to the world (--server/--realm say where; the character by
+//                          name, else the first) and return once the world UI is up (T-0445)
 //   sleep(s)               wait s seconds of frame time (sleep(0): the next frame)
 //   time()                 seconds since the script started
 //   click(x, y)            a left click at fractions of the window (the frames first, then the world)
@@ -47,6 +49,10 @@ namespace ow::app {
 class TestScript {
 public:
     // What the script asked for since the last step, in call order within each kind.
+    // login()'s request: main.cpp logs in, then calls worldUp() (or fail()).
+    struct Login {
+        std::string user, password, character;
+    };
     struct Actions {
         std::vector<glm::vec2> clicks, rightClicks, hovers;
         std::vector<std::string> keys, typed, ui, says, yells, interacts, screenshots;
@@ -56,6 +62,7 @@ public:
         std::vector<std::pair<std::uint8_t, std::uint32_t>> setActions;
         int tabs = 0, attacks = 0, loots = 0, releases = 0, sits = 0;
         std::optional<float> face;
+        std::optional<Login> login;
         bool quit = false;
     };
 
@@ -76,6 +83,10 @@ public:
     // The movement keys held now (hold/unhold), by the names HeldKeys::named takes.
     [[nodiscard]] const std::set<std::string, std::less<>>& held() const;
     [[nodiscard]] bool finished() const;
+    // login() is done: the world UI is up, the script goes on with the next step.
+    void worldUp();
+    // Something the script asked for failed (a login): it ends with `message` as its error.
+    void fail(std::string message);
     // The Lua error that ended it, if one did.
     [[nodiscard]] const std::optional<std::string>& error() const;
 

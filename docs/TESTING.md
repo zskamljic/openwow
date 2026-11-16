@@ -215,14 +215,17 @@ the account box with the box ticked and the password box focused, and the charac
 ## Test scripts (--script, T-0444)
 
 An unattended run's actions are a Lua 5.1 script: `--script FILE.lua` or `--script-string 'CODE'`. It runs in a Lua
-state of its own (not FrameXML's; `ui(code)` reaches that one) as a coroutine, from the moment the world is up
-(online: the world UI after login; offline `--map`: the first frame), and `sleep(s)` waits s seconds of frame time
-(`--frame-ms` makes that reproducible). Each call acts on the frame it is made in. It implies `--no-input`. A Lua
+state of its own (not FrameXML's; `ui(code)` reaches that one) as a coroutine from the first frame, and `sleep(s)`
+waits s seconds of frame time (`--frame-ms` makes that reproducible). `login(user, password, character)` logs in
+straight to the world (`--server`/`--realm` say where, as for the glue screens) and returns once the world UI is up,
+so what follows counts from there; a refused login ends the run with exit code 1. With a script and no `--map` the
+glue screens are not shown (`--glue` brings them back). Each call acts on the frame it is made in. It implies `--no-input`. A Lua
 error, a bad argument or a loop that runs 50 million instructions without `sleep` ends the run with exit code 1;
 a script that ends without `quit()` leaves the run going (until `--frames`, or the window is closed).
 
 | Function | What it does |
 |---|---|
+| `login(user, password[, character])` | log in and enter the world with that character (the account's first without one); once per run (T-0445) |
 | `sleep(s)`, `time()` | wait s seconds (`sleep(0)`: the next frame); seconds since the script started |
 | `click(x, y)`, `right_click(x, y)`, `hover(x, y)` | the mouse at fractions of the window: the frames first, then the world (a right click: a unit, else a place to walk to); hover moves it and leaves it |
 | `key(name)` | a key pressed and released through the frames and the bindings (`"1"`, `"SHIFT-2"`, `"ENTER"`) |
@@ -241,6 +244,7 @@ a script that ends without `quit()` leaves the run going (until `--frames`, or t
 ```sh
 cat > circle.lua <<'LUA'
 -- T-0259's ground circle: Blizzard aimed below the middle of the window
+login("owtest", "owtest", "Owcastbar")
 sleep(4)  say(".revive")
 sleep(1)  say(".learn 10")
 sleep(3)  cast(10)
@@ -248,20 +252,24 @@ sleep(1)  hover(0.5, 0.62)
 sleep(2)  screenshot("circle.ppm")
 sleep(0)  quit()
 LUA
-build/debug/src/app/openwow --login owtest:owtest --char Owcastbar --frame-ms 100 --script circle.lua
-build/debug/src/app/openwow --login owtest:owtest --char Owcastbar --script-string \
-    'sleep(6) tab() while time() < 30 do slot(1) sleep(2) end quit()'   # a fight with spells and no keyboard
+build/debug/src/app/openwow --frame-ms 100 --script circle.lua
+build/debug/src/app/openwow --script-string \
+    'login("owtest", "owtest", "Owcastbar") sleep(6) tab() for i = 1, 12 do slot(1) sleep(2) end quit()'
+                                                       # a fight with spells and no keyboard
 ```
 
 Observed 2026-11-16 (T-0444): the first run drew the circle, `say` reached the server ("You already know that
 spell"), and the run quit at 11.5 s with exit code 0; offline (`--map Azeroth --pos -8950 -132 90 --script-string
-"sleep(0.5) screenshot(...) sleep(0.5) error('x')"`) the screenshot was written and the run exited 1.
+"sleep(0.5) screenshot(...) sleep(0.5) error('x')"`) the screenshot was written and the run exited 1. With login() in
+the script (T-0445): the same circle and exit 0; `login("owtest", "nope", "Owcastbar")` logged "login rejected: unknown
+account or wrong password" and exited 1 after one frame.
 
 **The flags it replaced.** Recipes in these docs from before T-0444 use the timed flags, which are gone. They
-translate one to one; times were seconds after the world UI came up, as `sleep` counts:
+translate one to one; times were seconds after the world UI came up, as `sleep` counts after `login()`:
 
 | Old flag | Script |
 |---|---|
+| `--login USER:PASS [--char NAME]` | `login(USER, PASS, NAME)` first (T-0445); `--server`/`--realm`/`--capture` stay flags |
 | `--tab-after S`, `--attack-after S`, `--loot-after S` | `sleep(..) tab()`, `attack()`, `loot()` |
 | `--release-after S`, `--sit-after S` | `release()`, `sit()` |
 | `--interact-after S NAME`, `--command-after S TEXT` | `interact(NAME)`, `say(TEXT)` |
@@ -278,7 +286,7 @@ translate one to one; times were seconds after the world UI came up, as `sleep` 
 
 ```sh
 tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
-build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --server HOST[:PORT] (or [IPv6]:PORT), --realm NAME
+build/debug/src/app/openwow -v --input --script-string 'login("owtest", "owtest", "Owtwo")'   # --server HOST[:PORT] (or [IPv6]:PORT), --realm NAME
     # same controls as the offline player; -v logs every 2 s the object count and each other player's
     # estimated position. --script (below) and --capture FILE.owpk for automation.
 ```

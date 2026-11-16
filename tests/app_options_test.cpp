@@ -29,27 +29,26 @@ TEST_CASE("options: a bare openwow shows the GlueXML screens") {
     REQUIRE(o);
     CHECK(o->glueScreens());
     CHECK_FALSE(o->online());
-    // --server and --char without --login say where the glue login goes (T-0361).
-    const auto server = parse({"--server", "example.org", "--char", "Owmage"});
+    // --server says where the glue login goes (T-0361).
+    const auto server = parse({"--server", "example.org"});
     REQUIRE(server);
     CHECK(server->glueScreens());
-    // In the world a server needs --login.
-    CHECK_FALSE(parse({"--map", "Azeroth", "--pos", "0", "0", "0", "--server", "example.org"}));
     const auto bootstrap = parse({"--bootstrap"});
     REQUIRE(bootstrap);
     CHECK_FALSE(bootstrap->glueScreens());
 }
 
-TEST_CASE("options: --login, --server and --char fill in the login") {
-    const auto o = parse({"--login", "owtest:secret", "--server", "example.org:8086", "--char", "Owmage"});
+TEST_CASE("options: --server and --realm say where a login goes; the account is a test script's (T-0445)") {
+    const auto o = parse({"--server", "example.org:8086", "--realm", "AzerothCore", "--script-string", "quit()"});
     REQUIRE(o);
     REQUIRE(o->login);
-    CHECK(o->login->user == "owtest");
-    CHECK(o->login->password == "secret");
+    CHECK(o->login->user.empty());
     CHECK(o->login->host == "example.org");
     CHECK(o->login->port == 8086);
-    CHECK(o->login->character == "Owmage");
-    CHECK_FALSE(o->glueScreens()); // --login goes straight into the world
+    CHECK(o->login->realm == "AzerothCore");
+    CHECK_FALSE(o->glueScreens());                    // a script's login() goes straight into the world
+    CHECK_FALSE(parse({"--login", "owtest:secret"})); // gone: login() in the script
+    CHECK_FALSE(parse({"--char", "Owmage"}));
 }
 
 TEST_CASE("options: a screenshot implies 60 frames") {
@@ -69,7 +68,6 @@ TEST_CASE("options: --frame-ms pins the frame clock for reproducible captures") 
 
 TEST_CASE("options: mistakes are reported, not thrown") {
     CHECK_FALSE(parse({"--frobnicate"}));
-    CHECK_FALSE(parse({"--login", "nocolon"}));
     CHECK_FALSE(parse({"--script", "a.lua", "--script-string", "quit()"})); // one or the other
     CHECK_FALSE(parse({"--server", "host:0"}));
 }

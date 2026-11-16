@@ -50,7 +50,7 @@ private:
 [[nodiscard]] std::filesystem::path defaultConfigFile();
 
 // The Config.wtf a run uses: defaultConfigFile() for a run a person drives at the glue screens; none for an
-// automated one (--login straight into the world, --glue-type, --frames, --screenshot, --no-input), which
+// automated one (a test script, --glue-type, --frames, --screenshot, --no-input), which
 // starts from the defaults and saves nothing, so its recipes do not depend on (or change) what a person saved.
 [[nodiscard]] std::filesystem::path configFileFor(const Options& options);
 

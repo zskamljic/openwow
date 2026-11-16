@@ -4,19 +4,18 @@
 //   openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N]
 //           [--screenshot out.ppm] [--size WxH] [-v] [--glue-type TEXT] ...
 //
-// With none of --map, --login USER:PASS or --bootstrap the app shows the GlueXML screens (glue_screen.hpp):
+// With none of --map, --script or --bootstrap the app shows the GlueXML screens (glue_screen.hpp):
 // log in (--server and --realm say where), pick a character and enter the world. --glue-type types into the
 // login screen, and --frames counts once its login is done, so --screenshot captures a step deterministically.
 // --bootstrap draws the gx test triangle (no client data needed). With --map: renders that map's
 // terrain around the given world position (WoW coordinates: x north, y west, z up; yaw 0 = north,
 // like the server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
-// With --login: logs in to a server (default 127.0.0.1:3724), enters the world with the
-// character (--char NAME, default the first) and plays it: our movement goes to the server and
-// every unit and player around is drawn where the server says it is.
+// A test script's login(user, password, character) logs in to a server (--server, default 127.0.0.1:3724),
+// enters the world with the character and plays it: our movement goes to the server and every unit and player
+// around is drawn where the server says it is.
 //   --frames N        exit after N frames (automation)
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
-//   --script F.lua    a Lua test script once the world is up: sleep, click, key, cast, screenshot, quit
-//   (test_script.hpp)
+//   --script F.lua    a Lua test script: login, sleep, click, key, cast, screenshot, quit (test_script.hpp)
 // All options: options.cpp (usage()).
 
 #include "ow/app/client_config.hpp"
@@ -69,7 +68,7 @@ struct SdlSession {
 };
 
 // Points the options at what the server decided about the character we play: the map, the position
-// and the look. The tail of goOnline, also used after the glue screens logged us in.
+// and the look, once the glue screens or a test script's login() logged us in (enterWorld).
 std::expected<void, std::string> applyLogin(ow::app::Options& o, ow::client::Session& s, const ow::db::Database& db) {
     const auto directory = ow::app::mapDirectory(db, s.mapId());
     if (!directory) {
@@ -83,26 +82,12 @@ std::expected<void, std::string> applyLogin(ow::app::Options& o, ow::client::Ses
     o.equipment = ow::app::equipmentOf(s.character());
     o.creatureDisplay.reset();
     o.playerMode = true;
-    // The interim HUD's chat box, --say and --whisper speak the race's language, as FrameXML's SendChatMessage
-    // does (T-0258): a Horde character's Common is dropped by the server.
+    // The interim HUD's chat box and a test script's say() and whisper() speak the race's language, as FrameXML's
+    // SendChatMessage does (T-0258): a Horde character's Common is dropped by the server.
     if (const auto language = ow::app::raceLanguage(db, s.character().race)) {
         s.setChatLanguage(*language);
     }
     return {};
-}
-
-// Logs in and applies it. Done before the window opens, so a bad password fails without one.
-std::expected<std::unique_ptr<ow::client::Session>, std::string> goOnline(ow::app::Options& o,
-                                                                          const ow::db::Database& db) {
-    // NOLINTNEXTLINE(bugprone-unchecked-optional-access) main() calls goOnline only when o.login is set.
-    auto session = ow::client::Session::login(*o.login);
-    if (!session) {
-        return std::unexpected(session.error());
-    }
-    if (auto applied = applyLogin(o, **session, db); !applied) {
-        return std::unexpected(applied.error());
-    }
-    return session;
 }
 
 // The world for o.mapName at the camera; false (logged) when it cannot be shown.
@@ -548,8 +533,8 @@ std::expected<void, std::string> renderGlue(ow::gx::Renderer& gpu, const ow::app
 // and it is not there, or the map is unknown.
 bool mountClient(ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::Options& o) {
     const bool mounted = !o.clientDir.empty() && fs.mountClient(o.clientDir) > 0;
-    if ((o.login || !o.mapName.empty() || o.glueScreens()) && !mounted) {
-        ow::log::error("the client data is needed (the GlueXML screens, --map, --login): pass --client or set "
+    if ((o.hasScript() || !o.mapName.empty() || o.glueScreens()) && !mounted) {
+        ow::log::error("the client data is needed (the GlueXML screens, --map, --script): pass --client or set "
                        "OPENWOW_CLIENT_DIR");
         return false;
     }
@@ -687,13 +672,6 @@ private:
     std::uint64_t m_presented = 0;
 };
 
-// Online with a map: our mover starts where the scene put the player.
-void startMover(ow::client::Session* session, ow::app::Scene& scene) {
-    if (session != nullptr && scene.player() != nullptr) {
-        session->resetMover(ow::app::moverState(*scene.player()));
-    }
-}
-
 // A test script between frames (--script, --script-string).
 struct ScriptState {
     std::optional<ow::app::TestScript> script;
@@ -702,10 +680,11 @@ struct ScriptState {
 };
 
 // One frame of the test script, `t` seconds after it started: what it asks for goes to the HUD and the frames (online
-// only), its screenshots to the renderer.
-void stepScript(ScriptState& s, float t, WorldUi& ui, ow::client::Session* session, ow::gx::Renderer& gpu) {
+// only), its screenshots to the renderer; a login() comes back for the caller to make.
+std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, WorldUi& ui, ow::client::Session* session,
+                                                     ow::gx::Renderer& gpu) {
     if (!s.script || s.script->finished()) {
-        return;
+        return std::nullopt;
     }
     const auto a = s.script->step(t);
     ui.held = heldKeys(*s.script);
@@ -718,9 +697,10 @@ void stepScript(ScriptState& s, float t, WorldUi& ui, ow::client::Session* sessi
     if (ui.hud != nullptr && session != nullptr) {
         deliverScripted(a, *ui.hud, *session, ui.frames.get());
     } else if (needsWorldUi(a)) {
-        ow::log::warn("script: clicks, keys, chat and casts need the world UI (--login); ignored");
+        ow::log::warn("script: clicks, keys, chat and casts need the world UI (login()); ignored");
     }
     s.quit = s.quit || a.quit || s.script->error().has_value();
+    return a.login;
 }
 
 // The per-frame loop: the front end, GlueXML and the world take turns rendering. It borrows runWindow's locals
@@ -803,6 +783,33 @@ private:
         return true;
     }
 
+    // A test script's login(): straight into the world, as the glue screens hand a session over (enterIfReady). A
+    // refused login fails the script (the run ends with exit 1); false (logged) when the world cannot be shown.
+    [[nodiscard]] bool loginScripted(const ow::app::TestScript::Login& request, float now) const {
+        auto& options = *m_options;
+        auto& script = *m_script->script; // NOLINT(bugprone-unchecked-optional-access) only a script asks
+        if (*m_glue != nullptr || *m_session != nullptr) {
+            script.fail("login(): not from the glue screens or a second time");
+            return true;
+        }
+        auto& login = options.login ? *options.login : options.login.emplace(); // --server, --realm, --capture
+        login.user = request.user;
+        login.password = request.password;
+        login.character = request.character;
+        auto session = ow::client::Session::login(login);
+        if (!session) {
+            script.fail(std::format("login(): {}", session.error()));
+            return true;
+        }
+        *m_session = std::move(*session);
+        if (!enterWorld(options, **m_session, *m_db, *m_scene) ||
+            !m_ui->start(m_window, *m_gpu, *m_fs, *m_db, m_config->cvars(), options, **m_session, now)) {
+            return false;
+        }
+        script.worldUp();
+        return true;
+    }
+
     bool render(const ow::app::Frame& frame, std::uint64_t frames, bool settled, FramePhases& phases) const {
         auto& options = *m_options;
         auto& gpu = *m_gpu;
@@ -813,14 +820,16 @@ private:
         auto& ui = *m_ui;
         auto& wheel = *m_wheel;
         requestShots(gpu, options, frames, settled);
+        if (const auto login = stepScript(script, frame.t, ui, session.get(), gpu)) {
+            if (!loginScripted(*login, frame.t)) {
+                return false;
+            }
+            script.quit = script.quit || (script.script && script.script->error()); // a refused login ends the run
+        }
         std::expected<void, std::string> step;
         if (*m_glue != nullptr) {
             step = renderGlue(gpu, frame, **m_glue);
         } else {
-            // Online the script starts with the world UI, offline with the first world frame.
-            if (!session || ui.hud) {
-                stepScript(script, session ? frame.t - ui.since : frame.t, ui, session.get(), gpu);
-            }
             if (!ui.framesReady()) {
                 return false;
             }
@@ -841,9 +850,9 @@ private:
     }
 };
 
-int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::ClientConfig& config,
-              std::unique_ptr<ow::client::Session>& session, ScriptState& script) {
-    std::unique_ptr<SDL_Window, WindowDeleter> window(
+int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::Database& db,
+              ow::app::ClientConfig& config, ScriptState& script) {
+    const std::unique_ptr<SDL_Window, WindowDeleter> window(
         SDL_CreateWindow("openwow", o.width, o.height,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
                              (o.noInput.value_or(false) ? SDL_WINDOW_NOT_FOCUSABLE : SDL_WindowFlags{0})));
@@ -863,7 +872,6 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
         return 1;
     }
     ow::app::ObjectPresenter presenter(db);
-    startMover(session.get(), scene);
 
     std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens before the world
     if (!startGlue(window.get(), gpu, fs, db, o, config, glue)) {
@@ -871,12 +879,7 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
     }
 
     WorldUi hud; // the HUD and FrameXML once we play online: declared after the renderer, like the scene
-    const auto startHud = [&](float now) {
-        return hud.start(window.get(), gpu, fs, db, config.cvars(), o, *session, now);
-    };
-    if (session && !startHud(0.0f)) {
-        return 1;
-    }
+    std::unique_ptr<ow::client::Session> session; // from the glue screens or a test script's login()
 
     float wheel = 0.0f;
     std::vector<float> frameTimes; // ms, for --stats
@@ -922,18 +925,12 @@ int runApplication(ow::app::Options o) {
         }
         script.script = std::move(*loaded);
     }
-    const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
-    std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
-    if (online && !session) {
-        return 1;
-    }
-
     SdlSession const sdl;
     if (!sdl.ok) {
         ow::log::error("SDL_Init: {}", SDL_GetError());
         return 1;
     }
-    return runWindow(o, fs, db, config, session, script);
+    return runWindow(o, fs, db, config, script);
 }
 
 } // namespace

@@ -105,3 +105,26 @@ TEST_CASE("test script: set_action packs the slot as CMSG_SET_ACTION_BUTTON carr
     CHECK(a.whispers[0].second == "psst");
     CHECK(a.face == 90.0f);
 }
+
+TEST_CASE("test script: login() asks once and waits for the world (T-0445)") {
+    auto script = TestScript::load(R"(login("owtest", "owtest", "Owcastbar") say("hi") login("a", "b"))", "t6");
+    REQUIRE(script);
+    auto a = script->step(0.0f);
+    REQUIRE(a.login);
+    CHECK(a.login->user == "owtest");
+    CHECK(a.login->character == "Owcastbar");
+    CHECK(script->step(1.0f).says.empty()); // still waiting for the world
+    script->worldUp();
+    a = script->step(2.0f);
+    CHECK(a.says == std::vector<std::string>{"hi"});
+    REQUIRE(script->error()); // the second login()
+    CHECK(script->error()->find("already logged in") != std::string::npos);
+
+    auto refused = TestScript::load(R"(login("owtest", "wrong"))", "t7");
+    REQUIRE(refused);
+    REQUIRE(refused->step(0.0f).login);
+    CHECK_FALSE(refused->step(0.0f).login); // nothing new while it waits
+    refused->fail("login(): bad password");
+    CHECK(refused->finished());
+    CHECK(refused->error() == "login(): bad password");
+}

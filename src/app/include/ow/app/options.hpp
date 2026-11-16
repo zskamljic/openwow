@@ -44,8 +44,8 @@ struct Options {
     bool stats = false;
     // --bootstrap: the developer smoke test (the gx test triangle) when no map is loaded.
     bool bootstrap = false;
-    // --glue: the GlueXML screens even with --login (they are the default without it, T-0361), which take the
-    // mouse and keyboard and logs in (T-0243; --server, --realm and --char apply, --login is not needed).
+    // --glue: the GlueXML screens even with --script (they are the default without it, T-0361), which take the
+    // mouse and keyboard and log in (T-0243; --server and --realm apply).
     bool glue = false;
     // --glue-type TEXT: typed into the glue login screen once it shows; key names in braces ({TAB}, {ENTER}).
     std::string glueType;
@@ -60,10 +60,10 @@ struct Options {
     std::optional<glm::dvec4> unitAt;                    // --unit-at x y z orientation(deg)
     std::optional<std::uint16_t> unitAnimation;          // --unit-anim ID: the preview unit plays it (looped)
     bool playerMode = false;                             // --player: control the --character in third person
-    std::optional<client::LoginOptions> login;           // --login: play online
-    std::optional<float> cameraPitch;    // --camera-pitch DEG: the player camera's pitch (negative looks down)
-    std::optional<float> cameraDistance; // --camera-distance N: how far behind the head it wants to be
-    std::optional<float> eyeHeight;      // --eye-height N: the camera's pivot above the feet (for comparisons)
+    std::optional<client::LoginOptions> login; // --server/--realm/--capture; a test script's login() adds the rest
+    std::optional<float> cameraPitch;          // --camera-pitch DEG: the player camera's pitch (negative looks down)
+    std::optional<float> cameraDistance;       // --camera-distance N: how far behind the head it wants to be
+    std::optional<float> eyeHeight;            // --eye-height N: the camera's pivot above the feet (for comparisons)
     // --script FILE / --script-string CODE: the Lua test script run once the world is up (test_script.hpp, T-0444).
     // Implies --no-input.
     std::string scriptPath, scriptCode;
@@ -71,10 +71,8 @@ struct Options {
     [[nodiscard]] bool hasScript() const { return !scriptPath.empty() || !scriptCode.empty(); }
     [[nodiscard]] bool online() const { return login.has_value(); }
     // The GlueXML login and character screens (glue_screen.hpp): what a bare `openwow` shows, also with only
-    // --server/--realm/--char. --map, --login USER:PASS and --bootstrap bypass them; --glue forces them.
-    [[nodiscard]] bool glueScreens() const {
-        return glue || (mapName.empty() && !bootstrap && (!login || login->user.empty()));
-    }
+    // --server/--realm. --map, --script and --bootstrap bypass them; --glue forces them.
+    [[nodiscard]] bool glueScreens() const { return glue || (mapName.empty() && !bootstrap && !hasScript()); }
 };
 
 // Parses argv into Options. Returns the error to print instead of throwing or aborting.

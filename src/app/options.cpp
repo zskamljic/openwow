@@ -30,14 +30,14 @@ int usage() {
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--unit-anim ANIMATIONDATA_ID] [--player]]\n"
-        "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
+        "               [--server HOST[:PORT]] [--realm NAME] [--capture FILE.owpk]\n"
         "               [--script FILE.lua | --script-string CODE] [--shot-every N]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
         "               [--bootstrap]\n"
-        "with none of --map, --login or --bootstrap, openwow shows the GlueXML login and character screens and\n"
-        "plays the character you pick (--server, --realm and --char say where; --glue-type types into the login\n"
-        "screen for captures). --bootstrap draws the gx test triangle and needs no client data. --script runs a Lua\n"
-        "test script once the world is up (sleep, click, key, cast, say, screenshot, quit, ...: docs/TESTING.md).");
+        "with none of --map, --script or --bootstrap, openwow shows the GlueXML login and character screens and\n"
+        "plays the character you pick (--server and --realm say where; --glue-type types into the login screen for\n"
+        "captures). --bootstrap draws the gx test triangle and needs no client data. --script runs a Lua test\n"
+        "script (login, sleep, click, key, cast, say, screenshot, quit, ...: docs/TESTING.md).");
     return 2;
 }
 
@@ -79,7 +79,7 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.stats = true;
     } else if (a == "--bootstrap") { // the gx test triangle, no map
         o.bootstrap = true;
-    } else if (a == "--glue") { // the GlueXML screens even with --login (the default without, T-0361)
+    } else if (a == "--glue") { // the GlueXML screens even with --script (the default without, T-0361)
         o.glue = true;
     } else if (a == "--glue-type") { // typed into the glue login screen once it shows: text, {TAB}, {ENTER}, ...
         o.glueType = args.text();
@@ -195,27 +195,18 @@ bool scriptOption(std::string_view a, core::ArgParser& args, Options& o) {
 }
 
 bool loginOption(std::string_view a, core::ArgParser& args, Options& o) {
-    if (a != "--login" && a != "--server" && a != "--realm" && a != "--char" && a != "--capture") {
+    if (a != "--server" && a != "--realm" && a != "--capture") {
         return false;
     }
+    // Where a login goes (the glue screens' or a test script's login()); the account and character are the
+    // script's (T-0445).
     auto& login = o.login ? *o.login : o.login.emplace();
-    if (a == "--login") {
-        const auto credentials = args.text();
-        const auto colon = credentials.find(':');
-        if (colon == std::string::npos) {
-            args.fail("expected USER:PASSWORD");
-            return true;
-        }
-        login.user = credentials.substr(0, colon);
-        login.password = credentials.substr(colon + 1);
-    } else if (a == "--server") {
+    if (a == "--server") {
         if (const auto server = args.asHostPort(login.port)) {
             std::tie(login.host, login.port) = *server;
         }
     } else if (a == "--realm") {
         login.realm = args.text();
-    } else if (a == "--char") {
-        login.character = args.text();
     } else {
         login.capturePath = args.text();
     }
@@ -260,10 +251,6 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     }
     if (!o.maxFpsBk) {
         o.maxFpsBk = o.renderer.vsync ? FrameLimiter::kMaxFpsBk : 0;
-    }
-    // The glue screens log in from their own login screen: --server, --realm and --char say where, no --login.
-    if (o.login && o.login->user.empty() && !o.glueScreens()) {
-        return std::unexpected("--login needs USER:PASSWORD");
     }
     return o;
 }
