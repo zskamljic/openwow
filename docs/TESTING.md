@@ -144,15 +144,14 @@ build/release/src/app/openwow -v --map Azeroth --pos -8950 -132 200 --yaw 90 --f
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 \
     --character 1,1,9,12,9,4,3 --unit-at -8946.5 -132.5 84 180   # race,gender,skin,face,hair,colour,facial
     # add --unit-anim 69 (an AnimationData.dbc id: 69 dance) to loop an animation on it; -v logs an .anim read
-# --keys "T+KEY T-KEY ...": press/release movement keys T seconds in (forward backward turnleft turnright
-# strafeleft straferight jump sink walk); with --login --capture F.owpk it replays what the original was put
-# through, e.g. --keys "12+forward 12.6+jump 12.9-jump 12.85-forward" (docs/protocol/movement.md "In the air").
-# Hold jump 0.3 s: a debug build runs ~4 fps online, and a shorter press can fall between frames.
+# movement keys on a schedule: a test script's hold()/unhold() ("Test scripts" below); with --login --capture
+# F.owpk it replays what the original was put through (docs/protocol/movement.md "In the air"). Hold jump 0.3 s: a
+# debug build runs ~4 fps online, and a shorter press can fall between frames.
 
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 85.6 --pitch -12 --creature 176   # CreatureDisplayInfo id
 build/debug/src/app/openwow --map Azeroth --pos -8950 -132.5 120 --character 1,0,2,3,4,2,3 --player
     # offline player: W/S forward/back, A/D turn, Q/E strafe, Space jump, / walk, left drag orbits the
-    # camera, right drag steers (both buttons run), wheel zooms. --autorun/--autojump for automation;
+    # camera, right drag steers (both buttons run), wheel zooms. A test script's hold() for automation;
     # -v logs the player position and animation every 2 s.
 ```
 Tiles stream around the camera: everything within `--radius N` tile sizes (default 1 = 533 yards) is loaded
@@ -213,21 +212,83 @@ client's realmlist.wtf and the `realmList` CVar are not used (user, 2026-11-12).
 (428,604), logged in and entered the world as Owmage (Config.wtf written at Enter World); run 2 showed `owtest` in
 the account box with the box ticked and the password box focused, and the character screen started on Owmage.
 
+## Test scripts (--script, T-0444)
+
+An unattended run's actions are a Lua 5.1 script: `--script FILE.lua` or `--script-string 'CODE'`. It runs in a Lua
+state of its own (not FrameXML's; `ui(code)` reaches that one) as a coroutine, from the moment the world is up
+(online: the world UI after login; offline `--map`: the first frame), and `sleep(s)` waits s seconds of frame time
+(`--frame-ms` makes that reproducible). Each call acts on the frame it is made in. It implies `--no-input`. A Lua
+error, a bad argument or a loop that runs 50 million instructions without `sleep` ends the run with exit code 1;
+a script that ends without `quit()` leaves the run going (until `--frames`, or the window is closed).
+
+| Function | What it does |
+|---|---|
+| `sleep(s)`, `time()` | wait s seconds (`sleep(0)`: the next frame); seconds since the script started |
+| `click(x, y)`, `right_click(x, y)`, `hover(x, y)` | the mouse at fractions of the window: the frames first, then the world (a right click: a unit, else a place to walk to); hover moves it and leaves it |
+| `key(name)` | a key pressed and released through the frames and the bindings (`"1"`, `"SHIFT-2"`, `"ENTER"`) |
+| `type(text)` | typed into the edit box that has the focus (after `key("ENTER")` opened chat) |
+| `ui(code)` | Lua run in FrameXML's VM (its `print` writes to stdout) |
+| `say(text)`, `yell(text)`, `whisper(name, text)` | chat lines as the box sends them; `say(".revive")` is a GM command |
+| `cast(id)`, `slot(n)`, `pet(n)` | a spell from the spellbook; action button 1..12; pet button 1..10 (Ctrl+N) |
+| `set_action(slot, type, id)` | CMSG_SET_ACTION_BUTTON: slot 0..143, type 0 spell, 64 macro, 128 item |
+| `tab()`, `attack()`, `loot()`, `release()`, `sit()` | Tab; attack the nearest hostile; loot/skin the nearest corpse; release the spirit (R); sit/stand (X) |
+| `interact(name)` | right-click the nearest unit so named (`.go xyz` next to it first when out of reach: a GM account) |
+| `face(deg)` | turn the character to a heading |
+| `hold(key)`, `unhold(key)` | movement keys: forward backward turnleft turnright strafeleft straferight jump sink walk |
+| `screenshot(path)` | write this frame (binary PPM); one per frame |
+| `quit()` | end the run after this frame |
+
+```sh
+cat > circle.lua <<'LUA'
+-- T-0259's ground circle: Blizzard aimed below the middle of the window
+sleep(4)  say(".revive")
+sleep(1)  say(".learn 10")
+sleep(3)  cast(10)
+sleep(1)  hover(0.5, 0.62)
+sleep(2)  screenshot("circle.ppm")
+sleep(0)  quit()
+LUA
+build/debug/src/app/openwow --login owtest:owtest --char Owcastbar --frame-ms 100 --script circle.lua
+build/debug/src/app/openwow --login owtest:owtest --char Owcastbar --script-string \
+    'sleep(6) tab() while time() < 30 do slot(1) sleep(2) end quit()'   # a fight with spells and no keyboard
+```
+
+Observed 2026-11-16 (T-0444): the first run drew the circle, `say` reached the server ("You already know that
+spell"), and the run quit at 11.5 s with exit code 0; offline (`--map Azeroth --pos -8950 -132 90 --script-string
+"sleep(0.5) screenshot(...) sleep(0.5) error('x')"`) the screenshot was written and the run exited 1.
+
+**The flags it replaced.** Recipes in these docs from before T-0444 use the timed flags, which are gone. They
+translate one to one; times were seconds after the world UI came up, as `sleep` counts:
+
+| Old flag | Script |
+|---|---|
+| `--tab-after S`, `--attack-after S`, `--loot-after S` | `sleep(..) tab()`, `attack()`, `loot()` |
+| `--release-after S`, `--sit-after S` | `release()`, `sit()` |
+| `--interact-after S NAME`, `--command-after S TEXT` | `interact(NAME)`, `say(TEXT)` |
+| `--cast-spell-after S ID`, `--pet-action-after S N` | `cast(ID)`, `pet(N)` |
+| `--cast-every S [--cast-slot N]` | `while true do sleep(S) slot(N) end` |
+| `--click-after`/`--right-click-after`/`--hover-after S X Y` | `click(X, Y)`, `right_click(X, Y)`, `hover(X, Y)` |
+| `--press-key-after S KEY`, `--type-after S TEXT`, `--lua-after S CODE` | `key(KEY)`, `type(TEXT)`, `ui(CODE)` |
+| `--say`/`--yell TEXT`, `--whisper NAME TEXT`, `--set-action SLOT TYPE ID` | `say`, `yell`, `whisper`, `set_action` (they ran at `--autorun-delay`) |
+| `--face DEG` | `face(DEG)` (it ran on the first world frame) |
+| `--autorun`/`--autojump`/`--autosink [--autorun-delay S]` | `sleep(S) hold("forward")` / `"jump"` / `"sink"` |
+| `--keys "T+KEY T-KEY"` | `hold(KEY)` / `unhold(KEY)` at those times (they counted from the run's start, not the world UI) |
+
 ## Playing online (openwow --login)
 
 ```sh
 tools/server.sh testing on && tools/server.sh start && tools/server.sh wait
 build/debug/src/app/openwow --login owtest:owtest --char Owtwo -v      # --server HOST[:PORT] (or [IPv6]:PORT), --realm NAME
     # same controls as the offline player; -v logs every 2 s the object count and each other player's
-    # estimated position. --autorun/--autojump [--autorun-delay S] and --capture FILE.owpk for automation.
+    # estimated position. --script (below) and --capture FILE.owpk for automation.
 ```
 
 **The UI in the world** (T-0326) is FrameXML (`ow::app::GameUi`, docs/re/ui.md "The world's input"): the frames
 take the mouse and keys first and the world gets the rest. It loads once the player's object is in; PlayerFrame and
 TargetFrame show names, health, power and levels from the objects (T-0327, docs/re/ui.md "Units"), not portraits yet. **`--interim-hud`** draws the interim HUD (hud.hpp: unit frames, chat box,
 spell bar, damage text) instead and skips loading FrameXML; use it for captures that need to *see* combat, chat or
-casts. Without it the HUD still targets, attacks and takes the action keys and the scripted presses (`--tab-after`,
-`--cast-every`, `--say`, ...), but draws nothing and has no chat box. To compare with the original at the same size
+casts. Without it the HUD still targets, attacks and takes the action keys and a test script's presses (`tab()`,
+`slot()`, `say()`, ...), but draws nothing and has no chat box. To compare with the original at the same size
 (T-0326's check; the original's overlay runs maximised at 1920x1200):
 
 ```sh

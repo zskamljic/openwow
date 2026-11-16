@@ -285,6 +285,10 @@ inline constexpr std::uint8_t Item = 0x80;
 // NOLINTEND(readability-identifier-naming)
 [[nodiscard]] constexpr std::uint32_t actionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }
 [[nodiscard]] constexpr std::uint8_t actionType(std::uint32_t slot) { return static_cast<std::uint8_t>(slot >> 24); }
+// A slot value from its type byte and its 24-bit id, as CMSG_SET_ACTION_BUTTON carries it.
+[[nodiscard]] constexpr std::uint32_t makeAction(std::uint8_t type, std::uint32_t id) {
+    return (static_cast<std::uint32_t>(type) << 24) | actionId(id);
+}
 // A spell slot: the top byte 0, the spell id the whole value (CursorHasSpell 0x00515140; also how GetActionInfo,
 // GetActionTexture and GameTooltip:SetAction read a spell here). An empty slot (0) passes too: callers that mean
 // "holds a spell" test 0 as well.

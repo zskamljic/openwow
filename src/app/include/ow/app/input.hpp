@@ -15,13 +15,13 @@ class GameUi;
 
 // W/S forward/back, A/D turn (strafe while steering), Q/E strafe, Space jump, / walk, left drag
 // orbits the camera, right drag steers (both buttons run), wheel zooms, Ctrl/C swims down.
-// --autorun/--autojump/--autosink hold the keys for automated tests.
-// Keys held by automation (--autorun, --keys), on top of the keyboard's.
+// A test script's hold()/unhold() hold the keys for automated tests (test_script.hpp).
+// Keys held by automation (a test script), on top of the keyboard's.
 struct HeldKeys {
     bool forward = false, jump = false, sink = false;
     bool backward = false, turnLeft = false, turnRight = false, strafeLeft = false, strafeRight = false, walk = false;
 
-    // The key a --keys name stands for (parseKeyScript accepts only these); nullptr for another name.
+    // The key a test script's hold() name stands for (TestScript accepts only these); nullptr for another name.
     bool* named(std::string_view name);
 };
 // `live` false (--no-input): only `held` counts, the keyboard and mouse are not read. `frames` (FrameXML, may be

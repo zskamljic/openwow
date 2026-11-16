@@ -3,7 +3,6 @@
 
 #include "ow/app/hud_text.hpp"
 #include "ow/app/palette.hpp"
-#include "ow/app/scripted_run.hpp"
 #include "ow/net/update_fields.hpp"
 
 #include <doctest/doctest.h>
@@ -142,36 +141,4 @@ TEST_CASE("hud: mirror timers run from their start, clamp and hold while paused"
     CHECK(mirrorTimerName(7) == "UNKNOWN");
     CHECK(mirrorTimerLabelKey(0) == "EXHAUSTION_LABEL");
     CHECK(mirrorTimerColor(1).b == 1.0f);
-}
-
-TEST_CASE("hud: the unattended run fires each key once, --cast-every again and again") {
-    Options o;
-    o.tabs = {2.0f};
-    o.attacks = {3.0f};
-    o.castEvery = 4.0f;
-    o.sayText = "hello";
-    o.autoDelay = 1.0f;
-    o.face = 90.0f;
-    ScriptedRun run(o);
-
-    auto due = run.due(0.5f);
-    CHECK_FALSE((due.tab || due.attackNearest || due.castSlot || due.speak));
-    due = run.due(1.0f);
-    CHECK(due.speak);
-    CHECK_FALSE(run.due(1.5f).speak); // once
-    due = run.due(3.0f);
-    CHECK(due.tab);
-    CHECK(due.attackNearest);
-    CHECK_FALSE(run.due(3.1f).tab);
-    CHECK(run.due(4.0f).castSlot);
-    CHECK_FALSE(run.due(7.9f).castSlot);
-    CHECK(run.due(8.0f).castSlot);
-    CHECK_FALSE(run.due(100.0f).releaseSpirit); // not asked for
-
-    CHECK(run.faceOnce() == 90.0f);
-    CHECK_FALSE(run.faceOnce());
-
-    const Options quiet;
-    ScriptedRun silent(quiet); // nothing to say: nothing due
-    CHECK_FALSE(silent.due(10.0f).speak);
 }

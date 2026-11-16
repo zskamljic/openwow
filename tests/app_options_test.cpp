@@ -52,34 +52,6 @@ TEST_CASE("options: --login, --server and --char fill in the login") {
     CHECK_FALSE(o->glueScreens()); // --login goes straight into the world
 }
 
-TEST_CASE("options: the unattended run's timings") {
-    const auto o = parse({
-        "--login",
-        "a:b",
-        "--tab-after",
-        "2",
-        "--attack-after",
-        "3.5",
-        "--cast-every",
-        "4",
-        "--cast-slot",
-        "20",
-        "--say",
-        "hello",
-        "--whisper",
-        "Owtwo",
-        "psst",
-    });
-    REQUIRE(o);
-    CHECK(o->tabs == std::vector<float>{2.0f});
-    CHECK(o->attacks == std::vector<float>{3.5f});
-    CHECK(o->castEvery == 4.0f);
-    CHECK(o->castSlot == 12); // clamped to the bar
-    CHECK(o->sayText == "hello");
-    CHECK(o->whisperTo.first == "Owtwo");
-    CHECK(o->whisperTo.second == "psst");
-}
-
 TEST_CASE("options: a screenshot implies 60 frames") {
     const auto o = parse({"--screenshot", "out.ppm"});
     REQUIRE(o);
@@ -98,24 +70,8 @@ TEST_CASE("options: --frame-ms pins the frame clock for reproducible captures") 
 TEST_CASE("options: mistakes are reported, not thrown") {
     CHECK_FALSE(parse({"--frobnicate"}));
     CHECK_FALSE(parse({"--login", "nocolon"}));
-    CHECK_FALSE(parse({"--tab-after", "soon"}));
+    CHECK_FALSE(parse({"--script", "a.lua", "--script-string", "quit()"})); // one or the other
     CHECK_FALSE(parse({"--server", "host:0"}));
-}
-
-TEST_CASE("options: --keys replays key presses and releases in time order") {
-    const auto o = parse({"--keys", "1.6+jump 1+forward  1.85-forward 1.6-jump"});
-    REQUIRE(o);
-    REQUIRE(o->keyScript.size() == 4);
-    CHECK(o->keyScript[0].key == "forward");
-    CHECK(o->keyScript[0].time == doctest::Approx(1.0f));
-    CHECK(o->keyScript[1].key == "jump"); // equal times keep their order
-    CHECK(o->keyScript[1].down);
-    CHECK_FALSE(o->keyScript[2].down);
-    CHECK(o->keyScript[3].key == "forward");
-    CHECK_FALSE(o->keyScript[3].down);
-    CHECK_FALSE(parse({"--keys", "1+fly"}));
-    CHECK_FALSE(parse({"--keys", "x+jump"}));
-    CHECK_FALSE(parse({"--keys", "jump"}));
 }
 
 TEST_CASE("options: the frame rate caps default to the original's, and --novsync lifts them") {
@@ -135,23 +91,6 @@ TEST_CASE("options: the frame rate caps default to the original's, and --novsync
     CHECK(set->maxFpsBk == 10u);
 }
 
-TEST_CASE("options: the one-off scripted actions keep their time and their argument") {
-    const auto o = parse(
-        {"--cast-spell-after", "2", "688", "--pet-action-after", "20", "3", "--click-after", "1.5", "0.5", "0.6"});
-    REQUIRE(o);
-    const auto cast = o->castSpell.value_or(ow::app::Timed<std::uint32_t>{});
-    CHECK(cast.after == doctest::Approx(2.0f));
-    CHECK(cast.what == 688u);
-    const auto pet = o->petAction.value_or(ow::app::Timed<int>{});
-    CHECK(pet.after == doctest::Approx(20.0f));
-    CHECK(pet.what == 3);
-    REQUIRE(o->clicks.size() == 1);
-    const auto click = o->clicks.front();
-    CHECK(click.after == doctest::Approx(1.5f));
-    CHECK(click.what.x == doctest::Approx(0.5f));
-    CHECK(click.what.y == doctest::Approx(0.6f));
-}
-
 TEST_CASE("options: a --frames run ignores the keyboard and mouse unless --input says otherwise (T-0272)") {
     const auto plain = parse({});
     REQUIRE(plain);
@@ -168,4 +107,17 @@ TEST_CASE("options: a --frames run ignores the keyboard and mouse unless --input
     const auto told = parse({"--no-input"});
     REQUIRE(told);
     CHECK(told->noInput == true);
+}
+
+TEST_CASE("options: a test script is a file or a string, and runs unattended (T-0444)") {
+    const auto file = parse({"--script", "t.lua"});
+    REQUIRE(file);
+    CHECK(file->scriptPath == "t.lua");
+    CHECK(file->hasScript());
+    CHECK(file->noInput == true);
+    const auto code = parse({"--script-string", "quit()", "--input"});
+    REQUIRE(code);
+    CHECK(code->scriptCode == "quit()");
+    CHECK(code->noInput == false);
+    CHECK_FALSE(parse({})->hasScript());
 }

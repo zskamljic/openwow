@@ -15,6 +15,8 @@
 // every unit and player around is drawn where the server says it is.
 //   --frames N        exit after N frames (automation)
 //   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
+//   --script F.lua    a Lua test script once the world is up: sleep, click, key, cast, screenshot, quit
+//   (test_script.hpp)
 // All options: options.cpp (usage()).
 
 #include "ow/app/client_config.hpp"
@@ -26,7 +28,7 @@
 #include "ow/app/online.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/scene.hpp"
-#include "ow/app/scripted_run.hpp"
+#include "ow/app/test_script.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/scope.hpp"
@@ -127,7 +129,8 @@ struct WorldUi {
     std::unique_ptr<ow::app::Hud> hud;
     std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
     std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
-    float since = 0.0f;                       // when it came up: the scripted run counts from there
+    float since = 0.0f;                       // when it came up: a test script counts from there
+    ow::app::HeldKeys held;                   // the movement keys a test script holds (hold/unhold)
 
     // The HUD now; FrameXML once the player's object is in (framesReady). False (logged) when the HUD cannot be made.
     bool start(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
@@ -181,91 +184,92 @@ struct WorldUi {
     std::optional<Pending> pending;
 };
 
-// The clicks, keys, Lua and typed text an unattended run gives the frames (the world's when no frame takes them).
-void pressScriptedInput(const ow::app::ScriptedRun::Due& due, ow::app::Hud& hud, ow::app::GameUi* frames) {
-    for (const auto& at : due.clicks) { // --click-after, T-0201: the frames first, as a real click (T-0331)
+// A test script's clicks, keys, Lua and typed text, to the frames first (the world's when no frame takes them).
+void deliverInput(const ow::app::TestScript::Actions& a, ow::app::Hud& hud, ow::app::GameUi* frames) {
+    for (const auto& at : a.clicks) { // T-0201: the frames first, as a real click (T-0331)
         if (frames == nullptr || !frames->clickAt(at.x, at.y)) {
             hud.clickAt(at.x, at.y);
         }
     }
-    for (const auto& at : due.hovers) { // --hover-after, T-0259
+    for (const auto& at : a.hovers) { // T-0259
         hud.hoverAt(at.x, at.y);
     }
-    for (const auto& at : due.rightClicks) { // --right-click-after, T-0372: the world's (no frame takes it here)
+    for (const auto& at : a.rightClicks) { // T-0372: the world's (no frame takes it here)
         hud.rightClickAt(at.x, at.y);
     }
-    for (const auto& key : due.keys) { // --press-key-after, T-0328: the frames and the bindings, as a real key
+    for (const auto& key : a.keys) { // T-0328: the frames and the bindings, as a real key
         if (frames == nullptr || !frames->pressKey(key)) {
-            ow::log::info("--press-key-after {}: nothing took it", key);
+            ow::log::info("script key({}): nothing took it", key);
         }
     }
-    for (const auto& code : due.lua) { // --lua-after, T-0333
-        if (frames == nullptr || !frames->interface().vm().run(code, "--lua-after")) {
-            ow::log::warn("--lua-after: did not run (no game UI, or a Lua error)");
+    for (const auto& code : a.ui) { // T-0333
+        if (frames == nullptr || !frames->interface().vm().run(code, "script ui()")) {
+            ow::log::warn("script ui(): did not run (no game UI, or a Lua error)");
         }
     }
-    for (const auto& text : due.typed) { // --type-after, T-0329: as SDL's text input
+    for (const auto& text : a.typed) { // T-0329: as SDL's text input
         if (frames == nullptr || !frames->typeText(text)) {
-            ow::log::info("--type-after {:?}: no edit box has the focus", text);
+            ow::log::info("script type({:?}): no edit box has the focus", text);
         }
     }
 }
 
-// The chat box without a keyboard (T-0124): the same lines the box would send, once.
-void speakScripted(const ow::app::Options& o, ow::client::Session& session) {
-    if (o.setAction) {
-        session.setActionButton(o.setAction->first, o.setAction->second);
+// The chat box without a keyboard (T-0124): the lines the box would send.
+void deliverChat(const ow::app::TestScript::Actions& a, ow::client::Session& session) {
+    for (const auto& [slot, action] : a.setActions) {
+        session.setActionButton(slot, action);
     }
-    if (o.sayText) {
-        ow::app::Hud::say(session, *o.sayText);
+    for (const auto& text : a.says) {
+        ow::app::Hud::say(session, text);
     }
-    if (o.yellText) {
-        session.say(*o.yellText, ow::net::ChatType::Yell);
+    for (const auto& text : a.yells) {
+        session.say(text, ow::net::ChatType::Yell);
     }
-    if (!o.whisperTo.first.empty()) {
-        session.whisper(o.whisperTo.first, o.whisperTo.second);
+    for (const auto& [name, text] : a.whispers) {
+        session.whisper(name, text);
     }
 }
 
-// The keys an unattended run presses (ScriptedRun says which are due).
-void pressScripted(const ow::app::ScriptedRun::Due& due, const ow::app::Options& o, ow::app::Hud& hud,
-                   ow::client::Session& session, ow::app::GameUi* frames) {
-    if (due.tab) {
+// The presses a test script asked for this frame, as the keys and the mouse would make them.
+void deliverScripted(const ow::app::TestScript::Actions& a, ow::app::Hud& hud, ow::client::Session& session,
+                     ow::app::GameUi* frames) {
+    for (int i = 0; i < a.tabs; ++i) {
         hud.pressTab();
     }
-    if (due.attackNearest) {
+    for (int i = 0; i < a.attacks; ++i) {
         hud.pressAttackNearest();
     }
-    if (due.loot) {
+    for (int i = 0; i < a.loots; ++i) {
         hud.pressLootNearest();
     }
-    for (const auto& name : due.interacts) { // --interact-after, T-0334
+    for (const auto& name : a.interacts) { // T-0334
         hud.pressInteract(name);
     }
-    if (due.command && o.commandAfter.has_value()) {
-        ow::app::Hud::say(session, o.commandAfter->what);
+    for (const int n : a.slots) { // T-0126: a fight fought with spells and no keyboard
+        hud.pressSlot(static_cast<std::size_t>(n - 1));
     }
-    // --cast-every: with --tab-after, a fight fought with spells and no keyboard (T-0126).
-    if (due.castSlot) {
-        hud.pressSlot(static_cast<std::size_t>(o.castSlot - 1));
-    }
-    // --release-after: the R key, so a run can walk its ghost out of the graveyard (T-0075).
-    if (due.releaseSpirit) {
+    for (int i = 0; i < a.releases; ++i) { // the R key, so a run can walk its ghost out of the graveyard (T-0075)
         hud.pressReleaseSpirit();
     }
-    if (due.sitStand) { // --sit-after: the X key (T-0166)
+    for (int i = 0; i < a.sits; ++i) { // the X key (T-0166)
         hud.pressSitStand();
     }
-    if (due.castSpell && o.castSpell) { // T-0196
-        hud.castSpell(o.castSpell->what);
+    for (const auto spell : a.casts) { // T-0196
+        hud.castSpell(spell);
     }
-    pressScriptedInput(due, hud, frames);
-    if (due.petAction && o.petAction) { // Ctrl+N, T-0196
-        hud.pressPetSlot(static_cast<std::size_t>(o.petAction->what - 1));
+    deliverInput(a, hud, frames);
+    for (const int n : a.pets) { // Ctrl+N, T-0196
+        hud.pressPetSlot(static_cast<std::size_t>(n - 1));
     }
-    if (due.speak) {
-        speakScripted(o, session);
-    }
+    deliverChat(a, session);
+}
+
+// Whether a frame's actions need the world UI (online) that this run lacks.
+bool needsWorldUi(const ow::app::TestScript::Actions& a) {
+    return !a.clicks.empty() || !a.rightClicks.empty() || !a.hovers.empty() || !a.keys.empty() || !a.typed.empty() ||
+           !a.ui.empty() || !a.says.empty() || !a.yells.empty() || !a.whispers.empty() || !a.interacts.empty() ||
+           !a.casts.empty() || !a.slots.empty() || !a.pets.empty() || !a.setActions.empty() || a.tabs != 0 ||
+           a.attacks != 0 || a.loots != 0 || a.releases != 0 || a.sits != 0;
 }
 
 void logFrameTimes(std::vector<float> ms) {
@@ -369,21 +373,12 @@ struct FramePhases {
     }
 };
 
-// The keys an unattended run holds at f.t: --autorun, --autojump, --autosink after their delay, then the --keys
-// events up to now, in order.
-ow::app::HeldKeys scriptedKeys(const ow::app::Frame& f, const ow::app::Options& o) {
-    const bool automate = f.t >= o.autoDelay;
-    ow::app::HeldKeys held{
-        .forward = o.autorun && automate,
-        .jump = o.autojump && automate,
-        .sink = o.autosink && automate,
-    };
-    for (const auto& e : o.keyScript) {
-        if (e.time > f.t) {
-            break;
-        }
-        if (bool* key = held.named(e.key)) {
-            *key = e.down;
+// The movement keys a test script holds (hold/unhold), as HeldKeys.
+ow::app::HeldKeys heldKeys(const ow::app::TestScript& script) {
+    ow::app::HeldKeys held;
+    for (const auto& name : script.held()) {
+        if (bool* key = held.named(name)) {
+            *key = true;
         }
     }
     return held;
@@ -411,7 +406,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         }
     }
     if (scene.player() != nullptr) {
-        const ow::app::HeldKeys held = scriptedKeys(f, o);
+        const ow::app::HeldKeys& held = ui.held;
         // While the chat line is open the keys belong to it: the character stands still, as it does
         // in the client while the chat frame has the keyboard.
         auto input = (hud != nullptr && hud->chatOpen())
@@ -596,12 +591,13 @@ std::unique_ptr<ow::client::Session> enteredSession(std::unique_ptr<ow::app::Glu
     return session;
 }
 
-// --face DEG points the character that way once, the mouse's stand-in: with --autorun the run then walks in that
-// direction, which is how it reaches water it cannot steer into.
-void faceOnce(ow::app::Scene& scene, ow::app::ScriptedRun& script) {
-    if (const auto face = scene.player() != nullptr ? script.faceOnce() : std::nullopt) {
-        ow::log::debug("--face {} deg (was {:.0f})", *face, glm::degrees(scene.player()->orientation()));
+// A test script's face(deg): the character turned that way, the mouse's stand-in (after stepWorld: the login
+// teleport puts the server's own facing there).
+void faceScripted(ow::app::Scene& scene, std::optional<float>& face) {
+    if (face && scene.player() != nullptr) {
+        ow::log::debug("script face({}) (was {:.0f} deg)", *face, glm::degrees(scene.player()->orientation()));
         scene.player()->faceToward(glm::radians(*face));
+        face.reset();
     }
 }
 
@@ -698,6 +694,35 @@ void startMover(ow::client::Session* session, ow::app::Scene& scene) {
     }
 }
 
+// A test script between frames (--script, --script-string).
+struct ScriptState {
+    std::optional<ow::app::TestScript> script;
+    std::optional<float> face; // face(deg) waiting for the player
+    bool quit = false;         // quit() or an error: the run ends after this frame
+};
+
+// One frame of the test script, `t` seconds after it started: what it asks for goes to the HUD and the frames (online
+// only), its screenshots to the renderer.
+void stepScript(ScriptState& s, float t, WorldUi& ui, ow::client::Session* session, ow::gx::Renderer& gpu) {
+    if (!s.script || s.script->finished()) {
+        return;
+    }
+    const auto a = s.script->step(t);
+    ui.held = heldKeys(*s.script);
+    for (const auto& path : a.screenshots) {
+        gpu.requestScreenshot(path);
+    }
+    if (a.face) {
+        s.face = a.face;
+    }
+    if (ui.hud != nullptr && session != nullptr) {
+        deliverScripted(a, *ui.hud, *session, ui.frames.get());
+    } else if (needsWorldUi(a)) {
+        ow::log::warn("script: clicks, keys, chat and casts need the world UI (--login); ignored");
+    }
+    s.quit = s.quit || a.quit || s.script->error().has_value();
+}
+
 // The per-frame loop: the front end, GlueXML and the world take turns rendering. It borrows runWindow's locals
 // (all outlive it); pointers rather than references because clang-tidy rejects reference members.
 struct FrameLoop {
@@ -711,7 +736,7 @@ struct FrameLoop {
     const ow::db::Database* m_db;
     std::unique_ptr<ow::app::GlueScreen>* m_glue;
     WorldUi* m_ui;
-    ow::app::ScriptedRun* m_script;
+    ScriptState* m_script;
     ow::app::ClientConfig* m_config;
     float* m_wheel;
     std::vector<float>* m_frameTimes;
@@ -756,7 +781,7 @@ struct FrameLoop {
             if (options.stats && settled && frames > 10 && glue == nullptr) {
                 phases.logIfSlow(frames, now);
             }
-            if (options.maxFrames && frames >= *options.maxFrames) {
+            if ((options.maxFrames && frames >= *options.maxFrames) || m_script->quit) {
                 break;
             }
             pace(window, gpu, options, limiter);
@@ -792,8 +817,9 @@ private:
         if (*m_glue != nullptr) {
             step = renderGlue(gpu, frame, **m_glue);
         } else {
-            if (ui.hud && session) {
-                pressScripted(script.due(frame.t - ui.since), options, *ui.hud, *session, ui.frames.get());
+            // Online the script starts with the world UI, offline with the first world frame.
+            if (!session || ui.hud) {
+                stepScript(script, session ? frame.t - ui.since : frame.t, ui, session.get(), gpu);
             }
             if (!ui.framesReady()) {
                 return false;
@@ -801,7 +827,7 @@ private:
             step = stepWorld(frame, options, m_window, scene, session.get(), presenter, *m_db, options.camera, wheel,
                              ui, phases);
             scene.updateScreenEffect(frame.dt, options.camera, m_config->cvars());
-            faceOnce(scene, script); // after stepWorld: the login teleport puts the server's own facing there
+            faceScripted(scene, script.face);
             step = step.and_then([&] {
                 return phases.time(FramePhases::Phase::Render, [&] {
                     return renderWorld(gpu, scene, options, frame.t, ui, session.get(), presenter);
@@ -816,7 +842,7 @@ private:
 };
 
 int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Database& db, ow::app::ClientConfig& config,
-              std::unique_ptr<ow::client::Session>& session) {
+              std::unique_ptr<ow::client::Session>& session, ScriptState& script) {
     std::unique_ptr<SDL_Window, WindowDeleter> window(
         SDL_CreateWindow("openwow", o.width, o.height,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
@@ -845,7 +871,6 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
     }
 
     WorldUi hud; // the HUD and FrameXML once we play online: declared after the renderer, like the scene
-    ow::app::ScriptedRun script(o); // --tab-after, --attack-after, --cast-every, --say, ...
     const auto startHud = [&](float now) {
         return hud.start(window.get(), gpu, fs, db, config.cvars(), o, *session, now);
     };
@@ -875,7 +900,8 @@ int runWindow(ow::app::Options& o, ow::vfs::FileSystem& fs, const ow::db::Databa
         return 1;
     }
     config.save(); // orig: the console's shutdown 0x007673F0 (and the game UI's, 0x00528F00) save Config.wtf
-    return finish(gpu, session.get(), o, std::move(frameTimes));
+    const int code = finish(gpu, session.get(), o, std::move(frameTimes));
+    return script.script && script.script->error() ? 1 : code; // a failed test script fails the run
 }
 
 int runApplication(ow::app::Options o) {
@@ -886,6 +912,16 @@ int runApplication(ow::app::Options o) {
     }
     // The client's CVars for both UIs, with Config.wtf for a run a person drives.
     ow::app::ClientConfig config(ow::app::configFileFor(o));
+    ScriptState script; // compiled before anything else, so a typo fails at once
+    if (o.hasScript()) {
+        auto loaded = o.scriptPath.empty() ? ow::app::TestScript::load(o.scriptCode, "--script-string")
+                                           : ow::app::TestScript::loadFile(o.scriptPath);
+        if (!loaded) {
+            ow::log::error("{}", loaded.error());
+            return 1;
+        }
+        script.script = std::move(*loaded);
+    }
     const bool online = o.login && !o.glueScreens(); // before the window: a bad password fails without one
     std::unique_ptr<ow::client::Session> session = online ? createLogged(goOnline(o, db)) : nullptr;
     if (online && !session) {
@@ -897,7 +933,7 @@ int runApplication(ow::app::Options o) {
         ow::log::error("SDL_Init: {}", SDL_GetError());
         return 1;
     }
-    return runWindow(o, fs, db, config, session);
+    return runWindow(o, fs, db, config, session, script);
 }
 
 } // namespace

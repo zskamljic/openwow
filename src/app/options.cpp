@@ -29,22 +29,15 @@ int usage() {
         "                [--ground-density 0|16..256] [--ground-dist YARDS] [--no-specular]\n"
         "                [--character RACE,GENDER,SKIN,FACE,HAIR,HAIRCOLOR,FACIAL [--equip SLOT,DISPLAYID ...]\n"
         "                 | --creature DISPLAYID]\n"
-        "                [--unit-at X Y Z ORIENTATION_DEG] [--unit-anim ANIMATIONDATA_ID] [--player [--autorun] "
-        "[--autojump] [--autosink] "
-        "[--autorun-delay S] [--keys \"T+KEY T-KEY ...\"]]]\n"
+        "                [--unit-at X Y Z ORIENTATION_DEG] [--unit-anim ANIMATIONDATA_ID] [--player]]\n"
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
-        "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
-        "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT] [--click-after S X Y]\n"
-        "               [--right-click-after S X Y] [--hover-after S X Y]\n"
-        "               [--press-key-after S KEY] [--type-after S TEXT] [--lua-after S CODE] [--interact-after S "
-        "NAME]\n"
-        "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
-        "               [--say TEXT] [--yell TEXT] [--whisper NAME TEXT]\n"
+        "               [--script FILE.lua | --script-string CODE] [--shot-every N]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
         "               [--bootstrap]\n"
         "with none of --map, --login or --bootstrap, openwow shows the GlueXML login and character screens and\n"
         "plays the character you pick (--server, --realm and --char say where; --glue-type types into the login\n"
-        "screen for captures). --bootstrap draws the gx test triangle and needs no client data.");
+        "screen for captures). --bootstrap draws the gx test triangle and needs no client data. --script runs a Lua\n"
+        "test script once the world is up (sleep, click, key, cast, say, screenshot, quit, ...: docs/TESTING.md).");
     return 2;
 }
 
@@ -175,8 +168,6 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.creatureDisplay = static_cast<std::uint32_t>(args.asUInt());
     } else if (a == "--player") {
         o.playerMode = true;
-    } else if (a == "--face") { // point the character somewhere once, degrees
-        o.face = args.asFloat();
     } else if (a == "--unit-at") { // x y z orientation(deg)
         glm::dvec4 at;
         for (int k = 0; k < 4; ++k) {
@@ -191,89 +182,12 @@ bool unitOption(std::string_view a, core::ArgParser& args, Options& o) {
     return true;
 }
 
-// The unattended-run script: what the character does on its own, and when.
+// --script FILE / --script-string CODE: the Lua test script (test_script.hpp, T-0444).
 bool scriptOption(std::string_view a, core::ArgParser& args, Options& o) {
-    if (a == "--autorun") {
-        o.autorun = true;
-    } else if (a == "--autojump") {
-        o.autojump = true;
-    } else if (a == "--autosink") {
-        o.autosink = true;
-    } else if (a == "--autorun-delay") {
-        o.autoDelay = args.asFloat();
-    } else if (a == "--keys") {
-        if (auto script = parseKeyScript(args.text())) {
-            o.keyScript = std::move(*script);
-        } else {
-            args.fail(script.error());
-        }
-    } else if (a == "--tab-after") {
-        o.tabs.push_back(args.asFloat());
-    } else if (a == "--attack-after") {
-        o.attacks.push_back(args.asFloat());
-    } else if (a == "--interact-after") { // right-click the nearest unit with that name once (talk to an NPC, T-0334)
-        const float at = args.asFloat();
-        o.interacts.push_back(Timed<std::string>{.after = at, .what = args.text()});
-    } else if (a == "--loot-after") { // right-click the nearest corpse to loot or skin (unattended)
-        o.loots.push_back(args.asFloat());
-    } else if (a == "--cast-every") { // press an action key every S seconds, facing the target (unattended)
-        o.castEvery = args.asFloat();
-    } else if (a == "--cast-slot") {
-        o.castSlot = std::clamp(args.asInt32(), 1, 12);
-    } else if (a == "--sit-after") { // sit down after S seconds (the X key, unattended)
-        o.sitAfter = args.asFloat();
-    } else if (a == "--release-after") { // release the spirit after S seconds (the R key, unattended)
-        o.releaseAfter = args.asFloat();
-    } else {
-        return false;
-    }
-    return true;
-}
-
-// The one-shot scripted actions, each with the time it happens at.
-bool actionOption(std::string_view a, core::ArgParser& args, Options& o) {
-    if (a == "--command-after") { // say a line once after S seconds (a GM command in a scripted test)
-        const float at = args.asFloat();
-        o.commandAfter = Timed<std::string>{.after = at, .what = args.text()};
-    } else if (a == "--cast-spell-after") { // cast a spell once that is not on the bar (the spellbook, unattended)
-        const float at = args.asFloat();
-        o.castSpell = Timed<std::uint32_t>{.after = at, .what = static_cast<std::uint32_t>(args.asUInt())};
-    } else if (a == "--right-click-after") { // a right click once at fractions of the window (unattended)
-        const float at = args.asFloat();
-        const float x = args.asFloat();
-        o.rightClicks.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
-    } else if (a == "--hover-after") { // the mouse moved once to fractions of the window, no click (unattended)
-        const float at = args.asFloat();
-        const float x = args.asFloat();
-        o.hovers.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
-    } else if (a == "--click-after") { // a left click once at fractions of the window (unattended)
-        const float at = args.asFloat();
-        const float x = args.asFloat();
-        o.clicks.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
-    } else if (a == "--press-key-after") { // a key pressed and released once (unattended; through the bindings)
-        const float at = args.asFloat();
-        o.keyPresses.push_back(Timed<std::string>{.after = at, .what = args.text()});
-    } else if (a == "--lua-after") { // Lua run once in the game UI (unattended checks; print goes to stdout, T-0333)
-        const float at = args.asFloat();
-        o.luaRuns.push_back(Timed<std::string>{.after = at, .what = args.text()});
-    } else if (a == "--type-after") { // text typed once into the edit box with the focus (unattended chat, T-0329)
-        const float at = args.asFloat();
-        o.typed.push_back(Timed<std::string>{.after = at, .what = args.text()});
-    } else if (a == "--pet-action-after") { // press a pet bar slot once (Ctrl+1..0, unattended)
-        const float at = args.asFloat();
-        o.petAction = Timed<int>{.after = at, .what = std::clamp(args.asInt32(), 1, 10)};
-    } else if (a == "--set-action") {
-        const auto slot = static_cast<std::uint8_t>(std::min<std::uint64_t>(args.asUInt(), 143));
-        const auto type = static_cast<std::uint32_t>(args.asUInt() & 0xFFu);
-        const auto id = static_cast<std::uint32_t>(args.asUInt() & 0xFFFFFFu);
-        o.setAction = std::pair{slot, (type << 24) | id};
-    } else if (a == "--say") { // the chat box without a keyboard, for unattended runs
-        o.sayText = args.text();
-    } else if (a == "--yell") {
-        o.yellText = args.text();
-    } else if (a == "--whisper") {
-        o.whisperTo.first = args.text();
-        o.whisperTo.second = args.text();
+    if (a == "--script") {
+        o.scriptPath = args.text();
+    } else if (a == "--script-string") {
+        o.scriptCode = args.text();
     } else {
         return false;
     }
@@ -310,40 +224,6 @@ bool loginOption(std::string_view a, core::ArgParser& args, Options& o) {
 
 } // namespace
 
-// A bad number used to reach std::stoi, which threw std::invalid_argument straight out of main;
-// now the first problem is reported once, after the loop.
-std::expected<std::vector<KeyEvent>, std::string> parseKeyScript(std::string_view text) {
-    static constexpr std::array kKeys{
-        "forward", "backward", "turnleft", "turnright", "strafeleft", "straferight", "jump", "sink", "walk",
-    };
-    std::vector<KeyEvent> out;
-    for (const auto word : text | std::views::split(' ')) {
-        const std::string_view w(word.begin(), word.end());
-        if (w.empty()) {
-            continue;
-        }
-        const auto sign = w.find_first_of("+-");
-        if (sign == std::string_view::npos || sign == 0) {
-            return std::unexpected(std::format("--keys: '{}' is not T+KEY or T-KEY", w));
-        }
-        KeyEvent e;
-        // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage) from_chars takes the end, no terminator needed
-        const std::string_view time = w.substr(0, sign);
-        const auto [end, ec] = std::from_chars(time.begin(), time.end(), e.time);
-        if (ec != std::errc{} || end != time.end() || e.time < 0.0f) {
-            return std::unexpected(std::format("--keys: bad time in '{}'", w));
-        }
-        e.down = w[sign] == '+';
-        e.key = std::string(w.substr(sign + 1));
-        if (std::ranges::find(kKeys, e.key) == kKeys.end()) {
-            return std::unexpected(std::format("--keys: unknown key '{}'", e.key));
-        }
-        out.push_back(std::move(e));
-    }
-    std::ranges::stable_sort(out, {}, &KeyEvent::time);
-    return out;
-}
-
 std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     Options o;
     // NOLINTNEXTLINE(concurrency-mt-unsafe) read once at startup, before any thread
@@ -357,8 +237,7 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     while (args.next() && !args.failed()) {
         const auto a = args.flag();
         if (!windowOption(a, args, o) && !worldOption(a, args, o) && !cameraOption(a, args, o) &&
-            !unitOption(a, args, o) && !scriptOption(a, args, o) && !actionOption(a, args, o) &&
-            !loginOption(a, args, o)) {
+            !unitOption(a, args, o) && !scriptOption(a, args, o) && !loginOption(a, args, o)) {
             args.fail("unknown option");
         }
     }
@@ -370,8 +249,11 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     if (!o.screenshot.empty() && !o.maxFrames) {
         o.maxFrames = 60;
     }
-    if (!o.noInput) {
-        o.noInput = o.maxFrames.has_value();
+    if (!o.scriptPath.empty() && !o.scriptCode.empty()) {
+        return std::unexpected("--script and --script-string: one or the other");
+    }
+    if (!o.noInput) { // an unattended run: --frames or a test script
+        o.noInput = o.maxFrames.has_value() || o.hasScript();
     }
     if (!o.maxFps) {
         o.maxFps = o.renderer.vsync ? FrameLimiter::kMaxFps : 0;
