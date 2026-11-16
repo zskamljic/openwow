@@ -27,6 +27,12 @@ unit's `CMovement +0x44` (`CGUnit_C +0x7CC`).
 So **a strafe, straight or diagonal, plays run or walk**; the model turns towards it (below). The ids were checked
 with `owtool dbc dump AnimationData --csv` (119 StealthWalk, 135 Fly, 143 Sprint).
 
+**Standing, the chooser's fallback 0x0071E340** (after every other source of `CGUnit_C_ChooseAnimation` 0x00724500,
+the stand state included): a vehicle's own pose if it has one; else, unless `+0xA38 & 0x800004`, a current
+animation 0x007176B0 maps to (when it answers 0x1D0); else **41 SwimIdle while the flags (`+0x7CC`) have Swimming
+or Flying (0x2200000)**, 120 StealthStand for movement `+0x112 & 2`, 193 (`0x0071C6C0`) or 0 Stand. So a unit
+flying on foot hovers in SwimIdle and flies with the Swim set (T-0318; openwow's player: `updateAnimation`).
+
 **Turning in place, 0x0071E180** with `0x0071DE90`: the unit turns when its flags have TurnLeft/TurnRight (0x30) or
 `+0xA38` has 0x800/0x1000 (its model catching up, below), unless `0x0071C720` says no (flags 0x400 DisableGravity,
 0x42200000 swim/fly/hover, flags2 & 4, a vehicle) or some current animations are playing (`0x0071D940`...,

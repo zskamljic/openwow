@@ -244,6 +244,14 @@ public:
                          std::vector<CollisionTriangle>& out) const {
         m_liquidGrid.triangles(origin, lo, hi, out);
     }
+    // Every liquid's surface triangles in the box, terrain and WMO: the world query with flag 0x20000
+    // (CMap_QueryCollision: CMapObjGroup_QueryLiquid for map objects, 0x007A3CF0 for each chunk's MH2O instances).
+    // A swimmer's move stops at them (PlayerController::setLiquidCollisionFn).
+    void liquidCollisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                  std::vector<CollisionTriangle>& out) const {
+        m_liquidGrid.triangles(origin, lo, hi, out);
+        m_liquidGrid.wmoTriangles(origin, lo, hi, out);
+    }
     // `use`: the camera takes more of a WMO's faces than movement (CollisionUse, collision.hpp).
     bool collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out, CollisionUse use = CollisionUse::Movement) const;

@@ -122,6 +122,25 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     return m;
 }
 
+void MovementSender::sendJumpAndSwim(const MoverState& p, const MoverState& s, std::uint32_t time,
+                                     std::vector<Packet>& out) {
+    using namespace net::opcode;
+    // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
+    // At the take-off position: the frame that starts our jump has moved us already (MoverState::takeoff). On a
+    // transport the offset is the frame's end still.
+    const bool jumped = !p.airborne && s.airborne && s.jumped;
+    if (jumped) {
+        MoverState jump = s;
+        jump.position = s.takeoff.value_or(s.position);
+        send(MSG_MOVE_JUMP, jump, time, out);
+    }
+    // Swimming has its own start/stop packets (0x0CA/0x0CB), sent as the state flips like every other direction.
+    // The jump out of the water leaves it with MSG_MOVE_JUMP alone: its flags say Swimming is over.
+    if (p.swimming != s.swimming && !(jumped && p.swimming)) {
+        send(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s, time, out);
+    }
+}
+
 void MovementSender::reset(const MoverState& state, std::uint32_t time) {
     m_last = state;
     m_haveLast = true;
@@ -214,7 +233,9 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         grounded.airTimeMs = p.airTimeMs;
     }
 
-    if (p.airborne && !s.airborne) {
+    // Falling into the water ends the fall with MSG_MOVE_START_SWIM alone (below), no FALL_LAND (the original's
+    // fall back after its jump out of the water, capture 2026-11-02-204223).
+    if (p.airborne && !s.airborne && !s.swimming) {
         send(MSG_MOVE_FALL_LAND, grounded, time, out);
     }
     if (p.walking != s.walking) {
@@ -242,17 +263,10 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         grounded.sinking = p.sinking;
     }
     sendKeyChanges(p, grounded, time, out);
-    if (verticalChanged && vertical == 0) {
+    if ((verticalChanged && vertical == 0) || (s.ascendReleased && (s.swimming || s.flying))) {
         send(MSG_MOVE_STOP_ASCEND, s, time, out);
     }
-    // Walking off a ledge sends nothing until the next heartbeat or the landing (as the original).
-    if (!p.airborne && s.airborne && s.jumped) {
-        send(MSG_MOVE_JUMP, s, time, out);
-    }
-    // Swimming has its own start/stop packets (0x0CA/0x0CB), sent as the state flips like every other direction.
-    if (p.swimming != s.swimming) {
-        send(s.swimming ? MSG_MOVE_START_SWIM : MSG_MOVE_STOP_SWIM, s, time, out);
-    }
+    sendJumpAndSwim(p, s, time, out);
     if (out.size() == before) {
         sendUnchanged(s, time, out);
     }

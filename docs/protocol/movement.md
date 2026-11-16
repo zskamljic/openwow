@@ -314,7 +314,7 @@ answer:
 |---|---|
 | `Land` | no liquid, or the surface below the feet (a bridge over a lake) |
 | `Wade` | the surface above the feet, but less than 1.9 yards above them (slower the deeper it is) |
-| `Surface` | deeper: swimming, the body held `kSwimDepth` 1.6 yards below the surface so the head is out, plus a small bob |
+| `Surface` | deeper: swimming, settling towards `kSwimDepth` 1.6 yards below the surface, plus a small bob; the surface itself stops the body 0.75 H under it (below) |
 | `Under` | swimming deeper (Space rises and the crouch key sinks, both at the swim speed, 4.72 y/s) |
 
 Entering and leaving swimming use the client's two thresholds (0x00730D10, T-0236): with `depth` the liquid level
@@ -347,6 +347,32 @@ moves vertically only for Ascending/Descending and the pitch (forward along `(co
 sin p)`, `CMovement_ComputeDirection` @ 0x00987E30), so with no key held a swimmer stays
 at its depth. We settle the body at the floating depth only near the surface.
 
+**The surface is a ceiling, and rising into it jumps out** (T-0318). While Swimming, `CMovement_GatherCollision`
+0x0075F0A0 and `CMovement_GatherMoveCollision` 0x0075FF90 fill a second triangle cache (0x00ADBA54) with the world
+query's liquid flag 0x20000 alone - every liquid: each chunk's MH2O instances (0x007A5A60 -> 0x007A3CF0) and the
+WMO groups' MLIQ (map objects for flags & 0x30000) - and negate every plane, so the surfaces face down.
+`CMovement_Sweep` 0x0075F9D0 sweeps a swimmer against that cache with its height times 0.75 (0x009E9EE4): the
+surface stops the swimmer with the swim-start depth under water, feet at `level - 0.75 H`. `CMovement_SwimStep`
+tries it only while the move has touched no world triangle yet (the decompile's `local_20`) and not for the states
+0x006E9AD0 names (DisableGravity 0x400, flags2 0x4, a transport's flags); a liquid contact with Ascending set calls
+`CMovement_Jump(1)`, any other slides along the surface like a wall.
+
+The jump usually comes before that contact: `CGUnit_C_UpdateSwimState` 0x00730D10 (each frame, after the move),
+for the active mover (0x004D43C0) swimming with Ascending, jumps once `depth - 0.75 H < 1/3` (0x00A12098) - through
+`CGUnit_C_Jump` 0x0072EB80 (which closes the loot window; a mounted unit standing still sends
+`CMSG_MOUNTSPECIAL_ANIM` 0x171 instead), `CGUnit_QueueJump` 0x006ECC20 (move event 10), `CMovement_Jump` at the swim
+jump speed -9.096748. For Owtwo in Lake Everstill (level 56.16): `56.16 - 1.523 - 0.333 = 54.30`; the original
+jumped at 54.33 and 54.31. On the way up the swim test can't restart swimming: 0x00986EA0 says a jump is still
+rising (Falling, a jump speed, fall time under `zSpeed / -19.2911`), and the start waits for the fall back
+(`START_SWIM` at 54.63 and 54.58, `level - 0.75 H` = 54.64). The key held through the jump doesn't ascend again (the
+ascend starts on the key press); letting it go sends `MSG_MOVE_STOP_ASCEND` with Swimming alone.
+`MSG_MOVE_JUMP` carries the take-off position: the client's jump runs between frames, before the next frame moves
+the jumper (openwow: `MoveState::takeoffPosition`; at 30 fps our frame's air move had put it 0.3 higher).
+
+openwow: `PlayerController::updateSwim` (the third-of-a-yard jump, no swim start while a jump rises),
+`moveSwimming` (the ceiling, `World::liquidCollisionTriangles`), `swimJump`; `MovementSender` (the jump out is
+`MSG_MOVE_JUMP` alone, the fall back in `MSG_MOVE_START_SWIM` alone, `ascendReleased`).
+
 **What is ours.** The 1.6 yard floating depth, the bob, the 3 / 5 y/s vertical speeds, the wading slowdown and the
 camera lift. The swim test itself is the client's (above). `Script_IsSwimming` @ 0x006124A0 reads the flag the test
 sets, at `Player_C + 0xA30` (0x00730D10 writes it at `+0xA30`, `[0x28C]`). The two agree on the packets, which is
@@ -365,8 +391,12 @@ Ascending 0x400000) and `MSG_MOVE_START_DESCEND` (0x3A7, Descending 0x800000); e
 the original sends **no heartbeats**. Entering the water sends `MSG_MOVE_START_SWIM` alone (no ascend start,
 even with the key held). Holding rise up to the surface **jumps out**: `MSG_MOVE_JUMP` straight from swimming
 (no `STOP_SWIM`, no `STOP_ASCEND`) with z speed -9.10 (the swim jump speed, `CMovement_Jump` 0x009883F0) about
-1.85 yards below the surface, and `MSG_MOVE_START_SWIM` again on falling back in (no `FALL_LAND`). openwow does
-not do that jump yet (it holds the swimmer under the surface; T-0318).
+1.85 yards below the surface, and `MSG_MOVE_START_SWIM` again on falling back in (no `FALL_LAND`); why there, see
+"The surface is a ceiling" above. openwow online (2026-11-16, debug build at ~30 fps, Owtwo at -9331.6 -2235.2 50,
+held rise 3.5 s, sink 1.2 s, rise 3 s): `START_ASCEND`, `JUMP` at 54.36 and 54.41 with flags 0x1000 and the jump
+block -9.0967 / the facing / 4.7222 as the original's, the heartbeat at 56.43 and 56.47 (the original 56.46, 56.45),
+`START_SWIM` at 54.56 without `FALL_LAND`, `STOP_ASCEND` on letting go. Our jump heights differ by up to a frame's
+rise (0.16 at 30 fps; the original ran at 142).
 
 **Flying.** `.gm fly on`: `SMSG_MOVE_SET_CAN_FLY` -> `CMSG_MOVE_SET_CAN_FLY_ACK` (CanFly 0x1000000, float 1.0).
 The jump key then takes off: `CMSG_MOVE_SET_FLY` (0x346; Flying 0x2000000, the pitch field present) and
@@ -377,6 +407,10 @@ forward: at 0.218 rad the climb is 7 sin(pitch) = 1.51 yards/s. A descend with f
 `MSG_MOVE_STOP` then `MSG_MOVE_STOP_ASCEND`; a start as `START_DESCEND` then `START_FORWARD`. `.gm fly off` in the
 air: `SMSG_MOVE_UNSET_CAN_FLY` -> the ack with Falling (0x1000, zero jump data), `MSG_MOVE_FALL_LAND` 0.3 s
 later. Flying moves through `CMovement_SwimStep` as swimming does (`CMovement_MovesVertically` 0x0075EE00).
+On foot it flies with the swim animations: `CGUnit_C_MoveAnimation` 0x00717050 gives the Swim set for Swimming or
+Flying, and the chooser's fallback 0x0071E340 SwimIdle (41) for either - hovering, rising or descending
+(openwow online 2026-11-16: 41 rising and hovering, 42 forward, 0 after `.gm fly off`; from the decompile, not
+compared with the original's frames).
 
 **Mouse steering (xdotool on the original's window).** Pressing the right button sends `MSG_MOVE_SET_PITCH` with
 the camera's pitch (-0.175) when flying or swimming. A drag sends `MSG_MOVE_SET_FACING` at most every 100 ms (in
@@ -396,8 +430,8 @@ openwow: `PlayerController::updateFlight` (canFly from the session, the flight a
 
 - `CMSG_MOVE_TIME_SKIPPED` (0x2CE): the original sends it every second under Wine (frame hitches);
   we don't.
-- Swimming and flying are in (see above). Left: the jump out at the surface and the flying animations (T-0318);
-  the swim animation choice and the surface bob against the original's frames, the 0.59 yards the original's
+- Swimming and flying are in (see above), with the jump out at the surface and the flying animations (T-0318).
+  Left: the swim animation choice and the surface bob against the original's frames, the 0.59 yards the original's
   descent stopped above the ground (ours touches it), and what the fall step's restart is for (T-0319).
 - Transports and vehicles for our own mover (T-0355). Knockback and our own mover following a server spline
   (Charge, a flight path) are in (above).

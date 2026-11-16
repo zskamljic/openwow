@@ -643,7 +643,7 @@ public:
                 "player at ({:.1f}, {:.1f}, {:.2f}) facing {:.0f} deg, animation {}{}{}{}", player->position().x,
                 player->position().y, player->position().z, glm::degrees(player->orientation()), player->animation(),
                 player->airborne() ? " (airborne)" : "", terrain ? std::format(", terrain at {:.2f}", *terrain) : "",
-                player->liquidHeight() ? std::format(", water at {:.1f}{}", *player->liquidHeight(), water) : "");
+                player->liquidHeight() ? std::format(", water at {:.2f}{}", *player->liquidHeight(), water) : "");
         }
         m_last = now;
         m_frames = 0;

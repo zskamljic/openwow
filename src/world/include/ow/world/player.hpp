@@ -103,6 +103,10 @@ struct MoveState {
     float airTime = 0.0f;        // seconds since leaving the ground; after landing, the last fall's duration
     glm::vec2 takeoffVelocity{}; // horizontal world velocity (yards/s) when the jump/fall started
     float takeoffAngle = 0.0f;   // direction of takeoffVelocity (the facing for a standing jump)
+    // Where our own jump began. MSG_MOVE_JUMP carries it: the client's jump runs between frames (CMovement_Jump from
+    // a key or from CGUnit_C_UpdateSwimState's queued event), before the next frame moves the jumper, while ours
+    // starts in the frame that already moves it.
+    glm::dvec3 takeoffPosition{};
     // A knockback's jump block as the server sent it (zSpeed in the packets' sign, negative is up; the direction's
     // cos and sin; the horizontal speed), which the packets carry unchanged; empty for our own jump or fall.
     struct Launch {
@@ -126,6 +130,9 @@ struct MoveState {
     bool swimBackward = false;
     bool flying = false; // Flying 0x2000000; `rising`/`sinking` are its ascend/descend too
     bool rising = false, sinking = false;
+    // This frame the ascend key was let go that had jumped out of the water and was held through the fall back in:
+    // the original's AscendStop still sends MSG_MOVE_STOP_ASCEND (capture 2026-11-02-204223, 306.2 s).
+    bool ascendReleased = false;
     float pitch = 0.0f;
 };
 
@@ -151,6 +158,8 @@ public:
     static constexpr float kSwimSpeed = 4.722222f, kSwimBackSpeed = 2.5f, kFlightSpeed = 7.0f, kFlightBackSpeed = 4.5f;
     static constexpr float kTurnRate = std::numbers::pi_v<float>;
     static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f; // yards/s, yards/s^2
+    // A jump while swimming: the swimmer's jump out at the surface (orig: kSwimJumpZSpeed 0x00AA33E0, CMovement_Jump).
+    static constexpr float kSwimJumpVelocity = 9.096748f;
 
     // Appends the collision triangles inside the box [lo, hi] to `out`, positions relative to
     // `origin` (World::collisionTriangles). Returns false where the world isn't loaded yet.
@@ -165,6 +174,9 @@ public:
     using LiquidTrianglesFn = std::function<void(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                                                  std::vector<CollisionTriangle>& out)>;
     void setLiquidTrianglesFn(LiquidTrianglesFn fn) { m_liquidTriangles = std::move(fn); }
+    // Every liquid's surface triangles in a box, terrain and WMO (World::liquidCollisionTriangles): the client's
+    // world query with flag 0x20000, which a swimmer's move sweeps against as a ceiling (CMovement_SwimStep).
+    void setLiquidCollisionFn(LiquidTrianglesFn fn) { m_liquidCollision = std::move(fn); }
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
@@ -349,7 +361,7 @@ private:
     // when too little is left, which ends the climb.
     [[nodiscard]] std::optional<float> capAtStepHeight(double z, const glm::vec3& move, float remaining) const;
     // updateSwim()'s part in water deep enough to swim: speeds, pitch, the surface's settle and bob, the move flags.
-    void swimStep(float dt, PlayerInput& in, glm::vec2& velocity, float surface, float swimHeight);
+    void swimStep(float dt, PlayerInput& in, glm::vec2& velocity, float surface);
     // update()'s parts: closing on a combat target out of reach, and taking off or ending a flight.
     void chaseCombatTarget(const glm::dvec3& target, PlayerInput& in);
     void updateFlying(const PlayerInput& in);
@@ -394,7 +406,11 @@ private:
     [[nodiscard]] float stepHeightLeft(double z) const;
     [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const glm::vec3& n, double z) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion);
-    void moveSwimming(glm::vec3& p, glm::vec3 motion) const;
+    [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
+    void swimJump(const glm::vec2& velocity);
+    void updateAscendKey(const PlayerInput& in);
+    void gatherLiquidCeiling(const glm::vec3& lo, const glm::vec3& hi);
+    static ConvexShape swimShape(const UnitShape& shape);
     void startFalling();
     void land();
     // The swing timer: starts one immediately (the client resets the attacker's timer on the
@@ -424,7 +440,13 @@ private:
     std::optional<float> m_liquidHeight;
     float m_swimBob = 0.0f, m_swimTime = 0.0f, m_swimPitch = 0.0f;
     LiquidFn m_liquid;
-    LiquidTrianglesFn m_liquidTriangles;
+    LiquidTrianglesFn m_liquidTriangles, m_liquidCollision;
+    // The liquid surfaces around this frame's swim move, facing down (the client's cache 0x00ADBA54), and the shape
+    // swept against them: the unit's, kSwimStart of its height tall.
+    std::vector<CollisionTriangle> m_liquidCeiling;
+    // The jump out of the water clears Ascending; the key held since doesn't ascend again until pressed again (the
+    // original's AscendStart comes on the key press).
+    bool m_ascendKeyUsed = false;
     // The pitch the view turns to after the water state changed, while it still is.
     CameraWater m_cameraWater = CameraWater::None;
     std::optional<float> m_cameraPitchTarget;
@@ -456,6 +478,7 @@ private:
     static constexpr double kMeleeReach = 4.5;
     UnitShape m_shape;
     ConvexShape m_convex = ConvexShape::unit(m_shape);
+    ConvexShape m_swimConvex = swimShape(m_shape);
     float m_cameraAspect = 1.6f;
     // A climb over a step in progress (the client's movement flag 0x4000000) and the height it began
     // at (CMovement +0x88): set by stepUpProbe, ended on walkable ground or by a fall.

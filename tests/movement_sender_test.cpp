@@ -274,6 +274,46 @@ TEST_CASE("movement sender: swimming has its own start and stop packets") {
     CHECK((left & mf::PitchDown) == 0);
 }
 
+TEST_CASE("movement sender: the jump out of the water and the fall back in (T-0318)") {
+    // The original in Lake Everstill (capture 2026-11-02-204223, 297.1 s to 306.2 s): MSG_MOVE_JUMP alone with
+    // flags 0x1000 (no STOP_SWIM, no STOP_ASCEND), MSG_MOVE_START_SWIM alone on falling back in (no FALL_LAND), and
+    // MSG_MOVE_STOP_ASCEND when the key that jumped is let go, though nothing ascends any more.
+    Harness h;
+    MoverState s;
+    s.swimming = true;
+    h.step(s, 0);
+    MoverState rising = s;
+    rising.rising = true;
+    REQUIRE(h.step(rising, 100).front().opcode == op::MSG_MOVE_START_ASCEND);
+
+    MoverState jumped = s;
+    jumped.swimming = false;
+    jumped.airborne = jumped.jumped = true;
+    jumped.position.z = 54.48f;  // after the jump frame's move
+    jumped.takeoff = s.position; // where it jumped
+    jumped.takeoff->z = 54.33f;
+    auto out = h.step(jumped, 200);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_JUMP);
+    CHECK(out.front().movement.flags == mf::Falling);
+    CHECK(out.front().movement.position.z == 54.33f);
+
+    MoverState back = s;
+    back.airTimeMs = 908;
+    out = h.step(back, 1100);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_START_SWIM);
+    CHECK(out.front().movement.flags == mf::Swimming);
+    CHECK(out.front().movement.fallTime == 908);
+
+    MoverState released = back;
+    released.ascendReleased = true;
+    out = h.step(released, 1600);
+    REQUIRE(out.size() == 1);
+    CHECK(out.front().opcode == op::MSG_MOVE_STOP_ASCEND);
+    CHECK(out.front().movement.flags == mf::Swimming);
+}
+
 // The original's packets for keys changed in the air (captures/2026-10-21-185848.owpk, Owbot in Northshire;
 // docs/protocol/movement.md "In the air"): the flags keep the take-off's direction, the key change is a
 // pending bit, applied on landing.

@@ -778,14 +778,44 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK(player.moveState().sinking);
     CHECK(player.moveState().swimming);
 
-    // Holding Space never takes the feet above the floating depth, so it never ends the swim and turns
-    // into a jump out of open water.
-    for (int i = 0; i < 200; ++i) {
+    // Holding Space rises until the feet are less than a third of a yard under the swimming depth (0.75 of the
+    // height), and there the swimmer jumps out (CGUnit_C_UpdateSwimState): Swimming and Ascending end, the jump is
+    // the swim jump's. It falls back in, swims again, and the key still held no longer rises (the original:
+    // capture 2026-11-02-204223, jumps at 1.85 under the surface, START_SWIM on the way down).
+    const float swimDepth = 2.031f * 0.75f;
+    std::optional<double> jumpedAt;
+    for (int i = 0; i < 200 && !jumpedAt; ++i) {
         player.update(0.016f, up, collide);
-        REQUIRE(player.swimming());
-        REQUIRE_FALSE(player.airborne());
+        if (player.airborne()) {
+            jumpedAt = player.position().z;
+            CHECK(player.moveState().jumped);
+            CHECK_FALSE(player.moveState().swimming);
+            CHECK_FALSE(player.moveState().rising);
+            REQUIRE(player.moveState().launch);
+            CHECK(player.moveState().launch->zSpeed == doctest::Approx(-9.096748f));
+            CHECK(player.moveState().launch->xySpeed == doctest::Approx(4.722222f));
+        }
     }
-    CHECK(player.position().z <= *surface - 1.6 + 0.2);
+    REQUIRE(jumpedAt);
+    // The test sees it after the frame's move: the last stroke (0.076) and the jump's first 16 ms (0.145).
+    const double threshold = *surface - swimDepth - 1.0 / 3.0;
+    CHECK(*jumpedAt > threshold);
+    CHECK(*jumpedAt < threshold + 0.25);
+    double peak = *jumpedAt;
+    for (int i = 0; i < 150; ++i) {
+        player.update(0.016f, up, collide);
+        peak = std::max(peak, player.position().z);
+    }
+    // The swim jump's rise: 9.0967^2 / (2 * 19.2911) = 2.145 over where it jumped.
+    CHECK(peak > threshold + 2.1);
+    CHECK(peak < threshold + 2.145 + 0.08);
+    CHECK(player.swimming());
+    CHECK_FALSE(player.moveState().rising);
+    // It went back in where swimming starts, on the way down, and stays there with the key held.
+    CHECK(player.position().z < *surface - swimDepth);
+    CHECK(player.position().z > *surface - swimDepth - 0.3);
+    player.update(0.016f, kNoKeys, collide);
+    CHECK(player.moveState().ascendReleased);
 
     // Diving all the way down ends on the lake bed, under water and still swimming.
     for (int i = 0; i < 400; ++i) {
@@ -803,6 +833,49 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK_FALSE(player.moveState().swimming);
     CHECK_FALSE(player.airborne());
     CHECK(player.position().z == doctest::Approx(0.0).epsilon(0.01));
+}
+
+TEST_CASE("player: the water's surface is a ceiling to the swim move; rising into it jumps out (T-0318)") {
+    // orig: CMovement_SwimStep 0x00760B40 sweeps the liquid surfaces (faced down) with 0.75 of the height. A long
+    // frame's rise reaches the surface before the per-frame swim test can jump: the sweep jumps at the contact.
+    TestWorld world;
+    world.floor(0.0);
+    TestWorld water;
+    constexpr double kSurface = 10.0;
+    water.floor(kSurface);
+    const auto collide = world.collide();
+    const auto liquid = water.collide();
+    PlayerController player({0.0, 0.0, 0.0});
+    player.setLiquidFn([](const glm::dvec2&) { return std::optional<float>(static_cast<float>(kSurface)); });
+    player.setLiquidCollisionFn([&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                    std::vector<CollisionTriangle>& out) { liquid(origin, lo, hi, out); });
+    player.update(0.016f, kNoKeys, collide);
+    REQUIRE(player.swimming());
+    const double ceiling = kSurface - 2.031 * 0.75;
+
+    // Rising 0.47 yards in one long frame (update() caps a frame at 0.1 s) from 0.45 under the ceiling: further than
+    // the third of a yard the per-frame test jumps at, so the sweep meets the surface, stops there and jumps.
+    player.teleport({0.0, 0.0, ceiling - 0.45}, 0.0f);
+    player.update(0.016f, kNoKeys, collide);
+    PlayerInput up;
+    up.jump = true;
+    player.update(0.001f, up, collide); // Ascending from here
+    REQUIRE(player.moveState().rising);
+    REQUIRE(player.swimming());
+    player.update(0.1f, up, collide);
+    INFO("z ", player.position().z, " ceiling ", ceiling);
+    CHECK(player.airborne());
+    CHECK(player.moveState().jumped);
+    CHECK(player.position().z == doctest::Approx(ceiling).epsilon(0.001));
+
+    // Without Ascending the surface stops the swimmer: settling up towards the floating depth ends at the ceiling.
+    player.teleport({0.0, 0.0, ceiling - 0.05}, 0.0f);
+    for (int i = 0; i < 120; ++i) {
+        player.update(0.016f, kNoKeys, collide);
+        REQUIRE(player.position().z <= ceiling + 0.001);
+    }
+    CHECK(player.swimming());
+    CHECK_FALSE(player.airborne());
 }
 
 // T-0152's reproduction: water 3 yards deep over a floor at z = 0, crouch held for 3 s. The dive went
@@ -1088,6 +1161,9 @@ TEST_CASE("player: flying ascends, climbs and falls as the original does (T-0203
     PlayerInput climb = up;
     climb.forward = true;
     run(pc, climb, world, 1.0f);
+    // On foot the original flies with the swim animations: the Swim set moving (CGUnit_C_MoveAnimation), SwimIdle
+    // hovering or only rising (the chooser's fallback 0x0071E340; T-0318).
+    CHECK(pc.animation() == anim::kSwim);
     const double side = PlayerController::kFlightSpeed / std::numbers::sqrt2;
     CHECK(pc.position().x == doctest::Approx(side).epsilon(0.02));
     CHECK(pc.position().z - z0 == doctest::Approx(side).epsilon(0.02));
@@ -1097,12 +1173,14 @@ TEST_CASE("player: flying ascends, climbs and falls as the original does (T-0203
     run(pc, hover, world, 1.0f);
     CHECK(pc.position().z == doctest::Approx(z1));
     CHECK_FALSE(pc.airborne());
+    CHECK(pc.animation() == anim::kSwimIdle);
 
     const double x1 = pc.position().x;
     PlayerInput back;
     back.backward = true;
     run(pc, back, world, 1.0f);
     CHECK(x1 - pc.position().x == doctest::Approx(PlayerController::kFlightBackSpeed).epsilon(0.02));
+    CHECK(pc.animation() == anim::kSwimBackwards);
 
     pc.canFly = false;
     run(pc, hover, world, 0.1f);

@@ -235,6 +235,9 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     player.setLiquidTrianglesFn(
         [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                std::vector<world::CollisionTriangle>& out) { m_world->liquidTriangles(origin, lo, hi, out); });
+    player.setLiquidCollisionFn(
+        [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+               std::vector<world::CollisionTriangle>& out) { m_world->liquidCollisionTriangles(origin, lo, hi, out); });
     player.update(dt, input, collide);
     placePlayerUnit();
     m_world->setUnitAnimation(m_playerUnit, player.animation(), player.animationLoops());

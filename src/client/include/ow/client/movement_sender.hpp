@@ -30,8 +30,11 @@ struct MoverState {
     // the pitch rides along as it does swimming.
     bool flying = false;
     bool rising = false, sinking = false;
+    bool ascendReleased = false; // the ascend key let go while not ascending: MSG_MOVE_STOP_ASCEND alone
     float pitch = 0;
-    bool jumped = false;         // the airborne phase started with a jump
+    bool jumped = false; // the airborne phase started with a jump
+    // Where our jump began: MSG_MOVE_JUMP's position (world::MoveState::takeoffPosition).
+    std::optional<net::Vec3> takeoff;
     std::uint32_t airTimeMs = 0; // the current fall, or the last one after landing (sent as fallTime)
     float takeoffAngle = 0;      // direction of horizontal motion at take-off
     float takeoffSpeed = 0;      // horizontal speed at take-off (0 for a standing jump)
@@ -79,6 +82,7 @@ private:
     void send(std::uint32_t opcode, const MoverState& state, std::uint32_t time, std::vector<Packet>& out);
     void sendKeyChanges(const MoverState& p, const MoverState& grounded, std::uint32_t time, std::vector<Packet>& out);
     void sendUnchanged(const MoverState& s, std::uint32_t time, std::vector<Packet>& out);
+    void sendJumpAndSwim(const MoverState& p, const MoverState& s, std::uint32_t time, std::vector<Packet>& out);
     // MSG_MOVE_START_ASCEND or _DESCEND, with the horizontal keys as they were before this frame's changes.
     void sendVerticalStart(const MoverState& p, const MoverState& s, int vertical, std::uint32_t time,
                            std::vector<Packet>& out);

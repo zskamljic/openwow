@@ -201,6 +201,13 @@ client::MoverState moverState(const world::PlayerController& player, const Passe
     s.walking = m.walking;
     s.airborne = m.airborne;
     s.jumped = m.jumped;
+    if (m.jumped) {
+        s.takeoff = net::Vec3{
+            .x = static_cast<float>(m.takeoffPosition.x),
+            .y = static_cast<float>(m.takeoffPosition.y),
+            .z = static_cast<float>(m.takeoffPosition.z),
+        };
+    }
     s.airTimeMs = static_cast<std::uint32_t>(m.airTime * 1000.0f);
     s.takeoffAngle = m.takeoffAngle;
     s.takeoffSpeed = std::hypot(m.takeoffVelocity.x, m.takeoffVelocity.y);
@@ -222,6 +229,7 @@ client::MoverState moverState(const world::PlayerController& player, const Passe
     s.flying = m.flying;
     s.rising = m.rising;
     s.sinking = m.sinking;
+    s.ascendReleased = m.ascendReleased;
     s.pitch = m.pitch;
     return s;
 }

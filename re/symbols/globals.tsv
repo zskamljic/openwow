@@ -24,7 +24,7 @@ address	name	status	type	notes
 0x00A02D20	kTabConeHalfAngle	understood	float	pi/6: Tab's front cone half-angle (copied to 0x00BD0CBC on first use)
 0x00A0B138	s_InvalidSpellSlot	understood	char[]	"%s(): Invalid spell slot" (0x00540670). T-0436
 0x00A1047C	kSunDistance	understood	float	12.0 - the sun direction vector is normalised to this length before being added to g_sunAnchor
-0x00A12098	kOneThird	understood	float	1/3: the special effect fade, k = 1 - t/3 (0x007E9670, T-0411)
+0x00A12098	kOneThird	understood	float	1/3: the special effect fade, k = 1 - t/3 (0x007E9670, T-0411); CGUnit_C_UpdateSwimState: the swimmer jumps out under 1/3 yard above the swim-start depth (T-0318)
 0x00A12FD0	g_questGreyLevelDiff	understood	int[20]	levels under ours a quest turns grey, by our level / 5: 4,4,5,5,6,6,7,7,8... (0x0058ABA0) (T-0334)
 0x00A1C4A0	kQuestGreenRange	understood	int[20]	GetQuestGreenRange by level/5 (0x005E2860) (T-0327)
 0x00A1E310	kCameraMaxFov	understood	float	3.1241393: CCamera_GetFov's upper clamp
@@ -497,6 +497,7 @@ address	name	status	type	notes
 0x00ADB9F0	typeid_CombatLogFilter	named	struct TypeDescriptor	RTTI type descriptor .?AUCombatLogFilter@@
 0x00ADBA10	typeid_SimpleScriptFunction	named	struct TypeDescriptor	RTTI type descriptor .?AUSimpleScriptFunction@@
 0x00ADBA34	g_moveCollisionCache	named	CollisionCache	the movement triangle cache: count @+4, entries @+8 (0x34 bytes: plane, 3 vertices), per-triangle object ids @+0x18
+0x00ADBA54	g_moveLiquidCache	named	CollisionCache	the swimmer's liquid triangles (count +4, entries +8), filled while Swimming by CMovement_GatherCollision/GatherMoveCollision with flags 0x20000, planes negated (facing down); CMovement_SwimStep sweeps it (T-0318)
 0x00ADBBE0	typeid_CONSOLELINE	named	struct TypeDescriptor	RTTI type descriptor .?AUCONSOLELINE@@
 0x00ADBBFC	typeid_CONSOLECOMMAND	named	struct TypeDescriptor	RTTI type descriptor .?AUCONSOLECOMMAND@@
 0x00ADBC1C	typeid_?AV?$TSExplicitList@UCVar@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UCVar@@$0?CCCCCCCD@@@ (not demangled)
