@@ -326,8 +326,8 @@ unit shadows use:
 - 0x007E2D60 builds two texture matrices: the circle's `uv = rot(-pi/2) * (p - centre) / 2r + 0.5`, and a second
   stage whose u is `dz / 4 + 0.5`, sampled from the ShadowAdd ramp 0x007E36E0 (64x8, alpha up over the box's lowest
   sixth, 1, down over its top sixth) unless the blend is 4 (ShadowMod).
-- 0x007E35F0 queries the box: mode & 1 asks for up to 10 WMO doodad M2s (0x0077F350 -> 0x007A2AA0: doodads whose
-  def flags have 0x80, in groups the box meets), the flags go to 0x007A6AF0: 0x300F0 -> WMO groups (0x007A6940 ->
+- 0x007E35F0 queries the box: mode & 1 asks for up to 10 M2s (0x0077F350 -> 0x007A2AA0: map entities linked to the
+  WMO groups the box meets whose def flags have 0x80; see "M2s under the circle (T-0443)" below), the flags go to 0x007A6AF0: 0x300F0 -> WMO groups (0x007A6940 ->
   CMapObj_QueryGroupCollision -> CMapObjGroup_QueryCollision; its liquid step 0x007C94B0 for flags & 0x30000 gives
   two triangles per MLIQ tile whose low nibble isn't 0xF, `(0, xVerts + 1, xVerts)` and `(0, 1, xVerts + 1)` from the
   tile's first vertex, kept unless all three vertices are outside one face of the box (outcodes 0x007C7790)), 0x30100
@@ -342,7 +342,30 @@ the terrain, WMO and liquid triangles (`LiquidGrid::triangles` and `wmoTriangles
 **Checked against the original** (2026-11-16, Owcastbar, Blizzard rank 1, at the Duskwood graveyard, cursor at
 (0.5, 0.62) of the window): the same glyph circle, colour and size, on the terrain and the WMO slab, not on the ADT
 tombstones (in neither). WMO floors: Stormwind, Undercity (ours). Not seen live: the Unacceptable circle in the
-original (its mouse driving under Wine missed), WMO liquids (unit-tested only). Not done: the WMO doodad M2s (T-0443).
+original (its mouse driving under Wine missed), WMO liquids (unit-tested only; T-0443 did not get WMO liquid into
+the box live either: Undercity's g52 slime lies at model z -127.0 over x -95.8..-12, y -41.7..41.7, `owtool wmo groups`
+now prints each group's MLIQ).
+
+**M2s under the circle (T-0443): none, as in the original.** 0x007A2AA0 walks, per map object def (0x00D25440) whose
+box (+0x48) meets the projector's box and is not flagged 0x100, its loaded groups (0x007AE4C0) whose box (group def
++0x24) meets it, and each group's **entity list** (+0x78 / +0x80), keeping an entity with a model (+0x34), def flag
+0x80 (+0xC as a signed byte) and a box (+0x48) meeting it. Those lists are not the WMO's MODD doodads: they hold the
+map entities (game objects, transports: 0x00783500, 0x0077FD60, 0x0077FDD0) that 0x007C2F80 links to whatever is
+below them, a WMO group through 0x007C15F0 (0x007C2A70 static, 0x007C2E70 for +0x7C 0x2000). Flag 0x80 is set by
+0x007B5740 only when the model is loaded at the moment of placement (CM2Model_IsLoaded(0, 0)); an imm scan finds no
+other writer for these defs, so an entity whose model was still loading never gets it unless it is placed again
+(a transport is re-placed every move). The same bit means "placed with its data" on a map object def (0x007B5D00)
+and a chunk (0x007C64B0); the group-entity cull 0x00799B70 and the load counter 0x007B5E80 read it as "loaded".
+
+Observed (2026-11-16, Owcastbar at (-9459, 16.2, 57.1) facing 3.04 in Goldshire's Lion's Pride Inn, Blizzard, cursor
+at (0.5, 0.62) of the 1920x1200 window; `OWPEEK`): circle point 0x00B74380 = (-9464.48, 16.76, 56.96), radius 8; the
+query flag 0x00D38010 = 1 and its box 0x00D38058 = (-9472.30, 8.74, 54.96)..(-9456.30, 24.74, 58.96), yet the out
+array 0x00D38014 held ten zeros: never written since start-up. In that box: the inn's MODD doodads (barrel, kegs,
+candelabras, bottles, mugs), the game object Wooden Chairs (26806, 26259, ...) and two `.gobject add temp 22806`
+chairs spawned there (the second with its model already loaded) - none taken. The screenshots show the circle on the
+floor and the counters (WMO faces), stretched over the walls, on no model. openwow therefore draws no M2s under the
+circle. A first version that drew the WMO doodads' layer-0 batches posed (an M2Renderer projector pipeline, see
+T-0443's log; not landed) lit five doodads at the same point: wrong.
 
 
 ## Runes (RE'd in T-0253, implemented in T-0255)
@@ -377,5 +400,4 @@ itself for want of a frost rune (ERR_OUT_OF_RUNES) without the server refusing a
 
 ## Not done yet
 
-The ground circle on WMO doodad M2s (T-0443) and CMSG_CAST_SPELL's missile-trajectory form (T-0260,
-after vehicles: T-0205). Using an item (tomes, T-0194).
+CMSG_CAST_SPELL's missile-trajectory form (T-0260, after vehicles: T-0205). Using an item (tomes, T-0194).

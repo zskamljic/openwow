@@ -1150,7 +1150,9 @@ void World::prepareGroundCircle(const gx::FrameContext& frame, const glm::dvec3&
     if (m_groundCircle) {
         // orig: 0x007E35F0 asks the world for the box's triangles with the caller's query flags: 0x200122 is the
         // terrain (0x100) and the WMO faces (0x20), 0x20000 the liquids (0x007A6830 for the chunks' MH2O, 0x007C94B0
-        // for the WMO groups' MLIQ).
+        // for the WMO groups' MLIQ). Its mode & 1 also asks for up to 10 M2s (0x007A2AA0): map entities linked to WMO
+        // groups whose model was loaded when placed (def flag 0x80), not WMO doodads; the original took none in every
+        // live check (docs/re/spell-rules.md "M2s under the circle"), so no models are drawn here.
         const auto& centre = m_groundCircle->centre;
         const auto [lo, hi] = SpellShadowRenderer::box(m_groundCircle->radius);
         m_ground.collisionTriangles(centre, lo, hi, m_circleSolid);

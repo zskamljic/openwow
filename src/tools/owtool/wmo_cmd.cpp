@@ -12,6 +12,7 @@
 #include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -183,6 +184,11 @@ int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::stri
                      "portals {}+{}",
                      gi, g->flags, info, g->bounds[0], g->bounds[1], g->bounds[2], g->bounds[3], g->bounds[4],
                      g->bounds[5], g->batches.size(), g->indices.size() / 3, g->portalStart, g->portalCount);
+        if (const auto& l = g->liquid; l && !l->heights.empty()) {
+            const auto [lo, hi] = std::ranges::minmax(l->heights);
+            std::println("    liquid {}x{} cells from {:.1f} {:.1f}, height {:.1f} .. {:.1f}", l->xTiles, l->yTiles,
+                         l->corner[0], l->corner[1], lo, hi);
+        }
     }
     for (const auto& [line, n] : hits) {
         std::println("{:5} {}", n, line);
