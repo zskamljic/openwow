@@ -22,19 +22,17 @@ namespace ow::app {
 // Everything the command line can set. parseOptions fills one in; nothing else touches argv.
 struct Options {
     gx::RendererOptions renderer;
-    std::optional<std::uint64_t> maxFrames;
     // The original's maxFPS and maxFPSBk (frame_clock.hpp FrameLimiter): --max-fps N, --max-fps-bk N; 0 caps
     // nothing. Always set once parseOptions returns: 200 and 30 by default, none with --novsync, which is
     // the as-fast-as-it-goes mode unattended runs and --stats use.
     std::optional<unsigned> maxFps, maxFpsBk;
     // No keyboard and mouse: the window takes no focus and ignores them, so a test run is not steered by whatever
-    // the user types meanwhile (T-0272). Set for a --frames run and a test script, whose input(true) turns them
+    // the user types meanwhile (T-0272). Set for a test script, whose input(true) turns them
     // back on while it runs (T-0446).
     bool noInput = false;
-    std::uint64_t shotEvery = 0; // --shot-every N: also a numbered screenshot every N frames (<screenshot>-NNNNN.ppm)
-    float frameMs = 0.0f;        // --frame-ms N: advance the frame clock by exactly N ms each frame
-                                 // instead of the wall clock, so captures are reproducible
-    std::string screenshot, mapName, clientDir;
+    float frameMs = 0.0f; // --frame-ms N: advance the frame clock by exactly N ms each frame
+                          // instead of the wall clock, so captures are reproducible
+    std::string mapName, clientDir;
     world::Camera camera;
     int width = 1280, height = 720, radius = 1;
     float timeOfDay = 0.5f;

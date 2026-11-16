@@ -9,6 +9,8 @@
 //                          name, else the first) and return once the world UI is up (T-0445)
 //   sleep(s)               wait s seconds of frame time (sleep(0): the next frame)
 //   time()                 seconds since the script started
+//   frame()                the run's frame count (at the glue screens counted only while no login step runs)
+//   wait_frames(n)         wait until frame() reaches frame() + n (at least to the next frame) (T-0447)
 //   click(x, y)            a left click at fractions of the window (the frames first, then the world)
 //   right_click(x, y)      a right click there (a unit, else a place to walk to)
 //   hover(x, y)            the mouse moved there and left there
@@ -80,9 +82,9 @@ public:
     TestScript& operator=(const TestScript&) = delete;
     ~TestScript();
 
-    // Runs the script `t` seconds after it started until it sleeps or ends, and hands over what it asked for.
-    // Nothing once it has ended or failed, or while it sleeps.
-    [[nodiscard]] Actions step(float t);
+    // Runs the script `t` seconds after it started, on the run's frame `frame`, until it sleeps or ends, and hands
+    // over what it asked for. Nothing once it has ended or failed, or while it sleeps.
+    [[nodiscard]] Actions step(float t, std::uint64_t frame = 0);
     // The movement keys held now (hold/unhold), by the names HeldKeys::named takes.
     [[nodiscard]] const std::set<std::string, std::less<>>& held() const;
     [[nodiscard]] bool finished() const;

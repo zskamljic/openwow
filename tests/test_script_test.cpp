@@ -139,3 +139,23 @@ TEST_CASE("test script: input() turns the keyboard and mouse on or off (T-0446)"
     (void)bad->step(0.0f);
     CHECK(bad->error());
 }
+
+TEST_CASE("test script: wait_frames counts the run's frames, frame() reads them (T-0447)") {
+    auto script = TestScript::load("wait_frames(3) screenshot('a.ppm') wait_frames(0) quit()", "t10");
+    REQUIRE(script);
+    CHECK(script->step(0.0f, 1).screenshots.empty());
+    CHECK(script->step(0.1f, 2).screenshots.empty());
+    CHECK(script->step(0.2f, 3).screenshots.empty());
+    CHECK(script->step(0.3f, 4).screenshots == std::vector<std::string>{"a.ppm"}); // frame 1 + 3
+    CHECK(script->step(0.4f, 5).quit);                                             // 0: the next frame
+
+    auto shots = TestScript::load("while frame() < 10 do screenshot('f' .. frame()) wait_frames(5) end", "t11");
+    REQUIRE(shots);
+    std::vector<std::string> taken;
+    for (std::uint64_t f = 0; f < 20; ++f) {
+        for (const auto& s : shots->step(0.0f, f).screenshots) {
+            taken.push_back(s);
+        }
+    }
+    CHECK(taken == std::vector<std::string>{"f0", "f5"});
+}

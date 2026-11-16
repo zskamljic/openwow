@@ -18,8 +18,7 @@ namespace ow::app {
 int usage() {
     std::println(
         stderr,
-        "usage: openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N] "
-        "[--screenshot out.ppm] "
+        "usage: openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] "
         "[--stats] [--fly "
         "SPEED]\n"
         "               [--frame-ms N] [--size WxH] [-v] [--client DIR] [--glue-type TEXT]\n"
@@ -30,7 +29,7 @@ int usage() {
         "                 | --creature DISPLAYID]\n"
         "                [--unit-at X Y Z ORIENTATION_DEG] [--unit-anim ANIMATIONDATA_ID] [--player]]\n"
         "               [--server HOST[:PORT]] [--realm NAME] [--capture FILE.owpk]\n"
-        "               [--script FILE.lua | --script-string CODE] [--shot-every N]\n"
+        "               [--script FILE.lua | --script-string CODE]\n"
         "               [--camera-pitch DEG] [--camera-distance N] [--eye-height N]\n"
         "               [--bootstrap]\n"
         "with none of --map, --script or --bootstrap, openwow shows the GlueXML login and character screens and\n"
@@ -57,14 +56,8 @@ bool windowOption(std::string_view a, core::ArgParser& args, Options& o) {
         o.maxFps = static_cast<unsigned>(args.asUInt());
     } else if (a == "--max-fps-bk") { // in the background (no keyboard focus, covered or minimised)
         o.maxFpsBk = static_cast<unsigned>(args.asUInt());
-    } else if (a == "--frames") {
-        o.maxFrames = args.asUInt();
     } else if (a == "--frame-ms") { // a synthetic clock: exactly N ms per frame, for reproducible captures
         o.frameMs = args.asFloat();
-    } else if (a == "--shot-every") { // with --screenshot: a numbered one every N frames as well
-        o.shotEvery = args.asUInt();
-    } else if (a == "--screenshot") {
-        o.screenshot = args.text();
     } else if (a == "--size") {
         if (const auto size = args.asSize()) {
             o.width = size->first;
@@ -232,13 +225,10 @@ std::expected<Options, std::string> parseOptions(int argc, char* const* argv) {
     if (args.failed()) {
         return std::unexpected(args.what());
     }
-    if (!o.screenshot.empty() && !o.maxFrames) {
-        o.maxFrames = 60;
-    }
     if (!o.scriptPath.empty() && !o.scriptCode.empty()) {
         return std::unexpected("--script and --script-string: one or the other");
     }
-    o.noInput = o.maxFrames.has_value() || o.hasScript(); // an unattended run; a script's input(true) turns it on
+    o.noInput = o.hasScript(); // an unattended run; the script's input(true) turns it on
     if (!o.maxFps) {
         o.maxFps = o.renderer.vsync ? FrameLimiter::kMaxFps : 0;
     }

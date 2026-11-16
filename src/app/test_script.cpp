@@ -21,6 +21,8 @@ struct TestScript::State {
     std::set<std::string, std::less<>> held;
     float now = 0.0f;             // the time step() was called with
     float wake = 0.0f;            // sleep()'s end
+    std::uint64_t frame = 0;      // the frame step() was called on
+    std::uint64_t wakeFrame = 0;  // wait_frames()'s end
     std::uint64_t instructions{}; // since the last resume, in kHookEvery steps
     bool finished = false;
     bool awaitingWorld = false; // login() waits for worldUp()
@@ -66,6 +68,20 @@ int luaSleep(lua_State* L) {
     auto& s = state(L);
     s.wake = s.now + seconds;
     return lua_yield(L, 0);
+}
+
+int luaWaitFrames(lua_State* L) {
+    const lua_Integer n = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0, 1, "negative");
+    auto& s = state(L);
+    s.wake = s.now;
+    s.wakeFrame = s.frame + static_cast<std::uint64_t>(n);
+    return lua_yield(L, 0);
+}
+
+int luaFrame(lua_State* L) {
+    lua_pushnumber(L, static_cast<lua_Number>(state(L).frame));
+    return 1;
 }
 
 int luaTime(lua_State* L) {
@@ -205,7 +221,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using A = TestScript::Actions;
-    const std::array<std::pair<const char*, lua_CFunction>, 28> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 30> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
@@ -235,6 +251,8 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"quit", luaQuit},
             {"login", luaLogin},
             {"input", luaInput},
+            {"wait_frames", luaWaitFrames},
+            {"frame", luaFrame},
         },
     };
     for (const auto& [name, fn] : functions) {
@@ -285,11 +303,12 @@ std::expected<TestScript, std::string> TestScript::loadFile(const std::string& p
     return load(code, path);
 }
 
-TestScript::Actions TestScript::step(float t) {
+TestScript::Actions TestScript::step(float t, std::uint64_t frame) {
     State& s = *m_state;
     s.now = t;
+    s.frame = frame;
     s.actions = {};
-    if (s.finished || s.awaitingWorld || t < s.wake) {
+    if (s.finished || s.awaitingWorld || t < s.wake || frame < s.wakeFrame) {
         return {};
     }
     s.instructions = 0;
@@ -312,6 +331,7 @@ bool TestScript::finished() const { return m_state->finished; }
 void TestScript::worldUp() {
     m_state->awaitingWorld = false;
     m_state->wake = 0.0f;
+    m_state->wakeFrame = 0;
 }
 
 void TestScript::fail(std::string message) {

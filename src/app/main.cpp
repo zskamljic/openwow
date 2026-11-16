@@ -1,20 +1,19 @@
 // openwow — the client executable.
 //
 //   openwow [--client DIR]                      # the GlueXML login and character screens
-//   openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow] [--frames N]
-//           [--screenshot out.ppm] [--size WxH] [-v] [--glue-type TEXT] ...
+//   openwow [--validate|--no-validate] [--novsync] [--max-fps N] [--max-fps-bk N] [--no-glow]
+//           [--size WxH] [-v] [--glue-type TEXT] [--script F.lua] ...
 //
 // With none of --map, --script or --bootstrap the app shows the GlueXML screens (glue_screen.hpp):
 // log in (--server and --realm say where), pick a character and enter the world. --glue-type types into the
-// login screen, and --frames counts once its login is done, so --screenshot captures a step deterministically.
+// login screen, and a script's frame() counts once its login is done, so a screenshot captures a step
+// deterministically.
 // --bootstrap draws the gx test triangle (no client data needed). With --map: renders that map's
 // terrain around the given world position (WoW coordinates: x north, y west, z up; yaw 0 = north,
 // like the server's orientation). Fly with WASD/QE, look with the right mouse button, Shift = fast.
 // A test script's login(user, password, character) logs in to a server (--server, default 127.0.0.1:3724),
 // enters the world with the character and plays it: our movement goes to the server and every unit and player
 // around is drawn where the server says it is.
-//   --frames N        exit after N frames (automation)
-//   --screenshot F    write the last frame to F (binary PPM); implies --frames 60 if not given
 //   --script F.lua    a Lua test script: login, sleep, click, key, cast, screenshot, quit (test_script.hpp)
 // All options: options.cpp (usage()).
 
@@ -304,7 +303,7 @@ bool handleInput(const SDL_Event& e, float& wheel, ow::app::GlueScreen* glue, co
     return true;
 }
 
-// Window events; false once the user asked to quit (window closed, or handleInput). `input` false (a --frames run or a
+// Window events; false once the user asked to quit (window closed, or handleInput). `input` false (a
 // script, T-0272): the keyboard and mouse are ignored; closing the window still quits.
 bool pumpEvents(ow::gx::Renderer& gpu, float& wheel, ow::app::GlueScreen* glue, const WorldUi& world, bool input) {
     bool running = true;
@@ -479,22 +478,6 @@ std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Sce
                                              const ow::app::ObjectPresenter& presenter) {
     return render(gpu, scene, o.camera, t,
                   {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter});
-}
-
-// --screenshot: the last frame of --frames N, or with --shot-every a series to watch something happen (a
-// cast, a missile): out.ppm -> out-00120.ppm, ...
-void requestShots(ow::gx::Renderer& gpu, const ow::app::Options& o, std::uint64_t frames, bool settled) {
-    if (o.screenshot.empty()) {
-        return;
-    }
-    if (o.maxFrames && frames == *o.maxFrames) {
-        gpu.requestScreenshot(o.screenshot);
-    } else if (o.shotEvery != 0 && settled && frames % o.shotEvery == 0) {
-        auto numbered = std::filesystem::path(o.screenshot);
-        numbered.replace_filename(
-            std::format("{}-{:05}{}", numbered.stem().string(), frames, numbered.extension().string()));
-        gpu.requestScreenshot(numbered);
-    }
 }
 
 // The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`; false (logged) when it cannot be
@@ -681,13 +664,13 @@ struct ScriptState {
 
 // One frame of the test script, `t` seconds after it started: what it asks for goes to the HUD and the frames (online
 // only), its screenshots to the renderer; a login() comes back for the caller to make.
-std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, WorldUi& ui, ow::client::Session* session,
-                                                     ow::gx::Renderer& gpu, ow::app::Options& options,
-                                                     SDL_Window* window) {
+std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, std::uint64_t frame, WorldUi& ui,
+                                                     ow::client::Session* session, ow::gx::Renderer& gpu,
+                                                     ow::app::Options& options, SDL_Window* window) {
     if (!s.script || s.script->finished()) {
         return std::nullopt;
     }
-    const auto a = s.script->step(t);
+    const auto a = s.script->step(t, frame);
     ui.held = heldKeys(*s.script);
     for (const auto& path : a.screenshots) {
         gpu.requestScreenshot(path);
@@ -731,7 +714,7 @@ struct FrameLoop {
     std::vector<float>* m_frameTimes;
 
     bool run() {
-        auto& options = *m_options;
+        const auto& options = *m_options;
         auto& gpu = *m_gpu;
         auto& scene = *m_scene;
         auto& session = *m_session;
@@ -745,7 +728,7 @@ struct FrameLoop {
         ow::app::FrameClock frameClock{options.frameMs, start};
         ow::app::FrameLimiter limiter; // maxFPS, maxFPSBk
         StatusReport report(start);
-        std::uint64_t frames = 0; // counted for --frames; at the glue screens only while no login step runs
+        std::uint64_t frames = 0; // a script's frame(); at the glue screens counted only while no login step runs
         FramePhases phases;
         while (pumpEvents(gpu, wheel, glue.get(), ui, !options.noInput)) {
             const auto now = std::chrono::steady_clock::now();
@@ -754,7 +737,7 @@ struct FrameLoop {
             if (!enterIfReady(frame)) {
                 return false;
             }
-            // --frames N at the glue screens: count once the login's steps are done.
+            // frame() at the glue screens: count once the login's steps are done.
             const bool settled = glue == nullptr || !glue->busy();
             if (settled) {
                 ++frames;
@@ -762,7 +745,7 @@ struct FrameLoop {
             if (options.stats && settled && frames > 10) {
                 frameTimes.push_back(frame.dt * 1000.0f); // skip warm-up
             }
-            if (!render(frame, frames, settled, phases)) {
+            if (!render(frame, frames, phases)) {
                 return false;
             }
             phases.time(FramePhases::Phase::Report,
@@ -770,7 +753,7 @@ struct FrameLoop {
             if (options.stats && settled && frames > 10 && glue == nullptr) {
                 phases.logIfSlow(frames, now);
             }
-            if ((options.maxFrames && frames >= *options.maxFrames) || m_script->quit) {
+            if (m_script->quit) {
                 break;
             }
             pace(window, gpu, options, limiter);
@@ -819,7 +802,7 @@ private:
         return true;
     }
 
-    bool render(const ow::app::Frame& frame, std::uint64_t frames, bool settled, FramePhases& phases) const {
+    bool render(const ow::app::Frame& frame, std::uint64_t frames, FramePhases& phases) const {
         auto& options = *m_options;
         auto& gpu = *m_gpu;
         auto& scene = *m_scene;
@@ -828,8 +811,7 @@ private:
         auto& script = *m_script;
         auto& ui = *m_ui;
         auto& wheel = *m_wheel;
-        requestShots(gpu, options, frames, settled);
-        if (const auto login = stepScript(script, frame.t, ui, session.get(), gpu, options, m_window)) {
+        if (const auto login = stepScript(script, frame.t, frames, ui, session.get(), gpu, options, m_window)) {
             if (!loginScripted(*login, frame.t)) {
                 return false;
             }

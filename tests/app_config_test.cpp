@@ -145,7 +145,7 @@ TEST_CASE("config: an automated run starts from the defaults and saves nothing")
     for (const auto& args : {
              std::vector<std::string>{"--glue-type", "owtest{TAB}"},
              std::vector<std::string>{"--script-string", "quit()"},
-             std::vector<std::string>{"--frames", "10"},
+             std::vector<std::string>{"--map", "Azeroth", "--pos", "0", "0", "0"},
          }) {
         CHECK(ow::app::configFileFor(options(args)).empty());
     }

@@ -73,7 +73,7 @@ public:
     void update(float elapsed);
     void draw(const gx::FrameContext& frame);
 
-    // A login is in flight (tests and --frames wait for it).
+    // A login is in flight (tests and a script's frame() wait for it).
     [[nodiscard]] bool busy() const { return m_work.valid(); }
     // The session at the character screen once logged in, else null (also while a step has it).
     [[nodiscard]] client::Session* session() const { return m_session.get(); }

@@ -51,17 +51,11 @@ TEST_CASE("options: --server and --realm say where a login goes; the account is 
     CHECK_FALSE(parse({"--char", "Owmage"}));
 }
 
-TEST_CASE("options: a screenshot implies 60 frames") {
-    const auto o = parse({"--screenshot", "out.ppm"});
-    REQUIRE(o);
-    CHECK(o->maxFrames == 60u);
-}
-
 TEST_CASE("options: --frame-ms pins the frame clock for reproducible captures") {
     const auto o = parse({});
     REQUIRE(o);
     CHECK(o->frameMs == 0.0f); // 0: the wall clock
-    const auto pinned = parse({"--frames", "90", "--frame-ms", "16.7"});
+    const auto pinned = parse({"--frame-ms", "16.7"});
     REQUIRE(pinned);
     CHECK(pinned->frameMs == doctest::Approx(16.7f));
 }
@@ -89,18 +83,15 @@ TEST_CASE("options: the frame rate caps default to the original's, and --novsync
     CHECK(set->maxFpsBk == 10u);
 }
 
-TEST_CASE("options: a --frames run ignores the keyboard and mouse (T-0272); the flags for it are gone (T-0446)") {
+TEST_CASE("options: input, frames and screenshots are a test script's; their flags are gone (T-0446, T-0447)") {
     const auto plain = parse({});
     REQUIRE(plain);
-    CHECK(plain->noInput == false);
-    const auto counted = parse({"--frames", "60"});
-    REQUIRE(counted);
-    CHECK(counted->noInput == true);
-    const auto shot = parse({"--screenshot", "a.ppm"}); // --frames 60 implied
-    REQUIRE(shot);
-    CHECK(shot->noInput == true);
-    CHECK_FALSE(parse({"--frames", "60", "--input"})); // a script's input(true) instead
+    CHECK(plain->noInput == false); // a script starts without (test_script.hpp input())
+    CHECK_FALSE(parse({"--input"}));
     CHECK_FALSE(parse({"--no-input"}));
+    CHECK_FALSE(parse({"--frames", "60"})); // wait_frames(60) quit()
+    CHECK_FALSE(parse({"--screenshot", "a.ppm"}));
+    CHECK_FALSE(parse({"--shot-every", "5"}));
 }
 
 TEST_CASE("options: a test script is a file or a string, and runs unattended (T-0444)") {

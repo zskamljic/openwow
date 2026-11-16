@@ -109,10 +109,12 @@ tools/server.sh testing off                       # Warden and playerbots back o
 ```sh
 build/debug/src/app/openwow                                   # no flags: the GlueXML login screen (type, Tab,
                                                               # Enter), the character screen, the world (T-0361)
-build/debug/src/app/openwow --glue-type 'owtest{TAB}owtest{ENTER}' --frames 120 --screenshot cs.ppm
+build/debug/src/app/openwow --glue --glue-type 'owtest{TAB}owtest{ENTER}' \
+    --script-string 'wait_frames(119) screenshot("cs.ppm") quit()'
                                                               # unattended: log in, capture the character screen
-                                                              # (--frames counts once the login is done)
-build/debug/src/app/openwow -v --login openwow:openwow --char Owshield --tab-after 4 --frames 300 --screenshot t.ppm
+                                                              # (frame() counts once the login is done)
+build/debug/src/app/openwow -v --script-string \
+    'login("openwow", "openwow", "Owshield") sleep(4) tab() wait_frames(300) screenshot("t.ppm") quit()'
                                                               # in the world: press Tab once after 4 s (the HUD,
                                                               # T-0122); -v logs the target and the server's copy
 build/debug/src/app/openwow --bootstrap                       # no client data: the gx test triangle
@@ -122,16 +124,18 @@ build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 # window; Esc quit
                                                               # "Eastern Kingdoms", Kalimdor = 1, Expansion01 =
                                                               # 530 = Outland, Northrend = 571; an unknown one
                                                               # lists every directory
-build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frames 120 --screenshot out.ppm
-                                                              # automation: save frame 120 and exit
-                                                              # --frames (and --screenshot) take no input
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 \
+    --script-string 'wait_frames(119) screenshot("out.ppm") quit()'
+                                                              # automation: save frame 120 and exit (the script's
+                                                              # first step is frame 1). A script takes no input
                                                               # (T-0272): the window takes no focus and ignores
                                                               # the keyboard and mouse, so typing elsewhere does
-                                                              # not steer the run (a script's input(true) turns
-                                                              # them on, T-0446). Being
+                                                              # not steer the run (input(true) turns them on,
+                                                              # T-0446). Being
                                                               # in the background it runs at maxFPSBk (30) with
                                                               # vsync
-build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 --frames 120 --screenshot a.ppm
+build/debug/src/app/openwow --map Azeroth --pos -8950 -132 90 --frame-ms 16 \
+    --script-string 'wait_frames(119) screenshot("a.ppm") quit()'
                                                               # --frame-ms N: a synthetic clock (N ms per
                                                               # frame). Two runs write identical files: the
                                                               # wall clock makes the idle animation and the
@@ -229,6 +233,7 @@ a script that ends without `quit()` leaves the run going (until `--frames`, or t
 |---|---|
 | `login(user, password[, character])` | log in and enter the world with that character (the account's first without one); once per run (T-0445) |
 | `sleep(s)`, `time()` | wait s seconds (`sleep(0)`: the next frame); seconds since the script started |
+| `wait_frames(n)`, `frame()` | wait n frames (at least to the next); the run's frame count, 1 on the first frame (at the glue screens counted only while no login step runs) (T-0447) |
 | `click(x, y)`, `right_click(x, y)`, `hover(x, y)` | the mouse at fractions of the window: the frames first, then the world (a right click: a unit, else a place to walk to); hover moves it and leaves it |
 | `key(name)` | a key pressed and released through the frames and the bindings (`"1"`, `"SHIFT-2"`, `"ENTER"`) |
 | `type(text)` | typed into the edit box that has the focus (after `key("ENTER")` opened chat) |
@@ -266,7 +271,9 @@ spell"), and the run quit at 11.5 s with exit code 0; offline (`--map Azeroth --
 "sleep(0.5) screenshot(...) sleep(0.5) error('x')"`) the screenshot was written and the run exited 1. With login() in
 the script (T-0445): the same circle and exit 0; `login("owtest", "nope", "Owcastbar")` logged "login rejected: unknown
 account or wrong password" and exited 1 after one frame. `login(...) input(true) sleep(12) quit()` (T-0446): with W held
-through xdotool the player ran ~21 yards; nothing in the script moved it.
+through xdotool the player ran ~21 yards; nothing in the script moved it. T-0447: `--map Azeroth --pos -8950 -132 90
+--frame-ms 16` with `wait_frames(119) screenshot(...) quit()` gave the same image, pixel for pixel, as the old
+`--frames 120 --screenshot` (both at 1.92 s).
 
 **The flags it replaced.** Recipes in these docs from before T-0444 use the timed flags, which are gone. They
 translate one to one; times were seconds after the world UI came up, as `sleep` counts after `login()`:
@@ -274,6 +281,9 @@ translate one to one; times were seconds after the world UI came up, as `sleep` 
 | Old flag | Script |
 |---|---|
 | `--input`, `--no-input` | `input(true)`, `input(false)` (T-0446) |
+| `--frames N --screenshot F` (`--screenshot` alone: N = 60) | `wait_frames(N - 1) screenshot(F) quit()`: the same frame, pixel for pixel (T-0447) |
+| `--frames N` alone | `wait_frames(N - 1) quit()` |
+| `--shot-every K` with `--screenshot out.ppm` | `while true do wait_frames(1) if frame() % K == 0 then screenshot(string.format("out-%05d.ppm", frame())) end end` |
 | `--login USER:PASS [--char NAME]` | `login(USER, PASS, NAME)` first (T-0445); `--server`/`--realm`/`--capture` stay flags |
 | `--tab-after S`, `--attack-after S`, `--loot-after S` | `sleep(..) tab()`, `attack()`, `loot()` |
 | `--release-after S`, `--sit-after S` | `release()`, `sit()` |
