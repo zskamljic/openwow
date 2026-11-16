@@ -30,6 +30,8 @@
 //   input(on)              the keyboard and mouse on (true) or off (false, how a script starts); the window takes
 //                          the focus with them (T-0446)
 //   screenshot(path)       write this frame to path (binary PPM)
+//   shot_every(n, path)    from now on every n-th frame (frame() % n == 0) to path-NNNNN.ext, as --shot-every did;
+//                          shot_every(0) stops (T-0449)
 //   quit()                 end the run after this frame
 //
 // An error (a bad argument, a Lua error) ends the run with exit code 1.
@@ -110,6 +112,7 @@ public:
     struct Actions {
         std::vector<Action> calls; // in call order
         std::vector<std::string> screenshots;
+        std::optional<std::pair<std::uint64_t, std::string>> shotEvery; // shot_every(n, path); n 0 stops
         std::optional<float> face;
         std::optional<bool> input; // input(on): the last call this frame
         std::optional<Login> login;

@@ -658,6 +658,8 @@ private:
 // A test script between frames (--script, --script-string).
 struct ScriptState {
     std::optional<ow::app::TestScript> script;
+    std::uint64_t shotEvery = 0; // shot_every(n, path): a numbered screenshot every n-th frame
+    std::filesystem::path shotPath;
     std::optional<float> face; // face(deg) waiting for the player
     bool quit = false;         // quit() or an error: the run ends after this frame
 };
@@ -675,6 +677,10 @@ std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, st
     ui.held = heldKeys(*s.script);
     for (const auto& path : a.screenshots) {
         gpu.requestScreenshot(path);
+    }
+    if (a.shotEvery) {
+        s.shotEvery = a.shotEvery->first;
+        s.shotPath = a.shotEvery->second;
     }
     if (a.face) {
         s.face = a.face;
@@ -705,6 +711,18 @@ std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, st
     }
     s.quit = s.quit || a.quit || s.script->error().has_value();
     return a.login;
+}
+
+// shot_every(n, path): out.ppm -> out-00120.ppm on every n-th counted frame, as --shot-every did (a cast, a missile
+// watched frame by frame).
+void requestSeries(const ScriptState& s, ow::gx::Renderer& gpu, std::uint64_t frames, bool settled) {
+    if (s.shotEvery == 0 || !settled || frames % s.shotEvery != 0) {
+        return;
+    }
+    auto numbered = s.shotPath;
+    numbered.replace_filename(
+        std::format("{}-{:05}{}", s.shotPath.stem().string(), frames, s.shotPath.extension().string()));
+    gpu.requestScreenshot(numbered);
 }
 
 // The per-frame loop: the front end, GlueXML and the world take turns rendering. It borrows runWindow's locals
@@ -757,7 +775,7 @@ struct FrameLoop {
             if (options.stats && settled && frames > 10) {
                 frameTimes.push_back(frame.dt * 1000.0f); // skip warm-up
             }
-            if (!render(frame, frames, phases)) {
+            if (!render(frame, frames, settled, phases)) {
                 return false;
             }
             phases.time(FramePhases::Phase::Report,
@@ -817,7 +835,7 @@ private:
         return true;
     }
 
-    bool render(const ow::app::Frame& frame, std::uint64_t frames, FramePhases& phases) const {
+    bool render(const ow::app::Frame& frame, std::uint64_t frames, bool settled, FramePhases& phases) const {
         auto& options = *m_options;
         auto& gpu = *m_gpu;
         auto& scene = *m_scene;
@@ -826,6 +844,7 @@ private:
         auto& script = *m_script;
         auto& ui = *m_ui;
         auto& wheel = *m_wheel;
+        requestSeries(script, gpu, frames, settled);
         if (const auto login =
                 stepScript(script, frame.t, frames, ui, session.get(), m_glue->get(), gpu, options, m_window)) {
             if (!loginScripted(*login, frame.t)) {

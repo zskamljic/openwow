@@ -189,3 +189,19 @@ TEST_CASE("test script: a frame's calls keep the order they were made in (T-0448
     CHECK(std::get<TestScript::Type>(a.calls[2]).text == "secret");
     CHECK(std::get<TestScript::Key>(a.calls[3]).name == "ENTER");
 }
+
+TEST_CASE("test script: shot_every starts and stops a numbered series (T-0449)") {
+    auto script = TestScript::load("shot_every(10, 'out.ppm') sleep(1) shot_every(0)", "t13");
+    REQUIRE(script);
+    const auto a = script->step(0.0f);
+    REQUIRE(a.shotEvery);
+    CHECK(a.shotEvery->first == 10u);
+    CHECK(a.shotEvery->second == "out.ppm");
+    const auto b = script->step(1.0f);
+    REQUIRE(b.shotEvery);
+    CHECK(b.shotEvery->first == 0u);
+    auto bad = TestScript::load("shot_every(5)", "t14"); // a series needs a path
+    REQUIRE(bad);
+    (void)bad->step(0.0f);
+    CHECK(bad->error());
+}

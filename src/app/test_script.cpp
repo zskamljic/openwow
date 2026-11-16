@@ -114,6 +114,14 @@ template <class Call> int luaText(lua_State* L) {
     return 0;
 }
 
+int luaShotEvery(lua_State* L) {
+    const lua_Integer n = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0, 1, "negative");
+    const char* path = n == 0 ? "" : luaL_checkstring(L, 2);
+    actions(L).shotEvery = std::pair{static_cast<std::uint64_t>(n), std::string(path)};
+    return 0;
+}
+
 int luaScreenshot(lua_State* L) {
     const char* path = luaL_checkstring(L, 1);
     actions(L).screenshots.emplace_back(path);
@@ -228,7 +236,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using P = TestScript::Press;
-    const std::array<std::pair<const char*, lua_CFunction>, 30> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 31> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
@@ -243,6 +251,7 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"whisper", luaWhisper},
             {"interact", luaText<TestScript::Interact>},
             {"screenshot", luaScreenshot},
+            {"shot_every", luaShotEvery},
             {"cast", luaCast},
             {"slot", luaSlot},
             {"pet", luaPet},
