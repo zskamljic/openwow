@@ -4,7 +4,9 @@
 #include "ow/core/log.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace ow::world {
@@ -205,6 +207,82 @@ void LiquidGrid::appendTriangles(const TileLiquid& l, const glm::dvec3& origin, 
             }
             const glm::vec3 a = vertex(r, c);
             const glm::vec3 e = vertex(r + 1, c + 1);
+            add(a, e, vertex(r + 1, c));
+            add(a, vertex(r, c + 1), e);
+        }
+    }
+}
+
+namespace {
+
+// The MLIQ tiles under the box [low, high]: the box's corners in the group's model space, as 0x007C94B0 turns the
+// query box. Columns first..last, then rows; empty when last < first.
+template <typename Grid> std::array<int, 4> wmoTileRange(const Grid& g, const glm::dvec3& low, const glm::dvec3& high) {
+    const auto unit = static_cast<double>(formats::kUnitSize);
+    const Placement at{.position = g.position, .rotation = g.rotation};
+    glm::dvec2 modelLow(std::numeric_limits<double>::max());
+    glm::dvec2 modelHigh(std::numeric_limits<double>::lowest());
+    for (int i = 0; i < 8; ++i) {
+        const glm::dvec3 corner((i & 1) != 0 ? high.x : low.x, (i & 2) != 0 ? high.y : low.y,
+                                (i & 4) != 0 ? high.z : low.z);
+        const glm::dvec2 m(at.toModel(corner));
+        modelLow = glm::min(modelLow, m);
+        modelHigh = glm::max(modelHigh, m);
+    }
+    const auto tileOf = [&](double v, float corner) { return static_cast<int>(std::floor((v - corner) / unit)); };
+    return {
+        std::max(0, tileOf(modelLow.x, g.corner[0])),
+        std::min(static_cast<int>(g.xTiles) - 1, tileOf(modelHigh.x, g.corner[0])),
+        std::max(0, tileOf(modelLow.y, g.corner[1])),
+        std::min(static_cast<int>(g.yTiles) - 1, tileOf(modelHigh.y, g.corner[1])),
+    };
+}
+
+} // namespace
+
+void LiquidGrid::wmoTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                              std::vector<CollisionTriangle>& out) const {
+    const glm::dvec3 low = origin + glm::dvec3(lo);
+    const glm::dvec3 high = origin + glm::dvec3(hi);
+    for (const auto& g : m_wmos) {
+        appendWmoTriangles(g, origin, low, high, out);
+    }
+}
+
+void LiquidGrid::appendWmoTriangles(const WmoGrid& g, const glm::dvec3& origin, const glm::dvec3& low,
+                                    const glm::dvec3& high, std::vector<CollisionTriangle>& out) {
+    const auto unit = static_cast<double>(formats::kUnitSize);
+    const auto [colFirst, colLast, rowFirst, rowLast] = wmoTileRange(g, low, high);
+    const auto vertex = [&](int r, int c) {
+        const auto i = (static_cast<std::size_t>(r) * g.xVerts) + static_cast<std::size_t>(c);
+        const float z = i < g.heights.size() ? g.heights[i] : 0.0f;
+        const glm::vec3 model(g.corner[0] + static_cast<float>(c * unit), g.corner[1] + static_cast<float>(r * unit),
+                              z);
+        return glm::dvec3(g.rotation * model) + g.position;
+    };
+    // A triangle is kept unless its three corners are all outside one face of the box (0x007C7790's outcodes).
+    const auto outcode = [&](const glm::dvec3& p) {
+        return static_cast<unsigned>((p.x < low.x ? 1 : 0) | (p.x > high.x ? 2 : 0) | (p.y < low.y ? 4 : 0) |
+                                     (p.y > high.y ? 8 : 0) | (p.z < low.z ? 16 : 0) | (p.z > high.z ? 32 : 0));
+    };
+    const auto add = [&](const glm::dvec3& a, const glm::dvec3& b, const glm::dvec3& c) {
+        if ((outcode(a) & outcode(b) & outcode(c)) != 0) {
+            return;
+        }
+        if (const auto t =
+                CollisionTriangle::make(glm::vec3(a - origin), glm::vec3(b - origin), glm::vec3(c - origin))) {
+            out.push_back(*t);
+        }
+    };
+    for (int r = rowFirst; r <= rowLast; ++r) {
+        for (int c = colFirst; c <= colLast; ++c) {
+            if (!g.hasTile(static_cast<std::uint32_t>(c), static_cast<std::uint32_t>(r))) {
+                continue;
+            }
+            // Split from vertex (r, c) to (r + 1, c + 1), as 0x007C94B0 indexes them: (0, xVerts + 1, xVerts) and
+            // (0, 1, xVerts + 1) from the tile's first vertex.
+            const glm::dvec3 a = vertex(r, c);
+            const glm::dvec3 e = vertex(r + 1, c + 1);
             add(a, e, vertex(r + 1, c));
             add(a, vertex(r, c + 1), e);
         }

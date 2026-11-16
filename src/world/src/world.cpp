@@ -520,6 +520,11 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
     } else {
         log::warn("world: {}; no liquids", types.error());
     }
+    if (auto shadow = SpellShadowRenderer::create(device, *m_textures, *m_uniforms, colorFormat, depthFormat)) {
+        m_spellShadow = std::move(*shadow);
+    } else {
+        log::warn("world: {}; no ground circle", shadow.error());
+    }
     if (auto chars = CharacterLibrary::load(db)) {
         m_characters = std::make_unique<CharacterLibrary>(*chars); // tables are references: move == copy
     } else {
@@ -533,6 +538,7 @@ World::~World() { // NOLINT(bugprone-exception-escape) Vulkan teardown: nothing 
     m_unitLoader.reset();
     m_device.device().waitIdle(); // lint: allow(wait-idle) teardown: one wait for every renderer below
     m_device.destroyRetired();    // retired tiles hold descriptor sets from the renderers' pools
+    m_spellShadow.reset();
     m_liquids.reset();
     m_details.reset();
     m_m2s.reset();
@@ -1098,6 +1104,12 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     }
     m_uniforms->update(frame.frameSlot, u);
 
+    drawScene(frame, camera, light, outdoor);
+}
+
+// draw's passes once the frame's uniforms are up: sky, terrain, opaque WMOs and models, the ground circle, details,
+// liquids, then the transparent WMO and model geometry and the circle on the liquids.
+void World::drawScene(const gx::FrameContext& frame, const Camera& camera, const LightState& light, bool outdoor) {
     if (m_skyVisible) {
         m_sky->draw(frame, light);
     }
@@ -1110,6 +1122,12 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     };
     m_m2s->prepare(frame, camera, outdoor, &wmoDoodads);
     m_m2s->draw(frame, camera, false);
+    // The ground circle: on the terrain and the WMOs right after the opaque models, on the water after the
+    // transparent ones (orig: 0x004F8A40 after CM2Scene_Draw passes 0 and 2, both while 0x004F66C0's state is below 2).
+    if (m_spellShadow) {
+        prepareGroundCircle(frame, camera.position);
+        m_spellShadow->draw(frame, ShadowPass::Solid);
+    }
     if (m_details && outdoor) {
         m_details->draw(frame, camera);
     }
@@ -1121,6 +1139,26 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     }
     m_wmos->draw(frame, camera, true); // transparent geometry after everything opaque
     m_m2s->draw(frame, camera, true);
+    if (m_spellShadow) {
+        m_spellShadow->draw(frame, ShadowPass::Liquid);
+    }
+}
+
+void World::prepareGroundCircle(const gx::FrameContext& frame, const glm::dvec3& cameraPosition) {
+    m_circleSolid.clear();
+    m_circleLiquid.clear();
+    if (m_groundCircle) {
+        // orig: 0x007E35F0 asks the world for the box's triangles with the caller's query flags: 0x200122 is the
+        // terrain (0x100) and the WMO faces (0x20), 0x20000 the liquids (0x007A6830 for the chunks' MH2O, 0x007C94B0
+        // for the WMO groups' MLIQ).
+        const auto& centre = m_groundCircle->centre;
+        const auto [lo, hi] = SpellShadowRenderer::box(m_groundCircle->radius);
+        m_ground.collisionTriangles(centre, lo, hi, m_circleSolid);
+        m_wmos->collisionTriangles(centre, lo, hi, m_circleSolid, CollisionUse::Projector);
+        m_liquidGrid.triangles(centre, lo, hi, m_circleLiquid);
+        m_liquidGrid.wmoTriangles(centre, lo, hi, m_circleLiquid);
+    }
+    m_spellShadow->prepare(frame, cameraPosition, m_groundCircle, m_circleSolid, m_circleLiquid);
 }
 
 } // namespace ow::world

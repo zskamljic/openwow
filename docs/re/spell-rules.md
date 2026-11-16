@@ -305,7 +305,45 @@ CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destina
 (-8918.7, -120.3, 82.1), MSG_CHANNEL_START and the waves (spell 42208) once a second.
 
 The hotspot is the top left for every cursor: `Cursor_Apply` (0x006162C0) copies the 32x32 image and calls the
-device's +0x12C with (0, 0). Not done: the ground circle (T-0259), a trajectory spell (T-0260).
+device's +0x12C with (0, 0). Not done: a trajectory spell (T-0260).
+
+## The ground circle (T-0259)
+
+While a ground spell waits for a place, 0x004F66C0 keeps the point under the mouse at 0x00B74380, the circle's
+radius at 0x00B74370 (`min(radius, 20)` for grade 0, else 0) and a state at 0x00AC79A4 (grade 0 -> 0, 1 -> 1, 2 -> 3).
+0x004F8A40 draws it when the texture `0x00B74350[state]` exists: index 0 `Spell-Shadow-Acceptable.blp`, 1
+`Spell-Shadow-Unacceptable.blp` (loaded by the world frame's ctor 0x004FABD0 from the names at 0x00AC799C); state 3
+reads the next dword, which is `g_worldScreenEffect3` (0x00B7435C) and so 0 unless a type-3 screen effect is up (a
+client quirk we don't copy: Far draws nothing). It is skipped while the spell's guide model (0x00D3F570, a creature
+display Spell_C_CastSpell 0x0080D8DB / 0x007FFE20 makes for some spells) exists and the state is 0. A radius of 0
+(state 1) is drawn 25/18 yards (0x009F98DC). The box is the point +- radius in x and y and +- g_defaultStepHeight (2)
+in z.
+
+CGWorldFrame_RenderWorld (0x004F8EA0) calls it twice: at 0x004F9130 after CM2Scene_Draw(0) with query flags
+0x200122 (terrain 0x100, WMO faces 0x20 under face mask 0x88) and at 0x004F91CC after CM2Scene_Draw(2) with 0x20000
+(every liquid). Both go through the texture projector 0x007E4370(box, colour -1, 0, 0.5, flags, mode 5, 0.4) that the
+unit shadows use:
+- 0x007E2D60 builds two texture matrices: the circle's `uv = rot(-pi/2) * (p - centre) / 2r + 0.5`, and a second
+  stage whose u is `dz / 4 + 0.5`, sampled from the ShadowAdd ramp 0x007E36E0 (64x8, alpha up over the box's lowest
+  sixth, 1, down over its top sixth) unless the blend is 4 (ShadowMod).
+- 0x007E35F0 queries the box: mode & 1 asks for up to 10 WMO doodad M2s (0x0077F350 -> 0x007A2AA0: doodads whose
+  def flags have 0x80, in groups the box meets), the flags go to 0x007A6AF0: 0x300F0 -> WMO groups (0x007A6940 ->
+  CMapObj_QueryGroupCollision -> CMapObjGroup_QueryCollision; its liquid step 0x007C94B0 for flags & 0x30000 gives
+  two triangles per MLIQ tile whose low nibble isn't 0xF, `(0, xVerts + 1, xVerts)` and `(0, 1, xVerts + 1)` from the
+  tile's first vertex, kept unless all three vertices are outside one face of the box (outcodes 0x007C7790)), 0x30100
+  -> terrain chunks (0x007A6830: cells 0x007A6260, MH2O 0x007CE960). Mode & 4: no up-facing filter, so walls in the
+  box take the circle stretched.
+- 0x007E3E80 draws the triangles with a polygon offset of `2 * 0.4 * 0x00A41170`, then each queried M2 with its
+  world matrix (+0xB4) through 0x00829AA0: the skin's batches whose material layer is 0 and whose flags lack 0x20,
+  from the model's posed vertex buffers.
+
+Ours: `ow::app::placeCircle` / `spellRadius`, the HUD's `world::GroundCircle`, `ow::world::SpellShadowRenderer` with
+the terrain, WMO and liquid triangles (`LiquidGrid::triangles` and `wmoTriangles`) from World::prepareGroundCircle.
+**Checked against the original** (2026-11-16, Owcastbar, Blizzard rank 1, at the Duskwood graveyard, cursor at
+(0.5, 0.62) of the window): the same glyph circle, colour and size, on the terrain and the WMO slab, not on the ADT
+tombstones (in neither). WMO floors: Stormwind, Undercity (ours). Not seen live: the Unacceptable circle in the
+original (its mouse driving under Wine missed), WMO liquids (unit-tested only). Not done: the WMO doodad M2s (T-0443).
+
 
 ## Runes (RE'd in T-0253, implemented in T-0255)
 
@@ -339,5 +377,5 @@ itself for want of a frost rune (ERR_OUT_OF_RUNES) without the server refusing a
 
 ## Not done yet
 
-The ground circle under a ground spell's cursor (T-0259) and CMSG_CAST_SPELL's missile-trajectory form (T-0260,
+The ground circle on WMO doodad M2s (T-0443) and CMSG_CAST_SPELL's missile-trajectory form (T-0260,
 after vehicles: T-0205). Using an item (tomes, T-0194).

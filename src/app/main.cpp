@@ -188,6 +188,9 @@ void pressScriptedInput(const ow::app::ScriptedRun::Due& due, ow::app::Hud& hud,
             hud.clickAt(at.x, at.y);
         }
     }
+    for (const auto& at : due.hovers) { // --hover-after, T-0259
+        hud.hoverAt(at.x, at.y);
+    }
     for (const auto& at : due.rightClicks) { // --right-click-after, T-0372: the world's (no frame takes it here)
         hud.rightClickAt(at.x, at.y);
     }
@@ -428,6 +431,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         if ((session != nullptr) && (hud != nullptr)) {
             phases.time(FramePhases::Phase::Hud,
                         [&] { hud->update(*session, scene.player(), *scene.world(), presenter, camera); });
+            scene.world()->setGroundCircle(hud->groundCircle());
         }
         if (ui.frames != nullptr) {
             phases.time(FramePhases::Phase::Ui, [&] { ui.frames->update(f.dt); });

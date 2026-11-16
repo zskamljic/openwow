@@ -15,6 +15,7 @@
 #include "ow/world/liquid_grid.hpp"
 #include "ow/world/model_prep.hpp"
 #include "ow/world/scene_collision.hpp"
+#include "ow/world/spell_shadow.hpp"
 #include "ow/world/textures.hpp"
 
 #include <glm/glm.hpp>
@@ -257,6 +258,10 @@ public:
     // player controller asks this every frame (T-0125).
     [[nodiscard]] LiquidSurface liquidSurfaceAt(const glm::dvec2& xz) const { return m_liquidGrid.surfaceAt(xz); }
 
+    // The circle under a ground spell's targeting cursor, drawn from the next frame on; nullopt for none
+    // (spell_shadow.hpp).
+    void setGroundCircle(const std::optional<GroundCircle>& circle) { m_groundCircle = circle; }
+
     // Time of day in [0, 1): 0 = midnight, 0.5 = noon. Drives the light keyframes and the sun.
     [[nodiscard]] float timeOfDay() const noexcept { return m_timeOfDay; }
     void setTimeOfDay(float timeOfDay) noexcept { m_timeOfDay = timeOfDay; }
@@ -280,6 +285,9 @@ private:
     void addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, TerrainMesh* terrain,
                  std::vector<DetailChunk>* details);
     void removeTile(int key);
+    // This frame's ground circle triangles, handed to m_spellShadow.
+    void drawScene(const gx::FrameContext& frame, const Camera& camera, const LightState& light, bool outdoor);
+    void prepareGroundCircle(const gx::FrameContext& frame, const glm::dvec3& cameraPosition);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
@@ -292,10 +300,13 @@ private:
     std::unique_ptr<TerrainRenderer> m_terrain;
     std::unique_ptr<WmoRenderer> m_wmos;
     std::unique_ptr<M2Renderer> m_m2s;
-    std::unique_ptr<DetailDoodadRenderer> m_details; // null when the ground effect DBCs are missing
-    std::unique_ptr<LiquidRenderer> m_liquids;       // null when LiquidType.dbc is missing
-    LiquidGrid m_liquidGrid;                         // the same water, kept for queries (swimming)
-    TerrainCollision m_ground;                       // the loaded tiles' heights, for walking
+    std::unique_ptr<DetailDoodadRenderer> m_details;              // null when the ground effect DBCs are missing
+    std::unique_ptr<LiquidRenderer> m_liquids;                    // null when LiquidType.dbc is missing
+    std::unique_ptr<SpellShadowRenderer> m_spellShadow;           // null when its pipeline could not be made
+    std::optional<GroundCircle> m_groundCircle;                   // setGroundCircle
+    std::vector<CollisionTriangle> m_circleSolid, m_circleLiquid; // the circle's triangles; kept to avoid reallocating
+    LiquidGrid m_liquidGrid;                                      // the same water, kept for queries (swimming)
+    TerrainCollision m_ground;                                    // the loaded tiles' heights, for walking
     std::unique_ptr<CharacterLibrary> m_characters;
     float m_lastWmoFogWeight = -1.0f; // for the debug line when the WMO fog changes
     bool m_outdoor = true;            // last frame's indoor culling state (for logging)

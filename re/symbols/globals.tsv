@@ -184,6 +184,7 @@ address	name	status	type	notes
 0x00AC474C	typeid_CComponentMipBits	named	class TypeDescriptor	RTTI type descriptor .?AVCComponentMipBits@@
 0x00AC476C	typeid_?AV?$TSExplicitList@VCACHEENTRY@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@VCACHEENTRY@@$0?CCCCCCCD@@@ (not demangled)
 0x00AC47A8	typeid_CACHEENTRY	named	class TypeDescriptor	RTTI type descriptor .?AVCACHEENTRY@@
+0x00AC79A4	g_spellTargetCircleState	understood	int	The ground circle's state: 0 placeable, 1 not, 3 far (0x004F66C0); indexes the textures at 0x00B74350 (T-0259)
 0x00AC7A10	typeid_CModelRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUCModelRecord@@
 0x00AC7D54	typeid_ChatChannel	named	struct TypeDescriptor	RTTI type descriptor .?AUChatChannel@@
 0x00AC7D70	typeid_ChatColorInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUChatColorInfo@@
@@ -698,10 +699,13 @@ address	name	status	type	notes
 0x00B6B80C	g_itemRegionHandlers	understood	void(*)[8]	per body region (ArmUpper..Foot) item layer handlers, set by CCharacterComponent_Initialize
 0x00B6B888	g_componentRegionsScaled	named	Rect[10]	g_componentRegions >> (9 - componentTextureLevel), set in CCharacterComponent_Initialize
 0x00B6B928	g_componentRegions	understood	Rect[10]	body texture regions at 512x512 (x, y, w, h): ArmUpper 0,0,256,128; ArmLower 0,128,256,128; Hand 0,256,256,64; TorsoUpper 256,0,256,128; TorsoLower 256,128,256,64; LegUpper 256,192,256,128; LegLower 256,320,256,128; Foot 256,448,256,64; FaceUpper 0,320,256,64; FaceLower 0,384,256,128
+0x00B74350	g_spellTargetCircleTextures	understood	HTEXTURE[2]	Spell-Shadow-Acceptable, Spell-Shadow-Unacceptable (0x004FABD0); state 3 reads the next dword, g_worldScreenEffect3 (T-0259)
 0x00B7435C	g_worldScreenEffect3	guess	void*	the world's effect for ScreenEffect type 3 (params from the row) (T-0406)
 0x00B74360	g_worldScreenEffect2	guess	void*	the world's effect for ScreenEffect type 2 (Invis Screen Effect) (T-0406)
 0x00B74364	g_worldGlowEffect	named	EffectGlow*	world EffectGlow, created in CGWorldFrame ctor 0x004FABD0, updated by 0x004F8770 (T-0104)
 0x00B74368	g_worldDeathEffect	named	EffectDeath*	the world's ffxDeath effect, created in CGWorldFrame ctor 0x004FABD0, ScreenEffect type 1 (T-0406)
+0x00B74370	g_spellTargetCircleRadius	understood	float	min(radius, 20) at a placeable point, else 0 (0x004F66C0, T-0259)
+0x00B74380	g_spellTargetCirclePoint	understood	C3Vector	The point under the mouse while a spell waits for a place (0x004F66C0, T-0259)
 0x00B746E8	g_chatTypes	understood	ChatTypeInfo[72]	the live type table: 62 types then CHANNEL1..10 (CHANNEL's colour); GetChatTypeIndex (T-0329)
 0x00BCF000	g_chatLineId	understood	int	the chat events' line id, one more per line (T-0329)
 0x00BCF090	g_channelCount	understood	uint	slots in the channel table, at most 10 (T-0329)

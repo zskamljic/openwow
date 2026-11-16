@@ -99,6 +99,8 @@ struct Options {
     std::vector<Timed<glm::vec2>> clicks;
     // --right-click-after S X Y: a right click once, likewise (a unit there, else a place to walk to, T-0372).
     std::vector<Timed<glm::vec2>> rightClicks;
+    // --hover-after S X Y: the mouse moved to (X, Y) once, likewise, and left there (the ground circle, T-0259).
+    std::vector<Timed<glm::vec2>> hovers;
     // --press-key-after S KEY: a key pressed and released once, as the keyboard would deliver it (the frames, then
     // the bindings: "1", "SHIFT-2", "CTRL-F1"; T-0328). Given again, more presses.
     std::vector<Timed<std::string>> keyPresses;

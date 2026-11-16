@@ -1107,6 +1107,30 @@ PlaceState placeState(const SpellInfo& spell, const UnitState& caster, const std
     return sq > max * max * kFarSq ? PlaceState::Far : PlaceState::Unable;
 }
 
+float spellRadius(const SpellInfo& spell, const UnitState& caster) {
+    const auto level = static_cast<float>(caster.level);
+    float radius =
+        std::max(spell.radius[1] + level * spell.radiusPerLevel[1], spell.radius[0] + level * spell.radiusPerLevel[0]);
+    if (const auto mod = spellModifier(spell, caster, kSpellModRadius)) {
+        radius = (radius + static_cast<float>(mod->first)) * static_cast<float>(mod->second) * 0.01f;
+    }
+    return radius;
+}
+
+std::optional<PlaceCircle> placeCircle(const SpellInfo& spell, const UnitState& caster, PlaceState state) {
+    constexpr float kMaxRadius = 20.0f;        // 0x009F281C
+    constexpr float kNoRadius = 25.0f / 18.0f; // 0x009F98DC: 0x004F8A40 draws a radius of 0 this wide
+    switch (state) {
+    case PlaceState::Valid: {
+        const float radius = std::min(spellRadius(spell, caster), kMaxRadius);
+        return PlaceCircle{.acceptable = true, .radius = radius == 0.0f ? kNoRadius : radius};
+    }
+    case PlaceState::Unable: return PlaceCircle{.acceptable = false, .radius = kNoRadius};
+    case PlaceState::Far: break;
+    }
+    return std::nullopt;
+}
+
 std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& caster, const CastTarget& target) {
     const auto [min, max] = spellRange(spell, caster, target);
     const auto d = caster.position - target.unit.position;

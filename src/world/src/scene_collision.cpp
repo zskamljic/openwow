@@ -313,7 +313,12 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
         }
         c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {
             const std::size_t i = face * 3;
-            const bool hit = use == CollisionUse::Camera ? c.cameraCollides(face) : c.collides(face);
+            bool hit = false;
+            switch (use) {
+            case CollisionUse::Movement: hit = c.collides(face); break;
+            case CollisionUse::Camera: hit = c.cameraCollides(face); break;
+            case CollisionUse::Projector: hit = c.projectorHits(face); break;
+            }
             if (i + 2 >= c.indices.size() || !hit) {
                 return;
             }

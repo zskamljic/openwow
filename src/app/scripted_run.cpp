@@ -54,6 +54,7 @@ ScriptedRun::Due ScriptedRun::due(float t) {
     due.petAction = o.petAction && once(o.petAction->after, t, m_petAction);
     collectDue(o.rightClicks, m_rightClicked, t, due.rightClicks);
     collectDue(o.clicks, m_clicked, t, due.clicks);
+    collectDue(o.hovers, m_hovered, t, due.hovers);
     collectDue(o.keyPresses, m_keyed, t, due.keys);
     collectDue(o.typed, m_typed, t, due.typed);
     collectDue(o.luaRuns, m_luaRan, t, due.lua);

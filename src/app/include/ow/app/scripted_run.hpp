@@ -19,6 +19,7 @@ public:
              speak = false, castSpell = false, petAction = false, loot = false, command = false;
         std::vector<glm::vec2> clicks;      // --click-after: the ones due now, in the order given
         std::vector<glm::vec2> rightClicks; // --right-click-after: likewise
+        std::vector<glm::vec2> hovers;      // --hover-after: likewise
         std::vector<std::string> keys;      // --press-key-after: likewise
         std::vector<std::string> typed;     // --type-after: likewise
         std::vector<std::string> lua;       // --lua-after: likewise
@@ -38,6 +39,7 @@ private:
     float m_nextCast = 0.0f;
     std::vector<bool> m_clicked;      // per --click-after
     std::vector<bool> m_rightClicked; // per --right-click-after
+    std::vector<bool> m_hovered;      // per --hover-after
     std::vector<bool> m_keyed;        // per --press-key-after
     std::vector<bool> m_typed;        // per --type-after
     std::vector<bool> m_luaRan;       // per --lua-after

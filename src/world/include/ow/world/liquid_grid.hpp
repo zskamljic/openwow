@@ -51,6 +51,12 @@ public:
     // The WMO liquids are not in it: their intersect path is not read yet.
     void triangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                    std::vector<CollisionTriangle>& out) const;
+    // Appends the WMO groups' liquid triangles that reach into the box, likewise: two per MLIQ tile with liquid,
+    // split from vertex (row, column) to (row + 1, column + 1), dropped when all three corners are outside one face
+    // of the box. orig: 0x007C94B0, CMapObjGroup_QueryCollision's step for query flags & 0x30000 (0x20000 takes
+    // every liquid; the texture projector asks for it, the ground circle's second pass).
+    void wmoTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                      std::vector<CollisionTriangle>& out) const;
 
     [[nodiscard]] std::size_t tileCount() const { return m_tiles.size(); }
     [[nodiscard]] std::size_t wmoCount() const { return m_wmos.size(); }
@@ -87,6 +93,8 @@ private:
     // One instance's part of triangles().
     static void appendTriangles(const TileLiquid& l, const glm::dvec3& origin, const glm::dvec3& low,
                                 const glm::dvec3& high, std::vector<CollisionTriangle>& out);
+    static void appendWmoTriangles(const WmoGrid& g, const glm::dvec3& origin, const glm::dvec3& low,
+                                   const glm::dvec3& high, std::vector<CollisionTriangle>& out);
 
     std::unordered_map<std::uint32_t, std::vector<TileLiquid>> m_tiles;
     std::vector<WmoGrid> m_wmos;

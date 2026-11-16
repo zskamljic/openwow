@@ -523,6 +523,15 @@ std::optional<PlaceState> SpellBar::placeState(const client::Session& session, c
     return app::placeState(*info, self(session, player), place);
 }
 
+std::optional<PlaceCircle> SpellBar::placeCircle(const client::Session& session, const world::PlayerController* player,
+                                                 PlaceState state) {
+    const auto* info = m_targeting ? m_book.find(*m_targeting) : nullptr;
+    if (info == nullptr) {
+        return std::nullopt;
+    }
+    return app::placeCircle(*info, self(session, player), state);
+}
+
 UnitState SpellBar::modifierCaster(const client::Session& session) const {
     UnitState u;
     const auto* o = session.objects().find(session.playerGuid());

@@ -25,6 +25,7 @@
 #include "ow/ui/text_field.hpp"
 #include "ow/ui/unit_names.hpp"
 #include "ow/world/camera.hpp"
+#include "ow/world/spell_shadow.hpp"
 
 #include <array>
 #include <cstdint>
@@ -141,6 +142,12 @@ public:
     void castSpell(std::uint32_t spellId) { m_spellBar->pressSpell(spellId); }
     // A left click at fractions (0..1) of the last frame's extent, as a mouse click would be.
     void clickAt(float x, float y) { m_click = std::pair{x * m_width, y * m_height}; }
+    // The mouse moved to fractions of the window, as a motion event would (--hover-after).
+    void hoverAt(float x, float y) {
+        m_mouseX = x * m_width;
+        m_mouseY = y * m_height;
+        m_mouseMoved = true;
+    }
     // A whole right click (press and release, no drag) at fractions of the window (--right-click-after): a unit
     // there takes it, else the ground (a place to walk to with autoInteract on).
     void rightClickAt(float x, float y) { m_rightClick = m_rightRelease = std::pair{x * m_width, y * m_height}; }
@@ -167,6 +174,8 @@ public:
     // stops the attack, drops a target that is gone, and finds the unit under the mouse.
     void update(client::Session& session, world::PlayerController* player, const world::World& world,
                 const ObjectPresenter& presenter, const world::Camera& camera);
+    // After update: the circle a ground spell's targeting cursor shows on the world (World::setGroundCircle).
+    [[nodiscard]] const std::optional<world::GroundCircle>& groundCircle() const { return m_groundCircle; }
     // The overlay, after the world was drawn into `frame`.
     void draw(const gx::FrameContext& frame, client::Session& session, const world::World& world,
               const ObjectPresenter& presenter, const world::Camera& camera);
@@ -435,7 +444,8 @@ private:
     // The client's cursors while a ground spell waits for its place (showTargetingCursor): Interface\Cursor\Cast.blp
     // where it may go, UnableCast.blp where not; the system's crosshair if they cannot be read.
     std::unique_ptr<SDL_Cursor, CursorDeleter> m_castCursor, m_unableCastCursor, m_crosshair;
-    std::optional<PlaceState> m_cursorState; // what the cursor shows now; nullopt: the normal cursor
+    std::optional<PlaceState> m_cursorState;           // what the cursor shows now; nullopt: the normal cursor
+    std::optional<world::GroundCircle> m_groundCircle; // the circle under it (groundCircle)
     bool m_rightDown = false;
     bool m_attackChases = true; // the interim attack walks after its target; the client's right-click does not
     std::uint64_t m_attackPressed = 0;

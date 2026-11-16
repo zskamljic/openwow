@@ -191,6 +191,12 @@ struct WmoGroup {
         return face >= faceFlags.size() || (faceFlags[face] & 0x02) == 0;
     }
 
+    // Whether the texture projector's query takes triangle `face` (the ground circle): all but those flagged 0x08
+    // (orig: the face mask 0x88 from 0x007AE140 for 0x004F8A40's flags 0x200122).
+    [[nodiscard]] bool projectorHits(std::size_t face) const {
+        return face >= faceFlags.size() || (faceFlags[face] & 0x08) == 0;
+    }
+
     // Height of the highest triangle straight below `point` (model space), searched through the BSP
     // tree, or nullopt if there is none. Used to find the group that contains a point.
     [[nodiscard]] std::optional<float> floorBelow(const std::array<float, 3>& point) const;

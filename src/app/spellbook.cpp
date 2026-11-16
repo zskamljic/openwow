@@ -132,6 +132,14 @@ void Spellbook::readLinks(SpellInfo& info, const Links& links) const {
             info.rangeFlags = r->getUInt32(schema::SpellRange::kFlags);
         }
     }
+    if (const auto radii = m_db.table<schema::SpellRadius>()) {
+        for (std::size_t e = 0; e < links.radius.size(); ++e) {
+            if (const auto r = radii->get().find(links.radius.at(e))) {
+                info.radius.at(e) = r->getFloat(schema::SpellRadius::kRadius);
+                info.radiusPerLevel.at(e) = r->getFloat(schema::SpellRadius::kRadiusPerLevel);
+            }
+        }
+    }
     if (const auto icons = m_db.table<schema::SpellIcon>()) {
         if (const auto i = icons->get().find(links.icon)) {
             info.icon = i->getString(schema::SpellIcon::kTextureFilename);
@@ -250,6 +258,12 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
                         .runeCost = row->getUInt32(S::kRuneCostId),
                         .range = row->getUInt32(S::kRangeIndex),
                         .icon = row->getUInt32(S::kSpellIconId),
+                        .radius =
+                            {
+                                row->getUInt32(S::kEffectRadiusIndex0),
+                                row->getUInt32(S::kEffectRadiusIndex0 + 4),
+                                row->getUInt32(S::kEffectRadiusIndex0 + 8),
+                            },
                     });
     slot = std::move(info);
     return &*slot;

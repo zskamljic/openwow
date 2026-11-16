@@ -17,6 +17,7 @@ add_library(ow_world STATIC
     src/player.cpp
     src/scene_collision.cpp
     src/sphere_grid.cpp
+    src/spell_shadow.cpp
     src/sky.cpp
     src/terrain.cpp
     src/textures.cpp
@@ -44,4 +45,6 @@ openwow_add_shaders(ow_world
     shaders/detail.frag
     shaders/particle.vert
     shaders/particle.frag
+    shaders/projector.vert
+    shaders/projector.frag
     DEPENDS shaders/scene.glsl)

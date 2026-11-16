@@ -20,6 +20,7 @@ namespace ow::world {
 enum class CollisionUse : std::uint8_t {
     Movement,
     Camera,
+    Projector, // the texture projector's query (the ground circle, spell_shadow.hpp)
 };
 
 // A one-sided triangle: a sweep only stops at it when moving against its normal, as the client's

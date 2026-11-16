@@ -35,7 +35,7 @@ int usage() {
         "               [--login USER:PASS [--server HOST[:PORT]] [--realm NAME] [--char NAME] [--capture FILE.owpk]\n"
         "                [--tab-after S]] [--attack-after S] [--release-after S] [--sit-after S] [--face DEG]\n"
         "               [--cast-spell-after S SPELL] [--pet-action-after S SLOT] [--click-after S X Y]\n"
-        "               [--right-click-after S X Y]\n"
+        "               [--right-click-after S X Y] [--hover-after S X Y]\n"
         "               [--press-key-after S KEY] [--type-after S TEXT] [--lua-after S CODE] [--interact-after S "
         "NAME]\n"
         "               [--cast-every S [--cast-slot 1..12]] [--shot-every N]\n"
@@ -242,6 +242,10 @@ bool actionOption(std::string_view a, core::ArgParser& args, Options& o) {
         const float at = args.asFloat();
         const float x = args.asFloat();
         o.rightClicks.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
+    } else if (a == "--hover-after") { // the mouse moved once to fractions of the window, no click (unattended)
+        const float at = args.asFloat();
+        const float x = args.asFloat();
+        o.hovers.push_back(Timed<glm::vec2>{.after = at, .what = glm::vec2(x, args.asFloat())});
     } else if (a == "--click-after") { // a left click once at fractions of the window (unattended)
         const float at = args.asFloat();
         const float x = args.asFloat();

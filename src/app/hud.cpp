@@ -967,17 +967,24 @@ void Hud::updateTargetingCursor(client::Session& session, world::PlayerControlle
                                 const world::Camera& camera) {
     m_spellBar->update(session, player, spellTargetOf(session));
     // The targeting cursor follows the place under the mouse, graded at the mouse-over pick's pace.
+    // The circle goes with the cursor: graded with it, so a camera moving under a still mouse moves it at the pick's
+    // pace, where the client grades both every frame (0x004F66C0).
     if (!m_spellBar->targeting()) {
         showTargetingCursor(std::nullopt);
+        m_groundCircle.reset();
     } else if (m_lastPick == session.now() || !m_cursorState) {
-        std::optional<glm::vec3> place;
+        std::optional<glm::dvec3> hit;
         if (m_mouseX >= 0.0f) {
             const Ray ray = screenRay(camera, m_mouseX, m_mouseY, m_width, m_height);
-            if (const auto hit = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange)) {
-                place = glm::vec3(*hit);
-            }
+            hit = world.rayHit(ray.origin, glm::vec3(ray.direction), kGroundClickRange);
         }
-        showTargetingCursor(m_spellBar->placeState(session, player, place));
+        const auto state = m_spellBar->placeState(session, player, hit ? std::optional(glm::vec3(*hit)) : std::nullopt);
+        showTargetingCursor(state);
+        m_groundCircle.reset();
+        if (const auto circle = state && hit ? m_spellBar->placeCircle(session, player, *state) : std::nullopt) {
+            m_groundCircle =
+                world::GroundCircle{.centre = *hit, .radius = circle->radius, .acceptable = circle->acceptable};
+        }
     }
 }
 

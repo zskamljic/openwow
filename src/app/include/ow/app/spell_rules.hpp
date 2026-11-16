@@ -112,7 +112,7 @@ int spellKind(const SpellInfo& spell);
 // What the caster's spell modifiers add to `spell` for modifier op `op` (5 range, 14 cost, ...): the flat sum and
 // the percentage (100 + the percent sum, at least 0) over the spell's SpellFamilyFlags bits; nullopt when nothing
 // applies - another class's spell, AttributesEx3 0x20000000, or all zero. orig: 0x007FD970.
-inline constexpr std::uint8_t kSpellModRange = 5, kSpellModCost = 14;
+inline constexpr std::uint8_t kSpellModRange = 5, kSpellModRadius = 6, kSpellModCost = 14;
 inline constexpr std::uint8_t kSpellModCastTime = 10, kSpellModCooldown = 11, kSpellModGlobalCooldown = 21;
 std::optional<std::pair<std::int32_t, std::int32_t>> spellModifier(const SpellInfo& spell, const UnitState& caster,
                                                                    std::uint8_t op);
@@ -283,6 +283,17 @@ std::optional<std::uint8_t> checkRange(const SpellInfo& spell, const UnitState& 
 enum class PlaceState : std::uint8_t { Valid, Unable, Far };
 [[nodiscard]] PlaceState placeState(const SpellInfo& spell, const UnitState& caster,
                                     const std::optional<glm::vec3>& place);
+// The spell's area in yards: the larger of its first two effects' SpellRadius (radius + caster level * per level; the
+// third effect is not looked at), then SPELLMOD_RADIUS as (radius + flat) * pct / 100. orig: 0x008019C0.
+[[nodiscard]] float spellRadius(const SpellInfo& spell, const UnitState& caster);
+// The circle under a ground spell's targeting cursor: Spell-Shadow-Acceptable at a Valid place, `min(spellRadius,
+// 20)` yards (0x009F281C), else Spell-Shadow-Unacceptable; a radius of 0 is drawn 25/18 yards wide (0x009F98DC).
+// Nothing when Far. orig: WorldFrame_UpdateSpellTargetCursor @ 0x004F66C0 sets it, 0x004F8A40 draws it.
+struct PlaceCircle {
+    bool acceptable = false;
+    float radius = 0.0f;
+};
+[[nodiscard]] std::optional<PlaceCircle> placeCircle(const SpellInfo& spell, const UnitState& caster, PlaceState state);
 
 // The targets of a ground spell cast at `place` (the targeting cursor, T-0201): the source location
 // when the spell's Targets ask for one (0x20), else the destination (0x40), with no transport.

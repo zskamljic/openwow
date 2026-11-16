@@ -104,6 +104,9 @@ public:
     // no spell waits.
     std::optional<PlaceState> placeState(const client::Session& session, const world::PlayerController* player,
                                          const std::optional<glm::vec3>& place);
+    // The circle under the targeting cursor for `state` (placeCircle), nullopt when not targeting.
+    std::optional<PlaceCircle> placeCircle(const client::Session& session, const world::PlayerController* player,
+                                           PlaceState state);
     // A click on the world at `place`: casts the waiting spell there. The client sends it without a
     // range check of its own; the server answers "out of range".
     void castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place);

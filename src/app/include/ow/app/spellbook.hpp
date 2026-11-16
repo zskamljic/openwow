@@ -135,6 +135,8 @@ struct SpellInfo {
     std::array<std::int32_t, 3> basePoints{};
     std::array<float, 3> pointsPerLevel{};
     std::uint32_t maxLevel = 0;
+    // An effect's area (SpellRadius.dbc through EffectRadiusIndex): yards, and yards more for each caster level.
+    std::array<float, 3> radius{}, radiusPerLevel{};
     // What showing it as an aura reads (auras.hpp): SpellDispelType.dbc's id, and the aura vision the player needs
     // to see it (a bit number, 0: none).
     std::uint32_t dispel = 0, requiredAuraVision = 0;
@@ -196,6 +198,7 @@ private:
     // The rows a Spell.dbc row points at, read into `info` by find(): cast time, rune cost, range, icon.
     struct Links {
         std::uint32_t castTimes = 0, runeCost = 0, range = 0, icon = 0;
+        std::array<std::uint32_t, 3> radius{}; // EffectRadiusIndex
     };
     void readLinks(SpellInfo& info, const Links& links) const;
     // The spell's SkillLineAbility row indices (built on first use).
