@@ -6,6 +6,7 @@ add_library(ow_client STATIC
     src/gossip.cpp
     src/merchant.cpp
     src/quest.cpp
+    src/quest_givers.cpp
     src/loot.cpp
     src/macros.cpp
     src/movement_sender.cpp

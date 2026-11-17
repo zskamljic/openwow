@@ -568,6 +568,10 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     // as the object is made, so the spell checks and tooltips have it before anyone looks.
     if (object->type() == net::ObjectTypeId::Item || object->type() == net::ObjectTypeId::Container) {
         itemStats(object->u32(net::uf::OBJECT_FIELD_ENTRY));
+        // Item_AddToNameTable (0x0070AA40) once in the world: one of ours a quest needs asks the givers again.
+        if (m_gameUiInWorld && ownItem(*object)) {
+            questItemChanged(object->u32(net::uf::OBJECT_FIELD_ENTRY));
+        }
     }
     // A player, ours too, asks for its name as it is made: CGPlayer_C's post-init (0x006E8280) calls
     // CGUnit_C_GetDisplayName (0x0072A000) right after the unit's (0x0073FCC0), which queries the name cache.
@@ -582,9 +586,9 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     }
     // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
     // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.
-    // The original first skips givers hostile to us; AzerothCore answers those with status 0 (T-0276).
+    // A giver hostile to us has its status cleared instead (requestQuestGiverStatus).
     if (block.guid != playerGuid() && object::isQuestGiver(*object)) {
-        send(opcode::CMSG_QUESTGIVER_STATUS_QUERY, net::buildQuestGiverStatusQuery(block.guid));
+        requestQuestGiverStatus(*object);
     }
 }
 
@@ -596,7 +600,12 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
         }
         return;
     }
-    m_objects.apply(*blocks, now);
+    for (const auto& b : *blocks) {
+        // The field callbacks run as each block is applied, so a later block sees what an earlier one did.
+        const auto triggers = questGiverTriggers(b);
+        m_objects.apply(b, now);
+        runQuestGiverTriggers(triggers);
+    }
     for (const auto& b : *blocks) {
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
             askForCreatedObject(b);
@@ -669,7 +678,13 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
         }
         return;
     }
+    // One of our items going: its destructor (0x0070AFC0) asks the givers again when a quest needs it.
+    const auto* gone = m_objects.find(destroyed->guid);
+    const std::uint32_t ownEntry = gone != nullptr && ownItem(*gone) ? gone->u32(net::uf::OBJECT_FIELD_ENTRY) : 0;
     m_objects.destroy(destroyed->guid);
+    if (ownEntry != 0) {
+        questItemChanged(ownEntry);
+    }
     m_spells.forget(destroyed->guid);
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(destroyed->guid);
@@ -903,6 +918,10 @@ void Session::onSetForcedReactions(const net::WorldPacket& p, std::uint32_t) {
     // The client replaces the whole table (0x005D15D0 sets its count and rewrites every pair): an
     // empty packet removes every forced reaction.
     m_loginState.forcedReactions = std::move(*reactions);
+    // Then 0x0071F8F0 on our player, when there is one: the givers are asked again.
+    if (m_objects.find(playerGuid()) != nullptr) {
+        unitReactionChanged(playerGuid());
+    }
 }
 
 void Session::onBindPointUpdate(const net::WorldPacket& p, std::uint32_t) {

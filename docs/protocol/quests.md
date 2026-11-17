@@ -30,15 +30,49 @@ openwow: `object::isQuestGiver`, `Session::setQuestGiverStatus`.
 ### Who asks
 
 The original asks per object with `0x182` as it is made: vtable slot `+0x50` (`0x00729F40` for units,
-`0x007111A0` for game objects) checks our reaction to it (below 3, hostile: the status is cleared instead) and
-`+0x4C`, then `0x006D5080` -> `0x006D5000` sends the guid. In the captures that is one `0x182` per giver right
-after the first update in the world (13 at 664 s in `captures/2026-10-13-165914.owpk`, 8 at 326 s in
-`2026-10-11-185601.owpk`). openwow sends it for every quest giver created; the hostile filter is T-0276
-(AzerothCore answers a hostile giver with status 0 anyway).
+`0x007111A0` for game objects) checks the object's reaction to us (below 3, hostile: the status is cleared instead;
+a game object reacts as its creator, else by `GAMEOBJECT_FACTION`, neutral without one: `0x0070EDD0`) and `+0x4C`,
+then `0x006D5080` -> `0x006D5000` sends the guid. In the captures that is one `0x182` per giver right after the
+first update in the world (13 at 664 s in `captures/2026-10-13-165914.owpk`, 8 at 326 s in
+`2026-10-11-185601.owpk`). openwow: `Session::requestQuestGiverStatus`, with the app's reaction
+(`Session::setUnitReactionLookup`, `Hud::reaction`). The flight master's `0x1AA` in the same function: T-0456.
 
-`0x417` is **not** sent at world entry: its senders `0x006D50C0` and `0x006DC5A0` are reached from event paths
-(585, 663, 797, 1102 s in `2026-10-11-185601.owpk`, while playing; T-0276). AzerothCore pushes an empty `0x418`
-by itself right after login.
+`0x417` is **not** sent at world entry. Its senders are the objects' update-field callbacks, each sending once
+(two fields changing in one block send two; the client merges nothing):
+
+| callback | field (player, ours) | what it does |
+|---|---|---|
+| `0x006DF370` | a quest log slot's quest id (`PLAYER_QUEST_LOG_n_1`) | sends, then the quest log's work |
+| `0x006D9F20` | `PLAYER_FIELD_DAILY_QUESTS_1..25` | sends, then "DAILY_QUESTS_REMAINING" (not done) |
+| `0x006DA070` | `PLAYER_FIELD_COINAGE` | sends |
+| `0x006DA4A0` | a skill slot's value (low short) | sends when the value with its bonus differs from the old one and the skill line's SkillLine.dbc category is 9 (secondary) or 11 (profession) |
+| `0x0073F330` -> `0x0073D530` | `UNIT_FIELD_HEALTH` from <= 0 to > 0 | `0x006DC5A0` |
+| `0x006E0FD0` -> `0x006DF710` | `PLAYER_FLAGS` bit `0x10` (ghost) toggling | `0x006DC5A0`, then `0x0071F8F0` on our player: two |
+| `0x00707720` | an item of ours: `ITEM_FIELD_STACK_COUNT` | `0x005E1250` |
+
+`0x006DC5A0` walks the objects with `0x006D51F0` first: a creature we cannot talk to (`CGUnit_C_CanInteractAsNpc`)
+or a game object whose reaction to us is below 3 loses its status; then it sends `0x417`. `0x0071F8F0` (a unit's
+reaction to us may have changed) runs `0x006DC5A0` for our player and vtable `+0x50` for any other unit; the unit
+callbacks call it on `UNIT_FIELD_CHARMEDBY`/`SUMMONEDBY` (`0x00728D60`), `UNIT_FIELD_FACTIONTEMPLATE`
+(`0x00723680`), `UNIT_FIELD_BYTES_2` byte 1 (`0x00724D90`), `UNIT_FIELD_FLAGS` bits `0x180` (`0x0073C330`) and
+`PLAYER_DUEL_TEAM` (`0x006D1B20`); so do `SMSG_SET_FORCED_REACTIONS` (`0x005D15D0`) and the group and faction
+standing packets openwow does not handle yet (T-0457). `0x005E1250` (an item entry) sends when a quest in the log
+needs the item (questcache record `+0x1C44`); besides the count it runs when an item of ours is named
+(`Item_AddToNameTable` `0x0070AA40`, only once `GameUI_EnterWorld` set `0x00BD0792`) and destroyed (`0x0070AFC0`).
+The quest log's failed timers send too: `0x005E5840` (`SMSG_QUESTUPDATE_FAILEDTIMER`) and `0x005E57E0` (each rebuild
+while an expired timer's quest is not yet failed).
+
+The capture `2026-10-11-185601.owpk` has every case of the deaths: 585.5 s (health 0 -> 55: one), 663.6 s (health
+0 -> 27, `PLAYER_FLAGS` 0x4000 -> 0, no ghost bit: one), 797.7 s (health 0 -> 1 and the ghost bit: three, with the
+`0x006DF710` tutorial flag between), 1102 s (ghost bit off: two). AzerothCore pushes an empty `0x418` by itself
+right after login.
+
+openwow: `Session::questGiverTriggers`/`runQuestGiverTriggers` (`src/client/src/quest_givers.cpp`) find the changed
+fields of each block before it is applied and run the callbacks after; a field the server sends again unchanged
+runs nothing (the callbacks are assumed to run on a change). The item named is taken at its create (our item cache
+is not on disk, so waiting for its record would ask at login, which the original does not); the "in world" flag
+is `Session::setGameUiInWorld`, set when FrameXML is made. Without FrameXML (`--interim-hud`) the reaction and
+SkillLine lookups are unset: every unit counts as friendly and skills ask nothing.
 
 ## The status byte
 
@@ -69,7 +103,6 @@ own when a giver's status changes (creature 0xF130000337000325 got status 8 that
 
 - The markers themselves: font string or texture over each NPC, taking the status through the table
   above (and the `"!"`/`"?"` textures in Interface).
-- T-0276: the event-driven `0x417` and the hostile-giver filter of the per-object query.
 - The quest dialogs (`0x185` gossip list, `0x188` details, ...) - the other opcodes on the dispatcher,
   still in `docs/protocol/pending.md`.
 

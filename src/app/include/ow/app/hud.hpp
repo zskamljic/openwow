@@ -204,7 +204,11 @@ public:
     static std::string_view nameOf(const object::Object& o, client::Session& session);
     // How `unit` reacts to `other` (kReaction*; orig CGUnit_C::UnitReaction 0x007251C0): itself friendly, the
     // player through reactionOf (forced reactions first), anyone else by the faction-template test alone.
+    // A game object reacts as its creator, else by GAMEOBJECT_FACTION (0x0070EDD0).
     int reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const;
+    // Takes the session's forced reactions (SMSG_SET_FORCED_REACTIONS) when they changed: every frame, and before
+    // the session's own reaction lookups (the quest givers', which run as the packet is handled).
+    void syncForcedReactions(const client::Session& session);
     [[nodiscard]] const Factions& factions() const { return m_factions; }
 
 private:

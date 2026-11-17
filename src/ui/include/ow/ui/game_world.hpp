@@ -340,6 +340,8 @@ public:
                                     const std::optional<std::string>& /*code*/) {}
     virtual void questGiverQueryQuest(std::uint64_t /*npc*/, std::uint32_t /*quest*/) {}
     virtual void questGiverCompleteQuest(std::uint64_t /*npc*/, std::uint32_t /*quest*/) {}
+    /// CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY (0x006D50C0): the quest log's failed timers ask the givers again.
+    virtual void questGiverStatusMultipleQuery() {}
     /// The "npc" unit token (g_npcGuid 0x00BD07A8): the NPC whose window is open, which the window sets
     /// (0x0051FCE0) and clears (0x00512E60); 0 for none. Only the gossip sets it yet.
     [[nodiscard]] virtual std::uint64_t npcUnit() const { return 0; }

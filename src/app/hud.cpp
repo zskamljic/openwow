@@ -905,10 +905,7 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     // A forced reaction (SMSG_SET_FORCED_REACTIONS) wins over the template test from the player's
     // side. The server sends the whole table, so hand it over when it changed (it arrives at login).
-    if (session.loginState().forcedReactions != m_forcedReactions) {
-        m_factions.setForcedReactions(session.loginState().forcedReactions);
-        m_forcedReactions = session.loginState().forcedReactions;
-    }
+    syncForcedReactions(session);
     updateLife(session);
     if (m_sendChatPressed) {
         m_sendChatPressed = false;
@@ -1093,6 +1090,13 @@ void Hud::takeChat(client::Session& session) {
 }
 
 // --- names -------------------------------------------------------------------------------------
+
+void Hud::syncForcedReactions(const client::Session& session) {
+    if (session.loginState().forcedReactions != m_forcedReactions) {
+        m_factions.setForcedReactions(session.loginState().forcedReactions);
+        m_forcedReactions = session.loginState().forcedReactions;
+    }
+}
 
 int Hud::reactionOf(const object::Object& o, const client::Session& session) const {
     const auto* self = session.objects().find(session.playerGuid());
@@ -1711,13 +1715,26 @@ std::optional<glm::vec3> Hud::clickToMoveTargetPosition(client::Session& session
 }
 
 int Hud::reaction(const object::Object& unit, const object::Object& other, const client::Session& session) const {
-    if (unit.guid() == other.guid()) {
+    // A game object reacts as the unit that made it, else by its own faction template; without one it is neutral
+    // (orig: 0x0070EDD0).
+    const object::Object* subject = &unit;
+    if (unit.type() == net::ObjectTypeId::GameObject) {
+        const auto* creator = session.objects().find(unit.u64(uf::OBJECT_FIELD_CREATED_BY));
+        if (creator == nullptr ||
+            (creator->type() != net::ObjectTypeId::Unit && creator->type() != net::ObjectTypeId::Player)) {
+            const std::uint32_t faction = unit.u32(uf::GAMEOBJECT_FACTION);
+            return faction == 0 ? kReactionNeutral
+                                : m_factions.reaction(faction, other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+        }
+        subject = creator;
+    }
+    if (subject->guid() == other.guid()) {
         return kReactionFriendly;
     }
-    if (unit.guid() == session.playerGuid()) {
+    if (subject->guid() == session.playerGuid()) {
         return reactionOf(other, session);
     }
-    return m_factions.reaction(unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE), other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+    return m_factions.reaction(subject->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
 }
 
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) {

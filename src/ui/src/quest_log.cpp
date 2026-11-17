@@ -516,7 +516,7 @@ void QuestLog::pollCaches(GameWorld& world, std::vector<Event>& events) {
     });
 }
 
-// orig: 0x006DF370 (the status query to the givers it starts, 0x006D50C0, is T-0276's)
+// orig: 0x006DF370 (its status query to the givers, 0x006D50C0, is Session's: it watches the field)
 void QuestLog::onSlotChanged(GameWorld& world, std::size_t slot, const std::array<std::uint32_t, 5>& old,
                              std::vector<Event>& events) {
     rebuild(world);
@@ -614,9 +614,10 @@ void QuestLog::onUpdate(GameWorld& world, const net::QuestUpdate& update, std::v
         events.push_back(event("QUEST_WATCH_UPDATE", {static_cast<double>(indexOf(update.quest) + 1)}));
     };
     if (update.opcode == op::SMSG_QUESTUPDATE_FAILEDTIMER) {
-        // 0x005E5840: the row is failed unless it is complete.
+        // 0x005E5840: the row is failed unless it is complete, and the givers are asked again (0x006D50C0).
         if (const int i = indexOf(update.quest); i >= 0 && !isComplete(world, i, true)) {
             m_entries[static_cast<std::size_t>(i)].failed = true;
+            world.questGiverStatusMultipleQuery();
         }
     }
     if (failed) {
@@ -682,12 +683,14 @@ void QuestLog::rebuild(GameWorld& world) {
             continue;
         }
         m_entries.push_back({.id = id, .slot = static_cast<std::int32_t>(s)});
-        // A timer that ran out (the QUERY_TIME offset at 0x00C23AE8): failed unless complete (0x005E57E0).
+        // A timer that ran out (the QUERY_TIME offset at 0x00C23AE8): failed unless complete, and the givers are
+        // asked again (0x005E57E0 -> 0x006D50C0) on every rebuild until the server fails the quest.
         if (const auto timer = static_cast<std::int64_t>(fields[4]);
             timer != 0 && (fields[1] & kStateFailed) == 0 && now != 0 && timer - now - 1 < 0) {
             const int i = static_cast<int>(m_entries.size()) - 1;
             if (!isComplete(world, i, true)) {
                 m_entries[i].failed = true;
+                world.questGiverStatusMultipleQuery();
             }
         }
         if (std::ranges::find(m_headers, q->zoneOrSort) == m_headers.end()) {

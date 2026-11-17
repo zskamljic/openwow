@@ -140,8 +140,10 @@ struct WorldUi {
         frames = createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(),
                                                       pending->gpu->colorFormat(), *pending->fs, *pending->cvars,
                                                       pending->session->character(), world.get()));
+        auto* session = pending->session;
         pending.reset();
         if (frames != nullptr) {
+            session->setGameUiInWorld(); // GameUI_EnterWorld's flag (0x00BD0792)
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
             hud->setAutoInteract(frames->interface().cvars().find("autoInteract"));
             hud->setAutoStand(frames->interface().cvars().find("autoStand"));

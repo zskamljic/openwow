@@ -194,3 +194,205 @@ TEST_CASE("session: an npc's status goes away with the npc, and a bad packet cha
     CHECK(f.session().stats().parseErrors == errors + 1);
     CHECK(f.session().questGiverStatus(kNpc1) == 1);
 }
+
+// --- When the givers are asked again (T-0276): the field callbacks that end in 0x006D50C0 / 0x006DC5A0 / 0x0071F8F0.
+
+namespace {
+
+namespace uf = ow::net::uf;
+using ow::net::opcode::CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY;
+using ow::net::opcode::CMSG_QUESTGIVER_STATUS_QUERY;
+
+// How many 0x417 the session sent since the last call.
+std::size_t multipleQueries(ow::test::SessionFixture& f) {
+    const auto n = f.sent(CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY).size();
+    f.transport().clearSent();
+    return n;
+}
+
+// The questcache record of `quest`, needing item `item` (the layout quest_dialog_test.cpp builds).
+std::vector<std::uint8_t> questNeedingItem(std::uint32_t quest, std::uint32_t item) {
+    ByteWriter q;
+    q.put(quest);
+    for (int i = 0; i < 17; ++i) {
+        q.put(std::uint32_t{0});
+    }
+    q.put(0.0f);
+    for (int i = 0; i < 2 + 5 + 8 + 12 + 15; ++i) {
+        q.put(std::uint32_t{0});
+    }
+    q.put(std::uint32_t{0}).put(0.0f).put(0.0f).put(std::uint32_t{0});
+    q.cstring("Bandana Thieves").cstring("Bring 14 bandanas.").cstring("Details").cstring("").cstring("Done");
+    for (int i = 0; i < 4 * 4; ++i) {
+        q.put(std::uint32_t{0});
+    }
+    for (int i = 0; i < 6; ++i) { // the required items and their counts, in pairs
+        q.put(std::uint32_t{i == 0 ? item : 0U}).put(std::uint32_t{i == 0 ? 14U : 0U});
+    }
+    for (int i = 0; i < 4; ++i) {
+        q.cstring("");
+    }
+    return std::move(q).data();
+}
+
+} // namespace
+
+TEST_CASE("session: coming back to life and the ghost bit ask the givers, as the capture's deaths do") {
+    // Our player's fields in captures/2026-10-11-185601.owpk around its deaths (health, PLAYER_FLAGS); each step
+    // checks the 0x417 the original sent right after that update (0, 1, 1, 3 and 2 of them).
+    ow::test::SessionFixture f(
+        {{uf::UNIT_FIELD_HEALTH, 0}, {uf::UNIT_FIELD_MAXHEALTH, 100}, {uf::PLAYER_FLAGS, 0x4000}});
+    using Self = ow::test::SessionFixture;
+    CHECK(multipleQueries(f) == 0);
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_HEALTH, 0x37}}); // 585.5 s: alive (0x0073F330 -> 0x0073D530)
+    CHECK(multipleQueries(f) == 1);
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_HEALTH, 0}}); // 586.5 s: dead again, nothing
+    CHECK(multipleQueries(f) == 0);
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_HEALTH, 0x1B}, {uf::PLAYER_FLAGS, 0}}); // 663.6 s: alive, no ghost bit
+    CHECK(multipleQueries(f) == 1);
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_HEALTH, 0}, {uf::PLAYER_FLAGS, 0x4000}}); // 671.7 s: dead
+    CHECK(multipleQueries(f) == 0);
+    // 797.7 s: released - health 1 (alive again) and the ghost bit (0x006DF710: 0x006DC5A0, then 0x0071F8F0).
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_HEALTH, 1}, {uf::PLAYER_FLAGS, 0x10}});
+    CHECK(multipleQueries(f) == 3);
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_HEALTH, 0x1B}, {uf::PLAYER_FLAGS, 0}}); // 1102 s: resurrected
+    CHECK(multipleQueries(f) == 2);
+}
+
+TEST_CASE("session: the quest log, daily quests, money and a profession's skill ask the givers again") {
+    ow::test::SessionFixture f;
+    using Self = ow::test::SessionFixture;
+    f.transport().clearSent();
+    f.setValues(Self::kSelf, {{uf::PLAYER_QUEST_LOG_1_1 + (5 * 3), 783}}); // a quest in slot 3 (0x006DF370)
+    CHECK(multipleQueries(f) == 1);
+    f.setValues(Self::kSelf, {{uf::PLAYER_QUEST_LOG_1_1 + (5 * 3) + 1, 1}}); // its state field: no callback
+    CHECK(multipleQueries(f) == 0);
+    f.setValues(Self::kSelf, {{uf::PLAYER_QUEST_LOG_1_1 + (5 * 3), 783}}); // sent again unchanged: nothing
+    CHECK(multipleQueries(f) == 0);
+    f.setValues(Self::kSelf, {{uf::PLAYER_FIELD_DAILY_QUESTS_1 + 24, 11}}); // 0x006D9F20
+    CHECK(multipleQueries(f) == 1);
+    f.setValues(Self::kSelf, {{uf::PLAYER_FIELD_COINAGE, 125}}); // 0x006DA070
+    CHECK(multipleQueries(f) == 1);
+    // Two fields in one block: two callbacks, two queries (the client does not merge them).
+    f.setValues(Self::kSelf, {{uf::PLAYER_FIELD_COINAGE, 0}, {uf::PLAYER_QUEST_LOG_1_1, 7}});
+    CHECK(multipleQueries(f) == 2);
+
+    // Skills (0x006DA4A0): slot 0 Cooking (185, a secondary skill), slot 1 Frost (6, a class's own, category 7).
+    const auto skill = [](std::uint16_t slot, int field) {
+        return static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + (slot * 3) + field);
+    };
+    f.setValues(Self::kSelf, {{skill(0, 0), 185}, {skill(1, 0), 6}});
+    CHECK(multipleQueries(f) == 0); // the skill ids alone run no callback
+    f.setValues(Self::kSelf, {{skill(0, 1), (75U << 16) | 2}});
+    CHECK(multipleQueries(f) == 0); // without SkillLine.dbc nothing is known about it
+    f.session().setSkillCategoryLookup([](std::uint32_t line) -> std::optional<std::uint32_t> {
+        if (line == 185) {
+            return 9U;
+        }
+        return line == 6 ? std::optional(7U) : std::nullopt;
+    });
+    f.setValues(Self::kSelf, {{skill(0, 1), (75U << 16) | 3}});
+    CHECK(multipleQueries(f) == 1);
+    f.setValues(Self::kSelf, {{skill(0, 1), (150U << 16) | 3}}); // only the maximum changed: no callback
+    CHECK(multipleQueries(f) == 0);
+    f.setValues(Self::kSelf, {{skill(1, 1), (75U << 16) | 4}}); // Frost: not a profession
+    CHECK(multipleQueries(f) == 0);
+}
+
+TEST_CASE("session: a giver hostile to us is not asked, and a reaction change asks again or clears") {
+    ow::test::SessionFixture f;
+    using Self = ow::test::SessionFixture;
+    constexpr std::uint64_t kFriend = 0xF130000337000325ULL;
+    constexpr std::uint64_t kFoe = 0xF130000337000326ULL;
+    constexpr std::uint32_t kHostileTemplate = 14;
+    // The app's reaction (Hud::reaction): a unit of template 14 is hostile both ways, the rest friendly.
+    f.session().setUnitReactionLookup([](const ow::object::Object& unit, const ow::object::Object& other) {
+        const bool hostile = unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE) == kHostileTemplate ||
+                             other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE) == kHostileTemplate;
+        return hostile ? 1 : 4;
+    });
+    f.transport().clearSent();
+    const auto giver = [](std::uint32_t factionTemplate) {
+        return ow::test::Fields{{uf::UNIT_NPC_FLAGS, 0x2}, {uf::UNIT_FIELD_FACTIONTEMPLATE, factionTemplate}};
+    };
+    f.create(kFriend, ow::net::ObjectTypeId::Unit, giver(35));
+    f.create(kFoe, ow::net::ObjectTypeId::Unit, giver(kHostileTemplate));
+    // 0x00729F40 on create: only the friendly giver is asked.
+    auto queries = f.sent(CMSG_QUESTGIVER_STATUS_QUERY);
+    REQUIRE(queries.size() == 1);
+    CHECK(queries.front() == ow::net::buildQuestGiverStatusQuery(kFriend));
+    f.transport().clearSent();
+
+    // The foe turns friendly (its faction template, 0x00723680 -> 0x0071F8F0 -> vtable +0x50): it is asked now.
+    f.setValues(kFoe, {{uf::UNIT_FIELD_FACTIONTEMPLATE, 35}});
+    queries = f.sent(CMSG_QUESTGIVER_STATUS_QUERY);
+    REQUIRE(queries.size() == 1);
+    CHECK(queries.front() == ow::net::buildQuestGiverStatusQuery(kFoe));
+    CHECK(multipleQueries(f) == 0);
+
+    // The friend turns hostile: its status is cleared instead of asked.
+    ByteWriter status;
+    status.put(kFriend).put(std::uint8_t{8});
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, std::move(status).data());
+    REQUIRE(f.session().questGiverStatus(kFriend) == 8);
+    f.transport().clearSent();
+    f.setValues(kFriend, {{uf::UNIT_FIELD_FACTIONTEMPLATE, kHostileTemplate}});
+    CHECK(f.sent(CMSG_QUESTGIVER_STATUS_QUERY).empty());
+    CHECK(f.session().questGiverStatus(kFriend) == 0);
+    // UNIT_FIELD_FLAGS bits outside 0x180 are no reaction change; 0x100 is.
+    f.setValues(kFoe, {{uf::UNIT_FIELD_FLAGS, 0x8}});
+    CHECK(f.sent(CMSG_QUESTGIVER_STATUS_QUERY).empty());
+    f.setValues(kFoe, {{uf::UNIT_FIELD_FLAGS, 0x108}});
+    CHECK(f.sent(CMSG_QUESTGIVER_STATUS_QUERY).size() == 1);
+    f.transport().clearSent();
+
+    // Our own faction changing (0x0071F8F0 on our player -> 0x006DC5A0): the givers we cannot talk to lose their
+    // status, then one 0x417.
+    status = {};
+    status.put(kFoe).put(std::uint8_t{8});
+    f.deliver(ow::net::opcode::SMSG_QUESTGIVER_STATUS, std::move(status).data());
+    REQUIRE(f.session().questGiverStatus(kFoe) == 8);
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_FACTIONTEMPLATE, kHostileTemplate}});
+    CHECK(multipleQueries(f) == 1);
+    CHECK(f.session().questGiverStatus(kFoe) == 0);
+    // SMSG_SET_FORCED_REACTIONS ends in the same (0x005D15D0).
+    f.deliver(ow::net::opcode::SMSG_SET_FORCED_REACTIONS, std::vector<std::uint8_t>{0, 0, 0, 0});
+    CHECK(multipleQueries(f) == 1);
+}
+
+TEST_CASE("session: an item a quest in the log needs asks the givers again once the game UI is in the world") {
+    ow::test::SessionFixture f;
+    using Self = ow::test::SessionFixture;
+    constexpr std::uint32_t kQuest = 38;
+    constexpr std::uint32_t kBandana = 752;
+    constexpr std::uint32_t kLinen = 2589;
+    constexpr std::uint64_t kItem = 0x4000000000001001ULL;
+    constexpr std::uint64_t kOther = 0x4000000000001002ULL;
+    f.setValues(Self::kSelf, {{uf::PLAYER_QUEST_LOG_1_1, kQuest}});
+    (void)f.session().quest(kQuest); // the quest log asks the questcache
+    f.deliver(ow::net::opcode::SMSG_QUEST_QUERY_RESPONSE, questNeedingItem(kQuest, kBandana));
+    REQUIRE(f.session().quest(kQuest).record != nullptr);
+    const auto item = [](std::uint32_t entry, std::uint32_t count) {
+        return ow::test::Fields{
+            {uf::OBJECT_FIELD_ENTRY, entry},
+            {uf::ITEM_FIELD_OWNER, static_cast<std::uint32_t>(Self::kSelf)},
+            {uf::ITEM_FIELD_STACK_COUNT, count},
+        };
+    };
+    (void)multipleQueries(f);
+    // The login's items come before GameUI_EnterWorld: nothing (0x0070AA40 tests 0x00BD0792).
+    f.createStill(kItem, ow::net::ObjectTypeId::Item, item(kBandana, 1));
+    CHECK(multipleQueries(f) == 0);
+    // Its count changing asks (0x00707720), whenever it happens.
+    f.setValues(kItem, {{uf::ITEM_FIELD_STACK_COUNT, 2}});
+    CHECK(multipleQueries(f) == 1);
+    f.session().setGameUiInWorld();
+    f.createStill(kOther, ow::net::ObjectTypeId::Item, item(kLinen, 1)); // no quest needs it
+    CHECK(multipleQueries(f) == 0);
+    ByteWriter destroy;
+    destroy.put(kItem).put(std::uint8_t{0});
+    f.deliver(ow::net::opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data()); // 0x0070AFC0
+    CHECK(multipleQueries(f) == 1);
+    f.createStill(kItem, ow::net::ObjectTypeId::Item, item(kBandana, 1));
+    CHECK(multipleQueries(f) == 1);
+}

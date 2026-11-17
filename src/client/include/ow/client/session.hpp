@@ -249,6 +249,23 @@ public:
     // dropped, and the entry goes away with the npc.
     // The marker over its head ("!"/"?") is drawn later. orig: 0x006D11C0 / 0x006D1230, docs/protocol/quests.md
     std::uint8_t questGiverStatus(std::uint64_t npc) const;
+    // CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY (0x006D50C0): the server answers with every visible giver's status.
+    // The session sends it itself on the field changes the original's callbacks send it on (onUpdateObject's
+    // quest-giver triggers, docs/protocol/quests.md); this is for the callers outside it (the quest log's failed
+    // timers, a quest's item arriving).
+    void questGiverStatusMultipleQuery();
+    // `unit`'s reaction to `other` (CGUnit_C::UnitReaction 0x007251C0, 0 hated .. 7 exalted), which the app has the
+    // faction tables for. The quest-giver queries use it: a giver hostile to us (below 3) has its status cleared
+    // instead of asked (0x00729F40), as has one we cannot talk to (0x006D51F0). Unset, every unit is friendly.
+    using UnitReactionLookup = std::function<int(const object::Object& unit, const object::Object& other)>;
+    void setUnitReactionLookup(UnitReactionLookup lookup) { m_unitReaction = std::move(lookup); }
+    // SkillLine.dbc's category (row +4) of a skill line, nullopt for none: a profession's (11) or a secondary
+    // skill's (9) value changing asks the givers again (0x006DA4A0). Unset, a skill change asks nothing.
+    // The game UI entered the world (GameUI_EnterWorld 0x00528010 sets 0x00BD0792): from now on an item of ours
+    // made or destroyed that a quest in the log needs asks the givers again (Item_AddToNameTable's 0x005E1250).
+    void setGameUiInWorld() { m_gameUiInWorld = true; }
+    using SkillCategoryLookup = std::function<std::optional<std::uint32_t>(std::uint32_t skillLine)>;
+    void setSkillCategoryLookup(SkillCategoryLookup lookup) { m_skillCategory = std::move(lookup); }
 
     // Melee: ask the server to start (CMSG_ATTACKSWING) or stop (CMSG_ATTACKSTOP) attacking. As in
     // the client, the checks (range, facing, CanAttack) are ours to do before asking; the server
@@ -677,6 +694,35 @@ private:
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
     // The record an object the server just created makes us ask for (item stats, a quest giver's status).
     void askForCreatedObject(const net::UpdateBlock& block);
+    // The quest-giver queries a values block causes (quest_givers.cpp): the field callbacks that end in
+    // 0x006D50C0, 0x006DC5A0 or 0x0071F8F0, in the order of the fields, found before the block is applied.
+    enum class QuestGiverTrigger : std::uint8_t {
+        Query,
+        Refresh,
+        GhostToggled,
+        ReactionChanged,
+        SkillChanged,
+        ItemCount,
+    };
+    struct QuestGiverTriggers {
+        std::uint64_t guid = 0;
+        // The trigger and its argument: SkillChanged's slot << 16 | old value, ItemCount's item entry.
+        std::vector<std::pair<QuestGiverTrigger, std::uint32_t>> list;
+    };
+    [[nodiscard]] QuestGiverTriggers questGiverTriggers(const net::UpdateBlock& block) const;
+    void runQuestGiverTriggers(const QuestGiverTriggers& triggers);
+    // vtable +0x50 (0x00729F40 units, 0x007111A0 game objects): asks for one giver's status, or clears it.
+    void requestQuestGiverStatus(const object::Object& o);
+    // 0x006DC5A0: clears the givers we can no longer talk to (0x006D51F0), then asks for every status.
+    void refreshQuestGivers();
+    // 0x0071F8F0: a unit's reaction to us may have changed.
+    void unitReactionChanged(std::uint64_t guid);
+    // 0x005E1250: an item of ours with `entry` came, went or changed its count; a quest in the log that needs it
+    // asks the givers again.
+    void questItemChanged(std::uint32_t entry);
+    // An item or bag whose ITEM_FIELD_OWNER is our player.
+    [[nodiscard]] bool ownItem(const object::Object& o) const;
+    [[nodiscard]] int unitReaction(const object::Object& unit, const object::Object& other) const;
     void onMove(const net::WorldPacket& p, std::uint32_t now);
     void onMonsterMove(const net::WorldPacket& p, std::uint32_t now);
     void onDestroyObject(const net::WorldPacket& p, std::uint32_t now);
@@ -849,6 +895,9 @@ private:
     std::unordered_map<std::uint32_t, std::optional<net::ItemStats>> m_items; // by entry; nullopt: asked
     // Quest givers we were told about: npc guid -> the server's status byte, kept until the npc goes.
     std::unordered_map<std::uint64_t, std::uint8_t> m_questGiverStatus;
+    UnitReactionLookup m_unitReaction;
+    SkillCategoryLookup m_skillCategory;
+    bool m_gameUiInWorld = false;
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.
     AttackTargets m_attacks;

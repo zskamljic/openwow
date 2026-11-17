@@ -96,6 +96,7 @@ public:
                             const std::optional<std::string>& code) override;
     void questGiverQueryQuest(std::uint64_t npc, std::uint32_t quest) override;
     void questGiverCompleteQuest(std::uint64_t npc, std::uint32_t quest) override;
+    void questGiverStatusMultipleQuery() override;
     [[nodiscard]] std::uint64_t npcUnit() const override { return m_npcUnit; }
     void setNpcUnit(std::uint64_t guid) override { m_npcUnit = guid; }
     [[nodiscard]] bool npcInteractionHolds(std::uint64_t npc) const override;

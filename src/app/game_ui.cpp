@@ -121,6 +121,16 @@ HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
             .attributesEx4 = info->attributes[4],
         };
     });
+    // The quest givers' reaction tests (Session::setUnitReactionLookup) and SkillLine.dbc's categories for 0x006DA4A0.
+    session.setUnitReactionLookup([&hud, &session](const object::Object& unit, const object::Object& other) {
+        hud.syncForcedReactions(session);
+        return hud.reaction(unit, other, session);
+    });
+    session.setSkillCategoryLookup([db](std::uint32_t skillLine) -> std::optional<std::uint32_t> {
+        const auto lines = db != nullptr ? db->table<db::schema::SkillLine>() : std::unexpected(std::string());
+        const auto row = lines ? lines->get().find(skillLine) : std::nullopt;
+        return row ? std::optional(row->getUInt32(db::schema::SkillLine::kCategory)) : std::nullopt;
+    });
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
             m_itemDisplays = &table->get();
@@ -187,6 +197,7 @@ void HudWorld::selectGossipOption(std::uint64_t npc, std::uint32_t menuId, std::
 void HudWorld::questGiverQueryQuest(std::uint64_t npc, std::uint32_t quest) {
     m_session->questGiverQueryQuest(npc, quest);
 }
+void HudWorld::questGiverStatusMultipleQuery() { m_session->questGiverStatusMultipleQuery(); }
 void HudWorld::questGiverCompleteQuest(std::uint64_t npc, std::uint32_t quest) {
     m_session->questGiverCompleteQuest(npc, quest);
 }
@@ -655,7 +666,11 @@ void HudWorld::setAction(std::size_t slot, std::uint32_t value) {
     }
 }
 
-HudWorld::~HudWorld() { m_session->setSpellShowLookup({}); }
+HudWorld::~HudWorld() {
+    m_session->setSpellShowLookup({});
+    m_session->setUnitReactionLookup({});
+    m_session->setSkillCategoryLookup({});
+}
 
 std::optional<ui::UnitCastView> HudWorld::cast(std::uint64_t caster) const {
     const auto* c = m_session->spells().castOf(caster);
