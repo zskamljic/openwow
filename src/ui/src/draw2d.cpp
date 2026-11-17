@@ -524,14 +524,24 @@ void Draw2d::begin(const gx::FrameContext& frame) {
     m_frame = &frame;
     m_vertices.clear();
     m_batches.clear();
+    m_recorders.clear();
+}
+
+void Draw2d::record(Recorder recorder) {
+    Batch batch;
+    batch.first = static_cast<std::uint32_t>(m_vertices.size());
+    batch.recorder = m_recorders.size();
+    m_batches.push_back(batch);
+    m_recorders.push_back(std::move(recorder));
 }
 
 void Draw2d::use(ImageId image, QuadStyle style, ImageId mask) {
     if (image == 0) {
         style.repeat = false; // the atlas is always clamped
     }
-    if (m_batches.empty() || m_batches.back().image != image || m_batches.back().style.additive != style.additive ||
-        m_batches.back().style.repeat != style.repeat || m_batches.back().mask != mask) {
+    if (m_batches.empty() || m_batches.back().recorder != kNoRecorder || m_batches.back().image != image ||
+        m_batches.back().style.additive != style.additive || m_batches.back().style.repeat != style.repeat ||
+        m_batches.back().mask != mask) {
         m_batches.push_back(
             {.image = image, .first = static_cast<std::uint32_t>(m_vertices.size()), .style = style, .mask = mask});
     }
@@ -699,7 +709,7 @@ void Draw2d::quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color) 
 }
 
 void Draw2d::end() {
-    if (!m_built || m_frame == nullptr || m_vertices.empty()) {
+    if (!m_built || m_frame == nullptr || m_batches.empty()) {
         return;
     }
     const gx::FrameContext& frame = *m_frame;
@@ -707,7 +717,9 @@ void Draw2d::end() {
     if (buffer.size() < m_vertices.size() * sizeof(Vertex)) {
         return; // create() sizes it; never smaller
     }
-    std::memcpy(buffer.mapped().data(), m_vertices.data(), m_vertices.size() * sizeof(Vertex));
+    if (!m_vertices.empty()) {
+        std::memcpy(buffer.mapped().data(), m_vertices.data(), m_vertices.size() * sizeof(Vertex));
+    }
 
     const auto& cmd = frame.cmd;
     cmd.bindVertexBuffers(0, {buffer.handle()}, {0});
@@ -717,6 +729,13 @@ void Draw2d::end() {
     const auto total = static_cast<std::uint32_t>(m_vertices.size());
     for (std::size_t i = 0; i < m_batches.size(); ++i) {
         const Batch& batch = m_batches[i];
+        if (batch.recorder != kNoRecorder) {
+            m_recorders[batch.recorder](frame);
+            cmd.bindVertexBuffers(0, {buffer.handle()}, {0});
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipeline);
+            additive = false;
+            continue;
+        }
         const std::uint32_t last = i + 1 < m_batches.size() ? m_batches[i + 1].first : total;
         if (last == batch.first) {
             continue; // its quads were dropped (over kMaxVertices)
@@ -725,22 +744,27 @@ void Draw2d::end() {
             additive = batch.style.additive;
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, additive ? *m_additivePipeline : *m_pipeline);
         }
-        vk::DescriptorSet set = *m_set;
-        if (batch.image != 0) {
-            const ImageEntry& entry = m_images[batch.image - 1];
-            set = batch.style.repeat ? *entry.repeatSet : *entry.set;
-        }
-        const vk::DescriptorSet maskSet = batch.mask != 0 ? *m_images[batch.mask - 1].set : *m_set;
-        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {set, maskSet}, {});
-        std::uint32_t rgba = 0; // the atlas
-        if (batch.image != 0) {
-            rgba = batch.mask != 0 ? 2u : 1u;
-        }
-        const PushConstants push{.extent = extent, .rgba = rgba};
-        cmd.pushConstants<PushConstants>(
-            *m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, push);
-        cmd.draw(last - batch.first, 1, batch.first, 0);
+        drawBatch(cmd, batch, last, extent);
     }
+}
+
+void Draw2d::drawBatch(const vk::raii::CommandBuffer& cmd, const Batch& batch, std::uint32_t last,
+                       glm::vec2 extent) const {
+    vk::DescriptorSet set = *m_set;
+    if (batch.image != 0) {
+        const ImageEntry& entry = m_images[batch.image - 1];
+        set = batch.style.repeat ? *entry.repeatSet : *entry.set;
+    }
+    const vk::DescriptorSet maskSet = batch.mask != 0 ? *m_images[batch.mask - 1].set : *m_set;
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0, {set, maskSet}, {});
+    std::uint32_t rgba = 0; // the atlas
+    if (batch.image != 0) {
+        rgba = batch.mask != 0 ? 2u : 1u;
+    }
+    const PushConstants push{.extent = extent, .rgba = rgba};
+    cmd.pushConstants<PushConstants>(*m_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment,
+                                     0, push);
+    cmd.draw(last - batch.first, 1, batch.first, 0);
 }
 
 } // namespace ow::ui

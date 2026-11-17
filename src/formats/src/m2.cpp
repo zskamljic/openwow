@@ -409,6 +409,14 @@ const M2Attachment* M2Model::findAttachment(std::uint32_t id) const {
     return index >= 0 && static_cast<std::size_t>(index) < attachments.size() ? &attachments[index] : nullptr;
 }
 
+const M2Camera* M2Model::findCamera(std::uint32_t type) const {
+    if (type >= cameraLookup.size()) {
+        return nullptr;
+    }
+    const auto index = cameraLookup[type];
+    return index != 0xFFFF && index < cameras.size() ? &cameras[index] : nullptr;
+}
+
 std::optional<std::size_t> M2Model::findKeyBone(std::uint32_t id) const {
     if (id >= keyBoneLookup.size()) {
         return std::nullopt;
@@ -548,6 +556,7 @@ void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
         }
     }
     m.attachmentLookup = readArray<std::int16_t>(d, arrayAt(d, 0xF8));
+    m.cameraLookup = readArray<std::uint16_t>(d, arrayAt(d, 0x118)); // the cameras' lookup, read with these
 }
 
 // M2Sequence (64 bytes): id, variation, duration, moveSpeed, flags, frequency, pad, replay

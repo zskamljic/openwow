@@ -2071,6 +2071,16 @@ int setGlow(lua_State* L) {
     frameSelf(L).model.glow = static_cast<float>(modelNumber(L, "SetGlow(value)"));
     return 0;
 }
+// SetFacing(facing) / GetFacing() (orig: 0x009606E0, 0x00961040): the model's facing in radians (+0x328), which
+// PlayerModel:SetRotation sets too (the original answers 0.61 after Model_OnLoad's SetRotation(0.61)).
+int setFacing(lua_State* L) {
+    frameSelf(L).model.facing = static_cast<float>(modelNumber(L, "SetFacing(facing)"));
+    return 0;
+}
+int getFacing(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).model.facing);
+    return 1;
+}
 
 constexpr std::array<luaL_Reg, 21> kModelMethods{
     luaL_Reg{.name = "SetModel", .func = setModel},
@@ -2080,8 +2090,8 @@ constexpr std::array<luaL_Reg, 21> kModelMethods{
     luaL_Reg{.name = "SetSequence", .func = setSequence},
     luaL_Reg{.name = "SetSequenceTime", .func = accept},
     luaL_Reg{.name = "SetPosition", .func = accept},
-    luaL_Reg{.name = "SetFacing", .func = accept},
-    luaL_Reg{.name = "GetFacing", .func = returnZero},
+    luaL_Reg{.name = "SetFacing", .func = setFacing},
+    luaL_Reg{.name = "GetFacing", .func = getFacing},
     luaL_Reg{.name = "SetLight", .func = accept},
     luaL_Reg{.name = "SetFogColor", .func = setFogColor},
     luaL_Reg{.name = "GetFogColor", .func = getFogColor},

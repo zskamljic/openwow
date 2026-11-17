@@ -302,6 +302,11 @@ public:
         float fogNear = 0.0f, fogFar = 0.0f;
         float glow = 0.0f;   ///< glow=, SetGlow
         float facing = 0.0f; ///< PlayerModel:SetRotation, radians
+        /// PlayerModel:SetUnit's unit (orig: +0x368; 0 none). The client copies the unit's model when SetUnit or
+        /// RefreshUnit finds the unit (0x005977E0 -> 0x005975E0) and shows that copy until the next one: each copy
+        /// is a new `unitSerial`, which the host takes as the moment to look at the unit again.
+        std::uint64_t unit = 0;
+        std::uint32_t unitSerial = 0;
         /// A light of a ModelFFX light set (orig: a CGxLight; AddLight's parse 0x00960A10). Colours are times
         /// their intensity, each channel first clamped to 0..1 and kept as a byte.
         struct Light {

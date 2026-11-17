@@ -5,6 +5,8 @@
 /// systems behind them.
 
 #include "lua_helpers.hpp"
+#include "ow/object/unit.hpp"
+#include "ow/ui/game_world.hpp"
 #include "ow/ui/minimap.hpp"
 
 #include <glm/vec4.hpp>
@@ -308,13 +310,34 @@ constexpr auto kMinimapMethods = std::to_array<luaL_Reg>({
 
 // --- PlayerModel ---------------------------------------------------------------------------------
 
-// SetUnit("unit") (orig: 0x005978E0): shows the unit's model; a unit that does not resolve leaves the
-// model as it is, which is every unit until the UI sees objects.
+/// The unit's model copied into a PlayerModel (orig: 0x005977E0): the GUID kept, and when the unit is there (any
+/// unit: type mask 8) a new copy.
+void showUnit(lua_State* L, Frame& frame, std::uint64_t guid) {
+    frame.model.unit = guid;
+    const GameWorld* world = lua::worldOf(L);
+    const auto* unit = world != nullptr ? world->objects().find(guid) : nullptr;
+    if (unit != nullptr && object::isUnit(*unit)) {
+        ++frame.model.unitSerial;
+    }
+}
+// SetUnit("unit") (orig: 0x005978E0): the unit's GUID (0x0060C1C0: none for a token that is not one, which changes
+// nothing), its model shown.
 int setUnit(lua_State* L) {
-    frameSelf(L);
+    Frame& frame = frameSelf(L);
     if (lua_isstring(L, 2) == 0) {
         return lua::raise(L, "Usage: SetUnit(\"unit\")");
     }
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint64_t guid = world != nullptr ? resolveUnit(*world, lua_tostring(L, 2)).guid : 0;
+    if (guid != 0) {
+        showUnit(L, frame, guid);
+    }
+    return 0;
+}
+// RefreshUnit() (orig: 0x00597B00): the kept unit's model copied again.
+int refreshUnit(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    showUnit(L, frame, frame.model.unit);
     return 0;
 }
 // SetRotation(radians) (orig: 0x00597A10): the model's facing.
@@ -330,7 +353,7 @@ int setModelRotation(lua_State* L) {
 constexpr auto kPlayerModelMethods = std::to_array<luaL_Reg>({
     {.name = "SetUnit", .func = setUnit},
     {.name = "SetRotation", .func = setModelRotation},
-    {.name = "RefreshUnit", .func = accept},
+    {.name = "RefreshUnit", .func = refreshUnit},
     {.name = "SetCreature", .func = accept},
 });
 

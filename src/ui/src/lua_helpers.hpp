@@ -23,6 +23,9 @@
 namespace ow::ui {
 class GameWorld;
 }
+namespace ow::object {
+class Object;
+}
 
 namespace ow::ui::lua {
 
@@ -273,6 +276,17 @@ inline int truncatedSlotArg(lua_State* L, int arg, const char* usage) {
     const int value = truncatedArg(L, arg, usage);
     return value == std::numeric_limits<int>::min() ? value : value - 1;
 }
+
+/// `count` zeros, the answer of many functions without their object.
+inline void pushZeros(lua_State* L, int count) {
+    for (int i = 0; i < count; ++i) {
+        lua_pushnumber(L, 0);
+    }
+}
+
+/// The unit `token` names (orig: 0x0060C1F0, the object manager's unit lookup, type mask 8); null for none, or
+/// without the world. unit_api.cpp.
+const object::Object* unitOf(lua_State* L, std::string_view token);
 
 /// 1 or nil, the client's usual boolean.
 inline int pushFlag(lua_State* L, bool value) {

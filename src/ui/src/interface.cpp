@@ -311,6 +311,9 @@ void Interface::enterWorld() {
     m_inWorld = true;
     m_script->fireEvent("PLAYER_LOGIN");
     m_script->fireEvent("PLAYER_ENTERING_WORLD");
+    // orig: 0x00528010 then clears the pet info (0x005D6E60 -> 0x005D6900 with no pet), which always ends in
+    // 0x005D4AD0's PET_BAR_UPDATE: PetPaperDollFrame hides the Pets tab on it when there is no pet or companion.
+    m_script->fireEvent("PET_BAR_UPDATE");
 }
 
 void Interface::applyUiScale() {

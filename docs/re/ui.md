@@ -521,6 +521,8 @@ fogFar="1200" glow="0.08"`, `<FogColor r="0.25" g="0.06" b="0.015"/>`). **SetCur
   but for a shake at 21.9..24.5 s of the 66.7 s loop), target (-10.28, -0.04, 2.44); one ambient-only light
   (0.72, 0.83, 0.93) x 1.3.
 
+PlayerModel frames in the world (SetUnit, their camera and light): docs/re/paperdoll.md "The model" (T-0348).
+
 Ours: `ui::Frame::model` holds the scene's state; `app::GlueModelScene` (glue_model.hpp) draws the first shown
 Model frame with a model through a map-less `world::World` (`m2CameraView`, `World::setSceneLight` with the
 model's lights and the frame's fog), under the 2D layer. Its framing matches the original's capture; the

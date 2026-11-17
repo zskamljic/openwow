@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <expected>
 #include <flat_map>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -153,6 +154,11 @@ public:
 
     void begin(const gx::FrameContext& frame);
     void end();
+    // Something else recorded at this point of the 2D layer, in order with the quads around it (a model frame's
+    // 3D scene): end() calls it between the quads before and after, then binds the 2D state again. It may change
+    // the viewport and scissor but must leave them as the full frame.
+    using Recorder = std::function<void(const gx::FrameContext& frame)>;
+    void record(Recorder recorder);
 
     void rect(Rect r, glm::vec4 color);
     // An outline of `thickness` pixels just inside `r`.
@@ -213,7 +219,9 @@ private:
         std::uint32_t first = 0;
         QuadStyle style;
         ImageId mask = 0;
+        std::size_t recorder = kNoRecorder; ///< an index into m_recorders: a record() point, no quads
     };
+    static constexpr std::size_t kNoRecorder = static_cast<std::size_t>(-1);
     struct ImageEntry {
         gx::Image image;
         vk::raii::DescriptorSet set{nullptr};
@@ -227,6 +235,8 @@ private:
     void use(ImageId image) { use(image, QuadStyle{}); }
     void use(ImageId image, QuadStyle style, ImageId mask = 0);
     void quad(float x, float y, float w, float h, float u, float v, float uw, float vh, std::uint32_t color);
+    // One batch's quads (vertices first..last), its textures bound.
+    void drawBatch(const vk::raii::CommandBuffer& cmd, const Batch& batch, std::uint32_t last, glm::vec2 extent) const;
     // Any four corners (in order around the quad), solid.
     void quad(const std::array<glm::vec2, 4>& corners, std::uint32_t color);
     // A new atlas image and its descriptor set.
@@ -247,7 +257,8 @@ private:
     std::array<gx::Buffer, gx::Renderer::kFramesInFlight> m_buffers;
     GlyphAtlas m_glyphs;
     std::vector<Vertex> m_vertices;
-    std::vector<Batch> m_batches; // this frame's, in drawing order
+    std::vector<Batch> m_batches;      // this frame's, in drawing order
+    std::vector<Recorder> m_recorders; // this frame's record() points
     const gx::FrameContext* m_frame = nullptr;
     bool m_built = false, m_overflowed = false;
 };

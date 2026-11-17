@@ -13,6 +13,7 @@
 #include "ow/app/icons.hpp"
 #include "ow/app/minimap_map.hpp"
 #include "ow/app/ui_input.hpp"
+#include "ow/app/ui_model.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
@@ -239,7 +240,7 @@ public:
     static std::expected<std::unique_ptr<GameUi>, std::string>
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world);
-    GameUi(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
+    GameUi(Token token, SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();
     GameUi(const GameUi&) = delete;
@@ -288,6 +289,7 @@ private:
     std::unique_ptr<ui::Draw2d> m_draw;
     IconCache m_images;
     MinimapMap m_minimap;
+    UiModelScenes m_models; // the PlayerModel frames' units
     std::unique_ptr<ui::Interface> m_ui;
     ui::GlueRenderer m_renderer;
     ui::Screen m_screen; // the UI's size, which the input router reads

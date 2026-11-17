@@ -21,6 +21,20 @@
 
 namespace ow::ui {
 
+// The unit `token` names (lua_helpers.hpp).
+const object::Object* lua::unitOf(lua_State* L, std::string_view token) {
+    const GameWorld* world = lua::worldOf(L);
+    if (world == nullptr) {
+        return nullptr;
+    }
+    const UnitToken t = resolveUnit(*world, token);
+    if (!t.valid) {
+        return nullptr;
+    }
+    const auto* o = world->objects().find(t.guid);
+    return o != nullptr && object::isUnit(*o) ? o : nullptr;
+}
+
 namespace {
 
 namespace uf = net::uf;
@@ -38,19 +52,7 @@ std::uint64_t guidOf(lua_State* L, std::string_view token) {
     return world != nullptr ? resolveUnit(*world, token).guid : 0;
 }
 
-/// The unit `token` names (orig: 0x0060C1F0, the object manager's unit lookup, type mask 8); null for none.
-const object::Object* unitOf(lua_State* L, std::string_view token) {
-    const GameWorld* world = lua::worldOf(L);
-    if (world == nullptr) {
-        return nullptr;
-    }
-    const UnitToken t = resolveUnit(*world, token);
-    if (!t.valid) {
-        return nullptr;
-    }
-    const auto* o = world->objects().find(t.guid);
-    return o != nullptr && object::isUnit(*o) ? o : nullptr;
-}
+using lua::unitOf;
 
 bool isPlayerToken(std::string_view token) { return core::iequals(token, "player"); }
 

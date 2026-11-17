@@ -39,12 +39,7 @@ void pushNils(lua_State* L, int count) {
         lua_pushnil(L);
     }
 }
-void pushZeros(lua_State* L, int count) {
-    for (int i = 0; i < count; ++i) {
-        lua_pushnumber(L, 0);
-    }
-}
-using lua::checkInt, lua::checkString, lua::pushFlag;
+using lua::checkInt, lua::checkString, lua::pushFlag, lua::pushZeros;
 
 bool isPlayer(std::string_view unit) { return core::iequals(unit, "player"); }
 
@@ -609,18 +604,6 @@ int createWorldMapArrowFrame(lua_State* L) {
     }
     return 0;
 }
-// UnitCharacterPoints("unit") (orig: 0x00610FB0): talent and skill points, 0 and 0 without the player.
-int unitCharacterPoints(lua_State* L) {
-    checkString(L, 1, "Usage: UnitCharacterPoints(\"unit\")");
-    pushZeros(L, 2);
-    return 2;
-}
-// UnitStat("unit", index) (orig: 0x00610300): base, effective, positive and negative; 0 four times without
-// the unit.
-int unitStat(lua_State* L) {
-    pushZeros(L, 4);
-    return 4;
-}
 // GetChannelDisplayInfo(index) (orig: 0x004FF580): nothing past the channel list, which is empty.
 int getChannelDisplayInfo(lua_State* L) {
     checkInt(L, 1, "Usage: GetChannelDisplayInfo(index)");
@@ -661,13 +644,6 @@ int initWorldMapPing(lua_State* L) {
 int unitThreatSituation(lua_State* L) {
     checkString(L, 1, R"(Usage: UnitThreatSituation("unit" [, "mob"]))");
     return 0;
-}
-// GetAttackPowerForStat(stat, value) (orig: GetAttackPowerForStat): 0 without the player.
-int getAttackPowerForStat(lua_State* L) {
-    if (lua_isnumber(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
-        return lua::raise(L, "Usage: Script_GetAttackPowerForStat(stat, value)");
-    }
-    return returnZero(L);
 }
 // GetSendMailPrice() (orig: GetSendMailPrice, the table at 0x00ACE610): 30 copper an attachment, at least
 // 30; nothing is attached.
@@ -742,12 +718,6 @@ int unitIsPVPFreeForAll(lua_State* L) {
     checkString(L, 1, "Usage: UnitIsPVPFreeForAll(\"unit\")");
     return returnNil(L);
 }
-// UnitArmor("unit") (orig: 0x00610EC0): base, effective, armor, positive, negative; 0 without the unit.
-int unitArmor(lua_State* L) {
-    checkString(L, 1, "Usage: UnitArmor(\"unit\")");
-    pushZeros(L, 5);
-    return 5;
-}
 
 // GetDungeonDifficulty / GetRaidDifficulty (orig: 0x00515790, 0x00515810): outside a group the player's own
 // setting (0x00BD0898, 0x00BD089C, from 0) plus one, twice; before the server sets it, 1 and 1.
@@ -810,28 +780,6 @@ int getNumTitles(lua_State* L) {
     lua_pushnumber(L, owner(L).environment().maxTitleId + 1);
     return 1;
 }
-// GetCombatRating(index) (orig: 0x0060DDB0): ratings 1 to 25; 0 without the player.
-int getCombatRating(lua_State* L) {
-    const int index = checkInt(L, 1, "Usage: GetCombatRating(ratingIndex)");
-    if (index < 1 || index > 25) {
-        return lua::raise(L, "ratingIndex is in the range 1 .. {}", 25);
-    }
-    return returnZero(L);
-}
-// UnitResistance("unit", index) (orig: 0x006101A0): base, total, bonus, malus; 0 four times without the unit.
-int unitResistance(lua_State* L) {
-    if (lua_isstring(L, 1) != 0 && lua_isnumber(L, 2) != 0 && lua_tonumber(L, 2) > 6) {
-        return lua::raise(L, "Invalid resistance index in UnitResistance");
-    }
-    pushZeros(L, 4);
-    return 4;
-}
-// UnitAttackSpeed("unit") (orig: 0x00610A00): 0 and nil without the unit.
-int unitAttackSpeed(lua_State* L) {
-    lua_pushnumber(L, 0);
-    lua_pushnil(L);
-    return 2;
-}
 int zeros2(lua_State* L) {
     pushZeros(L, 2);
     return 2;
@@ -839,14 +787,6 @@ int zeros2(lua_State* L) {
 int zeros4(lua_State* L) {
     pushZeros(L, 4);
     return 4;
-}
-int zeros6(lua_State* L) {
-    pushZeros(L, 6);
-    return 6;
-}
-int zeros7(lua_State* L) {
-    pushZeros(L, 7);
-    return 7;
 }
 // GetBattlefieldPosition(index) / GetBattlefieldFlagPosition(index) (orig: 0x0054C2E0, 0x0054DCC0): 0, 0,
 // nil for a position that is not there.
@@ -1134,11 +1074,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsRaidOfficer", .func = returnNil},            // orig: 0x00573B00
     {.name = "PetHasActionBar", .func = returnNil},          // orig: 0x005D3720
     {.name = "SetGuildRosterSelection", .func = setGuildRosterSelection},
-    {.name = "UnitCharacterPoints", .func = unitCharacterPoints},
-    {.name = "UnitStat", .func = unitStat},
     // the third round
-    {.name = "CombatLogAddFilter", .func = accept}, // no combat log entries to filter yet
-    {.name = "GetAttackPowerForStat", .func = getAttackPowerForStat},
+    {.name = "CombatLogAddFilter", .func = accept},      // no combat log entries to filter yet
     {.name = "GetGuildRosterMOTD", .func = emptyString}, // no guild
     {.name = "GetMouseFocus", .func = returnNil},        // the input router's hover is not handed to Lua yet
     {.name = "GetNumVoiceSessionMembersBySessionID", .func = accept}, // nothing for a session that is not there
@@ -1154,23 +1091,19 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetMapInfo", .func = getMapInfo},
     {.name = "GetLootMethod", .func = getLootMethod},
     {.name = "GetSkillLineInfo", .func = getSkillLineInfo},
-    {.name = "GetCritChanceFromAgility", .func = returnZero}, // orig: 0x0060E130, 0 without the player
-    {.name = "CombatLogGetNumEntries", .func = returnZero},   // orig: 0x0074FA70, no entries yet
+    {.name = "CombatLogGetNumEntries", .func = returnZero}, // orig: 0x0074FA70, no entries yet
     {.name = "GetLootThreshold", .func = getLootThreshold},
     {.name = "GetCurrentMapContinent", .func = returnZero},
-    {.name = "GetUnitMaxHealthModifier", .func = returnZero}, // orig: 0x00612870, 0 without the unit
     {.name = "CombatLogSetCurrentEntry", .func = combatLogSetCurrentEntry},
-    {.name = "GetOptOutOfLoot", .func = returnNil},                   // orig: 0x0052C2D0, its flag starts clear
-    {.name = "IsReferAFriendLinked", .func = returnNil},              // orig: 0x0051D1B0, nil without the unit
-    {.name = "GetCurrentMapDungeonLevel", .func = returnZero},        // orig: 0x00544FC0, no map shown
-    {.name = "GetUnitHealthRegenRateFromSpirit", .func = returnZero}, // orig: 0x00612980, 0 without the unit
+    {.name = "GetOptOutOfLoot", .func = returnNil},            // orig: 0x0052C2D0, its flag starts clear
+    {.name = "IsReferAFriendLinked", .func = returnNil},       // orig: 0x0051D1B0, nil without the unit
+    {.name = "GetCurrentMapDungeonLevel", .func = returnZero}, // orig: 0x00544FC0, no map shown
     {.name = "GetComboPoints", .func = getComboPoints},
     {.name = "CombatLogGetCurrentEntry", .func = accept}, // orig: 0x0074F2B0, nothing without entries
     {.name = "GetInstanceInfo", .func = getInstanceInfo},
     {.name = "UnitIsPVPFreeForAll", .func = unitIsPVPFreeForAll},
     {.name = "DungeonUsesTerrainMap", .func = returnNil}, // orig: 0x00544C40, no map shown
     {.name = "IsResting", .func = returnNil},             // orig: 0x0060DD40, nil without the player
-    {.name = "UnitArmor", .func = unitArmor},
     // the eighth round: UnitPopup, PartyMemberFrame, PlayerFrame. nil without the unit, the group or the system:
     {.name = "CanComplainChat", .func = returnNil},           // orig: 0x00500C80
     {.name = "CanExitVehicle", .func = returnNil},            // orig: 0x005FB9C0
@@ -1224,21 +1157,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     // the quest log or the equipment sets (each original read: the no-object path). The world map's continent
     // and zone lists (GetMapContinents, GetMapZones) are built when the world loads; not here yet: nothing.
     {.name = "UnitInParty", .func = returnNil},
-    {.name = "UnitHasRelicSlot", .func = returnNil},
-    {.name = "HasWandEquipped", .func = returnNil},
     {.name = "IsModifiedClick", .func = returnNil},
     {.name = "CursorCanGoInSlot", .func = returnNil},
-    {.name = "GetArmorPenetration", .func = returnZero},
-    {.name = "GetBlockChance", .func = returnZero},
-    {.name = "GetCritChance", .func = returnZero},
-    {.name = "GetDodgeChance", .func = returnZero},
-    {.name = "GetParryChance", .func = returnZero},
-    {.name = "GetRangedCritChance", .func = returnZero},
-    {.name = "GetSpellBonusHealing", .func = returnZero},
-    {.name = "GetShieldBlock", .func = returnZero},
-    {.name = "GetSpellPenetration", .func = returnZero},
-    {.name = "GetSpellCritChanceFromIntellect", .func = returnZero},
-    {.name = "GetUnitManaRegenRateFromSpirit", .func = returnZero},
     {.name = "QuestMapUpdateAllQuests", .func = returnZero},
     {.name = "GetCurrentMapAreaID", .func = returnZero},
     {.name = "GetCurrentMapZone", .func = returnZero},
@@ -1250,10 +1170,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumMapLandmarks", .func = returnZero},
     {.name = "GetNumMapOverlays", .func = returnZero},
     {.name = "GetNumQuestItemDrops", .func = returnZero},
-    {.name = "GetCombatRatingBonus", .func = returnZero},
     {.name = "GetBattlefieldVehicleInfo", .func = accept},
     {.name = "GetInventoryItemsForSlot", .func = accept},
-    {.name = "GetMaxCombatRatingBonus", .func = accept},
     {.name = "GetWintergraspWaitTime", .func = accept},
     {.name = "QuestPOIGetIconInfo", .func = accept},
     {.name = "QuestPOIGetQuestIDByVisibleIndex", .func = accept},
@@ -1262,22 +1180,11 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetMapContinents", .func = accept},
     {.name = "GetMapZones", .func = accept},
     {.name = "GetNumTitles", .func = getNumTitles},
-    {.name = "GetCombatRating", .func = getCombatRating},
-    {.name = "UnitResistance", .func = unitResistance},
-    {.name = "UnitAttackSpeed", .func = unitAttackSpeed},
-    {.name = "GetExpertise", .func = zeros2},
-    {.name = "GetExpertisePercent", .func = zeros2},
-    {.name = "GetManaRegen", .func = zeros2},
-    {.name = "UnitDefense", .func = zeros2},
     {.name = "UnitRangedAttack", .func = zeros2},
     {.name = "GetCorpseMapPosition", .func = zeros2},
     {.name = "GetDeathReleasePosition", .func = zeros2},
     {.name = "GetCursorPosition", .func = zeros2}, // the mouse position is not handed to Lua yet
-    {.name = "UnitAttackPower", .func = zeros3},
-    {.name = "UnitRangedAttackPower", .func = zeros3},
     {.name = "UnitSelectionColor", .func = zeros4},
-    {.name = "UnitRangedDamage", .func = zeros6},
-    {.name = "UnitDamage", .func = zeros7},
     {.name = "GetBattlefieldPosition", .func = zerosNil},
     {.name = "GetBattlefieldFlagPosition", .func = zerosNil},
     {.name = "GetMapLandmarkInfo", .func = getMapLandmarkInfo},
@@ -1312,6 +1219,7 @@ void FrameScript::registerGameApi() {
     registerActionApi();
     registerEquipmentSetApi();
     registerCompanionApi();
+    registerStatApi();
     registerChatApi();
     registerMovementApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});

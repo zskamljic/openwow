@@ -29,6 +29,9 @@ struct DrawItem {
     const Region* region = nullptr; ///< null: a Cooldown frame's sweep over `rect`, or the minimap's map
     /// A Minimap frame's map over `rect` (its frame's), drawn by the host's painter (GlueRenderer::setMinimapPainter).
     const Frame* minimap = nullptr;
+    /// A PlayerModel frame's unit model (Frame::ModelScene::unit) over `rect`, drawn by the host's painter
+    /// (GlueRenderer::setModelPainter).
+    const Frame* model = nullptr;
     UiRect rect;
     float alpha = 1.0f; // the region's alpha times its frame's and every ancestor's
     /// A sweep: the shaded part runs clockwise from 12 o'clock, from `sweepFrom` to `sweepTo` turns (0..1).

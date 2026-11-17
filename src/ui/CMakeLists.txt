@@ -53,6 +53,7 @@ add_library(ow_ui STATIC
     src/trainer_rules.cpp
     src/tooltip.cpp
     src/tooltip_content.cpp
+    src/stat_api.cpp
     src/unit_api.cpp
     src/unit_names.cpp
     src/unit_world.cpp

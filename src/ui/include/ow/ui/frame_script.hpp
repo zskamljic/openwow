@@ -42,6 +42,7 @@ namespace ow::ui {
 class Bindings;
 class GameWorld;
 class LoadLog;
+struct StatTables;
 
 /// Makes frames for CreateFrame: the XML loader, which knows how to apply templates.
 class FrameFactory {
@@ -96,6 +97,8 @@ public:
     void registerActionApi();
     void registerEquipmentSetApi();
     void registerCompanionApi();
+    /// The character stats (stat_api.cpp, T-0348).
+    void registerStatApi();
     /// The chat functions (chat_api.cpp, T-0329): the chat windows and colours, sending, channels, languages.
     void registerChatApi();
     /// The movement functions the bindings call (movement_api.cpp, T-0341): MoveForwardStart, ToggleRun, ...
@@ -372,6 +375,9 @@ public:
             int zoom = 3;
             std::string mask = R"(Textures\MinimapMask)";
         } minimap;
+        /// The game tables and spells the stat functions read (stat_api.cpp), built from `world`'s database on
+        /// first use.
+        std::shared_ptr<const StatTables> statTables;
         /// Where the mouse is, in UI units from the bottom left (InputRouter::mouseMove); IsMouseOver tests it.
         float mouseX = -1.0f, mouseY = -1.0f;
     };

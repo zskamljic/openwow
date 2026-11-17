@@ -1,0 +1,214 @@
+/// @file ui_stat_api_test.cpp
+/// The character stats (T-0348): UnitStat, UnitArmor, UnitAttackPower, the ratings and chances, from the update
+/// fields as the client's functions read them; HasPetUI. The data test's expected values are the original client's
+/// answers for Owcastbar (a level 10 human mage) with the same fields. docs/re/paperdoll.md "Stats".
+#include "test_env.hpp"
+#include "ui_fixture.hpp"
+
+#include "ow/db/database.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/ui/game_world.hpp"
+#include "ow/vfs/filesystem.hpp"
+
+#include <doctest/doctest.h>
+
+#include <bit>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+using ow::test::UiFixture;
+namespace uf = ow::net::uf;
+
+namespace {
+
+constexpr std::uint64_t kPlayer = 0x0000000000000011ull;
+constexpr std::uint64_t kWolf = 0xF130000299000022ull;
+constexpr std::uint64_t kImp = 0xF140000001000033ull;
+
+std::uint32_t bits(float f) { return std::bit_cast<std::uint32_t>(f); }
+
+struct FakeWorld : ow::ui::GameWorld {
+    ow::object::ObjectManager manager;
+    const ow::db::Database* db = nullptr;
+
+    FakeWorld() {
+        add(kPlayer, ow::net::ObjectTypeId::Player);
+        set(kPlayer, uf::UNIT_FIELD_BYTES_0, 1u | (1u << 8) | (1u << 24)); // human warrior, rage
+        set(kPlayer, uf::UNIT_FIELD_LEVEL, 10);
+        add(kWolf, ow::net::ObjectTypeId::Unit);
+        set(kWolf, uf::UNIT_FIELD_LEVEL, 12);
+    }
+    void add(std::uint64_t guid, ow::net::ObjectTypeId type) {
+        ow::net::UpdateBlock create;
+        create.type = ow::net::UpdateType::CreateObject2;
+        create.guid = guid;
+        create.objectType = type;
+        manager.apply(create);
+    }
+    void set(std::uint64_t guid, std::uint16_t field, std::uint32_t value) {
+        manager.find(guid)->setField(field, value);
+    }
+    void setGuid(std::uint64_t guid, std::uint16_t field, std::uint64_t value) {
+        set(guid, field, static_cast<std::uint32_t>(value));
+        set(guid, static_cast<std::uint16_t>(field + 1), static_cast<std::uint32_t>(value >> 32));
+    }
+
+    const ow::object::ObjectManager& objects() const override { return manager; }
+    std::uint64_t player() const override { return kPlayer; }
+    std::uint64_t target() const override { return kWolf; }
+    std::uint64_t focus() const override { return 0; }
+    std::uint64_t mouseover() const override { return 0; }
+    std::string_view name(const ow::object::Object&) const override { return {}; }
+    int reaction(const ow::object::Object&, const ow::object::Object&) const override { return 4; }
+    bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
+    const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
+    const ow::db::Database* database() const override { return db; }
+};
+
+struct StatUi : UiFixture {
+    FakeWorld world;
+    StatUi() : UiFixture(ow::ui::kGameFrameTypes) {
+        script->registerGameApi();
+        script->environment().world = &world;
+    }
+    std::string eval(const std::string& code) {
+        if (!vm.run(code, "test")) {
+            return "error: " + vm.errors().back();
+        }
+        return global("out");
+    }
+};
+
+} // namespace
+
+TEST_CASE("stats: the unit functions read the unit's fields") {
+    StatUi ui;
+    auto& w = ui.world;
+    // Strength 109 with +10 and -3; a negative stamina shows as 0 (the client's clamp).
+    w.set(kPlayer, uf::UNIT_FIELD_STAT0, 109);
+    w.set(kPlayer, uf::UNIT_FIELD_POSSTAT0, 10);
+    w.set(kPlayer, uf::UNIT_FIELD_NEGSTAT0, static_cast<std::uint32_t>(-3));
+    w.set(kPlayer, uf::UNIT_FIELD_STAT0 + 2, static_cast<std::uint32_t>(-5));
+    CHECK(ui.eval("out = table.concat({UnitStat('player', 1)}, ',')") == "109,109,10,-3");
+    CHECK(ui.eval("out = table.concat({UnitStat('player', 3)}, ',')") == "-5,0,0,0");
+    CHECK(ui.eval("out = table.concat({UnitStat('focus', 1)}, ',')") == "0,0,0,0");
+    CHECK(ui.eval("UnitStat('player', 6)").find("Invalid stat index in UnitStat") != std::string::npos);
+    CHECK(ui.eval("UnitStat('player')").find("Usage: UnitStat(\"unit\", statIndex)") != std::string::npos);
+    // Fire resistance 20 with +5: the active player's base, total and buffs; another unit's total only.
+    w.set(kPlayer, uf::UNIT_FIELD_RESISTANCES + 2, 20);
+    w.set(kPlayer, uf::UNIT_FIELD_RESISTANCEBUFFMODSPOSITIVE + 2, 5);
+    w.set(kWolf, uf::UNIT_FIELD_RESISTANCES + 2, 30);
+    CHECK(ui.eval("out = table.concat({UnitResistance('player', 2)}, ',')") == "15,20,5,0");
+    CHECK(ui.eval("out = table.concat({UnitResistance('target', 2)}, ',')") == "30,30,0,0");
+    CHECK(ui.eval("UnitResistance('player', 7)").find("Invalid resistance index") != std::string::npos);
+    // Attack power times 1 + the multiplier, rounded to even: 100 * 1.25 = 125, 10 * 1.25 = 12.5 -> 12,
+    // -6 * 1.25 = -7.5 -> -8.
+    w.set(kPlayer, uf::UNIT_FIELD_ATTACK_POWER, 100);
+    w.set(kPlayer, uf::UNIT_FIELD_ATTACK_POWER_MODS, 10u | (static_cast<std::uint32_t>(0xFFFA) << 16));
+    w.set(kPlayer, uf::UNIT_FIELD_ATTACK_POWER_MULTIPLIER, bits(0.25f));
+    CHECK(ui.eval("out = table.concat({UnitAttackPower('player')}, ',')") == "125,12,-8");
+    // Damage: the four floats, then the player's physical bonuses; a creature's are 0, 0, 1.
+    w.set(kPlayer, uf::UNIT_FIELD_MINDAMAGE, bits(43.5f));
+    w.set(kPlayer, uf::UNIT_FIELD_MINDAMAGE + 1, bits(46.5f));
+    w.set(kPlayer, uf::PLAYER_FIELD_MOD_DAMAGE_DONE_POS, 7);
+    w.set(kPlayer, uf::PLAYER_FIELD_MOD_DAMAGE_DONE_PCT, bits(1.0f));
+    CHECK(ui.eval("out = table.concat({UnitDamage('player')}, ',')") == "43.5,46.5,0,0,7,0,1");
+    CHECK(ui.eval("out = table.concat({UnitDamage('target')}, ',')") == "0,0,0,0,0,0,1");
+    // 1600 ms is 1.6000000759959 s (0.001f in extended precision); no off-hand weapon: nil.
+    w.set(kPlayer, uf::UNIT_FIELD_BASEATTACKTIME, 1600);
+    CHECK(ui.eval("local a, b = UnitAttackSpeed('player') out = string.format('%.13f %s', a, tostring(b))") ==
+          "1.6000000759959 nil");
+    // Talent points: the active player's.
+    w.set(kPlayer, uf::PLAYER_CHARACTER_POINTS1, 3);
+    w.set(kPlayer, uf::PLAYER_CHARACTER_POINTS1 + 1, 2);
+    CHECK(ui.eval("out = table.concat({UnitCharacterPoints('player')}, ',')") == "3,2");
+    CHECK(ui.eval("out = table.concat({UnitCharacterPoints('target')}, ',')") == "0,0");
+}
+
+TEST_CASE("stats: the player functions read the active player's fields") {
+    StatUi ui;
+    auto& w = ui.world;
+    w.set(kPlayer, uf::PLAYER_DODGE_PERCENTAGE, bits(4.5f));
+    w.set(kPlayer, uf::PLAYER_FIELD_COMBAT_RATING_1 + 5, 12);
+    w.set(kPlayer, uf::PLAYER_FIELD_MOD_DAMAGE_DONE_POS + 1, 30);
+    w.set(kPlayer, uf::PLAYER_FIELD_MOD_DAMAGE_DONE_NEG + 1, static_cast<std::uint32_t>(-4));
+    w.set(kPlayer, uf::PLAYER_EXPERTISE, 10);
+    w.set(kPlayer, uf::PLAYER_FIELD_MOD_TARGET_RESISTANCE, 15);
+    CHECK(ui.eval("out = GetDodgeChance()") == "4.5");
+    CHECK(ui.eval("out = GetCombatRating(6)") == "12");
+    CHECK(ui.eval("GetCombatRating(26)").find("ratingIndex is in the range 1 .. 25") != std::string::npos);
+    CHECK(ui.eval("out = GetMaxCombatRatingBonus(15) .. ' ' .. GetMaxCombatRatingBonus(1)") == "33.000001311302 -1");
+    CHECK(ui.eval("out = GetSpellBonusDamage(2)") == "26");
+    CHECK(ui.eval("out = table.concat({GetExpertisePercent()}, ',')") == "2.5,0");
+    CHECK(ui.eval("out = GetSpellPenetration()") == "-15");
+    // A warrior's rage: no mana regeneration; the power's own is -12.5 + the flat modifier + 0.001.
+    CHECK(ui.eval("out = table.concat({GetManaRegen()}, ',')") == "0,0");
+    CHECK(ui.eval("local a, b = GetPowerRegen() out = string.format('%.10f %.10f', a, b)") ==
+          "-12.4990000000 0.0010000000");
+    // Without the world every answer is the no-player one.
+    ui.script->environment().world = nullptr;
+    CHECK(ui.eval("out = GetCombatRating(6) .. GetDodgeChance()") == "00");
+}
+
+TEST_CASE("stats: HasPetUI answers for a pet with a pet number, twice for a hunter's") {
+    StatUi ui;
+    auto& w = ui.world;
+    CHECK(ui.eval("out = table.concat({tostring(HasPetUI()), tostring(select(2, HasPetUI()))}, ',')") == "nil,nil");
+    w.add(kImp, ow::net::ObjectTypeId::Unit);
+    w.setGuid(kPlayer, uf::UNIT_FIELD_SUMMON, kImp);
+    w.setGuid(kImp, uf::UNIT_FIELD_CREATEDBY, kPlayer);
+    CHECK(ui.eval("local a, b = HasPetUI() out = tostring(a) .. ',' .. tostring(b)") == "nil,nil"); // no number
+    w.set(kImp, uf::UNIT_FIELD_PETNUMBER, 7);
+    CHECK(ui.eval("local a, b = HasPetUI() out = tostring(a) .. ',' .. tostring(b)") == "1,nil"); // a warrior's
+    w.set(kPlayer, uf::UNIT_FIELD_BYTES_0, 1u | (3u << 8) | (2u << 24));                          // a hunter
+    CHECK(ui.eval("local a, b = HasPetUI() out = tostring(a) .. ',' .. tostring(b)") == "1,1");
+}
+
+TEST_CASE("stats: ratings and chances through the game tables, as the original answers" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    StatUi ui;
+    auto& w = ui.world;
+    w.db = &db;
+    // Owcastbar: a level 10 human mage with agility 22, stamina 25, intellect 34, spirit 37, crit ratings of 3.
+    w.set(kPlayer, uf::UNIT_FIELD_BYTES_0, 1u | (8u << 8) | (1u << 16));
+    for (const auto& [i, v] : {std::pair{0, 21}, {1, 22}, {2, 25}, {3, 34}, {4, 37}}) {
+        w.set(kPlayer, static_cast<std::uint16_t>(uf::UNIT_FIELD_STAT0 + i), static_cast<std::uint32_t>(v));
+    }
+    w.set(kPlayer, uf::UNIT_FIELD_RESISTANCES, 65);
+    w.set(kPlayer, uf::PLAYER_FIELD_COMBAT_RATING_1 + 8, 3);
+    const auto num = [&](const std::string& expr) { return ui.eval("out = string.format('%.14g', " + expr + ")"); };
+    CHECK(num("GetCombatRatingBonus(9)") == "5.5714239697105");
+    CHECK(num("GetCritChanceFromAgility('player')") == "5.0006001256406");
+    CHECK(num("GetSpellCritChanceFromIntellect('player')") == "4.7733001410961");
+    CHECK(num("GetUnitHealthRegenRateFromSpirit('player')") == "5.5895530134439");
+    CHECK(num("GetUnitManaRegenRateFromSpirit('player')") == "5.4938731354427");
+    CHECK(ui.eval("out = table.concat({UnitArmor('player')}, ',')") == "65,65,65,0,0");
+    // A mage gains 2 attack power a point of strength above 10 and none from agility (ChrClasses DamageBonusStat).
+    CHECK(ui.eval("out = GetAttackPowerForStat(1, 50) .. ',' .. GetAttackPowerForStat(2, 50)") == "80,0");
+    CHECK(ui.eval("out = tostring(UnitHasRelicSlot('player'))") == "nil");
+}
+
+TEST_CASE("PlayerModel: SetUnit keeps the unit and copies it when it is there; SetRotation is the facing") {
+    StatUi ui;
+    ui.files["Empty.toc"] = "";
+    (void)ui.load("Empty.toc"); // a loader, which CreateFrame needs
+    CHECK(ui.eval("local m = CreateFrame('PlayerModel', 'TestModel') m:SetRotation(0.61) out = m:GetFacing()") ==
+          "0.61000001430511");
+    const auto* frame = ui.registry.findFrame("TestModel");
+    REQUIRE(frame != nullptr);
+    CHECK(ui.eval("TestModel:SetUnit('nobody') out = 'ok'") == "ok"); // no unit: nothing kept
+    CHECK(frame->model.unit == 0);
+    CHECK(ui.eval("TestModel:SetUnit('player') out = 'ok'") == "ok");
+    CHECK(frame->model.unit == kPlayer);
+    CHECK(frame->model.unitSerial == 1);
+    CHECK(ui.eval("TestModel:RefreshUnit() out = 'ok'") == "ok");
+    CHECK(frame->model.unitSerial == 2);
+    CHECK(ui.eval("TestModel:SetUnit('focus') out = 'ok'") == "ok"); // a token naming nobody: kept, not copied
+    CHECK(frame->model.unit == ow::ui::kNoUnit);
+    CHECK(frame->model.unitSerial == 2);
+    CHECK(ui.eval("TestModel:SetUnit()").find("Usage: SetUnit(\"unit\")") != std::string::npos);
+}

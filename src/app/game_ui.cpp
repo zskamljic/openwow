@@ -101,6 +101,10 @@ std::string bindingKeyName(const SDL_KeyboardEvent& key) {
     return std::format("{}{}{}{}", alt, ctrl, shift, name);
 }
 
+// Fires the companion lists' events (defined below).
+void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::ChatState& chat,
+                         const std::function<std::string(std::string_view)>& globalText);
+
 } // namespace
 
 HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
@@ -1032,10 +1036,18 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
         log::warn("game ui: {} problem(s) loading FrameXML (FrameXML.log):\n{}", loadLog.problemCount(),
                   loadLog.text());
     }
-    auto gameUi = std::make_unique<GameUi>(Token{}, window, device, fs, std::move(*draw), std::move(*interface));
+    auto gameUi =
+        std::make_unique<GameUi>(Token{}, window, device, colorFormat, fs, std::move(*draw), std::move(*interface));
     gameUi->m_bindsKeys = bindsKeys;
     gameUi->setWorld(world); // PLAYER_ENTERING_WORLD's handlers read the units (PlayerFrame's bars)
     gameUi->m_target = world != nullptr ? world->target() : 0;
+    // orig: SMSG_INITIAL_SPELLS (0x006E7F50) fills and sorts the companion lists before 0x00528010's
+    // PLAYER_ENTERING_WORLD, so PetPaperDollFrame's PET_BAR_UPDATE counts them for the Pets tab.
+    if (world != nullptr) {
+        auto& script = gameUi->m_ui->script();
+        fireCompanionEvents(script, *world, script.environment().chat,
+                            [&script](std::string_view key) { return script.globalText(key); });
+    }
     gameUi->m_ui->enterWorld();
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).
     if (auto fonts = gameUi->m_renderer.prepareFonts(gameUi->m_ui->registry(), gameUi->m_ui->pixelsPerUnit()); !fonts) {
@@ -1054,10 +1066,10 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     return gameUi;
 }
 
-GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
-               std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui)
+GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk::Format colorFormat,
+               const vfs::FileSystem& fs, std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui)
     : m_window(window), m_device(&device), m_draw(std::move(draw)), m_images(device, fs, *m_draw),
-      m_minimap(device, fs, *m_draw), m_ui(std::move(ui)),
+      m_minimap(device, fs, *m_draw), m_models(device, colorFormat, fs), m_ui(std::move(ui)),
       m_renderer(*m_draw, m_ui->fonts(), m_ui->reader(), [this](std::string_view path) { return m_images.get(path); }),
       m_screen(m_ui->screen()), m_input(m_ui->script(), m_screen) {
     auto& minimap = m_ui->script().environment().minimap;
@@ -1067,6 +1079,9 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, co
     }
     m_renderer.setMinimapPainter([this, &minimap](const ui::DrawItem& item, const ui::Rect& pixels) {
         m_minimap.paint(item, pixels, minimap.zoom, minimap.mask, m_images);
+    });
+    m_renderer.setModelPainter([this](const ui::DrawItem& item, const ui::Rect& pixels) {
+        m_models.paint(*item.model, pixels, *m_draw, m_ui->script().environment().world);
     });
 }
 

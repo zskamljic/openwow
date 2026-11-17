@@ -46,7 +46,8 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
     for (std::size_t i = 0; i < all.size(); ++i) {
         Frame& frame = *all[i];
         // A Cooldown draws its sweep without a region of its own, a Minimap its map.
-        if (frame.visible() && (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap")) {
+        if (frame.visible() &&
+            (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap" || frame.model.unit != 0)) {
             m_frames.emplace_back(&frame, i);
         }
     }
@@ -243,6 +244,13 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
         if (layer == std::to_underlying(DrawLayer::Background) && frame.type() == "Minimap") {
             if (const auto rect = layout.screenRect(frame)) {
                 m_items.push_back({.region = nullptr, .minimap = &frame, .rect = *rect, .alpha = alpha});
+            }
+        }
+        // A PlayerModel's unit goes there too (the frames that show one, CharacterModelFrame and DressUpModel, have
+        // no regions of their own; their buttons are child frames, drawn after).
+        if (layer == std::to_underlying(DrawLayer::Background) && frame.model.unit != 0) {
+            if (const auto rect = layout.screenRect(frame)) {
+                m_items.push_back({.region = nullptr, .model = &frame, .rect = *rect, .alpha = alpha});
             }
         }
     }

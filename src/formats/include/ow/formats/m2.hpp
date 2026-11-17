@@ -228,10 +228,13 @@ struct M2Model {
     std::vector<std::int16_t> attachmentLookup;      // 0xF8: attachment id -> index, -1 if absent
     std::vector<M2Light> lights;                     // 0x108
     std::vector<M2Camera> cameras;                   // 0x110
+    std::vector<std::uint16_t> cameraLookup;         // 0x118: camera type -> index, 0xFFFF if absent
     std::vector<M2Ribbon> ribbons;                   // 0x120
     std::vector<M2ParticleEmitter> particleEmitters; // 0x128
     // The attachment with this id, or null.
     [[nodiscard]] const M2Attachment* findAttachment(std::uint32_t id) const;
+    // The camera of this type (0 portrait, 1 character info) through cameraLookup, or null (orig: 0x00827960).
+    [[nodiscard]] const M2Camera* findCamera(std::uint32_t type) const;
 };
 
 struct M2SkinSection {

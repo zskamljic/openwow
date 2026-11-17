@@ -381,6 +381,7 @@ address	name	status	signature	reimpl	notes
 0x004BECF0	CM2Camera_SetupView	understood	void __thiscall(CM2Camera* this, CRect* rect)	ow::world::m2CameraView	projection Matrix_PerspectiveDiagonal(+0x114 fov, rect width/height, +0xCC near, +0xAC far); view Matrix_LookAt(eye 0, target +0x64 - position +0x3C, up from the roll: (+0x16C*+0x144, -(+0x168*+0x144), +0x140)) (T-0242)
 0x004BEE60	Glue_SetupDefaultView	guess	void __cdecl(CRect* rect, float* centre, int, int noPerspective)		a Model frame without a camera: an ortho-like projection of the rectangle (0x006BF4C0/0x006BF5B0, constants 0x009F1670/0x009F1668) (T-0242)
 0x004BF0C0	CM2Camera_Apply	named	void __cdecl(CM2Camera* camera, CRect* rect, int)		null camera: error 0x57; else 0x004BECF0 (T-0242)
+0x004BF770	CM2Camera_Init	understood	void* __fastcall(CM2Camera* this)		9 parameters: ids 7 position (default 100,0,0), 8 target, 1 (100), 2 far (5000), 3 near (8), 0, 4 fov (pi/2), 5, 6 (0x004C14B0/0x004C14E0) (T-0348, docs/re/paperdoll.md)
 0x004C1510	CRandom_Seed	reimpl	void __thiscall(CRandom* r, uint32_t seed)	ow::core::LaggedRandom::reseed	cursors from seed%61/%59/%53 and (seed/47*17+seed); acc = seed seeds the lagged additive generator (table 0x009F1700, CRandom_Next @ 0x00464580). CMSG_AUTH_SESSION calls it twice: once with 0 and once with OsGetAsyncTimeMs().
 0x004C2370	C44Matrix_MultiplyRight	named	C44Matrix* __thiscall(C44Matrix* this, C44Matrix* m)		this = this * m (row vectors: m applied after); docs/re/unit-motion.md (T-0382)
 0x004C3460	Matrix_RotationAxisAngle	understood	void __cdecl(float* out44, float angle, float* axis, char normalized)		row-vector rotation about axis (normalised unless the flag), counter-clockwise like glm::rotate; docs/re/unit-motion.md (T-0382)
@@ -631,7 +632,11 @@ address	name	status	signature	reimpl	notes
 0x004F4ED0	MovementInfo_Write	understood	CDataStore* (CDataStore* ds, MovementInfo* m)	ow::net::writeMovementInfo	the sent MovementInfo: flags, flags2, time, world position and facing, transport block when flags & 0x200 (guid, local xyz o, time +0x54, seat +0x16, time2 +0x58 when flags2 & 0x400), pitch, fall time, jump, spline elevation (T-0358)
 0x004F5050	ClntObjMgr_ReadMovementInfoBlock	understood	void __cdecl(void* ds)		MOVEMENT block reader: calls ClntObjMgr_ReadMovementInfo, zeroes a 0x24-byte (nine f32) local for the speeds, then reads the spline if movementFlags & 0x08000000. docs/protocol/update-object.md
 0x004F5130	Math_AngleTo	reimpl	float __cdecl(const C3Vector* from, const C3Vector* to)	ow::app::angleTo	atan2 in the xy plane; |dx| < 2^-22 (0x009EA27C) gives pi/2 or 3pi/2 (dy<0), |dy| tiny gives 0 or pi. docs/re/targeting.md
+0x004F5300	Unit_GetBaseRegen	understood	float __cdecl(int power, bool interrupted)	ow::ui baseRegen (stat_api.cpp)	statics 0x00B6BA80: rage -12.5/0, focus 5/5, energy 10/10, runic -12.5/0, else 0 (T-0348, docs/re/paperdoll.md)
+0x004F5390	Unit_GetPowerRegen	understood	float __thiscall(UnitFields*, int power, bool interrupted)	ow::ui pushRegen (stat_api.cpp)	0x004F5300 + POWER_REGEN_(INTERRUPTED_)FLAT_MODIFIER[power] (T-0348, docs/re/paperdoll.md)
+0x004F54D0	Unit_GetResistance	understood	void __thiscall(UnitFields*, int school, int* base, int* effective, int* total, int* pos, int* neg)	ow::ui resistance (stat_api.cpp)	RESISTANCES[i]; base = total-pos-neg; negative total -> 0 (T-0348, docs/re/paperdoll.md)
 0x004F5720	ClntObjMgr_InitUnknownFieldTables	named	void __cdecl(void*)		builds a 30-dword 'unknown field' template via FUN_004F56C0 and copies it into each class's table
+0x004F5E80	CM2Model_GetBoxCentre	understood	void __thiscall(CM2Model*, float* out4)	ow::app::UiModelScenes::copyUnit	header box (+0x150 -> +0xA0..+0xB4) centre and radius +0xB8 (T-0348, docs/re/paperdoll.md)
 0x004F5F40	CGUnit_C_GetMeleeRange	understood	float __thiscall(void* unitFields, void** otherFields)	ow::client::lootRange	max(5.0 (0x009EBF34), our UNIT_FIELD_COMBATREACH + theirs + 4/3 (0x009F987C)); the loot range of 0x006DAD90 (T-0330)
 0x004F66C0	WorldFrame_UpdateSpellTargetCursor	named	void __cdecl(void* worldHit)		While a spell waits for a place: range-checks the point under the mouse (0x00803EE0), cursor 2 or 0x1c, the ground circle radius. docs/re/spell-rules.md "The targeting cursor"; stores the point 0x00B74380, radius 0x00B74370 (min(r, 20) at grade 0, else 0), state 0x00AC79A4 (grade 0/1/2 -> 0/1/3) (T-0259)
 0x004F7020	CGWorldFrame_SetScreenEffect	understood	void __cdecl(int screenEffectId)	ow::app::worldScreenEffect	ScreenEffect.dbc row: type 0 glow, 1 death (*0x00B74368), 2 *0x00B74360 (with a fog colour), 3 *0x00B7435C (SetParams with the row's params); then light params slot (+0x1C, 0x007ECEC0), ambience/music (+0x20/+0x24, 0x004C8FA0); id 0 or none: the glow (docs/re/glow.md) (T-0406) reimpl: types 0/1 and the light slot; types 2/3 and the sounds keep the glow (T-0410) (T-0407) (T-0410) reimpl: type 2 (nether world + fog override); type 3 keeps the glow (T-0411) (T-0411) reimpl: type 3 (the special effect; we run it as with +0x1B4 set)
@@ -1090,6 +1095,7 @@ address	name	status	signature	reimpl	notes
 0x00527360	GameUI_OnWorldClick	named	int __cdecl(int* worldHit)	ow::app::Hud (targeting clicks)	Left button: Spell_C_TargetLocation first; else clears the target; any other button: the hit point (object-local on a transport, Passenger_WorldToLocal) to 0x0072B6D0, click-to-move to a place (T-0372)
 0x005277B0	GameUI_InteractUnit	understood	int __cdecl(uint64 guid)		InteractUnit: targets the object, then calls its vtable +0xB0 (the right-click). Unit/player 0x00731260, corpse 0x00706010 (T-0330)
 0x00527F00	Script_InteractUnit	named	void __cdecl(void* L)		Lua registration entry "InteractUnit"; table 0x00ac80b0
+0x00528010	GameUI_EnterWorld	named	void __cdecl()	ow::ui::Interface::enterWorld	PLAYER_LOGIN 0xFD (once), PLAYER_ENTERING_WORLD 0xFF, then 0x005D6E60 (pet info cleared: PET_BAR_UPDATE) (T-0348, docs/re/paperdoll.md)
 0x00528920	Script_LoadAddOn	named	void __cdecl(void* L)		Lua registration entry "LoadAddOn"; table 0x00ac80b0
 0x00528F00	CGGameUI_Shutdown	guess	void __cdecl(void)		leaving the world: clears the target, signals events 0x99/0xFE, saves the account (0x10) and character (0x20) config-cache groups through 0x00512890, then ConsoleVar_SaveConfig (T-0391)
 0x0052AF40	CGGameUI_UpdateTimers	guess	int __cdecl(void)		per-frame in-world update: billing nag (BILLING_NAG_WARNING), afk/idle: logs out with IDLE_MESSAGE via ClientServices::Logout when OsGetAsyncTimeMs()-g_lastInputEventTime >= 1800000 ms
@@ -1903,10 +1909,14 @@ address	name	status	signature	reimpl	notes
 0x00596290	Script_GetTrainerServiceItemLink	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceItemLink"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00596450	TrainerFrame_Fill	reimpl	void __cdecl(uint count, ...)	ow::ui::TrainerFrame::onList	the rows from the packet's arrays, group keys (0x00594AE0 or tradeskill 1..3; key 0 drops), groups sorted 0x005941B0/0x00593CE0, a header row per group, filter, greeting, TRAINER_SHOW (0x126) (T-0336)
 0x00596B00	TrainerFrame_RefreshStates	reimpl	void __cdecl()	ow::ui::trainer::serviceState	each service's state from known spells, skill steps, skills, needed spells, level; counts; filter; TRAINER_UPDATE (T-0336)
-0x005978E0	Script_SetUnit	named	void __cdecl(void* L)		Lua registration entry "SetUnit"; table 0x00acf514
+0x00597370	CGCharacterModelBase_ctor	understood	void* __thiscall(CGCharacterModelBase*, void* parent)	ow::app kLight (ui_model.cpp)	vtable 0x00A144B0; light +0x2B0 ambient 0.7, diffuse (0.8,0.8,0.64), direction (0,1,0) (T-0348, docs/re/paperdoll.md)
+0x005974A0	CGCharacterModelBase_SetupCamera	understood	void __fastcall(CGCharacterModelBase*)	ow::app::UiModelScenes	0x0095F540(1): the M2 character info camera; none: new camera eye (5.5556,0,2.4167), target box centre, fov 0.5, near 1/36 (T-0348, docs/re/paperdoll.md)
+0x005975E0	CGCharacterModelBase_CopyUnitModel	named	void __thiscall(CGCharacterModelBase*, CGUnit_C*)	ow::app::UiModelScenes::copyUnit	duplicates the unit model (vtable +0xFC), SetModel (+0xE4), stand animation (T-0348, docs/re/paperdoll.md)
+0x005977E0	CGCharacterModelBase_SetUnitGuid	understood	void __thiscall(CGCharacterModelBase*, uint64 guid)	ow::ui showUnit (game_methods.cpp)	+0x368 guid; unit found (type 8): 0x005975E0 (T-0348, docs/re/paperdoll.md)
+0x005978E0	Script_SetUnit	reimpl	void __cdecl(void* L)	ow::ui setUnit (game_methods.cpp)	Lua registration entry "SetUnit"; table 0x00acf514; 0x0060C1C0 guid, then 0x005977E0 (T-0348, docs/re/paperdoll.md)
 0x00597960	Script_SetCreature	named	void __cdecl(void* L)		Lua registration entry "SetCreature"; table 0x00acf514
-0x00597A10	Script_SetRotation	named	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00acf514
-0x00597B00	Script_RefreshUnit	named	void __cdecl(void* L)		Lua registration entry "RefreshUnit"; table 0x00acf514
+0x00597A10	Script_SetRotation	understood	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00acf514; via 0x005970F0 sets the facing +0x328 too (GetFacing answers 0.61 after Model_OnLoad) (T-0348, docs/re/paperdoll.md)
+0x00597B00	Script_RefreshUnit	reimpl	void __cdecl(void* L)	ow::ui refreshUnit (game_methods.cpp)	Lua registration entry "RefreshUnit"; table 0x00acf514; copies the kept unit again (0x005977E0) (T-0348, docs/re/paperdoll.md)
 0x00597E90	Script_Undress	named	void __cdecl(void* L)		Lua registration entry "Undress"; table 0x00acf550
 0x00597ED0	Script_Dress	named	void __cdecl(void* L)		Lua registration entry "Dress"; table 0x00acf550
 0x00598830	Script_TryOn	named	void __cdecl(void* L)		Lua registration entry "TryOn"; table 0x00acf550
@@ -2390,13 +2400,14 @@ address	name	status	signature	reimpl	notes
 0x005D3780	Script_PetCanBeAbandoned	named	void __cdecl(void* L)		Lua registration entry "PetCanBeAbandoned"; table 0x00ad0c30
 0x005D3820	Script_PetCanBeDismissed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeDismissed"; table 0x00ad0c30
 0x005D38C0	Script_PetCanBeRenamed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeRenamed"; table 0x00ad0c30
-0x005D3960	Script_HasPetUI	named	void __cdecl(void* L)		Lua registration entry "HasPetUI"; table 0x00ad0c30
+0x005D3960	Script_HasPetUI	reimpl	void __cdecl(void* L)	ow::ui hasPetUI (stat_api.cpp)	Lua registration entry "HasPetUI"; table 0x00ad0c30; matched the original on 3 characters; pet: our UNIT_FIELD_SUMMON (T-0348, docs/re/paperdoll.md)
 0x005D3A20	Script_GetPetExperience	named	void __cdecl(void* L)		Lua registration entry "GetPetExperience"; table 0x00ad0c30
 0x005D3B00	Script_GetPetHappiness	named	void __cdecl(void* L)		Lua registration entry "GetPetHappiness"; table 0x00ad0c30
 0x005D3BD0	Script_GetPetFoodTypes	named	void __cdecl(void* L)		Lua registration entry "GetPetFoodTypes"; table 0x00ad0c30
 0x005D3CE0	Script_GetPetIcon	named	void __cdecl(void* L)		Lua registration entry "GetPetIcon"; table 0x00ad0c30
 0x005D3D80	Script_GetPetTalentTree	named	void __cdecl(void* L)		Lua registration entry "GetPetTalentTree"; table 0x00ad0c30
 0x005D4210	PetInfo_SendPetAction	reimpl	void __cdecl(uint32* action, uint64* target, int arg)	ow::client::Session::petAction + ow::net::buildPetAction	every pet bar press ends here: per kind (1/8..0x11 spell checks, 6 reaction 0x005D2FF0, 7 command: stay/follow 0x005D3020, attack starts the pet's melee) then CMSG_PET_ACTION 0x175 = u64 pet guid (0x00C23500), u32 action, u64 target (g_targetGuid unless given). docs/re/action-bar.md
+0x005D4AD0	PetInfo_UpdateActionBar	named	void __cdecl()	ow::ui::Interface::enterWorld	always signals PET_BAR_UPDATE (0x159) (T-0348, docs/re/paperdoll.md)
 0x005D4EC0	Script_GetPetActionInfo	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "GetPetActionInfo"; table 0x00ad0c30
 0x005D5280	Script_GetPetActionCooldown	named	void __cdecl(void* L)		Lua registration entry "GetPetActionCooldown"; table 0x00ad0c30
 0x005D53C0	Script_GetPetActionsUsable	named	void __cdecl(void* L)		Lua registration entry "GetPetActionsUsable"; table 0x00ad0c30
@@ -2416,7 +2427,9 @@ address	name	status	signature	reimpl	notes
 0x005D65C0	Script_PickupPetAction	named	void __cdecl(void* L)		Lua registration entry "PickupPetAction"; table 0x00ad0c30
 0x005D66F0	Script_TogglePetAutocast	named	void __cdecl(void* L)		Lua registration entry "TogglePetAutocast"; table 0x00ad0c30
 0x005D67B0	Script_CastPetAction	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "CastPetAction"; table 0x00ad0c30
+0x005D6900	PetInfo_SetPet	named	void __cdecl(uint64 guid, int duration, int)		PET_UI_CLOSE for a hunter pet, UNIT_PET player on change, then 0x005D4AD0 (T-0348, docs/re/paperdoll.md)
 0x005D6B90	NetClient_HandlePetSpells	reimpl	int __cdecl(void* ctx, uint32 opcode, uint32 time, CDataStore* msg)	ow::net::parsePetSpells + ow::client::Session::onPetSpells	SMSG_PET_SPELLS 0x179: u64 pet (0: clear the bar), u16 family, u32 duration, u32 state (react, command), 10 x u32 slots, u8 n + n x u32 spells, u8 n + n x (u32 spell, u16 category, u32 cd, u32 category cd | flag<<31). docs/re/action-bar.md
+0x005D6E60	PetInfo_Reset	named	void __cdecl()		0x005D6900(0); sends CMSG 0x279 when the player has a charm/summon (T-0348, docs/re/paperdoll.md)
 0x005D6F10	ContainerFrame_SignalCooldown	reimpl	void __cdecl()	ow::ui::ActionWatch::poll	FrameScript_SignalEvent(0x13C BAG_UPDATE_COOLDOWN); called by the spell handlers right after 0x0053BAC0 (T-0349)
 0x005D6F20	Container_BagGuid	reimpl	uint64 __cdecl(uint bagIndex)	ow::ui::bagItem	the 11 bag guids at 0x00C23540; 4..10 (bank) only while a banker is open (0x00BEB9A0) (T-0332)
 0x005D6F60	Script_ContainerIDToInventoryID	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "ContainerIDToInventoryID"; table 0x00ad0d50
@@ -2611,7 +2624,7 @@ address	name	status	signature	reimpl	notes
 0x005EAC10	Script_OffhandHasWeapon	named	void __cdecl(void* L)		Lua registration entry "OffhandHasWeapon"; table 0x00ad1270
 0x005EAC90	Script_RequestInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "RequestInspectHonorData"; table 0x00ad1270
 0x005EACA0	Script_GetWeaponEnchantInfo	understood	void __cdecl(void* L)		Lua registration entry "GetWeaponEnchantInfo"; table 0x00ad1270; 6 values, per hand: 1/nil, ms left (0x00707120; nil when the duration field +0x50 is 0), charges (+0x54 short) of the item's temp enchant (item fields +0x4C); all nil without player or item (T-0362, docs/re/unit-auras.md)
-0x005EAE90	Script_HasWandEquipped	named	void __cdecl(void* L)		Lua registration entry "HasWandEquipped"; table 0x00ad1270
+0x005EAE90	Script_HasWandEquipped	reimpl	void __cdecl(void* L)	ow::ui hasWandEquipped (stat_api.cpp)	Lua registration entry "HasWandEquipped"; table 0x00ad1270; matched the original on 3 characters; ranged slot item subclass 19 (T-0348, docs/re/paperdoll.md)
 0x005EBD20	CGCooldown_OnFrameRender	understood	void __thiscall(void* this, void* batch, int layer)	ow::ui::DrawList::addCooldown	vtable slot at 0x00A1D184; after CSimpleFrame's 0x00490840: layer 2 the sweep (star4.blp, blend 2, 10 verts, 24 idx) and the star (blend 3), layer 3 the edge (edge.blp, blend 0) when +0x3D8. T-0431, docs/re/action-bar.md "Cooldown frames"
 0x005EBF20	CGCooldown_ResetGeometry	named	void __fastcall(void* this)		the sweep, star and edge vertices to the frame rect (+0x64..+0x70), texcoords 0/1. T-0431
 0x005EC1E0	CGCooldown_UpdateGeometry	understood	void __fastcall(void* this)	ow::ui::cooldownStar, cooldownEdge, sweepFan	phase 0: the fan per octant (0x005EB130/3A0/670/9A0) and the edge texcoords turned elapsed/duration*-2pi (0x00A1D218) scaled by +0x7C; phase 1: the star, 6 steps of 1000/6 ms, tables 0x00AD1434 alpha, 0x00C24258 turn (from 0x00A1D200..14), 0x00AD1418 scale. T-0431
@@ -2737,7 +2750,7 @@ address	name	status	signature	reimpl	notes
 0x006081F0	Script_GetTime	named	void __cdecl(void* L)		Lua registration entry "GetTime"; table 0x00ad2184
 0x00608230	Script_GetGameTime	named	void __cdecl(void* L)		Lua registration entry "GetGameTime"; table 0x00ad2184
 0x00608270	Script_ConsoleExec	named	void __cdecl(void* L)		Lua registration entry "ConsoleExec"; table 0x00ad2184
-0x006082C0	Script_GetMaxCombatRatingBonus	named	void __cdecl(void* L)		Lua registration entry "GetMaxCombatRatingBonus"; table 0x00ad21d8
+0x006082C0	Script_GetMaxCombatRatingBonus	reimpl	void __cdecl(void* L)	ow::ui getMaxCombatRatingBonus (stat_api.cpp)	Lua registration entry "GetMaxCombatRatingBonus"; table 0x00ad21d8; matched the original on 3 characters; 33.0000013 for 15..17 else -1 (T-0348, docs/re/paperdoll.md)
 0x00608390	Script_ParseAuraArgs	reimpl	bool __cdecl(void* L, int index, void* args)	ow::ui unitAuraWith, auraFilter (unit_api.cpp)	number -> index-1, else name and rank; filter byte from the words HELPFUL HARMFUL PLAYER RAID CANCELABLE NOT_CANCELABLE split at " |" (T-0345, docs/re/unit-auras.md)
 0x00608560	Script_PaidChange_GetPreviousRaceIndex	named	void __cdecl(void* L)		Lua registration entry "PaidChange_GetPreviousRaceIndex"; also registered as "GetWaterDetail", "GetNumMapDebugObjects", "GetPVPRankProgress"; table 0x00ac4228
 0x00608580	Script_CanSwitchVehicleSeat	named	void __cdecl(void* L)		Lua registration entry "CanSwitchVehicleSeat"; table 0x00ad21d8
@@ -2792,23 +2805,23 @@ address	name	status	signature	reimpl	notes
 0x0060DBF0	Script_IsInArenaTeam	named	void __cdecl(void* L)		Lua registration entry "IsInArenaTeam"; table 0x00ad21d8
 0x0060DC70	Script_IsArenaTeamCaptain	named	void __cdecl(void* L)		Lua registration entry "IsArenaTeamCaptain"; table 0x00ad21d8
 0x0060DD40	Script_IsResting	named	void __cdecl(void* L)		Lua registration entry "IsResting"; table 0x00ad21d8
-0x0060DDB0	Script_GetCombatRating	named	void __cdecl(void* L)		Lua registration entry "GetCombatRating"; table 0x00ad21d8
-0x0060DE70	Script_GetCombatRatingBonus	named	void __cdecl(void* L)		Lua registration entry "GetCombatRatingBonus"; table 0x00ad21d8
-0x0060DF30	Script_GetDodgeChance	named	void __cdecl(void* L)		Lua registration entry "GetDodgeChance"; table 0x00ad21d8
-0x0060DF90	Script_GetBlockChance	named	void __cdecl(void* L)		Lua registration entry "GetBlockChance"; table 0x00ad21d8
-0x0060DFF0	Script_GetShieldBlock	named	void __cdecl(void* L)		Lua registration entry "GetShieldBlock"; table 0x00ad21d8
-0x0060E070	Script_GetParryChance	named	void __cdecl(void* L)		Lua registration entry "GetParryChance"; table 0x00ad21d8
-0x0060E0D0	Script_GetCritChance	named	void __cdecl(void* L)		Lua registration entry "GetCritChance"; table 0x00ad21d8
-0x0060E130	Script_GetCritChanceFromAgility	named	void __cdecl(void* L)		Lua registration entry "GetCritChanceFromAgility"; table 0x00ad21d8
-0x0060E1B0	Script_GetSpellCritChanceFromIntellect	named	void __cdecl(void* L)		Lua registration entry "GetSpellCritChanceFromIntellect"; table 0x00ad21d8
-0x0060E230	Script_GetRangedCritChance	named	void __cdecl(void* L)		Lua registration entry "GetRangedCritChance"; table 0x00ad21d8
-0x0060E290	Script_GetSpellCritChance	named	void __cdecl(void* L)		Lua registration entry "GetSpellCritChance"; table 0x00ad21d8
-0x0060E310	Script_GetSpellBonusDamage	named	void __cdecl(void* L)		Lua registration entry "GetSpellBonusDamage"; table 0x00ad21d8
-0x0060E3B0	Script_GetSpellBonusHealing	named	void __cdecl(void* L)		Lua registration entry "GetSpellBonusHealing"; table 0x00ad21d8
-0x0060E410	Script_GetPetSpellBonusDamage	named	void __cdecl(void* L)		Lua registration entry "GetPetSpellBonusDamage"; table 0x00ad21d8
-0x0060E470	Script_GetSpellPenetration	named	void __cdecl(void* L)		Lua registration entry "GetSpellPenetration"; table 0x00ad21d8
-0x0060E4E0	Script_GetArmorPenetration	named	void __cdecl(void* L)		Lua registration entry "GetArmorPenetration"; table 0x00ad21d8
-0x0060E560	Script_GetAttackPowerForStat	named	void __cdecl(void* L)		Lua registration entry "GetAttackPowerForStat"; table 0x00ad21d8
+0x0060DDB0	Script_GetCombatRating	reimpl	void __cdecl(void* L)	ow::ui getCombatRating (stat_api.cpp)	Lua registration entry "GetCombatRating"; table 0x00ad21d8; matched the original on 3 characters; COMBAT_RATING_1+i-1 (T-0348, docs/re/paperdoll.md)
+0x0060DE70	Script_GetCombatRatingBonus	reimpl	void __cdecl(void* L)	ow::ui getCombatRatingBonus (stat_api.cpp)	Lua registration entry "GetCombatRatingBonus"; table 0x00ad21d8; matched the original on 3 characters; 0x006DE410 (T-0348, docs/re/paperdoll.md)
+0x0060DF30	Script_GetDodgeChance	reimpl	void __cdecl(void* L)	ow::ui getDodgeChance (stat_api.cpp)	Lua registration entry "GetDodgeChance"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060DF90	Script_GetBlockChance	reimpl	void __cdecl(void* L)	ow::ui getBlockChance (stat_api.cpp)	Lua registration entry "GetBlockChance"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060DFF0	Script_GetShieldBlock	reimpl	void __cdecl(void* L)	ow::ui getShieldBlock (stat_api.cpp)	Lua registration entry "GetShieldBlock"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E070	Script_GetParryChance	reimpl	void __cdecl(void* L)	ow::ui getParryChance (stat_api.cpp)	Lua registration entry "GetParryChance"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E0D0	Script_GetCritChance	reimpl	void __cdecl(void* L)	ow::ui getCritChance (stat_api.cpp)	Lua registration entry "GetCritChance"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E130	Script_GetCritChanceFromAgility	reimpl	void __cdecl(void* L)	ow::ui getCritChanceFromAgility (stat_api.cpp)	Lua registration entry "GetCritChanceFromAgility"; table 0x00ad21d8; matched the original on 3 characters; 0x0071BAE0 (T-0348, docs/re/paperdoll.md)
+0x0060E1B0	Script_GetSpellCritChanceFromIntellect	reimpl	void __cdecl(void* L)	ow::ui getSpellCritChanceFromIntellect (stat_api.cpp)	Lua registration entry "GetSpellCritChanceFromIntellect"; table 0x00ad21d8; matched the original on 3 characters; 0x0071BB70 (T-0348, docs/re/paperdoll.md)
+0x0060E230	Script_GetRangedCritChance	reimpl	void __cdecl(void* L)	ow::ui getRangedCritChance (stat_api.cpp)	Lua registration entry "GetRangedCritChance"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E290	Script_GetSpellCritChance	reimpl	void __cdecl(void* L)	ow::ui getSpellCritChance (stat_api.cpp)	Lua registration entry "GetSpellCritChance"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E310	Script_GetSpellBonusDamage	reimpl	void __cdecl(void* L)	ow::ui getSpellBonusDamage (stat_api.cpp)	Lua registration entry "GetSpellBonusDamage"; table 0x00ad21d8; matched the original on 3 characters; POS+NEG of school-1 (T-0348, docs/re/paperdoll.md)
+0x0060E3B0	Script_GetSpellBonusHealing	reimpl	void __cdecl(void* L)	ow::ui getSpellBonusHealing (stat_api.cpp)	Lua registration entry "GetSpellBonusHealing"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E410	Script_GetPetSpellBonusDamage	reimpl	void __cdecl(void* L)	ow::ui getPetSpellBonusDamage (stat_api.cpp)	Lua registration entry "GetPetSpellBonusDamage"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x0060E470	Script_GetSpellPenetration	reimpl	void __cdecl(void* L)	ow::ui getSpellPenetration (stat_api.cpp)	Lua registration entry "GetSpellPenetration"; table 0x00ad21d8; matched the original on 3 characters; -MOD_TARGET_RESISTANCE (T-0348, docs/re/paperdoll.md)
+0x0060E4E0	Script_GetArmorPenetration	reimpl	void __cdecl(void* L)	ow::ui getArmorPenetration (stat_api.cpp)	Lua registration entry "GetArmorPenetration"; table 0x00ad21d8; matched the original on 3 characters; min(bonus(24),100) (T-0348, docs/re/paperdoll.md)
+0x0060E560	Script_GetAttackPowerForStat	reimpl	void __cdecl(void* L)	ow::ui getAttackPowerForStat (stat_api.cpp)	Lua registration entry "GetAttackPowerForStat"; table 0x00ad21d8; matched the original on 3 characters; 0x006D7070 (T-0348, docs/re/paperdoll.md)
 0x0060E630	Script_UnitGUID	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitGUID"; table 0x00ad21d8
 0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8
 0x0060E9A0	Script_UnitPVPName	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "UnitPVPName"; table 0x00ad21d8
@@ -2834,24 +2847,24 @@ address	name	status	signature	reimpl	notes
 0x0060FD40	Script_UnitRace	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitRace"; table 0x00ad21d8
 0x0060FEC0	Script_UnitClass	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitClass"; table 0x00ad21d8
 0x00610040	Script_UnitClassBase	named	void __cdecl(void* L)		Lua registration entry "UnitClassBase"; table 0x00ad21d8
-0x006101A0	Script_UnitResistance	named	void __cdecl(void* L)		Lua registration entry "UnitResistance"; table 0x00ad21d8
-0x00610300	Script_UnitStat	named	void __cdecl(void* L)		Lua registration entry "UnitStat"; table 0x00ad21d8
+0x006101A0	Script_UnitResistance	reimpl	void __cdecl(void* L)	ow::ui unitResistance (stat_api.cpp)	Lua registration entry "UnitResistance"; table 0x00ad21d8; matched the original on 3 characters; active player 0x004F54D0, others their total clamped (T-0348, docs/re/paperdoll.md)
+0x00610300	Script_UnitStat	reimpl	void __cdecl(void* L)	ow::ui unitStat (stat_api.cpp)	Lua registration entry "UnitStat"; table 0x00ad21d8; matched the original on 3 characters; STAT0, clamped, POSSTAT0, NEGSTAT0; index 1..5 (T-0348, docs/re/paperdoll.md)
 0x00610450	Script_UnitAttackBothHands	named	void __cdecl(void* L)		Lua registration entry "UnitAttackBothHands"; table 0x00ad21d8
-0x00610550	Script_UnitRangedDamage	named	void __cdecl(void* L)		Lua registration entry "UnitRangedDamage"; table 0x00ad21d8
+0x00610550	Script_UnitRangedDamage	reimpl	void __cdecl(void* L)	ow::ui unitRangedDamage (stat_api.cpp)	Lua registration entry "UnitRangedDamage"; table 0x00ad21d8; matched the original on 3 characters; school of visible item 17 (T-0348, docs/re/paperdoll.md)
 0x006107D0	Script_UnitRangedAttack	named	void __cdecl(void* L)		Lua registration entry "UnitRangedAttack"; table 0x00ad21d8
-0x00610860	Script_UnitDamage	named	void __cdecl(void* L)		Lua registration entry "UnitDamage"; table 0x00ad21d8
-0x00610A00	Script_UnitAttackSpeed	named	void __cdecl(void* L)		Lua registration entry "UnitAttackSpeed"; table 0x00ad21d8
-0x00610B60	Script_UnitAttackPower	named	void __cdecl(void* L)		Lua registration entry "UnitAttackPower"; table 0x00ad21d8
-0x00610CA0	Script_UnitRangedAttackPower	named	void __cdecl(void* L)		Lua registration entry "UnitRangedAttackPower"; table 0x00ad21d8
-0x00610DE0	Script_UnitDefense	named	void __cdecl(void* L)		Lua registration entry "UnitDefense"; table 0x00ad21d8
-0x00610EC0	Script_UnitArmor	named	void __cdecl(void* L)		Lua registration entry "UnitArmor"; table 0x00ad21d8
-0x00610FB0	Script_UnitCharacterPoints	named	void __cdecl(void* L)		Lua registration entry "UnitCharacterPoints"; table 0x00ad21d8
+0x00610860	Script_UnitDamage	reimpl	void __cdecl(void* L)	ow::ui unitDamage (stat_api.cpp)	Lua registration entry "UnitDamage"; table 0x00ad21d8; matched the original on 3 characters; 4 floats + school 0 bonuses (T-0348, docs/re/paperdoll.md)
+0x00610A00	Script_UnitAttackSpeed	reimpl	void __cdecl(void* L)	ow::ui unitAttackSpeed (stat_api.cpp)	Lua registration entry "UnitAttackSpeed"; table 0x00ad21d8; matched the original on 3 characters; off hand: class 2 item in slot 16 and the dual wield flag 0x00C9EAC8 (T-0348, docs/re/paperdoll.md)
+0x00610B60	Script_UnitAttackPower	reimpl	void __cdecl(void* L)	ow::ui unitAttackPower (stat_api.cpp)	Lua registration entry "UnitAttackPower"; table 0x00ad21d8; matched the original on 3 characters; round((mult+1)*x) (T-0348, docs/re/paperdoll.md)
+0x00610CA0	Script_UnitRangedAttackPower	reimpl	void __cdecl(void* L)	ow::ui unitRangedAttackPower (stat_api.cpp)	Lua registration entry "UnitRangedAttackPower"; table 0x00ad21d8; matched the original on 3 characters; round((mult+1)*x) (T-0348, docs/re/paperdoll.md)
+0x00610DE0	Script_UnitDefense	reimpl	void __cdecl(void* L)	ow::ui unitDefense (stat_api.cpp)	Lua registration entry "UnitDefense"; table 0x00ad21d8; matched the original on 3 characters; vtable +0x140: player 0x006DE6D0, unit 0x00734F70 (T-0348, docs/re/paperdoll.md)
+0x00610EC0	Script_UnitArmor	reimpl	void __cdecl(void* L)	ow::ui unitArmor (stat_api.cpp)	Lua registration entry "UnitArmor"; table 0x00ad21d8; matched the original on 3 characters; 0x004F54D0 on the armour index 0x00AD2F90 (T-0348, docs/re/paperdoll.md)
+0x00610FB0	Script_UnitCharacterPoints	reimpl	void __cdecl(void* L)	ow::ui unitCharacterPoints (stat_api.cpp)	Lua registration entry "UnitCharacterPoints"; table 0x00ad21d8; matched the original on 3 characters; PLAYER_CHARACTER_POINTS1,2 (T-0348, docs/re/paperdoll.md)
 0x006110A0	Script_ReadUnitAuraArgs	reimpl	bool __cdecl(void* L, int index, void* args)	ow::ui unitAuraWith (unit_api.cpp)	arg 1 string, arg 2 number or string; resolves the unit token, then 0x00608390
 0x00611130	Script_UnitIsTapped	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTapped"; table 0x00ad21d8
 0x006111B0	Script_UnitIsTappedByPlayer	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByPlayer"; table 0x00ad21d8
 0x00611230	Script_UnitIsTappedByAllThreatList	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByAllThreatList"; table 0x00ad21d8
 0x006112B0	Script_UnitIsTrivial	named	void __cdecl(void* L)		Lua registration entry "UnitIsTrivial"; table 0x00ad21d8
-0x00611330	Script_UnitHasRelicSlot	named	void __cdecl(void* L)		Lua registration entry "UnitHasRelicSlot"; table 0x00ad21d8
+0x00611330	Script_UnitHasRelicSlot	reimpl	void __cdecl(void* L)	ow::ui unitHasRelicSlot (stat_api.cpp)	Lua registration entry "UnitHasRelicSlot"; table 0x00ad21d8; matched the original on 3 characters; ChrClasses Flags & 8 (T-0348, docs/re/paperdoll.md)
 0x006113E0	Script_SetPortraitTexture	named	void __cdecl(void* L)		Lua registration entry "SetPortraitTexture"; table 0x00ad21d8
 0x00611600	Script_HasFullControl	named	void __cdecl(void* L)		Lua registration entry "HasFullControl"; table 0x00ad21d8
 0x00611670	Script_GetComboPoints	named	void __cdecl(void* L)		Lua registration entry "GetComboPoints"; table 0x00ad21d8
@@ -2875,15 +2888,15 @@ address	name	status	signature	reimpl	notes
 0x006125A0	Script_IsMounted	named	void __cdecl(void* L)		Lua registration entry "IsMounted"; table 0x00ad21d8
 0x00612610	Script_IsStealthed	named	void __cdecl(void* L)		Lua registration entry "IsStealthed"; table 0x00ad21d8
 0x00612670	Script_UnitIsSameServer	named	void __cdecl(void* L)		Lua registration entry "UnitIsSameServer"; table 0x00ad21d8
-0x006127F0	Script_GetUnitHealthModifier	named	void __cdecl(void* L)		Lua registration entry "GetUnitHealthModifier"; table 0x00ad21d8
-0x00612870	Script_GetUnitMaxHealthModifier	named	void __cdecl(void* L)		Lua registration entry "GetUnitMaxHealthModifier"; table 0x00ad21d8
-0x00612900	Script_GetUnitPowerModifier	named	void __cdecl(void* L)		Lua registration entry "GetUnitPowerModifier"; table 0x00ad21d8
-0x00612980	Script_GetUnitHealthRegenRateFromSpirit	named	void __cdecl(void* L)		Lua registration entry "GetUnitHealthRegenRateFromSpirit"; table 0x00ad21d8
-0x00612A00	Script_GetUnitManaRegenRateFromSpirit	named	void __cdecl(void* L)		Lua registration entry "GetUnitManaRegenRateFromSpirit"; table 0x00ad21d8
-0x00612A90	Script_GetManaRegen	named	void __cdecl(void* L)		Lua registration entry "GetManaRegen"; table 0x00ad21d8
-0x00612B40	Script_GetPowerRegen	named	void __cdecl(void* L)		Lua registration entry "GetPowerRegen"; table 0x00ad21d8
-0x00612BF0	Script_GetExpertise	named	void __cdecl(void* L)		Lua registration entry "GetExpertise"; table 0x00ad21d8
-0x00612CB0	Script_GetExpertisePercent	named	void __cdecl(void* L)		Lua registration entry "GetExpertisePercent"; table 0x00ad21d8
+0x006127F0	Script_GetUnitHealthModifier	reimpl	void __cdecl(void* L)	ow::ui getUnitHealthModifier (stat_api.cpp)	Lua registration entry "GetUnitHealthModifier"; table 0x00ad21d8; matched the original on 3 characters; 0x0071B8D0 (T-0348, docs/re/paperdoll.md)
+0x00612870	Script_GetUnitMaxHealthModifier	reimpl	void __cdecl(void* L)	ow::ui getUnitMaxHealthModifier (stat_api.cpp)	Lua registration entry "GetUnitMaxHealthModifier"; table 0x00ad21d8; matched the original on 3 characters; MAXHEALTHMODIFIER+1 (T-0348, docs/re/paperdoll.md)
+0x00612900	Script_GetUnitPowerModifier	reimpl	void __cdecl(void* L)	ow::ui getUnitPowerModifier (stat_api.cpp)	Lua registration entry "GetUnitPowerModifier"; table 0x00ad21d8; matched the original on 3 characters; 0x0071B960 (T-0348, docs/re/paperdoll.md)
+0x00612980	Script_GetUnitHealthRegenRateFromSpirit	reimpl	void __cdecl(void* L)	ow::ui getUnitHealthRegenRateFromSpirit (stat_api.cpp)	Lua registration entry "GetUnitHealthRegenRateFromSpirit"; table 0x00ad21d8; matched the original on 3 characters; 0x0071BA60 (T-0348, docs/re/paperdoll.md)
+0x00612A00	Script_GetUnitManaRegenRateFromSpirit	reimpl	void __cdecl(void* L)	ow::ui getUnitManaRegenRateFromSpirit (stat_api.cpp)	Lua registration entry "GetUnitManaRegenRateFromSpirit"; table 0x00ad21d8; matched the original on 3 characters; 0x0071B9F0 + 0.001 (T-0348, docs/re/paperdoll.md)
+0x00612A90	Script_GetManaRegen	reimpl	void __cdecl(void* L)	ow::ui getManaRegen (stat_api.cpp)	Lua registration entry "GetManaRegen"; table 0x00ad21d8; matched the original on 3 characters; 0x004F5390 + 0.001 (T-0348, docs/re/paperdoll.md)
+0x00612B40	Script_GetPowerRegen	reimpl	void __cdecl(void* L)	ow::ui getPowerRegen (stat_api.cpp)	Lua registration entry "GetPowerRegen"; table 0x00ad21d8; matched the original on 3 characters; 0x004F5390 + 0.001 (T-0348, docs/re/paperdoll.md)
+0x00612BF0	Script_GetExpertise	reimpl	void __cdecl(void* L)	ow::ui getExpertise (stat_api.cpp)	Lua registration entry "GetExpertise"; table 0x00ad21d8; matched the original on 3 characters (T-0348, docs/re/paperdoll.md)
+0x00612CB0	Script_GetExpertisePercent	reimpl	void __cdecl(void* L)	ow::ui getExpertisePercent (stat_api.cpp)	Lua registration entry "GetExpertisePercent"; table 0x00ad21d8; matched the original on 3 characters; * 0.25 (T-0348, docs/re/paperdoll.md)
 0x00612D50	Script_ReportPlayerIsPVPAFK	named	void __cdecl(void* L)		Lua registration entry "ReportPlayerIsPVPAFK"; table 0x00ad21d8
 0x00612E20	Script_PlayerIsPVPInactive	named	void __cdecl(void* L)		Lua registration entry "PlayerIsPVPInactive"; table 0x00ad21d8
 0x00612F10	Script_UnitInRange	named	void __cdecl(void* L)		Lua registration entry "UnitInRange"; table 0x00ad21d8
@@ -3002,6 +3015,7 @@ address	name	status	signature	reimpl	notes
 0x00632460	NetClient::HandleData	guess	int __thiscall(NetClient* this, uint32_t a, uint8_t* data, uint32_t size)		wraps decrypted packet bytes in a stack CDataStore (vtable 0x009E0E24, alloc=-1) and calls ProcessMessage when state(+0x534)==5 Its 2nd argument is passed to NetClient::ProcessMessage as the time every handler gets; with T-0357's elevator check against the original, that time is when the packet arrived, not when it is handled (ow::net::WorldPacket::received).
 0x00632510	NetClient_SetStateLoggedIn	understood	int __thiscall(NetClient* self)		sets this+0x534 = 5, the logged-in state that NetClient::HandleData requires before it will call ProcessMessage, then releases the lock at +0x2ED0 and returns 1. docs/re/network.md
 0x00632B50	NetClient::Send	named	void __thiscall(NetClient* this, CDataStore* msg)		sends [read,size) when state(+0x534)==5; counters 0x00C5D628/0x00C5D62C; ret 4. Hooked by packets.cpp
+0x00634AE0	Resistances_Init	understood	void __cdecl()	ow::ui StatTables::build (stat_api.cpp)	armour index 0x00AD2F90 = the Resistances row with flag 1 (T-0348, docs/re/paperdoll.md)
 0x00635190	NetClient_HandleCreatureQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onCreatureQueryResponse	SMSG_CREATURE_QUERY_RESPONSE: hands the packet to the creature DBCache reader 0x0067B840
 0x006351B0	NetClient_HandleGameObjectQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onGameObjectQueryResponse	SMSG_GAMEOBJECT_QUERY_RESPONSE; reads GameObjectStats through reader 0x0098D750
 0x00635210	NetClient_HandleNpcTextUpdate	reimpl	int __cdecl(...)	ow::client::Session::onNpcTextUpdate	SMSG_NPC_TEXT_UPDATE -> DBCache<NPCText> 0x0067D270 (T-0334)
@@ -3126,6 +3140,7 @@ address	name	status	signature	reimpl	notes
 0x006D5E70	CGPlayer_C_GetDefaultLanguage	reimpl	uint32 __fastcall(CGPlayer_C* self)	ow::app::raceLanguage + ow::app::HudWorld::defaultLanguage	The race byte at descriptor (+0xD0) +0x44 (UNIT_FIELD_BYTES_0 byte 0), its ChrRaces row (table 0x00AD3438..) +0x1C BaseLanguage; 0 without a row. No faction fallback: orc/tauren -> 1 Orcish, human -> 7 Common. Callers Script_GetDefaultLanguage 0x00500910, Chat_AddLine 0x00509DD0, Script_SendChatMessage 0x0050D170 (T-0258)
 0x006D64E0	CGPlayer_C_GetStandState	named	uint __fastcall(CGPlayer_C* self)		player vtable +0x138: our own +0x1920, else UNIT_FIELD_BYTES_1 byte 0; non-zero before a loot = not standing (0x00731260) (T-0369)
 0x006D6F40	CGPlayer_C_SkinUnit	reimpl	void __thiscall(CGPlayer_C* self, CGObject_C* target, char rangeCheck, char autoLoot)	ow::app::Hud::skinUnit	casts the skinning spell of 0x0053BCE0(target) within its range (0x00802C30), else click-to-move action 9; autoLoot sets player +0x18E8 (T-0339); 3D distance < max range or !rangeCheck -> 0x0080DA40(spell, 0, guid, 0); the autoLoot arg also calls LootFrame_TakeAll(0) when +0x18E0 is set (not reimplemented); live vs AzerothCore (T-0369)
+0x006D7070	Player_GetAttackPowerForStat	understood	int __thiscall(CGPlayer_C*, int stat, int value)	ow::ui getAttackPowerForStat (stat_api.cpp)	ChrClasses +4 == 1: agility class (T-0348, docs/re/paperdoll.md)
 0x006D71E0	ClickToMove_RangedAttackSpell	understood	uint32 __cdecl()		the autoRangedCombat cvar (0x00BD091C) on: the ranged auto attack spell 0x00BE5D84, else 0; non-zero picks click-to-move action 11 over 10 in 0x0072EE20 (T-0372)
 0x006D78C0	CGUnit_C_UpdateCollisionBox	reimpl	int __thiscall(CGUnit_C* this, int, int)	ow::world::CharacterLook::collision	CreatureModelData collision width @0x38 and height @0x3C ('NOCOLLISIONBOX' when either is 0), times the model scale, to FUN_006E9570
 0x006D7AA0	CGPlayer_C_VehicleSeatAllowsInteract	guess	bool __fastcall(CGPlayer_C* self)		0x00731260: 0 skips the loot/skin/NPC branches; the unit at player +0x790 with +0xF5C, seat record (0x00756EC0) flags & 0x80000000; 1 without a vehicle (T-0369)
@@ -3157,6 +3172,8 @@ address	name	status	signature	reimpl	notes
 0x006DD060	CGPlayer_C_GetPossessedFarSight	understood	CGUnit_C* __fastcall(CGPlayer_C* self)		player +0x1858 & 1, the unit at PLAYER_FARSIGHT (descriptor +0x770), 0x004F7250(unit, our guid); lets a dead player right-click (0x00731260). Not reimplemented: dead is nothing in ow::client::unitInteraction (T-0369)
 0x006DDBB0	CGPlayer_C_InteractNpc	understood	void __thiscall(CGPlayer_C* self, CGUnit_C* npc, char rangeCheck)	ow::client::unitInteraction	NPC chooser within combat reach + 4 (else CTM action 5 / error 0x2C9): UNIT_NPC_FLAGS 0x1 gossip hello, quest giver (0x006D1DE0) quest hello, 0x2000 taxi, 0x80 vendor, 0x10 trainer, 0x4000, 0x8000, 0x10000, 0x20000, ... in that order (T-0330); vendor 0x80 -> ow::client::Interaction::Vendor, trainer 0x10 -> Trainer (T-0336); rangeCheck is 0x00721F50; ow::app::Hud::rightClickInteract walks or says ERR_TOO_FAR_TO_INTERACT (T-0339)
 0x006DE230	CGPlayer_C_FindEquippedForSpell	reimpl	CGItem_C* __thiscall(CGPlayer_C* self, SpellRec* spell, uint32 slotMask)	ow::app::checkItems	the first item in the slots of slotMask (0..22) that is not in a disarmed hand (UNIT_FLAG_DISARMED main, FLAGS_2 0x80 off, 0x400 ranged), not broken, of the spell's EquippedItemClass with its subclass bit in the mask. docs/re/spell-rules.md
+0x006DE410	Player_GetRatingBonus	understood	float __thiscall(CGPlayer_C*, int rating)	ow::ui ratingBonus (stat_api.cpp)	rating / gtCombatRatings * gtOCTClassCombatRatingScalar (T-0348, docs/re/paperdoll.md)
+0x006DE6D0	Player_GetDefense	understood	void __thiscall(CGPlayer_C*, int* base, int* mod)	ow::ui unitDefense (stat_api.cpp)	skill of spell 0x00C9D33C; temp bonus + round(bonus(1)-0.5) (T-0348, docs/re/paperdoll.md)
 0x006DEB30	CGPlayer_C_UpdateDrunkAndClickToMove	named	void __thiscall(CGPlayer_C* self, int time)		per frame: the drunk fraction and sway, then 0x007317A0 while click-to-moving, else the drunk stagger (T-0339)
 0x006DEDD0	Player_OnInventorySlotChanged	reimpl	int __thiscall(..., int fieldOffset, ..., uint64* oldGuid)	ow::ui::InventoryWatch	PLAYER_EQUIPMENT_CHANGED 0x27A (slot+1[, 1]) for equipment, PLAYERBANKSLOTS_CHANGED 0x152 for bank slots (T-0332)
 0x006DEFA0	Merchant_Dispatch	understood	int __cdecl(void*, int opcode, int, CDataStore*)	ow::client::Session::onMerchantPacket	0x19F list, 0x1A1 sell, 0x1A4 buy, 0x1A5 buy failed, 0x4B2/0x4B5 refunds; the player must exist (T-0336)
@@ -3167,6 +3184,7 @@ address	name	status	signature	reimpl	notes
 0x006DFC40	Player_AutoEquipCursorItem	reimpl	void __thiscall(CGPlayer_C* this, int noConfirm)	ow::ui inventory_api.cpp autoEquipCursor	BoE (bonding 2), not soulbound, usable -> pending entry + AUTOEQUIP_BIND_CONFIRM 0x110; Item.dbc class 6 -> CMSG_SET_AMMO 0x268; else lock + CMSG_AUTOEQUIP_ITEM 0x10A; checked live (T-0349)
 0x006DFEE0	Player_AutoEquipItem	reimpl	void __cdecl(uint64 container, uint slot, int noConfirm)	ow::ui inventory_api.cpp autoEquip	the item to the cursor (0x00520770) then 0x006DFC40; ERR_EQUIP_TRADE_ITEM 0x1D9 for one in the trade window (T-0349)
 0x006E01A0	Player_ResolvePendingEquip	reimpl	void __cdecl(uint index, int accept)	ow::ui inventory_api.cpp equipPendingItem	accept: 0x006DFEE0 or Player_DropItem with noConfirm; cancel: unlocks both items; clears the entry (T-0349)
+0x006E0340	Player_InitSkillSpells	understood	void __cdecl()	ow::ui StatTables::build (stat_api.cpp)	Spell.dbc from the end: passive Effect[0] 26 -> defense spell 0x00C9D33C; passive class-2 single-subclass spells -> 0x00C9EB50[subclass] (T-0348, docs/re/paperdoll.md)
 0x006E1660	CGPlayer_C_OnCancelCombat	understood	void __fastcall(CGPlayer_C* this)	ow::client::Session::onCancelCombat	SMSG_CANCEL_COMBAT on the active player: if it has an attack target (0x0071AF90) or a swing timer (+0xA28) it sends CMSG_ATTACKSTOP (0x007559E0) and cancels on-next-swing spells (0x00806480); then clears auto-repeat, flags +0x1858 &= ~0xE, fires leave-combat tutorial events. docs/protocol/combat.md T-0432: also called by GameUI_ClearTarget 0x005241B0 and NetClient_HandleCombat 0x00756800 for 0x148/0x149; the auto-ranged part is ow::app::Hud::cancelAutoCombat.
 0x006E2210	NetClient_HandleCancelCombat	understood	int __cdecl(int context, uint32_t opcode, uint32_t time, CDataStore* packet)	ow::client::Session::onCancelCombat	Handler for SMSG_CANCEL_COMBAT (0x14E), registered by 0x006E83B0. Ignores the payload, finds the active player (0x004D3790, ObjectManager_FindByGuid type 0x10) and calls 0x006E1660. docs/protocol/combat.md
 0x006E2610	ClientServices_SendAttackSwing	reimpl	void __thiscall(void* self, uint64_t* targetGuid)	ow::net::buildAttackSwing + ow::client::Session::attack	'.\\Player_C.cpp:0x2e10' (assert string): builds CMSG_ATTACKSWING as CDataStore::PutUInt32(0x141) then **PutUInt64(targetGuid)** - a full u64, NOT a packed guid - and sends it through ClientServices::SendPacket (0x006B0B50). Reached from the auto-attack path (not from Script_StartAttack). AzerothCore reads the same bytes with `recvData >> guid` on an ObjectGuid; sending a packed guid makes the server throw ByteBufferException (measured 2026-10-17). First checks: FIsPlayer, ObjectManager_FindByGuid(...,8,'.\\Player_C.cpp',0x2e10), CanAttack (FUN_00729A70), IsInSanctuary (FUN_0071AF90 -> FUN_006E1660). docs/protocol/combat.md
@@ -3302,9 +3320,14 @@ address	name	status	signature	reimpl	notes
 0x0071B1E0	CGUnit_C_RunClickToMoveArrival	reimpl	void __fastcall(CGUnit_C* self)	ow::app::Hud::arrived	empties the arrival slots, first non-zero wins: attack 0x00CA11C8, loot 0x00CA11C0 (LootUnit(unit, 0), looked up as a unit), game object 0x00CA11B8, skin 0x00CA11B0 (0x006D6F40), NPC 0x00CA11A8 (InteractNpc(unit, 0)). Called by 0x007413F0 (T-0339)
 0x0071B3B0	ClickToMove_ArrivalDistance	reimpl	bool __usercall(uint64* guid @EAX, int action @EDX, float* outSq @EDI)	ow::app::clickToMoveNpcArrival, ow::app::clickToMoveLootArrival	arrive distance squared per action: 3: 9.0, 4: 0.25, 5: (combat reach * 0.5 + 2)^2, 6/10: (CGUnit_C_GetMeleeRange - 4/3)^2 or 25 without a unit, 7: 0x00CA11E8^2, 9/11: from the spell range (0x00802C30) (T-0339); case 10 is ow::app::Hud::rightClickAttack's clickToMoveLootArrival; case 7 reads 0x00CA11E8 before 0x0072B730 sets it (T-0372)
 0x0071B600	CGUnit_C_GetGuardianCreator	reimpl	uint64 __fastcall(CGUnit_C*)	ow::ui::unitShowsName	UNIT_FIELD_CREATEDBY when CHARMEDBY and SUMMONEDBY are 0, else 0; docs/re/unit-names.md (T-0373)
+0x0071B630	Unit_IsHunterPet	understood	bool __fastcall(CGUnit_C*)	ow::ui isHunterPet (stat_api.cpp)	PETNUMBER and CREATEDBY a player of class 3 (T-0348, docs/re/paperdoll.md)
 0x0071B6B0	CGPlayer_C_IsLooting	named	bool __fastcall(CGPlayer_C* self)		the active player: +0x18E0/+0x18E4 (the loot guid) non-zero; anyone else: bit 10 of descriptor +0xD4. T-0205
 0x0071B770	Unit_GetBasePower	understood	int __thiscall(void* unit, int powerType)	ow::app::powerCost	base a ManaCostPercentage is of: mana BASE_MANA, health(-2) BASE_HEALTH, rage/runic 1000, focus/energy 100, runes 1. docs/re/spell-rules.md
 0x0071B820	Unit_InMeleeRange	guess	bool __thiscall(void* self, void* target)		auto ranged combat's melee test (0x006E2BE0). T-0432
+0x0071B9F0	Unit_ManaRegenFromSpirit	understood	float __fastcall(CGUnit_C*)	ow::ui getUnitManaRegenRateFromSpirit (stat_api.cpp)	sqrt(int)*gtRegenMPPerSpt*spirit (T-0348, docs/re/paperdoll.md)
+0x0071BA60	Unit_HealthRegenFromSpirit	understood	float __fastcall(CGUnit_C*)	ow::ui getUnitHealthRegenRateFromSpirit (stat_api.cpp)	min(spi,50 at 0x00ADAA10)*gtOCTRegenHP + rest*gtRegenHPPerSpt (T-0348, docs/re/paperdoll.md)
+0x0071BAE0	Unit_CritFromAgility	understood	float __fastcall(CGUnit_C*)	ow::ui critFrom (stat_api.cpp)	(gtChanceToMeleeCrit*agi + base)*100 (T-0348, docs/re/paperdoll.md)
+0x0071BB70	Unit_SpellCritFromIntellect	understood	float __fastcall(CGUnit_C*)	ow::ui critFrom (stat_api.cpp)	(gtChanceToSpellCrit*int + base)*100 (T-0348, docs/re/paperdoll.md)
 0x0071C720	CMovement_NoTurnAnimation	named	bool __fastcall(CMovement* this)	ow::world::turnAnimation (part)	flags 0x400 / 0x42200000, flags2 &4, or a vehicle (+0xBC): no shuffle; docs/re/unit-motion.md (T-0382)
 0x0071DE90	CGUnit_C_IsTurningInPlace	named	bool __fastcall(CGUnit_C* this)	ow::world::turnAnimation (part)	turn flags 0x30 or +0xA38 0x1800, not 0x0071C720, not some current animations, not +0xA38 & 0x40000C; docs/re/unit-motion.md (T-0382)
 0x0071E0D0	CGUnit_C_EmoteStateAnimation	guess	bool __thiscall(CGUnit_C* self, uint mask, int* animOut, byte* arg)		a chooser source for +0xA38 & 0x60 with a target (+0xA20): the current animation, else +0xB88, or 41 SwimIdle when +0xB88 is -1 and the flags have Swimming/Flying 0x2200000 (T-0318)
@@ -3386,6 +3409,7 @@ address	name	status	signature	reimpl	notes
 0x007317A0	CGUnit_C_UpdateClickToMove	reimpl	void __thiscall(CGUnit_C* self, float drunk, float sway)	ow::app::ClickToMove::update	the per-frame click-to-move step (from 0x006DEB30, and 0x00734390 with 0, 0): target validity, max distance, the two stuck counters, the turn, the swim pitch (not reimplemented), arrival (0x0072B3A0), start forward. docs/re/click-to-move.md (T-0339)
 0x00732450	NetClient_HandleForcedMove	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::handle	handler for the server->active mover messages that need an ack (MSG_MOVE_TELEPORT_ACK, SMSG_FORCE_*_SPEED_CHANGE, SMSG_FORCE_MOVE_[UN]ROOT, SMSG_MOVE_SET_HOVER, ...): packed guid, then Unit_HandleForcedMove. docs/protocol/opcodes.md
 0x00734B00	NetClient_HandleThreatClear	reimpl	int __fastcall(CDataStore* msg)	ow::net::parseThreatClear / ow::client::Session::onThreatClear	SMSG_THREAT_CLEAR (0x485): packed unit guid. docs/protocol/combat.md
+0x00734F70	CGUnit_C_GetDefense	understood	void __thiscall(CGUnit_C*, int* base, int* mod)	ow::ui unitDefense (stat_api.cpp)	level*5, 0 (T-0348, docs/re/paperdoll.md)
 0x00735F60	CGUnit_C_UpdateFacing	named	void __thiscall(CGUnit_C* this, float* facing)	ow::world::UnitModelYaw (end of update)	sets +0xAA0 from the movement facing; turning by keys or mouse steering sets +0xA38 bit 0, else clears it and stamps +0xABC; runs every frame for every unit; docs/re/unit-motion.md (T-0382)
 0x00737390	CGUnit_C_SetCameraFadeAlpha	named	void __thiscall(CGUnit_C*, float alpha)		+0xCB = alpha * 255 (the camera-proximity fade; callers 0x004F8660, 0x0074CF30), passed on to the vehicle's passengers. Not in openwow. docs/re/spell-visuals.md "Unit alpha" (T-0412)
 0x00737B20	NetClient_HandleThreatRemove	reimpl	int __fastcall(CDataStore* msg)	ow::net::parseThreatRemove / ow::client::Session::onThreatRemove	SMSG_THREAT_REMOVE (0x484): packed unit and victim guids. docs/protocol/combat.md
@@ -3708,6 +3732,8 @@ address	name	status	signature	reimpl	notes
 0x007F5930	Minimap_PlaceOutdoorBlock	understood	int __cdecl(int mapId, float* pos, float* normalised, float* radius, void* tiles)	ow::ui::minimapBlock	2x2 ADT block from tile(pos +- 266.667); normalised player and radius over 1066.667. docs/re/minimap.md
 0x007F6540	Minimap_LoadMd5Translate	understood	void __cdecl()	ow::ui::MinimapTextures::parse	Textures\\Minimap\\md5translate.trs: \r\n lines, dir: skipped, name TAB file (0x28 bytes). docs/re/minimap.md
 0x007F6730	Minimap_WorldInit	named	int __cdecl()		reads minimapZoom/minimapInsideZoom (0x00BD0940/0x00BD0944) into 0x00AF4E4C/50, event 0xA9, md5translate. docs/re/minimap.md
+0x007F6990	GameTable_Get	understood	float __cdecl(int table, int column, int row)	ow::ui StatTables::at (stat_api.cpp)	tables 0x00AF4FC0: values[rows*row+column] (T-0348, docs/re/paperdoll.md)
+0x007F6A10	GameTable_FindSize	understood	void __fastcall(GameTableEntry*)	ow::ui StatTables::build (stat_api.cpp)	GameTables.dbc row by name (T-0348, docs/re/paperdoll.md)
 0x007F70E0	QuestCache_ReadRecord	reimpl	void __fastcall(void* record)	ow::net::parseQuestQueryResponse	net::QuestRecord offsets (T-0335)
 0x007F7660	TransportPath_FirstLeg	reimpl	float __thiscall(TransportPath* self, float elapsed, float leg, int* anim, float* speed)	ow::world::TransportPath::at	full speed then slowing into the stop: 0xA3, 0xA4 (T-0355)
 0x007F76F0	TransportPath_MiddleLeg	reimpl	float __thiscall(TransportPath* self, float elapsed, float leg, int* anim, float* speed)	ow::world::TransportPath::at	speeding up 0xA2, cruise 0xA3, slowing 0xA4 (T-0355)
@@ -3887,6 +3913,7 @@ address	name	status	signature	reimpl	notes
 0x008265E0	CM2Model_SetBoneFlags	named	void __thiscall(CM2Model* this, uint keyBone, uint value, uint mask)		bone record (0xAC) +0x8C flags; 0x80 = the override matrix is on; docs/re/unit-motion.md (T-0382)
 0x008272F0	CM2Model_SetBoneOverride	named	void __thiscall(CM2Model* this, uint keyBone, C44Matrix* m)	ow::world::M2Renderer::setUnitKeyBoneTwist	copies m to the bone record's +0x88 matrix; docs/re/unit-motion.md (T-0382)
 0x00827560	CM2Model_DetachChildrenAt	named	void __thiscall(CM2Model* this, int attachment)		unlinks every child hung on attachment slot `attachment` (child +0x50) from the list at +0x58 and releases it (T-0403)
+0x00827960	CM2Model_GetCameraByType	understood	CM2Camera* __thiscall(CM2Model*, uint type)	ow::formats::M2Model::findCamera	header cameraLookup +0x118/+0x11C, 0xFFFF none (T-0348, docs/re/paperdoll.md)
 0x00829AA0	CM2Model_DrawProjected	named	void __fastcall(CM2Model* this)		Draws the skin's batches with material layer 0 and no flag 0x20 from the posed vertex buffers, for the texture projector (0x007E3E80; T-0443). docs/re/spell-rules.md "The ground circle (T-0259)" -- T-0443: not reimplemented, the gather above gave it nothing in every live check.
 0x0082F0F0	CM2Model_AnimateBones	guess	void(...)	ow::world::computeBoneMatrices	local = scale*rotation, then * override (+0x88 when flag 0x80), + pivot + translation, - pivot, * parent; docs/re/unit-motion.md (T-0382)
 0x008309C0	CM2Model_AnimateEmitter	understood	void __thiscall(CM2Model* this, uint, int emitter)	ow::world::sampleEmitter	copies an emitter parameter from the animated values (+0x2C0, 0x88 per emitter) only when its file track has more than one sequence sub-array (or one, condition on +0x90); then CParticleEmitter2 update 0x0097EB10. docs/re/particles.md (T-0405)
@@ -4055,6 +4082,7 @@ address	name	status	signature	reimpl	notes
 0x008CB160	GruntLogin_HandleResult	understood	void __thiscall(CGruntLogin* this, int result, void* sessionKey, size_t len, int)	ow::client loginErrorCode	T-0288: grunt logon result -> LOGIN_* error code (docs/re/ui.md 'A failed logon'); 0/0x0E success copies the 40-byte session key, state 4 (or 0x11 survey)
 0x008E5250	Script_debugload	named	void __cdecl(void* L)		Lua registration entry "debugload"; also registered as "debuginfo", "debugprint", "debugdump", "debugbreak", "debughook", "debugtimestamp", "TogglePerformanceDisplay", "TogglePerformancePause", "TogglePerformanceValues", "ResetPerformanceValues", "GetDebugStats", "ToggleTris", "TogglePortals", "ToggleCollision", "ToggleCollisionDisplay", "TogglePlayerBounds", "GetExtendedItemInfo", "GetMapDebugObjectInfo", "TeleportToDebugObject", "HasDebugZoneMap", "GetDebugZoneMap", "CloseArenaTeamRoster", "CloseGuildRoster", "QuestPOIUpdateTexture"; table 0x00a443a8
 0x0095F4F0	CSimpleModel_SetCameraObject	understood	void __thiscall(CSimpleModel* this, CM2Camera* camera)	ow::ui (setCamera)	add-refs the camera into +0x2A4 (releasing the old), clears the pending index +0x2A8 and +0x2AC to -1 (T-0242)
+0x0095F540	CSimpleModel_UseModelCamera	understood	void __thiscall(CSimpleModel*, uint type)	ow::app::UiModelScenes	type < 2: the model camera of that type; before the model loads kept at +0x2AC (T-0348, docs/re/paperdoll.md)
 0x0095F800	CSimpleModel_LoadXML	understood	void __thiscall(CLayoutFrame* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadModel	this = frame + 0x20. After CSimpleFrame_LoadXML: file= (vfunc +0xE8; none loaded: "Frame %s: Bad model file: %s"), scale= (> 0, else "Invalid model scale"; +0x32C of the frame), fogNear=/fogFar= (at least 0), <FogColor> (sets fog flag 1). Logged at level 1 (T-0242)
 0x0095F9F0	CSimpleModel_SetCamera	understood	void __thiscall(CSimpleModel* this, uint index)	ow::ui (setCamera)	no model: index kept at +0x2A8 for when it loads (0x00960190); index < the M2 header's camera count (+0x110): its camera (0x00824170) via 0x0095F4F0; else camera cleared (T-0242)
 0x0095FAA0	CSimpleModel_GetWidth	understood	float __fastcall(CLayoutFrame* this)	ow::ui (modelExtent)	layout vtable 0x00A9F1B8 +0x28: the explicit width, else with a model loaded its M2 header box x extent (frame +0x34C - +0x340). Hence AccountLogin:GetWidth() = 219.04 * 1449.07 = 317399 at 1920x1200 (T-0242)
@@ -4064,7 +4092,7 @@ address	name	status	signature	reimpl	notes
 0x009605D0	Script_GetModel	reimpl	void __cdecl(void* L)	ow::ui (getModel)	Lua registration entry "GetModel"; table 0x00b2cb10 pushes the model's path, or nothing (still returns 1). ow::ui getModel (T-0242).
 0x00960620	Script_ClearModel	named	void __cdecl(void* L)		Lua registration entry "ClearModel"; table 0x00b2cb10
 0x00960660	Script_SetPosition	named	void __cdecl(void* L)		Lua registration entry "SetPosition"; table 0x00b2cb10
-0x009606E0	Script_SetFacing	named	void __cdecl(void* L)		Lua registration entry "SetFacing"; table 0x00b2cb10
+0x009606E0	Script_SetFacing	reimpl	void __cdecl(void* L)	ow::ui setFacing (frame_methods.cpp)	Lua registration entry "SetFacing"; table 0x00b2cb10; the facing +0x328 (T-0348, docs/re/paperdoll.md)
 0x00960760	Script_SetModelScale	named	void __cdecl(void* L)		Lua registration entry "SetModelScale"; table 0x00b2cb10
 0x009607E0	Script_SetSequence	reimpl	void __cdecl(void* L)	ow::ui (setSequence)	Lua registration entry "SetSequence"; table 0x00b2cb10 0..505 ("Error: %s:SetSequence(sequence) exceeds valid range of 0 - 506"); 0x0095F5E0. ow::ui setSequence (T-0242).
 0x009608B0	Script_SetSequenceTime	named	void __cdecl(void* L)		Lua registration entry "SetSequenceTime"; table 0x00b2cb10
@@ -4073,7 +4101,7 @@ address	name	status	signature	reimpl	notes
 0x00960D20	Script_SetLight	named	void __cdecl(void* L)		Lua registration entry "SetLight"; table 0x00b2cb10
 0x00960DD0	Script_GetLight	named	void __cdecl(void* L)		Lua registration entry "GetLight"; table 0x00b2cb10
 0x00960FC0	Script_GetPosition	named	void __cdecl(void* L)		Lua registration entry "GetPosition"; table 0x00b2cb10
-0x00961040	Script_GetFacing	named	void __cdecl(void* L)		Lua registration entry "GetFacing"; table 0x00b2cb10
+0x00961040	Script_GetFacing	reimpl	void __cdecl(void* L)	ow::ui getFacing (frame_methods.cpp)	Lua registration entry "GetFacing"; table 0x00b2cb10; the facing +0x328 (T-0348, docs/re/paperdoll.md)
 0x00961090	Script_GetModelScale	named	void __cdecl(void* L)		Lua registration entry "GetModelScale"; table 0x00b2cb10
 0x009610E0	Script_AdvanceTime	named	void __cdecl(void* L)		Lua registration entry "AdvanceTime"; table 0x00b2cb10
 0x00961120	Script_ReplaceIconTexture	named	void __cdecl(void* L)		Lua registration entry "ReplaceIconTexture"; table 0x00b2cb10

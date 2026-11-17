@@ -84,6 +84,13 @@ TEST_CASE("m2: external .anim sequences of HumanMale" * doctest::skip(!ow::test:
     CHECK(m->sequences[*stand].bounds[5] == doctest::Approx(2.1292f));
     CHECK(m->sequences[*stand].bounds[2] == doctest::Approx(-0.0007f).epsilon(0.01));
     CHECK(m->bounds[5] == doctest::Approx(3.3836f));
+    // Its cameras by type through the lookup (0x00827960): the portrait's and the character info one the
+    // PlayerModel frames look through (T-0348).
+    REQUIRE(m->findCamera(0) != nullptr);
+    CHECK(m->findCamera(0)->type == 0);
+    REQUIRE(m->findCamera(1) != nullptr);
+    CHECK(m->findCamera(1)->type == 1);
+    CHECK(m->findCamera(7) == nullptr);
 
     // Walk (4) is in the .m2; EmoteBow (66) lives in HumanMale0066-00.anim: no keys until it is loaded.
     REQUIRE(m->findSequence(4).has_value());
