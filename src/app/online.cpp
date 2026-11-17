@@ -627,6 +627,31 @@ std::optional<std::uint16_t> ObjectPresenter::selfEmote(const world::PlayerContr
     return m_selfEmote->animation;
 }
 
+namespace {
+
+// The unit our controls move changed (docs/re/vehicles.md): the controller takes its place - a vehicle we now drive,
+// or our player again (the spline off the seat then moves it, below). Our player first in the world is where the
+// controller already is.
+void followActiveMover(client::Session& session, Scene& scene) {
+    auto* player = scene.player();
+    const auto mover = session.activeMover();
+    if (player == nullptr || mover == 0 || mover == scene.controlledUnit()) {
+        return;
+    }
+    const auto first = scene.controlledUnit() == 0 && mover == session.playerGuid();
+    scene.setControlledUnit(mover);
+    const auto* unit = session.objects().find(mover);
+    if (first || unit == nullptr) {
+        return;
+    }
+    const auto at = unit->estimate(session.now());
+    log::info("controlling {:#x} at ({:.2f}, {:.2f}, {:.2f})", mover, at.position.x, at.position.y, at.position.z);
+    player->teleport({at.position.x, at.position.y, at.position.z}, at.orientation);
+    session.resetMover(moverState(*player));
+}
+
+} // namespace
+
 std::expected<void, std::string> applyServer(client::Session& session, Scene& scene, ObjectPresenter& objects,
                                              const db::Database& db, const world::Camera& camera) {
     if (!session.update()) {
@@ -652,6 +677,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
             session.resetMover(moverState(*player));
         }
     }
+    followActiveMover(session, scene);
     // A server spline moving us (Charge, a flight path): our object follows it (Object::estimate), and so do we.
     if (auto* player = scene.player(); (player != nullptr) && session.onServerSpline()) {
         if (const auto* self = session.objects().find(session.playerGuid())) {
@@ -678,7 +704,8 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         player->swimBackSpeed = speeds.swimBack;
         player->flightSpeed = speeds.flight;
         player->flightBackSpeed = speeds.flightBack;
-        player->rooted = session.moverRooted();
+        // No active mover (between losing a vehicle and getting our player back): nothing moves.
+        player->rooted = session.moverRooted() || session.activeMover() == 0;
         player->canFly = session.moverCanFly();
     }
     return {};

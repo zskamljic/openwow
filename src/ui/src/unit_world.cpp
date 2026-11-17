@@ -173,7 +173,9 @@ std::optional<std::uint64_t> base(const GameWorld& world, std::string_view& text
         return world.player();
     }
     if (take(text, "vehicle")) {
-        return 0; // no vehicles yet
+        // Our player's vehicle (its transport GUID, vtable +0x40); only our own seat is known.
+        const auto seat = world.vehicleSeat(world.player());
+        return seat ? seat->vehicle : 0;
     }
     if (take(text, "pet")) {
         return playerPet(world);

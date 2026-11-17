@@ -52,6 +52,7 @@ bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
     // the UI's, so a right-click with one only lists the goods here.
     case Interaction::Vendor: listInventory(guid); return true;
     case Interaction::Trainer: trainerList(guid); return true;
+    case Interaction::SpellClick: spellClick(guid); return true;
     case Interaction::None:
     case Interaction::Skin:
     case Interaction::OtherNpc:

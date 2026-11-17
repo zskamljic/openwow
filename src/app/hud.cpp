@@ -1241,7 +1241,8 @@ bool Hud::rightClickInteract(client::Session& session, world::PlayerController* 
     const auto b = target.estimatedPosition(session.now());
     const bool autoInteract = this->autoInteract(session);
     if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver ||
-        what == client::Interaction::Vendor || what == client::Interaction::Trainer) {
+        what == client::Interaction::Vendor || what == client::Interaction::Trainer ||
+        what == client::Interaction::SpellClick) {
         // orig: InteractUnit 0x005277B0 targets it, then the NPC chooser 0x006DDBB0 asks within its reach + 4.
         setTarget(session, target.guid());
         if (std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) > client::npcInteractRange(target)) {
@@ -1567,7 +1568,8 @@ void Hud::arrived(client::Session& session, world::PlayerController* player, con
         return;
     }
     if (what == client::Interaction::Gossip || what == client::Interaction::QuestGiver ||
-        what == client::Interaction::Vendor || what == client::Interaction::Trainer) {
+        what == client::Interaction::Vendor || what == client::Interaction::Trainer ||
+        what == client::Interaction::SpellClick) {
         session.interact(target->guid(), what);
     }
 }

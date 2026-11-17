@@ -343,7 +343,7 @@ int getRuneType(lua_State* L) {
     checkInt(L, 1, "Usage: Script_GetRuneType(slot)");
     return 0;
 }
-// UnitHasVehicleUI (orig: 0x00613740) and IsPossessBarVisible (orig: 0x005A8820): false without a vehicle.
+// IsPossessBarVisible (orig: 0x005A8820): false without a possessed unit or a vehicle bar (not done yet).
 
 // --- spells, skills, inventory, quests -----------------------------------------------------------
 
@@ -940,7 +940,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "VehicleAimDownStop", .orig = 0x005FC5C0},
     {.name = "VehicleAimUpStart", .orig = 0x005FC8E0},
     {.name = "VehicleAimUpStop", .orig = 0x005FC570},
-    {.name = "VehicleExit", .orig = 0x005FB660},
     {.name = "ZoomOut", .orig = 0x00546A90},
 });
 template <std::size_t I> int notWired(lua_State* /*L*/) {
@@ -1004,7 +1003,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitXPMax", .func = unitXPMax},
     {.name = "UnitPVPRank", .func = unitPVPRank},
     {.name = "UnitIsPossessed", .func = returnNil},       // orig: 0x0060D860
-    {.name = "UnitHasVehicleUI", .func = returnFalse},    // orig: 0x00613740
     {.name = "IsPossessBarVisible", .func = returnFalse}, // orig: 0x005A8820
     {.name = "SetPortraitTexture", .func = setPortraitTexture},
     {.name = "GetCursorMoney", .func = returnZero}, // orig: 0x00515A50
@@ -1137,7 +1135,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsResting", .func = returnNil},             // orig: 0x0060DD40, nil without the player
     // the eighth round: UnitPopup, PartyMemberFrame, PlayerFrame. nil without the unit, the group or the system:
     {.name = "CanComplainChat", .func = returnNil},           // orig: 0x00500C80
-    {.name = "CanExitVehicle", .func = returnNil},            // orig: 0x005FB9C0
     {.name = "CanGrantLevel", .func = returnNil},             // orig: 0x0051D230
     {.name = "CanSummonFriend", .func = returnNil},           // orig: 0x0051D2B0
     {.name = "GetMuteStatus", .func = returnNil},             // orig: 0x004FCDF0
@@ -1250,6 +1247,7 @@ void FrameScript::registerGameApi() {
     registerActionApi();
     registerEquipmentSetApi();
     registerCompanionApi();
+    registerVehicleApi();
     registerStatApi();
     registerChatApi();
     registerMovementApi();

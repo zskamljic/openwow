@@ -21,6 +21,7 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     m_world.reset(); // waits for the GPU and frees the old map before the new one is built
     m_player.reset();
     m_passenger.reset();
+    m_controlledUnit = 0;
     m_previewUnit = 0;
     m_settleUnit = false;
     if (!m_randomTable) {

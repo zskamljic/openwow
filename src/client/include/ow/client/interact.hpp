@@ -21,6 +21,7 @@ enum class Interaction : std::uint8_t {
     QuestGiver,    // a quest giver with a status other than none/unavailable: CMSG_QUESTGIVER_HELLO
     Vendor,        // UNIT_NPC_FLAGS 0x80: CMSG_LIST_INVENTORY (0x006DAF60)
     Trainer,       // UNIT_NPC_FLAGS 0x10: CMSG_TRAINER_LIST (0x006D1F20)
+    SpellClick,    // UNIT_NPC_FLAGS 0x01000000: CMSG_SPELLCLICK (0x006D2740; a vehicle's seat, docs/re/vehicles.md)
     OtherNpc,      // the client's other NPC branches (taxi, banker, ...): later tasks
     Attack,        // not an NPC we can talk to: the client starts a melee attack if it can
     UseGameObject, // CMSG_GAMEOBJ_USE
@@ -41,6 +42,13 @@ inline constexpr std::uint32_t kNpcFlagGossip = 0x1;
 inline constexpr std::uint32_t kNpcFlagTrainer = 0x10;
 inline constexpr std::uint32_t kNpcFlagVendor = 0x80;
 inline constexpr std::uint32_t kNpcFlagFlightMaster = 0x2000;
+// UNIT_NPC_FLAGS 0x4000..0x800000: the chooser's branches after the trainer's and before the spell click's.
+inline constexpr std::uint32_t kNpcFlagsBeforeSpellClick = 0x00FFC000;
+inline constexpr std::uint32_t kNpcFlagSpellClick = 0x01000000;
+// UNIT_FIELD_FLAGS_2 (0x0071C570): 0x2000 no spell click; 0x1000 only for a unit in our party or raid (0x0052C8C0,
+// 0x00573200), which openwow does not keep, so none.
+inline constexpr std::uint32_t kUnitFlag2NoSpellClick = 0x2000;
+inline constexpr std::uint32_t kUnitFlag2SpellClickInGroup = 0x1000;
 // SMSG_QUESTGIVER_STATUS values the client does not open a quest dialog for (0x006D1DE0): none and
 // unavailable.
 inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;

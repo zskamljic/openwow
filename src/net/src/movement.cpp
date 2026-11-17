@@ -257,6 +257,22 @@ std::expected<std::uint64_t, std::string> parseDismount(std::span<const std::uin
     return parsePackedGuidPacket(payload, "dismount");
 }
 
+std::expected<ClientControl, std::string> parseClientControlUpdate(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    ClientControl c;
+    c.guid = readPackedGuid(r);
+    c.allow = r.getOr<std::uint8_t>(0) != 0;
+    return finishPacket(r, c, "client control update");
+}
+
+std::expected<PlayerVehicleData, std::string> parsePlayerVehicleData(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    PlayerVehicleData d;
+    d.guid = readPackedGuid(r);
+    d.vehicleId = r.getOr<std::uint32_t>(0);
+    return finishPacket(r, d, "player vehicle data");
+}
+
 std::expected<DestroyObject, std::string> parseDestroyObject(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     DestroyObject d;
@@ -343,6 +359,18 @@ std::vector<std::uint8_t> buildMoveAck(std::uint64_t guid, std::uint32_t counter
     writePackedGuid(w, guid);
     w.put(counter);
     writeMovementInfo(w, movement);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildGuid64(std::uint64_t guid) {
+    core::ByteWriter w;
+    w.put(guid);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildFarSight(bool on) {
+    core::ByteWriter w;
+    w.put(static_cast<std::uint8_t>(on ? 1 : 0));
     return std::move(w).data();
 }
 

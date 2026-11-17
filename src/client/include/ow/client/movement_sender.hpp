@@ -15,6 +15,11 @@
 
 namespace ow::client {
 
+// The MovementInfo flags the server imposes on our mover (Session::m_moverFlags).
+inline constexpr std::uint32_t kServerMoverFlags = net::movement_flag::Root | net::movement_flag::PendingRoot |
+                                                   net::movement_flag::CanFly | net::movement_flag::WaterWalking |
+                                                   net::movement_flag::Hover;
+
 // Our mover in network terms (filled from world::MoveState by the app).
 struct MoverState {
     net::Vec3 position;
@@ -48,6 +53,9 @@ struct MoverState {
     // Flags the server imposed on our mover (Session::moverFlags): Root, CanFly, WaterWalking, Hover.
     // Merged into every MovementInfo we send, whatever the app's own state says.
     std::uint32_t serverFlags = 0;
+    // MovementFlags2 the mover carries from its server state (a vehicle's NoJumping 0x2 and the like, from its create
+    // block; docs/re/vehicles.md). Merged into every MovementInfo we send.
+    std::uint16_t serverFlags2 = 0;
     // On a transport (T-0358): its block, which sets OnTransport (orig FUN_00987140); `position` and `orientation`
     // stay the world's. Facing changes are judged by the facing on the transport (the client's CMovement +0x20).
     std::optional<net::TransportInfo> transport;

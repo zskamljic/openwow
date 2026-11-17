@@ -212,6 +212,6 @@ segment, where the server moved us to Kalimdor with it (SMSG_TRANSFER_PENDING) a
 Riding: the swim and hover steps' UpdateTransport, an M2 transport's collision (Undercity's cars), a
 moving WMO's doodads in the collision, the elevator's passenger sweep (0x00760720), a knockback on a transport
 (0x006E9FF0's rotation), the move-event drops while 0x200 is set (0x006EF860), the map change with the ship, our
-teleport or worldport onto a transport (the server's MovementInfo; all T-0423), SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles, the
+teleport or worldport onto a transport (the server's MovementInfo; all T-0423), SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles (docs/re/vehicles.md), the
 stop-driven elevator mode, the TransportPhysics rock, stoppable ships (data8), the path events, the 250 ms
 step back for passengers, which doodad set a gameobject WMO shows. See the tasks filed from T-0355.

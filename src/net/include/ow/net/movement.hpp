@@ -164,6 +164,22 @@ struct SplineMoveState {
 // sends it from Unit::Dismount.
 [[nodiscard]] std::expected<std::uint64_t, std::string> parseDismount(std::span<const std::uint8_t> payload);
 
+// SMSG_CLIENT_CONTROL_UPDATE (0x159, handler 0x0072D0B0): the unit's packed GUID and a byte, whether we control it
+// now (docs/re/vehicles.md).
+struct ClientControl {
+    std::uint64_t guid = 0;
+    bool allow = false;
+};
+[[nodiscard]] std::expected<ClientControl, std::string> parseClientControlUpdate(std::span<const std::uint8_t> payload);
+// SMSG_PLAYER_VEHICLE_DATA (0x4A7, handler 0x00716DB0): a player's packed GUID and the Vehicle.dbc id it now is (0:
+// none; a vehicle mount such as the Traveler's Tundra Mammoth).
+struct PlayerVehicleData {
+    std::uint64_t guid = 0;
+    std::uint32_t vehicleId = 0;
+};
+[[nodiscard]] std::expected<PlayerVehicleData, std::string>
+parsePlayerVehicleData(std::span<const std::uint8_t> payload);
+
 // SMSG_DESTROY_OBJECT: a full (not packed) u64 GUID and a u8 that is set when the object died
 // (orig: handler 0x004D7610 - GetUInt64, GetUInt8; a set flag on a unit plays its death).
 struct DestroyObject {
@@ -189,6 +205,10 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildMoveAck(std::uint64_t guid, std::uint32_t counter,
                                                      const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildTeleportAck(std::uint64_t guid, std::uint32_t counter, std::uint32_t time);
+// CMSG_SET_ACTIVE_MOVER (0x26A) and CMSG_SPELLCLICK (0x3F8): a plain u64 GUID.
+[[nodiscard]] std::vector<std::uint8_t> buildGuid64(std::uint64_t guid);
+// CMSG_FAR_SIGHT (0x27A): one byte, 1 when our view moved to PLAYER_FARSIGHT's unit, 0 when it came back.
+[[nodiscard]] std::vector<std::uint8_t> buildFarSight(bool on);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
                                                             const MovementInfo& movement, float speed);
 // CMSG_MOVE_SET_CAN_FLY_ACK (0x345), CMSG_MOVE_WATER_WALK_ACK (0x2D0), CMSG_MOVE_HOVER_ACK

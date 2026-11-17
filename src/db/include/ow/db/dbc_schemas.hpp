@@ -2660,6 +2660,9 @@ struct Vehicle {
     static constexpr std::uint32_t kRecordSize = 160;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4;
+    static constexpr std::uint32_t kSeatId = 24; // 8 VehicleSeat ids, by seat index
+    static constexpr std::uint32_t kSeats = 8;
 };
 
 /// VehicleSeat.dbc — 720 records, 58 fields, 232 bytes/record.
@@ -2670,6 +2673,8 @@ struct VehicleSeat {
     static constexpr std::uint32_t kRecordSize = 232;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4;
+    static constexpr std::uint32_t kAttachmentId = 8;
 };
 
 /// VehicleUIIndSeat.dbc — 19 records, 5 fields, 20 bytes/record.

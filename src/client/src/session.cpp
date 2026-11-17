@@ -39,11 +39,6 @@ Session::ChatLine chatLine(std::uint64_t sender, net::ChatType type, std::string
     return line;
 }
 
-// The MovementInfo flags the server imposes on our mover (Session::m_moverFlags).
-constexpr std::uint32_t kServerMoverFlags = net::movement_flag::Root | net::movement_flag::PendingRoot |
-                                            net::movement_flag::CanFly | net::movement_flag::WaterWalking |
-                                            net::movement_flag::Hover;
-
 constexpr std::uint32_t kPingIntervalMs = 30'000;
 
 // SMSG_AURA_UPDATE and _ALL share a reader; the opcode says whether the list replaces the unit's auras.
@@ -339,6 +334,7 @@ bool Session::update() {
     }
     m_stats.received += m_draining.size();
     m_draining.clear();
+    finishBoarding(now());
     pumpLootRolls(); // the caches may have answered for a roll among these
     m_spellEvents = m_spells.takeEvents();
     m_auraUpdates = m_spells.takeAuraUpdates();
@@ -472,6 +468,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(SMSG_SET_PCT_SPELL_MODIFIER, &Session::onSpellModifier);
         t.emplace(SMSG_PET_SPELLS, &Session::onPetSpells);
         addMovementStateHandlers(t);
+        addVehicleHandlers(t);
         addLootHandlers(t);
         addNpcHandlers(t);
         addQuestHandlers(t);
@@ -606,6 +603,7 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
         const auto triggers = questGiverTriggers(b);
         m_objects.apply(b, now);
         runQuestGiverTriggers(triggers);
+        vehicleBlockApplied(b);
     }
     for (const auto& b : *blocks) {
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
@@ -666,6 +664,11 @@ void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t now) {
         }
         return;
     }
+    if (move->guid == playerGuid() && move->transport) {
+        // Onto a vehicle seat (docs/re/vehicles.md): the path is in the vehicle's frame, our object stays where it was.
+        startBoarding(*move, now);
+        return;
+    }
     m_objects.applyMonsterMove(*move, now);
     if (move->guid == playerGuid()) {
         m_selfSpline = move->splineId; // a later one replaces it (Charge sends two)
@@ -694,6 +697,8 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     // The quest-giver status lives on the unit, so it goes with it.
     m_questGiverStatus.erase(destroyed->guid);
     m_lootLists.erase(destroyed->guid); // unit +0xC40/+0xC48 go with the unit
+    m_vehicleIds.erase(destroyed->guid);
+    m_parkedMovers.erase(destroyed->guid);
     // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
     if (destroyed->guid == playerGuid()) {
         m_mirrorTimers = {};
@@ -1047,6 +1052,11 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_attacks.clear();
     m_threatState.lists.clear();
     m_mirrorTimers = {}; // our player object goes too, and with it the timers (see onDestroyObject)
+    m_vehicleIds.clear();
+    m_parkedMovers.clear();
+    m_pendingControl.reset();
+    m_seat.reset();
+    m_boarding.reset();
 }
 
 void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now) {
@@ -1058,11 +1068,12 @@ void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now) 
         return;
     }
     // A forced speed change for us: apply it, then acknowledge.
+    // It names the unit: our mover, or our seated player while we drive a vehicle (docs/re/vehicles.md).
     if (const auto field = speedChange(p.opcode)) {
-        m_moverSpeeds.*(*field) = *forced->speed;
+        speedsOf(forced->guid).*(*field) = *forced->speed;
     }
     send(speedAckOpcode(p.opcode),
-         net::buildSpeedChangeAck(forced->guid, forced->counter, moverInfo(now), *forced->speed));
+         net::buildSpeedChangeAck(forced->guid, forced->counter, infoOf(forced->guid, now), *forced->speed));
 }
 
 void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t now) {
@@ -1074,10 +1085,11 @@ void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t now) {
         return;
     }
     const bool rooted = p.opcode == opcode::SMSG_FORCE_MOVE_ROOT;
-    m_moverFlags = rooted ? (m_moverFlags | net::movement_flag::Root) : (m_moverFlags & ~net::movement_flag::Root);
+    auto& flags = serverFlagsOf(forced->guid);
+    flags = rooted ? (flags | net::movement_flag::Root) : (flags & ~net::movement_flag::Root);
     log::debug("session: server {} our mover", rooted ? "rooted" : "unrooted");
     send(rooted ? opcode::CMSG_FORCE_MOVE_ROOT_ACK : opcode::CMSG_FORCE_MOVE_UNROOT_ACK,
-         net::buildMoveAck(forced->guid, forced->counter, moverInfo(now)));
+         net::buildMoveAck(forced->guid, forced->counter, infoOf(forced->guid, now)));
 }
 
 void Session::onKnockBack(const net::WorldPacket& p, std::uint32_t) {
@@ -1086,7 +1098,7 @@ void Session::onKnockBack(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "knockback", forced ? "no knockback" : forced.error());
         return;
     }
-    if (forced->guid != playerGuid()) {
+    if (forced->guid != moverGuid()) {
         // orig FUN_0072D1B0 makes that unit the active mover first (FUN_00729010): a vehicle or a controlled unit,
         // which we do not have yet (T-0205).
         log::warn("session: knockback for {:#x}, not our mover; ignored", forced->guid);
@@ -1123,9 +1135,12 @@ void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now) {
         parseError(p, "flag change", forced.error());
         return;
     }
-    m_moverFlags = (m_moverFlags & ~change->clear) | change->set;
-    log::debug("session: server set movement flags {:#x}, cleared {:#x} on our mover", change->set, change->clear);
-    send(change->ackOpcode, net::buildMoveFlagAck(forced->guid, forced->counter, moverInfo(now), change->set != 0));
+    auto& flags = serverFlagsOf(forced->guid);
+    flags = (flags & ~change->clear) | change->set;
+    log::debug("session: server set movement flags {:#x}, cleared {:#x} on {:#x}", change->set, change->clear,
+               forced->guid);
+    send(change->ackOpcode,
+         net::buildMoveFlagAck(forced->guid, forced->counter, infoOf(forced->guid, now), change->set != 0));
 }
 
 void Session::onSplineMoveState(const net::WorldPacket& p, std::uint32_t) {
@@ -1140,9 +1155,10 @@ void Session::onSplineMoveState(const net::WorldPacket& p, std::uint32_t) {
     if (auto* o = m_objects.find(state->guid)) {
         o->applySplineMoveState(state->opcode);
     }
-    if (state->guid == playerGuid()) {
-        const auto flags = net::splineMoveFlags(state->opcode, m_moverFlags, 0);
-        m_moverFlags = (m_moverFlags & ~kServerMoverFlags) | (flags & kServerMoverFlags);
+    if (state->guid == moverGuid() || m_parkedMovers.contains(state->guid)) {
+        auto& own = serverFlagsOf(state->guid);
+        const auto flags = net::splineMoveFlags(state->opcode, own, 0);
+        own = (own & ~kServerMoverFlags) | (flags & kServerMoverFlags);
     }
 }
 
@@ -2327,22 +2343,35 @@ void Session::updateMover(const MoverState& state) {
         m_moverFlags = (m_moverFlags & ~net::movement_flag::PendingRoot) | net::movement_flag::Root;
     }
     m_moverState = state;
-    // What the server imposed on our mover rides along in every MovementInfo we send (moverInfo).
+    // What the server imposed on our mover rides along in every MovementInfo we send (moverInfo), and so does our
+    // seat while it moves us on a vehicle we do not drive.
     m_moverState.serverFlags = m_moverFlags;
-    if (m_selfSpline) {
-        return; // the server moves us: nothing to say until its end (finishServerSpline)
+    m_moverState.serverFlags2 = m_moverFlags2;
+    const auto mover = moverGuid();
+    if (mover == playerGuid() && m_seat && !m_moverState.transport) {
+        m_moverState.transport = seatBlock();
+    }
+    if (m_selfSpline || mover == 0) {
+        return; // the server moves us (finishServerSpline), or we move nothing
     }
     m_movePackets.clear();
-    m_mover.update(m_moverState, now(), m_movePackets);
+    const auto time = now();
+    m_mover.update(m_moverState, time, m_movePackets);
     for (const auto& packet : m_movePackets) {
-        send(packet.opcode, net::buildMovePacket(playerGuid(), packet.movement));
+        send(packet.opcode, net::buildMovePacket(mover, packet.movement));
         ++m_stats.moveSent;
+    }
+    // A vehicle we drive is not echoed back by the server: its object goes where we moved it, as the client's
+    // unit is the one its CMovement moves.
+    if (mover != playerGuid()) {
+        m_objects.applyMove(mover, moverInfo(time), time);
     }
 }
 
 void Session::resetMover(const MoverState& state) {
     m_moverState = state;
     m_moverState.serverFlags = m_moverFlags;
+    m_moverState.serverFlags2 = m_moverFlags2;
     m_mover.reset(m_moverState, now());
 }
 
@@ -2351,7 +2380,7 @@ void Session::finishKnockBack(const MoverState& state) {
         return;
     }
     m_moverState = state;
-    send(opcode::CMSG_MOVE_KNOCK_BACK_ACK, net::buildMoveAck(playerGuid(), *m_knockBackCounter, moverInfo(now())));
+    send(opcode::CMSG_MOVE_KNOCK_BACK_ACK, net::buildMoveAck(moverGuid(), *m_knockBackCounter, moverInfo(now())));
     m_knockBackCounter.reset();
     resetMover(state);
 }
@@ -2362,6 +2391,7 @@ void Session::finishServerSpline(const MoverState& state) {
     }
     const auto& spline = *m_selfSpline;
     m_moverState = state;
+    m_seat.reset(); // the spline off a vehicle seat (docs/re/vehicles.md); its acks still carried the seat
     const auto info = moverInfo(now());
     send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, spline));
     send(opcode::MSG_MOVE_STOP, net::buildMovePacket(playerGuid(), info));
@@ -2370,8 +2400,25 @@ void Session::finishServerSpline(const MoverState& state) {
     resetMover(state);
 }
 
+std::uint64_t Session::moverGuid() const {
+    // Before our player's create block (a session fed packets in a test) our player is the mover.
+    return m_cameraUnit == 0 ? playerGuid() : m_activeMover;
+}
+
+std::uint32_t& Session::serverFlagsOf(std::uint64_t guid) {
+    return guid == moverGuid() ? m_moverFlags : m_parkedMovers[guid].flags;
+}
+
+net::MoveSpeeds& Session::speedsOf(std::uint64_t guid) {
+    return guid == moverGuid() ? m_moverSpeeds : m_parkedMovers[guid].speeds;
+}
+
 net::MovementInfo Session::moverInfo(std::uint32_t time) {
     m_moverState.serverFlags = m_moverFlags;
+    m_moverState.serverFlags2 = m_moverFlags2;
+    if (moverGuid() == playerGuid() && m_seat && !m_moverState.transport) {
+        m_moverState.transport = seatBlock(); // seated on a vehicle we do not drive (docs/re/vehicles.md)
+    }
     return MovementSender::movementInfo(m_moverState, time);
 }
 

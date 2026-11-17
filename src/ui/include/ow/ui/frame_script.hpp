@@ -97,6 +97,7 @@ public:
     void registerActionApi();
     void registerEquipmentSetApi();
     void registerCompanionApi();
+    void registerVehicleApi();
     /// The character stats (stat_api.cpp, T-0348).
     void registerStatApi();
     /// The chat functions (chat_api.cpp, T-0329): the chat windows and colours, sending, channels, languages.

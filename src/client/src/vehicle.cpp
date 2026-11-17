@@ -1,0 +1,295 @@
+/// @file vehicle.cpp
+// Vehicles and the active mover: SMSG_CLIENT_CONTROL_UPDATE, the PLAYER_FARSIGHT callback, SetActiveMover, our seat
+// on a vehicle and leaving it (docs/re/vehicles.md).
+#include "ow/client/session.hpp"
+#include "ow/core/log.hpp"
+#include "ow/net/opcodes.hpp"
+#include "ow/net/update_fields.hpp"
+
+namespace ow::client {
+
+namespace opcode = net::opcode;
+
+namespace {
+
+bool isUnit(const object::Object& o) {
+    return o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
+}
+
+} // namespace
+
+void Session::addVehicleHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    using namespace opcode;
+    handlers.emplace(SMSG_CLIENT_CONTROL_UPDATE, &Session::onClientControlUpdate);
+    handlers.emplace(SMSG_PLAYER_VEHICLE_DATA, &Session::onPlayerVehicleData);
+    handlers.emplace(SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA, &Session::onExpectedRideVehicleAura);
+}
+
+std::uint32_t Session::vehicleIdOf(std::uint64_t guid) const {
+    const auto it = m_vehicleIds.find(guid);
+    return it != m_vehicleIds.end() ? it->second : 0;
+}
+
+void Session::onClientControlUpdate(const net::WorldPacket& p, std::uint32_t) {
+    const auto control = net::parseClientControlUpdate(p.payload);
+    if (!control) {
+        parseError(p, "client control update", control.error());
+        return;
+    }
+    log::debug("session: control of {:#x} {}", control->guid, control->allow ? "given" : "taken");
+    if (m_objects.find(control->guid) == nullptr) {
+        // orig 0x00716060: kept for the unit's creation (0x007402B0). A later one replaces it unless it would take
+        // away a control of another unit still pending.
+        if (!m_pendingControl || m_pendingControl->guid == control->guid || !m_pendingControl->allow ||
+            control->allow) {
+            m_pendingControl = *control;
+        }
+        return;
+    }
+    applyControl(control->guid, control->allow);
+}
+
+void Session::onPlayerVehicleData(const net::WorldPacket& p, std::uint32_t) {
+    const auto data = net::parsePlayerVehicleData(p.payload);
+    if (!data) {
+        parseError(p, "player vehicle data", data.error());
+        return;
+    }
+    // orig 0x00716DB0: only for a unit the client knows; 0 removes its vehicle kit (0x0074C7B0), else one is made
+    // (0x0074C750). The kit's seats and passengers are not kept here yet.
+    if (m_objects.find(data->guid) == nullptr) {
+        return;
+    }
+    if (data->vehicleId == 0) {
+        m_vehicleIds.erase(data->guid);
+    } else {
+        m_vehicleIds[data->guid] = data->vehicleId;
+    }
+}
+
+void Session::onExpectedRideVehicleAura(const net::WorldPacket& p, std::uint32_t) {
+    // orig 0x00800510 cancels a pending "expected ride vehicle" aura cast on the client's side; openwow does not
+    // predict that aura, so there is nothing to cancel. The packet is empty.
+    if (!p.payload.empty()) {
+        parseError(p, "expected ride vehicle aura", "not empty");
+        return;
+    }
+    log::debug("session: ride vehicle aura expected no more");
+}
+
+void Session::applyControl(std::uint64_t guid, bool allow) {
+    // orig 0x0071C930: the unit's control bit (+0xA30 bit 10). Losing it also applies a pending root
+    // (CMovement_ApplyPendingRoot) - our movers keep PendingRoot until they land (updateMover).
+    if (allow) {
+        m_controlled.insert(guid);
+    } else {
+        m_controlled.erase(guid);
+    }
+    // orig 0x0072CCA0: the unit the camera follows becomes the mover when we control it; the mover losing control
+    // hands it to the camera's unit when we control that, else to no one.
+    if (guid == m_cameraUnit) {
+        if (allow) {
+            setActiveMover(guid);
+            return;
+        }
+        if (guid != m_activeMover) {
+            return;
+        }
+    } else {
+        if (guid != m_activeMover || allow) {
+            return;
+        }
+        const auto* camera = m_objects.find(m_cameraUnit);
+        if (camera != nullptr && isUnit(*camera) && controls(m_cameraUnit)) {
+            setActiveMover(m_cameraUnit);
+            return;
+        }
+    }
+    setActiveMover(0);
+}
+
+void Session::setActiveMover(std::uint64_t guid) {
+    if (guid == m_activeMover) {
+        return;
+    }
+    const auto now = this->now();
+    const auto old = m_activeMover;
+    if (old != 0 && m_objects.find(old) != nullptr) {
+        // orig 0x00729010: the old mover stops (0x006EE920); when it was our player, CMSG_MOVE_NOT_ACTIVE_MOVER
+        // carries its state. The client does both only for a mover without a vehicle kit or one whose Vehicle.dbc
+        // flags have 0x400; our player as a vehicle (a vehicle mount) is not checked yet. Its click-to-move stop is
+        // the HUD's (it walks only while our player is the mover).
+        if (old == playerGuid()) {
+            send(opcode::CMSG_MOVE_NOT_ACTIVE_MOVER, net::buildMovePacket(old, moverInfo(now)));
+        }
+        m_parkedMovers[old] = ParkedMover{.flags = m_moverFlags, .flags2 = m_moverFlags2, .speeds = m_moverSpeeds};
+    }
+    m_activeMover = guid;
+    log::debug("session: active mover {:#x} (was {:#x})", guid, old);
+    if (guid == 0) {
+        return;
+    }
+    send(opcode::CMSG_SET_ACTIVE_MOVER, net::buildGuid64(guid));
+    // The new mover's own state: what it had while we last moved it, else its object's (the server's create block).
+    if (const auto parked = m_parkedMovers.find(guid); parked != m_parkedMovers.end()) {
+        m_moverFlags = parked->second.flags;
+        m_moverFlags2 = parked->second.flags2;
+        m_moverSpeeds = parked->second.speeds;
+        m_parkedMovers.erase(parked);
+    } else if (const auto* o = m_objects.find(guid)) {
+        m_moverSpeeds = o->speeds();
+        m_moverFlags = o->movement() ? (o->movement()->flags & kServerMoverFlags) : 0;
+        m_moverFlags2 = o->movement() ? o->movement()->flags2 : std::uint16_t{0};
+    }
+}
+
+void Session::farSightChanged(std::uint64_t farSight) {
+    m_farSight = farSight;
+    const auto me = playerGuid();
+    const auto* unit = farSight != 0 ? m_objects.find(farSight) : nullptr;
+    if (unit != nullptr) {
+        // orig 0x006E2880: the view goes to the far sight unit (CMSG_FAR_SIGHT 1, once), our combat stops
+        // (CGPlayer_C_OnCancelCombat), and that unit is the mover when it is a unit we control, else our player when
+        // we control it; the camera follows the far sight unit either way (0x004F6F50).
+        if (!m_farSightOn) {
+            send(opcode::CMSG_FAR_SIGHT, net::buildFarSight(true));
+            m_farSightOn = true;
+        }
+        stopAttack();
+        m_cameraUnit = farSight;
+        if (isUnit(*unit) && controls(farSight)) {
+            setActiveMover(farSight);
+        } else {
+            setActiveMover(controls(me) ? me : 0);
+        }
+        return;
+    }
+    // No far sight (or a unit not known yet, which the client treats the same): the view comes back.
+    if (m_farSightOn) {
+        m_farSightOn = false;
+        send(opcode::CMSG_FAR_SIGHT, net::buildFarSight(false));
+    }
+    m_cameraUnit = me;
+    setActiveMover(controls(me) ? me : 0);
+}
+
+void Session::vehicleBlockApplied(const net::UpdateBlock& block) {
+    const bool created = block.type == net::UpdateType::CreateObject || block.type == net::UpdateType::CreateObject2;
+    if (created && block.movement && block.movement->vehicleId) {
+        m_vehicleIds[block.guid] = *block.movement->vehicleId;
+    }
+    if (created && block.guid == playerGuid()) {
+        // Our player starts controlled and followed by the camera: the client's first SetActiveMover goes out at
+        // world entry (CMSG_SET_ACTIVE_MOVER after our create block in every capture) with no control update.
+        m_controlled.insert(block.guid);
+        m_cameraUnit = block.guid;
+        const auto* self = m_objects.find(block.guid);
+        farSightChanged(self != nullptr ? self->u64(net::uf::PLAYER_FARSIGHT) : 0);
+    } else if (block.guid == playerGuid()) {
+        const auto* self = m_objects.find(block.guid);
+        if (const auto farSight = self != nullptr ? self->u64(net::uf::PLAYER_FARSIGHT) : 0; farSight != m_farSight) {
+            farSightChanged(farSight);
+        }
+    }
+    // orig 0x007402B0 (a unit's post-init): a control update that came before the unit.
+    if (created && m_pendingControl && m_pendingControl->guid == block.guid) {
+        const auto control = *m_pendingControl;
+        m_pendingControl.reset();
+        applyControl(control.guid, control.allow);
+    }
+}
+
+void Session::startBoarding(const net::MonsterMove& move, std::uint32_t now) {
+    // A transport spline on our player (AzerothCore's Vehicle::AddPassenger: one point, the seat's attachment
+    // offset, spline flag TransportEnter): the client sends CMSG_MOVE_CHNG_TRANSPORT and CMSG_MOVE_SPLINE_DONE when
+    // it ends (captured: in the same frame for a 1 ms one).
+    const auto local = move.path.empty() ? move.start : move.path.back();
+    m_boarding = Boarding{
+        .splineId = move.splineId,
+        .startedAt = now,
+        .endsAt = now + move.duration,
+        .seat =
+            VehicleSeat{
+                .vehicle = move.transport.value_or(0),
+                .seat = move.seat,
+                .local = local,
+                .facing = move.facingAngle.value_or(0.0f),
+                .time = 0,
+            },
+    };
+}
+
+void Session::finishBoarding(std::uint32_t now) {
+    if (!m_boarding || static_cast<std::int32_t>(now - m_boarding->endsAt) < 0) {
+        return;
+    }
+    // The transport time: the original sent 4 in both packets of the capture and kept it while seated; what it
+    // counts is not known yet (docs/re/vehicles.md), so ours is the time the spline took.
+    VehicleSeat seat = m_boarding->seat;
+    seat.time = now - m_boarding->startedAt;
+    m_seat = seat;
+    const auto splineId = m_boarding->splineId;
+    m_boarding.reset();
+    const auto me = playerGuid();
+    const auto info = infoOf(me, now);
+    send(opcode::CMSG_MOVE_CHNG_TRANSPORT, net::buildMovePacket(me, info));
+    send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(me, info, splineId));
+    m_stats.moveSent += 2;
+    log::debug("session: seated on {:#x} seat {}", seat.vehicle, seat.seat);
+}
+
+net::MovementInfo Session::infoOf(std::uint64_t guid, std::uint32_t time) {
+    if (guid == moverGuid()) {
+        return moverInfo(time);
+    }
+    // Not the mover: our player seated on a vehicle we drive keeps its last state, with the server's flags for it
+    // and the seat's block.
+    auto state = m_moverState;
+    if (const auto parked = m_parkedMovers.find(guid); parked != m_parkedMovers.end()) {
+        state.serverFlags = parked->second.flags;
+        state.serverFlags2 = parked->second.flags2;
+    }
+    if (guid == playerGuid() && m_seat) {
+        state.transport = seatBlock();
+    }
+    return MovementSender::movementInfo(state, time);
+}
+
+std::optional<net::TransportInfo> Session::seatBlock() const {
+    if (!m_seat) {
+        return std::nullopt;
+    }
+    return net::TransportInfo{
+        .guid = m_seat->vehicle,
+        .offset = m_seat->local,
+        .orientation = m_seat->facing,
+        .time = m_seat->time,
+        .seat = m_seat->seat,
+        .time2 = std::nullopt,
+    };
+}
+
+void Session::exitVehicle(std::uint32_t seatFlags) {
+    const auto mover = m_activeMover;
+    if (mover == 0 || m_objects.find(mover) == nullptr) {
+        return;
+    }
+    // orig 0x0074C7F0: the mover is the vehicle our player sits on (the player's vtable +0x40, its transport GUID).
+    const bool driving = m_seat && m_seat->vehicle == mover;
+    if (!driving) {
+        send(opcode::CMSG_REQUEST_VEHICLE_EXIT, {});
+        return;
+    }
+    // orig 0x005D46F0: the pet bar's unit (the vehicle's SMSG_PET_SPELLS) must be the mover too, the mover must be
+    // a vehicle and our seat must allow leaving (VehicleSeat flag 0x02000000); else nothing. The dismiss goes out
+    // as a move event (0x0074BB20, sent from CGUnit_RunMoveEvents) with the vehicle's MovementInfo.
+    constexpr std::uint32_t kSeatCanEnterOrExit = 0x02000000;
+    if (!m_pet || m_pet->pet != mover || vehicleIdOf(mover) == 0 || (seatFlags & kSeatCanEnterOrExit) == 0) {
+        return;
+    }
+    send(opcode::CMSG_DISMISS_CONTROLLED_VEHICLE, net::buildMovePacket(mover, moverInfo(now())));
+}
+
+void Session::spellClick(std::uint64_t guid) { send(opcode::CMSG_SPELLCLICK, net::buildGuid64(guid)); }
+
+} // namespace ow::client

@@ -649,6 +649,32 @@ bool HudWorld::spellOn(std::uint32_t spellId) const {
            app::spellOn(*info, std::views::values(*auras) | std::views::transform(&client::Aura::slot));
 }
 
+// orig: 0x00613600 (the seat a Lua function reads) - the unit's vehicle (vtable +0x40), its kit's seat by the unit's
+// seat byte (+0x7D2, 0x00756EC0), the VehicleSeat.dbc record. Ours knows only our player's seat (Session::vehicleSeat),
+// and takes "seated" as soon as the seat is ours (the client's passenger state 3 comes after the enter animation).
+std::uint64_t HudWorld::activeMover() const { return m_session->activeMover(); }
+
+void HudWorld::exitVehicle(std::uint32_t seatFlags) { m_session->exitVehicle(seatFlags); }
+
+std::optional<ui::GameWorld::VehicleSeatState> HudWorld::vehicleSeat(std::uint64_t unit) const {
+    const auto& seat = m_session->vehicleSeat();
+    if (unit != m_session->playerGuid() || !seat || m_db == nullptr) {
+        return std::nullopt;
+    }
+    VehicleSeatState state{.vehicle = seat->vehicle, .seatFlags = 0, .seated = true};
+    const auto vehicles = m_db->table<db::schema::Vehicle>();
+    const auto seats = m_db->table<db::schema::VehicleSeat>();
+    const auto vehicle = vehicles ? vehicles->get().find(m_session->vehicleIdOf(seat->vehicle)) : std::nullopt;
+    if (!vehicle || !seats || seat->seat >= db::schema::Vehicle::kSeats) {
+        return state;
+    }
+    const auto seatId = vehicle->getUInt32(db::schema::Vehicle::kSeatId + (4 * std::size_t{seat->seat}));
+    if (const auto record = seats->get().find(seatId)) {
+        state.seatFlags = record->getUInt32(db::schema::VehicleSeat::kFlags);
+    }
+    return state;
+}
+
 // orig: 0x00802F80 for the player and a companion. Nothing while the player is charmed (UNIT_FIELD_CHARMEDBY). A
 // SUMMON effect whose creature is the player's critter (with the first effect's SummonProperties slot the
 // companions') sends CMSG_DISMISS_CRITTER with it. A spell with an aura effect (0x007FDF20 -> 0x0076BE10: 6, 35, 65,

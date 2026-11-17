@@ -433,5 +433,5 @@ openwow: `PlayerController::updateFlight` (canFly from the session, the flight a
 - Swimming and flying are in (see above), with the jump out at the surface and the flying animations (T-0318).
   Left: the swim animation choice and the surface bob against the original's frames, the 0.59 yards the original's
   descent stopped above the ground (ours touches it), and what the fall step's restart is for (T-0319).
-- Transports and vehicles for our own mover (T-0355). Knockback and our own mover following a server spline
+- Transports for our own mover (T-0355); vehicles: docs/re/vehicles.md (T-0359). Knockback and our own mover following a server spline
   (Charge, a flight path) are in (above).

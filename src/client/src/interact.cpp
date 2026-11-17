@@ -72,6 +72,15 @@ Interaction unitInteraction(const object::Object& self, const object::Object& ta
     if ((npcFlags & kNpcFlagTrainer) != 0) {
         return Interaction::Trainer;
     }
+    if ((npcFlags & kNpcFlagsBeforeSpellClick) != 0) {
+        return Interaction::OtherNpc;
+    }
+    // orig 0x0071C570.
+    const std::uint32_t flags2 = target.u32(uf::UNIT_FIELD_FLAGS_2);
+    if ((npcFlags & kNpcFlagSpellClick) != 0 && (flags2 & kUnitFlag2NoSpellClick) == 0 &&
+        (flags2 & kUnitFlag2SpellClickInGroup) == 0) {
+        return Interaction::SpellClick;
+    }
     return Interaction::OtherNpc;
 }
 

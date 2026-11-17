@@ -58,6 +58,10 @@ public:
     world::PlayerController* player() { return m_player ? &*m_player : nullptr; } // null unless player mode
     // The transport the player rides, if any (T-0358); reset by load().
     Passenger& passenger() { return m_passenger; }
+    // The unit the controller stands for (Session::activeMover: our player, or a vehicle we drive; docs/re/
+    // vehicles.md); 0 until the first, and again after load().
+    [[nodiscard]] std::uint64_t controlledUnit() const { return m_controlledUnit; }
+    void setControlledUnit(std::uint64_t guid) { m_controlledUnit = guid; }
     // Draws our unit where the controller is now (after Passenger::carry moved it with a transport).
     void placePlayerUnit();
     // The unit we are drawn as (the player's), so the app can change how it looks - dead, ghost.
@@ -107,6 +111,7 @@ private:
     std::unique_ptr<world::World> m_world;
     std::optional<world::PlayerController> m_player;
     Passenger m_passenger;
+    std::uint64_t m_controlledUnit = 0;
     glm::dvec3 m_loggedCamera{0.0};
     std::uint32_t m_playerUnit = 0;
     // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5

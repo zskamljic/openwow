@@ -535,6 +535,21 @@ public:
     /// Turns a companion that is on off (orig: 0x00802F80's companion part): its critter dismissed, its aura
     /// cancelled.
     virtual void turnCompanionOff(std::uint32_t /*spellId*/) {}
+    /// Vehicles (docs/re/vehicles.md). A unit's seat: the vehicle it rides, the seat's VehicleSeat.dbc flags and
+    /// whether it sits there yet (the passenger state 3 of unit +0xF60 that UnitInVehicle tests); nullopt for a unit
+    /// on no vehicle. Only our player's seat is known.
+    struct VehicleSeatState {
+        std::uint64_t vehicle = 0;
+        std::uint32_t seatFlags = 0;
+        bool seated = false;
+    };
+    [[nodiscard]] virtual std::optional<VehicleSeatState> vehicleSeat(std::uint64_t /*unit*/) const {
+        return std::nullopt;
+    }
+    /// The unit our controls move (Session::activeMover); 0 for none.
+    [[nodiscard]] virtual std::uint64_t activeMover() const { return 0; }
+    /// VehicleExit's request, the checks done (Session::exitVehicle).
+    virtual void exitVehicle(std::uint32_t /*seatFlags*/) {}
     /// The events since the last call, in order.
     [[nodiscard]] virtual std::vector<CompanionEvent> takeCompanionEvents() { return {}; }
     /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.

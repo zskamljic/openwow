@@ -35,6 +35,7 @@ add_executable(ow_tests
     wmo_portals_test.cpp
     server_spline_test.cpp
     knockback_test.cpp
+    vehicle_test.cpp
     session_handlers_test.cpp
     session_chat_test.cpp
     session_test.cpp

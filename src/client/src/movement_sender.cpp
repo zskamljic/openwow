@@ -84,6 +84,7 @@ net::MovementInfo MovementSender::movementInfo(const MoverState& s, std::uint32_
     // Object::UpdatePosition with MOVEMENTFLAG_SWIMMING).
     m.flags |= flagIf(s.rising, Ascending) | flagIf(s.sinking, Descending);
     m.flags |= s.serverFlags; // what the server imposed: Root, CanFly, WaterWalking, Hover
+    m.flags2 |= s.serverFlags2;
     // orig CMovement_SetRoot 0x0098C4F0: a rooted mover carries no direction or turn keys.
     if ((m.flags & Root) != 0) {
         m.flags &= ~(MoveMask | TurnMask);
