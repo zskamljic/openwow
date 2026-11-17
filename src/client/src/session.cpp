@@ -339,6 +339,7 @@ bool Session::update() {
     }
     m_stats.received += m_draining.size();
     m_draining.clear();
+    pumpLootRolls(); // the caches may have answered for a roll among these
     m_spellEvents = m_spells.takeEvents();
     m_auraUpdates = m_spells.takeAuraUpdates();
     m_spells.updateRunes(now());
@@ -609,6 +610,7 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     for (const auto& b : *blocks) {
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
             askForCreatedObject(b);
+            m_lootLists.erase(b.guid); // a new unit starts without looters (0x0073F660 zeroes +0xC40/+0xC48)
         }
         if (b.guid != playerGuid() || !b.movement || !b.movement->movement) {
             continue;
@@ -691,6 +693,7 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     m_threatState.lists.erase(destroyed->guid);
     // The quest-giver status lives on the unit, so it goes with it.
     m_questGiverStatus.erase(destroyed->guid);
+    m_lootLists.erase(destroyed->guid); // unit +0xC40/+0xC48 go with the unit
     // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
     if (destroyed->guid == playerGuid()) {
         m_mirrorTimers = {};
@@ -1037,6 +1040,9 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     }
     m_mapId = tp.mapId;
     m_teleport = tp;
+    // World_LoadPending (0x00403B70) passes on every roll not answered yet (0x006FAFD0).
+    passAllLootRolls();
+    m_lootLists.clear();
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
     m_threatState.lists.clear();

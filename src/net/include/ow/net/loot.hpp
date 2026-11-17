@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::net {
@@ -150,9 +151,20 @@ struct LootRollWon {
 [[nodiscard]] std::expected<RollItem, std::string> parseLootAllPassed(std::span<const std::uint8_t> payload);
 
 // SMSG_LOOT_MASTER_LIST (0x006FA690): u8 count, then that many u64 guids - the players the master
-// looter may give an item to. The client files them into a 40-entry table by raid subgroup.
+// looter may give an item to. The client files them into a 40-entry table by raid subgroup; it writes the n-th
+// guid outside a raid without a bound check, so a count over 40 would overwrite what follows the table.
 [[nodiscard]] std::expected<std::vector<std::uint64_t>, std::string>
 parseLootMasterList(std::span<const std::uint8_t> payload);
+
+// SMSG_LOOT_LIST (0x0071CA50 -> 0x0071BC00): u64 creature, then two packed guids the client keeps on the unit
+// (+0xC40 the master looter, +0xC48 the looter; the unit tooltip's MASTER_LOOTER and LOOTER lines). The client
+// skips the rest when the creature is not a unit it knows.
+struct LootList {
+    std::uint64_t creature = 0;
+    std::uint64_t masterLooter = 0;
+    std::uint64_t looter = 0;
+};
+[[nodiscard]] std::expected<LootList, std::string> parseLootList(std::span<const std::uint8_t> payload);
 
 // Client -> server. Each is PutUInt32(opcode) and the fields below.
 [[nodiscard]] std::vector<std::uint8_t> buildLoot(std::uint64_t guid);             // CMSG_LOOT, 0x006DAC40
@@ -163,6 +175,13 @@ parseLootMasterList(std::span<const std::uint8_t> payload);
 // 3 disenchant).
 [[nodiscard]] std::vector<std::uint8_t> buildLootRoll(std::uint64_t lootGuid, std::uint32_t slot,
                                                       std::uint8_t rollType);
+// CMSG_LOOT_MASTER_GIVE (0x005893A0): u64 loot guid, u8 the server's table slot, u64 the player given it.
+[[nodiscard]] std::vector<std::uint8_t> buildLootMasterGive(std::uint64_t lootGuid, std::uint8_t slot,
+                                                            std::uint64_t target);
+// CMSG_GROUP_INVITE (0x006D4300 from InviteUnit): CString name, u32 flags (InviteUnit's arguments 2..4 set 2, 4, 8).
+// CMSG_GROUP_ACCEPT (0x006D4450 from AcceptGroup): u32 flags, the same bits.
+[[nodiscard]] std::vector<std::uint8_t> buildGroupInvite(std::string_view name, std::uint32_t flags = 0);
+[[nodiscard]] std::vector<std::uint8_t> buildGroupAccept(std::uint32_t flags = 0);
 [[nodiscard]] std::vector<std::uint8_t> buildGameObjUse(std::uint64_t guid);      // 0x007116C0
 [[nodiscard]] std::vector<std::uint8_t> buildGossipHello(std::uint64_t guid);     // 0x006D1E20
 [[nodiscard]] std::vector<std::uint8_t> buildQuestGiverHello(std::uint64_t guid); // 0x006D1EA0

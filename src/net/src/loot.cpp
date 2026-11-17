@@ -1,6 +1,7 @@
 #include "ow/net/loot.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/net/update_object.hpp"
 
 #include <algorithm>
 #include <format>
@@ -177,6 +178,15 @@ std::expected<std::vector<std::uint64_t>, std::string> parseLootMasterList(std::
     return finish(r, std::move(out), "loot master list");
 }
 
+std::expected<LootList, std::string> parseLootList(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    LootList out;
+    out.creature = r.getOr<std::uint64_t>(0);
+    out.masterLooter = readPackedGuid(r);
+    out.looter = readPackedGuid(r);
+    return finish(r, out, "loot list");
+}
+
 std::vector<std::uint8_t> buildLoot(std::uint64_t guid) { return guidOnly(guid); }
 std::vector<std::uint8_t> buildLootMoney() { return {}; }
 std::vector<std::uint8_t> buildLootRelease(std::uint64_t guid) { return guidOnly(guid); }
@@ -188,6 +198,27 @@ std::vector<std::uint8_t> buildLootRoll(std::uint64_t lootGuid, std::uint32_t sl
     w.put(lootGuid);
     w.put(slot);
     w.put(rollType);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildLootMasterGive(std::uint64_t lootGuid, std::uint8_t slot, std::uint64_t target) {
+    core::ByteWriter w;
+    w.put(lootGuid);
+    w.put(slot);
+    w.put(target);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildGroupInvite(std::string_view name, std::uint32_t flags) {
+    core::ByteWriter w;
+    w.cstring(name);
+    w.put(flags);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildGroupAccept(std::uint32_t flags) {
+    core::ByteWriter w;
+    w.put(flags);
     return std::move(w).data();
 }
 

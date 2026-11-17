@@ -89,6 +89,18 @@ public:
     bool lootMoney() override;
     bool lootItem(std::uint8_t slot) override;
     void closeLoot() override;
+    // Group loot (T-0338): the session's pending rolls, master looter list and looters.
+    [[nodiscard]] std::optional<LootRollView> lootRoll(std::int32_t id) const override;
+    RollAnswer rollOnLoot(std::int32_t id, std::int32_t type, bool confirmed) override;
+    [[nodiscard]] std::uint64_t masterLootCandidate(std::size_t index) const override;
+    std::string_view masterLootCandidateName(std::size_t index) override;
+    bool giveMasterLoot(std::uint8_t slot, std::uint64_t target) override;
+    [[nodiscard]] std::vector<LootRollEventView> takeLootRollEvents() override;
+    [[nodiscard]] std::vector<ui::LootRollNoticeView> takeLootRollNotices() override;
+    [[nodiscard]] bool takeMasterLootListUpdated() override;
+    [[nodiscard]] std::optional<LootListView> lootList(std::uint64_t unit) const override;
+    void inviteToGroup(std::string_view name, std::uint32_t flags) override;
+    void acceptGroup(std::uint32_t flags) override;
     // Gossip (T-0334): the session's packets, npccache and sends; the "npc" unit; the reach check of 0x0051FDE0.
     [[nodiscard]] std::vector<std::optional<net::GossipMessage>> takeGossip() override;
     [[nodiscard]] NpcTextLookup npcText(std::uint32_t id, std::uint64_t npc) override;

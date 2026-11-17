@@ -81,6 +81,11 @@ response clears it.
 | `0x29F` SMSG_LOOT_ROLL_WON | S>C | u64 guid, u32 slot, itemId, randomSuffix, randomPropertyId, u64 winner, u8 number, u8 type | `0x006FBB10` |
 | `0x29E` SMSG_LOOT_ALL_PASSED | S>C | u64 guid, u32 slot, itemId, randomPropertyId, randomSuffix (this order) | `0x006FB600` |
 | `0x2A4` SMSG_LOOT_MASTER_LIST | S>C | u8 count, count × u64 | `0x006FA690` |
+| `0x2A3` CMSG_LOOT_MASTER_GIVE | C>S | u64 loot guid, u8 table slot, u64 target | `0x005893A0` |
+| `0x3F9` SMSG_LOOT_LIST | S>C | u64 creature, packed guid master looter, packed guid looter | `0x0071CA50` |
+| `0x06E` CMSG_GROUP_INVITE | C>S | CString name, u32 flags | `0x006D4300` (InviteUnit) |
+| `0x072` CMSG_GROUP_ACCEPT | C>S | u32 flags | `0x006D4450` (AcceptGroup) |
+| `0x07A` CMSG_LOOT_METHOD | C>S | u32 method, u64 master, u32 threshold (2..6) | `0x006D46D0` (not sent yet) |
 
 All guids are full u64s (`GetGuid64`), none packed.
 
@@ -111,9 +116,57 @@ when `SMSG_LOOT_REMOVED` arrives. `SMSG_LOOT_CLEAR_MONEY` is the server's side o
 **Closing.** `LootFrame_Close` (`0x00523640`) sends `CMSG_LOOT_RELEASE` for the window's guid and empties the
 window; `+0x18E0` stays until `SMSG_LOOT_RELEASE_RESPONSE` with a non-zero byte for that guid.
 
-**Group loot.** The roll packets are parsed and logged; the roll window (a `PendingLootRoll` per item,
-`LootRoll.cpp`) is not built yet (T-0338). `SMSG_LOOT_LIST` (`0x3F9`, `0x0071CA50`) arrives with every kill on
-AzerothCore and is still in `pending.md`.
+## Group loot
+
+The client's `LootRoll.cpp` (openwow: `client::LootRolls`, `Session` in `loot.cpp`, the Lua in `ui/loot_api.cpp`).
+
+**Pending rolls.** `SMSG_LOOT_START_ROLL` (`0x006FB2C0`) for another map is skipped. Otherwise a 0x58-byte
+`PendingLootRoll` goes at the end of the list (`0x00ADA7B8`) at once: id `+8` from a counter (`0x00CA0690`, from 0,
+never reset; the Lua `rollID`), guid `+0x10`, slot `+0x18`, item `+0x1C`, random property `+0x20`, suffix `+0x24`,
+count `+0x28`, expiry `+0x2C` (now + countdown), answered `+0x30`, roller/winner `+0x38`, number `+0x40`, queued
+`+0x41`, done `+0x42`, countdown `+0x44`, vote mask `+0x48` (bit `1 << type` may be sent), type `+0x4C`, auto-pass
+`+0x50`, reasons `+0x52..+0x54`. Once the item cache has the item (callback `0x006FB1F0`; an unknown item deletes the
+record) the reasons are set (`0x006FA7A0`) and `START_LOOT_ROLL(id, countdown)` fires while fewer than **four** windows
+are shown (`0x00CA0694`), else the record is queued. `0x006FB180` shows queued records in list order whenever a window
+frees.
+
+**Answering.** `RollOnLoot(id, type)` / `ConfirmLootRoll(id, type)` (`0x006FBC70`): nothing for a done record. Not
+confirmed, a type other than pass, with the item cached: disenchant of an item above uncommon asks
+`CONFIRM_DISENCHANT_ROLL(id, 3)`; any other type of a bind-on-pickup item asks `CONFIRM_LOOT_ROLL(id, type)`. Then,
+only if the vote mask has the type's bit: `CMSG_LOOT_ROLL`, `CANCEL_LOOT_ROLL(id)`, one window fewer (even for a
+queued record), done, and the queued ones are shown.
+
+**Results.** `SMSG_LOOT_ROLL` (`0x006FAE40`) only prints: a temporary record waits for the item and the roller's name,
+then `0x006FA840` writes a `CHAT_MSG_LOOT` line, unless `showLootSpam` (`0x00BD0950`) is 0 and it is not our own
+automatic pass. The text: a number below 0 is a choice (type 2 `LOOT_ROLL_GREED`, 3 `LOOT_ROLL_DISENCHANT`, else
+`LOOT_ROLL_PASSED`, or `LOOT_ROLL_PASSED_AUTO(_FEMALE)` by the name's sex); 0 or more with type 0 `LOOT_ROLL_NEED`
+(the need choice), else `LOOT_ROLL_ROLLED_NEED/GREED/DE` ("Need Roll - %d for %s by %s"); ours use the `_SELF`
+texts, except the rolled ones. AzerothCore's choices are number 128 (-128) with types 0, 2, 3, and need as 0/0
+(`Group::CountRollVote`). `SMSG_LOOT_ROLL_WON` (`0x006FBB10`) and `SMSG_LOOT_ALL_PASSED` (`0x006FB600`) find the
+record by guid and slot (`0x006FB100`; else a done stand-in), wait for the item (and the winner's name), print
+`LOOT_ROLL_(YOU_)WON` (with `showLootSpam` 0: `_NO_SPAM_NEED/GREED/DE` by type 1/2/3, nothing else) or
+`LOOT_ROLL_ALL_PASSED`, then a record not done gets `CANCEL_LOOT_ROLL` and frees its window, and the record goes. At
+once, both also set the loot table row's slot type to 0 when the guid is the loot we have open (`0x006DC770`).
+
+**Worlds.** A new world (`World_LoadPending` -> `0x006FAFD0`, openwow: `SMSG_NEW_WORLD`) passes on every roll not done
+(`CMSG_LOOT_ROLL` 0), cancels those not queued, and frees all; leaving the world (`0x006FAFB0`) frees them silently.
+
+**The master looter.** `SMSG_LOOT_MASTER_LIST` (`0x006FA690`) empties the 40-guid table (`0x00CA0550`) and, outside a
+raid, writes the n-th guid at entry n (unchecked: openwow drops past 40); in a raid each goes to the first free entry
+of the member's subgroup × 5 (not done: no raid roster yet). `GetMasterLootCandidate(i)` gives the name from the name
+cache, nil until it arrives, then `UPDATE_MASTER_LOOT_LIST` (`0x00588150`). `GiveMasterLoot(slot, i)` sends
+`CMSG_LOOT_MASTER_GIVE` for a window row (the money row skipped) whose loot table slot type is 2.
+
+**Looters.** `SMSG_LOOT_LIST` (`0x0071CA50`) for a unit we know keeps the master looter at unit `+0xC40` and the looter
+at `+0xC48` (`0x0071BC00`; zeroed by the `CGUnit_C` constructor `0x0073F660`). The unit tooltip (`0x00621070`) shows
+them on a dead unit as "MASTER_LOOTER: name" and "LOOTER: name".
+
+**Events** (table `0x00C24EB0`): `0x1B8` OPEN_MASTER_LOOT_LIST, `0x1B9` UPDATE_MASTER_LOOT_LIST, `0x1BA`
+START_LOOT_ROLL, `0x1BB` CANCEL_LOOT_ROLL, `0x1BC` CONFIRM_LOOT_ROLL, `0x1BD` CONFIRM_DISENCHANT_ROLL.
+
+**Not done.** The need reason's ItemLimitCategory half (`0x00754DD0`); the random property's name suffix in
+GetLootRollItemInfo; the raid filing of the master list; SetLootMethod/SetLootThreshold and the group itself
+(SMSG_GROUP_LIST); the tooltip's rebuild when a looter's name arrives.
 
 ## Verified
 
@@ -123,3 +176,8 @@ with `.go xyz`, sent `CMSG_LOOT`, got a window with three items (slot type 4), t
 appeared in backpack slot 2 (`PLAYER_FIELD_PACK_SLOT_1` + 4); the stream was `SMSG_LOOT_RESPONSE`,
 `SMSG_LOOT_REMOVED`, `SMSG_ITEM_PUSH_RESULT`, `SMSG_LOOT_RELEASE_RESPONSE`. `.die` does not work for this:
 AzerothCore's `Unit::Kill` credits no player damage, so the corpse has no loot.
+
+Group loot (T-0338), 2026-11-17: two openwow clients driven by test scripts through InviteUnit, AcceptGroup and
+RollOnLoot (docs/TESTING.md "Group loot"): both got START_LOOT_ROLL 0 for Malachite (vote mask need/greed), A needed,
+B passed, and both printed the client's lines for the two choices, "Need Roll - 19 for [Malachite] by Owdk" and the
+win ("You won" / "Owdk won"). An earlier run with headless clients saw the same packets for item 1210.

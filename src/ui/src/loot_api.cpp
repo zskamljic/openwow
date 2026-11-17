@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -186,6 +187,170 @@ int isFishingLoot(lua_State* L) {
     return 1;
 }
 
+// --- group loot (T-0338; docs/protocol/loot.md "Group loot") -------------------------------------------------
+
+constexpr std::uint32_t kItemFlag2NeedRollDisabled = 0x100; // flags2 (+0x1C) bit 8, AzerothCore's name
+
+/// Why a roll type is not offered (orig: 0x006FA7A0, the LOOT_ROLL_INELIGIBLE_REASONn numbers; 0 when it is).
+/// Need: 2 when the player could not carry another (0x00754DD0: maxCount +0x58 against what is carried plus the
+/// roll's count), else 5 for an item with need rolls disabled, else 1. Greed: 2. Disenchant: 3 for an item that cannot
+/// be disenchanted (required skill -1), else 4. The client works them out when the item is cached; here when asked.
+/// Not done: 0x00754DD0's ItemLimitCategory half (+0x1EC, the category's quantity against the carried items of it),
+/// and its carried count also includes the bank (flags 0x4F) where GameWorld::itemCount may not.
+std::array<int, 3> rollReasons(const GameWorld& world, const GameWorld::LootRollView& roll,
+                               const net::ItemStats& item) {
+    std::array<int, 3> reasons{};
+    if ((roll.voteMask & 2) == 0) {
+        const auto carried = static_cast<std::int64_t>(world.itemCount(roll.itemId)) + roll.count;
+        const bool canCarry = item.maxCount == 0 || carried <= item.maxCount;
+        if (!canCarry) {
+            reasons[0] = 2;
+        } else {
+            reasons[0] = (item.flags2 & kItemFlag2NeedRollDisabled) != 0 ? 5 : 1;
+        }
+    }
+    reasons[1] = (roll.voteMask & 4) != 0 ? 0 : 2;
+    if ((roll.voteMask & 8) == 0) {
+        reasons[2] = static_cast<std::int32_t>(item.requiredDisenchantSkill) >= 0 ? 4 : 3;
+    }
+    return reasons;
+}
+
+// GetLootRollItemInfo(id) (orig: 0x005889D0): texture, name, count, quality, bindOnPickUp, canNeed, canGreed,
+// canDisenchant, the three reasons and the disenchanting skill it needs; nothing for an unknown roll or an item the
+// cache lacks. The client's name also carries the random property's suffix (0x00706D70, not read yet).
+int getLootRollItemInfo(lua_State* L) {
+    const int id = lua::truncatedArg(L, 1, "Usage: GetLootRollItemInfo(id)");
+    const GameWorld* world = lua::worldOf(L);
+    const auto roll = world != nullptr ? world->lootRoll(id) : std::nullopt;
+    if (!roll) {
+        return 0;
+    }
+    const net::ItemStats* item = world->item(roll->itemId);
+    if (item == nullptr) {
+        return 0;
+    }
+    lua_pushstring(L, std::format("Interface\\Icons\\{}", world->itemIcon(item->displayId)).c_str());
+    lua_pushstring(L, item->name.c_str());
+    lua_pushnumber(L, roll->count);
+    lua_pushnumber(L, item->quality);
+    lua::pushFlag(L, item->bonding == 1);
+    lua::pushFlag(L, (roll->voteMask & 2) != 0);
+    lua::pushFlag(L, (roll->voteMask & 4) != 0);
+    lua::pushFlag(L, (roll->voteMask & 8) != 0);
+    for (const int reason : rollReasons(*world, *roll, *item)) {
+        lua_pushnumber(L, reason);
+    }
+    lua_pushnumber(L, static_cast<std::int32_t>(item->requiredDisenchantSkill));
+    return 12;
+}
+
+// GetLootRollItemLink(id) (orig: 0x00588C00 -> 0x0061E290 without gems): nothing for an unknown roll or an item the
+// cache lacks.
+int getLootRollItemLink(lua_State* L) {
+    const int id = lua::roundedArg(L, 1, "Usage: GetLootRollItemLink(id)");
+    const GameWorld* world = lua::worldOf(L);
+    const auto roll = world != nullptr ? world->lootRoll(id) : std::nullopt;
+    if (!roll) {
+        return 0;
+    }
+    const net::ItemStats* item = world->item(roll->itemId);
+    if (item == nullptr) {
+        return 0;
+    }
+    std::uint32_t level = 0;
+    if (const auto* self = world->objects().find(world->player())) {
+        level = self->u32(net::uf::UNIT_FIELD_LEVEL);
+    }
+    const std::string link = itemLink(*item, roll->itemId, 0, static_cast<std::int32_t>(roll->randomPropertyId),
+                                      static_cast<std::int32_t>(roll->randomSuffix), level);
+    lua_pushlstring(L, link.data(), link.size());
+    return 1;
+}
+
+// GetLootRollTimeLeft(id) (orig: 0x00588CC0): the ms left, 0 for an unknown roll. A roll past its time gives the
+// difference as an unsigned 32-bit number (the client adds 2^32 to a negative one), not 0.
+int getLootRollTimeLeft(lua_State* L) {
+    const int id = lua::roundedArg(L, 1, "Usage: GetLootRollTimeLeft(id)");
+    const GameWorld* world = lua::worldOf(L);
+    const auto roll = world != nullptr ? world->lootRoll(id) : std::nullopt;
+    lua_pushnumber(L, roll ? static_cast<double>(static_cast<std::uint32_t>(roll->msLeft)) : 0.0);
+    return 1;
+}
+
+void fireRollAnswer(lua_State* L, GameWorld::RollAnswer answer, int id, int type) {
+    // orig: 0x006FBC70 - CANCEL_LOOT_ROLL for a sent answer comes with the session's roll events; the questions here.
+    const auto fire = [&](const char* name, int second) {
+        const std::array args{EventArg(static_cast<double>(id)), EventArg(static_cast<double>(second))};
+        owner(L).fireEvent(name, std::span<const EventArg>(args));
+    };
+    switch (answer) {
+    case GameWorld::RollAnswer::ConfirmBind: fire("CONFIRM_LOOT_ROLL", type); break;
+    case GameWorld::RollAnswer::ConfirmDisenchant: fire("CONFIRM_DISENCHANT_ROLL", 3); break;
+    case GameWorld::RollAnswer::None:
+    case GameWorld::RollAnswer::Sent: break;
+    }
+}
+
+// RollOnLoot(id, rollType) (orig: 0x00588D60) and ConfirmLootRoll(id, rollType) (orig: 0x00588DD0) -> 0x006FBC70.
+int rollOnLoot(lua_State* L) {
+    if (lua_isnumber(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: RollOnLoot(id, rollType)");
+    }
+    const int id = lua::truncatedArg(L, 1, "");
+    const int type = lua::truncatedArg(L, 2, "");
+    if (GameWorld* world = lua::worldOf(L)) {
+        fireRollAnswer(L, world->rollOnLoot(id, type, false), id, type);
+    }
+    return 0;
+}
+int confirmLootRoll(lua_State* L) {
+    if (lua_isnumber(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: ConfirmLootRoll(id, rollType)");
+    }
+    const int id = lua::roundedArg(L, 1, "");
+    const int type = lua::truncatedArg(L, 2, "");
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->rollOnLoot(id, type, true);
+    }
+    return 0;
+}
+
+// GetMasterLootCandidate(index) (orig: 0x00588920): the candidate's name, nil for none or until the name cache has
+// it (UPDATE_MASTER_LOOT_LIST then).
+int getMasterLootCandidate(lua_State* L) {
+    const int index = lua::slotArg(L, 1, "Usage: GetMasterLootCandidate(index)");
+    GameWorld* world = lua::worldOf(L);
+    const std::string_view name = world != nullptr && index >= 0
+                                      ? world->masterLootCandidateName(static_cast<std::size_t>(index))
+                                      : std::string_view{};
+    if (name.empty()) {
+        lua_pushnil(L);
+    } else {
+        lua_pushlstring(L, name.data(), name.size());
+    }
+    return 1;
+}
+
+// GiveMasterLoot(slot, index) (orig: 0x00589600 -> 0x005893A0): the loot window's row (the money row skipped) to
+// the candidate, when the row is one the master looter gives.
+int giveMasterLoot(lua_State* L) {
+    if (lua_isnumber(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: GiveMasterLoot(slot, index)");
+    }
+    const int slot = lua::slotArg(L, 1, "");
+    const int index = lua::slotArg(L, 2, "");
+    GameWorld* world = lua::worldOf(L);
+    const std::uint64_t target =
+        world != nullptr && index >= 0 ? world->masterLootCandidate(static_cast<std::size_t>(index)) : 0;
+    bool isMoney = false;
+    const LootFrame::Row* row = owner(L).environment().loot.row(slot, &isMoney);
+    if (target != 0 && row != nullptr && row->itemId != 0) {
+        world->giveMasterLoot(row->slot, target);
+    }
+    return 0;
+}
+
 constexpr auto kLootGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumLootItems", .func = getNumLootItems},
     {.name = "GetLootSlotInfo", .func = getLootSlotInfo},
@@ -196,6 +361,13 @@ constexpr auto kLootGlobals = std::to_array<luaL_Reg>({
     {.name = "ConfirmLootSlot", .func = confirmLootSlot},
     {.name = "CloseLoot", .func = closeLoot},
     {.name = "IsFishingLoot", .func = isFishingLoot},
+    {.name = "GetLootRollItemInfo", .func = getLootRollItemInfo},
+    {.name = "GetLootRollItemLink", .func = getLootRollItemLink},
+    {.name = "GetLootRollTimeLeft", .func = getLootRollTimeLeft},
+    {.name = "RollOnLoot", .func = rollOnLoot},
+    {.name = "ConfirmLootRoll", .func = confirmLootRoll},
+    {.name = "GetMasterLootCandidate", .func = getMasterLootCandidate},
+    {.name = "GiveMasterLoot", .func = giveMasterLoot},
 });
 
 } // namespace

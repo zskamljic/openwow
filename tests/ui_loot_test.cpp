@@ -8,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <format>
 #include <map>
 #include <string>
 #include <vector>
@@ -99,6 +100,25 @@ struct LootWorld : ow::ui::GameWorld {
         sent.emplace_back("release");
         window.reset();
     }
+    // Group loot (T-0338): one roll, id 7, of item 4865 (need and greed allowed); two master loot candidates.
+    std::optional<LootRollView> lootRoll(std::int32_t id) const override {
+        if (id != 7) {
+            return std::nullopt;
+        }
+        return LootRollView{.itemId = 4865, .count = 1, .voteMask = 0x07, .msLeft = -1000};
+    }
+    RollAnswer rollOnLoot(std::int32_t id, std::int32_t type, bool confirmed) override {
+        sent.push_back(std::format("roll {} {} {}", id, type, confirmed));
+        return confirmed || type == 0 ? RollAnswer::Sent : RollAnswer::ConfirmBind;
+    }
+    std::uint64_t masterLootCandidate(std::size_t index) const override { return index < 2 ? 0x100 + index : 0; }
+    std::string_view masterLootCandidateName(std::size_t index) override {
+        return index == 0 ? "Owtwo" : std::string_view{}; // the second's name not cached yet
+    }
+    bool giveMasterLoot(std::uint8_t slot, std::uint64_t target) override {
+        sent.push_back(std::format("give {} {:#x}", slot, target));
+        return true;
+    }
 };
 
 struct LootUi : UiFixture {
@@ -188,4 +208,34 @@ TEST_CASE("loot window: auto-loot takes everything; a bind-on-pickup item asks f
     CHECK(ui.world.sent.back() == "item 5");
     CHECK(ui.eval("CloseLoot() out = seen") == "LOOT_CLOSED(nil) ");
     CHECK(ui.world.sent.back() == "release");
+}
+
+TEST_CASE("group loot: the roll and master looter functions (0x005889D0..0x00589600)") {
+    LootUi ui;
+    ui.world.cacheItem(4865, "Worn Sword", 2);
+    ui.world.cache[4865].bonding = 1;
+    ui.world.cache[4865].displayId = 8;
+    ui.world.cache[4865].requiredDisenchantSkill = 0xFFFFFFFF;          // -1: cannot be disenchanted
+    CHECK(ui.eval("out = select('#', GetLootRollItemInfo(8))") == "0"); // unknown roll: nothing
+    CHECK(ui.eval("local t = {GetLootRollItemInfo(7)} out = '' for i = 1, 12 do out = out .. (i > 1 and ',' or '') "
+                  ".. tostring(t[i]) end") == "Interface\\Icons\\Icon8,Worn Sword,1,2,1,1,1,nil,0,0,3,-1");
+    CHECK(ui.eval("out = GetLootRollItemLink(7)") == "|cff1eff00|Hitem:4865:0:0:0:0:0:0:0:12|h[Worn Sword]|h|r");
+    CHECK(ui.eval("out = GetLootRollTimeLeft(7) .. ' ' .. GetLootRollTimeLeft(1)") == "4294966296 0");
+
+    // A bind-on-pickup need asks first (CONFIRM_LOOT_ROLL id, type); ConfirmLootRoll sends it.
+    CHECK(ui.eval(R"(
+out = ""
+local f = CreateFrame("Frame")
+f:RegisterEvent("CONFIRM_LOOT_ROLL")
+f:SetScript("OnEvent", function(_, e, id, t) out = out .. e .. " " .. id .. " " .. t end)
+RollOnLoot(7, 1)
+ConfirmLootRoll(7, 1))") == "CONFIRM_LOOT_ROLL 7 1");
+    CHECK(ui.eval("out = select(2, pcall(RollOnLoot, 7))") == "Usage: RollOnLoot(id, rollType)");
+
+    CHECK(ui.eval("out = tostring(GetMasterLootCandidate(1)) .. ',' .. tostring(GetMasterLootCandidate(2))") ==
+          "Owtwo,nil");
+    // GiveMasterLoot(slot, index): the window's row (1 is the money) by its server slot, to the candidate.
+    ui.sync();
+    CHECK(ui.eval("GiveMasterLoot(2, 2) GiveMasterLoot(1, 1) GiveMasterLoot(3, 3) out = ''") == "");
+    CHECK(ui.world.sent == std::vector<std::string>{"roll 7 1 false", "roll 7 1 true", "give 2 0x101"});
 }

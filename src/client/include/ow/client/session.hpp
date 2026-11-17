@@ -13,6 +13,7 @@
 // Protocol notes: docs/protocol/world.md, docs/protocol/movement.md.
 
 #include "ow/client/interact.hpp"
+#include "ow/client/loot_roll.hpp"
 #include "ow/client/macros.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
@@ -383,6 +384,37 @@ public:
     void closeLoot();
     // SMSG_LOOT_MONEY_NOTIFY since the last call, oldest first, cleared by it (the chat line "You loot ...").
     std::vector<net::LootMoneyNotify> takeLootMoneyNotices() { return std::exchange(m_lootMoneyNotices, {}); }
+
+    // --- Group loot (docs/protocol/loot.md "Group loot") ---
+    // The pending rolls (LootRoll.cpp): GetLootRollItemInfo and friends read them by id.
+    [[nodiscard]] const LootRolls& lootRolls() const { return m_lootRolls; }
+    // RollOnLoot(id, type) / ConfirmLootRoll(id, type) (0x006FBC70): sends CMSG_LOOT_ROLL when the vote mask allows
+    // the type; a bind-on-pickup item or a disenchant above uncommon asks first (the answer says which).
+    LootRolls::Answer rollOnLoot(std::int32_t id, std::int32_t type, bool confirmed);
+    // START_LOOT_ROLL / CANCEL_LOOT_ROLL since the last call, in order.
+    std::vector<LootRollEvent> takeLootRollEvents() { return m_lootRolls.takeEvents(); }
+    // The rolls' chat lines whose item and player name are cached, oldest first.
+    std::vector<LootRollNotice> takeLootRollNotices() { return std::exchange(m_lootRollNotices, {}); }
+    // The master looter's candidates (0x00CA0550: 40 guids, 0 for an empty entry), from SMSG_LOOT_MASTER_LIST.
+    static constexpr std::size_t kMasterLootCandidates = 40;
+    [[nodiscard]] const std::array<std::uint64_t, kMasterLootCandidates>& masterLootCandidates() const {
+        return m_masterLootCandidates;
+    }
+    // GetMasterLootCandidate's name (0x00588920): the name cache's, asking the server the first time; empty until it
+    // answers, and UPDATE_MASTER_LOOT_LIST once it does (takeMasterLootListUpdated).
+    std::string_view masterLootCandidateName(std::size_t index);
+    // Whether a candidate's name arrived since the last call (the callback 0x00588150).
+    bool takeMasterLootListUpdated() { return std::exchange(m_masterLootListUpdated, false); }
+    // GiveMasterLoot (0x005893A0): CMSG_LOOT_MASTER_GIVE for the server's table slot when the open loot has an item
+    // there that the master looter gives (slot type 2). Returns whether it went out.
+    bool giveMasterLoot(std::uint8_t slot, std::uint64_t target);
+    // SMSG_LOOT_LIST's looters for a creature we see (unit +0xC40 master looter, +0xC48 looter; the unit tooltip's
+    // MASTER_LOOTER and LOOTER lines); nullopt when none arrived for it.
+    [[nodiscard]] std::optional<net::LootList> lootList(std::uint64_t creature) const;
+    // CMSG_GROUP_INVITE (InviteUnit, 0x006D4300; not to ourselves: error 0x40, not shown here) and CMSG_GROUP_ACCEPT
+    // (AcceptGroup, 0x006D4450). The group itself (SMSG_GROUP_LIST) is not kept yet.
+    void inviteToGroup(std::string_view name, std::uint32_t flags = 0);
+    void acceptGroup(std::uint32_t flags = 0);
 
     // --- Gossip (docs/protocol/gossip.md) ---
     // The gossip packets since the last call, oldest first: a menu (SMSG_GOSSIP_MESSAGE), or nullopt for
@@ -830,6 +862,26 @@ private:
     void onLootClearMoney(const net::WorldPacket& p, std::uint32_t now);
     void onLootSlotChanged(const net::WorldPacket& p, std::uint32_t now);
     void onLootLogOnly(const net::WorldPacket& p, std::uint32_t now);
+    void onLootStartRoll(const net::WorldPacket& p, std::uint32_t now);
+    void onLootRoll(const net::WorldPacket& p, std::uint32_t now);
+    void onLootRollWon(const net::WorldPacket& p, std::uint32_t now);
+    void onLootAllPassed(const net::WorldPacket& p, std::uint32_t now);
+    void onLootMasterList(const net::WorldPacket& p, std::uint32_t now);
+    void onLootList(const net::WorldPacket& p, std::uint32_t now);
+    // A roll result whose ending (0x006FB700 / 0x006FB470) waits for the item cache and the player's name.
+    struct LootRollResult {
+        LootRollNotice notice;
+        std::optional<std::int32_t> roll; // the record it ends; nullopt for SMSG_LOOT_ROLL and a stand-in
+        bool ends = false;                // ROLL_WON / ALL_PASSED: finish() the record after the line
+    };
+    // Whether the item cache (and the name cache, for a result with a player) answered for a result.
+    enum class CacheAnswer : std::uint8_t { Pending, Found, Missing };
+    CacheAnswer lootRollCaches(const LootRollNotice& notice);
+    // The caches' answers for the waiting rolls and results (called from update()).
+    void pumpLootRolls();
+    // World_LoadPending -> 0x006FAFD0: every roll not answered is passed on.
+    void passAllLootRolls();
+    void rollDecided(std::uint64_t lootGuid, std::uint32_t slot);
     [[nodiscard]] bool lootLeft() const;
     static void addNpcHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void onGossipMessage(const net::WorldPacket& p, std::uint32_t now);
@@ -940,6 +992,13 @@ private:
     bool m_autoLoot = false;         // player +0x18E8
     std::optional<LootWindow> m_lootWindow;
     std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
+    LootRolls m_lootRolls;
+    std::vector<LootRollResult> m_lootRollResults;
+    std::vector<LootRollNotice> m_lootRollNotices;
+    std::array<std::uint64_t, kMasterLootCandidates> m_masterLootCandidates{};
+    std::vector<std::uint64_t> m_candidateNamesAsked; // GetMasterLootCandidate's name queries still open
+    bool m_masterLootListUpdated = false;
+    std::unordered_map<std::uint64_t, net::LootList> m_lootLists; // by creature, while it exists
     std::vector<std::optional<net::GossipMessage>> m_gossip;
     std::vector<net::QuestGiverPacket> m_questGiver;
     std::vector<net::MerchantPacket> m_merchant;

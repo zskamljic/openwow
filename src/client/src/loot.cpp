@@ -20,17 +20,13 @@ void Session::addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     handlers.emplace(SMSG_LOOT_MONEY_NOTIFY, &Session::onLootMoneyNotify);
     handlers.emplace(SMSG_LOOT_CLEAR_MONEY, &Session::onLootClearMoney);
     handlers.emplace(SMSG_LOOT_SLOT_CHANGED, &Session::onLootSlotChanged);
-    // Group loot: parsed and logged; the rolls and the master looter are T-0338's.
-    for (const auto op : {
-             SMSG_LOOT_ITEM_NOTIFY,
-             SMSG_LOOT_START_ROLL,
-             SMSG_LOOT_ROLL,
-             SMSG_LOOT_ROLL_WON,
-             SMSG_LOOT_ALL_PASSED,
-             SMSG_LOOT_MASTER_LIST,
-         }) {
-        handlers.emplace(op, &Session::onLootLogOnly);
-    }
+    handlers.emplace(SMSG_LOOT_ITEM_NOTIFY, &Session::onLootLogOnly); // read and ignored by 0x006CED80 too
+    handlers.emplace(SMSG_LOOT_START_ROLL, &Session::onLootStartRoll);
+    handlers.emplace(SMSG_LOOT_ROLL, &Session::onLootRoll);
+    handlers.emplace(SMSG_LOOT_ROLL_WON, &Session::onLootRollWon);
+    handlers.emplace(SMSG_LOOT_ALL_PASSED, &Session::onLootAllPassed);
+    handlers.emplace(SMSG_LOOT_MASTER_LIST, &Session::onLootMasterList);
+    handlers.emplace(SMSG_LOOT_LIST, &Session::onLootList);
 }
 
 bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
@@ -257,22 +253,264 @@ void Session::onLootSlotChanged(const net::WorldPacket& p, std::uint32_t) {
 }
 
 void Session::onLootLogOnly(const net::WorldPacket& p, std::uint32_t) {
-    using namespace opcode;
-    const auto report = [&](std::string_view what, const auto& parsed) {
-        if (!parsed) {
-            return parseError(p, what, parsed.error());
-        }
-        log::debug("session: {}", what);
-    };
-    switch (p.opcode) {
-    case SMSG_LOOT_ITEM_NOTIFY: report("loot item notify", net::parseLootItemNotify(p.payload)); break;
-    case SMSG_LOOT_START_ROLL: report("loot start roll", net::parseLootStartRoll(p.payload)); break;
-    case SMSG_LOOT_ROLL: report("loot roll", net::parseLootRoll(p.payload)); break;
-    case SMSG_LOOT_ROLL_WON: report("loot roll won", net::parseLootRollWon(p.payload)); break;
-    case SMSG_LOOT_ALL_PASSED: report("loot all passed", net::parseLootAllPassed(p.payload)); break;
-    case SMSG_LOOT_MASTER_LIST: report("loot master list", net::parseLootMasterList(p.payload)); break;
-    default: break;
+    if (auto notify = net::parseLootItemNotify(p.payload); !notify) {
+        parseError(p, "loot item notify", notify.error());
     }
 }
+
+// --- group loot ----------------------------------------------------------------------------------------------
+
+void Session::onLootStartRoll(const net::WorldPacket& p, std::uint32_t now) {
+    auto start = net::parseLootStartRoll(p.payload);
+    if (!start) {
+        parseError(p, "loot start roll", start.error());
+        return;
+    }
+    // orig: 0x006FB2C0 - a roll for another map is skipped.
+    if (start->map != m_mapId) {
+        log::debug("session: loot roll for map {} while on {}: skipped", start->map, m_mapId);
+        return;
+    }
+    const std::int32_t id = m_lootRolls.start(*start, now);
+    log::debug("session: loot roll {} for item {} of {:#x} slot {} ({} ms, votes {:#x})", id, start->item.itemId,
+               start->item.lootGuid, start->item.slot, start->countdownMs, start->voteMask);
+    itemStats(start->item.itemId); // the window waits for the record (pumpLootRolls)
+    pumpLootRolls();
+}
+
+void Session::onLootRoll(const net::WorldPacket& p, std::uint32_t) {
+    auto roll = net::parseLootRoll(p.payload);
+    if (!roll) {
+        parseError(p, "loot roll", roll.error());
+        return;
+    }
+    // orig: 0x006FAE40 - only a chat line, once the item and the roller's name are cached; the list is untouched.
+    m_lootRollResults.push_back({
+        .notice =
+            {
+                .kind = LootRollNotice::Kind::Roll,
+                .item = roll->item,
+                .player = roll->roller,
+                .number = static_cast<std::int8_t>(roll->rollNumber),
+                .type = roll->rollType,
+                .autoPass = roll->autoPass,
+            },
+        .roll = std::nullopt,
+        .ends = false,
+    });
+    itemStats(roll->item.itemId);
+    playerName(roll->roller);
+    pumpLootRolls();
+}
+
+// orig: 0x006DC770 - a decided roll frees its item in the loot we have open: the table row's slot type becomes 0.
+// The client stops with a fatal error for a slot past the 18 rows; it is skipped here.
+void Session::rollDecided(std::uint64_t lootGuid, std::uint32_t slot) {
+    if (lootGuid != m_lootGuid || !m_lootWindow || slot >= net::kMaxLootSlots) {
+        return;
+    }
+    if (auto& row = m_lootWindow->slots[slot]) {
+        row->slotType = 0;
+    }
+}
+
+void Session::onLootRollWon(const net::WorldPacket& p, std::uint32_t) {
+    auto won = net::parseLootRollWon(p.payload);
+    if (!won) {
+        parseError(p, "loot roll won", won.error());
+        return;
+    }
+    // orig: 0x006FBB10 - the record for (guid, slot), or a stand-in; it ends once the item and the winner's name
+    // are cached.
+    m_lootRollResults.push_back({
+        .notice =
+            {
+                .kind = LootRollNotice::Kind::Won,
+                .item = won->item,
+                .player = won->winner,
+                .number = static_cast<std::int8_t>(won->rollNumber),
+                .type = won->rollType,
+                .autoPass = false,
+            },
+        .roll = m_lootRolls.find(won->item.lootGuid, won->item.slot),
+        .ends = true,
+    });
+    itemStats(won->item.itemId);
+    playerName(won->winner);
+    rollDecided(won->item.lootGuid, won->item.slot);
+    pumpLootRolls();
+}
+
+void Session::onLootAllPassed(const net::WorldPacket& p, std::uint32_t) {
+    auto passed = net::parseLootAllPassed(p.payload);
+    if (!passed) {
+        parseError(p, "loot all passed", passed.error());
+        return;
+    }
+    // orig: 0x006FB600 - as ROLL_WON, waiting for the item only.
+    m_lootRollResults.push_back({
+        .notice = {.kind = LootRollNotice::Kind::AllPassed, .item = *passed},
+        .roll = m_lootRolls.find(passed->lootGuid, passed->slot),
+        .ends = true,
+    });
+    itemStats(passed->itemId);
+    rollDecided(passed->lootGuid, passed->slot);
+    pumpLootRolls();
+}
+
+Session::CacheAnswer Session::lootRollCaches(const LootRollNotice& notice) {
+    const std::uint32_t item = notice.item.itemId;
+    if (itemQueryPending(item)) {
+        return CacheAnswer::Pending;
+    }
+    if (cachedItemStats(item) == nullptr) {
+        return CacheAnswer::Missing;
+    }
+    if (notice.player == 0) {
+        return CacheAnswer::Found;
+    }
+    const auto it = m_playerNames.find(notice.player);
+    if (it == m_playerNames.end()) {
+        playerName(notice.player);
+        return CacheAnswer::Pending;
+    }
+    if (!it->second) {
+        return CacheAnswer::Pending;
+    }
+    return it->second->found ? CacheAnswer::Found : CacheAnswer::Missing;
+}
+
+void Session::pumpLootRolls() {
+    // The item cache's answers for rolls waiting to be shown (the callback 0x006FB1F0).
+    std::vector<std::pair<std::int32_t, bool>> answered;
+    for (const auto& roll : m_lootRolls.rolls()) {
+        if (!roll.cached && !itemQueryPending(roll.item.itemId)) {
+            answered.emplace_back(roll.id, cachedItemStats(roll.item.itemId) != nullptr);
+        }
+    }
+    for (const auto& [id, found] : answered) {
+        m_lootRolls.itemCached(id, found);
+    }
+    // Results in arrival order, each once its item and player are cached (0x006FAD80 / 0x006FACD0, 0x006FBA60 /
+    // 0x006FB9B0, 0x006FB560). A cache without the record drops the result without a line or an ending.
+    std::erase_if(m_lootRollResults, [&](const LootRollResult& r) {
+        const CacheAnswer answer = lootRollCaches(r.notice);
+        if (answer != CacheAnswer::Found) {
+            return answer == CacheAnswer::Missing;
+        }
+        m_lootRollNotices.push_back(r.notice);
+        if (r.ends) {
+            m_lootRolls.finish(r.roll);
+        }
+        return true;
+    });
+    // GetMasterLootCandidate's names (the callback 0x00588150 fires UPDATE_MASTER_LOOT_LIST for each that arrives).
+    std::erase_if(m_candidateNamesAsked, [&](std::uint64_t guid) {
+        const auto it = m_playerNames.find(guid);
+        if (it == m_playerNames.end() || !it->second) {
+            return false;
+        }
+        m_masterLootListUpdated = m_masterLootListUpdated || it->second->found;
+        return true;
+    });
+}
+
+LootRolls::Answer Session::rollOnLoot(std::int32_t id, std::int32_t type, bool confirmed) {
+    const PendingLootRoll* roll = m_lootRolls.byId(id);
+    if (roll == nullptr) {
+        return LootRolls::Answer::None;
+    }
+    std::optional<LootRolls::ItemFacts> facts;
+    if (const net::ItemStats* item = cachedItemStats(roll->item.itemId)) {
+        facts = LootRolls::ItemFacts{.bonding = item->bonding, .quality = item->quality};
+    }
+    const net::RollItem what = roll->item; // the record may move when the answer shows a queued one
+    const auto answer = m_lootRolls.roll(id, type, confirmed, facts);
+    if (answer == LootRolls::Answer::Sent) {
+        send(opcode::CMSG_LOOT_ROLL, net::buildLootRoll(what.lootGuid, what.slot, static_cast<std::uint8_t>(type)));
+    }
+    return answer;
+}
+
+void Session::passAllLootRolls() {
+    for (const auto& item : m_lootRolls.passAll()) {
+        send(opcode::CMSG_LOOT_ROLL, net::buildLootRoll(item.lootGuid, item.slot, 0));
+    }
+}
+
+void Session::onLootMasterList(const net::WorldPacket& p, std::uint32_t) {
+    auto list = net::parseLootMasterList(p.payload);
+    if (!list) {
+        parseError(p, "loot master list", list.error());
+        return;
+    }
+    // orig: 0x006FA690 - the table emptied, then outside a raid the n-th guid at entry n. In a raid the client
+    // files each by the member's subgroup (5 entries a subgroup); the raid roster is not kept yet, so a raid's
+    // list is filed as outside one. The client's n-th write is unchecked; past 40 is dropped here.
+    m_masterLootCandidates = {};
+    if (list->size() > kMasterLootCandidates) {
+        log::warn("session: loot master list of {} players, past the client's 40 entries", list->size());
+    }
+    for (std::size_t i = 0; i < std::min(list->size(), kMasterLootCandidates); ++i) {
+        m_masterLootCandidates.at(i) = (*list)[i];
+    }
+}
+
+std::string_view Session::masterLootCandidateName(std::size_t index) {
+    // orig: 0x00588920 -> 0x006FA770 (nothing past 40) and the name cache.
+    if (index >= kMasterLootCandidates || m_masterLootCandidates.at(index) == 0) {
+        return {};
+    }
+    const std::uint64_t guid = m_masterLootCandidates.at(index);
+    if (const net::PlayerName* name = playerName(guid)) {
+        return name->found ? std::string_view(name->name) : std::string_view{};
+    }
+    if (!std::ranges::contains(m_candidateNamesAsked, guid)) {
+        m_candidateNamesAsked.push_back(guid);
+    }
+    return {};
+}
+
+bool Session::giveMasterLoot(std::uint8_t slot, std::uint64_t target) {
+    // orig: 0x005893A0 - an open loot whose table row is the master looter's to give (slot type 2).
+    constexpr std::uint8_t kMasterLoot = 2;
+    if (!m_lootWindow || slot >= net::kMaxLootSlots) {
+        return false;
+    }
+    const auto& row = m_lootWindow->slots[slot];
+    if (!row || row->slotType != kMasterLoot) {
+        return false;
+    }
+    send(opcode::CMSG_LOOT_MASTER_GIVE, net::buildLootMasterGive(m_lootWindow->guid, slot, target));
+    return true;
+}
+
+void Session::onLootList(const net::WorldPacket& p, std::uint32_t) {
+    auto list = net::parseLootList(p.payload);
+    if (!list) {
+        parseError(p, "loot list", list.error());
+        return;
+    }
+    // orig: 0x0071CA50 - only for a unit we know (ObjectManager_FindByGuid with the unit mask); kept on it.
+    const object::Object* unit = m_objects.find(list->creature);
+    if (unit == nullptr || (unit->type() != net::ObjectTypeId::Unit && unit->type() != net::ObjectTypeId::Player)) {
+        return;
+    }
+    m_lootLists[list->creature] = *list;
+}
+
+std::optional<net::LootList> Session::lootList(std::uint64_t creature) const {
+    if (m_objects.find(creature) == nullptr) {
+        return std::nullopt;
+    }
+    const auto it = m_lootLists.find(creature);
+    return it != m_lootLists.end() ? std::optional(it->second) : std::nullopt;
+}
+
+void Session::inviteToGroup(std::string_view name, std::uint32_t flags) {
+    send(opcode::CMSG_GROUP_INVITE, net::buildGroupInvite(name, flags));
+}
+
+void Session::acceptGroup(std::uint32_t flags) { send(opcode::CMSG_GROUP_ACCEPT, net::buildGroupAccept(flags)); }
 
 } // namespace ow::client

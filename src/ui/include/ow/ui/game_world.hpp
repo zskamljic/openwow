@@ -37,6 +37,17 @@ namespace ow::ui {
 /// and "%b" formats).
 using EventArg = std::variant<std::string, double, bool>;
 
+/// A group loot roll's chat line (client::LootRollNotice), once its item and player are cached.
+struct LootRollNoticeView {
+    enum class Kind : std::uint8_t { Roll, Won, AllPassed };
+    Kind kind = Kind::Roll;
+    std::uint32_t itemId = 0, randomPropertyId = 0, randomSuffix = 0;
+    std::uint64_t player = 0; ///< the roller or winner; 0 for AllPassed
+    std::int8_t number = 0;   ///< negative for a choice without a roll
+    std::uint8_t type = 0;
+    bool autoPass = false;
+};
+
 /// The companion list a companion spell is kept in (orig: 0x0053B410: Effect[0] SUMMON a critter, else
 /// EffectApplyAuraName[0] MOUNTED a mount, else neither). The Lua names are "CRITTER" and "MOUNT" (0x00ACCCC4); the
 /// action and cursor functions say "UNKNOWN" for the third.
@@ -323,6 +334,48 @@ public:
     virtual bool lootMoney() { return false; }
     virtual bool lootItem(std::uint8_t /*slot*/) { return false; }
     virtual void closeLoot() {}
+
+    // --- group loot (T-0338; docs/protocol/loot.md "Group loot") ---------------------------------------------
+    /// A pending roll as GetLootRollItemInfo and friends read it (client::PendingLootRoll).
+    struct LootRollView {
+        std::uint32_t itemId = 0, randomPropertyId = 0, randomSuffix = 0, count = 0;
+        std::uint8_t voteMask = 0; ///< bit 1 << type: 2 need, 4 greed, 8 disenchant
+        std::int32_t msLeft = 0;   ///< the expiry less the client's clock now; negative once past
+    };
+    /// The roll with that id (orig: 0x006FB150); nullopt for none.
+    [[nodiscard]] virtual std::optional<LootRollView> lootRoll(std::int32_t /*id*/) const { return std::nullopt; }
+    /// RollOnLoot / ConfirmLootRoll (orig: 0x006FBC70): what the client did with the answer.
+    enum class RollAnswer : std::uint8_t { None, Sent, ConfirmBind, ConfirmDisenchant };
+    virtual RollAnswer rollOnLoot(std::int32_t /*id*/, std::int32_t /*type*/, bool /*confirmed*/) {
+        return RollAnswer::None;
+    }
+    /// The master looter's candidate `index` (0-based, 40 entries; orig 0x006FA770): 0 for none.
+    [[nodiscard]] virtual std::uint64_t masterLootCandidate(std::size_t /*index*/) const { return 0; }
+    /// Its name from the name cache, asking the server the first time; empty until known (UPDATE_MASTER_LOOT_LIST
+    /// follows when it arrives).
+    virtual std::string_view masterLootCandidateName(std::size_t /*index*/) { return {}; }
+    /// CMSG_LOOT_MASTER_GIVE for the server's table slot (orig: 0x005893A0); whether it went out.
+    virtual bool giveMasterLoot(std::uint8_t /*slot*/, std::uint64_t /*target*/) { return false; }
+    /// START_LOOT_ROLL (rollID, rollTime) or CANCEL_LOOT_ROLL (rollID) since the last call, in order.
+    struct LootRollEventView {
+        bool start = false;
+        std::int32_t id = 0;
+        std::uint32_t countdownMs = 0;
+    };
+    [[nodiscard]] virtual std::vector<LootRollEventView> takeLootRollEvents() { return {}; }
+    /// The rolls' chat lines whose item and player are cached since the last call (log_lines.hpp lootRollLines).
+    [[nodiscard]] virtual std::vector<LootRollNoticeView> takeLootRollNotices() { return {}; }
+    /// Whether a master loot candidate's name arrived since the last call (UPDATE_MASTER_LOOT_LIST).
+    [[nodiscard]] virtual bool takeMasterLootListUpdated() { return false; }
+    /// CMSG_GROUP_INVITE (orig: 0x006D4300) / CMSG_GROUP_ACCEPT (0x006D4450) with InviteUnit's / AcceptGroup's flags.
+    virtual void inviteToGroup(std::string_view /*name*/, std::uint32_t /*flags*/) {}
+    virtual void acceptGroup(std::uint32_t /*flags*/) {}
+    /// SMSG_LOOT_LIST's looters of a unit (unit +0xC40, +0xC48); nullopt when none arrived for it.
+    struct LootListView {
+        std::uint64_t masterLooter = 0;
+        std::uint64_t looter = 0;
+    };
+    [[nodiscard]] virtual std::optional<LootListView> lootList(std::uint64_t /*unit*/) const { return std::nullopt; }
 
     // --- gossip (T-0334): the menus the server sent, the npccache, and what the gossip functions send ----------
     /// The gossip packets since the last call (client::Session::takeGossip): a menu, or nullopt for

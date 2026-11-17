@@ -185,6 +185,77 @@ std::string HudWorld::itemIcon(std::uint32_t displayId) const {
 bool HudWorld::lootMoney() { return m_session->lootMoney(); }
 bool HudWorld::lootItem(std::uint8_t slot) { return m_session->lootItem(slot); }
 void HudWorld::closeLoot() { m_session->closeLoot(); }
+std::optional<ui::GameWorld::LootRollView> HudWorld::lootRoll(std::int32_t id) const {
+    const client::PendingLootRoll* roll = m_session->lootRolls().byId(id);
+    if (roll == nullptr) {
+        return std::nullopt;
+    }
+    return LootRollView{
+        .itemId = roll->item.itemId,
+        .randomPropertyId = roll->item.randomPropertyId,
+        .randomSuffix = roll->item.randomSuffix,
+        .count = roll->count,
+        .voteMask = roll->voteMask,
+        .msLeft = static_cast<std::int32_t>(roll->expiresAt - m_session->now()),
+    };
+}
+ui::GameWorld::RollAnswer HudWorld::rollOnLoot(std::int32_t id, std::int32_t type, bool confirmed) {
+    switch (m_session->rollOnLoot(id, type, confirmed)) {
+    case client::LootRolls::Answer::Sent: return RollAnswer::Sent;
+    case client::LootRolls::Answer::ConfirmBind: return RollAnswer::ConfirmBind;
+    case client::LootRolls::Answer::ConfirmDisenchant: return RollAnswer::ConfirmDisenchant;
+    case client::LootRolls::Answer::None: break;
+    }
+    return RollAnswer::None;
+}
+std::uint64_t HudWorld::masterLootCandidate(std::size_t index) const {
+    const auto& candidates = m_session->masterLootCandidates();
+    return index < candidates.size() ? candidates.at(index) : 0;
+}
+std::string_view HudWorld::masterLootCandidateName(std::size_t index) {
+    return m_session->masterLootCandidateName(index);
+}
+bool HudWorld::giveMasterLoot(std::uint8_t slot, std::uint64_t target) {
+    return m_session->giveMasterLoot(slot, target);
+}
+std::vector<ui::GameWorld::LootRollEventView> HudWorld::takeLootRollEvents() {
+    std::vector<LootRollEventView> out;
+    for (const auto& e : m_session->takeLootRollEvents()) {
+        out.push_back(
+            {.start = e.kind == client::LootRollEvent::Kind::Start, .id = e.id, .countdownMs = e.countdownMs});
+    }
+    return out;
+}
+std::vector<ui::LootRollNoticeView> HudWorld::takeLootRollNotices() {
+    std::vector<ui::LootRollNoticeView> out;
+    for (const auto& n : m_session->takeLootRollNotices()) {
+        ui::LootRollNoticeView view;
+        switch (n.kind) {
+        case client::LootRollNotice::Kind::Roll: view.kind = ui::LootRollNoticeView::Kind::Roll; break;
+        case client::LootRollNotice::Kind::Won: view.kind = ui::LootRollNoticeView::Kind::Won; break;
+        case client::LootRollNotice::Kind::AllPassed: view.kind = ui::LootRollNoticeView::Kind::AllPassed; break;
+        }
+        view.itemId = n.item.itemId;
+        view.randomPropertyId = n.item.randomPropertyId;
+        view.randomSuffix = n.item.randomSuffix;
+        view.player = n.player;
+        view.number = n.number;
+        view.type = n.type;
+        view.autoPass = n.autoPass;
+        out.push_back(view);
+    }
+    return out;
+}
+void HudWorld::inviteToGroup(std::string_view name, std::uint32_t flags) { m_session->inviteToGroup(name, flags); }
+void HudWorld::acceptGroup(std::uint32_t flags) { m_session->acceptGroup(flags); }
+bool HudWorld::takeMasterLootListUpdated() { return m_session->takeMasterLootListUpdated(); }
+std::optional<ui::GameWorld::LootListView> HudWorld::lootList(std::uint64_t unit) const {
+    const auto list = m_session->lootList(unit);
+    if (!list) {
+        return std::nullopt;
+    }
+    return LootListView{.masterLooter = list->masterLooter, .looter = list->looter};
+}
 std::vector<std::optional<net::GossipMessage>> HudWorld::takeGossip() { return m_session->takeGossip(); }
 ui::GameWorld::NpcTextLookup HudWorld::npcText(std::uint32_t id, std::uint64_t npc) {
     const auto found = m_session->npcText(id, npc);
@@ -1240,6 +1311,33 @@ void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::Chat
     }
 }
 
+// Group loot (T-0338): the roll windows' events and the rolls' chat lines (showLootSpam, 0x00BD0950), then the master
+// loot list's names (the callback 0x00588150).
+void fireGroupLootEvents(ui::FrameScript& script, ui::GameWorld& world) {
+    for (const auto& e : world.takeLootRollEvents()) {
+        if (e.start) {
+            const std::array args{
+                ui::EventArg(static_cast<double>(e.id)),
+                ui::EventArg(static_cast<double>(e.countdownMs)),
+            };
+            script.fireEvent("START_LOOT_ROLL", std::span<const ui::EventArg>(args));
+        } else {
+            const std::array args{ui::EventArg(static_cast<double>(e.id))};
+            script.fireEvent("CANCEL_LOOT_ROLL", std::span<const ui::EventArg>(args));
+        }
+    }
+    const auto* cvars = script.environment().cvars;
+    const core::CVar* spam = cvars != nullptr ? cvars->find("showLootSpam") : nullptr;
+    for (const auto& notice : world.takeLootRollNotices()) {
+        for (const auto& line : ui::lootRollLines(world, notice, spam == nullptr || spam->getInt() != 0)) {
+            world.postChatLine(line);
+        }
+    }
+    if (world.takeMasterLootListUpdated()) {
+        script.fireEvent("UPDATE_MASTER_LOOT_LIST");
+    }
+}
+
 } // namespace
 
 void GameUi::fireWorldEvents() {
@@ -1256,6 +1354,7 @@ void GameUi::fireWorldEvents() {
     fireAll(script, m_actionEvents.poll(*m_world));
     auto& env = script.environment();
     fireAll(script, env.loot.sync(*m_world), true);
+    fireGroupLootEvents(script, *m_world);
     const auto subject = [&script] { return ui::questTextSubject(script.environment()); };
     fireAll(script, env.gossip.sync(*m_world, subject), true);
     // Quests (T-0335): the dialog's packets, then the log's slots and updates.

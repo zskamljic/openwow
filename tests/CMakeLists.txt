@@ -58,6 +58,7 @@ add_executable(ow_tests
     gossip_test.cpp
     quest_dialog_test.cpp
     loot_test.cpp
+    loot_roll_test.cpp
     login_state_test.cpp
     logon_error_test.cpp
     detail_test.cpp

@@ -10,6 +10,7 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
@@ -729,9 +730,9 @@ std::string unitLevelLine(const FrameScript& script, const std::string& level, c
 
 // The unit's lines: its name; a creature's subname; "Level %s %s %s (%s)" from the TOOLTIP_UNIT_LEVEL formats with
 // the level ("??" for a hostile one ten or more above us), a player's race and class or a creature's type, and
-// "Player" or the creature's rank; PvP when flagged. Not done yet: guild, title, realm, faction standing in
-// colourblind mode, corpse, quest objectives, master looter, threat; creature lines are from the decompile only
-// (not compared with the original yet).
+// "Player" or the creature's rank; PvP when flagged; a corpse's looters. Not done yet: guild, title, realm, faction
+// standing in colourblind mode, corpse, quest objectives (before the looters), threat; creature lines are from the
+// decompile only (not compared with the original yet).
 std::vector<Line> unitLines(const FrameScript& script, const GameWorld& world, const object::Object& unit) {
     std::vector<Line> lines;
     lines.push_back({.left = std::string(world.name(unit)), .leftColor = kGold});
@@ -749,6 +750,18 @@ std::vector<Line> unitLines(const FrameScript& script, const GameWorld& world, c
     lines.push_back({.left = unitLevelLine(script, unitLevelText(world, unit, player), kind)});
     if (player && (unit.u32(uf::PLAYER_FLAGS) & 0x200) != 0) {
         lines.push_back({.left = script.globalText("PVP_ENABLED")});
+    }
+    // A dead unit's looters from SMSG_LOOT_LIST (unit +0xC40, +0xC48): "Master Looter: name", "Looter: name", each
+    // once the name cache has the name. The client builds the tooltip again when the name arrives (the callback
+    // 0x0061DDD0); here the line shows from the next SetUnit.
+    if (const auto looters = object::isDead(unit) ? world.lootList(unit.guid()) : std::nullopt) {
+        for (const auto& [key, guid] :
+             {std::pair{"MASTER_LOOTER", looters->masterLooter}, std::pair{"LOOTER", looters->looter}}) {
+            const std::string_view name = guid != 0 ? world.playerName(guid) : std::string_view{};
+            if (!name.empty()) {
+                lines.push_back({.left = std::format("{}: {}", script.globalText(key), name)});
+            }
+        }
     }
     return lines;
 }

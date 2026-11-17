@@ -43,4 +43,11 @@ struct XpGainView {
 [[nodiscard]] std::optional<std::vector<ChatLineView>> itemPushLines(const GameWorld& world,
                                                                      const net::ItemPushResult& push);
 
+/// The CHAT_MSG_LOOT line of a roll (orig: 0x006FA840 for SMSG_LOOT_ROLL, 0x006FB700 for SMSG_LOOT_ROLL_WON, 0x006FB470
+/// for SMSG_LOOT_ALL_PASSED): the LOOT_ROLL_* text for whose roll (ours or another's), its type and whether it has a
+/// number yet. With showLootSpam off a roll prints only our own automatic pass and a win its _NO_SPAM_ text (none for
+/// a type other than need, greed or disenchant). Empty while the item's record is not cached.
+[[nodiscard]] std::vector<ChatLineView> lootRollLines(const GameWorld& world, const LootRollNoticeView& notice,
+                                                      bool showLootSpam);
+
 } // namespace ow::ui

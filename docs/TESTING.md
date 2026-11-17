@@ -679,6 +679,38 @@ openwow -v --size 1920x1200 --script-string 'login("owtest", "owtest", "Owtwo") 
   sleep(7) loot() sleep(12) click(0.01, 0.705) wait_frames(3000 - frame()) quit()'
 ```
 
+**Group loot (T-0338)**: two clients through the client's own Lua: B accepts the group with `AcceptGroup()`, A
+invites with `InviteUnit("Owbot")`, kills creatures in Loch Modan and summons B to each corpse; a frame in each UI
+answers START_LOOT_ROLL with `RollOnLoot` (A need, B pass) and logs the roll events and CHAT_MSG_LOOT lines with
+`error()` (`game ui: lua: ... OWROLL ...` in the log). Characters the zone does not kill (Owdk 55, Owbot 21); a green
+drop is random. Two windows for about five minutes, release build. On 2026-11-17 both logged START_LOOT_ROLL 0 for
+Malachite (GetLootRollItemInfo `... Malachite 1 2 nil 1 1 nil 0 0 3 -1`), CANCEL_LOOT_ROLL 0, then A "You have
+selected Need for", "Owbot passed on", "Need Roll - 19 for [Malachite] by Owdk", "You won"; B the same as "Owdk has
+selected Need for", "You passed on", ..., "Owdk won".
+
+```lua
+-- roll.lua, put into both scripts as ROLL below
+OwRoll = CreateFrame("Frame")
+for _, e in ipairs({"START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CHAT_MSG_LOOT", "CONFIRM_LOOT_ROLL"}) do OwRoll:RegisterEvent(e) end
+OwRoll:SetScript("OnEvent", function(_, e, a, b)
+  local text = e .. " " .. tostring(a) .. " " .. tostring(b)
+  if e == "START_LOOT_ROLL" then
+    local t = {GetLootRollItemInfo(a)}
+    for i = 1, 12 do text = text .. " " .. tostring(t[i]) end
+    RollOnLoot(a, ROLLTYPE)
+  elseif e == "CONFIRM_LOOT_ROLL" then ConfirmLootRoll(a, b) end
+  error("OWROLL " .. text)
+end)
+-- B: login("openwow", "openwow", "Owbot") sleep(6) ui([[ROLLTYPE = 0]]) ui(ROLL)
+--    sleep(14) ui([[AcceptGroup()]]) sleep(280) quit()
+-- A: login("owtest", "owtest", "Owdk") sleep(6) ui([[ROLLTYPE = 1]]) ui(ROLL)
+--    say(".go xyz -5718.85 -3519.08 302.76 0") sleep(5) ui([[InviteUnit("Owbot")]]) sleep(8)
+--    for i = 1, 25 do attack() sleep(1) say(".damage 100000") sleep(2) say(".summon Owbot") loot() sleep(5) end
+--    sleep(20) quit()
+```
+
+Run B with `openwow --size 800x600 --script B.lua &`, then A four seconds later.
+
 **Click-to-move (T-0339)**: with `autoInteract` on, `loot()` and `interact(name)` walk to a target out of reach
 instead of teleporting. What was run (release build; the log said `click-to-move to ... (action 6), 20.00 yards away,
 stopping 3.67 yards from it`, `arrived`, `loot window ...: 7 copper, 1 items`, and LootFrame was on the screenshots).

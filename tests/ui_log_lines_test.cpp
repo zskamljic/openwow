@@ -247,3 +247,72 @@ TEST_CASE("log lines: the rested bonus and a discovered area, from the client's 
     CHECK(ow::ui::explorationLines(world, 87, 0).size() == 1);
     CHECK(ow::ui::explorationLines(world, 999999, 40).empty());
 }
+
+namespace {
+
+// LogWorld with the name cache's names, which the roll lines read (GameWorld::playerName).
+struct RollWorld : LogWorld {
+    std::string_view playerName(std::uint64_t guid) const override {
+        const auto it = names.find(guid);
+        return it != names.end() ? std::string_view(it->second) : std::string_view{};
+    }
+};
+
+std::string rollLine(const RollWorld& world, ow::ui::LootRollNoticeView n, bool spam = true) {
+    n.itemId = kLinen;
+    const auto lines = ow::ui::lootRollLines(world, n, spam);
+    return lines.empty() ? std::string("none") : one(lines);
+}
+
+} // namespace
+
+TEST_CASE("roll lines: the LOOT_ROLL_* key and arguments by whose roll, its type and number (0x006FA840)") {
+    const RollWorld world;
+    using Kind = ow::ui::LootRollNoticeView::Kind;
+    const std::string link = "|cffffffff|Hitem:2589:0:0:0:0:0:0:0:10|h[Linen Cloth]|h|r";
+    const auto roll = [](std::uint64_t who, std::int8_t number, std::uint8_t type, bool autoPass = false) {
+        return ow::ui::LootRollNoticeView{
+            .kind = Kind::Roll,
+            .player = who,
+            .number = number,
+            .type = type,
+            .autoPass = autoPass,
+        };
+    };
+    // A choice: number -128, type 0 pass / 2 greed / 3 disenchant; need chosen is number 0, type 0 (AzerothCore's
+    // Group::CountRollVote).
+    CHECK(rollLine(world, roll(kFriend, -128, 0)) == "0x1b LOOT_ROLL_PASSED(Owtwo|" + link + ")");
+    CHECK(rollLine(world, roll(kPlayer, -128, 0)) == "0x1b LOOT_ROLL_PASSED_SELF(" + link + ")");
+    CHECK(rollLine(world, roll(kFriend, -128, 2)) == "0x1b LOOT_ROLL_GREED(Owtwo|" + link + ")");
+    CHECK(rollLine(world, roll(kPlayer, -128, 3)) == "0x1b LOOT_ROLL_DISENCHANT_SELF(" + link + ")");
+    CHECK(rollLine(world, roll(kFriend, 0, 0)) == "0x1b LOOT_ROLL_NEED(Owtwo|" + link + ")");
+    CHECK(rollLine(world, roll(kPlayer, 0, 0)) == "0x1b LOOT_ROLL_NEED_SELF(" + link + ")");
+    // A number: "Need Roll - %d for %s by %s", ours too.
+    CHECK(rollLine(world, roll(kFriend, 94, 1)) == "0x1b LOOT_ROLL_ROLLED_NEED(94|" + link + "|Owtwo)");
+    CHECK(rollLine(world, roll(kPlayer, 7, 2)) == "0x1b LOOT_ROLL_ROLLED_GREED(7|" + link + "|Owtest)");
+    CHECK(rollLine(world, roll(kFriend, 12, 3)) == "0x1b LOOT_ROLL_ROLLED_DE(12|" + link + "|Owtwo)");
+    // An automatic pass; the other player's names their sex (male here: no unit fields set).
+    CHECK(rollLine(world, roll(kFriend, -128, 0, true)) == "0x1b LOOT_ROLL_PASSED_AUTO(Owtwo|" + link + ")");
+    CHECK(rollLine(world, roll(kPlayer, -128, 0, true)) == "0x1b LOOT_ROLL_PASSED_SELF_AUTO(" + link + ")");
+    // showLootSpam off: only our own automatic pass.
+    CHECK(rollLine(world, roll(kFriend, 94, 1), false) == "none");
+    CHECK(rollLine(world, roll(kPlayer, -128, 0), false) == "none");
+    CHECK(rollLine(world, roll(kPlayer, -128, 0, true), false) == "0x1b LOOT_ROLL_PASSED_SELF_AUTO(" + link + ")");
+}
+
+TEST_CASE("roll lines: a win (0x006FB700) and everyone passing (0x006FB470)") {
+    RollWorld world;
+    using Kind = ow::ui::LootRollNoticeView::Kind;
+    const std::string link = "|cffffffff|Hitem:2589:0:0:0:0:0:0:0:10|h[Linen Cloth]|h|r";
+    const auto won = [](std::uint64_t who, std::uint8_t type) {
+        return ow::ui::LootRollNoticeView{.kind = Kind::Won, .player = who, .number = 94, .type = type};
+    };
+    CHECK(rollLine(world, won(kPlayer, 1)) == "0x1b LOOT_ROLL_YOU_WON(" + link + ")");
+    CHECK(rollLine(world, won(kFriend, 2)) == "0x1b LOOT_ROLL_WON(Owtwo|" + link + ")");
+    CHECK(rollLine(world, won(kPlayer, 3), false) == "0x1b LOOT_ROLL_YOU_WON_NO_SPAM_DE(94|" + link + ")");
+    CHECK(rollLine(world, won(kFriend, 1), false) == "0x1b LOOT_ROLL_WON_NO_SPAM_NEED(Owtwo|94|" + link + ")");
+    CHECK(rollLine(world, won(kFriend, 0), false) == "none");
+    CHECK(rollLine(world, {.kind = Kind::AllPassed}, false) == "0x1b LOOT_ROLL_ALL_PASSED(" + link + ")");
+    world.items.clear(); // not cached: nothing yet
+    CHECK(rollLine(world, won(kPlayer, 1)) == "none");
+}

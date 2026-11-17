@@ -609,11 +609,6 @@ int getChannelDisplayInfo(lua_State* L) {
     checkInt(L, 1, "Usage: GetChannelDisplayInfo(index)");
     return 0;
 }
-// GetMasterLootCandidate(index) (orig: 0x00588920): nil without a loot master.
-int getMasterLootCandidate(lua_State* L) {
-    checkInt(L, 1, "Usage: GetMasterLootCandidate(index)");
-    return returnNil(L);
-}
 // GetPossessInfo(index) (orig: 0x005D5820): nothing while not possessing.
 int getPossessInfo(lua_State* L) {
     checkInt(L, 1, "Usage: GetPossessInfo(index)");
@@ -834,6 +829,42 @@ int getMacroIconInfo(lua_State* L) {
     return emptyString(L);
 }
 
+// The group flags InviteUnit and AcceptGroup send (orig: 0x0051A6E0, 0x0051AB20): arguments `first`..`first + 2`
+// that are true set bits 2, 4 and 8.
+std::uint32_t groupFlags(lua_State* L, int first) {
+    std::uint32_t flags = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (lua_toboolean(L, first + i) != 0) {
+            flags |= 2U << i;
+        }
+    }
+    return flags;
+}
+// InviteUnit("name"[, ...]) (orig: 0x0051A6E0 -> 0x006D4300): with our player in the world, a name of at most 48
+// bytes ("Name too long" past it) is sent as CMSG_GROUP_INVITE. Our own name sends nothing (the client's game error
+// 0x40 is not shown here).
+int inviteUnit(lua_State* L) {
+    GameWorld* world = lua::worldOf(L);
+    if (world == nullptr || world->objects().find(world->player()) == nullptr || lua_isstring(L, 1) == 0) {
+        return 0;
+    }
+    std::size_t length = 0;
+    const char* name = lua_tolstring(L, 1, &length);
+    if (length > 48) {
+        return lua::raise(L, "Name too long");
+    }
+    world->inviteToGroup(std::string_view(name, length), groupFlags(L, 2));
+    return 0;
+}
+// AcceptGroup([...]) (orig: 0x0051AB20 -> 0x006D4450): CMSG_GROUP_ACCEPT with our player in the world.
+int acceptGroup(lua_State* L) {
+    GameWorld* world = lua::worldOf(L);
+    if (world != nullptr && world->objects().find(world->player()) != nullptr) {
+        world->acceptGroup(groupFlags(L, 1));
+    }
+    return 0;
+}
+
 // The actions FrameXML calls only on a click (a menu entry, a button, function="VehicleExit" in its XML, so
 // they must exist when it loads): they ask the server, the group or the vehicle for something openwow does
 // not send yet. Each does nothing and logs once that it did. `orig` is the original's address.
@@ -863,7 +894,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "GrantLevel", .orig = 0x00523160},
     {.name = "GuildRoster", .orig = 0x005CB810},
     {.name = "InitiateTrade", .orig = 0x00522600},
-    {.name = "InviteUnit", .orig = 0x0051A6E0},
     {.name = "LeaveBattlefield", .orig = 0x0054C250},
     {.name = "LeaveParty", .orig = 0x0052D990},
     {.name = "OfferPetition", .orig = 0x005CF220},
@@ -932,6 +962,8 @@ void registerNotWired(lua_State* L, FrameScript& script, std::index_sequence<I..
 // --- the tables ----------------------------------------------------------------------------------
 
 constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
+    {.name = "InviteUnit", .func = inviteUnit},
+    {.name = "AcceptGroup", .func = acceptGroup},
     // the client
     {.name = "GetCVar", .func = getCVar},
     {.name = "GetCVarBool", .func = getCVarBool},
@@ -1062,8 +1094,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "CombatTextSetActiveUnit", .func = accept}, // orig: 0x0074D580
     {.name = "CreateWorldMapArrowFrame", .func = createWorldMapArrowFrame},
     {.name = "GetChannelDisplayInfo", .func = getChannelDisplayInfo},
-    {.name = "GetGMTicket", .func = accept}, // orig: 0x005AD070, asks the server; the answer is an event
-    {.name = "GetMasterLootCandidate", .func = getMasterLootCandidate},
+    {.name = "GetGMTicket", .func = accept},              // orig: 0x005AD070, asks the server; the answer is an event
     {.name = "GetNumArenaOpponents", .func = returnZero}, // orig: 0x0054A2C0
     {.name = "GetPlayerTradeMoney", .func = returnZero},  // orig: 0x00586780, no trade open
     {.name = "GetPossessInfo", .func = getPossessInfo},

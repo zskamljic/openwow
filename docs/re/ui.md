@@ -994,8 +994,15 @@ default) is held; it is kept at player `+0x18E8` (Session::interact's `autoLoot`
 and every item of slot type 0 or 4 when the window opens, asking about the first bind-on-pickup one.
 
 We follow the session's window once a frame (`LootFrame::sync`); the client acts per packet, with the same
-events in the same order within one. Not yet: the error texts, the master looter's list, the random-property
+events in the same order within one. Not yet: the error texts, the random-property
 suffix of names, a moving player closing the window, the loot window under the mouse (`lootUnderMouse`).
+
+**Group loot (T-0338).** The roll windows (GroupLootFrame1..4) read the session's pending rolls through
+GetLootRollItemInfo (`0x005889D0`: texture, name, count, quality, bind-on-pickup, canNeed/canGreed/canDisenchant from
+the vote mask, the three LOOT_ROLL_INELIGIBLE_REASONn numbers, the disenchanting skill), GetLootRollItemLink,
+GetLootRollTimeLeft (ms; a roll past its time gives the negative difference as an unsigned 32-bit number) and answer
+with RollOnLoot / ConfirmLootRoll; the master looter's list is GetMasterLootCandidate / GiveMasterLoot, its rows the
+same Lua slot numbers as above. The events and the rules: docs/protocol/loot.md "Group loot".
 
 ## Bags (T-0332)
 

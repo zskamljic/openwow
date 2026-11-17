@@ -8,6 +8,7 @@ add_library(ow_client STATIC
     src/quest.cpp
     src/quest_givers.cpp
     src/loot.cpp
+    src/loot_roll.cpp
     src/macros.cpp
     src/movement_sender.cpp
     src/runes.cpp

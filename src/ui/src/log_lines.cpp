@@ -258,4 +258,95 @@ std::optional<std::vector<ChatLineView>> itemPushLines(const GameWorld& world, c
     return std::vector<ChatLineView>{formatted(kLoot, std::move(key), std::move(args))};
 }
 
+namespace {
+
+// The texts by roll type for a choice without a number (2 greed, 3 disenchant; the rest pass) and for a rolled number
+// (0 need chosen, 1 need, 2 greed, 3 disenchant).
+std::string rollKey(const LootRollNoticeView& n, bool self, bool female, std::vector<std::string>& args,
+                    const std::string& name, const std::string& link) {
+    const std::string who = self ? "_SELF" : "";
+    if (n.number < 0 && (n.type == 2 || n.type == 3)) {
+        args = self ? std::vector{link} : std::vector{name, link};
+        return n.type == 2 ? "LOOT_ROLL_GREED" + who : "LOOT_ROLL_DISENCHANT" + who;
+    }
+    if (n.number < 0) {
+        args = self ? std::vector{link} : std::vector{name, link};
+        if (!n.autoPass) {
+            return "LOOT_ROLL_PASSED" + who;
+        }
+        // The other player's automatic pass names their sex (0x00819D40 with 2 or 3 from the name's +0x144).
+        if (self) {
+            return "LOOT_ROLL_PASSED_SELF_AUTO";
+        }
+        return female ? "LOOT_ROLL_PASSED_AUTO_FEMALE" : "LOOT_ROLL_PASSED_AUTO";
+    }
+    if (n.type == 0) {
+        args = self ? std::vector{link} : std::vector{name, link};
+        return "LOOT_ROLL_NEED" + who;
+    }
+    args = {number(n.number), link, name};
+    switch (n.type) {
+    case 2: return "LOOT_ROLL_ROLLED_GREED";
+    case 3: return "LOOT_ROLL_ROLLED_DE";
+    default: return "LOOT_ROLL_ROLLED_NEED";
+    }
+}
+
+std::string_view noSpamSuffix(std::uint8_t type) {
+    switch (type) {
+    case 1: return "NEED";
+    case 2: return "GREED";
+    case 3: return "DE";
+    default: return {};
+    }
+}
+
+} // namespace
+
+std::vector<ChatLineView> lootRollLines(const GameWorld& world, const LootRollNoticeView& notice, bool showLootSpam) {
+    const net::ItemStats* item = world.item(notice.itemId);
+    if (item == nullptr) {
+        return {};
+    }
+    std::uint32_t level = 0;
+    if (const auto* self = world.objects().find(world.player())) {
+        level = self->u32(uf::UNIT_FIELD_LEVEL);
+    }
+    const std::string link = itemLink(*item, notice.itemId, 0, static_cast<std::int32_t>(notice.randomPropertyId),
+                                      static_cast<std::int32_t>(notice.randomSuffix), level);
+    const bool self = notice.player != 0 && notice.player == world.player();
+    const std::string name(world.playerName(notice.player));
+    std::vector<std::string> args;
+    std::string key;
+    switch (notice.kind) {
+    case LootRollNoticeView::Kind::AllPassed:
+        key = "LOOT_ROLL_ALL_PASSED";
+        args = {link};
+        break;
+    case LootRollNoticeView::Kind::Roll: {
+        if (!showLootSpam && !(self && notice.autoPass)) {
+            return {};
+        }
+        // The sex is the name cache's in the client; here the unit's while we see it (else male).
+        const auto* unit = world.objects().find(notice.player);
+        const bool female = unit != nullptr && unit->byte(uf::UNIT_FIELD_BYTES_0, 2) == 1;
+        key = rollKey(notice, self, female, args, name, link);
+        break;
+    }
+    case LootRollNoticeView::Kind::Won:
+        if (showLootSpam) {
+            key = self ? "LOOT_ROLL_YOU_WON" : "LOOT_ROLL_WON";
+            args = self ? std::vector{link} : std::vector{name, link};
+            break;
+        }
+        if (noSpamSuffix(notice.type).empty()) {
+            return {}; // the client prints its line buffer unwritten here; nothing is printed instead
+        }
+        key = std::format("LOOT_ROLL_{}WON_NO_SPAM_{}", self ? "YOU_" : "", noSpamSuffix(notice.type));
+        args = self ? std::vector{number(notice.number), link} : std::vector{name, number(notice.number), link};
+        break;
+    }
+    return std::vector<ChatLineView>{formatted(kLoot, std::move(key), std::move(args))};
+}
+
 } // namespace ow::ui
