@@ -1,7 +1,9 @@
 #include "session_fixture.hpp"
+#include "test_env.hpp"
 
 #include "ow/client/spells.hpp"
 #include "ow/core/bytes.hpp"
+#include "ow/core/storm_hash.hpp"
 #include "ow/net/movement.hpp" // writePackedGuid
 #include "ow/net/opcodes.hpp"
 #include "ow/net/spell.hpp"
@@ -9,7 +11,10 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 using namespace ow::net;
@@ -299,6 +304,146 @@ TEST_CASE("cast spell and cancel cast as the client writes them") {
 
     const auto cancel = buildCancelCast(133);
     CHECK(cancel == std::vector<std::uint8_t>{0, 133, 0, 0, 0});
+}
+
+TEST_CASE("cast spell with a missile trajectory: the flag, the pitch and speed, the movement block") {
+    SpellTargets t;
+    t.mask = target_flag::SourceLocation | target_flag::DestLocation;
+    t.source = {.x = 1785.0f, .y = 767.6f, .z = 51.2f};
+    t.dest = {.x = 1788.7f, .y = 730.7f, .z = 66.4f};
+    MissileTrajectory traj;
+    traj.pitch = 0.78f;
+    traj.speed = 35.0f;
+    traj.mover = 0x432;
+    traj.movement.position = {.x = 1784.7f, .y = 767.6f, .z = 50.3f};
+    traj.movement.time = 99;
+    const auto cast = buildCastSpell(3, 44854, t, &traj);
+    ByteWriter want;
+    want.put(std::uint8_t{3}).put(std::uint32_t{44854}).put(std::uint8_t{2});
+    writeSpellTargets(want, t);
+    want.put(0.78f).put(35.0f).put(std::uint8_t{1}).put(std::uint32_t{0xB7});
+    writePackedGuid(want, 0x432);
+    writeMovementInfo(want, traj.movement);
+    CHECK(cast == want.data());
+    // The original's capture (Owcastbar, TrajTest): 82 bytes, u8 1 then b7 00 00 00 and the packed guid 03 32 04.
+    CHECK(cast.size() == 82);
+    CHECK(cast[44] == 1);
+    CHECK(cast[45] == 0xB7);
+    CHECK(cast[49] == 0x03);
+
+    traj.mover.reset();
+    const auto still = buildCastSpell(3, 44854, t, &traj);
+    CHECK(still.size() == 6 + 4 + 2 + 24 + 8 + 1);
+    CHECK(still.back() == 0);
+
+    const auto pet = buildPetCastSpell(0xF130006F34000001ull, 3, 44854, t, &traj);
+    CHECK(pet.size() == still.size() + 8);
+    CHECK(std::equal(still.begin(), still.end(), pet.begin() + 8));
+}
+
+namespace {
+float asFloat(std::uint32_t bits) { return std::bit_cast<float>(bits); }
+std::uint32_t asBits(float f) { return std::bit_cast<std::uint32_t>(f); }
+} // namespace
+
+// The original's own calls of Spell_C_WatermarkTrajectory (0x007FE520), logged by the hook's trajectory group
+// (OW_TRACE_TRAJECTORY=1) on four TrajTest casts: the counter, then pitch, speed, source, destination as raw bits
+// before and after.
+TEST_CASE("missile trajectory watermark: bit for bit as the original" * doctest::skip(!ow::test::clientDir())) {
+    const auto table = ow::core::loadStormHashTable(ow::test::requireValue(ow::test::clientDir()) / "Wow.exe");
+    REQUIRE(table.has_value());
+    // Each row: the counter, then the eight inputs, then the eight outputs.
+    using Row = std::array<std::uint32_t, 17>;
+    const std::array samples{
+        Row{
+            0x432,
+            0x3f471afd,
+            0x420c0900,
+            0x44df2165,
+            0x443fe92d,
+            0x424cb451,
+            0x44df95de,
+            0x4436afcd,
+            0x4284bccf,
+            0x3f471af4,
+            0x420c0900,
+            0x44df216f,
+            0x443fe92d,
+            0x424cb451,
+            0x44df95d9,
+            0x4436afc5,
+            0x4284bcc9,
+        },
+        Row{
+            0x433,
+            0x3f480223,
+            0x420bf89b,
+            0x44df2242,
+            0x443feec1,
+            0x424cb370,
+            0x44df96a7,
+            0x4436b6db,
+            0x4284ee36,
+            0x3f480223,
+            0x420bf89a,
+            0x44df224e,
+            0x443feec5,
+            0x424cb371,
+            0x44df96a4,
+            0x4436b6d6,
+            0x4284ee31,
+        },
+        Row{
+            0x434,
+            0x3f496b46,
+            0x420bf5c8,
+            0x44df17e9,
+            0x44400448,
+            0x424ca8d8,
+            0x44e5e36d,
+            0x44338472,
+            0x421c20ed,
+            0x3f496b47,
+            0x420bf5cb,
+            0x44df17ef,
+            0x4440044a,
+            0x424ca8d1,
+            0x44e5e36e,
+            0x4433847f,
+            0x421c20ed,
+        },
+        Row{
+            0x435,
+            0x3f494177,
+            0x420c08cc,
+            0x44df13fb,
+            0x444000ad,
+            0x424caf3f,
+            0x44e85d47,
+            0x444868fe,
+            0x41e0174e,
+            0x3f49417f,
+            0x420c08ce,
+            0x44df13f1,
+            0x444000ad,
+            0x424caf36,
+            0x44e85d44,
+            0x444868f2,
+            0x41e0174f,
+        },
+    };
+    for (const auto& r : samples) {
+        float pitch = asFloat(r[1]);
+        float speed = asFloat(r[2]);
+        Vec3 src{.x = asFloat(r[3]), .y = asFloat(r[4]), .z = asFloat(r[5])};
+        Vec3 dst{.x = asFloat(r[6]), .y = asFloat(r[7]), .z = asFloat(r[8])};
+        watermarkTrajectory(*table, r[0], pitch, speed, src, dst);
+        const std::array got{
+            asBits(pitch), asBits(speed), asBits(src.x), asBits(src.y),
+            asBits(src.z), asBits(dst.x), asBits(dst.y), asBits(dst.z),
+        };
+        CHECK(std::ranges::equal(got, std::span(r).subspan(9)));
+    }
 }
 
 // --- the session's spell state -------------------------------------------------------------

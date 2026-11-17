@@ -913,10 +913,12 @@ void Hud::update(client::Session& session, world::PlayerController* player, cons
     }
     // In this order: the ground-spell clicks, then the target changes and the mouse-over pick, then the
     // spell bar (it sees this frame's target) and the cursor (graded on the frame the pick ran).
+    m_spellBar->setWorld(&world);
     updateTargeting(session, player, world, camera);
     updateSelection(session, player, world, presenter, camera);
     updateTargetingCursor(session, player, world, camera);
     updateSpellBar(session, player);
+    m_spellBar->setWorld(nullptr);
     m_casting = session.spells().castOf(session.playerGuid()) != nullptr;
     collectCombatText(session);
     takeChat(session);

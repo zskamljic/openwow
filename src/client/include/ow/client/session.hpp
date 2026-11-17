@@ -513,7 +513,20 @@ public:
     // spells() and spellEvents() report. As with melee, the checks (known, range, cooldown,
     // power) are the caller's; the server refuses what it does not like. Returns the cast count the
     // answers echo.
-    std::uint8_t castSpell(std::uint32_t spellId, const net::SpellTargets& targets);
+    //
+    // A spell whose SpellMissile row has flag 1 carries `trajectory` (the pitch and speed of the solve; the targets
+    // have its source and destination, mask 0x60): the cast is sent in the trajectory form, watermarked
+    // (net::watermarkTrajectory), with our mover's movement under MSG_MOVE_STOP unless a server spline moves it (orig:
+    // Unit_WriteMovementForSpell 0x0071F060 through 0x0071EF20). `caster` is the unit that casts: our player (0), or
+    // a unit we control such as the vehicle we drive, which goes as CMSG_PET_CAST_SPELL (Spell_C_SendCastSpell
+    // @ 0x0080AC90 picks the opcode by whether the caster is the active player).
+    struct CastTrajectory {
+        float pitch = 0.0f, speed = 0.0f;
+    };
+    std::uint8_t castSpell(std::uint32_t spellId, const net::SpellTargets& targets,
+                           const std::optional<CastTrajectory>& trajectory = std::nullopt, std::uint64_t caster = 0);
+    // The Storm hash table the trajectory watermark uses (core::loadStormHashTable; the fallback until set).
+    void setStormHashTable(const core::StormHashTable& table) { m_stormHash = table; }
     // Puts `action` on bar slot `slot` (0..143; CMSG_SET_ACTION_BUTTON) and into our own bar; 0 clears it.
     void setActionButton(std::uint8_t slot, std::uint32_t action);
     // The same through a carried item (CMSG_USE_ITEM): `spellId` is its on-use spell.
@@ -985,6 +998,10 @@ private:
     std::uint32_t m_moverFlags = 0;
     std::optional<Teleport> m_teleport;
     std::optional<std::uint32_t> m_selfSpline; // the id of the server spline moving us
+    // The trajectory watermark's counter (0x00D3F4EC): our player's guid's low dword when the client creates our player
+    // object (CGPlayer_C ctor 0x006E6B40 -> 0x007FE510), one more per trajectory cast.
+    std::uint32_t m_trajectoryCounter = 0;
+    core::StormHashTable m_stormHash = core::fallbackStormHashTable();
     // Vehicles (docs/re/vehicles.md): the units we control, a control for a unit not created yet (0x00716060,
     // DAT_00CA1248), the active mover, the unit the camera follows (camera +0x88), the far sight bit (player
     // +0x1858 & 1) and the field value last seen, the server state of controlled units that are not the active

@@ -10,6 +10,8 @@
 // next to each reader and in docs/protocol/spell.md. AzerothCore's writers (Spell::SendSpellStart,
 // SendSpellGo, Unit::SendSpellNonMeleeDamageLog, ...) agree where they write the same thing.
 
+#include "ow/core/storm_hash.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/update_object.hpp" // Vec3
 
 #include <array>
@@ -387,11 +389,32 @@ struct AuraUpdate {
 };
 [[nodiscard]] std::expected<AuraUpdate, std::string> parseAuraUpdate(std::span<const std::uint8_t> payload, bool all);
 
-// CMSG_CAST_SPELL: u8 cast count, u32 spell, u8 cast flags (0: no missile trajectory), the targets
-// (orig: FUN_0080AC90). Spells with a missile trajectory (flag 2) add a pitch, a speed and our
-// movement; those are not built here.
+// The missile-trajectory part of a cast request (cast flag 2; orig: Spell_C_SendCastSpell @ 0x0080AC90,
+// docs/re/spell-rules.md "The missile trajectory"): after the targets a float pitch, a float speed, then u8 1, u32
+// MSG_MOVE_STOP, the mover's packed guid and MovementInfo (Unit_WriteMovementForSpell 0x0071F060), or u8 0.
+struct MissileTrajectory {
+    float pitch = 0, speed = 0;
+    std::optional<std::uint64_t> mover; // none: no movement block (the u8 0)
+    MovementInfo movement;
+};
+// Spell_C_WatermarkTrajectory (0x007FE520): a Storm hash (0x0076F340, flag 1) of a mix of the coordinates' bits
+// and `counter` replaces low mantissa bits of the pitch, the speed, the source and the destination, then one more
+// bit of each becomes a check bit of the rest. The client does it before it writes the targets, so the targets
+// carry the changed coordinates. `counter` is the client's (0x00D3F4EC): our player's guid's low dword at login,
+// one more after each call.
+void watermarkTrajectory(const core::StormHashTable& table, std::uint32_t counter, float& pitch, float& speed,
+                         Vec3& source, Vec3& dest);
+
+// CMSG_CAST_SPELL: u8 cast count, u32 spell, u8 cast flags (2 with a missile trajectory, else 0), the targets,
+// then the trajectory (orig: FUN_0080AC90).
 [[nodiscard]] std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t spellId,
-                                                       const SpellTargets& targets);
+                                                       const SpellTargets& targets,
+                                                       const MissileTrajectory* trajectory = nullptr);
+// CMSG_PET_CAST_SPELL (0x1F0), what the client sends when the caster is not our player (a pet, the vehicle we
+// drive): the caster's u64 guid, then CMSG_CAST_SPELL's body (orig: the same function).
+[[nodiscard]] std::vector<std::uint8_t> buildPetCastSpell(std::uint64_t caster, std::uint8_t castCount,
+                                                          std::uint32_t spellId, const SpellTargets& targets,
+                                                          const MissileTrajectory* trajectory = nullptr);
 // Where a carried item is, as CMSG_USE_ITEM names it: the bag (0xFF for the player's own slots - worn and the
 // backpack; else the equipment slot 19..22 of the bag holding it) and the slot in it (0x006D29F0, 0x00589C00).
 struct ItemPlace {

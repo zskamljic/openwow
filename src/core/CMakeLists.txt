@@ -1,6 +1,7 @@
 add_library(ow_core STATIC
     src/log.cpp
     src/random.cpp
+    src/storm_hash.cpp
     src/client_cvars.cpp
     src/cvar.cpp
     src/file.cpp)

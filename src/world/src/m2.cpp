@@ -838,6 +838,52 @@ std::optional<glm::dvec3> M2Renderer::attachmentPoint(const Instance& inst, std:
     return inst.position + glm::dvec3(inst.rotationScale * at);
 }
 
+std::optional<glm::dvec3> M2Renderer::unitPoint(UnitId id, const UnitPoint& point) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) {
+        return std::nullopt;
+    }
+    const Instance& inst = it->second;
+    const auto& anim = inst.model->anim;
+    std::uint16_t bone = 0;
+    glm::vec3 at{0.0f};
+    if (point.kind == UnitPoint::Kind::Event) {
+        const auto* event = anim.findEvent(point.id);
+        if (event == nullptr) {
+            return std::nullopt;
+        }
+        bone = event->bone;
+        at = glm::vec3(event->position[0], event->position[1], event->position[2]);
+    } else {
+        const auto* attachment = anim.findAttachment(point.id);
+        if (attachment == nullptr) {
+            return std::nullopt;
+        }
+        bone = attachment->bone;
+        at = glm::vec3(attachment->position[0], attachment->position[1], attachment->position[2]);
+    }
+    const bool posed = id == m_tracked && bone < m_trackedBones.size();
+    const glm::mat4 boneMatrix = posed ? m_trackedBones[bone] : glm::mat4(1.0f);
+    at = glm::vec3(boneMatrix * glm::vec4(at, 1.0f)) + glm::mat3(boneMatrix) * point.offset;
+    return inst.position + glm::dvec3(inst.rotationScale * at);
+}
+
+void M2Renderer::keepTrackedPose(UnitId id, bool posed) {
+    if (id == m_tracked) {
+        m_trackedBones.assign(m_boneScratch.begin(), posed ? m_boneScratch.end() : m_boneScratch.begin());
+    }
+}
+
+std::optional<glm::dvec3> M2Renderer::unitCollisionCentre(UnitId id) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) {
+        return std::nullopt;
+    }
+    const auto& box = it->second.model->anim.collisionBox;
+    const glm::vec3 centre((box[0] + box[3]) * 0.5f, (box[1] + box[4]) * 0.5f, (box[2] + box[5]) * 0.5f);
+    return it->second.position + glm::dvec3(it->second.rotationScale * centre);
+}
+
 std::optional<glm::dvec3> M2Renderer::unitNamePoint(UnitId id) const {
     const auto it = m_units.find(id);
     return it != m_units.end() ? it->second.namePoint : std::nullopt;
@@ -1174,6 +1220,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         if (posed) {
             placeChildren(id, inst);
         }
+        keepTrackedPose(id, posed);
         inst.namePoint = attachmentPoint(inst, kNameAttachment, posed);
     }
     for (const auto& [id, attached] : m_attached) {

@@ -132,6 +132,13 @@ frame; the original's came 45 ms later), so our `CMSG_MOVE_NOT_ACTIVE_MOVER` had
 `MSG_MOVE_STOP` after the exit spline; no `CMSG_STANDSTATECHANGE 0` after the unroot; no heartbeat and fall land for
 the vehicle as it becomes the mover; the transport time.
 
+## Spells
+
+A vehicle's spells are on its pet bar (`SMSG_PET_SPELLS`); pressing one while we drive the vehicle casts it with the
+vehicle as the caster: `CMSG_PET_CAST_SPELL` (`0x005D4210` -> `Spell_C_CastSpell`). Most are missile trajectories,
+aimed by the vehicle's aim angle and power (docs/re/spell-rules.md "The missile trajectory"). Checked on the
+Antipersonnel Cannon (`.npc add temp 27894`, `pet(1)`: Rocket Blast) against the original.
+
 ## Not done
 
 The vehicle UI (the events above, `UnitVehicleSkin`, the vehicle action bar from `SMSG_PET_SPELLS` and

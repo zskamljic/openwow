@@ -108,6 +108,15 @@ struct UnitBounds {
     glm::vec3 min{0.0f}, max{0.0f};
 };
 
+// A point on a unit's model (M2Renderer::unitPoint): an event by its four-character id ("$CSL"), or an attachment by
+// id with `offset` in the attachment's frame.
+struct UnitPoint {
+    enum class Kind : std::uint8_t { Event, Attachment };
+    Kind kind = Kind::Event;
+    std::uint32_t id = 0;
+    glm::vec3 offset{0.0f};
+};
+
 class World {
 public:
     // Factory: the bindless texture table, the scene uniforms and the M2 bone buffers allocate GPU
@@ -202,6 +211,12 @@ public:
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
     // Where the client writes the unit's name this frame (M2Renderer::unitNamePoint); nullopt when not drawn.
     std::optional<glm::dvec3> unitNamePoint(std::uint32_t id) const;
+    // A point on a unit's model and the unit whose pose is kept for it (M2Renderer::unitPoint, setTrackedUnit).
+    std::optional<glm::dvec3> unitPoint(std::uint32_t id, const UnitPoint& point) const;
+    void setTrackedUnit(std::uint32_t id);
+    [[nodiscard]] std::uint32_t trackedUnit() const { return m_trackedUnit; }
+    // The middle of the unit model's collision box (M2Renderer::unitCollisionCentre).
+    std::optional<glm::dvec3> unitCollisionCentre(std::uint32_t id) const;
     // Spell effects (T-0126): a model on its own (a missile, a world effect), placed with
     // setUnitTransform, or one hung on a unit's M2 attachment point (20 head, 21/22 the spell hands,
     // ...). Both are units for everything else - animation, removal - and an attached one goes when
@@ -308,6 +323,7 @@ private:
     std::unique_ptr<TerrainRenderer> m_terrain;
     std::unique_ptr<WmoRenderer> m_wmos;
     std::unique_ptr<M2Renderer> m_m2s;
+    std::uint32_t m_trackedUnit = 0;                              // setTrackedUnit
     std::unique_ptr<DetailDoodadRenderer> m_details;              // null when the ground effect DBCs are missing
     std::unique_ptr<LiquidRenderer> m_liquids;                    // null when LiquidType.dbc is missing
     std::unique_ptr<SpellShadowRenderer> m_spellShadow;           // null when its pipeline could not be made

@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <vector>
 
 namespace ow::core {
 
@@ -25,6 +26,10 @@ using RandomTable = std::array<std::uint32_t, 64>;
 
 // Reads the table from a 3.3.5a build 12340 Wow.exe (checked by PE timestamp).
 std::optional<RandomTable> loadRandomTable(const std::filesystem::path& exe);
+// `size` bytes at virtual address `va` of a 3.3.5a build 12340 Wow.exe (checked by PE timestamp); for the
+// few tables of constants we read from the player's own executable instead of shipping them.
+std::optional<std::vector<std::uint8_t>> readExeData(const std::filesystem::path& exe, std::uint32_t va,
+                                                     std::size_t size);
 const RandomTable& fallbackRandomTable();
 
 class LaggedRandom {

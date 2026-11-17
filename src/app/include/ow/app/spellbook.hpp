@@ -5,6 +5,7 @@
 // (Interface\FrameXML\GlobalStrings.lua). The session reports what the server said (ow/client/spells.hpp);
 // this turns ids into names, times and rules. Loaded on first use, one spell at a time.
 
+#include "ow/app/missile_trajectory.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <array>
@@ -111,9 +112,19 @@ struct SpellInfo {
     std::uint32_t targets = 0;                 // Spell.dbc's Targets: target_flag bits it accepts
     // A ground spell (Blizzard, Flare): its Targets ask for a source or destination location, which
     // the client's pending mask keeps (0x0080C790), so the cast waits for a click on the world
-    // (docs/re/spell-rules.md "The targeting cursor"). A trajectory spell's 0x40 is cleared there by
-    // its SpellMissile (implicit target 89); not handled yet.
-    [[nodiscard]] bool wantsLocation() const { return (targets & 0x60u) != 0; }
+    // (docs/re/spell-rules.md "The targeting cursor"). A trajectory spell's 0x40 is cleared there: its first effect's
+    // implicit target A is 89 and its SpellMissile row has flag 1; the solve finds the destination instead.
+    [[nodiscard]] bool wantsLocation() const {
+        constexpr std::uint32_t kTargetTrajectory = 89;
+        const bool solved = implicitTargetA[0] == kTargetTrajectory && missile && missile->trajectory();
+        return (targets & (solved ? 0x20u : 0x60u)) != 0;
+    }
+    // SpellMissile.dbc (Spell.dbc byte 908): a row of flag 1 makes the cast carry a missile trajectory
+    // (missile_trajectory.hpp). The visual's MissileAttachment (SpellVisual +0x40, -1 for none) and
+    // MissileCastOffset (+0x68) move where the missile leaves the caster (0x00720BF0).
+    std::optional<SpellMissile> missile;
+    std::int32_t missileAttachment = -1;
+    std::array<float, 3> missileCastOffset{};
     std::uint32_t targetCreatureType = 0; // bit type-1
     std::uint32_t casterAuraState = 0, targetAuraState = 0, casterAuraStateNot = 0, targetAuraStateNot = 0;
     std::uint32_t casterAuraSpell = 0, targetAuraSpell = 0, excludeCasterAuraSpell = 0, excludeTargetAuraSpell = 0;
@@ -197,10 +208,12 @@ public:
 private:
     // The rows a Spell.dbc row points at, read into `info` by find(): cast time, rune cost, range, icon.
     struct Links {
-        std::uint32_t castTimes = 0, runeCost = 0, range = 0, icon = 0;
+        std::uint32_t castTimes = 0, runeCost = 0, range = 0, icon = 0, missile = 0;
         std::array<std::uint32_t, 3> radius{}; // EffectRadiusIndex
     };
     void readLinks(SpellInfo& info, const Links& links) const;
+    // The SpellMissile row and, with one, the visual's missile attachment and cast offset.
+    void readMissile(SpellInfo& info, std::uint32_t missile) const;
     // The spell's SkillLineAbility row indices (built on first use).
     [[nodiscard]] std::vector<std::uint32_t> abilityRows(std::uint32_t spellId) const;
     // The spellbook tab of `spellId`: its skill line when SkillRaceClassInfo has a row for (race, cls, skill) without

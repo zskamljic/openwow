@@ -409,6 +409,11 @@ const M2Attachment* M2Model::findAttachment(std::uint32_t id) const {
     return index >= 0 && static_cast<std::size_t>(index) < attachments.size() ? &attachments[index] : nullptr;
 }
 
+const M2Event* M2Model::findEvent(std::uint32_t id) const {
+    const auto it = std::ranges::find(events, id, &M2Event::id);
+    return it != events.end() ? &*it : nullptr;
+}
+
 const M2Camera* M2Model::findCamera(std::uint32_t type) const {
     if (type >= cameraLookup.size()) {
         return nullptr;
@@ -556,6 +561,18 @@ void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
         }
     }
     m.attachmentLookup = readArray<std::int16_t>(d, arrayAt(d, 0xF8));
+    const auto events = arrayAt(d, 0x100);
+    if (fits(d, events, 36)) {
+        for (std::uint32_t i = 0; i < events.count; ++i) {
+            const auto o = events.offset + static_cast<std::size_t>(i) * 36;
+            m.events.push_back({
+                .id = core::readAt<std::uint32_t>(d, o),
+                .data = core::readAt<std::uint32_t>(d, o + 4),
+                .bone = core::readAt<std::uint16_t>(d, o + 8),
+                .position = core::readVec3At<M2Vec3>(d, o + 12),
+            });
+        }
+    }
     m.cameraLookup = readArray<std::uint16_t>(d, arrayAt(d, 0x118)); // the cameras' lookup, read with these
 }
 
@@ -619,6 +636,9 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes)
         m.bounds[k] = core::readAt<float>(bytes, 0xA0 + k * 4);
     }
     m.boundsRadius = core::readAt<float>(bytes, 0xB8);
+    for (std::size_t k = 0; k < 6; ++k) {
+        m.collisionBox[k] = core::readAt<float>(bytes, 0xBC + k * 4);
+    }
     readCollision(m, bytes);
     readAttachments(m, bytes);
 

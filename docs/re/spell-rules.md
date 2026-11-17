@@ -305,7 +305,7 @@ CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destina
 (-8918.7, -120.3, 82.1), MSG_CHANNEL_START and the waves (spell 42208) once a second.
 
 The hotspot is the top left for every cursor: `Cursor_Apply` (0x006162C0) copies the 32x32 image and calls the
-device's +0x12C with (0, 0). Not done: a trajectory spell (T-0260).
+device's +0x12C with (0, 0). A trajectory spell takes no click: below.
 
 ## The ground circle (T-0259)
 
@@ -398,6 +398,73 @@ ticked every `Session::update`; `ow::app::hasRunes` behind `hasPower` for power 
 mask in each of 27 rune lists equalled ours ("runes: ... (ours had ...)" in `-v`), and our client refused 28 casts
 itself for want of a frost rune (ERR_OUT_OF_RUNES) without the server refusing any.
 
+## The missile trajectory (T-0260)
+
+A spell whose SpellMissile row (Spell.dbc byte 908; in memory spell +0x28C, table 0x00AD492C) has flag 1 is sent in
+CMSG_CAST_SPELL's trajectory form. 105 rows have it: vehicle weapons (catapults, cannons, Wintergrasp), jumps (Heroic
+Leap 6544, Jump Jets), test spells (TrajTest 44854, no cost: `.learn 44854` to try it).
+
+**Targets.** Spell_C_ResolveTargets (0x0080C790) clears the destination bit 0x40 from the pending mask when the first
+effect's implicit target A is 89 and the row has flag 1, so these spells wait for no click (`SpellInfo::wantsLocation`).
+
+**Who may cast it.** Spell_C_SendCastSpell (0x0080AC90) writes CMSG_CAST_SPELL when the caster is the active player
+(0x004CEE50 against 0x004D3790), else CMSG_PET_CAST_SPELL (0x1F0) with the caster's u64 guid first. A trajectory
+needs the caster to be the active mover (0x00CA1238), else "Missile trajectory does not have active mover caster" and
+the cast is cancelled: our player while it moves itself, the vehicle while we drive it. A vehicle's spells come from
+its pet bar: PetInfo_SendPetAction (0x005D4210) casts a spell itself, with the pet as the caster, when the pet is our
+possessed far sight (the vehicle we drive) or the spell has AttributesEx4 0x20; any other press is CMSG_PET_ACTION.
+
+**The aim.** 0x00809F80 runs the solve (0x006FCD60) and stores into the cast: Targets |= 0x60, the source (+0x58), the
+destination (+0x64), pitch (+0x124), speed (+0x128); a failed solve is "Could not compute missile trajectory" (0x20).
+It refuses with 0x69 while the caster's +0xF6C and +0xF70 are both set (+0xF68/+0xF6C get the spell and the time
+after every trajectory cast, 0x006FBE30; who sets +0xF70 is not traced). For an instant spell whose visual has a
+missile and a precast kit with an animation it plays the kit first, keeps the cast at 0x00D3F4E8 and sends it later.
+
+**The solve** (0x006FCD60; `ow::app::solveTrajectory`). Row fields: +8/+0xC pitch min/max, +0x10/+0x14 speed min/max,
++0x18/+0x1C facing spread, +0x20/+0x24 pitch spread, +0x28/+0x2C speed spread, +0x30 gravity, +0x34 duration, +0x38
+collision radius.
+- Pitch: the middle of the row's range, or with the caster's vehicle kit (+0xF5C, its Vehicle.dbc row at +0xC) of flag
+  0x10 the unit's aim angle (vtable +0x14C: +0x7AC, VehicleAimGetAngle), held to Vehicle.dbc +0x10/+0x14 with flag
+  0x40. Speed: the middle, or with flag 0x800 `min + (max - min) * power` (0x005F96E0: 0x00C24958,
+  VehicleAimSetNormPower). Both start at 0: the original in the Antipersonnel Cannon (27894) said
+  `VehicleAimGetAngle()` 0 and `VehicleAimGetNormPower()` 0 on entering.
+- The source: the model's `$AIM` event (with a model flag 0x8000 we have not identified), else 0x0071A720: the events
+  `$CSL`, `$CSR`, `$CST` (M2 header 0x100, 36 bytes each), a passenger's seat point, the position; then 0x00720BF0:
+  the visual's MissileAttachment (+0x40, an index into 0x00ADAA20: 3 -> 21 SpellLeftHand, 6 -> 23, ...) at its
+  MissileCastOffset (+0x68, y negated) when the model has it, or without an attachment but with an offset, attachment
+  0x26 or the unit's transform.
+- The spread and a jitter (CRandom at 0x00B2FA30, `(r & 0x7FFFFF | 1.0f) - 1`): pitch += U(+0x20, +0x24), speed +=
+  U(+0x28, +0x2C), facing += U(+0x18, +0x1C); then pitch and speed +- 0.01, the source x and y +- 0.1, z +- 0.01.
+- The direction `(cos p cos f, cos p sin f, sin p)`; a step of 0.1 s moves `speed * 0.1` along it, gravity takes
+  `gravity * 0.01` off the vertical step each step (half of it before the first). Steps: `min(trunc(duration * 10),
+  200)`, 200 for a duration under 1e-4.
+- First World_Intersect (flags 0x100111) from the model's collision-box middle to the source: a hit lands it at the
+  source with time 0. Then segment by segment; the first hit is the destination, time `(steps used + t) * 0.1`; none
+  in all steps: the last end. Not done: an `$AIM` event's orientation turning the direction (0x006F1D20) and the
+  collision-radius sweep, which only the solve's other callers ask for (its last argument set: no spread; the
+  original solves that way every frame while we sit in an aiming vehicle, for its aim display).
+
+**The packet.** After the targets: float pitch, float speed, then Unit_WriteMovementForSpell (0x0071F060): u8 1, u32
+0xB7 (MSG_MOVE_STOP), the mover's packed guid and MovementInfo; u8 0 when 0x0071EF20 says no (the mover not active, or
+its CMovement +0xBC - a spline - set, unless its +0x20 has 0x400 or the opcode is one of 0x009904E0's).
+
+**The watermark** (0x007FE520, before the targets are written, so they carry it too): a key of bits of the source,
+destination, pitch and speed xored with the counter 0x00D3F4EC, `| 0x01010101`, hashed by SStrHash (0x0076F340, flag 1,
+seed 0) as four bytes; bits of the hash replace low mantissa bits (pitch 0-1, speed 0 and 3, source x 1-2, y 1 and 3, z
+2-3, destination x 1-2, y 0 and 3, z 0 and 2), then one more bit of each float becomes a check bit of the rest (the
+0x28D7 nibble table). The counter is our player's guid's low dword when the client creates our player object
+(0x006E6B40 -> 0x007FE510), one more per call. AzerothCore reads pitch and speed and ignores the bits. The hash table
+(0x00A39538) is read from Wow.exe at runtime (`core::loadStormHashTable`).
+
+**Checked** (2026-11-17, Owcastbar at Tirisfal 1784.7 767.6 50.3, the hook's `OW_TRACE_TRAJECTORY=1`): our watermark
+equals the original's on four logged calls (tests/spell_test.cpp). TrajTest facing 0.425: the original's solve from
+(1784.6, 768.0, 51.2) to (1858.9, 801.6, 28.0) in 3.30 s, ours from (1784.5, 768.0, 51.2) to (1858.8, 801.6, 28.0) in
+3.29 s; both 82-byte packets, the server answers SPELL_START/GO. Antipersonnel Cannon's Rocket Blast (49872, pet bar
+slot 1): CMSG_PET_CAST_SPELL of 94 bytes from both, ours 1.53 s to (1838.6, 792.0, 29.8), the original's aim display
+1.52 s to (1838.7, 792.1, 29.8) and its casts 1.49 s to (1837.0, 791.3, 30.3); the source on the cannon 0.4 yards
+apart (the original's own source moves 0.6 yards as the model animates).
+
 ## Not done yet
 
-CMSG_CAST_SPELL's missile-trajectory form (T-0260, after vehicles: T-0205). Using an item (tomes, T-0194).
+Using an item (tomes, T-0194). The trajectory's leftovers above (the precast pass, refusal 0x69, `$AIM`'s
+orientation, the vehicle's aim angle and power as the UI sets them: T-0460).

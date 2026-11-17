@@ -99,6 +99,16 @@ struct M2Attachment {
     M2Vec3 position{};
 };
 
+// A named point the client asks for by its four-character id (header 0x100, 36 bytes each: id, data, bone, position,
+// then an M2TrackBase we don't use): "$CSL"/"$CSR"/"$CST" where a spell leaves the left/right hand or the torso,
+// "$AIM" a vehicle's aim (orig: CM2Model 0x008275F0 finds one, 0x008317E0 places it on its bone).
+struct M2Event {
+    std::uint32_t id = 0; // the four characters as a little-endian u32: "$CSL" is 0x4C534324
+    std::uint32_t data = 0;
+    std::uint16_t bone = 0;
+    M2Vec3 position{};
+};
+
 // A curve over each particle's own life (the file's "fake track"): key times are fractions of the
 // lifespan (fixed16 in the file, 0..1 here). Not tied to sequences.
 template <typename T> struct M2LifeCurve {
@@ -219,13 +229,15 @@ struct M2Model {
     [[nodiscard]] std::optional<std::size_t> findSequence(std::uint16_t id) const;
     // True if sequence `index` keeps its keys in an external .anim file (see loadM2Anim()).
     [[nodiscard]] bool isExternal(std::size_t index) const;
-    std::array<float, 6> bounds{}; // min xyz, max xyz
+    std::array<float, 6> bounds{};       // min xyz, max xyz
+    std::array<float, 6> collisionBox{}; // 0xBC: min xyz, max xyz
     float boundsRadius = 0;
     // Collision mesh (0xD8 indices, 0xE0 positions): what units walk on and bump into.
     std::vector<M2Vec3> collisionPositions;
     std::vector<std::uint16_t> collisionIndices;
     std::vector<M2Attachment> attachments;
     std::vector<std::int16_t> attachmentLookup;      // 0xF8: attachment id -> index, -1 if absent
+    std::vector<M2Event> events;                     // 0x100
     std::vector<M2Light> lights;                     // 0x108
     std::vector<M2Camera> cameras;                   // 0x110
     std::vector<std::uint16_t> cameraLookup;         // 0x118: camera type -> index, 0xFFFF if absent
@@ -233,6 +245,8 @@ struct M2Model {
     std::vector<M2ParticleEmitter> particleEmitters; // 0x128
     // The attachment with this id, or null.
     [[nodiscard]] const M2Attachment* findAttachment(std::uint32_t id) const;
+    // The first event with this id, or null (orig: 0x008275F0).
+    [[nodiscard]] const M2Event* findEvent(std::uint32_t id) const;
     // The camera of this type (0 portrait, 1 character info) through cameraLookup, or null (orig: 0x00827960).
     [[nodiscard]] const M2Camera* findCamera(std::uint32_t type) const;
 };

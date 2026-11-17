@@ -173,6 +173,14 @@ public:
     // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,
     // posed): set by prepare() for a unit it drew whose model has the point; nullopt otherwise.
     std::optional<glm::dvec3> unitNamePoint(UnitId id) const;
+    // A point on a unit's model, posed as it was drawn last frame when it is the tracked unit (setTrackedUnit), else
+    // in the bind pose; nullopt when the model has no such point (orig: 0x008317E0 for an event, 0x00746BD0 for an
+    // attachment with an offset).
+    std::optional<glm::dvec3> unitPoint(UnitId id, const UnitPoint& point) const;
+    // The unit whose pose prepare() keeps for unitPoint (our mover, whose spells leave its hands); 0 for none.
+    void setTrackedUnit(UnitId id) { m_tracked = id; }
+    // The middle of the model's collision box (header 0xBC) in the world (orig: 0x004F5DE0 in the trajectory solve).
+    std::optional<glm::dvec3> unitCollisionCentre(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     // `wmoDoodads`: which WMO doodads show (their groups were drawn); null shows them all.
@@ -297,6 +305,10 @@ private:
     std::vector<Blended> m_blended;       // this frame's blended batches, back to front
     std::vector<glm::vec4> m_sortScratch; // an animated instance's sort points
     std::vector<glm::mat4> m_boneScratch;
+    // After a unit's visit: its bones from m_boneScratch when it is the tracked one (posed), else nothing kept.
+    void keepTrackedPose(UnitId id, bool posed);
+    UnitId m_tracked = 0;                  // setTrackedUnit
+    std::vector<glm::mat4> m_trackedBones; // its bones as last drawn posed (empty: bind pose)
     std::uint32_t m_boneCursor = 0;
     std::uint64_t m_frameId = 0;
     double m_lastTime = -1.0; // frame.time of the previous prepare(), seconds

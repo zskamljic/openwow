@@ -763,6 +763,14 @@ std::optional<LightState> World::lightParams(std::uint32_t paramsId, float dayTi
 }
 
 std::optional<glm::dvec3> World::unitNamePoint(std::uint32_t id) const { return m_m2s->unitNamePoint(id); }
+std::optional<glm::dvec3> World::unitPoint(std::uint32_t id, const UnitPoint& point) const {
+    return m_m2s->unitPoint(id, point);
+}
+void World::setTrackedUnit(std::uint32_t id) {
+    m_trackedUnit = id;
+    m_m2s->setTrackedUnit(id);
+}
+std::optional<glm::dvec3> World::unitCollisionCentre(std::uint32_t id) const { return m_m2s->unitCollisionCentre(id); }
 
 std::optional<double> World::terrainHeight(double x, double y) const { return m_ground.height(x, y); }
 

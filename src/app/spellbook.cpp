@@ -109,6 +109,22 @@ std::uint32_t Spellbook::categoryFlags(std::uint32_t category) const {
     return 0;
 }
 
+void Spellbook::readMissile(SpellInfo& info, std::uint32_t missile) const {
+    if (const auto missiles = m_db.table<schema::SpellMissile>(); missiles && missile != 0) {
+        if (const auto r = missiles->get().find(missile)) {
+            info.missile = readSpellMissile(*r);
+        }
+    }
+    if (const auto visuals = m_db.table<schema::SpellVisual>(); visuals && info.missile) {
+        if (const auto v = visuals->get().find(info.visual)) {
+            info.missileAttachment = v->getInt32(schema::SpellVisual::kMissileAttachment);
+            for (std::size_t k = 0; k < 3; ++k) {
+                info.missileCastOffset.at(k) = v->getFloat(schema::SpellVisual::kMissileCastOffset + (4 * k));
+            }
+        }
+    }
+}
+
 void Spellbook::readLinks(SpellInfo& info, const Links& links) const {
     if (const auto times = m_db.table<schema::SpellCastTimes>()) {
         if (const auto t = times->get().find(links.castTimes)) {
@@ -132,6 +148,7 @@ void Spellbook::readLinks(SpellInfo& info, const Links& links) const {
             info.rangeFlags = r->getUInt32(schema::SpellRange::kFlags);
         }
     }
+    readMissile(info, links.missile);
     if (const auto radii = m_db.table<schema::SpellRadius>()) {
         for (std::size_t e = 0; e < links.radius.size(); ++e) {
             if (const auto r = radii->get().find(links.radius.at(e))) {
@@ -258,6 +275,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
                         .runeCost = row->getUInt32(S::kRuneCostId),
                         .range = row->getUInt32(S::kRangeIndex),
                         .icon = row->getUInt32(S::kSpellIconId),
+                        .missile = row->getUInt32(S::kSpellMissileId),
                         .radius =
                             {
                                 row->getUInt32(S::kEffectRadiusIndex0),

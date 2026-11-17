@@ -3,9 +3,12 @@
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/net/movement.hpp" // writePackedGuid
+#include "ow/net/opcodes.hpp"
 #include "packet_end.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cstring>
 #include <format>
 #include <string_view>
@@ -633,10 +636,102 @@ std::string_view castResultName(std::uint8_t result) {
     return result < kCastResults.size() ? kCastResults[result] : std::string_view{"UNKNOWN"};
 }
 
-std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t spellId, const SpellTargets& targets) {
-    core::ByteWriter w;
-    w.put(castCount).put(spellId).put(std::uint8_t{0}); // no missile trajectory
+namespace {
+
+// One bit of a watermarked float is a check bit of the others (the 0x28D7 nibble table).
+std::uint32_t checkBit(std::uint32_t v, std::uint32_t bit) {
+    const std::uint32_t rest = v & ~bit;
+    std::uint32_t x = rest ^ (v >> 16);
+    x ^= x >> 8;
+    const auto nibble = (static_cast<std::uint8_t>(x >> 4) ^ static_cast<std::uint8_t>(x)) & 0xF;
+    return ((0x28D7u >> nibble) & 1) * bit | rest;
+}
+
+void writeTrajectory(core::ByteWriter& w, const MissileTrajectory& t) {
+    w.put(t.pitch).put(t.speed);
+    if (!t.mover) {
+        w.put(std::uint8_t{0});
+        return;
+    }
+    w.put(std::uint8_t{1}).put(opcode::MSG_MOVE_STOP);
+    writePackedGuid(w, *t.mover);
+    writeMovementInfo(w, t.movement);
+}
+
+void writeCastBody(core::ByteWriter& w, std::uint8_t castCount, std::uint32_t spellId, const SpellTargets& targets,
+                   const MissileTrajectory* trajectory) {
+    w.put(castCount).put(spellId).put(trajectory != nullptr ? std::uint8_t{2} : std::uint8_t{0});
     writeSpellTargets(w, targets);
+    if (trajectory != nullptr) {
+        writeTrajectory(w, *trajectory);
+    }
+}
+
+} // namespace
+
+// orig: Spell_C_WatermarkTrajectory @ 0x007FE520
+void watermarkTrajectory(const core::StormHashTable& table, std::uint32_t counter, float& pitch, float& speed,
+                         Vec3& source, Vec3& dest) {
+    auto p = std::bit_cast<std::uint32_t>(pitch);
+    auto v = std::bit_cast<std::uint32_t>(speed);
+    std::array s{
+        std::bit_cast<std::uint32_t>(source.x),
+        std::bit_cast<std::uint32_t>(source.y),
+        std::bit_cast<std::uint32_t>(source.z),
+    };
+    std::array d{
+        std::bit_cast<std::uint32_t>(dest.x),
+        std::bit_cast<std::uint32_t>(dest.y),
+        std::bit_cast<std::uint32_t>(dest.z),
+    };
+    const std::uint32_t key = ((((s[2] & 0xF000) ^ s[0]) & 0x2F000) ^ (s[1] & 0x300EE630) ^ (p & 0x06000CF0) ^
+                               (d[1] & 0x060E0400) ^ (v & 0x00240E00) ^ (d[0] & 0xA9070F01) ^ counter) |
+                              0x01010101;
+    const std::array<std::uint8_t, 4> text{
+        static_cast<std::uint8_t>(key),
+        static_cast<std::uint8_t>(key >> 8),
+        static_cast<std::uint8_t>(key >> 16),
+        static_cast<std::uint8_t>(key >> 24),
+    };
+    const std::uint32_t h = core::stormHash(table, text, true);
+    p = ((h >> 27) & 2) | ((h >> 10) & 1) | (p & ~3u);
+    v = ((h >> 19) & 8) | ((h >> 1) & 1) | (v & ~9u);
+    s[0] = ((((h >> 9) & 0x10000) | (h & 0x8000)) >> 14) | (s[0] & ~6u);
+    s[1] ^= (s[1] ^ (h >> 1)) & 2;
+    s[1] ^= ((h >> 11) ^ s[1]) & 8;
+    s[2] ^= (s[2] ^ (h >> 6)) & 8;
+    s[2] ^= ((h >> 28) ^ s[2]) & 4;
+    d[0] = ((h >> 3) & 4) | ((h >> 6) & 2) | (d[0] & ~6u);
+    d[1] ^= ((h >> 29) ^ d[1]) & 1;
+    d[1] ^= (d[1] ^ (h >> 3)) & 8;
+    d[2] ^= ((h >> 20) ^ d[2]) & 1;
+    d[2] ^= (d[2] ^ (h >> 10)) & 4;
+    pitch = std::bit_cast<float>(checkBit(p, 8));
+    speed = std::bit_cast<float>(checkBit(v, 2));
+    source = {
+        .x = std::bit_cast<float>(checkBit(s[0], 8)),
+        .y = std::bit_cast<float>(checkBit(s[1], 4)),
+        .z = std::bit_cast<float>(checkBit(s[2], 1)),
+    };
+    dest = {
+        .x = std::bit_cast<float>(checkBit(d[0], 1)),
+        .y = std::bit_cast<float>(checkBit(d[1], 4)),
+        .z = std::bit_cast<float>(checkBit(d[2], 2)),
+    };
+}
+
+std::vector<std::uint8_t> buildCastSpell(std::uint8_t castCount, std::uint32_t spellId, const SpellTargets& targets,
+                                         const MissileTrajectory* trajectory) {
+    core::ByteWriter w;
+    writeCastBody(w, castCount, spellId, targets, trajectory);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildPetCastSpell(std::uint64_t caster, std::uint8_t castCount, std::uint32_t spellId,
+                                            const SpellTargets& targets, const MissileTrajectory* trajectory) {
+    core::ByteWriter w;
+    w.put(caster);
+    writeCastBody(w, castCount, spellId, targets, trajectory);
     return std::move(w).data();
 }
 

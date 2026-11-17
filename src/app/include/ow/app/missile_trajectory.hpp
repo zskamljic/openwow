@@ -1,0 +1,73 @@
+#pragma once
+
+// The client's missile trajectory: where a spell with a SpellMissile row of flag 1 (a vehicle's cannon, a jump) goes,
+// sent with CMSG_CAST_SPELL's trajectory form (T-0260, docs/re/spell-rules.md "The missile trajectory").
+//
+// orig: the solve @ 0x006FCD60, called by the aim @ 0x00809F80 from Spell_C_SendCastSpell @ 0x0080AC90. Pitch and
+// speed start at the middle of the row's ranges (or the vehicle's aim angle and power), get the row's random spread
+// and a jitter of +-0.01, the source +-0.1 across and +-0.01 up; the missile then flies 0.1 s steps from the source
+// along the facing under the row's gravity until World_Intersect stops it or the row's duration (at most 200 steps)
+// runs out. The destination is where it stopped.
+
+#include "ow/core/function_ref.hpp"
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cstdint>
+#include <optional>
+
+namespace ow::db {
+class RecordView;
+}
+
+namespace ow::app {
+
+// SpellMissile.dbc, as the solve reads it (row offsets +4..+0x38).
+struct SpellMissile {
+    std::uint32_t id = 0, flags = 0; // flags 1: the cast carries a trajectory
+    float pitchMin = 0, pitchMax = 0, speedMin = 0, speedMax = 0;
+    float facingSpreadMin = 0, facingSpreadMax = 0, pitchSpreadMin = 0, pitchSpreadMax = 0;
+    float speedSpreadMin = 0, speedSpreadMax = 0;
+    float gravity = 0, maxDuration = 0, collisionRadius = 0;
+    [[nodiscard]] bool trajectory() const { return (flags & 1) != 0; }
+};
+[[nodiscard]] SpellMissile readSpellMissile(const db::RecordView& row);
+
+// The caster as the solve sees it.
+struct TrajectoryCaster {
+    glm::vec3 source{0.0f};         // where the missile leaves the caster (missileSource's answer)
+    glm::vec3 base{0.0f};           // the start of the line of sight to the source: the model's collision-box middle
+    float facing = 0.0f;            // radians
+    std::uint32_t vehicleFlags = 0; // Vehicle.dbc flags of the caster's vehicle kit: 0x10 aim angle, 0x40 its limits,
+                                    // 0x800 aim power
+    float vehiclePitchMin = 0.0f, vehiclePitchMax = 0.0f; // Vehicle.dbc +0x10/+0x14
+    float aimAngle = 0.0f;                                // the unit's aim angle (+0x7AC; VehicleAimGetAngle)
+    float aimPower = 0.0f;                                // VehicleAimGetNormPower (0x00C24958)
+};
+
+struct Trajectory {
+    float pitch = 0.0f, speed = 0.0f;
+    glm::vec3 source{0.0f}, dest{0.0f};
+    float time = 0.0f; // s
+};
+
+// The first surface on the segment from `a` to `b` (World_Intersect flags 0x100111): its fraction of the way, nullopt
+// for none.
+using SegmentHit = core::FunctionRef<std::optional<float>(const glm::vec3& a, const glm::vec3& b)>;
+// A uniform random number in [0, 1) (the client's CRandom at 0x00B2FA30, as (r & 0x7FFFFF | 1.0f) - 1).
+using Uniform01 = core::FunctionRef<float()>;
+
+[[nodiscard]] Trajectory solveTrajectory(const SpellMissile& missile, const TrajectoryCaster& caster, SegmentHit hit,
+                                         Uniform01 random);
+
+// SpellVisual's MissileAttachment (+0x40) as the M2 attachment id it names (orig: the table at 0x00ADAA20 read by
+// 0x0071A7F0/0x0071A860; index 13, a mount's, is not done: nullopt), or nullopt for -1 and out of range.
+[[nodiscard]] std::optional<std::uint32_t> missileAttachmentId(std::int32_t index);
+
+// The M2 events a missile leaves a unit's model from, in the order the client tries them (0x0071A720): $CSL, $CSR,
+// $CST; and $AIM (0x4D494124), which the solve tries first.
+inline constexpr std::uint32_t kEventAim = 0x4D494124;
+inline constexpr std::array<std::uint32_t, 3> kCastEvents{0x4C534324, 0x52534324, 0x54534324};
+
+} // namespace ow::app

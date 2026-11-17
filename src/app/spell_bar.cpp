@@ -10,6 +10,7 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/player.hpp"
+#include "ow/world/world.hpp"
 
 #include <SDL3/SDL_keycode.h>
 
@@ -163,7 +164,7 @@ SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs)
     : m_book(db, fs), m_forms(optionalTable<db::schema::SpellShapeshiftForm>(db)),
       m_items(optionalTable<db::schema::Item>(db)), m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
       m_subClassMasks(optionalTable<db::schema::ItemSubClassMask>(db)),
-      m_classes(optionalTable<db::schema::ChrClasses>(db)),
+      m_classes(optionalTable<db::schema::ChrClasses>(db)), m_vehicles(optionalTable<db::schema::Vehicle>(db)),
       m_itemDisplays(optionalTable<db::schema::ItemDisplayInfo>(db)) {}
 
 bool SpellBar::key(std::uint32_t keycode, bool shift, bool ctrl) {
@@ -655,7 +656,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.mask = net::target_flag::Unit;
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
-    send(session, *info, me, targets, item);
+    send(session, player, *info, me, targets, item);
 }
 
 // A cast in progress (SPELL_IN_PROGRESS), then the cooldown (orig: Spell_C_CheckCast @ 0x00739650: NOT_READY, or
@@ -719,17 +720,171 @@ bool SpellBar::refuseItems(client::Session& session, const SpellInfo& info, cons
     return false;
 }
 
-void SpellBar::send(client::Session& session, const SpellInfo& info, const UnitState& me,
-                    const net::SpellTargets& targets, const std::optional<ItemCast>& item) {
+// orig: 0x006FCD60's source: the model's $AIM event (the client asks the model's flag 0x8000 first, which we have not
+// identified: any $AIM counts), else 0x0071A720 - $CSL, $CSR, $CST, else the unit's position (a passenger's seat,
+// 0x007446C0, is not done) - then 0x00720BF0: the visual's missile attachment with its cast offset (y negated), or with
+// no attachment but an offset, attachment 38 with it or the unit's position plus the offset turned by the facing.
+glm::vec3 SpellBar::missileSource(std::uint32_t unit, const SpellInfo& info, const glm::vec3& position,
+                                  float facing) const {
+    using Kind = world::UnitPoint::Kind;
+    const auto point = [&](Kind kind, std::uint32_t id,
+                           glm::vec3 offset = glm::vec3(0.0f)) -> std::optional<glm::vec3> {
+        if (m_world == nullptr || unit == 0) {
+            return std::nullopt;
+        }
+        const auto at = m_world->unitPoint(unit, {.kind = kind, .id = id, .offset = offset});
+        return at ? std::optional(glm::vec3(*at)) : std::nullopt;
+    };
+    if (const auto aim = point(Kind::Event, kEventAim)) {
+        return *aim;
+    }
+    glm::vec3 source = position;
+    for (const auto id : kCastEvents) {
+        if (const auto at = point(Kind::Event, id)) {
+            source = *at;
+            break;
+        }
+    }
+    const glm::vec3 offset(info.missileCastOffset[0], -info.missileCastOffset[1], info.missileCastOffset[2]);
+    if (info.missileAttachment != -1) {
+        if (const auto id = missileAttachmentId(info.missileAttachment)) {
+            if (const auto at = point(Kind::Attachment, *id, offset)) {
+                return *at;
+            }
+        }
+        return source;
+    }
+    if (offset == glm::vec3(0.0f)) {
+        return source;
+    }
+    constexpr std::uint32_t kOffsetAttachment = 0x26; // 0x00ADAA50
+    if (const auto at = point(Kind::Attachment, kOffsetAttachment, offset)) {
+        return *at;
+    }
+    const float c = std::cos(facing);
+    const float s = std::sin(facing);
+    return position + glm::vec3(c * offset.x - s * offset.y, s * offset.x + c * offset.y, offset.z);
+}
+
+// orig: Spell_C_SendCastSpell 0x0080AC90 refuses the trajectory when the active mover is not the caster ("Missile
+// trajectory does not have active mover caster", cancelled); then the aim 0x00809F80 solves it (0x006FCD60). Not done
+// in the aim: its refusal 0x69 while the caster's +0xF6C/+0xF70 are set (the last trajectory cast's time and something
+// we have not traced), and its first pass for an instant spell whose visual has a missile and a precast kit with an
+// animation, which plays that kit and sends the cast once it ends (DAT_00D3F4E8); we send at once.
+std::optional<Trajectory> SpellBar::trajectory(const client::Session& session, const world::PlayerController* player,
+                                               const SpellInfo& info, std::uint64_t caster) {
+    if (player == nullptr || session.activeMover() != caster) {
+        log::warn("spellbar: missile trajectory does not have active mover caster ({})", info.name);
+        return std::nullopt;
+    }
+    // The controller stands where the mover is (our player, or the vehicle we drive: followActiveMover).
+    const auto& p = player->position();
+    const glm::vec3 position(p);
+    const float facing = player->orientation();
+    const std::uint32_t unit = m_world != nullptr ? m_world->trackedUnit() : 0;
+    TrajectoryCaster aim;
+    aim.facing = facing;
+    aim.source = missileSource(unit, info, position, facing);
+    const auto centre = m_world != nullptr && unit != 0 ? m_world->unitCollisionCentre(unit) : std::nullopt;
+    aim.base = centre ? glm::vec3(*centre) : position;
+    // The vehicle kit's Vehicle.dbc row (+0xF5C -> +0xC): its aim angle and power. The angle the vehicle UI turns
+    // (+0x7AC, VehicleAimIncrement) and the power (0x00C24958, VehicleAimSetNormPower) are not kept yet (T-0460): both
+    // stay where the client starts them, 0 (the original in Antipersonnel Cannon 27894: VehicleAimGetAngle() 0,
+    // VehicleAimGetNormPower() 0), the angle then held to the row's limits.
+    if (const auto row = m_vehicles != nullptr ? m_vehicles->find(session.vehicleIdOf(caster)) : std::nullopt) {
+        constexpr std::size_t kPitchMin = 16;
+        constexpr std::size_t kPitchMax = 20;
+        aim.vehicleFlags = row->getUInt32(db::schema::Vehicle::kFlags);
+        aim.vehiclePitchMin = row->getFloat(kPitchMin);
+        aim.vehiclePitchMax = row->getFloat(kPitchMax);
+        aim.aimAngle = 0.0f;
+        aim.aimPower = 0.0f;
+    }
+    const auto hit = [&](const glm::vec3& a, const glm::vec3& b) -> std::optional<float> {
+        const float length = glm::length(b - a);
+        if (m_world == nullptr || length <= 0.0f) {
+            return std::nullopt;
+        }
+        const auto at = m_world->rayHit(glm::dvec3(a), (b - a) / length, length);
+        return at ? std::optional(static_cast<float>(glm::length(*at - glm::dvec3(a))) / length) : std::nullopt;
+    };
+    std::uniform_real_distribution<float> uniform(0.0f, 1.0f);
+    const auto random = [&] { return uniform(m_random); };
+    return info.missile ? std::optional(solveTrajectory(*info.missile, aim, hit, random)) : std::nullopt;
+}
+
+// orig: 0x005D4210's spell case (kinds 1, 8..0x11): with the spell's AttributesEx4 0x20, or the pet being our possessed
+// far sight (CGPlayer_C_GetPossessedFarSight: the vehicle we drive, our active mover), Spell_C_CastSpell with the pet
+// as the caster, which sends CMSG_PET_CAST_SPELL. Not done before it: an autocast spell that is on turns off
+// (Spell_C_IsSpellOn), the refusal when every pet has the spell's forbidden flags (AttributesEx5 bits against the pets'
+// +0xD4 flags), and Spell_C_CastSpell's own checks for that caster (cooldown, power, range), which the server makes; a
+// ground spell of the pet waits for no place here (logged).
+bool SpellBar::castPetSpell(client::Session& session, const world::PlayerController* player, std::size_t slot,
+                            const Target& target) {
+    constexpr std::uint32_t kAttr4CastByClient = 0x20;
+    const auto& pet = session.pet();
+    if (!pet || slot >= pet->actions.size() || !net::isPetSpellAction(pet->actions.at(slot))) {
+        return false;
+    }
+    const auto* info = m_book.find(net::petActionId(pet->actions.at(slot)));
+    const bool driven = pet->pet != 0 && pet->pet == session.activeMover() && pet->pet != session.playerGuid();
+    if (info == nullptr || (!driven && (info->attributes[4] & kAttr4CastByClient) == 0)) {
+        return false;
+    }
+    if (info->wantsLocation()) {
+        log::info("spellbar: {} of {:#x} wants a place, which a pet's cast does not take yet", info->name, pet->pet);
+        return true;
+    }
+    net::SpellTargets targets;
+    if (info->target != SpellTarget::None && target.guid != 0) {
+        targets.mask = net::target_flag::Unit;
+        targets.unit = target.guid;
+    }
+    std::optional<client::Session::CastTrajectory> traj;
+    if (info->missile && info->missile->trajectory()) {
+        const auto solved = trajectory(session, player, *info, pet->pet);
+        if (!solved) {
+            return true;
+        }
+        targets.mask |= net::target_flag::SourceLocation | net::target_flag::DestLocation;
+        targets.source = {.x = solved->source.x, .y = solved->source.y, .z = solved->source.z};
+        targets.dest = {.x = solved->dest.x, .y = solved->dest.y, .z = solved->dest.z};
+        traj = client::Session::CastTrajectory{.pitch = solved->pitch, .speed = solved->speed};
+        log::debug("spellbar: {} of {:#x} flies {:.2f} s to ({:.1f}, {:.1f}, {:.1f})", info->name, pet->pet,
+                   solved->time, solved->dest.x, solved->dest.y, solved->dest.z);
+    }
+    session.castSpell(info->id, targets, traj, pet->pet);
+    return true;
+}
+
+void SpellBar::send(client::Session& session, const world::PlayerController* player, const SpellInfo& info,
+                    const UnitState& me, const net::SpellTargets& targets, const std::optional<ItemCast>& item) {
+    // Spell_C_SendCastSpell 0x0080AC90: a SpellMissile row of flag 1 sends the trajectory form, solved now; the
+    // targets get its source and destination (Targets 0x60, 0x00809F80).
+    std::optional<client::Session::CastTrajectory> traj;
+    net::SpellTargets sent = targets;
+    if (info.missile && info.missile->trajectory()) {
+        const auto solved = trajectory(session, player, info, session.playerGuid());
+        if (!solved) {
+            return;
+        }
+        sent.mask |= net::target_flag::SourceLocation | net::target_flag::DestLocation;
+        sent.source = {.x = solved->source.x, .y = solved->source.y, .z = solved->source.z};
+        sent.dest = {.x = solved->dest.x, .y = solved->dest.y, .z = solved->dest.z};
+        traj = client::Session::CastTrajectory{.pitch = solved->pitch, .speed = solved->speed};
+        log::debug("spellbar: {} flies {:.2f} s from ({:.1f}, {:.1f}, {:.1f}) to ({:.1f}, {:.1f}, {:.1f})", info.name,
+                   solved->time, solved->source.x, solved->source.y, solved->source.z, solved->dest.x, solved->dest.y,
+                   solved->dest.z);
+    }
     // autoStand: casting from a seat stands us up first (checkCast let it through for that), as the
     // client's cast path does (0x00731260: RequestStandState(0) when the stand state is not 0).
     if (me.standState != 0 && (info.attributes[0] & kAttr0CastableWhileSitting) == 0) {
         session.requestStandState(0);
     }
     if (item) {
-        session.useItem(info.id, item->place, targets);
+        session.useItem(info.id, item->place, sent);
     } else {
-        session.castSpell(info.id, targets);
+        session.castSpell(info.id, sent, traj);
     }
     // The global cooldown starts with the request, before the server has said anything; a refusal
     // takes it back (update()).
@@ -787,7 +942,7 @@ void SpellBar::castAt(client::Session& session, world::PlayerController* player,
         return;
     }
     log::debug("spellbar: {} at ({:.1f}, {:.1f}, {:.1f})", info->name, place.x, place.y, place.z);
-    send(session, *info, self(session, player), placeTargets(*info, place), item);
+    send(session, player, *info, self(session, player), placeTargets(*info, place), item);
 }
 
 // orig: Item_Use @ 0x00708C20 (docs/re/ui.md "Using items"). In the client's order: a bag or an item the cache lacks
@@ -905,11 +1060,12 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         cast(session, player, *m_pressedSpell, target);
         m_pressedSpell.reset();
     }
-    if (m_petPressed) {
+    if (const auto slot = std::exchange(m_petPressed, std::nullopt)) {
         // orig: CastPetAction -> 0x005D4210: the action goes to our target (an attack needs one; the server
         // refuses what it does not like with SMSG_PET_ACTION_FEEDBACK, which is not handled yet).
-        session.petAction(*m_petPressed, target.guid);
-        m_petPressed.reset();
+        if (!castPetSpell(session, player, *slot, target)) {
+            session.petAction(*slot, target.guid);
+        }
     }
     if (const auto item = std::exchange(m_pressedItem, std::nullopt)) {
         useItemAt(session, player, item->place, item->refusal, target);

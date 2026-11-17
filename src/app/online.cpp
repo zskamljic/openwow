@@ -793,6 +793,9 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.
     const auto me = session.playerGuid();
+    // Our mover's model is kept posed: a missile trajectory leaves its hands (SpellBar::missileSource, T-0260).
+    const auto mover = session.activeMover();
+    world->setTrackedUnit(mover == 0 || mover == me ? scene.playerUnit() : objects.unitOf(mover));
     WorldModelHost host{*world};
     objects.spells().update(
         session.spellEvents(), host, [&](std::uint64_t guid) { return session.spells().castOf(guid) != nullptr; },

@@ -223,6 +223,7 @@ inline constexpr std::uint32_t SMSG_SPELL_DELAYED = 0x1E2; // a cast pushed back
 inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;
 inline constexpr std::uint32_t CMSG_AUTH_SESSION = 0x1ED;
 inline constexpr std::uint32_t SMSG_AUTH_RESPONSE = 0x1EE;
+inline constexpr std::uint32_t CMSG_PET_CAST_SPELL = 0x1F0; // u64 caster + CMSG_CAST_SPELL (0x0080AC90)
 inline constexpr std::uint32_t SMSG_COMPRESSED_UPDATE_OBJECT = 0x1F6;
 inline constexpr std::uint32_t SMSG_EXPLORATION_EXPERIENCE = 0x1F8;
 inline constexpr std::uint32_t SMSG_ENVIRONMENTAL_DAMAGE_LOG = 0x1FC; // FUN_00756800 case

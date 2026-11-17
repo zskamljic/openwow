@@ -618,6 +618,7 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
         if (b.type != net::UpdateType::CreateObject && b.type != net::UpdateType::CreateObject2) {
             continue;
         }
+        m_trajectoryCounter = static_cast<std::uint32_t>(playerGuid()); // orig: 0x006E6B40 -> 0x007FE510
         // Our own create block places the player, as in the original client: SMSG_LOGIN_VERIFY_WORLD's
         // position is only used there when it names another map (orig: 0x00403DE0). A pending map
         // change wins: the server creates us again once the new map is loaded.
@@ -1547,10 +1548,33 @@ template <auto Parse, auto Apply> void Session::onUnitCastPacket(const net::Worl
     }
 }
 
-std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& targets) {
+std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& targets,
+                                const std::optional<CastTrajectory>& trajectory, std::uint64_t caster) {
     const auto count = m_spells.nextCastCount();
-    send(opcode::CMSG_CAST_SPELL, net::buildCastSpell(count, spellId, targets));
-    log::debug("session: we cast {} (#{}) at {:#x}", spellId, count, targets.unit);
+    const bool asPlayer = caster == 0 || caster == playerGuid();
+    std::optional<net::MissileTrajectory> form;
+    net::SpellTargets sent = targets;
+    if (trajectory) {
+        form.emplace();
+        form->pitch = trajectory->pitch;
+        form->speed = trajectory->speed;
+        net::watermarkTrajectory(m_stormHash, m_trajectoryCounter++, form->pitch, form->speed, sent.source, sent.dest);
+        // 0x0071EF20: the mover writes its movement unless a server spline (CMovement +0xBC) moves it; the spline's
+        // flag 0x400 and a few opcodes (0x009904E0) would let it through anyway, none of them MSG_MOVE_STOP.
+        if (const auto mover = moverGuid(); mover != 0 && !onServerSpline()) {
+            form->mover = mover;
+            form->movement = moverInfo(now());
+        }
+    }
+    const auto* t = form ? &*form : nullptr;
+    if (asPlayer) {
+        send(opcode::CMSG_CAST_SPELL, net::buildCastSpell(count, spellId, sent, t));
+    } else {
+        send(opcode::CMSG_PET_CAST_SPELL, net::buildPetCastSpell(caster, count, spellId, sent, t));
+    }
+    log::debug("session: {:#x} casts {} (#{}) at {:#x}{}", asPlayer ? playerGuid() : caster, spellId, count,
+               targets.unit,
+               form ? std::format(", trajectory pitch {:.3f} speed {:.2f}", form->pitch, form->speed) : "");
     return count;
 }
 

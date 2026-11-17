@@ -45,6 +45,7 @@ add_executable(ow_tests
     session_inventory_test.cpp
     stand_state_test.cpp
     stand_state_rules_test.cpp
+    missile_trajectory_test.cpp
     spell_rules_test.cpp
     spell_visuals_test.cpp
     aura_fades_test.cpp

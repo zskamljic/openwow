@@ -49,6 +49,7 @@ address	name	status	type	notes
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
 0x00A37F14	g_collisionSkin	understood	float	1/720 yard: collision distances are kept this far apart
 0x00A37F78	g_stepProbe	understood	float	tan 50 = 1.1918: a step-up probes step height * this forward
+0x00A39538	g_stormHashTable	understood	uint32[16]	SStrHash 0x0076F340 nibble table; read from Wow.exe at runtime (core::loadStormHashTable) (T-0260)
 0x00A3E6E8	kCameraGroupRay	understood	float	1760: how far down 0x00795D40's ray from the camera looks for the WMO it is in. docs/formats/wmo.md#portals
 0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
 0x00A3FDC0	g_wmoLiquidCellSize	understood	float	4.1666665 (one ADT unit), MLIQ grid step (0x7A7CC0, 0x7A7F60)
@@ -481,6 +482,7 @@ address	name	status	type	notes
 0x00ADA9AC	typeid_ShipPath_Leg	named	struct TypeDescriptor	RTTI type descriptor .?AULeg@ShipPath@@
 0x00ADA9C8	typeid_ShipPath_TimeEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUTimeEvent@ShipPath@@
 0x00ADA9EC	typeid_ShipPath_Segment	named	struct TypeDescriptor	RTTI type descriptor .?AUSegment@ShipPath@@
+0x00ADAA20	g_missileAttachmentIds	understood	uint32[13]	SpellVisual MissileAttachment index -> M2 attachment id (0x14,0x22,0x13,0x15,0x16,0x11,0x17,0x18,0x19,0xF,0x10,0x25,0x26) (T-0260)
 0x00ADAA74	kClickToMoveStoodStillSq	understood	float	7.7e-6 (bits 0x3701742E): moved less than this since the last frame counts as standing still (0x007317A0) (T-0339)
 0x00ADAA98	g_swingTargetNameColor	named	CImVector	red 0xFFFF0000; 0x0073DAB0 writes the green byte (the pulse); docs/re/unit-names.md (T-0373)
 0x00ADAAB8	g_clickToMoveRules	understood	struct[12]	12 bytes per action 0..11: +0 u8 moves, +4 f32 max distance squared, +8 u8 stuck check, +9 u8 never arrives; ow::app::kClickToMoveRules (T-0339)
@@ -779,6 +781,7 @@ address	name	status	type	notes
 0x00C24384	g_runeCount	named	int	6
 0x00C24388	g_runeReadyMask	understood	uint32_t	bit per ready rune
 0x00C24954	g_inputControl	named	CGInputControl*	the input control singleton (InputControl_Get 0x005F95D0); flags at +4: 0x1 right button, 0x2 left button, 0x300 turn keys, 0x2000000 mouselook (T-0237)
+0x00C24958	g_vehicleAimNormPower	named	float	VehicleAimSetNormPower; starts 0 (T-0260)
 0x00C24990	g_cvarCameraSubmergeFinalPitch	understood	CVar*	cameraSubmergeFinalPitch, "5.0" degrees: the pitch the view turns to on going under (Camera_Update)
 0x00C24994	g_cvarCameraSurfaceFinalPitch	understood	CVar*	cameraSurfaceFinalPitch, "5.0" degrees: the pitch the view turns to on surfacing (Camera_Update)
 0x00C24998	g_cvarCameraSubmergePitch	understood	CVar*	cameraSubmergePitch, "18.0" degrees: at the surface a view less than this far down swims level (Camera_SteerUnit 0x006023D0, Camera_Update; docs/re/camera.md, T-0237)
@@ -852,6 +855,7 @@ address	name	status	type	notes
 0x00D3C658	g_spellModFlat	understood	int32_t[96*31]	flat spell modifiers, [bit*31 + op], set by SMSG_SET_FLAT_SPELL_MODIFIER (0x007FDC60). docs/re/spell-rules.md
 0x00D3F4E0	g_spellPendingMask	understood	uint32_t	Target bits the waiting cast still needs (SpellCastTargets flags); Spell_C_ResolveTargets
 0x00D3F4E4	g_spellPendingCast	understood	void*	The cast waiting for the targeting cursor; 0 when none
+0x00D3F4EC	g_trajectoryCounter	understood	uint32	the trajectory watermark counter: player guid low at creation, +1 per call (T-0260)
 0x00D3F68C	g_linkRecipeCount	understood	uint	entries in 0x00D3F690 (0x00812030). T-0436
 0x00D3F690	g_linkRecipes	understood	{SkillLineAbilityRec* first; uint count}*	trade link recipe runs per CanLink skill line, built by 0x00812030, searched by 0x008104A0. T-0436
 0x00D3F6BC	g_frameXmlDebugLevel	understood	int	FrameXML debug level: >0 makes Logs/GlueXML.log / FrameXML.log list every file, template and frame. Set by FrameXML_Debug(n) in game, or by the hook's OW_FRAMEXML_DEBUG at startup. docs/re/ui.md

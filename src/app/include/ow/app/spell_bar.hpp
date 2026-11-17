@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -42,7 +43,8 @@ class FileSystem;
 }
 namespace ow::world {
 class PlayerController;
-}
+class World;
+} // namespace ow::world
 
 namespace ow::app {
 
@@ -135,6 +137,9 @@ public:
     // starts the global cooldown, turns the session's spell events into the cast bar's states and
     // the error line, and works out which slots are usable and in range.
     void update(client::Session& session, world::PlayerController* player, const Target& target);
+    // The world a missile trajectory is solved in (its surfaces, our mover's model: World::setTrackedUnit); set by the
+    // HUD for its update, null outside it (the trajectory then starts at our feet and meets nothing).
+    void setWorld(const world::World* world) { m_world = world; }
 
     // The bar, our cast bar and the error line (screen coordinates; `left` keeps clear of the chat
     // box), then the target's cast bar and auras under its frame at (x, y), and ours top right.
@@ -226,8 +231,18 @@ private:
     bool refuseItems(client::Session& session, const SpellInfo& info, const UnitState& me,
                      const std::optional<ItemCast>& item, std::uint32_t now);
     // The request itself, once every check passed: stand up, send, start the global cooldown.
-    void send(client::Session& session, const SpellInfo& info, const UnitState& me, const net::SpellTargets& targets,
-              const std::optional<ItemCast>& item);
+    void send(client::Session& session, const world::PlayerController* player, const SpellInfo& info,
+              const UnitState& me, const net::SpellTargets& targets, const std::optional<ItemCast>& item);
+    // A missile trajectory for `info` cast by our mover (missile_trajectory.hpp), or nullopt when the client would
+    // cancel the cast: the active mover is not the caster.
+    std::optional<Trajectory> trajectory(const client::Session& session, const world::PlayerController* player,
+                                         const SpellInfo& info, std::uint64_t caster);
+    // A pet bar press the client casts itself, with the pet as the caster (CMSG_PET_CAST_SPELL), instead of sending
+    // CMSG_PET_ACTION: a spell of the unit we drive, or one with AttributesEx4 0x20. False when the press is not one.
+    bool castPetSpell(client::Session& session, const world::PlayerController* player, std::size_t slot,
+                      const Target& target);
+    // Where a missile leaves the unit drawn as `unit` (orig: 0x006FCD60's $AIM, else 0x0071A720 then 0x00720BF0).
+    glm::vec3 missileSource(std::uint32_t unit, const SpellInfo& info, const glm::vec3& position, float facing) const;
     // The client's message for a refusal of `spell`.
     std::string refusal(std::uint8_t result, const SpellInfo& spell) const;
     // The message for an item refusal, with what it names (the client's formatter 0x00808200).
@@ -272,6 +287,7 @@ private:
     const db::DbcStore<db::schema::ItemSubClass>* m_subClasses = nullptr;
     const db::DbcStore<db::schema::ItemSubClassMask>* m_subClassMasks = nullptr;
     const db::DbcStore<db::schema::ChrClasses>* m_classes = nullptr;
+    const db::DbcStore<db::schema::Vehicle>* m_vehicles = nullptr;             // a trajectory's aim (Vehicle.dbc flags)
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // an item slot's icon
     // An item slot's icon path by item entry (Item.dbc's display -> ItemDisplayInfo's InventoryIcon), cached.
     const std::string& itemIcon(std::uint32_t entry) const;
@@ -286,6 +302,8 @@ private:
     mutable bool m_spellBookBuilt = false;
     std::vector<std::uint32_t> m_selfAuras, m_targetAuras;
     bool m_faceTarget = false;
+    const world::World* m_world = nullptr;             // setWorld
+    std::minstd_rand m_random{std::random_device{}()}; // the trajectory's spread (the client's CRandom)
     bool m_attackToggle = false;
 
     // The global cooldowns we started, by start recovery category (133 for nearly everything).

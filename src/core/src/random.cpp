@@ -52,25 +52,34 @@ std::optional<std::size_t> fileOffset(std::span<const std::uint8_t> pe, std::uin
 
 } // namespace
 
-std::optional<RandomTable> loadRandomTable(const std::filesystem::path& exe) {
+std::optional<std::vector<std::uint8_t>> readExeData(const std::filesystem::path& exe, std::uint32_t va,
+                                                     std::size_t size) {
     const auto file = readFile(exe);
     if (!file) {
         return std::nullopt;
     }
-    const std::vector<std::uint8_t>& bytes = *file;
-    const std::span<const std::uint8_t> pe(bytes);
+    const std::span<const std::uint8_t> pe(*file);
     const auto peOffset = readAt<std::uint32_t>(pe, 0x3C);
     if (!peOffset || readAt<std::uint32_t>(pe, *peOffset) != 0x00004550u ||
         readAt<std::uint32_t>(pe, *peOffset + 8) != kBuildTimestamp) {
-        log::warn("random: {} is not the 3.3.5a (12340) client", exe.string());
+        log::warn("core: {} is not the 3.3.5a (12340) client", exe.string());
         return std::nullopt;
     }
-    const auto offset = fileOffset(pe, kTableVa);
-    if (!offset || *offset > bytes.size() || bytes.size() - *offset < sizeof(RandomTable)) {
+    const auto offset = fileOffset(pe, va);
+    if (!offset || *offset > pe.size() || pe.size() - *offset < size) {
+        return std::nullopt;
+    }
+    const auto part = pe.subspan(*offset, size);
+    return std::vector<std::uint8_t>(part.begin(), part.end());
+}
+
+std::optional<RandomTable> loadRandomTable(const std::filesystem::path& exe) {
+    const auto bytes = readExeData(exe, kTableVa, sizeof(RandomTable));
+    if (!bytes) {
         return std::nullopt;
     }
     RandomTable table;
-    std::memcpy(table.data(), pe.subspan(*offset, sizeof table).data(), sizeof table);
+    std::memcpy(table.data(), bytes->data(), sizeof table);
     return table;
 }
 

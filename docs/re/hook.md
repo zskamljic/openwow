@@ -60,6 +60,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 | packets | `NetClient::Send` `0x632B50`, `NetClient::ProcessMessage` `0x631FE0`, `ClientServices::SendPacket` `0x6B0B50` | writes every world packet (both directions, unencrypted) to `$OW_CAPTURE_DIR/<time>.owpk` (docs/protocol/capture-format.md). Misses `SMSG_AUTH_CHALLENGE` (docs/re/network.md). The `SendPacket` detour logs opcode, `CDataStore` layout and connection state when `$OW_SEND_LOG` is set; it is *not* on the auth-session path — see docs/re/network.md |
 | command | `user32!PeekMessageA` (main thread only), `ConsoleExec` @ `0x007658A0` | every ≤200 ms, runs `ow-cmd.lua` from the overlay dir through `FrameScript_Execute`. Use `tools/orig-lua.sh`, which also collects results via `OwPrint` (see below), and reads memory with `OWPEEK` (see below). Also keeps `g_lastInputEventTime` fresh so the client doesn't **idle-logout** (see below); disable with `OW_ALLOW_IDLE=1` |
 | capture | `IDirect3DDevice9::Present` (vtable slot 17 of a throwaway device; DXVK 1.10.3 in the prefix) | on `ow-capture.req`, writes the back buffer as PPM. Use `tools/orig-capture.sh out.png` |
+| trajectory | `Spell_C_WatermarkTrajectory` `0x7FE520`, the solve `0x6FCD60` (only with `OW_TRACE_TRAJECTORY`) | logs the missile-trajectory casts (T-0260) |
 | movement | `CMovement_GroundStep` `0x7620F0`, `CMovement_FallStep` `0x7618B0` (only with `OW_TRACE_MOVE`) | logs each ground and fall step of every unit the client moves (T-0317; see the switches below) |
 
 ## Driving the original client without a GUI
@@ -182,6 +183,7 @@ now refreshes `g_lastInputEventTime` on every poll. It was found by logging a st
 | `OW_ALLOW_IDLE=1` | let the client idle-logout normally |
 | `OW_FRAMEXML_DEBUG=n` | start with the FrameXML debug level (`0x00D3F6BC`) at n, so `Logs/GlueXML.log` lists every file, template and frame of the glue load - the oracle for `owtool ui load` (docs/re/ui.md). The in-game `FrameXML_Debug(n)` only exists after login |
 | `OW_CAPTURE_DIR` | where `.owpk` captures go (run-original.sh sets `<repo>/captures`) |
+| `OW_TRACE_TRAJECTORY=1` | the `trajectory` group detours `Spell_C_WatermarkTrajectory` (0x007FE520: a `wmark` line with the counter and the raw bits of pitch, speed, source, destination before and after) and the solve 0x006FCD60 (a `tsolve` line: spell, noRandom, the caster's CMovement position, pitch, speed, source, destination, time; while an aiming vehicle is driven it runs every frame with noRandom 1). T-0260 |
 | `OW_TRACE_MOVE=1` | the `movement` group detours `CMovement_GroundStep` (0x007620F0) and `CMovement_FallStep` (0x007618B0) and logs one `gstep`/`fstep` line per call: the CMovement pointer, ms, length, position, flags (+0x44) and climb start (+0x88) before and after (fall: the fall time +0x80). Every unit the client moves goes through them: pick the player's pointer by its run speed (T-0317) |
 | `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) |
 
