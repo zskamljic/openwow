@@ -89,6 +89,40 @@ TEST_CASE("equipment: trousers, tabard, cape and belt") {
     CHECK(g.values[11] == 1); // the default, not 1101 + 1
 }
 
+TEST_CASE("equipment: a chest flagged 0x4 leaves out the legs' geosets (component flag 0x20, 0x004ED900)") {
+    auto chest = item({0, 0, 0});
+    chest.flags = kItemDisplayHidesLegs;
+    const auto robeLegs = item({1, 2, 1});
+    auto g = GeosetSelection::naked();
+    applyEquipmentGeosets(g, wearing({{ComponentSlot::Chest, &chest}, {ComponentSlot::Legs, &robeLegs}}));
+    CHECK(g.values[13] == GeosetSelection::naked().values[13]); // no robe from the legs (1301 + 1 without the flag)
+    CHECK(g.values[9] == 1);                                    // 901: the plain kneepads, not 901 + 2
+    CHECK(g.values[11] == 1);                                   // the default trousers, not 1101 + 1
+
+    // The same legs under an unflagged chest are a robe.
+    chest.flags = 0;
+    g = GeosetSelection::naked();
+    applyEquipmentGeosets(g, wearing({{ComponentSlot::Chest, &chest}, {ComponentSlot::Legs, &robeLegs}}));
+    CHECK(g.values[13] == 2);
+    CHECK(g.values[11] == 2);
+}
+
+TEST_CASE("equipment: a bare-footed race wears no Foot texture (component flag 0x10, 0x004EFFA0)") {
+    const auto boots = item({0, 0, 0}, {"", "", "", "", "", "", "BootLL", "BootFO"});
+    auto dressed = wearing({{ComponentSlot::Feet, &boots}});
+    const auto regions = [&] {
+        std::vector<BodyRegion> out;
+        for (const auto& l : equipmentBodyLayers(dressed, 0)) {
+            REQUIRE(l.region.has_value());
+            out.push_back(*l.region);
+        }
+        return out;
+    };
+    CHECK(regions() == std::vector{BodyRegion::Foot, BodyRegion::LegLower}); // by layer: Foot 0, LegLower 2
+    dressed.bareFeet = true;
+    CHECK(regions() == std::vector{BodyRegion::LegLower});
+}
+
 TEST_CASE("equipment: body texture layers follow the client's table and exceptions") {
     // Region order: ArmUpper, ArmLower, Hand, TorsoUpper, TorsoLower, LegUpper, LegLower, Foot.
     const auto shirt = item({0, 0, 0}, {"ShirtAU", "ShirtAL", "", "ShirtTU"});

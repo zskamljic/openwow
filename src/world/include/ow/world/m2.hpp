@@ -166,8 +166,8 @@ public:
     bool unitHasKeyBone(UnitId id, std::uint32_t keyBone) const;
     // The two attack animations to alternate for this unit: the two-handed swing if its model has
     // one, else the one-handed, else unarmed; {0, 0} when it has none of them (Kobold.m2 has
-    // Attack1H, not Attack2H). The client picks by the equipped weapon, which we cannot read for
-    // another player yet (T-0078), so this is what the model itself says.
+    // Attack1H, not Attack2H). The client picks by the equipped weapon, which we don't do yet
+    // (T-0459), so this is what the model itself says.
     std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(UnitId id) const;
     std::optional<UnitBounds> unitBounds(UnitId id) const;
     // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,

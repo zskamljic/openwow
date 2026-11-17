@@ -4,11 +4,13 @@
 // the inputs its model, textures and geosets are built from. Two equal Looks draw the same thing,
 // so the presenter rebuilds a model only when the Look changes (online.hpp, ObjectPresenter).
 
+#include "ow/core/function_ref.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/world/character.hpp"
 #include "ow/world/equipment.hpp"
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -16,6 +18,9 @@
 
 namespace ow::db {
 class Database;
+}
+namespace ow::net {
+struct ItemStats;
 }
 namespace ow::object {
 class Object;
@@ -34,11 +39,17 @@ struct Look {
     Kind kind = Kind::None;
     world::CharacterAppearance character; // Character
     world::Equipment equipment;           // Character
-    std::uint32_t displayId = 0;          // Creature, a gameobject's Model
-    std::string model;                    // Model
+    // Character: the PLAYER_VISIBLE_ITEM_n_ENTRYID each equipment slot was read from (0 for a corpse's).
+    std::array<std::uint32_t, world::kEquipmentSlots> itemEntries{};
+    std::uint32_t displayId = 0; // Creature, a gameobject's Model
+    std::string model;           // Model
 
     bool operator==(const Look&) const = default;
 };
+
+// An item's record from the item cache by entry; a missing one is asked for (client::Session::itemStats), so null
+// until the server answered.
+using ItemLookup = core::FunctionRef<const net::ItemStats*(std::uint32_t)>;
 
 class LookResolver {
 public:
@@ -46,16 +57,27 @@ public:
     // and leave equipment (Item.dbc) or gameobjects (GameObjectDisplayInfo.dbc) undrawn.
     explicit LookResolver(const db::Database& db);
 
-    [[nodiscard]] Look of(const object::Object& o) const;
+    // `items` reads a player's visible items from the item cache (else Item.dbc alone).
+    [[nodiscard]] Look of(const object::Object& o) const { return lookOf(o, nullptr); }
+    [[nodiscard]] Look of(const object::Object& o, ItemLookup items) const { return lookOf(o, &items); }
 
-    // A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries; Item.dbc gives
-    // their display ids and inventory types (a shield hangs on its own attachment point). Items the
-    // client's Item.dbc lacks need an item query (T-0078).
-    [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o) const;
+    // A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries, whose display ids and inventory
+    // types (a shield hangs on its own attachment point) come from the item cache's record, else from Item.dbc's row
+    // (orig: 0x00758E50 display id, 0x00758DD0 inventory type: DBCache<ItemStats> 0x0067CA30, which asks the server
+    // for a missing record, then the Item.dbc row). An item in neither stays undrawn until the look is read again
+    // after the answer came (the client's query callback, 0x005EEB70, does nothing; the slot is applied again on the
+    // next change of its field, 0x006E1E10).
+    [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o, ItemLookup* items = nullptr) const;
     // A corpse's equipment: CORPSE_FIELD_ITEM holds ItemDisplayInfo ids (low 24 bits) and the inventory
     // type (top byte), less the helm and cloak its flags hide and the ranged slot, which the client
     // does not hang on a corpse (CGCorpse_C_BuildModel, 0x00705B20).
     static world::Equipment corpseEquipment(const object::Object& o);
+
+    // A player's look read again: each equipment slot whose item entry did not change keeps what `applied` drew for
+    // it. The client applies a slot only when its field changes (0x006E1E10: the same entry only re-sheathes) or the
+    // whole model is built (0x006E09E0), so an item record that came after the slot was applied shows from the
+    // slot's next change.
+    static void keepAppliedItems(Look& look, const Look& applied);
 
     // The skeleton the client draws for bones of this race and gender (CORPSE_FIELD_BYTES_1 bytes 1, 2);
     // nullopt for a race ChrRaces.dbc does not have.
@@ -66,8 +88,9 @@ public:
                                                                     const world::CharacterLibrary& library);
 
 private:
+    [[nodiscard]] Look lookOf(const object::Object& o, ItemLookup* items) const;
     // of()'s parts by object type.
-    [[nodiscard]] Look unitLook(const object::Object& o) const;
+    [[nodiscard]] Look unitLook(const object::Object& o, ItemLookup* items) const;
     [[nodiscard]] Look gameObjectLook(const object::Object& o) const;
     [[nodiscard]] Look corpseLook(const object::Object& o) const;
     const db::DbcStore<db::schema::Item>* m_items = nullptr;

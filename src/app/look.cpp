@@ -3,6 +3,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 
@@ -19,6 +20,12 @@ constexpr std::uint32_t kCorpseBones = 0x01, kCorpseHideHelm = 0x08, kCorpseHide
 // CreatureModelData flag 4: a character model, dressed from race/skin/face/hair instead of the
 // display's own textures.
 constexpr std::uint32_t kModelCharacter = 0x04;
+
+// PLAYER_VISIBLE_ITEM_n_ENTRYID of equipment slot `slot`.
+std::uint16_t visibleItemField(std::size_t slot) {
+    constexpr std::size_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
+    return static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + (slot * kStride));
+}
 
 template <typename Schema> const db::DbcStore<Schema>* tableOrNull(const db::Database& db) {
     const auto table = db.table<Schema>();
@@ -38,24 +45,35 @@ LookResolver::LookResolver(const db::Database& db)
       m_creatureModels(tableOrNull<db::schema::CreatureModelData>(db)), m_races(tableOrNull<db::schema::ChrRaces>(db)) {
 }
 
-world::Equipment LookResolver::visibleEquipment(const object::Object& o) const {
+world::Equipment LookResolver::visibleEquipment(const object::Object& o, ItemLookup* items) const {
     world::Equipment equipment;
-    if (m_items == nullptr) {
-        return equipment;
-    }
-    constexpr std::uint16_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
     for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
-        const auto entry = o.u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + slot * kStride));
+        const auto entry = o.u32(visibleItemField(slot));
         if (entry == 0) {
             continue;
         }
-        if (const auto row = m_items->find(entry)) {
+        if (const net::ItemStats* stats = (items != nullptr) ? (*items)(entry) : nullptr) {
+            equipment.displayIds[slot] = stats->displayId;
+            equipment.inventoryTypes[slot] = static_cast<std::uint8_t>(stats->inventoryType);
+        } else if (const auto row = (m_items != nullptr) ? m_items->find(entry) : std::nullopt) {
             equipment.displayIds[slot] = row->getUInt32(db::schema::Item::kDisplayInfoId);
             equipment.inventoryTypes[slot] =
                 static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kInventoryType));
         }
     }
     return equipment;
+}
+
+void LookResolver::keepAppliedItems(Look& look, const Look& applied) {
+    if (look.kind != Look::Kind::Character || applied.kind != Look::Kind::Character) {
+        return;
+    }
+    for (std::size_t slot = 0; slot < look.itemEntries.size(); ++slot) {
+        if (look.itemEntries[slot] == applied.itemEntries[slot]) {
+            look.equipment.displayIds[slot] = applied.equipment.displayIds[slot];
+            look.equipment.inventoryTypes[slot] = applied.equipment.inventoryTypes[slot];
+        }
+    }
 }
 
 world::Equipment LookResolver::corpseEquipment(const object::Object& o) {
@@ -80,7 +98,7 @@ world::Equipment LookResolver::corpseEquipment(const object::Object& o) {
     return equipment;
 }
 
-Look LookResolver::unitLook(const object::Object& o) const {
+Look LookResolver::unitLook(const object::Object& o, ItemLookup* items) const {
     Look look;
     const auto display = o.u32(uf::UNIT_FIELD_DISPLAYID);
     if (display == 0) {
@@ -97,7 +115,10 @@ Look LookResolver::unitLook(const object::Object& o) const {
             .hairColor = o.byte(uf::PLAYER_BYTES, 3),
             .facialHair = o.byte(uf::PLAYER_BYTES_2, 0),
         };
-        look.equipment = visibleEquipment(o);
+        look.equipment = visibleEquipment(o, items);
+        for (std::size_t slot = 0; slot < look.itemEntries.size(); ++slot) {
+            look.itemEntries[slot] = o.u32(visibleItemField(slot));
+        }
     } else {
         look.kind = Look::Kind::Creature;
         look.displayId = display;
@@ -173,10 +194,10 @@ Look LookResolver::corpseLook(const object::Object& o) const {
     return look;
 }
 
-Look LookResolver::of(const object::Object& o) const {
+Look LookResolver::lookOf(const object::Object& o, ItemLookup* items) const {
     switch (o.type()) {
     case net::ObjectTypeId::Player:
-    case net::ObjectTypeId::Unit: return unitLook(o);
+    case net::ObjectTypeId::Unit: return unitLook(o, items);
     case net::ObjectTypeId::GameObject: return gameObjectLook(o);
     case net::ObjectTypeId::Corpse: return corpseLook(o);
     default: return {};

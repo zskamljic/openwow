@@ -3,6 +3,7 @@
 #include "ow/app/look.hpp"
 #include "ow/db/database.hpp"
 #include "ow/formats/m2.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/object/unit.hpp"
@@ -167,6 +168,51 @@ TEST_CASE("look: worn items, a shield in the off hand, and a gear change" * doct
     CHECK(unarmed.equipment.displayIds[16] == 0);
     p.applyValues({{visibleItem(16), 1957}});
     CHECK(looks.of(p) == armed);
+}
+
+TEST_CASE("look: a visible item's display comes from the item cache, else Item.dbc (0x00758E50)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    const LookResolver looks(db);
+
+    // 25 (Worn Shortsword) is in Item.dbc; 900001 is in neither Item.dbc nor (at first) the cache.
+    auto p = player();
+    p.applyValues({{visibleItem(15), 25}, {visibleItem(4), 900001}});
+    std::vector<std::uint32_t> asked;
+    ow::net::ItemStats robe;
+    robe.displayId = 12345;
+    robe.inventoryType = 20;
+    bool answered = false;
+    const auto items = [&](std::uint32_t entry) -> const ow::net::ItemStats* {
+        asked.push_back(entry);
+        return (answered && entry == 900001) ? &robe : nullptr;
+    };
+    const auto before = looks.of(p, items);
+    CHECK(asked == std::vector<std::uint32_t>{900001, 25}); // every visible item is asked of the cache, in slot order
+    CHECK(before.equipment.displayIds[15] == 1542);         // the Item.dbc row meanwhile
+    CHECK(before.equipment.displayIds[4] == 0);             // nothing to draw yet
+
+    answered = true;
+    const auto after = looks.of(p, items);
+    CHECK(after.equipment.displayIds[4] == 12345);
+    CHECK(after.equipment.inventoryTypes[4] == 20);
+    CHECK(after != before);
+
+    // Read again after another field changed, the slot keeps what was applied: the client applies a slot again only
+    // when its own field changes (0x006E1E10).
+    auto kept = after;
+    LookResolver::keepAppliedItems(kept, before);
+    CHECK(kept == before);
+    // A new entry in the slot is applied from the cache.
+    p.applyValues({{visibleItem(4), 0}});
+    auto taken = looks.of(p, items);
+    LookResolver::keepAppliedItems(taken, before);
+    p.applyValues({{visibleItem(4), 900001}});
+    auto again = looks.of(p, items);
+    LookResolver::keepAppliedItems(again, taken);
+    CHECK(again == after);
 }
 
 // One rule for "dead" (T-0139): the HUD, the presenter and the session used to disagree on it.

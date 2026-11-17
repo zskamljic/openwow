@@ -76,18 +76,28 @@ struct ItemDisplay {
     std::array<std::string, 2> models;           // @4, @8: helm/shoulder/weapon model names
     std::array<std::string, 2> modelTextures;    // @12, @16: their textures (and the cape's)
     std::array<std::uint32_t, 2> helmetVis{};    // @52, @56: HelmetGeosetVisData id for male, female
+    std::uint32_t flags = 0;                     // @40 (kItemDisplayHidesLegs)
 };
+// ItemDisplayInfo flag 0x4 on the chest: the legs' geosets are not used (no robe, kneepads or trousers from them).
+// orig: CCharacterComponent_SetItem (0x004F2640) copies it into component flag 0x20 for component slot 3.
+inline constexpr std::uint32_t kItemDisplayHidesLegs = 0x4;
+// ChrRaces flag 0x2: the race wears no Foot texture (component flag 0x10, set by 0x004F24D0).
+inline constexpr std::uint32_t kRaceBareFeet = 0x2;
 
 // The items worn, by component slot (null = nothing). Non-owning.
 struct Dressed {
     std::array<const ItemDisplay*, kComponentSlots> items{};
+    bool bareFeet = false; // the race's kRaceBareFeet: boots put no texture on the Foot region
 
     const ItemDisplay*& operator[](ComponentSlot s) { return items[std::to_underlying(s)]; }
     const ItemDisplay* operator[](ComponentSlot s) const { return items[std::to_underlying(s)]; }
 };
 
 // orig: FUN_004ED900 (the item part; the defaults come from GeosetSelection::naked and the
-// customisation). Component flags 0x20 and 0x40 are taken as clear (their meaning is not RE'd).
+// customisation). Component flag 0x20 is the chest's kItemDisplayHidesLegs. Flag 0x40 (show tabard geosets 1201,
+// and 1202 without a robe; tabard items are then not applied, 0x006DB510) is taken as clear: only the tabard
+// frame's close (0x00598EC0 -> 0x004EC510) and the model's setup (0x004F24D0) touch it, both clearing it; no setter
+// was found (docs/re/character.md).
 void applyEquipmentGeosets(GeosetSelection& geosets, const Dressed& dressed);
 
 // A helm hides hair, facial hair and ears per race: HelmetGeosetVisData's seven race bitmasks (hair,

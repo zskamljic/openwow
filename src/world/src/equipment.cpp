@@ -45,8 +45,12 @@ void applyLowerBodyGeosets(GeosetSelection& g, const Dressed& d) {
         const ItemDisplay* item = d[s];
         return item ? item->geosetGroups[i] : 0;
     };
-    // A robe (chest, else legs) replaces boots, kneepads and trousers. A robe from the legs also feeds
-    // component flag 0x40's extra geoset (1202) in the client; that flag is not RE'd.
+    // A robe (chest, else legs) replaces boots, kneepads and trousers. A robe from the legs also keeps
+    // component flag 0x40's extra geoset (1202) away in the client; that flag is never set (equipment.hpp).
+    // A chest with kItemDisplayHidesLegs (component flag 0x20) leaves out the legs' robe, kneepads and trousers.
+    const ItemDisplay* chest = d[ComponentSlot::Chest];
+    const bool legsHidden = chest != nullptr && (chest->flags & kItemDisplayHidesLegs) != 0;
+    const auto legs = [&](std::size_t i) { return legsHidden ? 0u : group(ComponentSlot::Legs, i); };
     bool chestRobe = false;
     bool tabard = false;
     const auto robe = [&](std::uint32_t v) {
@@ -56,14 +60,14 @@ void applyLowerBodyGeosets(GeosetSelection& g, const Dressed& d) {
     if (group(ComponentSlot::Chest, 2) != 0) {
         robe(group(ComponentSlot::Chest, 2));
         chestRobe = true;
-    } else if (group(ComponentSlot::Legs, 2) != 0) {
-        robe(group(ComponentSlot::Legs, 2));
+    } else if (legs(2) != 0) {
+        robe(legs(2));
     } else {
         if (group(ComponentSlot::Feet, 0) != 0) { // boots, and the plain kneepads
             g[Boots] = value(group(ComponentSlot::Feet, 0));
             g[Kneepads] = 1;
         } else {
-            g[Kneepads] = value(group(ComponentSlot::Legs, 1)); // kneepads from the legs (1 = plain)
+            g[Kneepads] = value(legs(1)); // kneepads from the legs (1 = plain)
         }
         if (group(ComponentSlot::Tabard, 0) != 0) {
             g[Tabard] = value(group(ComponentSlot::Tabard, 0));
@@ -74,7 +78,7 @@ void applyLowerBodyGeosets(GeosetSelection& g, const Dressed& d) {
         if (!tabard && group(ComponentSlot::Shirt, 1) != 0) {
             g[Undershirt] = value(group(ComponentSlot::Shirt, 1));
         }
-        if (const auto pants = group(ComponentSlot::Legs, 0); pants != 0 && (pants >= 3 || !tabard)) {
+        if (const auto pants = legs(0); pants != 0 && (pants >= 3 || !tabard)) {
             if (pants >= 3) {
                 g[Robe] = 0;
             }
@@ -183,7 +187,9 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& d, std::uint8_t gender
         for (std::size_t region = 0; region < kItemRegions; ++region) {
             const auto& name = d[slot]->textures[region];
             const int layer = layerFor(d, slot, static_cast<BodyRegion>(region));
-            if (name.empty() || layer < 0) {
+            // orig: FUN_004EFFA0 drops the Foot texture under component flag 0x10.
+            const bool bare = d.bareFeet && static_cast<BodyRegion>(region) == BodyRegion::Foot;
+            if (name.empty() || layer < 0 || bare) {
                 continue;
             }
             const auto path = [&](char suffix) {

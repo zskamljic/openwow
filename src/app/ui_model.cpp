@@ -74,7 +74,8 @@ void UiModelScenes::copyUnit(Scene& scene, const ui::GameWorld& world, std::uint
     if (object == nullptr || library == nullptr) {
         return;
     }
-    const Look look = m_looks->of(*object);
+    const auto item = [&world](std::uint32_t entry) { return world.item(entry); };
+    const Look look = m_looks->of(*object, item);
     if (look.kind == Look::Kind::None) {
         return;
     }

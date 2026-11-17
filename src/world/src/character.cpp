@@ -101,6 +101,7 @@ ItemDisplay itemDisplay(const db::RecordView& row) {
     for (std::size_t i = 0; i < 3; ++i) {
         item.geosetGroups[i] = row.getUInt32(ItemDisplayInfo::kGeosetGroup0 + i * 4);
     }
+    item.flags = row.getUInt32(ItemDisplayInfo::kFlags);
     for (std::size_t r = 0; r < 8; ++r) {
         item.textures[r] = std::string(row.getString(ItemDisplayInfo::kTexture0 + r * 4));
     }
@@ -309,6 +310,8 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     const HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
     if (const auto race = m_races.find(a.race)) {
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
+        // orig: 0x004F24D0 sets component flag 0x10 from the race's flag 0x2 (Tauren, Troll, Draenei).
+        dressed.bareFeet = (race->getUInt32(ChrRaces::kFlags) & kRaceBareFeet) != 0;
     }
     applyEquipmentGeosets(geosets, dressed);
     if (const ItemDisplay* helm = dressed[ComponentSlot::Head]) {

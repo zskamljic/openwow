@@ -179,7 +179,7 @@ No packet carries an animation, so both sides animate a swinging unit from its o
 - the cadence is `UNIT_FIELD_BASEATTACKTIME` (ms; 2000 for a fresh character);
 - the animation is the pair the unit's **model** carries, from AnimationData.dbc: 16 AttackUnarmed,
   17 Attack1H, 18 Attack2H, 19 Attack2HL, 46 AttackBow. The client picks by the equipped weapon,
-  which we cannot read for another player yet (T-0078), so `M2Renderer::unitSwingAnimations`
+  which we don't do yet (T-0459), so `M2Renderer::unitSwingAnimations`
   takes the best one the model has - 2H, else 1H, else unarmed. Kobold.m2, for instance, has
   Attack1H but no Attack2H, and playing 18 there would have fallen back to standing still.
 
@@ -201,7 +201,7 @@ step 1's attack stop; we have no on-next-swing or auto-repeat spells yet.
 
 ## Not done
 
-- Sheathing, ranged attacks and the off-hand swing (`hitInfo & 0x4`) are T-0076/T-0078.
+- Sheathing and ranged attacks are T-0076; the swing by the weapon and the off-hand swing (`hitInfo & 0x4`) T-0459.
 - Spells are T-0126; they use `meleeSpellId` and much more of this packet.
 - Our own death is T-0075: the HUD already says "Dead", but the character keeps playing.
 - Nothing here has been compared against the **original client** running against the same server yet

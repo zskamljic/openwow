@@ -414,7 +414,12 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     // The look is read from the update fields, so only after they changed.
     if (inserted || shown.valuesVersion != o.valuesVersion()) {
         shown.valuesVersion = o.valuesVersion();
-        if (auto look = m_looks.of(o); inserted || look != shown.look) {
+        const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
+        auto look = m_session != nullptr ? m_looks.of(o, item) : m_looks.of(o);
+        if (!inserted) {
+            LookResolver::keepAppliedItems(look, shown.look);
+        }
+        if (inserted || look != shown.look) {
             relook(o, shown, std::move(look), world);
         }
     }
@@ -454,7 +459,7 @@ bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
     shown.ticket = 0;
     shown.unit = *unit;
     if (shown.unit != 0) {
-        // Which attack animations this model can swing with (World, T-0078 will make this depend on
+        // Which attack animations this model can swing with (World, T-0459 will make this depend on
         // the weapon instead).
         const auto [a, b] = world.unitSwingAnimations(shown.unit);
         shown.swingAnim = {a, b};

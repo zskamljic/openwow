@@ -41,7 +41,7 @@ inline constexpr std::uint16_t kSprint = 143;
 // alternates them per swing as well. The ids are AnimationData.dbc's (verified with
 // `owtool dbc dump AnimationData`: row 17 is "Attack1H", row 18 "Attack2H"; 16 is "AttackUnarmed",
 // 19 "Attack2HL", 46 "AttackBow"). Which one a unit uses depends on its weapon - the client reads
-// that from the equipped item, which we cannot for another player's gear yet (T-0078) - so
+// that from the equipped item, which we don't yet (T-0459) - so
 // meleeSwingAnimations() picks the best one the model actually carries.
 inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18;
 // Swimming (AnimationData.dbc rows 41..45, `owtool dbc dump AnimationData`): idle at the surface,

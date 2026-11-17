@@ -23,7 +23,9 @@ Two details: `material` is signed (-1 for consumables, as in Item.dbc), and the 
 count says into room for ten - ours refuses a count above ten.
 
 **Ours:** `net::ItemStats`, `net::parseItemQueryResponse`, `net::buildItemQuery`; `client::Session::itemStats(entry)`
-asks once and keeps the answer, as the name caches do. `owtool pkt items <capture>` parses every response in a
+asks once and keeps the answer, as the name caches do. Other players' visible items read their display id and inventory type from it
+first, Item.dbc second, as the client does (T-0078; docs/re/character.md "Which display a player's visible item
+has"). `owtool pkt items <capture>` parses every response in a
 capture. **Checked:** all 535 responses in `captures/` parse, and the 334 distinct items agree with Item.dbc on
 class, subclass, display id, inventory type, material and sheath (tests/item_query_test.cpp has three of them).
 

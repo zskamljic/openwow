@@ -165,8 +165,9 @@ private:
         bool handed = false; // the controller had it for a frame
     };
 
-    const db::Database* m_db;             // never null
-    client::Session* m_session = nullptr; // during sync(): transports ask it for their gameobject records
+    const db::Database* m_db; // never null
+    client::Session* m_session =
+        nullptr; // during sync(): transports ask it for their gameobject records, players for their items
     // Declaration order matters: m_spells holds a reference to the catalog, so the catalog comes first
     // (and is destroyed last).
     DbVisualCatalog m_catalog;

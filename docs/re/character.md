@@ -120,7 +120,7 @@ stride 0x3C), composited from layer 0 up (`FUN_004ED6D0`) over the skin. Eight r
 
 Exceptions (`FUN_004EFFA0`): ArmLower - a chest / gloves with geoset group 0 takes layer 5 / 6. LegLower - a
 chest with group 2 (robe) takes 4; legs with group 2 take 4, or 3 when the chest is a robe too; boots with
-group 0 take 3. Foot is skipped while component flag 0x10 is set.
+group 0 take 3. Foot is skipped while component flag 0x10 is set (below).
 
 **Geosets** (`FUN_004ED900`; `FUN_0082C7C0(min, max, show)` shows/hides a range of skin section ids; the
 customisation defaults per group are at +0x144). With g = an item's geoset groups:
@@ -131,7 +131,35 @@ customisation defaults per group are at +0x144). With g = an item's geoset group
 - unless the chest is a robe: shirt g1 → 1001+g1 (no tabard); legs g0 → 1101+g0 (g0 ≥ 3 hides 13xx;
   skipped for g0 < 3 under a tabard).
 - cape g0 → 1501+g0; belt g0 → 1801+g0.
-- Component flags 0x20 and 0x40 (+8) change some of this; their meaning is not RE'd.
+- Component flags 0x20 and 0x40 change some of this (below).
+
+**Component flags** (`CCharacterComponent` +8; T-0078). Bits 0x1/0x4/0x8 are dirty/rebuild state.
+- **0x10, bare feet:** `0x004F24D0` (the model's setup from the customisation, called by the glue, the world's
+  players, corpses and the dressing room) copies ChrRaces flag **0x2** into it: Tauren, Troll and Draenei in 12340.
+  `FUN_004EFFA0` then removes the Foot region's texture instead of adding it: boots dress the leg but not the foot.
+- **0x20, the chest hides the legs:** `CCharacterComponent_SetItem` (`0x004F2640`) sets it, for component slot 3
+  (chest) only, to the chest's ItemDisplayInfo flags (@40) bit **0x4** (15 rows in 12340); `RemoveSlotItem`
+  clears it. Under it `FUN_004ED900` skips the legs' robe (g2), takes the plain kneepads (901) instead of 901+g1,
+  and skips the trousers (1101+g0).
+- **0x40:** `FUN_004ED900` shows 1201 and, without a robe from the chest or the legs, 1202; `0x006DB510` (the
+  player's tabard, equipment slot 18) does not apply the tabard item while it is set. Only clears were found:
+  `0x004F24D0` and `0x004EC510`, which `0x006DB5F0` calls (the tabard frame's close `0x00598EC0`, and
+  GameUI_EnterWorld) before reapplying the equipped tabard. No setter in the binary (searched for every `or`/`xor`
+  of 0x40 into a +8 field); ours keeps it clear.
+
+**Which display a player's visible item has** (T-0078). The PLAYER_VISIBLE_ITEM_n_ENTRYID callback (`0x006E1E10`,
+slot 0..18) and the model build (`0x006E09E0`) apply a slot with `0x006E08C0`, which reads the entry through
+`0x00758E50` (display id), `0x00758DD0` (inventory type) and `0x00758F50` (sheath type): each asks the item
+DBCache (`0x0067CA30`, record +0x10 display, +0x28 inventory type, +0x198 sheath) and, on a miss, takes Item.dbc's
+row (+0x14, +0x18, +0x1C). The miss queues CMSG_ITEM_QUERY_SINGLE with the callback `0x005EEB70`, which does
+nothing: the answer redraws nothing by itself; the slot reads the record the next time it is applied. Ours:
+`app::LookResolver::visibleEquipment`; the presenter reads a look again on any update of the object's fields, and
+`LookResolver::keepAppliedItems` keeps each slot whose entry did not change as it was applied. Checked 2026-11-17 with
+two openwow clients: Owdk wearing entry 17 (Martin Fury, a shirt; the only equippable item of the server's
+item_template that Item.dbc lacks) was drawn by Owbot with the cache's display 7016, without it after
+`PickupInventoryItem(4) PutItemInBackpack()`, and with 7016 again after equipping it back.
+Weapons (15, 16, 17) and the tabard (18, `0x006DB510`: guild emblem textures through `0x004EC1C0` when its
+ItemDisplayInfo flag 0x1 is set) take their own paths there.
 
 **Cape** texture (type 2): `"Item\ObjectComponents\Cape\" + modelTexture[0]` (`FUN_004F21E0`).
 
