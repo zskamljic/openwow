@@ -78,9 +78,10 @@ void placeRightTexts(const Frame::Tooltip& tip, float width) {
     for (std::size_t i = 0; i < tip.numLines; ++i) {
         const auto& line = tip.lines[i];
         if (line.right->shown()) {
-            line.right->layout.clearPoints();
-            line.right->layout.point(FramePoint::Right) =
-                Anchor{.relativeTo = line.left, .relativePoint = FramePoint::Left, .x = width, .y = 0.0f};
+            line.right->clearPoints();
+            line.right->setPoint(
+                FramePoint::Right,
+                Anchor{.relativeTo = line.left, .relativePoint = FramePoint::Left, .x = width, .y = 0.0f});
         }
     }
 }
@@ -168,10 +169,12 @@ void FrameScript::addTooltipLine(Frame& tooltip, std::string_view left, std::str
             made->layer = last.left->layer;
             made->setShown(false);
         }
-        newLeft.layout.point(FramePoint::TopLeft) =
-            Anchor{.relativeTo = last.left, .relativePoint = FramePoint::BottomLeft, .x = 0.0f, .y = kNewLineOffset};
-        newRight.layout.point(FramePoint::Right) =
-            Anchor{.relativeTo = &newLeft, .relativePoint = FramePoint::Left, .x = kNewRightOffset, .y = 0.0f};
+        newLeft.setPoint(
+            FramePoint::TopLeft,
+            Anchor{.relativeTo = last.left, .relativePoint = FramePoint::BottomLeft, .x = 0.0f, .y = kNewLineOffset});
+        newRight.setPoint(
+            FramePoint::Right,
+            Anchor{.relativeTo = &newLeft, .relativePoint = FramePoint::Left, .x = kNewRightOffset, .y = 0.0f});
         tip.lines.push_back({.left = &newLeft, .right = &newRight, .wrap = false});
     }
     auto& line = tip.lines[tip.numLines];
@@ -247,7 +250,7 @@ void FrameScript::anchorTooltip(Frame& tooltip, bool owning) {
         return;
     }
     if (owning || anchor != 9) {
-        tooltip.layout.clearPoints();
+        tooltip.clearPoints();
     }
     struct Pair {
         FramePoint point, relative;
@@ -265,12 +268,12 @@ void FrameScript::anchorTooltip(Frame& tooltip, bool owning) {
         },
     };
     if (anchor < kPairs.size()) {
-        tooltip.layout.point(kPairs[anchor].point) = Anchor{
-            .relativeTo = tip.owner,
-            .relativePoint = kPairs[anchor].relative,
-            .x = tip.offsetX,
-            .y = tip.offsetY,
-        };
+        tooltip.setPoint(kPairs[anchor].point, Anchor{
+                                                   .relativeTo = tip.owner,
+                                                   .relativePoint = kPairs[anchor].relative,
+                                                   .x = tip.offsetX,
+                                                   .y = tip.offsetY,
+                                               });
     }
 }
 

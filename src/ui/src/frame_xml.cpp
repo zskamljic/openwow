@@ -443,7 +443,7 @@ void FrameXmlLoader::loadScrollChild(Frame& frame, const XmlNode& node, LoadLog&
         frame.scrollChild = child;
         // The scroll frame pins its child's top left to its own (the original's GetPoint(1) is
         // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
-        child->layout.point(FramePoint::TopLeft) = Anchor{};
+        child->setPoint(FramePoint::TopLeft, Anchor{});
     }
 }
 
@@ -853,9 +853,9 @@ void FrameXmlLoader::loadLayout(ScriptObject& object, const XmlNode& node, LoadL
     const XmlNode* anchors = node.child("Anchors");
     if (anchors == nullptr) {
         if (allPoints) {
-            object.layout.clearPoints();
-            object.layout.point(FramePoint::TopLeft) = Anchor{};
-            object.layout.point(FramePoint::BottomRight) = Anchor{.relativePoint = FramePoint::BottomRight};
+            object.clearPoints();
+            object.setPoint(FramePoint::TopLeft, Anchor{});
+            object.setPoint(FramePoint::BottomRight, Anchor{.relativePoint = FramePoint::BottomRight});
         }
         return;
     }
@@ -900,7 +900,7 @@ void FrameXmlLoader::loadAnchor(ScriptObject& object, const XmlNode& anchor, Loa
     }
     const XmlNode* offset = anchor.child("Offset");
     const Dimension xy = readDimension(offset != nullptr ? *offset : anchor, log);
-    object.layout.point(*point) = Anchor{.relativeTo = relative, .relativePoint = *relativePoint, .x = xy.x, .y = xy.y};
+    object.setPoint(*point, Anchor{.relativeTo = relative, .relativePoint = *relativePoint, .x = xy.x, .y = xy.y});
 }
 
 void FrameXmlLoader::loadLayers(Frame& frame, const XmlNode& layers, LoadLog& log) {
@@ -1157,10 +1157,10 @@ void FrameXmlLoader::loadBarTexture(Frame& frame, const XmlNode& node, const Xml
         layer = parseDrawLayer(*name).value_or(layer);
     }
     Region& bar = loadRegion(frame, element, "Texture", log, layer);
-    bar.layout.clearPoints();
+    bar.clearPoints();
     for (const FramePoint p :
          {FramePoint::BottomLeft, FramePoint::BottomRight, FramePoint::TopLeft, FramePoint::TopRight}) {
-        bar.layout.point(p) = Anchor{.relativeTo = &frame, .relativePoint = p};
+        bar.setPoint(p, Anchor{.relativeTo = &frame, .relativePoint = p});
     }
     if (frame.barColor) {
         bar.setVertexColor(*frame.barColor);

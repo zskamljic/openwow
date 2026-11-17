@@ -327,14 +327,14 @@ void showMessage(Region& line, Frame& frame, const Frame::MessageLog::Message& m
     line.font = log.font;
     line.font.color = message.color;
     line.fontObject = log.fontObject;
-    line.layout.clearPoints();
+    line.clearPoints();
     const FramePoint corner = log.insertTop ? FramePoint::TopLeft : FramePoint::BottomLeft;
-    line.layout.point(corner) = Anchor{
-        .relativeTo = &frame,
-        .relativePoint = corner,
-        .x = left,
-        .y = log.insertTop ? -(top + at.y) : bottom + at.y,
-    };
+    line.setPoint(corner, Anchor{
+                              .relativeTo = &frame,
+                              .relativePoint = corner,
+                              .x = left,
+                              .y = log.insertTop ? -(top + at.y) : bottom + at.y,
+                          });
     line.layout.width = at.width;
     line.layout.textWidth = at.width;
     line.layout.textHeight = std::max(message.height - log.font.spacing, 1.0f);

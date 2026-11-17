@@ -177,11 +177,11 @@ private:
         } else if (point == FramePoint::TopRight) {
             below = FramePoint::BottomRight;
         }
-        region.layout.clearPoints();
+        region.clearPoints();
         if (m_last == nullptr) {
-            region.layout.point(point) = Anchor{.relativeTo = m_frame, .relativePoint = point, .x = 0.0f, .y = 0.0f};
+            region.setPoint(point, Anchor{.relativeTo = m_frame, .relativePoint = point, .x = 0.0f, .y = 0.0f});
         } else {
-            region.layout.point(point) = Anchor{.relativeTo = m_last, .relativePoint = below, .x = 0.0f, .y = m_offset};
+            region.setPoint(point, Anchor{.relativeTo = m_last, .relativePoint = below, .x = 0.0f, .y = m_offset});
         }
     }
 

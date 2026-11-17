@@ -20,8 +20,6 @@ using ow::ui::Screen;
 
 constexpr Screen kScreen{.width = 1000.0f, .height = 800.0f};
 
-void setPoint(ow::ui::ScriptObject& object, FramePoint point, Anchor anchor) { object.layout.point(point) = anchor; }
-
 // The object's rectangle, which the test requires to exist.
 ow::ui::UiRect placed(const ow::ui::ScriptObject& object) {
     const auto rect = layoutRect(object, kScreen);
@@ -42,7 +40,7 @@ TEST_CASE("ui layout: a point and a size place a frame, offsets are in its own s
     auto& box = registry.createFrame("Frame", "Box", nullptr);
     box.layout.width = 100.0f;
     box.layout.height = 50.0f;
-    setPoint(box, FramePoint::Center, {.relativePoint = FramePoint::Center});
+    box.setPoint(FramePoint::Center, {.relativePoint = FramePoint::Center});
     const auto rect = placed(box);
     CHECK(rect.left == doctest::Approx(450.0));
     CHECK(rect.bottom == doctest::Approx(375.0));
@@ -55,7 +53,7 @@ TEST_CASE("ui layout: a point and a size place a frame, offsets are in its own s
     child.layout.scale = 2.0f;
     child.layout.width = 10.0f;
     child.layout.height = 10.0f;
-    setPoint(child, FramePoint::TopLeft, {.relativePoint = FramePoint::TopLeft, .x = 5.0f, .y = -5.0f});
+    child.setPoint(FramePoint::TopLeft, {.relativePoint = FramePoint::TopLeft, .x = 5.0f, .y = -5.0f});
     CHECK(ow::ui::effectiveScale(child) == doctest::Approx(2.0));
     const auto inner = placed(child);
     CHECK(inner.left * 2.0f == doctest::Approx(450.0 + 10.0));
@@ -67,8 +65,8 @@ TEST_CASE("ui layout: each edge falls back as the client's does") {
     ow::ui::FrameRegistry registry;
     auto& f = registry.createFrame("Frame", "F", nullptr);
     // Two corners give the size; the explicit size is not needed.
-    setPoint(f, FramePoint::TopLeft, {.relativePoint = FramePoint::TopLeft, .x = 10.0f, .y = -20.0f});
-    setPoint(f, FramePoint::BottomRight, {.relativePoint = FramePoint::BottomRight, .x = -30.0f, .y = 40.0f});
+    f.setPoint(FramePoint::TopLeft, {.relativePoint = FramePoint::TopLeft, .x = 10.0f, .y = -20.0f});
+    f.setPoint(FramePoint::BottomRight, {.relativePoint = FramePoint::BottomRight, .x = -30.0f, .y = 40.0f});
     const auto corners = placed(f);
     CHECK(corners.left == doctest::Approx(10.0));
     CHECK(corners.right == doctest::Approx(970.0));
@@ -76,16 +74,16 @@ TEST_CASE("ui layout: each edge falls back as the client's does") {
     CHECK(corners.top == doctest::Approx(780.0));
 
     // A left edge and a centre with no width: the right edge mirrors the left about the centre.
-    f.layout.clearPoints();
-    setPoint(f, FramePoint::Left, {.relativePoint = FramePoint::Left, .x = 100.0f});
-    setPoint(f, FramePoint::Center, {.relativePoint = FramePoint::Center});
+    f.clearPoints();
+    f.setPoint(FramePoint::Left, {.relativePoint = FramePoint::Left, .x = 100.0f});
+    f.setPoint(FramePoint::Center, {.relativePoint = FramePoint::Center});
     f.layout.height = 10.0f;
     CHECK(placed(f).right == doctest::Approx(2.0 * 500.0 - 100.0));
 
     // One corner and no size: not placed (GetLeft is nil).
-    f.layout.clearPoints();
+    f.clearPoints();
     f.layout.height = 0.0f;
-    setPoint(f, FramePoint::TopLeft, {});
+    f.setPoint(FramePoint::TopLeft, {});
     CHECK_FALSE(layoutRect(f, kScreen));
 }
 
@@ -124,7 +122,7 @@ TEST_CASE("ui layout: <Size>, <Anchors> and setAllPoints from XML, with the clie
     // <Size x="5"/> without a y= is not applied at all (the client's reader reports "not found").
     CHECK(ui.registry.findFrame("HolderXOnly")->layout.width == 0.0f);
     // An anchor's x= alone still counts; relativeTo resolves $parent against the frame's parent.
-    const auto& point = ui.registry.findFrame("HolderNext")->layout.points[0];
+    const auto& point = ui.registry.findFrame("HolderNext")->points()[0];
     REQUIRE(point.has_value());
     const Anchor next = point.value_or(Anchor{});
     CHECK(next.relativeTo == ui.registry.findFrame("HolderXOnly"));
@@ -136,7 +134,7 @@ TEST_CASE("ui layout: <Size>, <Anchors> and setAllPoints from XML, with the clie
     const auto fill = placed(*holder->regions()[0]);
     CHECK(fill.left == doctest::Approx(10.0));
     CHECK(fill.top == doctest::Approx(120.0));
-    CHECK(holder->regions()[1]->layout.point(FramePoint::Left).has_value());
+    CHECK(holder->regions()[1]->point(FramePoint::Left).has_value());
 }
 
 TEST_CASE("ui layout: SetPoint, GetPoint, the size getters and their errors from Lua") {
@@ -217,6 +215,37 @@ TEST_CASE("ui layout: a scroll frame pins its child's top left") {
     ui.load("UI\\T.toc", 0);
     const auto* child = ui.registry.findFrame("SChild");
     REQUIRE(child != nullptr);
-    CHECK(child->layout.pointCount() == 1);
-    CHECK(child->layout.point(FramePoint::TopLeft).has_value());
+    CHECK(child->pointCount() == 1);
+    CHECK(child->point(FramePoint::TopLeft).has_value());
+}
+
+TEST_CASE("ui layout: each object knows who is anchored to it, and a destroyed region takes those anchors along") {
+    UiFixture ui;
+    auto& holder = ui.registry.createFrame("Frame", "Holder", nullptr);
+    auto& other = ui.registry.createFrame("Frame", "Other", nullptr);
+    auto& child = ui.registry.createFrame("Frame", "Child", nullptr);
+    child.setPoint(FramePoint::TopLeft, {.relativeTo = &holder});
+    child.setPoint(FramePoint::BottomRight, {.relativeTo = &holder, .relativePoint = FramePoint::BottomRight});
+    CHECK(holder.dependents().size() == 2);
+    child.setPoint(FramePoint::TopLeft, {.relativeTo = &other}); // replacing a point moves its entry
+    CHECK(holder.dependents().size() == 1);
+    CHECK(other.dependents().size() == 1);
+    child.clearPoint(FramePoint::BottomRight);
+    CHECK(holder.dependents().empty());
+    child.clearPoints();
+    CHECK(other.dependents().empty());
+
+    auto& region = ui.registry.createRegion("Texture", {}, holder);
+    auto& texture = ui.registry.createRegion("Texture", {}, holder);
+    texture.setPoint(FramePoint::Left, {.relativeTo = &region});
+    texture.setPoint(FramePoint::Right, {.relativeTo = &other});
+    region.setPoint(FramePoint::Center, {.relativeTo = &other});
+    child.setPoint(FramePoint::Top, {.relativeTo = &region});
+    CHECK(other.dependents().size() == 2);
+    ui.registry.destroyRegion(region);
+    CHECK_FALSE(texture.point(FramePoint::Left).has_value());
+    CHECK(texture.point(FramePoint::Right).has_value());
+    CHECK_FALSE(child.point(FramePoint::Top).has_value());
+    CHECK(other.dependents().size() == 1); // the destroyed region's own anchor is gone from it
+    CHECK(holder.regions().size() == 1);
 }

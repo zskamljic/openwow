@@ -455,11 +455,11 @@ void FrameScript::placeEditText(Frame& edit) const {
         return;
     }
     const auto& [left, right, top, bottom] = edit.edit.textInsets;
-    text->layout.clearPoints();
-    text->layout.point(FramePoint::TopLeft) =
-        Anchor{.relativeTo = &edit, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top};
-    text->layout.point(FramePoint::BottomRight) =
-        Anchor{.relativeTo = &edit, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom};
+    text->clearPoints();
+    text->setPoint(FramePoint::TopLeft,
+                   Anchor{.relativeTo = &edit, .relativePoint = FramePoint::TopLeft, .x = left, .y = -top});
+    text->setPoint(FramePoint::BottomRight,
+                   Anchor{.relativeTo = &edit, .relativePoint = FramePoint::BottomRight, .x = -right, .y = bottom});
     updateEditLook(edit);
 }
 
@@ -541,10 +541,8 @@ void FrameScript::updateEditLook(Frame& edit) const {
     }
     const auto size = textSize && before > 0 ? textSize(shown->font, std::string_view(shown->text).substr(0, before), 0)
                                              : std::nullopt;
-    Anchor& at = cursor->layout.point(FramePoint::Left).emplace();
-    at.relativeTo = shown;
-    at.relativePoint = FramePoint::Left;
-    at.x = size ? size->first : 0.0f;
+    cursor->setPoint(FramePoint::Left,
+                     Anchor{.relativeTo = shown, .relativePoint = FramePoint::Left, .x = size ? size->first : 0.0f});
     cursor->layout.width = 1.0f;
     cursor->layout.height = std::max(shown->font.height, 1.0f);
 }

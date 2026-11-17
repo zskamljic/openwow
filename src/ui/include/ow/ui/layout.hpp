@@ -38,10 +38,12 @@ struct UiRect {
     float top = 0.0f;
 };
 
-// What a frame or region keeps for layout. Width and height are what SetWidth/SetHeight (or <Size>)
-// asked for; 0 means "from the anchors".
+// An object's anchor slots, one per FramePoint (ScriptObject::points; set through ScriptObject::setPoint).
+using AnchorPoints = std::array<std::optional<Anchor>, kFramePointCount>;
+
+// What a frame or region keeps for layout besides its anchors (ScriptObject::points). Width and height are
+// what SetWidth/SetHeight (or <Size>) asked for; 0 means "from the anchors".
 struct Layout {
-    std::array<std::optional<Anchor>, kFramePointCount> points;
     float width = 0.0f;
     float height = 0.0f;
     float scale = 1.0f; // frames only: SetScale; a region draws at its frame's scale
@@ -65,11 +67,6 @@ struct Layout {
         }
         return imageHeight != 0.0f ? imageHeight : textHeight;
     }
-
-    [[nodiscard]] std::optional<Anchor>& point(FramePoint p) { return points[std::to_underlying(p)]; }
-    [[nodiscard]] const std::optional<Anchor>& point(FramePoint p) const { return points[std::to_underlying(p)]; }
-    [[nodiscard]] int pointCount() const;
-    void clearPoints() { points.fill(std::nullopt); }
 
     // LayoutPass's scratch, as the client keeps its in-progress flags on the object: the pass that
     // placed this object and the rectangle it got (screen units), and the pass walking through it now.

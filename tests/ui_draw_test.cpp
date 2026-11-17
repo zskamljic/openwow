@@ -114,7 +114,7 @@ TEST_CASE("ui draw: a backdrop is nine textures, placed and cut as the client's"
     CHECK(bg.texCoord[6] == doctest::Approx(12.5f)); // 200 / 16
     CHECK(bg.texCoord[7] == doctest::Approx(2.3125f));
     // The background's bottom right takes the top inset (sic, 0x004A2E00).
-    CHECK(bg.layout.point(ui::FramePoint::BottomRight).value_or(ui::Anchor{}).y == doctest::Approx(4.0f));
+    CHECK(bg.point(ui::FramePoint::BottomRight).value_or(ui::Anchor{}).y == doctest::Approx(4.0f));
     const std::array left{0.0078f, 0.0625f, 0.0078f, 0.25f, 0.1172f, 0.0625f, 0.1172f, 0.25f};
     const std::array top{0.2578f, 10.4375f, 0.3672f, 10.4375f, 0.2578f, 0.0625f, 0.3672f, 0.0625f};
     const std::array corner{0.5078f, 0.0625f, 0.5078f, 0.9375f, 0.6172f, 0.0625f, 0.6172f, 0.9375f};

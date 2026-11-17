@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <iterator>
+#include <ranges>
 #include <utility>
 
 namespace ow::ui {
@@ -66,6 +69,47 @@ std::string_view FrameRegistry::frameType(std::string_view type) const {
     return it == m_types.end() ? std::string_view{} : *it;
 }
 
+ScriptObject::~ScriptObject() {
+    clearPoints();
+    for (ScriptObject* dependent : m_dependents) {
+        for (auto& slot : dependent->m_points) {
+            if (slot && slot->relativeTo == this) {
+                slot.reset();
+            }
+        }
+    }
+}
+
+void ScriptObject::setPoint(FramePoint point, const Anchor& anchor) {
+    clearPoint(point);
+    m_points[std::to_underlying(point)] = anchor;
+    if (anchor.relativeTo != nullptr) {
+        anchor.relativeTo->m_dependents.push_back(this);
+    }
+}
+
+void ScriptObject::clearPoint(FramePoint point) {
+    auto& slot = m_points[std::to_underlying(point)];
+    if (slot && slot->relativeTo != nullptr) {
+        auto& list = slot->relativeTo->m_dependents;
+        if (const auto it = std::ranges::find(list, this); it != list.end()) {
+            *it = list.back();
+            list.pop_back();
+        }
+    }
+    slot.reset();
+}
+
+int ScriptObject::pointCount() const {
+    return static_cast<int>(std::ranges::count_if(m_points, [](const auto& p) { return p.has_value(); }));
+}
+
+void ScriptObject::clearPoints() {
+    for (std::size_t p = 0; p < kFramePointCount; ++p) {
+        clearPoint(static_cast<FramePoint>(p));
+    }
+}
+
 Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame* parent) {
     auto& frame = *m_frames.emplace_back(std::make_unique<Frame>(std::string(type), std::move(name), parent));
     frame.m_order = m_frames.size() - 1;
@@ -99,20 +143,15 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
 }
 
 void FrameRegistry::destroyRegion(Region& region) {
-    // An anchor relative to the region would dangle: it goes, as if never set. Whether the client keeps such a
-    // point (relative to its parent, or the screen) is not checked against it.
-    const auto unanchor = [&](ScriptObject& object) {
-        for (auto& point : object.layout.points) {
-            if (point && point->relativeTo == &region) {
-                point.reset();
-            }
-        }
-    };
-    std::ranges::for_each(m_frames, [&](const auto& frame) { unanchor(*frame); });
-    std::ranges::for_each(m_regions, [&](const auto& other) { unanchor(*other); });
+    // An anchor relative to the region would dangle: ~ScriptObject drops it, as if never set. Whether the client
+    // keeps such a point (relative to its parent, or the screen) is not checked against it.
     region.parent()->removeRegion(region);
     std::erase_if(region.parent()->parts(), [&](const auto& part) { return part.second == &region; });
-    std::erase_if(m_regions, [&](const auto& owned) { return owned.get() == &region; });
+    // From the back: the regions destroyed most (backdrop pieces, SimpleHTML blocks) are the newest.
+    const auto owned = std::ranges::find(std::views::reverse(m_regions), &region, &std::unique_ptr<Region>::get);
+    if (owned.base() != m_regions.begin()) {
+        m_regions.erase(std::prev(owned.base()));
+    }
 }
 
 FontObject& FrameRegistry::createFont(std::string name) {

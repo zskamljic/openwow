@@ -81,7 +81,8 @@ class ScriptObject {
 public:
     ScriptObject(std::string type, std::string name, Frame* parent)
         : m_type(std::move(type)), m_name(std::move(name)), m_parent(parent) {}
-    virtual ~ScriptObject() = default;
+    /// Drops its own anchors and every anchor relative to it, so none is left dangling.
+    virtual ~ScriptObject();
     ScriptObject(const ScriptObject&) = delete;
     ScriptObject& operator=(const ScriptObject&) = delete;
     ScriptObject(ScriptObject&&) = delete;
@@ -103,6 +104,17 @@ public:
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) script state, beside shown and alpha
     Layout layout; ///< anchors, size and scale (layoutRect places it)
 
+    /// Sets one anchor (SetPoint), replacing what that point had. The anchors are set only through these
+    /// three, which keep each object's list of the objects anchored relative to it.
+    void setPoint(FramePoint point, const Anchor& anchor);
+    void clearPoint(FramePoint point);
+    void clearPoints();
+    [[nodiscard]] const std::optional<Anchor>& point(FramePoint p) const { return m_points[std::to_underlying(p)]; }
+    [[nodiscard]] const AnchorPoints& points() const noexcept { return m_points; }
+    [[nodiscard]] int pointCount() const;
+    /// The objects with an anchor relative to this one, once per such anchor, in no particular order.
+    [[nodiscard]] std::span<ScriptObject* const> dependents() const noexcept { return m_dependents; }
+
 protected:
     void setParent(Frame* parent) noexcept { m_parent = parent; }
 
@@ -113,6 +125,8 @@ private:
     std::string m_type; ///< canonical type name ("Button", "FontString")
     std::string m_name; ///< resolved ("$parent" substituted); empty when unnamed
     Frame* m_parent;
+    AnchorPoints m_points;
+    std::vector<ScriptObject*> m_dependents;
 };
 
 /// A Texture or FontString in a frame's <Layers> (or a button's NormalTexture, ButtonText, ...).

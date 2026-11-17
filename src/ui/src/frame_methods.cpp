@@ -213,20 +213,19 @@ int setPoint(lua_State* L) {
     }
     const auto x = static_cast<float>(luaL_optnumber(L, next, 0.0));
     const auto y = static_cast<float>(luaL_optnumber(L, next + 1, 0.0));
-    object.layout.point(*point) = Anchor{.relativeTo = relative, .relativePoint = relativePoint, .x = x, .y = y};
+    object.setPoint(*point, Anchor{.relativeTo = relative, .relativePoint = relativePoint, .x = x, .y = y});
     return 0;
 }
 int clearAllPoints(lua_State* L) {
-    self(L).layout.clearPoints();
+    self(L).clearPoints();
     return 0;
 }
 int setAllPoints(lua_State* L) {
     ScriptObject& object = self(L);
     ScriptObject* relative = anchorArgument(L, 2, object, "SetAllPoints");
-    object.layout.clearPoints();
-    object.layout.point(FramePoint::TopLeft) = Anchor{.relativeTo = relative};
-    object.layout.point(FramePoint::BottomRight) =
-        Anchor{.relativeTo = relative, .relativePoint = FramePoint::BottomRight};
+    object.clearPoints();
+    object.setPoint(FramePoint::TopLeft, Anchor{.relativeTo = relative});
+    object.setPoint(FramePoint::BottomRight, Anchor{.relativeTo = relative, .relativePoint = FramePoint::BottomRight});
     return 0;
 }
 int setWidth(lua_State* L) {
@@ -338,7 +337,7 @@ int getRect(lua_State* L) { // orig: Script_GetRect @ 0x0049CE50: left, bottom, 
     return 4;
 }
 int getNumPoints(lua_State* L) {
-    lua_pushnumber(L, self(L).layout.pointCount());
+    lua_pushnumber(L, self(L).pointCount());
     return 1;
 }
 // GetPoint(n): the n-th set point in the client's slot order: point, relativeTo, relativePoint, x, y.
@@ -352,7 +351,7 @@ int getPoint(lua_State* L) {
     }
     int n = wanted >= 1.0 ? static_cast<int>(wanted) : 1; // NaN too
     for (std::size_t slot = 0; slot < kFramePointCount; ++slot) {
-        const auto& anchor = object.layout.points[slot];
+        const auto& anchor = object.points()[slot];
         if (!anchor.has_value() || --n > 0) {
             continue;
         }
@@ -1547,8 +1546,8 @@ template <const char* Role, DrawLayer Layer> int setPart(lua_State* L) {
     if (texture == nullptr) {
         texture = &owner(L).registry().createRegion("Texture", {}, frame);
         texture->layer = Layer;
-        texture->layout.point(FramePoint::TopLeft) = Anchor{};
-        texture->layout.point(FramePoint::BottomRight) = Anchor{.relativePoint = FramePoint::BottomRight};
+        texture->setPoint(FramePoint::TopLeft, Anchor{});
+        texture->setPoint(FramePoint::BottomRight, Anchor{.relativePoint = FramePoint::BottomRight});
         frame.parts().emplace_back(std::string(role), texture);
     }
     texture->texture = lua_tostring(L, 2);
@@ -1860,10 +1859,10 @@ int setStatusBarTexture(lua_State* L) {
     Frame& frame = frameSelf(L);
     if (auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 2));
         region != nullptr && region->type() == "Texture") {
-        region->layout.clearPoints();
+        region->clearPoints();
         for (const FramePoint p :
              {FramePoint::BottomLeft, FramePoint::BottomRight, FramePoint::TopLeft, FramePoint::TopRight}) {
-            region->layout.point(p) = Anchor{.relativeTo = &frame, .relativePoint = p};
+            region->setPoint(p, Anchor{.relativeTo = &frame, .relativePoint = p});
         }
         if (frame.barColor) {
             region->setVertexColor(*frame.barColor);

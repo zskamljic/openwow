@@ -84,7 +84,7 @@ private:
     std::optional<float> point(const ScriptObject& object, std::span<const FramePoint> slots, Axis axis, float scale,
                                int depth) {
         for (const FramePoint slot : slots) {
-            const auto& anchor = object.layout.point(slot);
+            const auto& anchor = object.point(slot);
             if (!anchor.has_value()) {
                 continue;
             }
@@ -163,10 +163,6 @@ std::optional<FramePoint> parseFramePoint(std::string_view name) {
 
 std::string_view framePointName(FramePoint point) { return kPointNames[std::to_underlying(point)]; }
 
-int Layout::pointCount() const {
-    return static_cast<int>(std::ranges::count_if(points, [](const auto& p) { return p.has_value(); }));
-}
-
 float effectiveScale(const ScriptObject& object) {
     float scale = object.isFrame() ? object.layout.scale : 1.0f;
     for (const Frame* frame = object.parent(); frame != nullptr; frame = frame->parent()) {
@@ -176,12 +172,12 @@ float effectiveScale(const ScriptObject& object) {
 }
 
 void placeUnanchored(ScriptObject& region, std::string_view justifyH) {
-    if (region.layout.pointCount() != 0) {
+    if (region.pointCount() != 0) {
         return;
     }
     if (region.type() != "FontString") {
-        region.layout.point(TopLeft) = Anchor{};
-        region.layout.point(BottomRight) = Anchor{.relativePoint = BottomRight};
+        region.setPoint(TopLeft, Anchor{});
+        region.setPoint(BottomRight, Anchor{.relativePoint = BottomRight});
         return;
     }
     FramePoint point = Center;
@@ -190,7 +186,7 @@ void placeUnanchored(ScriptObject& region, std::string_view justifyH) {
     } else if (core::iequals(justifyH, "RIGHT")) {
         point = Right;
     }
-    region.layout.point(point) = Anchor{.relativePoint = point};
+    region.setPoint(point, Anchor{.relativePoint = point});
 }
 
 bool dependsOn(const ScriptObject& object, const ScriptObject& on) {
@@ -199,7 +195,7 @@ bool dependsOn(const ScriptObject& object, const ScriptObject& on) {
         if (depth > kMaxDepth) {
             return false;
         }
-        for (const auto& anchor : o.layout.points) {
+        for (const auto& anchor : o.points()) {
             if (!anchor.has_value()) {
                 continue;
             }

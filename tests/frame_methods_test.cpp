@@ -556,7 +556,7 @@ TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     CHECK(blocks[5]->text == "after");
     // Each block hangs from the last text block's bottom left, lowered by its spacing rounded up to whole pixels
     // (2 units = 3.125 px -> 4 px = 2.56); an image that is not floated lowers the next one by its height.
-    const auto anchor = ow::test::requireValue(blocks[5]->layout.point(ow::ui::FramePoint::TopLeft));
+    const auto anchor = ow::test::requireValue(blocks[5]->point(ow::ui::FramePoint::TopLeft));
     CHECK(anchor.relativeTo == blocks[3]);
     CHECK(anchor.relativePoint == ow::ui::FramePoint::BottomLeft);
     CHECK(anchor.y == doctest::Approx(-2.56f - 20.0f));

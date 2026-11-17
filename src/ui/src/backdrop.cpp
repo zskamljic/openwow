@@ -43,7 +43,7 @@ void cutSideways(Region& region, Piece piece, float v0, float v1) {
 }
 
 void anchor(Region& region, FramePoint point, float x, float y) {
-    region.layout.point(point) = Anchor{.relativePoint = point, .x = x, .y = y};
+    region.setPoint(point, Anchor{.relativePoint = point, .x = x, .y = y});
 }
 
 } // namespace
