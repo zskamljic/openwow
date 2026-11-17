@@ -273,6 +273,36 @@ TEST_CASE("player: in the air the take-off's motion carries on") {
     CHECK(stand.position().x == doctest::Approx(PlayerController::kWalkSpeed * 15.0f * dt).epsilon(0.02));
 }
 
+// CMovement_FallMove turns the momentum along what a fall slides on, keeping only its part along it (T-0317): a jump
+// into a wall at 45 degrees goes on along the wall, at cos 45 of the speed, also past the wall's end.
+TEST_CASE("player: in the air a wall turns the momentum along it") {
+    TestWorld room;
+    room.floor(0.0);
+    room.block({1, -50, 0}, {2, 1.5, 10}); // a wall at x = 1, ending at y = 1.5
+    PlayerController pc({0.0, 0.0, 0.0}, glm::radians(45.0f));
+    PlayerInput in = forward();
+    in.jump = true;
+    const auto collide = room.collide();
+    pc.update(1.0f / 60.0f, in, collide);
+    in.jump = false;
+    in.forward = false; // keys no longer matter in the air
+    glm::dvec3 last = pc.position();
+    glm::dvec3 step(0.0); // the last whole step in the air
+    while (pc.airborne()) {
+        pc.update(1.0f / 60.0f, in, collide);
+        if (pc.airborne()) {
+            step = pc.position() - last;
+        }
+        last = pc.position();
+    }
+    // Past the wall's end (y 1.5) it still runs along +y only, at cos 45 of the run speed; it lands at the x where it
+    // met the wall (before T-0317 the take-off's diagonal came back past the wall's end).
+    CHECK(last.y > 3.0);
+    CHECK(last.x == doctest::Approx(1.0 - pc.shape().radius).epsilon(0.01));
+    CHECK(std::abs(step.x) < 1e-3);
+    CHECK(step.y * 60.0 == doctest::Approx(PlayerController::kRunSpeed * 0.7071).epsilon(0.05));
+}
+
 TEST_CASE("player: FallingFar after 500 ms of a fall, or once a jump is below its start") {
     const float dt = 1.0f / 60.0f;
     TestWorld ledge;
@@ -322,6 +352,32 @@ TEST_CASE("player: walls stop the player, and it slides along them") {
     run(slider, forward(), room, 2.0f);
     CHECK(slider.position().x < 3.0);
     CHECK(slider.position().y == doctest::Approx(2.0 * PlayerController::kRunSpeed * 0.7071).epsilon(0.05));
+}
+
+// CMovement_ClimbOffset climbs a steep face met by the pyramid alone along the pyramid's own face (FUN_0075DE80,
+// T-0317): the unit rides up a low ledge's edge moving on, where a climb of the face itself would go straight up.
+TEST_CASE("player: a low ledge's edge is ridden up the pyramid's face (T-0317)") {
+    TestWorld steps;
+    steps.floor(0.0);
+    steps.block({2, -50, 0}, {50, 50, 0.2});
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    const auto collide = steps.collide();
+    constexpr float kDt = 1.0f / 60.0f;
+    const double frame = PlayerController::kRunSpeed * kDt;
+    int rising = 0;
+    for (int i = 0; i < 60; ++i) {
+        const glm::dvec3 before = pc.position();
+        pc.update(kDt, forward(), collide);
+        const glm::dvec3 d = pc.position() - before;
+        if (d.z > 1e-4) {
+            ++rising;
+            CAPTURE(i);
+            CHECK(d.x > 0.5 * frame); // moving on while it rises
+        }
+    }
+    CHECK(rising > 0);
+    CHECK(pc.position().z == doctest::Approx(0.2).epsilon(0.01));
+    CHECK(pc.position().x > 4.0);
 }
 
 TEST_CASE("player: steps up to the step height, not higher") {

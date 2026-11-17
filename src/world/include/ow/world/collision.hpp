@@ -62,7 +62,17 @@ struct UnitShape {
 // A convex shape to sweep: its vertices (relative to its reference point) and the directions the
 // separating-axis test needs, its face normals and edge directions.
 struct ConvexShape {
+    // One of the shape's faces as the client sweeps it on its own (CMovement_Sweep 0x0075F9D0 and 0x0075CD70: the
+    // planes of 0x0075C8F0, the face polygons of CMovement_BuildCollisionShape): 3 or 4 corners, the outward normal.
+    struct Face {
+        std::array<glm::vec3, 4> v{};
+        std::uint8_t count = 0;
+        glm::vec3 normal{}; // unit length, outward
+        bool pyramid = false;
+    };
+
     std::vector<glm::vec3> vertices, faceNormals, edges;
+    std::vector<Face> faces; // unit() only: the 4 sides, the top, the 4 pyramid faces
 
     // The client's unit shape: a square box of half-width `radius` from radius * kPyramidHeight up
     // to `height`, on a pyramid whose tip is at the feet (the reference point). The pyramid is what
@@ -76,11 +86,29 @@ struct ConvexShape {
     static const ConvexShape& ray();
 };
 
+// One plane of a sweep's contact (CMovement_Sweep's C4Plane list): a face of the shape (ConvexShape::faces) that
+// touched, outward. `pyramid`: one of the shape's four lower (pyramid) faces.
+struct ContactPlane {
+    glm::vec3 normal{};
+    bool pyramid = false;
+};
+
 struct SweepHit {
+    static constexpr std::size_t kMaxPlanes = 6; // CMovement_GroundStep's list holds 6
+
     float distance;         // how far the shape moves before touching (less the skin), >= 0
     glm::vec3 normal;       // the contact's separating direction, pointing back against the motion
     std::uint32_t triangle; // index into the triangles swept against
+    // The shape's faces facing the motion that touch within the skin of the earliest contact, earliest first, as the
+    // client lists them; only for a shape with faces.
+    std::array<ContactPlane, kMaxPlanes> planes{};
+    std::uint8_t planeCount = 0;
 };
+
+// orig: FUN_0075DE80 (docs/re/collision.md "Riding an edge"). When every contact plane of `hit` is a pyramid face (one
+// to four of them): the face the shape rides the edge with, outward - one face as it is, two faces' sum normalised as
+// for two perpendicular faces (0x00A37F5C), of three the one alone on its axis, four none (zero). nullopt otherwise.
+std::optional<glm::vec3> pyramidContactNormal(const SweepHit& hit);
 
 // Moves `shape` from `from` along unit vector `direction` for up to `length` and returns the first
 // triangle it touches. Exact for linear motion: the separating-axis time of impact of two convex

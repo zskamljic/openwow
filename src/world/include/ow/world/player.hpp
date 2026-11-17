@@ -395,17 +395,20 @@ private:
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
     void moveOnGround(glm::vec3& p, const glm::vec2& step);
+    void endOnContact(const glm::vec3& p);
+    [[nodiscard]] bool climbGotNowhere(const glm::vec3& p) const;
     void stepUpProbe(const glm::vec3& p, const glm::vec2& moveDir, const glm::vec3& n);
     bool walkableContact(const CollisionTriangle& t, const glm::vec3& p, bool& stoppedClimb);
-    std::optional<glm::vec3> contactMotion(const glm::vec3& p, const CollisionTriangle& t, const glm::vec3& dir,
-                                           float remaining, double z);
+    std::optional<glm::vec3> contactMotion(const glm::vec3& p, const SweepHit& hit, const glm::vec3& dir,
+                                           float remaining, float horizontalLeft, double z);
     void followGround(glm::vec3& p, float length, const glm::vec2& heading);
     std::optional<SweepHit> climbProbe(glm::vec3& q, const glm::vec3& forward, float probe, float& moved, float& rise,
                                        const SweepHit& ahead, double z) const;
     [[nodiscard]] bool landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const;
     [[nodiscard]] float stepHeightLeft(double z) const;
-    [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const glm::vec3& n, double z) const;
+    [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion);
+    void turnAirMomentum(const glm::vec2& slid);
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void swimJump(const glm::vec2& velocity);
     void updateAscendKey(const PlayerInput& in);

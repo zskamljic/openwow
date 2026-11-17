@@ -10,6 +10,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <set>
 #include <span>
@@ -187,4 +189,66 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
     CAPTURE(total);
     CHECK(total > 100);
     CHECK(static_cast<double>(agree) / static_cast<double>(total) > 0.97);
+}
+
+// CMovement_Sweep's contact planes are the shape's faces that touch (T-0317): a ledge whose top edge is below the box
+// is met by the pyramid alone, a wall by the box side too. FUN_0075DE80 then gives the face the shape rides the edge
+// with, which CMovement_ClimbOffset climbs along where the triangle is steep.
+TEST_CASE("collision: a sweep lists the faces that touch; a low ledge's edge meets the pyramid only (T-0317)") {
+    const auto shape = ConvexShape::unit({});
+    const float k = kPyramidHeight;
+    // The front face (normal -x) of a block at x = 1, 0.2 yards high (the box starts at radius * k = 0.565).
+    const auto ledge = ow::test::requireValue(CollisionTriangle::make({1, -5, 0}, {1, 0, 0.2f}, {1, 5, 0}));
+    const auto low = sweep(shape, {0, 0, 0.0f}, {1, 0, 0}, 2.0f, std::span(&ledge, 1));
+    REQUIRE(low.has_value());
+    REQUIRE(low->planeCount == 1);
+    CHECK(low->planes[0].pyramid);
+    const auto ride = pyramidContactNormal(*low);
+    REQUIRE(ride.has_value());
+    CHECK(ride->x == doctest::Approx(k / std::sqrt(k * k + 1.0f)));
+    CHECK(ride->z == doctest::Approx(-0.4756366f)); // 0x00A37F30
+    // The edge is met where the pyramid's face reaches it: its half-width there is 0.2 / k.
+    CHECK(low->distance == doctest::Approx(1.0f - 0.2f / k).epsilon(0.01));
+
+    // A wall to the top of the box: the box's side touches too, so no ride.
+    const auto wall = ow::test::requireValue(CollisionTriangle::make({1, -5, 0}, {1, 0, 5}, {1, 5, 0}));
+    const auto high = sweep(shape, {0, 0, 0}, {1, 0, 0}, 2.0f, std::span(&wall, 1));
+    REQUIRE(high.has_value());
+    CHECK(high->planeCount >= 2);
+    CHECK_FALSE(pyramidContactNormal(*high).has_value());
+    // Shapes without faces (the camera's cube) list none.
+    CHECK(sweep(ConvexShape::cube(0.1f), {0, 0, 0}, {1, 0, 0}, 2.0f, std::span(&wall, 1))->planeCount == 0);
+}
+
+TEST_CASE("collision: the pyramid faces combine as FUN_0075DE80 combines them (T-0317)") {
+    const float k = kPyramidHeight;
+    const auto face = [&](float x, float y) {
+        return ContactPlane{.normal = glm::normalize(glm::vec3(x * k, y * k, -1.0f)), .pyramid = true};
+    };
+    const auto hit = [](std::initializer_list<ContactPlane> planes) {
+        SweepHit h{.distance = 0.0f, .normal = {}, .triangle = 0};
+        for (const auto& p : planes) {
+            h.planes[h.planeCount++] = p;
+        }
+        return h;
+    };
+    // Two perpendicular faces: their sum, unit length (0x00A37F5C).
+    const auto corner = pyramidContactNormal(hit({face(1, 0), face(0, 1)}));
+    REQUIRE(corner.has_value());
+    CHECK(glm::length(*corner) == doctest::Approx(1.0f).epsilon(0.001));
+    CHECK(corner->x == doctest::Approx(corner->y));
+    // Two opposite faces (a ridge between them): straight down, so the climb is level.
+    const auto ridge = pyramidContactNormal(hit({face(1, 0), face(-1, 0)}));
+    REQUIRE(ridge.has_value());
+    CHECK(ridge->x == doctest::Approx(0.0f));
+    CHECK(ridge->z < 0.0f);
+    // Three: the one alone on its axis.
+    const auto three = pyramidContactNormal(hit({face(1, 0), face(0, -1), face(-1, 0)}));
+    REQUIRE(three.has_value());
+    CHECK(three->y < -0.5f);
+    // Four: zero (no ride); none, or any face that is not the pyramid's: none.
+    CHECK(glm::length(*pyramidContactNormal(hit({face(1, 0), face(-1, 0), face(0, 1), face(0, -1)}))) == 0.0f);
+    CHECK_FALSE(pyramidContactNormal(hit({})).has_value());
+    CHECK_FALSE(
+        pyramidContactNormal(hit({face(1, 0), ContactPlane{.normal = {1, 0, 0}, .pyramid = false}})).has_value());
 }

@@ -60,12 +60,19 @@ MONR) and of the M2 collision triangles in tile 32_48 (checked against the M2's 
 ## Sweep
 `CMovement_Sweep` (0x0075F9D0) moves the shape along a direction and returns the earliest contact, its
 triangle and the contact planes.
-- **The client:** for each shape face that faces the motion, it clips the triangles against the face's
-  swept prism (`Collide_SweepFace`, 0x0075C5A0). Then it does the reverse: triangle faces against the
-  shape's vertices (0x0075CD70). Only triangles whose normal faces against the motion count (n·d ≤ −1e-5).
-- **openwow:** computes the same contact exactly, as the separating-axis time of impact of two convex
-  shapes. The candidate axes are the shape's face normals, the triangle normal, and the 7 × 3 edge cross
-  products. The sweep has the same one-sidedness and stops 1/720 short (0x00A37F14).
+- **The client:** the shape has 9 planes (`CMovement_BuildShapePlanes`, 0x0075C8F0): the −x, +x, +y and −y
+  sides, the top, then the four pyramid faces (n.z = −0.4756366, 0x00A37F30). Each face that faces the
+  motion (n·d > 0) is swept on its own against the triangles (`Collide_SweepFace`, 0x0075C5A0): planes 0..4
+  in `CMovement_Sweep` itself, the pyramid's in `Collide_SweepPyramidFaces` (0x0075CD70). Only triangles whose
+  normal faces against the motion count (n·d ≤ −1e-5).
+- **Contact planes:** every face whose own sweep touches within the skin of the earliest contact is listed,
+  with its plane (up to 6; a new earliest one more than the skin sooner starts the list again). They are the
+  shape's faces, never the triangle's.
+- **openwow:** computes the contact exactly, as the separating-axis time of impact of two convex shapes. The
+  candidate axes are the shape's face normals, the triangle normal, and the 7 × 3 edge cross products. The
+  sweep has the same one-sidedness and stops 1/720 short (0x00A37F14). For the contact planes it sweeps each
+  of the unit shape's faces facing the motion against the triangles touched within the skin, as a flat polygon
+  (`SweepHit::planes`).
 - **Overlap at the start:** a shape that starts less than 0.01 deep in a triangle is in contact. Rounding
   leaves a unit standing on the ground that far inside it, and ignoring it made the player fall through the
   terrain. Deeper overlaps are ignored, so a unit can leave geometry it was placed inside.
@@ -92,14 +99,24 @@ triangle and the contact planes.
      Such a face counts as walkable only if it is a ceiling.
 3. If the contact counts as walkable, climb along its plane (`CMovement_ClimbOffset`, 0x0075E0C0). The rise
    is −(n·d)·length / n.z, capped at the step height left (the move is shortened to match) and at −1 step
-   height. During a climb a downward rise becomes a straight climb of what is left.
-4. Otherwise, ask `CMovement_StepUp`. If it starts (or continues) a climb, climb along the face; if a climb was
-   already going, fall; else slide along the face horizontally (`CMovement_WallSlide`, 0x0075E250).
-5. A climb never goes past `+0x88` + the step height; a move that this or anything else uses up ends in
-   `CMovement_BeginFall` / `StartJump(0)`. On flat ground the unit lands in the same frame, and the
-   original sends runs of `MSG_MOVE_FALL_LAND` against walls and corners.
+   height. During a climb a downward rise becomes a straight climb of what is left. **Riding an edge:** where
+   the triangle is steep (n.z ≤ cos 50°) and the contact planes are all pyramid faces
+   (`Collide_PyramidContactNormal`, 0x0075DE80: one face as it is; two as their sum × 0.638556, 0x00A37F5C; of
+   three the one alone on its axis; four none), the plane climbed is that face turned inward: the unit rides a
+   ledge's edge up its own pyramid at 1.85 × the move, instead of climbing the face straight up.
+4. Otherwise, ask `CMovement_StepUp`. If it starts (or continues) a climb, climb along the face (riding an edge
+   as in 3); if a climb was already going, fall; else slide along the face horizontally
+   (`CMovement_WallSlide`, 0x0075E250): out of the face by as far as the move went into it **plus 0.001**
+   (0x009E1134), no longer horizontally than the step has left. The push-off is what lets a unit pressed into
+   a corner creep along it.
+5. A climb never goes past `+0x88` + the step height (with nothing left of the move there, it falls:
+   `StartJump(0)`). A step whose contacts are used up (5 short ones), whose time is used, or whose move left
+   is under 0.001 **ends where it is, with no ground follow**: only `CMovement_BeginFall(0)`, which resets the
+   fall-start fields and is not a fall (it is what sends the original's runs of `MSG_MOVE_FALL_LAND` against
+   walls and corners). The rise budget's cut does not end the loop either: the contact is still handled, and
+   later climbing sub-moves get nothing.
 6. After 5 short moves, give up.
-7. Follow the ground down by the frame's **whole step length** × 1.8494, so slopes up to 61.6° are followed.
+7. Only when a sweep meets nothing: follow the ground down by the frame's **whole step length** × 1.8494, so slopes up to 61.6° are followed.
    With nothing below, the unit falls; during a climb it is just lowered by that much. Walkable ground below
    ends a climb. Steep ground below is a fall, unless a climb is going into it (its normal · the move
    direction ≤ −1e-5, 0x00A34EEC).
@@ -117,16 +134,23 @@ triangle and the contact planes.
    goes back to where it was.
 
 openwow does all of this (`PlayerController::moveOnGround`, `stepUpProbe`, `walkableContact`,
-`climbOffset`), with three differences:
-- the steep landing's simulated fall is approximated: its downhill direction must be within 10° of the move;
+`climbOffset`, `wallSlide`, `endOnContact`), with these differences:
+- the steep landing's simulated fall is approximated: its downhill direction must be within 10° of the move.
+  The client (`CMovement_StepLandingCarriesOn`, 0x007619C0) falls from the landing for as long as a fall of its
+  height takes (rounded to ms), moving one yard along the move direction meanwhile, through
+  `CMovement_FallMove`, and accepts a fall that ends at least a radius from the start within 10° of the move.
+  A plain sweep-and-slide stand-in for FallMove put the T-0216 route further from the original (max 0.92
+  against 0.55 yards), so the approximation stays until FallSweep's slide is read (T-0450);
 - the step-up's landing is the client's: nothing below, a walkable **triangle** (`Collide_TriangleIsSteep`
   0x0075B690 reads only the triangle's normal), or a steep landing that carries on;
 - a climb that got nowhere horizontally in a frame ends in a fall. The original falls there too (the rock
-  at y = -119, below), through its step-height cap, which our probes do not reach the same way.
+  at y = -119, below), through its step-height cap, which our probes do not reach the same way;
+- the steps count contacts (5) rather than the client's milliseconds (any number of contacts that each use a
+  millisecond or more, 6 shorter ones in a row).
 
 **The frame's rise budget (T-0238).** `CMovement_GroundStep` starts each frame's contact loop with a budget
 of `length / radius` (`[+0xC8]`) and takes every sub-move's `dz` from it (a drop gives some back). A sub-move
-that would rise more is cut to what is left and ends the step. At running speed and 60 fps that is about 0.38
+that would rise more is cut to what is left, and later climbing sub-moves get nothing. At running speed and 60 fps that is about 0.38
 yards a frame: the same 50-degree walkable limit, but a ledge a unit meets cannot be climbed in one frame. It
 is what keeps the client off the 0.26-yard plinth by the abbey door (it slides past). T-0216 had stood in a
 "face-on landing" rule for it; with the budget and the client's landing test, the doorway run ends on the
@@ -179,7 +203,23 @@ rock, the drop, the hill, the end) is within 0.85 yard of openwow's path at 60 f
 mean of 0.18. The largest is the fall's landing at y = 40; on y = 51..79 it is under 0.5, with no airborne
 frames (the original has none there either). The doorway run ends at the original's (-8908.74, -158.18,
 81.94) at both rates, within 0.2 yard horizontally on the way. Near its end the original hovers 0.9 yard up
-for 4 s in a climb, sinking slowly, and ours stays on the floor. Stairs and a lone tree trunk were not run.
+for 4 s, sinking slowly, and ours stayed on the floor (T-0317, below). Stairs and a lone tree trunk were not run.
+
+**T-0317 (the doorway hover).** A per-call trace of the original's `CMovement_GroundStep` and
+`CMovement_FallStep` (the hook's `movement` group, `OW_TRACE_MOVE=1`, docs/re/hook.md; the client ran at
+~200 fps) shows the hover is not a climb: flag 0x4000000 is clear throughout. Pressed into the corner of two
+walls at (-8909.3, -157.2), the unit hangs over a ledge's outer corner on the edge of its pyramid (two pyramid
+faces touch it), the wall slide's 0.001 push-off creeps it about 1 mm a step along +x, and the ground follow
+lowers it down the pyramid's edge (1.31 down per yard) until it drops off and falls, keeping only the slow
+creep as momentum. Ours did none of it: it climbed the plinth face straight up (no edge ride), fell back
+every few frames, and stuck in the corner without the push-off. With the edge ride, the wall slide's
+push-off, the ground step's exits, and the fall turning its momentum along what it slides on (FallMove), every
+one of the capture's 28 doorway positions is within 0.16 yard of ours at 60 fps (master: 0.71). The T-0216
+route at 60 fps: max 0.55, mean 0.10 over 120 positions (master: 0.85, 0.16); at 200 fps max 0.75, mean 0.19
+(master: 0.78, 0.19). At 200 fps the doorway still misses the hover (as master: max 0.79 against the 200-fps
+trace; ours stays on the floor at y -154.7 where the original rises): our stuck-climb fall (above) fires
+there. That and the fall's own slide are T-0450.
 
 The comparison: openwow with a per-frame position trace and `--frame-ms 16.6667` / `--frame-ms 5`. For each
-of the original's `MSG_MOVE_*` positions, take the distance to the nearest point of the trace.
+of the original's `MSG_MOVE_*` positions, take the distance to the nearest point of the trace (T-0317: in 3D,
+to the trace's path between frames, so a vertical drop between two frames is not counted as a miss).
