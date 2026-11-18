@@ -971,13 +971,10 @@ and each later values update of those fields.
 - **Reviving:** use `RepopMe()`, then `.revive` from chat, then `StaticPopup1Button1:Click()`.
 - **Position:** `.gps` prints it into the chat, which you can read from a capture.
 
-**Beside another original (T-0474, 2026-11-18):** a second Wow.exe in the same Wine prefix as one already running
-on the desktop dies with an X `BadWindow` (X_UnmapWindow) error when its display differs; and under `gamescope
---backend headless` it dies the same way even alone (gamescope also quits when `run-original.sh` returns, so keep its
-child alive). What worked: a separate prefix (`wineboot -i`, DXVK's 32-bit `d3d9.dll` copied into `syswow64`, override
-`d3d9=native`; ours is `.re-cache/wineprefix-ow`) and a rootful `Xwayland :99 -geometry 1280x800 -decorate`, then
-`DISPLAY=:99 WAYLAND_DISPLAY= WINEPREFIX=... tools/run-original.sh --hook` (one window on the desktop). Stop it by its
-pid, not `pkill`, when the other client is the user's.
+**Headless and beside another original (T-0474, 2026-11-18):** under `gamescope --backend headless` the original dies
+with an X `BadWindow` (X_UnmapWindow) error, and so does a second Wow.exe in the same Wine prefix on another
+display. Run it normally (`tools/run-original.sh --hook`, a window on the desktop; the user allows it, 2026-11-18),
+beside the user's own client if one is running, and stop yours by its pid, not `pkill`.
 
 **Screenshots:** the desktop is GNOME on Wayland, so `grim`, `import` and `xdotool` cannot capture other
 windows. Use the hook (`tools/orig-capture.sh`).
