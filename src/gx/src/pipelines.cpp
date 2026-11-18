@@ -31,15 +31,17 @@ vk::raii::Pipeline createMeshPipeline(const vk::raii::Device& dev, const MeshPip
         .lineWidth = 1.0f,
     };
     const vk::PipelineMultisampleStateCreateInfo multisample{.rasterizationSamples = vk::SampleCountFlagBits::e1};
-    const bool opaque = d.blend == BlendKind::Opaque;
+    const bool depthOnly = d.blend == BlendKind::DepthOnly;
+    const bool opaque = d.blend == BlendKind::Opaque || depthOnly;
     const vk::PipelineDepthStencilStateCreateInfo depth{
         .depthTestEnable = d.depthTest ? vk::True : vk::False,
         .depthWriteEnable = (opaque && d.depthTest) ? vk::True : vk::False,
         .depthCompareOp = vk::CompareOp::eLessOrEqual,
     };
     vk::PipelineColorBlendAttachmentState blendAttachment{
-        .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
+        .colorWriteMask = depthOnly ? vk::ColorComponentFlags{}
+                                    : vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
+                                          vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA,
     };
     if (!opaque) {
         blendAttachment.blendEnable = vk::True;

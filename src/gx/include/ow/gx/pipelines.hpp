@@ -13,9 +13,10 @@
 namespace ow::gx {
 
 enum class BlendKind : std::uint8_t {
-    Opaque,   // depth write on, no blending (alpha keying happens in the shader)
-    Alpha,    // src*a + dst*(1-a), depth write off
-    Additive, // src*a + dst, depth write off
+    Opaque,    // depth write on, no blending (alpha keying happens in the shader)
+    Alpha,     // src*a + dst*(1-a), depth write off
+    Additive,  // src*a + dst, depth write off
+    DepthOnly, // depth write on, colour writes off (a depth prepass; alpha keying happens in the shader)
 };
 
 struct MeshPipelineDesc {

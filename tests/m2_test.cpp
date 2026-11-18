@@ -433,6 +433,26 @@ TEST_CASE("m2: blended batches back to front, then priority plane, model, materi
     const BlendedKey firstModel{.key = 50.0f, .batchKey = 10.0f, .order = 0, .materialLayer = 1};
     CHECK(drawsBefore(firstModel, base));
     CHECK_FALSE(drawsBefore(base, base));
+    // A zfill model's depth-only copies (element flag 1, B = FLT_MAX) at its distance come before its colour
+    // batches, whatever their priority plane; a farther model still draws first.
+    const BlendedKey depth{.key = 50.0f, .batchKey = 3.4e38f, .depthOnly = true, .order = 1, .priorityPlane = 2};
+    const BlendedKey colour{.key = 50.0f, .batchKey = 10.0f, .order = 1, .priorityPlane = 0};
+    CHECK(drawsBefore(depth, colour));
+    CHECK_FALSE(drawsBefore(colour, depth));
+    CHECK(drawsBefore(far, BlendedKey{.key = 4.0f, .depthOnly = true}));
+}
+
+TEST_CASE("m2: a doodad under 15 yards loses the zfill prepass (CMapEntity_ModelBounds 0x007BDB10)") {
+    using ow::world::detail::keepsZFill;
+    // The longest side of the placed box: 15 keeps it (size class 3), just under does not.
+    CHECK(keepsZFill(glm::mat3(1.0f), glm::vec3(15.0f, 1.0f, 1.0f)));
+    CHECK_FALSE(keepsZFill(glm::mat3(1.0f), glm::vec3(14.9f, 14.9f, 14.9f)));
+    CHECK(keepsZFill(glm::mat3(2.0f), glm::vec3(8.0f, 1.0f, 1.0f))); // the placement's scale counts
+    // Turned 45 degrees about z, a 12 x 12 box spans 12 * sqrt(2) = 16.97 along x and y.
+    const float c = std::sqrt(0.5f);
+    const glm::mat3 turned(glm::vec3(c, c, 0.0f), glm::vec3(-c, c, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    CHECK(keepsZFill(turned, glm::vec3(12.0f, 12.0f, 1.0f)));
+    CHECK_FALSE(keepsZFill(glm::mat3(1.0f), glm::vec3(12.0f, 12.0f, 1.0f)));
 }
 
 TEST_CASE("m2: the login background's sort centres" * doctest::skip(!ow::test::clientDir())) {

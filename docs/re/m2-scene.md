@@ -60,11 +60,26 @@ The sort itself is `0x0083DCF0` (comparator, index array, count, context), the s
 
 ### The depth prepass of a translucent model
 
-When scene `+0x4` has bit 0, the model's `+0x10` has 0x40 and the model's `+0x4` lacks bit 0, a blended batch
-whose material writes depth (render flag 0x10 clear) takes A = the model's distance, and a copy of it is added
-with B = FLT_MAX and element flag 1. `0x0081FE90` draws a flag 1 element with colour writes off (render state
-0x10 = 0): the model's front surface goes into the depth buffer first, then its batches are blended over it.
-Who sets the model's 0x40 was not found.
+When the scene's options (`*(scene +0x4)`, the global `0x00D3FCF0`) have bit 0 at `+0x4`, the model's `+0x10`
+has 0x40 and the model's `+0x4` lacks bit 0, a blended batch whose own material (`materialIndex`) writes depth
+(render flag 0x10 clear) and has no projected texture takes A = the model's distance, and a copy of it is added
+with B = FLT_MAX (`0x009EA8FC`) and element flag 1. `CM2Scene_SetBatchState` `0x0081FE90` draws a flag 1 element
+with colour writes off (render state 0x10 = 0) and blend state "alpha key" for blend mode 1, opaque otherwise:
+the model's front surface goes into the depth buffer first, then its batches are blended over it, so a
+translucent model shows one layer (no far arm or back through the body). Found for T-0468 (the glue ghost).
+
+- **The option bit** is `M2UseZFill` (default 1): `M2_RegisterOptionCVars` `0x00402760` returns bit 0 for it.
+- **The model's 0x40** is set by the CM2Model constructor `0x0082BE60` (`+0x10 = 0x340` in its low bits), so every
+  model has it. A map entity (ADT and WMO doodads through `0x0077FD60`/`0x0077FDD0`, game objects through
+  `0x00783500`) loses it in `CMapEntity_ModelBounds` `0x007BDB10` when the longest side of its world box (the
+  header box at `+0xA0` through the placement) is under 15 yards (size classes 1, 4, 15, 100 at `0x00ADF378`),
+  unless `objectFadeZFill` (default 0) set `0x00CD774C` 0x8000. Units keep it.
+- **Live check** (hook `OWPEEK`, glue character screen, Owtwo as a ghost): the character's model (character
+  `+0x188` -> `+0x38`) has `+0x4` = 0, `+0x10` = `0x004283C3`, alpha `+0x178` = `+0x19C` = 0.5; the glue scene's
+  options pointer is `0x00D3FCF0`, whose `+0x4` is `0xE4AF`.
+
+Colour elements take depth write, depth test and culling from the material flags (0x10, 0x8, 0x4) in
+`0x0081FE90`, blended or not.
 
 ## Draw
 
@@ -76,5 +91,9 @@ Who sets the model's 0x40 was not found.
 
 `M2Renderer::prepare` collects every visible instance's blended batches (`collectBlended`) with keys A and B and
 sorts them with `detail::drawsBefore` (steps 1, 3, 4, 6 with the visit order for the pointer, 7 without the type);
-`drawBlended` draws them in that order, switching between the alpha and additive pipelines. Not done: the depth
-prepass, particles and ribbons sorted in the same list (ours draw after all batches), the plane split.
+`drawBlended` draws them in that order, switching between the alpha and additive pipelines. The depth prepass
+(T-0468): `Instance::zfill` (true, false for a doodad under 15 yards: `detail::keepsZFill`) adds the depth-only
+copies (`BlendedKey::depthOnly`, sorted right after A) drawn with a depth-only pipeline. Not done: game objects
+keep zfill whatever their size (ours does not tell them from units), our blended pipelines never write depth
+and always test it (the client follows the material flags), particles and ribbons sorted in the same list (ours
+draw after all batches), the plane split.

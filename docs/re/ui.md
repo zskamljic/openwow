@@ -733,7 +733,8 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   imp, as the original (its flames needed T-0405's emitter fix, docs/re/particles.md). Its opacity
   (CreatureDisplayInfo +0x14 into the model's +0x178) is not applied. A ghost (flags 0x2000): spell visual kit
   989 (0x004E2CE0) hangs its effects through 0x004E2C30 (base effect 717 Spells\Ghost_state on attachment 19) and
-  sets the model colour from CharProc 1 (0x8CB9FD) and the alpha from CharProc 14 (0.5); every model's lighting
+  sets the model colour from CharProc 1 (0x8CB9FD) and the alpha from CharProc 14 (0.5), drawn as one layer by
+  the zfill depth prepass (docs/re/m2-scene.md, T-0468: ours showed the far arm and back through the body); every model's lighting
   callback takes its ghost set, or without one a light straight down with LightParams 3's direct and ambient at
   midnight (0x0065C290(3) on 0x00AF4A1C; band id x 18 - 17 + 0/1 via 0x007EBF30): direct (94,153,198), ambient
   (26,56,85). Not modelled: the ghost's screen effect - 0x004E3CD0 switches the glow effect to 0x00B6A184 with

@@ -73,8 +73,9 @@ int passOf(std::uint16_t blendMode);
 // What the client's scene sorts a blended batch by (orig: CM2Scene prepare 0x00821A20, comparator 0x0081EF30;
 // docs/re/m2-scene.md).
 struct BlendedKey {
-    float key = 0.0f;        // element +0x10: the batch's squared distance (the model's for global flag 0x10)
-    float batchKey = 0.0f;   // element +0x14: the batch's
+    float key = 0.0f;        // element +0x10: the batch's squared distance (the model's for global flag 0x10 or zfill)
+    float batchKey = 0.0f;   // element +0x14: the batch's (FLT_MAX for a depth-only copy)
+    bool depthOnly = false;  // element flag 1: the batch drawn into the depth buffer only (the zfill prepass)
     std::uint32_t order = 0; // the model (the client compares CM2Model pointers; we take the visit order)
     std::int8_t priorityPlane = 0;
     std::uint16_t materialLayer = 0;
@@ -83,8 +84,10 @@ struct BlendedKey {
 // The squared distance of a batch's sort centre (camera relative): batch flag 1 moves it to the near side of
 // its sort sphere, flag 2 to the far side, and then a centre behind the camera counts negative (drawn last).
 float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags, glm::vec3 forward);
-// Back to front, then priority plane, the batch's own distance, model, material layer.
+// Back to front, then depth-only copies first, priority plane, the batch's own distance, model, material layer.
 bool drawsBefore(const BlendedKey& a, const BlendedKey& b);
+// Whether a doodad placed with `rotationScale` keeps its model's zfill bit (orig: CMapEntity_ModelBounds 0x007BDB10).
+bool keepsZFill(const glm::mat3& rotationScale, glm::vec3 size);
 
 } // namespace detail
 
@@ -215,9 +218,12 @@ private:
         bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
         std::optional<std::size_t> lightSlot = std::nullopt; // lit with a unit light (setUnitOwnLight)
         glm::vec4 tint{1.0f};                                // setUnitTint
-        float spineTwist = 0.0f, headTwist = 0.0f;           // setUnitKeyBoneTwist
-        std::optional<glm::dvec3> namePoint = std::nullopt;  // a unit's attachment 18 this frame (unitNamePoint)
-        std::optional<Placement> local = std::nullopt;       // DoodadInstance::local
+        // orig: CM2Model +0x10 bit 0x40 (set by the constructor 0x0082BE60): its blended batches that write depth
+        // fill the depth buffer first (docs/re/m2-scene.md "The depth prepass"). A doodad under 15 yards loses it.
+        bool zfill = true;
+        float spineTwist = 0.0f, headTwist = 0.0f;          // setUnitKeyBoneTwist
+        std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's attachment 18 this frame (unitNamePoint)
+        std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
@@ -266,7 +272,8 @@ private:
     const FrameUniforms& m_uniforms;
     vk::raii::PipelineLayout m_layout{nullptr};
     std::array<vk::raii::Pipeline, 3> m_pipelines{nullptr, nullptr, nullptr}; // opaque, alpha, additive
-    std::unordered_map<std::string, std::unique_ptr<Model>> m_models;         // nullptr = failed to load
+    vk::raii::Pipeline m_depthPipeline{nullptr}; // the zfill prepass: depth only (BlendedKey::depthOnly)
+    std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
     std::vector<Instance> m_instances;
     // The instances with a collision mesh, by its world sphere, for floorBelow and collisionTriangles.

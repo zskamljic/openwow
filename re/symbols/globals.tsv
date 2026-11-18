@@ -522,6 +522,7 @@ address	name	status	type	notes
 0x00ADF290	typeid_?AU?$Packet@UFlake@Snow@@$0BIAA@$00@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UFlake@Snow@@$0BIAA@$00@@ (not demangled)
 0x00ADF2C0	typeid_?AU?$Packet@UGrain@Sand@@$0BIAA@$00@@	named	TypeDescriptor	RTTI type descriptor .?AU?$Packet@UGrain@Sand@@$0BIAA@$00@@ (not demangled)
 0x00ADF2F0	typeid_PosDelta	named	struct TypeDescriptor	RTTI type descriptor .?AUPosDelta@@
+0x00ADF378	kMapEntitySizeClasses	named	float[4]	1, 4, 15, 100: CMapEntity_ModelBounds's size classes by the longest side of the world box (T-0468).
 0x00ADF6E0	typeid_CGxVertexPCT0T1	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPCT0T1@@
 0x00ADF700	typeid_CBarrier_SContact	named	struct TypeDescriptor	RTTI type descriptor .?AUSContact@CBarrier@@
 0x00ADF738	typeid_CPortalView	named	class TypeDescriptor	RTTI type descriptor .?AVCPortalView@@
@@ -828,6 +829,7 @@ address	name	status	type	notes
 0x00CA1264	g_clickToMoveDestination	understood	C3Vector	the start's position (transport-local); actions 4 and 10 walk to it (0x007317A0); ow::app::ClickToMove::m_destination (T-0372)
 0x00CD766C	g_alphaRef	named	uint32_t	alpha test reference, default 0x80 (0x00781048); set by console command (0x0077F700)
 0x00CD773C	g_groundEffectDensity	understood	uint32_t	groundEffectDensity CVar (16..256, default 16), cells sampled per chunk
+0x00CD774C	g_worldRenderFlags	guess	uint	0x8000: objectFadeZFill (CVar_ObjectFadeZFill); tested by CMapEntity_ModelBounds (T-0468).
 0x00CD8790	g_cameraLiquidDepth	understood	float	how far the camera is under the liquid surface (0x00790920). docs/formats/wmo.md#fog
 0x00CD8794	g_cameraLiquidType	understood	uint32_t	the LiquidType id the camera is in, 0 none (0x00790920). docs/formats/wmo.md#fog
 0x00CD87A4	g_cameraMapObjDef	understood	CMapObjDef*	the WMO def the camera is in (0x00795D40), 0 outside. docs/formats/wmo.md#portals
@@ -862,6 +864,7 @@ address	name	status	type	notes
 0x00D3F690	g_linkRecipes	understood	{SkillLineAbilityRec* first; uint count}*	trade link recipe runs per CanLink skill line, built by 0x00812030, searched by 0x008104A0. T-0436
 0x00D3F6BC	g_frameXmlDebugLevel	understood	int	FrameXML debug level: >0 makes Logs/GlueXML.log / FrameXML.log list every file, template and frame. Set by FrameXML_Debug(n) in game, or by the hook's OW_FRAMEXML_DEBUG at startup. docs/re/ui.md
 0x00D3F78C	FrameScript::s_luaState	named	lua_State*	state used by FrameScript_Execute; null before UI init
+0x00D3FCF0	g_m2SceneOptions	guess	struct { int; uint flags; }	Scenes' +0x4 points here; +4 = the M2 option bits (M2_RegisterOptionCVars): 0xE4AF live at the glue screen, bit 0 M2UseZFill (T-0468).
 0x00D4139C	Script_taintCurrent	understood	int	The current Lua taint source (0 = secure, otherwise a pointer to a source name such as "*** TaintForced ***"). Set by forceinsecure 0x00816f00; saved and restored by FrameScript_Execute 0x00819210, securecall 0x00816f30 and issecurevariable 0x00816de0. Modelled as ow_taint_current (third_party/lua51/src/ow_taint.c, T-0083); ours holds a small id rather than a pointer.
 0x00D413A0	Script_taintSectionDepth	understood	int	Nesting depth of the taint-tracking sections. Copying a tainted value writes its source back into DAT_00d4139c only while this is non-zero. Modelled as ow_taint_section (ow_taint.c, T-0083).
 0x00D413A4	Script_taintSuppressValueToContext	named	int	Suppresses the value -> context copy direction while the interpreter moves values around. Not modelled: it was never observable through the Lua API. docs/re/lua.md

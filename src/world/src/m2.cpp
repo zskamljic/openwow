@@ -21,6 +21,7 @@
 #include <cstring>
 #include <deque>
 #include <format>
+#include <limits>
 #include <mutex>
 #include <ranges>
 #include <stop_token>
@@ -53,6 +54,8 @@ constexpr std::array<std::int32_t, 2> kOwnLightFlags{0x2000, 0x4000};
 // ... and the bit for a unit drawn translucent by its tint's alpha (setUnitTint; m2.frag).
 constexpr std::int32_t kTranslucentFlag = 0x8000;
 // The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
+// The material's render flag for no depth write (M2Material flags 0x10).
+constexpr std::uint16_t kNoDepthWrite = 0x10;
 
 } // namespace
 
@@ -81,11 +84,30 @@ float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags,
     return glm::dot(centre, forward) < 0.0f ? -distance : distance;
 }
 
-// orig: 0x0081EF30. The client's other keys (an element's depth-only flag, its textures and render state) only
-// group draws; the client's sort is not stable, ours ends on the batch index.
+// orig: CMapEntity_ModelBounds 0x007BDB10: the model's box (header +0xA0) through the placement, its longest side
+// against 1, 4, 15, 100 yards (0x00ADF378): under 15 (size class < 3) clears the model's zfill bit unless
+// objectFadeZFill (default 0, which we keep) is on. Doodads and game objects are such map entities; units are not.
+bool keepsZFill(const glm::mat3& rotationScale, glm::vec3 size) {
+    constexpr float kZFillMinSide = 15.0f; // 0x00ADF378[2]
+    float longest = 0.0f;
+    for (int row = 0; row < 3; ++row) {
+        float side = 0.0f;
+        for (int col = 0; col < 3; ++col) {
+            side += std::abs(rotationScale[col][row]) * size[col];
+        }
+        longest = std::max(longest, side);
+    }
+    return longest >= kZFillMinSide;
+}
+
+// orig: 0x0081EF30. The client's other keys (its textures and render state) only group draws; the client's sort
+// is not stable, ours ends on the batch index.
 bool drawsBefore(const BlendedKey& a, const BlendedKey& b) {
     if (a.key != b.key) {
         return a.key > b.key;
+    }
+    if (a.depthOnly != b.depthOnly) {
+        return a.depthOnly;
     }
     if (a.priorityPlane != b.priorityPlane) {
         return a.priorityPlane < b.priorityPlane;
@@ -397,19 +419,23 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
             .offset = offsetof(Vertex, weights),
         },
     };
+    const auto pipeline = [&](gx::BlendKind kind) {
+        return gx::createMeshPipeline(device.device(), {
+                                                           .vertexShader = kM2Vert,
+                                                           .fragmentShader = kM2Frag,
+                                                           .bindings = bindings,
+                                                           .attributes = attributes,
+                                                           .layout = *m_layout,
+                                                           .colorFormat = colorFormat,
+                                                           .depthFormat = depthFormat,
+                                                           .blend = kind,
+                                                       });
+    };
     const std::array kinds{gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
     for (std::size_t i = 0; i < 3; ++i) {
-        m_pipelines[i] = gx::createMeshPipeline(device.device(), {
-                                                                     .vertexShader = kM2Vert,
-                                                                     .fragmentShader = kM2Frag,
-                                                                     .bindings = bindings,
-                                                                     .attributes = attributes,
-                                                                     .layout = *m_layout,
-                                                                     .colorFormat = colorFormat,
-                                                                     .depthFormat = depthFormat,
-                                                                     .blend = kinds[i],
-                                                                 });
+        m_pipelines[i] = pipeline(kinds[i]);
     }
+    m_depthPipeline = pipeline(gx::BlendKind::DepthOnly);
     if (auto particles = ParticleSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); particles) {
         m_particles = std::move(*particles);
     } else {
@@ -581,6 +607,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
     const float scale = glm::length(d.rotationScale[0]);
     inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5 * scale;
+    inst.zfill = detail::keepsZFill(d.rotationScale, m->boundsMax - m->boundsMin);
     m_residency.acquire(m->path);
     m_instances.push_back(inst);
     m_collisionStale = true;
@@ -1297,14 +1324,24 @@ void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, c
             .materialLayer = b.materialLayer,
             .batch = static_cast<std::uint32_t>(i),
         };
+        // orig: with M2UseZFill (default 1; scene options 0x00D3FCF0 +4 bit 0) and the model's zfill bit, a batch
+        // whose own material writes depth (render flag 0x10 clear) sorts at the model's distance and is drawn into
+        // the depth buffer first by a copy (element flag 1, B = FLT_MAX): a translucent model shows its front
+        // surface only, as one layer. Checked live on the glue ghost (model +0x10 = 0x004283C3, alpha 0.5).
+        const bool zfill = inst.zfill && (b.flags & kNoDepthWrite) == 0;
         if (m.sortByModel) { // orig: global flag 0x10: the plain distance, after the model's
             key.key = modelDistance;
             key.batchKey = glm::dot(centre, centre);
         } else {
             key.batchKey = detail::batchSortDistance(centre, point.w * scale, b.batchFlags, forward);
-            key.key = key.batchKey;
+            key.key = zfill ? modelDistance : key.batchKey;
         }
         m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .sort = key});
+        if (zfill) {
+            key.depthOnly = true;
+            key.batchKey = std::numeric_limits<float>::max(); // orig: 0x009EA8FC
+            m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .sort = key});
+        }
     }
 }
 
@@ -1387,9 +1424,12 @@ void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera
     for (const auto& e : m_blended) {
         const auto& inst = *e.instance;
         const auto& b = inst.model->batches[e.sort.batch];
-        const int pass = std::max(b.pass, 1);
+        // orig: CM2Scene_SetBatchState 0x0081FE90: a depth-only element writes no colour and is not blended (alpha
+        // keyed for blend mode 1, as the shader does). Pass 3 is ours for that pipeline.
+        const int pass = e.sort.depthOnly ? 3 : std::max(b.pass, 1);
         if (pass != boundPass) {
-            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_pipelines[static_cast<std::size_t>(pass)]);
+            cmd.bindPipeline(vk::PipelineBindPoint::eGraphics,
+                             pass == 3 ? *m_depthPipeline : *m_pipelines[static_cast<std::size_t>(pass)]);
             if (boundPass < 0) {
                 cmd.bindDescriptorSets(
                     vk::PipelineBindPoint::eGraphics, *m_layout, 0,

@@ -105,5 +105,5 @@ vision test held back is tried again on any later update of the unit (the client
 an update). Not done: the camera-proximity fade (+0xCB stays 255), a new object's fade in (`CGObject_C_PostInit`),
 SpellVisual[1], a kit held back by `0x0072AF60` (kit flag 1), a kit with flag 0x400 (the alpha goes to the model at
 `CGUnit_C+0xB4`), SpellPriority between two auras in one slot, and the state kits' other effects. The tint goes
-through `World::setUnitTint` (its children too); the original draws such a unit fainter than ours (T-0412 captures).
+through `World::setUnitTint` (its children too); the original draws such a unit fainter than ours (T-0412 captures; ours had no zfill prepass before T-0468, which draws a translucent model as one layer: docs/re/m2-scene.md, recheck under T-0419).
 
