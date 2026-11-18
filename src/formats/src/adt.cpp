@@ -514,6 +514,29 @@ std::expected<std::vector<AdtDoodadPlacement>, std::string> readDoodadPlacements
     return out;
 }
 
+// orig: 0x007D6EF0 (the tile's chunk pointers from MHDR): with MHDR flags 0x1 the MFBO data is at MHDR's data plus
+// its offset at 0x24 plus the 8-byte chunk header, whatever the magic there says. The client reads 36 bytes there
+// unchecked; an offset past the file has nothing for us to read, so that tile has no bounds.
+std::optional<AdtFile::FlightBounds> readFlightBounds(std::span<const std::uint8_t> file,
+                                                      std::span<const std::uint8_t> mhdr) {
+    constexpr std::size_t kOffset = 0x24;
+    constexpr std::size_t kSize = 2UZ * 9UZ * sizeof(std::int16_t);
+    if (mhdr.size() < kOffset + 4 || (core::readAt<std::uint32_t>(mhdr, 0) & 1) == 0) {
+        return std::nullopt;
+    }
+    const auto base = static_cast<std::size_t>(mhdr.data() - file.data());
+    const std::size_t at = base + core::readAt<std::uint32_t>(mhdr, kOffset) + 8;
+    if (at < base || at > file.size() || file.size() - at < kSize) {
+        return std::nullopt;
+    }
+    AdtFile::FlightBounds b;
+    for (std::size_t i = 0; i < 9; ++i) {
+        b.max[i] = core::readAt<std::int16_t>(file, at + (i * 2));
+        b.min[i] = core::readAt<std::int16_t>(file, at + 18 + (i * 2));
+    }
+    return b;
+}
+
 } // namespace
 
 std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes, bool bigAlpha, std::uint32_t mapId) {
@@ -527,7 +550,9 @@ std::expected<AdtFile, std::string> parseAdt(std::span<const std::uint8_t> bytes
     std::span<const std::uint8_t> mh2o;
     std::vector<AdtLiquid> mclq;
     for (const auto& c : topLevelChunks(bytes)) {
-        if (c.magic == fourcc("MMDX")) {
+        if (c.magic == fourcc("MHDR")) {
+            adt.flightBounds = readFlightBounds(bytes, c.data);
+        } else if (c.magic == fourcc("MMDX")) {
             mmdx = c.data;
         } else if (c.magic == fourcc("MMID")) {
             mmid = c.data;

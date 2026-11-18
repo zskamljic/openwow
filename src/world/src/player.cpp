@@ -192,6 +192,7 @@ constexpr float kMaxFrameTime = 0.1f;
 constexpr float kJumpStartTime = 0.35f, kLandingTime = 0.3f;
 // Extra room around the frame's motion when gathering collision triangles.
 constexpr float kGatherMargin = 0.5f;
+constexpr float kHoverRate = 3.5f; // yards/s: how fast a hover closes on its height (orig: 0x00A37F90)
 // Water. The client's swim test (0x00730D10, T-0236): with depth = the liquid's level above the feet, a unit starts
 // swimming when depth > its height (+0x854, the collision height) times kSwimStart (0x009E9EE4) and stops when depth
 // falls below that less kSwimStop (0x00A3F854). For a human (2.031) that is 1.523 and 1.495. The rest are our
@@ -326,8 +327,9 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     updateFlying(in);
     const bool wasAirborne = m_airborne;
     m_stateTime += dt;
-    // While swimming the key ascends instead (Script_JumpOrAscendStart 0x005FBF80: no jump while swimming or flying).
-    if (!m_flying && !swimming() && !m_airborne && in.jump) {
+    // While swimming the key ascends instead (Script_JumpOrAscendStart 0x005FBF80: no jump while swimming or flying);
+    // hovering it does nothing (CMovement_Jump 0x009883F0 refuses the key's jump with Hover unless swimming).
+    if (!m_flying && !swimming() && !m_airborne && !hover && in.jump) {
         m_airborne = m_jumped = true;
         m_verticalSpeed = kJumpVelocity;
         m_stateTime = 0.0f;
@@ -647,6 +649,7 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
     // whole motion, horizontal and vertical (updateSwim's speed, downward positive), as the client's
     // CMovement_SwimStep does. Where nothing is loaded yet we keep our depth.
     if (swimming() || m_flying) {
+        m_transportContact.airStep = true; // orig: CMovement_SwimStep's UpdateTransport(0) on a transport
         const float dz = -m_verticalSpeed * dt;
         const glm::vec3 lo(-reach, -reach, std::min(dz, 0.0f) - kGatherMargin);
         const glm::vec3 hi(reach, reach, m_shape.height + std::max(dz, 0.0f) + kGatherMargin);
@@ -654,6 +657,7 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         glm::vec3 p(0.0f);
         bool jump = false;
         if (collide(m_position, lo, hi, m_triangles)) {
+            gatherFlightCollision(lo, hi);
             gatherLiquidCeiling(lo, hi);
             jump = moveSwimming(p, glm::vec3(step, dz));
         } else {
@@ -666,11 +670,16 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         return;
     }
     const float fall = std::abs(m_verticalSpeed) * dt + kGravity * dt * dt;
-    const float below = glm::length(step) * kPyramidHeight + fall + kGatherMargin;
+    // A hover looks twice its height down for the ground and may rise by its rate (CMovement_HoverStep's probe).
+    const bool hovering = hover && !m_airborne;
+    const float rise = hovering ? kHoverRate * dt : 0.0f;
+    const float below =
+        std::max(glm::length(step) * kPyramidHeight + fall, hovering ? (2.0f * hoverHeight) + rise : 0.0f) +
+        kGatherMargin;
     m_triangles.clear();
     const bool loaded =
         collide(m_position, {-reach, -reach, -below},
-                {reach, reach, m_shape.height + m_shape.stepHeight + fall + kGatherMargin}, m_triangles);
+                {reach, reach, m_shape.height + m_shape.stepHeight + fall + rise + kGatherMargin}, m_triangles);
 
     glm::vec3 p(0.0f);
     if (!loaded) {
@@ -679,6 +688,10 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         if (m_airborne) {
             m_airborne = false;
             m_verticalSpeed = 0.0f;
+        }
+    } else if (hovering) {
+        if (!moveHovering(p, step, dt)) {
+            startFalling(); // orig: FUN_0098B710, CMovement_StartJump(0), and the step goes on as a fall
         }
     } else if (!m_airborne) {
         moveOnGround(p, step);
@@ -1418,6 +1431,127 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
             m_verticalSpeed = 0.0f;
         }
     }
+}
+
+// orig: CMovement_CollisionQueryFlags 0x0075E3D0: Flying adds 0x200, the flight bounds (TerrainCollision::
+// flightBoundTriangles), and 0x20000, the liquids' surfaces as they are (facing up), unless MovementFlags2 0x4000 (can
+// transition between swim and fly: the move events 0x38/0x39 in 0x006ED0F0, SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_
+// SWIM_AND_FLY; AzerothCore never sends it, and we don't handle it yet). So a flier stops on the water as on ground.
+void PlayerController::gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi) {
+    if (!m_flying) {
+        return;
+    }
+    if (m_flightBounds) {
+        m_flightBounds(m_position, lo, hi, m_triangles);
+    }
+    if (m_liquidCollision) {
+        // The client's liquid triangles face up as the query gives them (the swim ceiling negates them); ours come in
+        // either winding (gatherLiquidCeiling), so turn the down-facing ones over.
+        const auto first = static_cast<std::ptrdiff_t>(m_triangles.size());
+        m_liquidCollision(m_position, lo, hi, m_triangles);
+        for (auto& t : std::ranges::subrange(m_triangles.begin() + first, m_triangles.end())) {
+            if (t.normal.z < 0.0f) {
+                t = CollisionTriangle::make(t.v[0], t.v[2], t.v[1]).value_or(t);
+            }
+        }
+    }
+}
+
+// orig: FUN_0075F520 (CMovement_HoverStep's ground probe): the unit's shape swept straight down by twice the hover
+// height from `p`. Ground closer than the hover height that is not walkable (FUN_0075B6C0) counts as the hover height
+// away; closer than the collision skin, as none.
+PlayerController::HoverGround PlayerController::hoverGround(const glm::vec3& p) const {
+    HoverGround g{.distance = 2.0f * hoverHeight};
+    if (const auto hit = sweep(m_convex, p, glm::vec3(0.0f, 0.0f, -1.0f), g.distance, m_triangles)) {
+        const auto& t = m_triangles[hit->triangle];
+        g.nothing = false;
+        g.owner = t.owner;
+        g.distance = hit->distance;
+        if (g.distance < hoverHeight && !walkable(t)) {
+            g.distance = hoverHeight;
+        }
+    }
+    if (g.distance < kCollisionSkin) {
+        g.distance = 0.0f;
+    }
+    return g;
+}
+
+// orig: CMovement_HoverStep @ 0x00762980. Without ground within twice the hover height the hover falls (returns false).
+// Otherwise the move rises or sinks towards the hover height, by at most kHoverRate (0x00A37F90) a second, and is swept
+// in one go: a walkable contact slides the rest along its plane with a 0.001 push-off, any other wall-slides
+// (CMovement_WallSlide). A contact taking under a millisecond of the move counts as short; six in a row, or the move's
+// time running out, end it (the client's CMovement_BeginFall(0) there only notes the fall-start fields). Only a move
+// that slid along nothing hands CMovement_UpdateTransport the ground's owner (the last contact's, else the probe's).
+bool PlayerController::moveHovering(glm::vec3& p, const glm::vec2& step, float dt) {
+    constexpr int kMaxShortMoves = 6;
+    constexpr float kMinTimeMs = 1.0f;
+    const HoverGround ground = hoverGround(p);
+    if (ground.nothing) {
+        return false;
+    }
+    const float limit = dt * kHoverRate;
+    const float lift = std::clamp(hoverHeight - ground.distance, -limit, limit);
+    glm::vec3 motion(step, lift);
+    float length = glm::length(motion);
+    if (length < kCameraPullInMin) {
+        m_transportContact.ground = ground.owner;
+        return true;
+    }
+    glm::vec3 dir = motion / length;
+    const float timeMs = dt * 1000.0f;
+    float usedMs = 0.0f;
+    int shortMoves = 0;
+    bool slid = false;
+    std::uint32_t owner = ground.owner;
+    for (;;) {
+        const auto hit = sweep(m_convex, p, dir, length, m_triangles);
+        if (!hit) {
+            p += dir * length;
+            break;
+        }
+        const auto& t = m_triangles[hit->triangle];
+        if (t.owner != 0) {
+            owner = t.owner;
+        }
+        p += dir * hit->distance;
+        const float spentMs = (hit->distance / length) * (timeMs - usedMs);
+        length -= hit->distance;
+        if (spentMs + kCameraPullInMin <= 1.0f) {
+            if (++shortMoves >= kMaxShortMoves) {
+                return true;
+            }
+        } else {
+            shortMoves = 1;
+            usedMs += spentMs;
+        }
+        if (timeMs - usedMs < kMinTimeMs) {
+            if (slid || std::abs(timeMs - usedMs) >= kCameraPullInMin) {
+                return true;
+            }
+            m_transportContact.ground = owner;
+            return true;
+        }
+        const glm::vec3 rest = dir * length;
+        glm::vec3 offset;
+        bool stoppedClimb = false;
+        if (walkableContact(t, p, stoppedClimb)) {
+            offset = t.normal * ((-glm::dot(t.normal, dir) * length) + kMinMove);
+        } else {
+            offset = wallSlide(dir, length, glm::length(glm::vec2(rest)), t.normal);
+        }
+        slid = true;
+        motion = rest + offset;
+        length = glm::length(motion);
+        if (length < kCameraPullInMin) {
+            return true;
+        }
+        dir = motion / length;
+    }
+    if (!slid) {
+        m_transportContact.ground = owner;
+    }
+    return true;
 }
 
 } // namespace ow::world

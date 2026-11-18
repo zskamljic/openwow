@@ -137,6 +137,12 @@ public:
     // cell's inner vertex (as formats::terrainHeight splits them), facing up.
     void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out) const;
+    // The flight bounds (MFBO) of the tiles under the box: a flier's ceiling and floor, the world query with flag
+    // 0x200 (orig: 0x007A4590, docs/re/collision.md "Flying"). Eight triangles per plane, the ceiling's facing down
+    // and the floor's up; a ceiling triangle wholly above the box (trunc(top + 1)) and a floor one wholly below it
+    // (trunc(bottom - 1)) are left out.
+    void flightBoundTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                              std::vector<CollisionTriangle>& out) const;
 
 private:
     struct Chunk {
@@ -145,6 +151,7 @@ private:
         std::uint16_t holes;
     };
     std::map<int, std::vector<Chunk>> m_tiles; // by TileCoord::key; 256 chunks, row-major (indexY, indexX)
+    std::map<int, formats::AdtFile::FlightBounds> m_flightBounds; // by TileCoord::key, the tiles with MFBO
 };
 
 } // namespace ow::world

@@ -843,6 +843,37 @@ AzerothCore keeps a disconnected character in the world for a while (docs/re/ser
 again attaches to it. A character that died (`pinfo <name>` says "Alive ?: No") comes back with
 `tools/server.sh cmd "revive <name>"`.
 
+### Hover, a flier on water, the flight ceiling (T-0081)
+
+What was run (release build, Owcastbar; `tools/server.sh cmd "tele name Owcastbar LakeEverstill"` first). Hover with
+`.aura 11010` (Hover, aura 106 alone) on the bridge, then a flight out over the lake and down onto it:
+
+```sh
+openwow -v --capture ours.owpk --script-string 'login("owtest", "owtest", "Owcastbar") sleep(4) say(".gm on")
+  face(155) sleep(2) say(".aura 11010") sleep(3) hold("forward") sleep(1.5) unhold("forward") sleep(1)
+  hold("jump") sleep(0.5) unhold("jump") sleep(1) say(".unaura 11010") sleep(2) quit()'
+openwow -v --capture ours2.owpk --script-string 'login("owtest", "owtest", "Owcastbar") sleep(4) say(".gm fly on")
+  sleep(1) hold("jump") sleep(1) unhold("jump") face(65) hold("forward") sleep(7) unhold("forward") sleep(1)
+  hold("sink") sleep(6) unhold("sink") sleep(2) hold("forward") sleep(2) unhold("forward") sleep(1)
+  say(".gm fly off") sleep(3) quit()'
+owtool pkt dump ours2.owpk --hex | tools/pkt_moves.py
+```
+
+The `player at` lines say it too: 71.64 -> 72.64 hovering, the descent ending at `water at 56.16`. The flight
+ceiling: Northrend tile 30_24's MFBO is 1000 flat; teleport first, then turn flying on (a teleport's create block
+clears CanFly), then climb:
+
+```sh
+openwow -v --capture ours3.owpk --script-string 'login("owtest", "owtest", "Owcastbar") sleep(5)
+  say(".go xyz 4000 800 990 571") sleep(1) say(".gm fly on") sleep(0.5) hold("jump") sleep(8) unhold("jump")
+  sleep(1) say(".go xyz -9355.14 -2280.93 71.6411 0") sleep(8) say(".gm fly off") sleep(2) quit()'
+```
+
+The heartbeats stop at 997.97. The original did the same (`tools/run-original.sh --hook`, character 8), driven with
+`tools/orig-lua.sh`: `SendChatMessage(".go xyz -9334.2 -2236.5 66 0")` over the lake, `JumpOrAscendStart()` /
+`AscendStop()`, `SitStandOrDescendStart()` / `DescendStop()`, `MoveForwardStart()` / `MoveForwardStop()`; its capture
+goes through the same `pkt_moves.py` (docs/re/collision.md "Flying").
+
 ### Bones: drown a character and revive it (T-0163)
 
 What worked on 2026-10-21 (Owtwo, level 3), after several tries - each step is its own run, and the server saves

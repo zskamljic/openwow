@@ -174,7 +174,9 @@ for an M2 it is the model's bounding box, reaching lower by 1.64 + 1/72 yards. O
 - `CMovement_FallStep` (0x007618B0) first of all while on a transport, with 0: a jump or fall leaves unless still
   inside, and then the step ends there;
 - `CMovement_FallMove` (0x007612B0) with the GUID of the floor a fall lands on, only when it is not 0;
-- `CMovement_SwimStep` and `CMovement_HoverStep` likewise (ours: not yet).
+- `CMovement_SwimStep` (0x00760B40, swimming and flying) first of all while on a transport with 0, and the step ends
+  if it left; `CMovement_HoverStep` (0x00762980) at its end with its ground's GUID, only when it slid along nothing
+  (T-0081).
 
 `CMovement_SetTransport` (string `CMovementData_C::ForceSetTransportInt()`) refuses an unknown GUID
 (`FUN_0074B3F0`); leaving converts the position and facing back into the world, boarding into the new frame

@@ -682,3 +682,91 @@ TEST_CASE("adt: MCLQ liquid in Ahn'Qiraj tile 28_48 (no MH2O)" * doctest::skip(!
     };
     CHECK(std::ranges::all_of(adt->liquids, wellFormed));
 }
+
+TEST_CASE("adt: MFBO flight bounds come through MHDR's flag and offset, as the client reads them (T-0081)") {
+    // orig: 0x007D6EF0: MHDR flags 0x1 -> the data at MHDR's data + [MHDR + 0x24] + 8, whatever its magic is.
+    const auto withHeader = [](std::uint32_t flags, std::string_view magic) {
+        std::vector<std::uint8_t> v;
+        const auto chunk = [&](std::string_view m, std::size_t size) {
+            for (int k = 3; k >= 0; --k) {
+                v.push_back(static_cast<std::uint8_t>(m[static_cast<std::size_t>(k)]));
+            }
+            for (unsigned k = 0; k < 4; ++k) {
+                v.push_back(static_cast<std::uint8_t>(size >> (k * 8)));
+            }
+            const auto at = v.size();
+            v.resize(v.size() + size, 0);
+            return at;
+        };
+        const auto mhdr = chunk("MHDR", 64);
+        v[mhdr] = static_cast<std::uint8_t>(flags);
+        v[mhdr + 0x24] = 64; // the next chunk's header, right after MHDR's data
+        const auto mfbo = chunk(magic, 36);
+        for (std::size_t i = 0; i < 9; ++i) {
+            const auto top = static_cast<std::uint16_t>(300 + i);
+            const auto bottom = static_cast<std::uint16_t>(-20 - static_cast<int>(i));
+            v[mfbo + (i * 2)] = static_cast<std::uint8_t>(top & 0xFF);
+            v[mfbo + (i * 2) + 1] = static_cast<std::uint8_t>(top >> 8);
+            v[mfbo + 18 + (i * 2)] = static_cast<std::uint8_t>(bottom & 0xFF);
+            v[mfbo + 18 + (i * 2) + 1] = static_cast<std::uint8_t>(bottom >> 8);
+        }
+        const auto tile = syntheticAdt(0, {}, {}, false, {});
+        v.insert(v.end(), tile.begin(), tile.end());
+        return v;
+    };
+    for (const auto* magic : {"MFBO", "XXXX"}) {
+        CAPTURE(magic);
+        const auto adt = parseAdt(withHeader(1, magic), false);
+        REQUIRE_MESSAGE(adt.has_value(), (adt ? "" : adt.error()));
+        REQUIRE(adt->flightBounds.has_value());
+        CHECK(adt->flightBounds->max[0] == 300);
+        CHECK(adt->flightBounds->max[8] == 308);
+        CHECK(adt->flightBounds->min[0] == -20);
+        CHECK(adt->flightBounds->min[8] == -28);
+    }
+    const auto none = parseAdt(withHeader(0, "MFBO"), false);
+    REQUIRE(none.has_value());
+    CHECK_FALSE(none->flightBounds.has_value());
+}
+
+TEST_CASE("adt: Northrend's MFBO agrees with a plain read of the chunk" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    int checked = 0;
+    for (int tx = 25; tx <= 35 && checked < 5; ++tx) {
+        const auto bytes = fs.read(adtPath("Northrend", tx, 25));
+        if (!bytes) {
+            continue;
+        }
+        const auto adt = parseAdt(*bytes, true, 571);
+        REQUIRE(adt.has_value());
+        // A second reading: the chunk found by its magic, not through MHDR.
+        const std::span<const std::uint8_t> file(*bytes);
+        std::optional<std::size_t> at;
+        for (std::size_t o = 12; o + 8 <= file.size();) {
+            const auto magic = file.subspan(o, 4);
+            std::uint32_t size = 0;
+            std::memcpy(&size, file.subspan(o + 4, 4).data(), 4);
+            if (std::ranges::equal(magic, std::array<std::uint8_t, 4>{'O', 'B', 'F', 'M'})) {
+                at = o + 8;
+                break;
+            }
+            o += 8 + size;
+        }
+        CHECK(adt->flightBounds.has_value() == at.has_value());
+        if (!at || !adt->flightBounds) {
+            continue;
+        }
+        for (std::size_t i = 0; i < 9; ++i) {
+            std::int16_t top = 0;
+            std::int16_t bottom = 0;
+            std::memcpy(&top, file.subspan(*at + (i * 2), 2).data(), 2);
+            std::memcpy(&bottom, file.subspan(*at + 18 + (i * 2), 2).data(), 2);
+            CHECK(adt->flightBounds->max[i] == top);
+            CHECK(adt->flightBounds->min[i] == bottom);
+            CHECK(top > bottom);
+        }
+        ++checked;
+    }
+    CHECK(checked > 0);
+}

@@ -632,6 +632,15 @@ namespace {
 // The unit our controls move changed (docs/re/vehicles.md): the controller takes its place - a vehicle we now drive,
 // or our player again (the spline off the seat then moves it, below). Our player first in the world is where the
 // controller already is.
+// The server's Hover for our mover and its hover height (orig: the UNIT_FIELD_HOVERHEIGHT callback 0x0071CA10 copies
+// the field into the mover's CMovement +0xB4).
+void applyHover(const client::Session& session, world::PlayerController& player) {
+    player.hover = session.moverHover();
+    if (const auto* unit = session.objects().find(session.activeMover()); unit != nullptr && object::isUnit(*unit)) {
+        player.hoverHeight = unit->f32(net::uf::UNIT_FIELD_HOVERHEIGHT);
+    }
+}
+
 void followActiveMover(client::Session& session, Scene& scene) {
     auto* player = scene.player();
     const auto mover = session.activeMover();
@@ -707,6 +716,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         // No active mover (between losing a vehicle and getting our player back): nothing moves.
         player->rooted = session.moverRooted() || session.activeMover() == 0;
         player->canFly = session.moverCanFly();
+        applyHover(session, *player);
     }
     return {};
 }

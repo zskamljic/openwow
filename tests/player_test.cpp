@@ -1260,3 +1260,73 @@ TEST_CASE("player: swimming goes at the swim speed, up and down too (T-0203)") {
     run(pc, sink, lake, 1.0f);
     CHECK(z0 - pc.position().z == doctest::Approx(PlayerController::kSwimSpeed).epsilon(0.03));
 }
+
+TEST_CASE("player: hovering floats at the hover height, closing on it at 3.5 yards a second (T-0081)") {
+    // orig: CMovement_HoverStep 0x00762980: the vertical step is the hover height minus the ground's distance below,
+    // clamped to dt * 3.5 (0x00A37F90); no ground within twice the hover height is a fall; the jump key does nothing.
+    TestWorld world;
+    world.floor(0.0, -50.0, 10.0);
+    world.floor(-10.0, 10.0, 50.0);
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    pc.hover = true;
+    pc.hoverHeight = 1.0f;
+    const auto collide = world.collide();
+    pc.update(0.1f, kNoKeys, collide);
+    CHECK(pc.position().z == doctest::Approx(0.35).epsilon(0.01));
+    run(pc, kNoKeys, world, 1.0f);
+    CHECK(pc.position().z == doctest::Approx(1.0).epsilon(0.01));
+    CHECK_FALSE(pc.airborne());
+
+    PlayerInput jump;
+    jump.jump = true;
+    run(pc, jump, world, 0.5f);
+    CHECK_FALSE(pc.airborne());
+    CHECK(pc.position().z == doctest::Approx(1.0).epsilon(0.01));
+
+    // Walking keeps the height; off the edge there is nothing within 2 yards below: a fall, then the hover again.
+    run(pc, forward(), world, 1.0f);
+    CHECK(pc.position().x == doctest::Approx(PlayerController::kRunSpeed).epsilon(0.02));
+    CHECK(pc.position().z == doctest::Approx(1.0).epsilon(0.01));
+    bool fell = false;
+    for (int i = 0; i < 120; ++i) {
+        pc.update(1.0f / 60.0f, forward(), collide);
+        fell = fell || pc.airborne();
+    }
+    CHECK(fell);
+    run(pc, kNoKeys, world, 2.0f);
+    CHECK_FALSE(pc.airborne());
+    CHECK(pc.position().z == doctest::Approx(-9.0).epsilon(0.01));
+}
+
+TEST_CASE("player: a flier stops at the water's surface and under the flight ceiling (T-0081)") {
+    // orig: CMovement_CollisionQueryFlags 0x0075E3D0 gives a flier 0x20000 (the liquids, facing up as they are) and
+    // 0x200 (the MFBO flight bounds) besides the world.
+    TestWorld world;
+    world.floor(-30.0);
+    TestWorld water; // facing down, as World::liquidCollisionTriangles gives the terrain's: a flier's face up
+    water.quad({-50, -50, 0}, {50, -50, 0}, {50, 50, 0}, {-50, 50, 0}, {0, 0, -1});
+    TestWorld ceiling;
+    ceiling.quad({-50, -50, 20}, {50, -50, 20}, {50, 50, 20}, {-50, 50, 20}, {0, 0, -1});
+    const auto liquid = water.collide();
+    const auto bounds = ceiling.collide();
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    pc.setLiquidCollisionFn([&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                std::vector<CollisionTriangle>& out) { liquid(origin, lo, hi, out); });
+    pc.setFlightBoundsFn([&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                             std::vector<CollisionTriangle>& out) { bounds(origin, lo, hi, out); });
+    pc.canFly = true;
+    PlayerInput up;
+    up.jump = true;
+    run(pc, up, world, 0.1f);
+    REQUIRE(pc.flying());
+    run(pc, up, world, 3.0f);
+    INFO("z ", pc.position().z);
+    CHECK(pc.position().z < 20.0 - pc.shape().height);
+    CHECK(pc.position().z > 20.0 - pc.shape().height - 0.01);
+
+    PlayerInput down;
+    down.sink = true;
+    run(pc, down, world, 5.0f);
+    CHECK(pc.flying());
+    CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
+}

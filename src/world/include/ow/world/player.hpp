@@ -177,6 +177,10 @@ public:
     // Every liquid's surface triangles in a box, terrain and WMO (World::liquidCollisionTriangles): the client's
     // world query with flag 0x20000, which a swimmer's move sweeps against as a ceiling (CMovement_SwimStep).
     void setLiquidCollisionFn(LiquidTrianglesFn fn) { m_liquidCollision = std::move(fn); }
+    // The flight bounds' triangles in a box (World::flightBoundTriangles): a flier's move collides with them and with
+    // the liquids' surfaces besides the world (CMovement_CollisionQueryFlags 0x0075E3D0 adds 0x200 and 0x20000 for
+    // Flying).
+    void setFlightBoundsFn(LiquidTrianglesFn fn) { m_flightBounds = std::move(fn); }
 
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
@@ -201,10 +205,10 @@ public:
     [[nodiscard]] bool onServerPath() const { return m_onServerPath; }
 
     // What this frame's move hands the client's CMovement_UpdateTransport (0x006EC7B0, docs/re/transports.md):
-    // `airStep`, a jump or fall step ran (CMovement_FallStep 0x007618B0 asks to leave a transport first); `ground`,
-    // the owner (CollisionTriangle::owner) of the ground a ground step ended on (CMovement_GroundStep 0x007620F0 at its
-    // end), or of a transport's floor a fall landed on (CMovement_FallMove 0x007612B0 skips a GUID of 0). Swimming and
-    // flying report nothing (not done: the swim and hover steps call it too).
+    // `airStep`, a jump, fall, swim or flight step ran (CMovement_FallStep 0x007618B0 and CMovement_SwimStep
+    // 0x00760B40 ask to leave a transport first); `ground`, the owner (CollisionTriangle::owner) of the ground a ground
+    // or hover step ended on (CMovement_GroundStep 0x007620F0 at its end, CMovement_HoverStep 0x00762980 when it slid
+    // along nothing), or of a transport's floor a fall landed on (CMovement_FallMove 0x007612B0 skips a GUID of 0).
     struct TransportContact {
         bool airStep = false;
         std::optional<std::uint32_t> ground;
@@ -268,6 +272,11 @@ public:
     // SMSG_MOVE_SET_CAN_FLY: the jump key takes off and ascends instead of jumping. Taking it away in the air
     // ends the flight in a fall (the original acks SMSG_MOVE_UNSET_CAN_FLY with Falling, T-0203).
     bool canFly = false;
+    // SMSG_MOVE_SET_HOVER (MovementFlag Hover 0x40000000): on the ground we float `hoverHeight` above it
+    // (UNIT_FIELD_HOVERHEIGHT; orig: CMovement +0xB4 is CGUnit_C +0x83C, which the field's callback 0x0071CA10
+    // copies; the client's default is 1) and the jump key does nothing (CMovement_Jump 0x009883F0).
+    bool hover = false;
+    float hoverHeight = 1.0f;
     // NOLINTEND(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
 
     // Dead (our own UNIT_FIELD_HEALTH reached 0): we lie where we fell and no input moves us. The
@@ -410,6 +419,15 @@ private:
     void moveInAir(glm::vec3& p, glm::vec3 motion);
     void turnAirMomentum(const glm::vec2& slid);
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
+    void gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi);
+    struct HoverGround {
+        float distance = 0.0f;   // how far below the ground is, at most twice the hover height
+        bool nothing = true;     // nothing within twice the hover height: the hover becomes a fall
+        std::uint32_t owner = 0; // the ground's CollisionTriangle::owner
+    };
+    [[nodiscard]] HoverGround hoverGround(const glm::vec3& p) const;
+    // Returns false when there is nothing to hover over (the caller starts a fall).
+    bool moveHovering(glm::vec3& p, const glm::vec2& step, float dt);
     void swimJump(const glm::vec2& velocity);
     void updateAscendKey(const PlayerInput& in);
     void gatherLiquidCeiling(const glm::vec3& lo, const glm::vec3& hi);
@@ -443,7 +461,7 @@ private:
     std::optional<float> m_liquidHeight;
     float m_swimBob = 0.0f, m_swimTime = 0.0f, m_swimPitch = 0.0f;
     LiquidFn m_liquid;
-    LiquidTrianglesFn m_liquidTriangles, m_liquidCollision;
+    LiquidTrianglesFn m_liquidTriangles, m_liquidCollision, m_flightBounds;
     // The liquid surfaces around this frame's swim move, facing down (the client's cache 0x00ADBA54), and the shape
     // swept against them: the unit's, kSwimStart of its height tall.
     std::vector<CollisionTriangle> m_liquidCeiling;

@@ -6,7 +6,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <limits>
 #include <utility>
@@ -456,10 +458,96 @@ void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
             chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes};
         }
     }
-    m_tiles[formats::TileCoord{.tx = tx, .ty = ty}.key()] = std::move(chunks);
+    const int key = formats::TileCoord{.tx = tx, .ty = ty}.key();
+    m_tiles[key] = std::move(chunks);
+    if (adt.flightBounds) {
+        m_flightBounds[key] = *adt.flightBounds;
+    } else {
+        m_flightBounds.erase(key);
+    }
 }
 
-void TerrainCollision::removeTile(int tx, int ty) { m_tiles.erase(formats::TileCoord{.tx = tx, .ty = ty}.key()); }
+void TerrainCollision::removeTile(int tx, int ty) {
+    const int key = formats::TileCoord{.tx = tx, .ty = ty}.key();
+    m_tiles.erase(key);
+    m_flightBounds.erase(key);
+}
+
+namespace {
+
+// orig: 0x007A4590's corner offsets (0x00ADFDF0) and its fan around the middle corner (0x00ADFD90).
+constexpr auto kFlightFan = std::to_array<std::array<std::size_t, 3>>({
+    {3, 0, 4},
+    {0, 1, 4},
+    {1, 2, 4},
+    {2, 5, 4},
+    {5, 8, 4},
+    {8, 7, 4},
+    {7, 6, 4},
+    {6, 3, 4},
+});
+
+// One MFBO plane's triangles: `heights` at the corners of the tile whose high corner is `high`, relative to `origin`;
+// `keep` decides from the three corner heights, `ceiling` keeps the fan's winding (facing down) or reverses it.
+template <typename Keep>
+void flightPlane(const std::array<std::int16_t, 9>& heights, const glm::dvec2& high, const glm::dvec3& origin,
+                 bool ceiling, Keep keep, std::vector<CollisionTriangle>& out) {
+    constexpr double kHalfTile = formats::kTileSize / 2.0;
+    const auto corner = [&](std::size_t i) {
+        const std::size_t row = i / 3;
+        const std::size_t col = i % 3;
+        return glm::vec3(static_cast<float>(high.x - (static_cast<double>(row) * kHalfTile) - origin.x),
+                         static_cast<float>(high.y - (static_cast<double>(col) * kHalfTile) - origin.y),
+                         static_cast<float>(heights[i] - origin.z));
+    };
+    for (const auto& [a, b, c] : kFlightFan) {
+        if (!keep(heights[a], heights[b], heights[c])) {
+            continue;
+        }
+        const auto t = ceiling ? CollisionTriangle::make(corner(a), corner(b), corner(c))
+                               : CollisionTriangle::make(corner(a), corner(c), corner(b));
+        if (t) {
+            out.push_back(*t);
+        }
+    }
+}
+
+} // namespace
+
+// orig: 0x007A4590. The corners sit on a 3x3 grid from the tile's high corner, fanned around the middle one; the
+// ceiling's triangles keep that winding (facing down: the corners go clockwise seen from above), the floor's are
+// reversed. The box's top and bottom are truncated to whole yards (Math_TruncateToInt, CVTTSD2SI) one yard out, and
+// compared with the corners as shorts: a ceiling triangle goes when the top is below all three corners, a floor one
+// when all three are below the bottom.
+void TerrainCollision::flightBoundTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                            std::vector<CollisionTriangle>& out) const {
+    if (m_flightBounds.empty()) {
+        return;
+    }
+    const auto top = static_cast<std::int16_t>(std::trunc(origin.z + hi.z + 1.0));
+    const auto bottom = static_cast<std::int16_t>(std::trunc(origin.z + lo.z - 1.0));
+    const auto belowTop = [top](std::int16_t a, std::int16_t b, std::int16_t c) {
+        return top >= a || top >= b || top >= c;
+    };
+    const auto aboveBottom = [bottom](std::int16_t a, std::int16_t b, std::int16_t c) {
+        return a >= bottom || b >= bottom || c >= bottom;
+    };
+    const auto first = formats::TileCoord::at(static_cast<float>(origin.x + hi.x), static_cast<float>(origin.y + hi.y));
+    const auto last = formats::TileCoord::at(static_cast<float>(origin.x + lo.x), static_cast<float>(origin.y + lo.y));
+    for (int ty = first.ty; ty <= last.ty; ++ty) {
+        for (int tx = first.tx; tx <= last.tx; ++tx) {
+            const formats::TileCoord tile{.tx = tx, .ty = ty};
+            const auto it = m_flightBounds.find(tile.key());
+            if (it == m_flightBounds.end()) {
+                continue;
+            }
+            const auto [highX, highY] = tile.origin();
+            const glm::dvec2 high(highX, highY);
+            flightPlane(it->second.max, high, origin, true, belowTop, out);
+            flightPlane(it->second.min, high, origin, false, aboveBottom, out);
+        }
+    }
+}
 
 bool TerrainCollision::hasTileAt(double x, double y) const {
     return m_tiles.contains(formats::TileCoord::chunkAt(x, y).tile.key());

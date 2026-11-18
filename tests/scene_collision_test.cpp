@@ -337,3 +337,37 @@ TEST_CASE("scene collision: units collide with every WMO face but the detail one
     CHECK(movement.size() == 3); // the first group's three non-detail faces
     CHECK(camera.size() == 4);   // ... and its detail face too; nothing from the 0x80 group
 }
+
+TEST_CASE("scene collision: a tile's MFBO flight bounds as the client's ceiling and floor (T-0081)") {
+    // orig: 0x007A4590. A flat ceiling at 100 and floor at -50: eight triangles each, the ceiling facing down and the
+    // floor up; a ceiling wholly above trunc(top + 1) and a floor wholly below trunc(bottom - 1) are left out.
+    ow::formats::AdtFile adt;
+    ow::formats::AdtFile::FlightBounds b;
+    b.max.fill(100);
+    b.min.fill(-50);
+    b.min[4] = -40; // the middle corner: the floor's fan is not flat
+    adt.flightBounds = b;
+    TerrainCollision ground;
+    const ow::formats::TileCoord tile{.tx = 30, .ty = 31};
+    ground.addTile(tile.tx, tile.ty, adt);
+    const auto [highX, highY] = tile.origin();
+    const auto count = [&](double z, std::vector<CollisionTriangle>& out) {
+        out.clear();
+        ground.flightBoundTriangles({highX - 100.0, highY - 100.0, z}, {-2, -2, 0}, {2, 2, 2}, out);
+        return out.size();
+    };
+    std::vector<CollisionTriangle> out;
+    CHECK(count(50.0, out) == 0);
+    CHECK(count(97.5, out) == 8); // trunc(97.5 + 2 + 1) = 100: not above every corner
+    for (const auto& t : out) {
+        CHECK(t.normal.z == doctest::Approx(-1.0f));
+        CHECK(t.v[0].z == doctest::Approx(100.0f - 97.5f));
+    }
+    CHECK(count(-48.5, out) == 8); // trunc(-48.5 - 1) = -49: the corners at -50 are below it, the middle's not
+    for (const auto& t : out) {
+        CHECK(t.normal.z > 0.9f);
+    }
+    CHECK(count(-30.0, out) == 0);
+    ground.removeTile(tile.tx, tile.ty);
+    CHECK(count(97.5, out) == 0);
+}

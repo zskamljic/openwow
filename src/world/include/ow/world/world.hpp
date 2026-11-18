@@ -267,6 +267,12 @@ public:
         m_liquidGrid.triangles(origin, lo, hi, out);
         m_liquidGrid.wmoTriangles(origin, lo, hi, out);
     }
+    // The flight bounds' triangles in the box (TerrainCollision::flightBoundTriangles): what a flier collides with
+    // besides the world (the query flag 0x200 CMovement_CollisionQueryFlags adds for Flying).
+    void flightBoundTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                              std::vector<CollisionTriangle>& out) const {
+        m_ground.flightBoundTriangles(origin, lo, hi, out);
+    }
     // `use`: the camera takes more of a WMO's faces than movement (CollisionUse, collision.hpp).
     bool collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out, CollisionUse use = CollisionUse::Movement) const;

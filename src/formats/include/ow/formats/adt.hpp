@@ -218,6 +218,14 @@ struct AdtFile {
     std::vector<AdtDoodadPlacement> doodads; // MDDF
     std::vector<AdtChunk> chunks;            // 256, ordered by MCIN (row-major by indexY, indexX)
     std::vector<AdtLiquid> liquids;          // MH2O, then MCLQ (the pre-WotLK layers old instance maps still use)
+    // MFBO, the flight bounds: 3x3 heights of the ceiling (`max`) and the floor (`min`) a flier collides with, in
+    // whole yards, corner i = row * 3 + col at (high x - row * kTileSize / 2, high y - col * kTileSize / 2). Only
+    // where MHDR's flags have 0x1, found through MHDR's offset as the client finds it (orig: 0x007D6EF0).
+    struct FlightBounds {
+        std::array<std::int16_t, 9> max{};
+        std::array<std::int16_t, 9> min{};
+    };
+    std::optional<FlightBounds> flightBounds;
 };
 
 std::expected<WdtFile, std::string> parseWdt(std::span<const std::uint8_t> bytes);

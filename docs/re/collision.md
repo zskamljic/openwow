@@ -161,10 +161,53 @@ and without the face-on rule, ours climbs the plinth and sticks there.
 **Differences from the client (deliberate or not yet RE'd):**
 - **Not loaded yet:** where the terrain tile isn't loaded, the player keeps its height. The client falls
   when its cache is empty, but it never runs before its tiles are in.
-- **Not implemented:** swimming, hover and flying collision; transports. Other units' walkable limit (cos 80) and
-  step height (2.0) are not used: openwow moves only its own player with collision; the server places the rest.
+- **Not implemented:** water walking (the query flag 0x10000, T-0464) and MovementFlags2 0x4000, which lets a flier
+  dive into water (T-0465). Other units' walkable limit (cos 80) and step height (2.0) are not used: openwow moves
+  only its own player with collision; the server places the rest.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
   and back along the view, a frustum pull-in, and a 1/9-yard margin.
+
+## Hover (T-0081)
+
+`CMovement_HoverStep` (0x00762980) runs for Hover (0x40000000, SMSG_MOVE_SET_HOVER) when not falling. The hover height
+`h` is `CMovement+0xB4`; CMovement sits at `CGUnit_C+0x788`, so this is the unit's `+0x83C`, which
+UNIT_FIELD_HOVERHEIGHT's callback (0x0071CA10) and PostInit set from the field (AzerothCore sends 1.0 for players;
+the constructor's default is 1.0 too).
+1. **Probe** (0x0075F520): the shape swept straight down by `2h`. With no hit there is nothing to hover over and the
+   step becomes a fall (`CMovement_StartJump(0)`, then the fall step). A non-walkable face closer than `h` counts as
+   `h` away; closer than the skin, as 0.
+2. **Vertical:** `h - distance`, clamped to ±3.5 yards a second (0x00A37F90), plus the motion's own z (none on the
+   ground), so a hover rises or sinks to its height over a few frames.
+3. **Sweep** of the whole motion, as the swim step does: a walkable contact (`CMovement_IsWalkable(i, 0)`) slides the
+   rest along its plane with the 0.001 push-off, any other goes through `CMovement_WallSlide`. A contact that took
+   under a millisecond of the move counts as short; six in a row, or the move's time running out, end it.
+4. **Transport:** only a step that slid along nothing calls `CMovement_UpdateTransport` with the last contact's GUID,
+   else the probe's ground's.
+
+The jump key does nothing while hovering (`CMovement_Jump` 0x009883F0: Hover without Swimming refuses it).
+openwow: `PlayerController::moveHovering` and `hoverGround`, `hover` and `hoverHeight` from the session.
+
+## Flying (T-0081)
+
+Flying moves with the swim step, so it slides along what it meets. `CMovement_CollisionQueryFlags` (0x0075E3D0) adds
+two kinds of triangles to a flier's query:
+- **0x20000, the liquids' surfaces**, as the query returns them (facing up; the swim ceiling negates the same
+  triangles). A flier coming down on water stops on its surface and flies along it, as on the ground. The bit is left
+  out with MovementFlags2 0x4000 ("can transition between swim and fly": the move events 0x38/0x39 in 0x006ED0F0 set
+  and clear it, acked with 0x340; AzerothCore never sends SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY).
+- **0x200, the flight bounds:** each ADT's MFBO chunk (found through MHDR: flags 0x1, the offset at 0x24, 0x007D6EF0),
+  a ceiling and a floor of 3x3 heights in whole yards, the corners half a tile apart from the tile's high corner.
+  `CMap_QueryFlightBounds` (0x007A4590) fans each plane into 8 triangles around the middle corner, the ceiling's facing
+  down and the floor's up. A ceiling triangle is left out when all its corners are above `trunc(box top + 1)`, a floor
+  one when all are below `trunc(box bottom - 1)`. Most of Northrend's ceiling is at 1000 or 2000, its floor at -1000.
+
+openwow: `PlayerController::gatherFlightCollision`, `TerrainCollision::flightBoundTriangles`,
+`formats::AdtFile::flightBounds`. Our terrain liquid triangles face down, so the flier's gather turns them over.
+
+**Checked against the original (2026-11-18, Owcastbar, packets compared):** with `.aura 11010` (Hover) on the Lake
+Everstill bridge both float at 72.64 over the 71.64 deck, keep it walking, send no jump; after `.gm fly on` over the
+lake both come down to the surface at 56.16 and fly along it, and drop in to swim once flying ends; under Northrend
+tile 30_24's ceiling (1000, at 4000, 800) both climb to 997.97 and stay (the character is 2.031 tall).
 
 ## Checked against the original client (T-0079, 2026-10-22)
 
