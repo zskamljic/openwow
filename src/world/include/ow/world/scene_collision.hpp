@@ -12,6 +12,7 @@
 #include "ow/formats/adt.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
+#include "ow/world/lighting.hpp"
 #include "ow/world/collision.hpp"
 
 #include <glm/glm.hpp>
@@ -65,6 +66,8 @@ struct WmoCollision {
     std::vector<std::array<float, 3>> portalVertices;
     std::vector<formats::WmoFog> fogs;
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f}; // of every group's vertices
+    std::uint32_t ambientColor = 0;             // MOHD (BGRA)
+    std::uint16_t rootFlags = 0;                // MOHD
 
     WmoCollision() = default;
     // Sizes groupSlot and takes the portal references from the root.
@@ -77,6 +80,17 @@ struct WmoCollision {
 // Whether model-space `q`, moved along the portal's normal onto its plane, lies inside its polygon (orig: the
 // point-in-polygon test 0x009830D0 after a plane hit).
 [[nodiscard]] bool portalHolds(const WmoCollision& wmo, const formats::WmoPortal& portal, const glm::vec3& q);
+
+// What a map entity (a game object) standing at `start` links to in a placed WMO (orig: CMapEntity_LinkDynamic
+// 0x007C2E70 -> 0x007C2700 -> 0x007C25D0 / 0x007C1DC0): the highest triangle straight below, in a group not flagged
+// kLinkSkip, skipping MOPY 0x02 faces (the ray's face mask 0x82, 0x007C77D0). `indoors`: the group is neither
+// exterior nor exterior-lit (0x007C15F0), and then `color` is the group's colour there (wmoColorAt, lighting.hpp).
+struct WmoEntityLink {
+    double z = 0.0;
+    bool indoors = false;
+    EntityColor color;
+};
+std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placement& at, const glm::dvec3& start);
 
 // Reads a WMO root and its groups for collision alone.
 std::expected<WmoCollision, std::string> loadWmoCollision(const vfs::FileSystem& fs, std::string_view path);

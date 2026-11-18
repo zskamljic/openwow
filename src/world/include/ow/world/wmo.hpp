@@ -104,6 +104,10 @@ public:
     std::optional<WmoFogSample> fogAt(const glm::dvec3& point) const;
     // World height of the highest WMO collision triangle straight below `point`, if any.
     std::optional<double> floorBelow(const glm::dvec3& point) const;
+    // What a game object at `start` links to: the highest of the placements' wmoEntityLink (scene_collision.hpp).
+    std::optional<WmoEntityLink> entityLink(const glm::dvec3& start) const;
+    // Changes whenever a placement is added, removed or moved (a game object's link is redone then).
+    std::uint64_t revision() const { return m_revision; }
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
     void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                             std::vector<CollisionTriangle>& out, CollisionUse use = CollisionUse::Movement) const;
@@ -127,6 +131,7 @@ private:
     };
     std::unordered_map<std::uint32_t, std::size_t> m_indexOf; // uniqueId -> m_instances index (cull())
     bool m_indexDirty = true;
+    std::uint64_t m_revision = 0; // revision()
     // The placement the camera is in (an index into m_instances, set by cull(); npos: none) and its groups there.
     static constexpr std::size_t kNone = static_cast<std::size_t>(-1);
     std::size_t m_cameraIn = kNone;

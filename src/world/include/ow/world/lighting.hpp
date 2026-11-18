@@ -184,4 +184,27 @@ struct ModelLight {
 // 1.25 f - 0.25 S and 0.25 (S - f) goes to the ambient. docs/re/lighting.md "Merged lights".
 ModelLight mergeDirectionalLights(std::span<const GxDirectionalLight> lights);
 
+// A game object standing on an interior WMO group is lit with that group's vertex colour under it, not the zone light
+// (docs/re/lighting.md "Game objects indoors"). The triangle its link ray met: corners (model space), their MOCV
+// colours (BGRA) and the triangle's MOPY flags.
+struct WmoTriangleColors {
+    std::array<glm::vec3, 3> corners{};
+    std::array<std::uint32_t, 3> colors{};
+    std::uint8_t faceFlags = 0;
+};
+// The colour there (BGRA) and whether it fades towards the outdoor light by its alpha (MOPY 0x01).
+struct EntityColor {
+    std::uint32_t bgra = 0;
+    bool blendOutdoor = false;
+};
+// orig: 0x007C7FE0: the corners' colours by fixed-point barycentrics (1/256) of `point` in the plane of the normal's
+// largest axis, doubled, plus MOHD's ambient when MOHD flags 0x2 (`addAmbient`), each channel at most 255; the alpha
+// is the interpolated one.
+EntityColor wmoColorAt(const WmoTriangleColors& triangle, const glm::vec3& point, std::uint32_t rootAmbient,
+                       bool addAmbient);
+// orig: 0x007C1AD0 splits the colour into a diffuse raised to a largest channel of at least 168 and an ambient
+// lowered to one of at most 96; MOPY 0x01 fades both towards the outdoor light's (`outdoor`, as the client's bytes)
+// by the alpha (0x007C1C40 with 0x006ACC50); 0x007C1150 lights the model with them from a fixed direction.
+ModelLight interiorEntityLight(EntityColor color, const ModelLight& outdoor);
+
 } // namespace ow::world

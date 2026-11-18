@@ -487,10 +487,18 @@ void walkBspDown(const WmoGroup& g, const std::array<float, 3>& p, std::int16_t 
 } // namespace
 
 std::optional<float> WmoGroup::floorBelow(const std::array<float, 3>& p) const {
-    std::optional<float> best;
+    const auto below = faceBelow(p);
+    return below ? std::optional<float>(below->z) : std::nullopt;
+}
+
+std::optional<WmoGroup::FaceBelow> WmoGroup::faceBelow(const std::array<float, 3>& p, std::uint8_t skipFlags) const {
+    std::optional<FaceBelow> best;
     const auto testFace = [&](std::uint32_t face) {
-        if (const auto z = faceHeightBelow(*this, face, p); z && (!best || *z > *best)) {
-            best = z;
+        if (skipFlags != 0 && face < faceFlags.size() && (faceFlags[face] & skipFlags) != 0) {
+            return;
+        }
+        if (const auto z = faceHeightBelow(*this, face, p); z && (!best || *z > best->z)) {
+            best = FaceBelow{.face = face, .z = *z};
         }
     };
     if (bspNodes.empty()) {

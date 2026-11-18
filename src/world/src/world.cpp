@@ -731,11 +731,60 @@ void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const
     m_m2s->setUnitTransform(id, position, rotation, scale);
 }
 
-void World::removeUnit(std::uint32_t id) { m_m2s->removeUnit(id); }
+void World::removeUnit(std::uint32_t id) {
+    m_m2s->removeUnit(id);
+    m_entityLinks.erase(id);
+}
 bool World::setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, const VehicleSeatPose& seat) {
     return m_m2s->attachExistingUnit(vehicle, passenger, seat);
 }
 void World::clearUnitVehicleSeat(std::uint32_t passenger) { m_m2s->detachUnit(passenger); }
+
+void World::linkMapEntity(std::uint32_t id) {
+    const auto bounds = m_m2s->unitBounds(id);
+    if (!bounds) {
+        return;
+    }
+    // orig: 0x007C2E70: the ray starts at kSkyShapeB (4) above the entity, or 0.1 (kParticleSubstepSeconds) above
+    // its box (+0x5C), whichever is lower, and ends 1000 yards (0x009EA080) below it.
+    double top = bounds->position.z;
+    for (int corner = 0; corner < 8; ++corner) {
+        const glm::vec3 local((corner & 1) != 0 ? bounds->max.x : bounds->min.x,
+                              (corner & 2) != 0 ? bounds->max.y : bounds->min.y,
+                              (corner & 4) != 0 ? bounds->max.z : bounds->min.z);
+        top = std::max(top, bounds->position.z + static_cast<double>((bounds->axes * local).z));
+    }
+    constexpr double kAbove = 4.0;
+    constexpr double kAboveBox = 0.1;
+    constexpr double kDepth = 1000.0;
+    const glm::dvec3 start(bounds->position.x, bounds->position.y,
+                           std::min(bounds->position.z + kAbove, top + kAboveBox));
+    const std::uint64_t revision = m_wmos->revision();
+    if (const auto it = m_entityLinks.find(id);
+        it != m_entityLinks.end() && it->second.revision == revision && it->second.start == start) {
+        return;
+    }
+    m_entityLinks[id] = EntityLink{.start = start, .revision = revision};
+    std::optional<ModelLight> light;
+    const auto wmo = m_wmos->entityLink(start);
+    // orig: 0x007C28F0: the terrain wins when it is met first (higher) along the ray.
+    const auto terrain = terrainHeight(start.x, start.y);
+    if (wmo && wmo->indoors && wmo->z >= start.z - kDepth && (!terrain || *terrain > start.z || wmo->z >= *terrain)) {
+        const ModelLight outdoor{.towards = m_drawnLight.lightDirection,
+                                 .direct = m_drawnLight.color(LightColor::Direct),
+                                 .ambient = m_drawnLight.color(LightColor::Ambient)};
+        light = interiorEntityLight(wmo->color, outdoor);
+    }
+    log::debug("world: unit {} at ({:.1f}, {:.1f}, {:.1f}) links to {}", id, start.x, start.y, start.z,
+               light ? std::format("an interior WMO group at z {:.2f}: colour {:08X}, ambient ({:.3f}, {:.3f}, {:.3f}), "
+                                   "direct ({:.3f}, {:.3f}, {:.3f})",
+                                   wmo->z, wmo->color.bgra, light->ambient.r, light->ambient.g, light->ambient.b,
+                                   light->direct.r, light->direct.g, light->direct.b)
+                     : std::format("the outside (WMO {}, terrain {})",
+                                   wmo ? std::format("z {:.2f}{}", wmo->z, wmo->indoors ? " indoors" : "") : "none",
+                                   terrain ? std::format("{:.2f}", *terrain) : "none"));
+    m_m2s->setUnitMapLight(id, light);
+}
 
 bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop, float rate) {
     return m_m2s->setUnitAnimation(id, animationId, loop, rate);

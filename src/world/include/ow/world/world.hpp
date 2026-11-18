@@ -193,6 +193,12 @@ public:
     void setUnitLight(std::size_t slot, std::optional<ModelLight> light) { m_unitLights.at(slot) = light; }
     // The unit's light slot; nullopt: the scene's light.
     void setUnitOwnLight(std::uint32_t id, std::optional<std::size_t> slot);
+    // Links a game object's model to what lies below it, as the client links a map entity each time it is placed
+    // (orig: CMapEntity_LinkDynamic 0x007C2E70): a ray from min(z + 4, its box top + 0.1) down 1000 yards; when the
+    // first surface it meets is an interior WMO group (above the terrain), the model is lit with that group's colour
+    // there (wmoEntityLink, interiorEntityLight; orig: 0x007C1150), else with the scene's. Redone only when the unit
+    // moved or the WMO placements changed. docs/re/lighting.md "Game objects indoors".
+    void linkMapEntity(std::uint32_t id);
     void setUnitTint(std::uint32_t id, const glm::vec4& tint); // M2Renderer::setUnitTint
     // The light of a LightParams row at a time of day (0..1), as the zone lights read it; nullopt without the light
     // tables or that row.
@@ -372,6 +378,11 @@ private:
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight
+    struct EntityLink {
+        glm::dvec3 start{0.0};      // where the ray started
+        std::uint64_t revision = 0; // WmoRenderer::revision() then
+    };
+    std::unordered_map<std::uint32_t, EntityLink> m_entityLinks; // linkMapEntity, by unit id
 
     // Streaming state.
     std::string m_mapDirectory;

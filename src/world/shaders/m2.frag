@@ -20,6 +20,18 @@ layout(push_constant) uniform Push {
 
 layout(location = 0) out vec4 outColor;
 
+// The frame's bone matrices (m2.vert); a matrix there may hold an instance's own light instead (mapLight).
+layout(set = 2, binding = 0, std430) readonly buffer Bones {
+    mat4 bones[];
+};
+
+// A game object standing in an interior WMO group (M2Renderer::setUnitMapLight, World::linkMapEntity): the light
+// written as one matrix, columns towards / direct / ambient, the same shading as the scene's.
+vec3 mapLight(vec3 n, uint record) {
+    mat4 light = bones[record];
+    return min(light[2].rgb + light[1].rgb * max(dot(n, light[0].xyz), 0.0), vec3(1.0));
+}
+
 // The ghost tint of a spirit at the graveyard (M2Renderer::setUnitGhost).
 const vec3 kGhostTint = vec3(0.42, 0.52, 0.72);
 const float kGhostAlpha = 0.42;
@@ -35,10 +47,15 @@ void main() {
         // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
         if (!gl_FrontFacing && (flags & 0x4) != 0) n = -n;
-        // 0x2000, 0x4000: unit light 0 or 1 (M2Renderer::setUnitOwnLight). The scene's point lights
-        // belong to the background M2, so they join only its sceneLight path, not a unit's own set.
+        // Bits 16 and up: 1 + the matrix of the instance's own interior light (M2Renderer::setUnitMapLight), which
+        // replaces the other lights as the client's 0x007C1730 does. 0x2000/0x4000: unit light 0/1
+        // (M2Renderer::setUnitOwnLight). The scene's point lights belong to the background M2, so they join only
+        // its sceneLight path, not a unit's own set.
+        const uint mapRecord = uint(flags) >> 16;
         vec3 lit;
-        if ((flags & 0x2000) != 0) {
+        if (mapRecord != 0u) {
+            lit = mapLight(n, mapRecord - 1u);
+        } else if ((flags & 0x2000) != 0) {
             lit = unitLight(n, 0);
         } else if ((flags & 0x4000) != 0) {
             lit = unitLight(n, 1);

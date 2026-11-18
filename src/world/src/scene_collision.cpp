@@ -33,7 +33,7 @@ Placement placementToWorld(const std::array<float, 3>& position, const std::arra
 
 WmoCollision::WmoCollision(const formats::WmoRoot& root)
     : groupSlot(root.groupCount, -1), portalRefs(root.portalRefs), portals(root.portals),
-      portalVertices(root.portalVertices), fogs(root.fogs) {}
+      portalVertices(root.portalVertices), fogs(root.fogs), ambientColor(root.ambientColor), rootFlags(root.flags) {}
 
 void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     if (index >= groupSlot.size()) {
@@ -55,6 +55,7 @@ void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     c.bspFaces = std::move(group.bspFaces);
     c.faceFlags = std::move(group.faceFlags);
     c.doodadRefs = std::move(group.doodadRefs);
+    c.colors = std::move(group.colors); // a game object's light indoors (wmoEntityLink)
     groupSlot[index] = static_cast<int>(groups.size());
     groupFile.push_back(index);
     groups.push_back(std::move(c));
@@ -286,6 +287,56 @@ std::optional<double> floorBelow(const WmoCollision& wmo, const Placement& at, c
         }
     }
     return best;
+}
+
+std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placement& at, const glm::dvec3& start) {
+    const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
+    if (glm::length(glm::dvec2(start - centre)) > radius) {
+        return std::nullopt;
+    }
+    constexpr std::uint8_t kSkipFaces = 0x02; // the ray's face mask 0x82 (0x80: the BSP walk's visited bit)
+    const glm::vec3 q = at.toModel(start);
+    const formats::WmoGroup* best = nullptr;
+    formats::WmoGroup::FaceBelow hit;
+    for (const auto& g : wmo.groups) {
+        const auto& b = g.bounds;
+        if ((g.flags & formats::wmoGroupFlag::kLinkSkip) != 0 || q.x < b[0] || q.y < b[1] || q.x > b[3] ||
+            q.y > b[4] || q.z < b[2]) {
+            continue;
+        }
+        if (const auto below = g.faceBelow({q.x, q.y, std::min(q.z, b[5])}, kSkipFaces);
+            below && (best == nullptr || below->z > hit.z)) {
+            best = &g;
+            hit = *below;
+        }
+    }
+    if (best == nullptr) {
+        return std::nullopt;
+    }
+    const glm::vec3 point(q.x, q.y, hit.z);
+    WmoEntityLink link{.z = (at.position + glm::dvec3(at.rotation * point)).z,
+                       .indoors = (best->flags & formats::wmoGroupFlag::kOutside) == 0,
+                       .color = {}};
+    if (!link.indoors) {
+        return link;
+    }
+    // orig: 0x007C7FE0 gives MOHD's ambient for a triangle past its count; a group without MOCV has none to give.
+    const std::size_t i = std::size_t{hit.face} * 3;
+    if (best->colors.size() < best->positions.size() || i + 2 >= best->indices.size()) {
+        link.color = EntityColor{.bgra = wmo.ambientColor};
+        return link;
+    }
+    WmoTriangleColors triangle;
+    for (std::size_t k = 0; k < 3; ++k) {
+        const auto v = best->indices[i + k];
+        const auto& p = best->positions[v];
+        triangle.corners.at(k) = glm::vec3(p[0], p[1], p[2]);
+        triangle.colors.at(k) = best->colors[v];
+    }
+    triangle.faceFlags = hit.face < best->faceFlags.size() ? best->faceFlags[hit.face] : 0;
+    constexpr std::uint16_t kAmbientInColors = 0x2; // MOHD flags (0x007C7FE0 reads MOHD +0x3C)
+    link.color = wmoColorAt(triangle, point, wmo.ambientColor, (wmo.rootFlags & kAmbientInColors) != 0);
+    return link;
 }
 
 void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,

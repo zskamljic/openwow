@@ -601,6 +601,9 @@ void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Po
     world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
     if (object::isUnit(o)) {
         world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
+    } else if (o.type() == net::ObjectTypeId::GameObject) {
+        // orig: a gameobject's M2 is a map entity (0x00783500), linked to what is below it whenever it is placed
+        world.linkMapEntity(shown.unit);
     }
     if (pose.animation != shown.animation) {
         world.setUnitAnimation(shown.unit, pose.animation, pose.loop);

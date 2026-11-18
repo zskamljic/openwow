@@ -302,3 +302,43 @@ cubic cosine. Angles are radians, times fractions of the day:
 - The sky dome's band elevations (`sky.frag` stops), clouds (T-0109), the LightSkybox M2 skyboxes (T-0110), stars.
 - Exact first-person camera matching (the original's first-person camera looked straight down; `MoveViewUpStart`
   had no effect; the third-person default was used instead).
+
+## Objects indoors (T-0471, in progress)
+
+Every object's model is lit by its **map entity**, not the zone light directly. `CGObject_C_SetModel` (0x00717910)
+hands the model to the object's entity (+0xB8) through 0x00782350, which installs 0x00780CD0 as the model's
+lighting callback (CM2Model +0x2AC, the entity at +0x2B0). Without an entity the callback adds the DayNight
+outdoor light (+0x1AC ambient, +0x1A8 diffuse, bytes, along +0x19C); with one it sets the DayNight fog and calls the
+entity's lighting method. Object entities (vtables 0x00A3FD80/0x00A3FD90) light with 0x007C1730; transports' map
+entities (0x00783500 -> 0x007BEB40, vtable 0x00A40318, from the MoTransport code at 0x00710BE0/0x007110B0) with
+0x007C1150. Both: when the entity is linked to an interior WMO group, the light is the entity's own **ambient
+(+0x84) and diffuse (+0x88)** from the fixed direction 0x00AEEDF0 (travel (-0.3082, -0.3082, -0.9)); outside,
+the world light.
+
+**The link.** An entity is linked whenever it is placed (CMapEntity_LinkDynamic 0x007C2E70 for +0x7C 0x2000,
+CMapEntity_LinkStatic 0x007C2A70 otherwise): a ray from min(z + 4, box top + 0.1) down 1000 yards. The first WMO
+triangle it meets (0x007C2700 -> 0x007C25D0 -> 0x007C1DC0; groups flagged 0x410080 skipped, face mask 0x82 so MOPY
+0x02 faces skipped) wins unless the terrain is met first. 0x007C15F0: a group flagged 0x8 or 0x40 links the entity
+"outside" (+0xC |= 4); otherwise "inside" (|= 2) and the entity's vtable +0xC computes its colour there:
+
+- **The colour** (CMapObjGroup_ColorAt 0x007C7FE0): MOCV at the triangle's corners, mixed by fixed-point
+  barycentrics (x 256, `ROUND(v - 0.5)`, negative weights shared out over the other two) in the plane across the
+  face normal's largest axis (0x009829B0, z on a tie), rgb doubled (plus MOHD's ambient when MOHD flags 0x2), each at
+  most 255; the alpha is the mixed alpha. A face index past the group's +0x150 gives the root's ambient.
+- **The split** (0x007C1AD0, called with 168 and 96): m = the largest rgb channel (1 if 0). Diffuse = the colour
+  with its HSV value raised until m reaches 168; ambient = the colour times round(96 x 255 / m - 0.5) / 256 when m
+  exceeds 96. MOPY 0x01 on the triangle fades both towards the DayNight diffuse/ambient by the colour's alpha
+  (0x006ACC50: `c += ((to - c) * alpha) >> 8`, all the way at 255).
+- Object entities (0x007A0D60) write the ambient to a target (+0xC0) that +0x84 moves towards over time; transport
+  entities (0x007C1C40) write +0x84 directly.
+
+**Observed** (hook group `lighting`, `OW_TRACE_ENTITY_LIGHT=1`, 2026-11-18, Gnomeregan's Train Depot, server time
+13:44): the Workshop Door (game object 90566 at (-4861.05, 740.45, 249.39)) has +0xC 0x8002, ambient FF1C205E,
+diffuse FF3239A8, scale 1; the Lever next to it, the Matrix Punchograph and the player (Owcastbar) the same kind of
+blue light (ambient B 0x5A..0x60). openwow's `World::linkMapEntity` gives the door ambient (0.118, 0.129, 0.376),
+diffuse (0.235, 0.259, 0.753) against the client's (0.110, 0.125, 0.369), (0.196, 0.224, 0.659).
+
+**Not matched yet.** With that light alone our door draws dark blue-brown, while the original draws it gold; with
+the zone light (before T-0471) ours is bright orange. The client's model gets more light than the entity's: the
+M2 scene adds lights per model (0x0081E400: the scene's light list +0x20 and the lights of a 64 x 64 grid around
+the model, +0x24), probably the depot lamps' M2 point lights, which openwow does not draw. Not yet confirmed.

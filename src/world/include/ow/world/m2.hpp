@@ -11,6 +11,7 @@
 #include "ow/world/appearance.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/lighting.hpp"
 #include "ow/world/model_prep.hpp"
 #include "ow/world/particles.hpp"
 #include "ow/world/scene_collision.hpp"
@@ -168,6 +169,9 @@ public:
     // Lights the unit and what hangs on it with World::setUnitLight's light in `slot` (0 or 1) instead of the
     // scene's; nullopt: the scene's again.
     void setUnitOwnLight(UnitId id, std::optional<std::size_t> slot);
+    // Lights the unit (a game object) with `light` instead of the scene's, as the client lights a map entity linked
+    // to an interior WMO group (World::linkMapEntity; orig: 0x007C1150); nullopt: the scene's again.
+    void setUnitMapLight(UnitId id, std::optional<ModelLight> light);
     // Multiplies the unit's colour (and what hangs on it) by `tint`; an alpha under 1 draws it translucent, every
     // batch blended (the model colour and alpha a spell visual kit's CharProc 1 and 14 set, orig: 0x004E2CE0 into
     // CM2Model +0x180 and +0x178).
@@ -230,6 +234,7 @@ private:
         std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
         bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
         std::optional<std::size_t> lightSlot = std::nullopt; // lit with a unit light (setUnitOwnLight)
+        std::optional<ModelLight> mapLight = std::nullopt;   // setUnitMapLight
         glm::vec4 tint{1.0f};                                // setUnitTint
         // orig: CM2Model +0x10 bit 0x40 (set by the constructor 0x0082BE60): its blended batches that write depth
         // fill the depth buffer first (docs/re/m2-scene.md "The depth prepass"). A doodad under 15 yards loses it.
@@ -244,7 +249,8 @@ private:
                       const WmoDoodadFilter* wmoDoodads);
     struct Visible {
         const Instance* instance;
-        std::int32_t boneOffset; // first matrix in the frame's bone buffer, -1 = bind pose
+        std::int32_t boneOffset;  // first matrix in the frame's bone buffer, -1 = bind pose
+        std::int32_t lightOffset; // the instance's mapLight in the bone buffer (writeLight), -1 = none
     };
     struct BoneFrame {
         gx::Buffer buffer;
@@ -274,10 +280,14 @@ private:
     // `stateFlags`: the material flags (0x4 two-sided, 0x8 no depth test, 0x10 no depth write) the command buffer's
     // cull and depth state were last set for (-1: not yet in this pass).
     void drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i, std::int32_t boneOffset,
-                   const glm::mat4& model, int& stateFlags) const;
+                   std::int32_t lightOffset, const glm::mat4& model, int& stateFlags) const;
+    // Writes an instance's own light into the frame's bone buffer as one matrix (columns: towards, direct, ambient;
+    // m2.frag's mapLight); returns its index or -1 if the buffer is full.
+    std::int32_t writeLight(const gx::FrameContext& frame, const ModelLight& light);
     static bool batchShown(const Instance& inst, std::size_t i);
     static bool batchBlended(const Instance& inst, std::size_t i);
-    void collectBlended(const Instance& inst, std::int32_t boneOffset, const Camera& camera, const glm::dvec3& origin);
+    void collectBlended(const Instance& inst, std::int32_t boneOffset, std::int32_t lightOffset, const Camera& camera,
+                        const glm::dvec3& origin);
     void sortBlended();
     void advanceUnitAnimations(double dtMs);
     void updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
@@ -326,6 +336,7 @@ private:
     struct Blended {
         const Instance* instance = nullptr;
         std::int32_t boneOffset = -1;
+        std::int32_t lightOffset = -1;
         detail::BlendedKey sort;
     };
     std::vector<Blended> m_blended;       // this frame's blended batches, back to front

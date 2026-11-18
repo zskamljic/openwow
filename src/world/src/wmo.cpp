@@ -273,6 +273,7 @@ void WmoRenderer::remove(std::uint32_t uniqueId) {
     });
     m_placedIds.erase(uniqueId);
     m_indexDirty = true;
+    ++m_revision;
 }
 
 void WmoRenderer::collect() { collectIdleModels(*this, "wmo"); }
@@ -318,6 +319,7 @@ void WmoRenderer::place(Instance inst, std::uint32_t doodadSet, bool movable, Pl
     m_residency.acquire(m->key);
     m_instances.push_back(std::move(inst));
     m_indexDirty = true;
+    ++m_revision;
 }
 
 void WmoRenderer::placeBounds(Instance& inst) {
@@ -394,6 +396,7 @@ void WmoRenderer::setPlacement(std::uint32_t uniqueId, const Placement& placemen
     auto& inst = m_instances[it->second];
     inst.placement = placement;
     placeBounds(inst);
+    ++m_revision;
 }
 
 namespace {
@@ -583,6 +586,17 @@ std::optional<WmoFogSample> WmoRenderer::fogAt(const glm::dvec3& point) const {
     }
     const auto& in = m_instances[m_cameraIn];
     return wmoFog(in.model->collision, in.placement, point, m_cameraGroups.slots[0]);
+}
+
+std::optional<WmoEntityLink> WmoRenderer::entityLink(const glm::dvec3& start) const {
+    std::optional<WmoEntityLink> best;
+    for (const auto& inst : m_instances) {
+        if (const auto link = wmoEntityLink(inst.model->collision, inst.placement, start);
+            link && (!best || link->z > best->z)) {
+            best = link;
+        }
+    }
+    return best;
 }
 
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {

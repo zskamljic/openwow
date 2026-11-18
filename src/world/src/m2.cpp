@@ -16,6 +16,7 @@
 #include "shaders/m2_vert.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -53,6 +54,9 @@ constexpr std::int32_t kGhostFlag = 0x1000;
 constexpr std::array<std::int32_t, 2> kOwnLightFlags{0x2000, 0x4000};
 // ... and the bit for a unit drawn translucent by its tint's alpha (setUnitTint; m2.frag).
 constexpr std::int32_t kTranslucentFlag = 0x8000;
+// The batch flags' bits from 16 up: 1 + the bone buffer matrix that holds the instance's own light (setUnitMapLight,
+// writeLight; m2.frag's mapLight), 0 for none.
+constexpr int kMapLightShift = 16;
 // The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
 // The material's render flag for no depth write (M2Material flags 0x10).
 constexpr std::uint16_t kNoDepthWrite = 0x10;
@@ -430,7 +434,7 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
         .binding = 0,
         .descriptorType = vk::DescriptorType::eStorageBuffer,
         .descriptorCount = 1,
-        .stageFlags = vk::ShaderStageFlagBits::eVertex,
+        .stageFlags = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, // mapLight: m2.frag
     };
     m_boneLayout = vk::raii::DescriptorSetLayout(dev, {.bindingCount = 1, .pBindings = &boneBinding});
     const vk::DescriptorPoolSize poolSize{
@@ -1123,6 +1127,12 @@ void M2Renderer::setUnitTint(UnitId id, const glm::vec4& tint) {
     }
 }
 
+void M2Renderer::setUnitMapLight(UnitId id, std::optional<ModelLight> light) {
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        it->second.mapLight = light;
+    }
+}
+
 void M2Renderer::setUnitOwnLight(UnitId id, std::optional<std::size_t> slot) {
     std::vector<UnitId> pending{id};
     while (!pending.empty()) {
@@ -1193,6 +1203,16 @@ void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Upl
     for (const auto& d : instances) {
         add(d, false, uploader);
     }
+}
+
+std::int32_t M2Renderer::writeLight(const gx::FrameContext& frame, const ModelLight& light) {
+    if (m_boneCursor + 1 > kMaxBoneMatrices) {
+        return -1;
+    }
+    const auto bones = m_boneFrames[frame.frameSlot].buffer.mappedAs<glm::mat4>();
+    bones[m_boneCursor] = glm::mat4(glm::vec4(light.towards, 0.0f), glm::vec4(light.direct, 0.0f),
+                                    glm::vec4(light.ambient, 0.0f), glm::vec4(0.0f));
+    return static_cast<std::int32_t>(m_boneCursor++);
 }
 
 std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& model, const glm::mat3* cameraToModel,
@@ -1340,8 +1360,9 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             m.updateState(m.timeAt(globalMs));
             m.stateFrame = m_frameId;
         }
-        collectBlended(inst, offset, camera, origin);
-        m_visible.push_back({.instance = &inst, .boneOffset = offset});
+        const std::int32_t light = inst.mapLight ? writeLight(frame, *inst.mapLight) : -1;
+        collectBlended(inst, offset, light, camera, origin);
+        m_visible.push_back({.instance = &inst, .boneOffset = offset, .lightOffset = light});
     };
     advanceUnitAnimations(dtMs);
     for (const auto& inst : m_instances) {
@@ -1411,8 +1432,8 @@ bool M2Renderer::batchBlended(const Instance& inst, std::size_t i) {
 // Adds a visible instance's blended batches to m_blended with the keys the client's scene sorts them by
 // (orig: CM2Scene prepare 0x00821A20, element +0x10/+0x14; docs/re/m2-scene.md). `origin` is where the
 // model's distance is measured from: its own position, or its parent's when it hangs on one.
-void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, const Camera& camera,
-                                const glm::dvec3& origin) {
+void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, std::int32_t lightOffset,
+                                const Camera& camera, const glm::dvec3& origin) {
     const Model& m = *inst.model;
     const glm::vec3 eye = glm::vec3(inst.position - camera.position);
     const glm::vec3 forward = camera.forward();
@@ -1456,11 +1477,11 @@ void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, c
             key.batchKey = detail::batchSortDistance(centre, point.w * scale, b.batchFlags, forward);
             key.key = zfill ? modelDistance : key.batchKey;
         }
-        m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .sort = key});
+        m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .lightOffset = lightOffset, .sort = key});
         if (zfill) {
             key.depthOnly = true;
             key.batchKey = std::numeric_limits<float>::max(); // orig: 0x009EA8FC
-            m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .sort = key});
+            m_blended.push_back({.instance = &inst, .boneOffset = boneOffset, .lightOffset = lightOffset, .sort = key});
         }
     }
 }
@@ -1469,7 +1490,8 @@ void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, c
 void M2Renderer::sortBlended() { std::ranges::sort(m_blended, detail::drawsBefore, &Blended::sort); }
 
 void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i,
-                           std::int32_t boneOffset, const glm::mat4& model, int& stateFlags) const {
+                           std::int32_t boneOffset, std::int32_t lightOffset, const glm::mat4& model,
+                           int& stateFlags) const {
     const auto& b = inst.model->batches[i];
     // orig: CM2Scene_SetBatchState 0x0081FE90 sets render states 0x11 (culling) = !(flags & 0x4), 0xD (depth test) =
     // !(flags & 0x8) and 0xF (depth write) = !(flags & 0x10) for every element, opaque or blended.
@@ -1488,9 +1510,12 @@ void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& i
     }
     const bool translucent = inst.tint.a < 1.0f;
     // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
-    const std::int32_t flags = b.flags | (inst.ghost ? kGhostFlag : 0) |
-                               (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
-                               (translucent ? kTranslucentFlag : 0);
+    const std::uint32_t mapLight = lightOffset >= 0 ? static_cast<std::uint32_t>(lightOffset + 1) << kMapLightShift : 0;
+    const auto flags = std::bit_cast<std::int32_t>(
+        static_cast<std::uint32_t>(b.flags | (inst.ghost ? kGhostFlag : 0) |
+                                   (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
+                                   (translucent ? kTranslucentFlag : 0)) |
+        mapLight);
     const auto& st = inst.model->state[i];
     PushConstants pc{};
     pc.model = model;
@@ -1522,7 +1547,7 @@ void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera)
                            {m_uniforms.set(frame.frameSlot), m_textures.set(), *m_boneFrames[frame.frameSlot].set}, {});
     int boundPass = -1;
     int stateFlags = -1;
-    for (const auto& [instPtr, boneOffset] : m_visible) {
+    for (const auto& [instPtr, boneOffset, lightOffset] : m_visible) {
         const auto& inst = *instPtr;
         const glm::mat4 model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
         bool bound = false;
@@ -1539,7 +1564,7 @@ void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera)
                 cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
                 bound = true;
             }
-            drawBatch(cmd, inst, i, boneOffset, model, stateFlags);
+            drawBatch(cmd, inst, i, boneOffset, lightOffset, model, stateFlags);
         }
     }
 }
@@ -1574,7 +1599,7 @@ void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera
             model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
             boundInst = &inst;
         }
-        drawBatch(cmd, inst, e.sort.batch, e.boneOffset, model, stateFlags);
+        drawBatch(cmd, inst, e.sort.batch, e.boneOffset, e.lightOffset, model, stateFlags);
     }
 }
 

@@ -363,4 +363,148 @@ ModelLight mergeDirectionalLights(std::span<const GxDirectionalLight> lights) {
     };
 }
 
+namespace {
+
+// A colour's byte k (BGRA: 0 blue, 1 green, 2 red, 3 alpha).
+constexpr std::uint32_t channel(std::uint32_t bgra, int k) { return (bgra >> (8 * k)) & 0xFFu; }
+constexpr std::uint32_t withChannel(std::uint32_t bgra, int k, std::uint32_t value) {
+    return (bgra & ~(0xFFu << (8 * k))) | ((value & 0xFFu) << (8 * k));
+}
+
+// The client's x87 rounding of (v - 0.5): to nearest, ties to even (ROUND(v * 256 - 0.5) and the like).
+int roundDown(float v) { return static_cast<int>(std::nearbyint(v - 0.5f)); }
+
+glm::vec3 rgbOf(std::uint32_t bgra) {
+    return glm::vec3(static_cast<float>(channel(bgra, 2)), static_cast<float>(channel(bgra, 1)),
+                     static_cast<float>(channel(bgra, 0))) /
+           255.0f;
+}
+
+// A light colour as the client's DayNight keeps it, one byte per channel (BGRA, alpha 0).
+std::uint32_t bgraOf(const glm::vec3& rgb) {
+    const auto byte = [](float v) { return static_cast<std::uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    return byte(rgb.b) | (byte(rgb.g) << 8) | (byte(rgb.r) << 16);
+}
+
+// orig: 0x006ACC50: each colour channel moved towards `to` by alpha / 256 (all the way at 255), the alpha kept.
+std::uint32_t fadeTowards(std::uint32_t from, std::uint32_t to, std::uint32_t alpha) {
+    if (alpha == 0xFF) {
+        return (from & 0xFF000000u) | (to & 0x00FFFFFFu);
+    }
+    std::uint32_t out = from;
+    for (int k = 0; k < 3; ++k) {
+        const auto c = static_cast<int>(channel(from, k));
+        const int step = ((static_cast<int>(channel(to, k)) - c) * static_cast<int>(alpha)) >> 8;
+        out = withChannel(out, k, static_cast<std::uint32_t>(c + step));
+    }
+    return out;
+}
+
+} // namespace
+
+EntityColor wmoColorAt(const WmoTriangleColors& triangle, const glm::vec3& point, std::uint32_t rootAmbient,
+                       bool addAmbient) {
+    const auto& [a, b, c] = triangle.corners;
+    // orig: 0x009829B0 on the face normal: the axis it is largest along (z on a tie), and the plane across it
+    // (table 0x00D2DC00: (y, z), (z, x), (x, y)).
+    const glm::vec3 n = glm::abs(glm::cross(b - a, c - a));
+    int axis = 2;
+    if (n.x <= n.y) {
+        if (n.z < n.y) {
+            axis = 1;
+        }
+    } else if (n.z < n.x) {
+        axis = 0;
+    }
+    constexpr std::array<std::array<int, 2>, 3> kPlane{{{1, 2}, {2, 0}, {0, 1}}};
+    const auto [u, v] = kPlane.at(static_cast<std::size_t>(axis));
+    const float e1u = b[u] - a[u];
+    const float e1v = b[v] - a[v];
+    const float e2u = c[u] - a[u];
+    const float e2v = c[v] - a[v];
+    const float pu = point[u] - a[u];
+    const float pv = point[v] - a[v];
+    const float det = e2v * e1u - e1v * e2u;
+    if (det == 0.0f) {
+        // A degenerate triangle: the client divides by zero here; take the first corner's colour.
+        return EntityColor{.bgra = triangle.colors[0], .blendOutdoor = (triangle.faceFlags & 0x01) != 0};
+    }
+    const float inv = 1.0f / det;
+    constexpr float kOne = 256.0f;
+    int wb = roundDown((e2v * pu - pv * e2u) * inv * kOne);
+    int wc = roundDown((pv * e1u - e1v * pu) * inv * kOne);
+    int wa = 256 - wc - wb;
+    // A point outside the triangle: a negative weight is shared out over the other two (each denominator is above
+    // 256 then, never zero).
+    if (wb < 0) {
+        const int k = (wc * wb) / (wc + wa);
+        wc += k;
+        wa += wb - k;
+        wb = 0;
+    }
+    if (wc < 0) {
+        const int k = (wc * wb) / (wa + wb);
+        wb += k;
+        wa += wc - k;
+        wc = 0;
+    }
+    if (wa < 0) {
+        const int k = (wa * wb) / (wc + wb);
+        wc += wa - k;
+        wb += k;
+        wa = 0;
+    }
+    std::uint32_t out = 0;
+    for (int k = 0; k < 4; ++k) {
+        const auto mixed = (channel(triangle.colors[1], k) * static_cast<std::uint32_t>(wb) +
+                            channel(triangle.colors[0], k) * static_cast<std::uint32_t>(wa) +
+                            channel(triangle.colors[2], k) * static_cast<std::uint32_t>(wc)) >>
+                           8;
+        out = withChannel(out, k, mixed);
+    }
+    for (int k = 0; k < 3; ++k) {
+        std::uint32_t lit = channel(out, k) * 2 + (addAmbient ? channel(rootAmbient, k) : 0);
+        out = withChannel(out, k, std::min(lit, 0xFFu));
+    }
+    return EntityColor{.bgra = out, .blendOutdoor = (triangle.faceFlags & 0x01) != 0};
+}
+
+ModelLight interiorEntityLight(EntityColor color, const ModelLight& outdoor) {
+    // orig: 0x007C1AD0 with 168 and 96 (0x007C1C40).
+    constexpr std::uint32_t kDiffuseFloor = 0xA8;
+    constexpr std::uint32_t kAmbientCeiling = 0x60;
+    const std::uint32_t c = color.bgra;
+    std::uint32_t largest = std::max({channel(c, 0), channel(c, 1), channel(c, 2)});
+    if (largest == 0) {
+        largest = 1;
+    }
+    // The diffuse: the colour's value (HSV) raised so its largest channel is 168, the hue and saturation kept.
+    std::uint32_t diffuse = c;
+    if (largest < kDiffuseFloor) {
+        const float scale = static_cast<float>(kDiffuseFloor) / static_cast<float>(largest);
+        for (int k = 0; k < 3; ++k) {
+            const float raised = static_cast<float>(channel(c, k)) * scale;
+            diffuse = withChannel(diffuse, k, static_cast<std::uint32_t>(std::min(raised + 0.5f, 255.0f)));
+        }
+    }
+    // The ambient: lowered so its largest channel is 96 (0x009E30C0 = 255, 0x00AEEDEC = 0.5).
+    std::uint32_t ambient = c;
+    if (largest > kAmbientCeiling) {
+        const auto f = static_cast<std::uint32_t>(
+            roundDown(static_cast<float>(kAmbientCeiling) * 255.0f / static_cast<float>(largest)));
+        for (int k = 0; k < 3; ++k) {
+            ambient = withChannel(ambient, k, (channel(c, k) * f + 0xFF) >> 8);
+        }
+    }
+    if (color.blendOutdoor) {
+        if (const std::uint32_t alpha = channel(c, 3); alpha != 0) {
+            diffuse = fadeTowards(diffuse, bgraOf(outdoor.direct), alpha);
+            ambient = fadeTowards(ambient, bgraOf(outdoor.ambient), alpha);
+        }
+    }
+    // orig: 0x007C1150 lights from 0x00AEEDF0, the direction the light travels: (-0.3082, -0.3082, -0.9).
+    constexpr glm::vec3 kTowards(0.30822f, 0.30822f, 0.9f);
+    return ModelLight{.towards = kTowards, .direct = rgbOf(diffuse), .ambient = rgbOf(ambient)};
+}
+
 } // namespace ow::world

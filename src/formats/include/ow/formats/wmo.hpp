@@ -38,6 +38,8 @@ inline constexpr std::uint32_t kNoCollision = 0x80;
 // groups with 0x410080 (this | kAlwaysDraw | kNoCollision). No 3.3.5a WMO group sets this bit
 // (0 of 9,346 groups in 1,985 roots), but the client still tests it.
 inline constexpr std::uint32_t kNoCameraCollision = 0x400000;
+// The groups a map entity's link ray (0x007C25D0) and the camera's group walk (0x007D59B0) pass over.
+inline constexpr std::uint32_t kLinkSkip = kNoCollision | kAlwaysDraw | kNoCameraCollision;
 
 inline constexpr std::uint32_t kOutside = kExterior | kExteriorLit;
 inline constexpr std::uint32_t kNoPortalEntry = kExterior | kAlwaysDraw;
@@ -209,6 +211,13 @@ struct WmoGroup {
     // Height of the highest triangle straight below `point` (model space), searched through the BSP
     // tree, or nullopt if there is none. Used to find the group that contains a point.
     [[nodiscard]] std::optional<float> floorBelow(const std::array<float, 3>& point) const;
+    // The same with the triangle: the highest straight below `point` whose MOPY flags have none of `skipFlags`.
+    struct FaceBelow {
+        std::uint32_t face = 0;
+        float z = 0.0f;
+    };
+    [[nodiscard]] std::optional<FaceBelow> faceBelow(const std::array<float, 3>& point,
+                                                     std::uint8_t skipFlags = 0) const;
     // Calls f(face) for the triangles in BSP leaves that overlap the box [lo, hi] (model space). A
     // triangle may be reported more than once (it can sit in several leaves).
     template <typename F>
