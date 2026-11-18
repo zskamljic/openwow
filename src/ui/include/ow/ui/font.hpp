@@ -112,4 +112,15 @@ private:
 // codes; "||" is a literal bar and "|n" or "\n" a new line. Invalid UTF-8 bytes are skipped.
 void splitText(std::string_view text, std::vector<TextPiece>& out);
 
+// SetAlphaGradient's glyphs: splitText's glyphs of `text`, spaces included, line breaks and colour and link codes
+// not (measured on the original: "Hello world" has 11, "x\ny" and "|cffff0000ab|r" 2). Split into `pieces` (reused).
+[[nodiscard]] int gradientGlyphCount(std::string_view text, std::vector<TextPiece>& pieces);
+
+// The alpha byte SetAlphaGradient leaves on glyph `index` (counted as gradientGlyphCount counts) of a text whose
+// colour has the alpha byte `alpha` (orig: 0x006C78F0): whole before `start`; from it, each glyph's left edge and
+// right edge each a step of alpha / length (rounded) fainter than the edge before, down to 0; past start + length,
+// 0. A length of 0 leaves every glyph whole. The client sets the two edges' vertices apart; this is their mean,
+// as one glyph is drawn with one colour.
+[[nodiscard]] int textAlphaGradient(int index, int start, int length, int alpha);
+
 } // namespace ow::ui

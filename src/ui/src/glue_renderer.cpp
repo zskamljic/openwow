@@ -212,6 +212,9 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     if (laid == nullptr) {
         return;
     }
+    // The client's text object is made as the string is drawn; it draws the stored gradient without counting it as
+    // applied (measured: SetText, SetAlphaGradient(2, 1), a frame, SetAlphaGradient(2, 1) answers nil for "x\ny").
+    region.gradientText.built = true;
     const TextLayout& layout = laid->layout;
     const Font& glyphs = *laid->glyphs;
     const Font* outline = laid->outlined;
@@ -227,25 +230,41 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     // height below the line's top (14 and 16 pixels), not at the face's ascender (16 and 19).
     const float ascent = std::round(0.85f * static_cast<float>(layout.px));
     const std::span all(layout.glyphs);
+    // SetAlphaGradient fades the glyphs' vertices; the shadow and the outline fade with them here (not checked).
+    GlyphGradient gradient{
+        .start = region.gradientStart,
+        .length = std::max(0, static_cast<int>(region.gradientLength)),
+        .alpha = static_cast<int>(std::lround(std::clamp(spec.color.a, 0.0f, 1.0f) * 255.0f)),
+    };
     for (std::size_t i = 0; i < layout.lines.size(); ++i) {
         const TextLayout::Line& line = layout.lines[i];
         const glm::vec2 pen{std::floor(lineLeft(spec, r, line.width)) - static_cast<float>(shadowPen),
                             top + static_cast<float>(i * layout.lineStep) + ascent};
         const auto placed = all.subspan(line.first, line.count);
         if (hasShadow) {
-            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow);
+            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient);
         }
         if (outline != nullptr) {
-            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a));
+            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient);
         }
-        drawGlyphs(glyphs, placed, pen, color);
+        drawGlyphs(glyphs, placed, pen, color, gradient);
+        gradient.first += static_cast<int>(placed.size());
     }
 }
 
 void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen,
-                              glm::vec4 tint) {
+                              glm::vec4 tint, const GlyphGradient& gradient) {
+    int index = gradient.first;
     for (const auto& g : placed) {
-        m_draw->glyph(glyphs, pen.x + static_cast<float>(g.x), pen.y, g.codepoint, tint);
+        glm::vec4 faded = tint;
+        if (gradient.length > 0) {
+            const int alpha = textAlphaGradient(index++, gradient.start, gradient.length, gradient.alpha);
+            faded.a =
+                gradient.alpha > 0 ? tint.a * static_cast<float>(alpha) / static_cast<float>(gradient.alpha) : 0.0f;
+        }
+        if (faded.a > 0.0f) {
+            m_draw->glyph(glyphs, pen.x + static_cast<float>(g.x), pen.y, g.codepoint, faded);
+        }
     }
 }
 

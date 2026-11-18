@@ -94,6 +94,28 @@ void splitText(std::string_view text, std::vector<TextPiece>& out) {
     }
 }
 
+int gradientGlyphCount(std::string_view text, std::vector<TextPiece>& pieces) {
+    splitText(text, pieces);
+    return static_cast<int>(
+        std::ranges::count_if(pieces, [](const TextPiece& piece) { return piece.kind == TextPiece::Kind::Glyph; }));
+}
+
+// orig: 0x006C78F0 walks the glyphs' vertices (four a glyph): those before start * 4 get the alpha, then each odd
+// vertex lowers it by a step (so a glyph's right edge is a step under its left), and from (start + length) * 4 on
+// they keep what is left, 0 by then.
+int textAlphaGradient(int index, int start, int length, int alpha) {
+    if (length <= 0 || index < start) {
+        return alpha;
+    }
+    const int step = static_cast<int>(std::nearbyint(static_cast<float>(alpha) / static_cast<float>(length)));
+    const auto edge = [&](int steps) { return std::max(0, alpha - (steps * step)); };
+    const int fromStart = index - start;
+    if (fromStart >= length) {
+        return edge(2 * length);
+    }
+    return (edge(2 * fromStart) + edge((2 * fromStart) + 1) + 1) / 2;
+}
+
 namespace {
 
 struct LibraryDeleter {

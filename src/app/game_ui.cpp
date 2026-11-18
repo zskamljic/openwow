@@ -12,6 +12,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
@@ -45,7 +46,8 @@ constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any 
 // The commands the bindings run for now: the action bars' (T-0328), opening the chat edit box (T-0329), the
 // movement keys and the game menu (T-0341: Escape's TOGGLEGAMEMENU also stops a cast, drops a spell's targeting and
 // clears the target, in FrameXML's ToggleGameMenu), the bags (T-0472: B, F8-F12 and Shift-B toggle FrameXML's
-// ContainerFrames). The rest (targeting, the camera, the other windows) still go to the HUD.
+// ContainerFrames), the quest log (T-0473: L, FrameXML's ToggleFrame(QuestLogFrame)). The rest (targeting, the camera,
+// the other windows) still go to the HUD.
 bool isActionCommand(std::string_view command) {
     for (const std::string_view prefix :
          {"ACTIONBUTTON", "MULTIACTIONBAR", "BONUSACTIONBUTTON", "SHAPESHIFTBUTTON", "ACTIONPAGE"}) {
@@ -54,11 +56,11 @@ bool isActionCommand(std::string_view command) {
         }
     }
     static constexpr auto kCommands = std::to_array<std::string_view>({
-        "NEXTACTIONPAGE", "PREVIOUSACTIONPAGE", "OPENCHAT",      "OPENCHATSLASH", "REPLY",      "REPLY2",
-        "MOVEFORWARD",    "MOVEBACKWARD",       "TURNLEFT",      "TURNRIGHT",     "STRAFELEFT", "STRAFERIGHT",
-        "JUMP",           "SITORSTAND",         "TOGGLEAUTORUN", "PITCHUP",       "PITCHDOWN",  "TOGGLERUN",
-        "TOGGLEGAMEMENU", "TOGGLEBACKPACK",     "TOGGLEBAG1",    "TOGGLEBAG2",    "TOGGLEBAG3", "TOGGLEBAG4",
-        "OPENALLBAGS",    "TOGGLEKEYRING",
+        "NEXTACTIONPAGE", "PREVIOUSACTIONPAGE", "OPENCHAT",       "OPENCHATSLASH", "REPLY",      "REPLY2",
+        "MOVEFORWARD",    "MOVEBACKWARD",       "TURNLEFT",       "TURNRIGHT",     "STRAFELEFT", "STRAFERIGHT",
+        "JUMP",           "SITORSTAND",         "TOGGLEAUTORUN",  "PITCHUP",       "PITCHDOWN",  "TOGGLERUN",
+        "TOGGLEGAMEMENU", "TOGGLEBACKPACK",     "TOGGLEBAG1",     "TOGGLEBAG2",    "TOGGLEBAG3", "TOGGLEBAG4",
+        "OPENALLBAGS",    "TOGGLEKEYRING",      "TOGGLEQUESTLOG",
     });
     return std::ranges::contains(kCommands, command);
 }
@@ -836,6 +838,30 @@ bool HudWorld::hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) cons
     return slots != nullptr && std::ranges::any_of(*slots, [&](const auto& entry) {
                return entry.second.slot.spellId == spellId && (entry.second.slot.flags & net::aura_flag::Positive) != 0;
            });
+}
+
+// orig: 0x007246A0 walks the player's aura slots (once its aura-type set has 291) and reads each aura's Spell.dbc
+// record's three effects.
+float HudWorld::questXpRate() const {
+    constexpr std::uint32_t kModXpQuestPct = 291;
+    float rate = 1.0f;
+    const auto* slots = m_session->spells().aurasOf(player());
+    if (slots == nullptr || m_db == nullptr) {
+        return rate;
+    }
+    const auto spells = m_db->table<db::schema::Spell>();
+    if (!spells) {
+        return rate;
+    }
+    for (const auto& entry : *slots) {
+        const auto row = spells->get().find(entry.second.slot.spellId);
+        for (std::size_t e = 0; row && e < 3; ++e) {
+            if (row->getUInt32(db::schema::Spell::kEffectApplyAuraName0 + (e * 4)) == kModXpQuestPct) {
+                rate += static_cast<float>(row->getInt32(db::schema::Spell::kEffectBasePoints0 + (e * 4)) + 1) * 0.01f;
+            }
+        }
+    }
+    return rate;
 }
 
 std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui::AuraQuery& query) const {

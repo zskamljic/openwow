@@ -374,12 +374,20 @@ int getPoint(lua_State* L) {
 
 int setParent(lua_State* L) {
     ScriptObject& object = self(L);
-    if (!object.isFrame()) {
-        return 0; // a region keeps its frame until T-0114 moves regions
-    }
-    auto& frame = *asFrame(&object);
     ScriptObject* parent = objectArgument(L, 2);
     Frame* newParent = asFrame(parent);
+    if (!object.isFrame()) {
+        // A FontString or Texture: no nil parent; a loop cannot form below a region, which has no children.
+        if (newParent == nullptr) {
+            return lua::raise(L, "{}:SetParent(): Cannot set a 'nil' parent for fonts or textures",
+                              displayName(object));
+        }
+        if (auto* region = dynamic_cast<Region*>(&object)) {
+            region->reparent(*newParent);
+        }
+        return 0;
+    }
+    auto& frame = *asFrame(&object);
     // orig: Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the frame.
     if (!frame.reparent(newParent)) {
         return lua::raise(L, "{}:SetParent(): Would create a loop parenting to {}", displayName(frame),
@@ -579,8 +587,40 @@ int getVertexColor(lua_State* L) { return pushColor(L, regionSelf(L).vertexColor
 int setRegionText(lua_State* L) {
     Region& region = regionSelf(L);
     region.text = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
+    region.gradientText = {};
     owner(L).updateTextSize(region);
     return 0;
+}
+// SetAlphaGradient(start, length) (orig: 0x0048D0F0 -> 0x00482230 -> 0x006C78F0): keeps both (truncated, as
+// shorts) for the drawing and answers 1, or nil when the string's text object (Region::gradientText) refuses them:
+// either negative, or `start` past its glyphs. A string without one (empty, hidden, not drawn since SetText) and a
+// repeat of the values it took last answer 1. All measured on the original (docs/re/ui.md "SetAlphaGradient").
+int setAlphaGradient(lua_State* L) {
+    Region& region = regionSelf(L);
+    if (lua_isnumber(L, 2) == 0 || lua_isnumber(L, 3) == 0) {
+        return lua::raise(L, "Usage: {}:SetAlphaGradient(start, length)", displayName(region));
+    }
+    const int start = static_cast<int>(lua_tonumber(L, 2));
+    const int length = static_cast<int>(lua_tonumber(L, 3));
+    region.gradientStart = static_cast<std::int16_t>(start);
+    region.gradientLength = static_cast<std::int16_t>(length);
+    bool fading = true;
+    auto& text = region.gradientText;
+    if (!region.text.empty() && text.built) {
+        if (start < 0 || length < 0) {
+            fading = false;
+        } else if (text.applied != std::pair{start, length}) {
+            text.applied = {start, length};
+            thread_local std::vector<TextPiece> pieces;
+            fading = start < gradientGlyphCount(region.text, pieces);
+        }
+    }
+    if (fading) {
+        lua_pushnumber(L, 1);
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
 }
 int getRegionText(lua_State* L) {
     pushString(L, regionSelf(L).text);
@@ -599,6 +639,7 @@ int formatText(lua_State* L, std::string& out) {
 int setRegionFormattedText(lua_State* L) {
     Region& region = regionSelf(L);
     const int results = formatText(L, region.text);
+    region.gradientText = {};
     owner(L).updateTextSize(region);
     return results;
 }
@@ -809,7 +850,7 @@ constexpr std::array<luaL_Reg, 12> kTextureMethods{
     luaL_Reg{.name = "SetGradientAlpha", .func = accept},
     luaL_Reg{.name = "SetTexCoordModifiesRect", .func = accept},
 };
-constexpr std::array<luaL_Reg, 23> kFontStringMethods{
+constexpr std::array<luaL_Reg, 24> kFontStringMethods{
     luaL_Reg{.name = "SetText", .func = setRegionText},
     luaL_Reg{.name = "GetText", .func = getRegionText},
     luaL_Reg{.name = "SetFormattedText", .func = setRegionFormattedText},
@@ -833,6 +874,7 @@ constexpr std::array<luaL_Reg, 23> kFontStringMethods{
     luaL_Reg{.name = "SetTextHeight", .func = setTextHeight},
     luaL_Reg{.name = "GetStringWidth", .func = getStringWidth},
     luaL_Reg{.name = "GetStringHeight", .func = getStringHeight},
+    luaL_Reg{.name = "SetAlphaGradient", .func = setAlphaGradient},
 };
 // A <Font> object's own (orig: the CSimpleFont table): the font settings, without a place or a text.
 constexpr std::array kFontMethods{

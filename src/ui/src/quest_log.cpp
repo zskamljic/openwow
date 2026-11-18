@@ -344,8 +344,21 @@ std::optional<QuestLog::Objective> QuestLog::killObjective(const GameWorld& worl
 
 namespace {
 
+// An objective item's name; " " (0x009E1050) while the cache has none, the item then put in `waiting`: the cache's
+// answer fires QUEST_LOG_UPDATE (0x005DEA40, GetQuestLogLeaderBoard's item callback).
+std::string itemName(const GameWorld& world, std::uint32_t item, std::vector<std::uint32_t>& waiting) {
+    if (const auto* stats = world.item(item)) {
+        return stats->name;
+    }
+    if (std::ranges::find(waiting, item) == waiting.end()) {
+        waiting.push_back(item);
+    }
+    return " ";
+}
+
 /// The item objectives (an item that is the quest's own source item, needed fewer than twice, is skipped).
-std::optional<QuestLog::Objective> itemObjective(const GameWorld& world, const net::QuestRecord& q, int n, int& p) {
+std::optional<QuestLog::Objective> itemObjective(const GameWorld& world, const net::QuestRecord& q, int n, int& p,
+                                                 std::vector<std::uint32_t>& waiting) {
     for (std::size_t i = 0; i < 6 && p < n; ++i) {
         const auto item = static_cast<std::int32_t>(q.requiredItems[i]);
         if (item < 1 || (q.requiredItems[i] == q.sourceItem && q.requiredItemCounts[i] < 2) || ++p != n) {
@@ -353,26 +366,25 @@ std::optional<QuestLog::Objective> itemObjective(const GameWorld& world, const n
         }
         const auto need = static_cast<std::int32_t>(q.requiredItemCounts[i]);
         const auto have = std::min<std::int64_t>(world.itemCount(q.requiredItems[i]), need);
-        const auto* stats = world.item(q.requiredItems[i]);
         QuestLog::Objective o = objectiveOf("item", need <= have);
         o.key = "QUEST_ITEMS_NEEDED";
-        o.args = {stats != nullptr ? stats->name : std::string(" "), number(have), number(need)};
+        o.args = {itemName(world, q.requiredItems[i], waiting), number(have), number(need)};
         return o;
     }
     return std::nullopt;
 }
 
 /// The source items a quest not yet complete still needs.
-std::optional<QuestLog::Objective> sourceObjective(const GameWorld& world, const net::QuestRecord& q, int n, int& p) {
+std::optional<QuestLog::Objective> sourceObjective(const GameWorld& world, const net::QuestRecord& q, int n, int& p,
+                                                   std::vector<std::uint32_t>& waiting) {
     for (std::size_t i = 0; i < 4 && p < n; ++i) {
         if (static_cast<std::int32_t>(q.requiredSourceItems[i]) < 1 || ++p != n) {
             continue;
         }
         const auto have = world.itemCount(q.requiredSourceItems[i]);
-        const auto* stats = world.item(q.requiredSourceItems[i]);
         QuestLog::Objective o = objectiveOf("item", have > 0);
         o.key = "QUEST_INTERMEDIATE_ITEMS_NEEDED";
-        o.args = {stats != nullptr ? stats->name : std::string(" "), number(have)};
+        o.args = {itemName(world, q.requiredSourceItems[i], waiting), number(have)};
         return o;
     }
     return std::nullopt;
@@ -409,12 +421,12 @@ std::optional<QuestLog::Objective> QuestLog::objective(GameWorld& world, std::ui
     if (auto o = killObjective(world, *q, *fields, n, p)) {
         return o;
     }
-    if (auto o = itemObjective(world, *q, n, p)) {
+    if (auto o = itemObjective(world, *q, n, p, m_waitingItems)) {
         return o;
     }
     const bool complete = isComplete(world, row, true);
     if (!complete) {
-        if (auto o = sourceObjective(world, *q, n, p)) {
+        if (auto o = sourceObjective(world, *q, n, p, m_waitingItems)) {
             return o;
         }
     }
@@ -502,6 +514,13 @@ void QuestLog::pollCaches(GameWorld& world, std::vector<Event>& events) {
     std::erase_if(m_waitingNames, [&](std::int32_t id) {
         const auto entry = static_cast<std::uint32_t>(id) & 0x7FFFFFFF;
         const bool known = !(id < 0 ? world.gameObjectName(entry) : world.creatureName(entry)).empty();
+        if (known) {
+            requestUpdate();
+        }
+        return known;
+    });
+    std::erase_if(m_waitingItems, [&](std::uint32_t item) {
+        const bool known = world.item(item) != nullptr;
         if (known) {
             requestUpdate();
         }
@@ -793,6 +812,29 @@ void QuestLog::sortRows(GameWorld& world) {
             }
         }
     }
+}
+
+int questRewardXp(const db::Database& db, std::int32_t questLevel, std::uint32_t xpId, std::int32_t playerLevel) {
+    constexpr std::uint32_t kColumns = 10; // QuestXP.dbc's Difficulty[10] after its id
+    const std::int32_t level = questLevel == -1 ? playerLevel : questLevel;
+    const auto table = db.table<db::schema::QuestXP>();
+    const auto row = table && level >= 0 ? table->get().find(static_cast<std::uint32_t>(level)) : std::nullopt;
+    if (!row || xpId >= kColumns) { // the client reads past the row for a column of 10 or more
+        return 0;
+    }
+    const int gap = ((level - playerLevel) * 2) + 20;
+    const int tenths = std::clamp(gap, 1, 10);
+    const int xp = static_cast<int>(row->getUInt32(4 + (xpId * 4))) * tenths / 10;
+    if (xp <= 100) {
+        return (xp + 2) / 5 * 5;
+    }
+    if (xp <= 500) {
+        return (xp + 5) / 10 * 10;
+    }
+    if (xp <= 1000) {
+        return (xp + 12) / 25 * 25;
+    }
+    return (xp + 25) / 50 * 50;
 }
 
 } // namespace ow::ui

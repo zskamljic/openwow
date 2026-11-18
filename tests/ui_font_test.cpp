@@ -134,3 +134,20 @@ TEST_CASE("ui fonts: text measures what the original's does" * doctest::skip(!ow
           doctest::Approx(24.32f));
     CHECK(size(font(18, 2, 2.0f), "line one\nline two").second == doctest::Approx(38.4f)); // 2 x 28 + 4
 }
+
+// orig: 0x006C78F0's walk over the glyphs' vertices, a glyph's two edges a step apart (T-0473).
+TEST_CASE("ui fonts: SetAlphaGradient's fade over the glyphs") {
+    using ow::ui::textAlphaGradient;
+    CHECK(textAlphaGradient(5, 3, 0, 255) == 255);  // no length: whole
+    CHECK(textAlphaGradient(2, 3, 30, 255) == 255); // before the start
+    // step = round(255 / 30) = 8 (8.5 to even): left edge 255, right edge 247
+    CHECK(textAlphaGradient(3, 3, 30, 255) == 251);
+    CHECK(textAlphaGradient(4, 3, 30, 255) == 235); // 239 and 231
+    CHECK(textAlphaGradient(18, 3, 30, 255) == 11); // 15 and 7
+    CHECK(textAlphaGradient(19, 3, 30, 255) == 0);  // both under 0
+    CHECK(textAlphaGradient(40, 3, 30, 255) == 0);  // past start + length
+    std::vector<ow::ui::TextPiece> pieces;
+    CHECK(ow::ui::gradientGlyphCount("Hello world", pieces) == 11);
+    CHECK(ow::ui::gradientGlyphCount("x\ny", pieces) == 2);
+    CHECK(ow::ui::gradientGlyphCount("|cffff0000ab|r", pieces) == 2);
+}

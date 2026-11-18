@@ -572,3 +572,72 @@ TEST_CASE("frame methods: SimpleHTML lays its text out as blocks") {
     REQUIRE(plain->html.content.size() == 1); // the old content is gone
     CHECK(plain->html.content[0]->text == "a");
 }
+
+TEST_CASE("frame methods: SetParent moves a FontString or Texture to the new frame; nil is refused") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="Old" hidden="true">
+    <Layers><Layer level="ARTWORK"><FontString name="$parentText" text="x"/></Layer></Layers>
+  </Frame>
+  <Frame name="New"/>
+  <Script>
+    V0 = tostring(OldText:IsVisible())
+    OldText:SetParent(New)
+    V1 = tostring(OldText:IsVisible()) .. " " .. OldText:GetParent():GetName()
+    V2 = select('#', Old:GetRegions()) .. select('#', New:GetRegions())
+    local ok, err = pcall(OldText.SetParent, OldText, nil)
+    V3 = tostring(err)
+    New:Hide()
+    V4 = tostring(OldText:IsVisible())
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("V0") == "false");
+    CHECK(ui.global("V1") == "true New");
+    CHECK(ui.global("V2") == "01");
+    // the original's message, measured (T-0473)
+    CHECK(ui.global("V3").ends_with("OldText:SetParent(): Cannot set a 'nil' parent for fonts or textures"));
+    CHECK(ui.global("V4") == "false");
+}
+
+// The answers measured on the original (T-0473): 1 until the string is drawn after SetText, then nil for negative
+// values or a start past its glyphs (spaces count, line breaks and colour codes do not), 1 for a repeat.
+TEST_CASE("frame methods: SetAlphaGradient answers as the original's text object does") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="G">
+    <Layers><Layer level="ARTWORK"><FontString name="$parentText" text="Hello world"/></Layer></Layers>
+  </Frame>
+</Ui>)");
+    ow::ui::Region* text = nullptr;
+    for (ow::ui::Region* r : ui.registry.findFrame("G")->regions()) {
+        text = r;
+    }
+    REQUIRE(text != nullptr);
+    const auto answers = [&](const char* calls) {
+        REQUIRE(ui.vm.run(std::string("local t = {} for _, a in ipairs({") + calls +
+                              "}) do t[#t + 1] = tostring(GText:SetAlphaGradient(a[1], a[2])) end A = "
+                              "table.concat(t, ' ')",
+                          "test"));
+        return ui.global("A");
+    };
+    CHECK(answers("{11, 30}, {-1, 5}") == "1 1"); // not drawn yet
+    text->gradientText.built = true;              // as GlueRenderer::drawText does
+    CHECK(answers("{0, 0}, {10, 30}, {11, 30}, {12, 30}, {-1, 5}, {3, -1}, {5, 5}, {5, 5}, {11, 30}, {11, 30}") ==
+          "1 1 nil nil nil nil 1 1 nil 1");
+    CHECK(text->gradientStart == 11);
+    CHECK(text->gradientLength == 30);
+    REQUIRE(ui.vm.run("GText:SetText('x\\ny')", "test"));
+    CHECK(answers("{2, 1}") == "1"); // SetText dropped the text object
+    text->gradientText.built = true;
+    CHECK(answers("{2, 1}, {1, 1}") == "nil 1");
+    REQUIRE(ui.vm.run("GText:SetText('|cffff0000ab|r')", "test"));
+    text->gradientText.built = true;
+    CHECK(answers("{2, 1}, {1, 1}") == "nil 1");
+    REQUIRE(ui.vm.run("GText:SetText('')", "test"));
+    text->gradientText.built = true;
+    CHECK(answers("{50, 3}") == "1"); // no text, no text object
+    CHECK_FALSE(ui.vm.run("GText:SetAlphaGradient(1)", "test"));
+    INFO(errors(ui));
+    CHECK(errors(ui).find("Usage: GText:SetAlphaGradient(start, length)") != std::string::npos);
+}

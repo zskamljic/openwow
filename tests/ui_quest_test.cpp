@@ -2,12 +2,16 @@
 /// The quest dialog (QuestFrame.cpp) and the quest log (QuestLog.cpp) as FrameXML reads them (T-0335): the giver's
 /// packets and buttons, the log built from the player's fields and the questcache, the objectives, the watches and
 /// the events. docs/re/quests.md.
+#include "test_env.hpp"
 #include "ui_fixture.hpp"
 
+#include "ow/db/database.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/quest_log.hpp"
 #include "ow/ui/quest_text.hpp"
+#include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
@@ -308,4 +312,18 @@ TEST_CASE("quest dialog: a reward choice is required; the completion's messages,
     CHECK(ui.world.posted[0].notice == "ERR_QUEST_COMPLETE_S");
     CHECK(ui.world.posted[1].notice == "ERR_QUEST_REWARD_EXP_I");
     CHECK(ui.world.posted[1].noticeArgs == std::vector<std::string>{"355"});
+}
+
+// GetQuestLogRewardXP's base (0x005E0420) for Owcastbar (level 10) as the original showed it (T-0473): quests 5545
+// (level 9, RewardXPDifficulty 5), 33 (level 2, 5) and 18 (level 4, 6).
+TEST_CASE("quest log: a quest's experience from QuestXP.dbc and the level gap" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    CHECK(ow::ui::questRewardXp(db, 9, 5, 10) == 775);
+    CHECK(ow::ui::questRewardXp(db, 2, 5, 10) == 70);
+    CHECK(ow::ui::questRewardXp(db, 4, 6, 10) == 360);
+    CHECK(ow::ui::questRewardXp(db, -1, 5, 9) == ow::ui::questRewardXp(db, 9, 5, 9)); // -1: the player's level
+    CHECK(ow::ui::questRewardXp(db, 9, 10, 10) == 0);                                 // no such column
 }

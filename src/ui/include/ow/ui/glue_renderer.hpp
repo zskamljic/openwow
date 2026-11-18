@@ -77,7 +77,16 @@ private:
     const LaidText* laidOut(const Region& region, float pixelsPerUnit);
     void drawTexture(const DrawItem& item, const Rect& r);
     void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
-    void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint);
+    // A FontString's SetAlphaGradient over one line (Region::gradientStart/Length): `first` is the line's first
+    // glyph as gradientGlyphCount counts them, `alpha` the text colour's alpha byte the fade starts from.
+    struct GlyphGradient {
+        int start = 0;
+        int length = 0; // 0: none
+        int alpha = 255;
+        int first = 0;
+    };
+    void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint,
+                    const GlyphGradient& gradient);
     // The font rasterised for `spec` at `px`, or its outline (`outline` pixels; 0: the glyphs).
     [[nodiscard]] const Font* font(const FontSpec& spec, int px, int outline) const;
 

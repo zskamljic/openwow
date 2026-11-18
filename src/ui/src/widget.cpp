@@ -167,6 +167,15 @@ FontObject* FrameRegistry::findFont(std::string_view name) const {
     return it != m_namedFonts.end() ? it->second : nullptr;
 }
 
+void Region::reparent(Frame& to) {
+    if (parent() == &to) {
+        return;
+    }
+    parent()->removeRegion(*this);
+    setParent(&to);
+    to.addRegion(*this);
+}
+
 bool Frame::reparent(Frame* parent) {
     for (const Frame* f = parent; f != nullptr; f = f->parent()) {
         if (f == this) {

@@ -613,6 +613,9 @@ public:
     // --- tooltips (T-0333; docs/re/tooltip.md) -------------------------------------------------------------
     /// The client's tables (Spell.dbc and the rest the tooltips read); null without them.
     [[nodiscard]] virtual const db::Database* database() const { return nullptr; }
+    /// The player's quest experience rate (orig: 0x007246A0): 1 plus, for each effect of type 291
+    /// (MOD_XP_QUEST_PCT) among the player's auras, its Spell.dbc base points + 1 hundredths.
+    [[nodiscard]] virtual float questXpRate() const { return 1.0f; }
     /// A spell's cost, reach, cast time and cooldown for the player, its rules applied; nullopt for no such spell.
     [[nodiscard]] virtual std::optional<SpellNumbers> spellNumbers(std::uint32_t /*id*/) const { return std::nullopt; }
     /// Whether the spell reaches `unit` (orig: Spell_C_CheckTargetAndRange 0x00809610): nothing when the unit is not

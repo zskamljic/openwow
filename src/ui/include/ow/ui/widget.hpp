@@ -133,6 +133,10 @@ private:
 class Region : public ScriptObject {
 public:
     using ScriptObject::ScriptObject;
+    /// SetParent on a FontString or Texture (orig: Script_SetParent 0x0049CBD0's virtual +0x20): the region moves to
+    /// `to`'s regions, drawn and shown with it from now on, in the layer it had. The frame it leaves keeps it as a
+    /// named part (GetNormalTexture and the like) if it was one.
+    void reparent(Frame& to);
     std::string text;                     ///< FontString:SetText
     std::string texture;                  ///< Texture:SetTexture (a path), or empty
     FontSpec font;                        ///< FontString: its font (from the font object it inherits, then its own XML)
@@ -155,6 +159,19 @@ public:
     bool horizTile = false;
     bool vertTile = false;
     float rotation = 0.0f; ///< Texture:SetRotation, radians; kept, not drawn yet
+    /// FontString:SetAlphaGradient(start, length) (orig: 0x0048D0F0, kept as shorts at +0x11C/+0x11E): the
+    /// glyphs before `start` are drawn whole, the next ones fade out over the gradient (textAlphaGradient,
+    /// font.hpp), the rest are hidden. A length of 0 draws the whole text.
+    std::int16_t gradientStart = 0;
+    std::int16_t gradientLength = 0;
+    /// The client's text object as far as SetAlphaGradient sees it (CSimpleFontString +0xFC): made when the string
+    /// is drawn (GlueRenderer::drawText) and dropped by SetText; `applied` is the (start, length) it took last
+    /// (+0x68/+0x6C). Without it SetAlphaGradient answers 1 (measured: a hidden or not yet drawn string).
+    struct GradientText {
+        bool built = false;
+        std::optional<std::pair<int, int>> applied;
+    };
+    mutable GradientText gradientText; // NOLINT(*-non-private-member-variables-in-classes) the renderer's to set
 };
 
 /// A <Font> object (CSimpleFont): a named font that FontStrings inherit or SetFontObject.

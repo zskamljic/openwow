@@ -283,10 +283,22 @@ int getQuestLogRewardMoney(lua_State* L) {
     lua_pushnumber(L, money);
     return 1;
 }
-// GetQuestLogRewardXP() (0x005E49B0): the client works it out from QuestXP.dbc, the levels and the group
-// (0x005E0420); not done yet: 0, which QuestInfo shows as no experience.
+// GetQuestLogRewardXP() (0x005E49B0): below the player's maximum level, questRewardXp for the selection, times the
+// player's quest experience rate (GameWorld::questXpRate), rounded. The client also triples it for a party member
+// within 10000 yards (0x00AD1238; squared distance, so 100) linked by Refer-a-Friend, near enough in level; the party
+// is not kept yet (T-0467), so that part is left out.
 int getQuestLogRewardXP(lua_State* L) {
-    lua_pushnumber(L, 0);
+    const GameWorld* world = lua::worldOf(L);
+    const auto* q = recordOf(L, logOf(L).selection());
+    const auto* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    double xp = 0;
+    if (q != nullptr && self != nullptr && world->database() != nullptr &&
+        self->u32(uf::UNIT_FIELD_LEVEL) < self->u32(uf::PLAYER_FIELD_MAX_LEVEL)) {
+        const int reward = questRewardXp(*world->database(), q->level, q->xpId,
+                                         static_cast<std::int32_t>(self->u32(uf::UNIT_FIELD_LEVEL)));
+        xp = std::round(static_cast<float>(reward) * world->questXpRate());
+    }
+    lua_pushnumber(L, xp);
     return 1;
 }
 // GetQuestLogRewardHonor() (0x005E4B70): the honor plus the multiplier's share (0x00737F30 of it, not done: 0).
@@ -524,6 +536,26 @@ int sortQuestWatches(lua_State* L) {
     return 1;
 }
 
+// The quest's reward reputation rows. ProcessQuestLogRewardFactions (0x005DF8A0) copies the selected quest's five
+// reward factions, values and overrides into the rows QuestFrame_SetReputationRows (0x0058D050) builds:
+// QuestFactionReward's amount, the faction's rank caps and its parent and children's spillover (0x0058C790), up to
+// ten rows read back by GetNumQuestLogRewardFactions (0x005DF910) and GetQuestLogRewardFactionInfo (0x005DF940,
+// an index out of 1..10 gives 0, 0). The quest cache does not keep the reward factions yet (T-0481), so openwow
+// has no rows: 3.3.5's FrameXML calls only ProcessQuestLogRewardFactions (QuestInfo_DoReputations has no caller).
+int processQuestLogRewardFactions(lua_State* /*L*/) { return 0; }
+int getNumQuestLogRewardFactions(lua_State* L) {
+    lua_pushnumber(L, 0);
+    return 1;
+}
+int getQuestLogRewardFactionInfo(lua_State* L) {
+    if (lua_isnumber(L, 1) == 0) {
+        return lua::raise(L, "Usage: Script_GetQuestLogRewardFactionInfo(index)");
+    }
+    lua_pushnumber(L, 0);
+    lua_pushnumber(L, 0);
+    return 2;
+}
+
 constexpr auto kQuestLogGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumQuestLogEntries", .func = getNumQuestLogEntries},
     {.name = "GetQuestLogTitle", .func = getQuestLogTitle},
@@ -552,6 +584,9 @@ constexpr auto kQuestLogGlobals = std::to_array<luaL_Reg>({
     {.name = "GetQuestLogRewardArenaPoints", .func = getQuestLogRewardArenaPoints},
     {.name = "GetQuestLogRewardSpell", .func = getQuestLogRewardSpell},
     {.name = "GetQuestLogRewardTitle", .func = getQuestLogRewardTitle},
+    {.name = "ProcessQuestLogRewardFactions", .func = processQuestLogRewardFactions},
+    {.name = "GetNumQuestLogRewardFactions", .func = getNumQuestLogRewardFactions},
+    {.name = "GetQuestLogRewardFactionInfo", .func = getQuestLogRewardFactionInfo},
     {.name = "GetQuestLogSpellLink", .func = getQuestLogSpellLink},
     {.name = "GetQuestLink", .func = getQuestLink},
     {.name = "IsUnitOnQuest", .func = isUnitOnQuest},

@@ -205,7 +205,10 @@ Handlers may create frames, register events and reparent frames while the tree i
 `OnShow`/`OnHide` reach the children the frame had before its handler ran (and still has), and events
 go to a copy of the registered list. `SetParent` refuses a loop as the client does (`Script_SetParent`
 @ `0x0049CBD0` walks up from the new parent): `"%s:SetParent(): Would create a loop parenting to %s"`,
-raised through `luaL_error` (`0x0084F280`).
+raised through `luaL_error` (`0x0084F280`). The same function serves FontStrings and Textures (T-0473): one
+moves to the new frame's regions (shown, drawn and faded with it, in its layer); nil raises "%s:SetParent(): Cannot
+set a 'nil' parent for fonts or textures" (measured). QuestInfo_Display moves QuestInfoTitleHeader and the other
+texts into QuestLogDetailScrollChildFrame this way.
 
 `CreateFrame` needs the XML loader, which applies the templates: the loader registers itself as the
 `FrameScript`'s `FrameFactory` and withdraws when it is destroyed, so a running UI keeps its loader;
@@ -403,6 +406,19 @@ client data for the measured strings.
 Not done: `|T` textures in text, `nonspacewrap`/`indented`, the vertical justification and the monochrome
 bitmap widths (no glue font uses them); kerning for THICK (unchecked); fonts other than FRIZQT__ (none were
 compared).
+
+### SetAlphaGradient (T-0473)
+
+`FontString:SetAlphaGradient(start, length)` (`0x0048D0F0`) keeps both as shorts (+0x11C/+0x11E, `0x00482230`) and
+hands them to the string's text object (+0xFC) when it has one (`0x006C78F0`, +0x68/+0x6C the values it took). That
+walks the glyphs' vertices, four a glyph: before `start` x 4 the colour's alpha, then a step of alpha / length
+(rounded to even) off on each odd vertex down to 0, and from (start + length) x 4 what is left. Lua gets 1, or nil
+when the text object answers 2: a negative value, or `start` at or past its glyphs. Measured on the original: the
+text object exists only once the string has been drawn since its last SetText (a hidden or new string answers 1);
+spaces count as glyphs, line breaks and colour codes do not ("Hello world" 11, "x\ny" 2); a repeat of the values it
+took last answers 1 ("Hello wor": 11, 30 nil, again 1); drawing it does not count as taking them. Ours draws a glyph
+with the mean of its two edges and fades the shadow and outline along. QuestInfo.lua fades a quest's description
+in with it; its missing method aborted QuestLog_Update before the rows were filled.
 
 ## Drawing (T-0218)
 
@@ -1146,6 +1162,8 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
   object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
+- CreateFontString/CreateTexture take no layer or template (T-0480); fonts are rasterised without the frame's
+  effective scale (T-0478); scroll frames neither scroll nor clip (T-0479).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
   `EnumerateFrames` does not see them - the client counts regions separately too.
 - The add-on checks (dependencies, `## Interface`, SavedVariables) and taint on templates (the

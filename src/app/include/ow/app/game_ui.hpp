@@ -218,6 +218,7 @@ public:
     void leaveChannel(std::string_view name) override;
     // Tooltips (T-0333): the database, the spell rules' numbers and the player's stats.
     [[nodiscard]] const db::Database* database() const override { return m_db; }
+    [[nodiscard]] float questXpRate() const override;
     [[nodiscard]] std::optional<ui::SpellNumbers> spellNumbers(std::uint32_t id) const override;
     [[nodiscard]] std::optional<bool> spellInRange(std::uint32_t spell, std::uint64_t unit) const override;
     [[nodiscard]] ui::SpellTextContext spellTextContext() const override;

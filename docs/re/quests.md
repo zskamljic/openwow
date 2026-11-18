@@ -116,6 +116,30 @@ record has one, else the cached name: QUEST_MONSTERS_KILLED / QUEST_OBJECTS_FOUN
 while not complete (QUEST_INTERMEDIATE_ITEMS_NEEDED), the players slain, the reputation, and for a complete quest
 without any of these the objectives text ("log"). A name the cache does not have yet is " " and its answer fires
 QUEST_LOG_UPDATE. GetNumQuestLeaderBoards (`0x005E1300`) counts the same; with none it is 1 for a complete quest.
+Items too (T-0473): GetQuestLogLeaderBoard (`0x005E5F60`) passes the item cache the callback `0x005DEA40`, which fires
+QUEST_LOG_UPDATE (event 0x125) when the record arrives, so " : 0/8" becomes "Tough Wolf Meat: 0/8" by itself (the
+original shows " : 0/8" too while the item is not cached).
+
+### The experience reward (`0x005E49B0`, GetQuestLogRewardXP; T-0473)
+
+Only below the player's maximum level (PLAYER_FIELD_MAX_LEVEL): `0x005E0420` reads QuestXP.dbc's row for the quest's
+level (+0x08; -1 is the player's), column RewardXPDifficulty (+0x30, record +4 + 4 x column), times
+clamp((questLevel - playerLevel) x 2 + 20, 1, 10) tenths, rounded to 5 (up to 100), 10 (500), 25 (1000) or 50. Then
+x3 for each of the five party members within 100 yards (squared distance under 10000, `0x00AD1238`) linked by
+Refer-a-Friend (`0x006D7590`, player +0xD0 +0x124 bit 6) whose level and the player's are within the quest's
+range, while the player is under 60 (not done: no party list yet, T-0467), and times the quest experience rate
+`0x007246A0`: 1 + (base points + 1) / 100 for each Spell.dbc effect of type 291 among the player's auras
+(GameWorld::questXpRate). Owcastbar (10): 5545 (level 9, 5) 775, 33 (2, 5) 70, 18 (4, 6) 360, as the original.
+
+### Reward reputations (`0x005DF8A0`, ProcessQuestLogRewardFactions; T-0473)
+
+Copies the selection's five reward factions (+0x28A4), value ids (+0x28B8) and overrides (+0x28CC) and a mask
+(+0x28E0) into `0x0058BB60`/`0x0058BB90`, then QuestFrame_SetReputationRows (`0x0058D050`) builds up to ten rows
+(ids 0x00C01840, amounts 0x00C01818, count 0x00C0173C): QuestFactionReward.dbc's amount (sign of the value id picks
+the row) x 100 unless overridden, through `0x0058C790` (rank caps from 0x00A2D2FC/0x00A2D300, then the parent's and
+the children's spillover). GetNumQuestLogRewardFactions (`0x005DF910`) and GetQuestLogRewardFactionInfo
+(`0x005DF940`, 0, 0 out of 1..10) read them. openwow has no rows yet (the quest cache drops the fields; T-0481);
+3.3.5's FrameXML only calls ProcessQuestLogRewardFactions (QuestInfo_DoReputations has no caller).
 
 ### Progress (`0x006D8030`)
 

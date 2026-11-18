@@ -139,10 +139,17 @@ private:
     int m_pendingRecords = 0;             ///< 0x00C23AF4: slots whose record the cache did not have at the rebuild
     bool m_updatePending = false;         ///< a deferred QUEST_LOG_UPDATE
     std::vector<std::uint32_t> m_waiting; ///< records asked for by the Lua functions (their answer: QUEST_LOG_UPDATE)
-    std::vector<std::int32_t> m_waitingNames; ///< creatures (and minus game objects) whose name an objective waits for
-    std::vector<std::uint32_t> m_announce;    ///< accepted quests waiting for their record (0x006DF2B0)
+    std::vector<std::int32_t> m_waitingNames;  ///< creatures (and minus game objects) whose name an objective waits for
+    std::vector<std::uint32_t> m_waitingItems; ///< items whose record an objective waits for (0x005DEA40's answer)
+    std::vector<std::uint32_t> m_announce;     ///< accepted quests waiting for their record (0x006DF2B0)
     std::uint64_t m_player = 0;
     std::array<std::array<std::uint32_t, 5>, kSlots> m_slots{}; ///< the slot fields as last seen
 };
+
+/// A quest's experience before the rate (orig: 0x005E0420): QuestXP.dbc's row for the quest's level (the player's
+/// for -1), column `xpId`, scaled by the level gap - a tenth for each level the quest is below the player past five
+/// (two per level, never under one tenth) - and rounded to 5, 10, 25 or 50 by size. 0 without the row or column.
+[[nodiscard]] int questRewardXp(const db::Database& db, std::int32_t questLevel, std::uint32_t xpId,
+                                std::int32_t playerLevel);
 
 } // namespace ow::ui
