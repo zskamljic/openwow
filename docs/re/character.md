@@ -214,6 +214,8 @@ openwow: other units relook on any field change (`ObjectPresenter::syncObject`).
 otherwise (a form, a morph, other visible items), loads the new model on the worker and `Scene::replacePlayerUnit`
 swaps it in with its scale, collision size, attack animations and the ghost look. Differences: the old model stays
 drawn until the new one has loaded (what the original draws meanwhile is not checked), and visible-item changes
-rebuild the whole model where the client re-applies the slot (`0x006E1E10`). Checked in openwow on Owdruid (night
-elf druid, owtest) casting cat, bear and travel form, seen by itself and by Owshield; not compared on screen with the
-original.
+rebuild the whole model where the client re-applies the slot (`0x006E1E10`). Checked on 2026-11-18 against the original (Wine,
+hooked, captures) both ways: the original playing Owdruid (night elf druid, owtest) through cat, bear and travel form
+and back, watched by openwow as Owshield, and openwow playing Owdruid watched by the original as Owshield; each form
+drew the same model (dark blue panther, bear, cheetah) in both clients, mover and observer. Not compared: the
+original's smoke kit at the moment of the shift.
