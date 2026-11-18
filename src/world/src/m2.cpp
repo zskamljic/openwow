@@ -56,6 +56,9 @@ constexpr std::int32_t kTranslucentFlag = 0x8000;
 // The tint and the alpha live in the shader (m2.frag); C++ only sets the bit that asks for it.
 // The material's render flag for no depth write (M2Material flags 0x10).
 constexpr std::uint16_t kNoDepthWrite = 0x10;
+// ... no depth test (0x8) and two-sided (0x4, no back-face culling).
+constexpr std::uint16_t kNoDepthTest = 0x8;
+constexpr std::uint16_t kTwoSided = 0x4;
 
 } // namespace
 
@@ -324,6 +327,69 @@ M2Renderer::create(const gx::Device& device, const vfs::FileSystem& fs, TextureC
     return renderer;
 }
 
+// The batch pipelines: opaque, alpha, additive and the zfill prepass's depth-only one, with culling and depth state
+// set per batch (drawBatch).
+void M2Renderer::createPipelines(vk::Format colorFormat, vk::Format depthFormat) {
+    const std::array bindings = {
+        vk::VertexInputBindingDescription{
+            .binding = 0,
+            .stride = sizeof(Vertex),
+            .inputRate = vk::VertexInputRate::eVertex,
+        },
+    };
+    const std::array attributes = {
+        vk::VertexInputAttributeDescription{
+            .location = 0,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, pos),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 1,
+            .binding = 0,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(Vertex, normal),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 2,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 3,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Uint,
+            .offset = offsetof(Vertex, bones),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 4,
+            .binding = 0,
+            .format = vk::Format::eR8G8B8A8Unorm,
+            .offset = offsetof(Vertex, weights),
+        },
+    };
+    const auto pipeline = [&](gx::BlendKind kind) {
+        return gx::createMeshPipeline(m_device.device(), {
+                                                             .vertexShader = kM2Vert,
+                                                             .fragmentShader = kM2Frag,
+                                                             .bindings = bindings,
+                                                             .attributes = attributes,
+                                                             .layout = *m_layout,
+                                                             .colorFormat = colorFormat,
+                                                             .depthFormat = depthFormat,
+                                                             .blend = kind,
+                                                             .dynamicCullMode = true,
+                                                             .dynamicDepth = true,
+                                                         });
+    };
+    const std::array kinds{gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
+    for (std::size_t i = 0; i < 3; ++i) {
+        m_pipelines[i] = pipeline(kinds[i]);
+    }
+    m_depthPipeline = pipeline(gx::BlendKind::DepthOnly);
+}
+
 std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Format depthFormat) {
     const auto& device = m_device;
     const vk::PushConstantRange push{
@@ -380,62 +446,7 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
                                                       .pushConstantRangeCount = 1,
                                                       .pPushConstantRanges = &push,
                                                   });
-    const std::array bindings = {
-        vk::VertexInputBindingDescription{
-            .binding = 0,
-            .stride = sizeof(Vertex),
-            .inputRate = vk::VertexInputRate::eVertex,
-        },
-    };
-    const std::array attributes = {
-        vk::VertexInputAttributeDescription{
-            .location = 0,
-            .binding = 0,
-            .format = vk::Format::eR32G32B32Sfloat,
-            .offset = offsetof(Vertex, pos),
-        },
-        vk::VertexInputAttributeDescription{
-            .location = 1,
-            .binding = 0,
-            .format = vk::Format::eR32G32B32Sfloat,
-            .offset = offsetof(Vertex, normal),
-        },
-        vk::VertexInputAttributeDescription{
-            .location = 2,
-            .binding = 0,
-            .format = vk::Format::eR32G32Sfloat,
-            .offset = offsetof(Vertex, uv),
-        },
-        vk::VertexInputAttributeDescription{
-            .location = 3,
-            .binding = 0,
-            .format = vk::Format::eR8G8B8A8Uint,
-            .offset = offsetof(Vertex, bones),
-        },
-        vk::VertexInputAttributeDescription{
-            .location = 4,
-            .binding = 0,
-            .format = vk::Format::eR8G8B8A8Unorm,
-            .offset = offsetof(Vertex, weights),
-        },
-    };
-    const auto pipeline = [&](gx::BlendKind kind) {
-        return gx::createMeshPipeline(device.device(), {
-                                                           .vertexShader = kM2Vert,
-                                                           .fragmentShader = kM2Frag,
-                                                           .bindings = bindings,
-                                                           .attributes = attributes,
-                                                           .layout = *m_layout,
-                                                           .colorFormat = colorFormat,
-                                                           .depthFormat = depthFormat,
-                                                           .blend = kind,
-                                                       });
-    };
-    const std::array kinds{gx::BlendKind::Opaque, gx::BlendKind::Alpha, gx::BlendKind::Additive};
-    for (std::size_t i = 0; i < 3; ++i) {
-        m_pipelines[i] = pipeline(kinds[i]);
-    }
-    m_depthPipeline = pipeline(gx::BlendKind::DepthOnly);
+    createPipelines(colorFormat, depthFormat);
     if (auto particles = ParticleSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); particles) {
         m_particles = std::move(*particles);
     } else {
@@ -703,7 +714,7 @@ void M2Renderer::setOwnerPlacement(std::uint64_t owner, const Placement& placeme
 }
 
 UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance,
-                           gx::Uploader& uploader) {
+                           gx::Uploader& uploader, bool mapEntity) {
     Model* m = model(path, uploader);
     if (m == nullptr) {
         return 0;
@@ -721,6 +732,7 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
                             .appearance = std::move(appearance),
                             .animator = UnitAnimator(m->anim),
                             .id = m_nextInstanceId++,
+                            .mapEntity = mapEntity,
                         });
     setUnitTransform(id, glm::dvec3(0.0), 0.0f);
     setUnitAnimation(id, 0);
@@ -742,6 +754,9 @@ void M2Renderer::setUnitTransform(UnitId id, const glm::dvec3& position, const g
     const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
     inst.centre = position + glm::dvec3(inst.rotationScale * centre);
     inst.radius = std::max(1.0, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5 * scale);
+    if (inst.mapEntity) { // orig: CMapEntity_ModelBounds 0x007BDB10 runs on each placement
+        inst.zfill = detail::keepsZFill(inst.rotationScale, inst.model->boundsMax - inst.model->boundsMin);
+    }
 }
 
 std::optional<UnitBounds> M2Renderer::unitBounds(UnitId id) const {
@@ -1349,8 +1364,17 @@ void M2Renderer::collectBlended(const Instance& inst, std::int32_t boneOffset, c
 void M2Renderer::sortBlended() { std::ranges::sort(m_blended, detail::drawsBefore, &Blended::sort); }
 
 void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i,
-                           std::int32_t boneOffset, const glm::mat4& model) const {
+                           std::int32_t boneOffset, const glm::mat4& model, int& stateFlags) const {
     const auto& b = inst.model->batches[i];
+    // orig: CM2Scene_SetBatchState 0x0081FE90 sets render states 0x11 (culling) = !(flags & 0x4), 0xD (depth test) =
+    // !(flags & 0x8) and 0xF (depth write) = !(flags & 0x10) for every element, opaque or blended.
+    if (const int want = b.flags & (kTwoSided | kNoDepthTest | kNoDepthWrite); want != stateFlags) {
+        cmd.setCullMode((want & kTwoSided) != 0 ? vk::CullModeFlags(vk::CullModeFlagBits::eNone)
+                                                : vk::CullModeFlags(vk::CullModeFlagBits::eBack));
+        cmd.setDepthTestEnable((want & kNoDepthTest) == 0 ? vk::True : vk::False);
+        cmd.setDepthWriteEnable((want & kNoDepthWrite) == 0 ? vk::True : vk::False);
+        stateFlags = want;
+    }
     const auto* look = inst.appearance.get();
     int texture = b.texture;
     if (b.textureType != 0 && (look != nullptr) && b.textureType < look->textures.size() &&
@@ -1392,6 +1416,7 @@ void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera)
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                            {m_uniforms.set(frame.frameSlot), m_textures.set(), *m_boneFrames[frame.frameSlot].set}, {});
     int boundPass = -1;
+    int stateFlags = -1;
     for (const auto& [instPtr, boneOffset] : m_visible) {
         const auto& inst = *instPtr;
         const glm::mat4 model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
@@ -1409,7 +1434,7 @@ void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera)
                 cmd.bindIndexBuffer(inst.model->indices.handle(), 0, vk::IndexType::eUint16);
                 bound = true;
             }
-            drawBatch(cmd, inst, i, boneOffset, model);
+            drawBatch(cmd, inst, i, boneOffset, model, stateFlags);
         }
     }
 }
@@ -1420,6 +1445,7 @@ void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera
     const auto& cmd = frame.cmd;
     glm::mat4 model{1.0f};
     int boundPass = -1;
+    int stateFlags = -1;
     const Instance* boundInst = nullptr;
     for (const auto& e : m_blended) {
         const auto& inst = *e.instance;
@@ -1443,7 +1469,7 @@ void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera
             model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
             boundInst = &inst;
         }
-        drawBatch(cmd, inst, e.sort.batch, e.boneOffset, model);
+        drawBatch(cmd, inst, e.sort.batch, e.boneOffset, model, stateFlags);
     }
 }
 

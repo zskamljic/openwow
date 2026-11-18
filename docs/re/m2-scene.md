@@ -93,7 +93,8 @@ Colour elements take depth write, depth test and culling from the material flags
 sorts them with `detail::drawsBefore` (steps 1, 3, 4, 6 with the visit order for the pointer, 7 without the type);
 `drawBlended` draws them in that order, switching between the alpha and additive pipelines. The depth prepass
 (T-0468): `Instance::zfill` (true, false for a doodad under 15 yards: `detail::keepsZFill`) adds the depth-only
-copies (`BlendedKey::depthOnly`, sorted right after A) drawn with a depth-only pipeline. Not done: game objects
-keep zfill whatever their size (ours does not tell them from units), our blended pipelines never write depth
-and always test it (the client follows the material flags), particles and ribbons sorted in the same list (ours
-draw after all batches), the plane split.
+copies (`BlendedKey::depthOnly`, sorted right after A) drawn with a depth-only pipeline. A game object
+(`CharacterLook::mapEntity`) takes the doodads' size rule on each placement (T-0489). Every M2 draw, opaque or
+blended, sets culling, depth test and depth write from its material's flags 0x4/0x8/0x10 as dynamic state
+(T-0489; Goldshire at a matched camera: tree canopies closer to the original than with no culling). Not done:
+particles and ribbons sorted in the same list (ours draw after all batches), the plane split.

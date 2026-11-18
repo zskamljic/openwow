@@ -126,7 +126,9 @@ public:
 
     // Units (characters, creatures): movable instances with their own appearance. Returns 0 if the
     // model fails to load.
-    UnitId addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
+    // `mapEntity`: a game object, whose zfill follows its placed size (CharacterLook::mapEntity).
+    UnitId addUnit(const std::string& path, std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader,
+                   bool mapEntity = false);
     // `orientation` in radians (WoW: 0 = facing +x, counter-clockwise from above).
     void setUnitTransform(UnitId id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     // Full rotation (gameobjects: their packed rotation can tilt as well as turn).
@@ -221,6 +223,7 @@ private:
         // orig: CM2Model +0x10 bit 0x40 (set by the constructor 0x0082BE60): its blended batches that write depth
         // fill the depth buffer first (docs/re/m2-scene.md "The depth prepass"). A doodad under 15 yards loses it.
         bool zfill = true;
+        bool mapEntity = false; // a game object: zfill set again from its size on each placement (setUnitTransform)
         float spineTwist = 0.0f, headTwist = 0.0f;          // setUnitKeyBoneTwist
         std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's attachment 18 this frame (unitNamePoint)
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
@@ -240,6 +243,7 @@ private:
                const FrameUniforms& uniforms);
     // Creates the bone buffers and the pipelines; called once by create().
     std::expected<void, std::string> init(vk::Format colorFormat, vk::Format depthFormat);
+    void createPipelines(vk::Format colorFormat, vk::Format depthFormat);
     Model* model(const std::string& path, gx::Uploader& uploader);
     void addBatches(Model& model, const formats::M2Model& m2, const formats::M2Skin& skin, gx::Uploader& uploader);
     void add(const DoodadInstance& d, bool outdoor, gx::Uploader& uploader);
@@ -256,8 +260,10 @@ private:
     // The client's scene order (CM2Scene, 0x00821A20): opaque batches, then every blended batch back to front.
     void drawOpaque(const gx::FrameContext& frame, const Camera& camera) const;
     void drawBlended(const gx::FrameContext& frame, const Camera& camera) const;
+    // `stateFlags`: the material flags (0x4 two-sided, 0x8 no depth test, 0x10 no depth write) the command buffer's
+    // cull and depth state were last set for (-1: not yet in this pass).
     void drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i, std::int32_t boneOffset,
-                   const glm::mat4& model) const;
+                   const glm::mat4& model, int& stateFlags) const;
     static bool batchShown(const Instance& inst, std::size_t i);
     static bool batchBlended(const Instance& inst, std::size_t i);
     void collectBlended(const Instance& inst, std::int32_t boneOffset, const Camera& camera, const glm::dvec3& origin);

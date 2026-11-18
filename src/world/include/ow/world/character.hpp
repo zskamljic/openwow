@@ -94,6 +94,9 @@ struct CharacterLook {
     std::optional<GeosetSelection> geosets;
     float scale = 1.0f;
     UnitShape collision; // from CreatureModelData, scaled (PlayerController::setShape)
+    // A game object: placed as a map entity (orig: 0x00783500 -> CMapEntity_PlaceModel), so a small one loses the
+    // zfill prepass (M2Renderer::addUnit, docs/re/m2-scene.md "The depth prepass").
+    bool mapEntity = false;
 };
 
 class CharacterLibrary {

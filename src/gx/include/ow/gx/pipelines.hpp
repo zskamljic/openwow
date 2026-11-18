@@ -31,6 +31,9 @@ struct MeshPipelineDesc {
     vk::CullModeFlags cullMode = vk::CullModeFlagBits::eNone;
     // The cull mode is set with cmd.setCullMode (core in Vulkan 1.3) before each draw; `cullMode` is then ignored.
     bool dynamicCullMode = false;
+    // Depth test and depth write are set with cmd.setDepthTestEnable/setDepthWriteEnable (core in Vulkan 1.3) before
+    // each draw; the blend kind's defaults are then ignored.
+    bool dynamicDepth = false;
     bool depthTest = true; // false: no depth test and no depth write (sky)
 };
 

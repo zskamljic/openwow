@@ -376,6 +376,7 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
                 log::debug("corpse {:#x}: {}", o.guid(), resolved->model);
             }
             shown.lookScale = resolved->scale;
+            resolved->mapEntity = o.type() == net::ObjectTypeId::GameObject; // orig: 0x00783500
             shown.ticket = world.requestUnit(std::move(*resolved));
         } else {
             log::debug("object {:#x}: {}", o.guid(), resolved.error());
