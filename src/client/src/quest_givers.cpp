@@ -37,6 +37,11 @@ constexpr std::uint32_t kSkillCategorySecondary = 9, kSkillCategoryProfession = 
 // UnitReaction 3: neutral. Below it a giver's status is cleared (0x00729F40), and talking needs more (0x00729530).
 constexpr int kReactionNeutral = 3;
 
+// UNIT_NPC_FLAGS 0x2000 on a unit (a player too): the flight master test 0x00729F40 and 0x006D51F0 make.
+bool isFlightMaster(const object::Object& o) {
+    return object::isUnit(o) && (o.u32(uf::UNIT_NPC_FLAGS) & kNpcFlagFlightMaster) != 0;
+}
+
 bool isQuestLogSlot(std::uint16_t index) {
     return index >= uf::PLAYER_QUEST_LOG_1_1 && index < uf::PLAYER_QUEST_LOG_1_1 + (kQuestLogSlots * kQuestLogStride) &&
            (index - uf::PLAYER_QUEST_LOG_1_1) % kQuestLogStride == 0;
@@ -161,13 +166,25 @@ void Session::requestQuestGiverStatus(const object::Object& o) {
         return;
     }
     // A unit hostile to us (UnitReaction below 3), or a game object whose reaction is (0x0070EDD0: its creator's,
-    // else its faction's, 3 without one), loses its status; so does an object that is no quest giver (+0x4C). The
-    // flight master's CMSG_TAXINODE_STATUS_QUERY (0x006D5130) is not sent (T-0456).
-    if (unitReaction(o, *self) < kReactionNeutral || !object::isQuestGiver(o)) {
+    // else its faction's, 3 without one), loses its quest and taxi status (+0x90, +0x94).
+    if (unitReaction(o, *self) < kReactionNeutral) {
         m_questGiverStatus.erase(o.guid());
+        m_taxiNodeStatus.erase(o.guid());
         return;
     }
-    send(net::opcode::CMSG_QUESTGIVER_STATUS_QUERY, net::buildQuestGiverStatusQuery(o.guid()));
+    // A quest giver (+0x4C) asks for its status, anything else loses it.
+    if (object::isQuestGiver(o)) {
+        send(net::opcode::CMSG_QUESTGIVER_STATUS_QUERY, net::buildQuestGiverStatusQuery(o.guid()));
+    } else {
+        m_questGiverStatus.erase(o.guid());
+    }
+    // A flight master asks for its taxi node (0x006D5130), anything else loses it. 0x007111A0 has no taxi part, and
+    // a game object never keeps one.
+    if (isFlightMaster(o)) {
+        send(net::opcode::CMSG_TAXINODE_STATUS_QUERY, net::buildTaxiNodeStatusQuery(o.guid()));
+    } else {
+        m_taxiNodeStatus.erase(o.guid());
+    }
 }
 
 // orig: 0x006DC5A0, which walks the objects with 0x006D51F0 and then sends 0x417.
@@ -175,14 +192,19 @@ void Session::refreshQuestGivers() {
     if (const auto* self = m_objects.find(playerGuid()); self != nullptr) {
         m_objects.forEach([&](const object::Object& o) {
             if (o.type() == net::ObjectTypeId::Unit) {
-                // A creature we cannot talk to (CGUnit_C_CanInteractAsNpc 0x00729530) loses its status.
+                // A creature we cannot talk to (CGUnit_C_CanInteractAsNpc 0x00729530) loses its statuses; a flight
+                // master we can talk to asks for its taxi node (0x006D5130).
                 const bool talkable =
                     unitReaction(*self, o) >= kReactionNeutral && unitReaction(o, *self) >= kReactionNeutral;
                 if (!canInteractAsNpc(o, talkable)) {
                     m_questGiverStatus.erase(o.guid());
+                    m_taxiNodeStatus.erase(o.guid());
+                } else if (isFlightMaster(o)) {
+                    send(net::opcode::CMSG_TAXINODE_STATUS_QUERY, net::buildTaxiNodeStatusQuery(o.guid()));
                 }
             } else if (o.type() == net::ObjectTypeId::GameObject && unitReaction(o, *self) < kReactionNeutral) {
                 m_questGiverStatus.erase(o.guid()); // 0x0071F8B0
+                m_taxiNodeStatus.erase(o.guid());
             }
         });
     }

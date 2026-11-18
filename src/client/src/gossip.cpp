@@ -15,6 +15,7 @@ void Session::addNpcHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     using namespace opcode;
     handlers.emplace(SMSG_QUESTGIVER_STATUS, &Session::onQuestGiverStatus);
     handlers.emplace(SMSG_QUESTGIVER_STATUS_MULTIPLE, &Session::onQuestGiverStatusMultiple);
+    handlers.emplace(SMSG_TAXINODE_STATUS, &Session::onTaxiNodeStatus);
     handlers.emplace(SMSG_GOSSIP_MESSAGE, &Session::onGossipMessage);
     handlers.emplace(SMSG_GOSSIP_COMPLETE, &Session::onGossipComplete);
     handlers.emplace(SMSG_GOSSIP_POI, &Session::onGossipPoi);

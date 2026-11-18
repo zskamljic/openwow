@@ -4,6 +4,7 @@
 #include "ow/app/hud.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/spell_rules.hpp"
+#include "ow/app/targeting.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
@@ -131,6 +132,10 @@ HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
         const auto row = lines ? lines->get().find(skillLine) : std::nullopt;
         return row ? std::optional(row->getUInt32(db::schema::SkillLine::kCategory)) : std::nullopt;
     });
+    session.setReputationBaseLookup(
+        [db](std::uint32_t index, std::uint8_t race, std::uint8_t cls) -> std::optional<std::int32_t> {
+            return db != nullptr ? reputationBase(*db, index, race, cls) : std::nullopt;
+        });
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
             m_itemDisplays = &table->get();
@@ -767,6 +772,7 @@ HudWorld::~HudWorld() {
     m_session->setSpellShowLookup({});
     m_session->setUnitReactionLookup({});
     m_session->setSkillCategoryLookup({});
+    m_session->setReputationBaseLookup({});
 }
 
 std::optional<ui::UnitCastView> HudWorld::cast(std::uint64_t caster) const {

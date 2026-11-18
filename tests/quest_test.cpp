@@ -396,3 +396,187 @@ TEST_CASE("session: an item a quest in the log needs asks the givers again once 
     f.createStill(kItem, ow::net::ObjectTypeId::Item, item(kBandana, 1));
     CHECK(multipleQueries(f) == 1);
 }
+
+TEST_CASE("quest: CMSG_TAXINODE_STATUS_QUERY is the npc's guid, SMSG_TAXINODE_STATUS a guid and a byte") {
+    constexpr std::uint64_t kNpc = 0xF130000000000123ULL;
+    ByteWriter guid;
+    guid.put(kNpc);
+    CHECK(ow::net::buildTaxiNodeStatusQuery(kNpc) == guid.data());
+
+    // AzerothCore's SendTaxiStatus: the guid, then 1 when we know the node.
+    ByteWriter w;
+    w.put(kNpc).put(std::uint8_t{1});
+    const auto read = ow::net::parseTaxiNodeStatus(w.data());
+    CHECK_FALSE(read.truncated);
+    CHECK(read.status.guid == kNpc);
+    CHECK(read.status.known == 1);
+
+    // 0x006D5FC0's reads give zeros past the end: the guid alone is an unknown node, still taken.
+    const auto shortRead = ow::net::parseTaxiNodeStatus(guid.data());
+    CHECK(shortRead.truncated);
+    CHECK(shortRead.status.guid == kNpc);
+    CHECK(shortRead.status.known == 0);
+}
+
+TEST_CASE("session: a flight master asks for its taxi node where a quest giver asks, and keeps the answer") {
+    ow::test::SessionFixture f;
+    using Self = ow::test::SessionFixture;
+    using ow::net::opcode::CMSG_TAXINODE_STATUS_QUERY;
+    using ow::net::opcode::SMSG_TAXINODE_STATUS;
+    constexpr std::uint64_t kFlight = 0xF130000000000352ULL;
+    constexpr std::uint64_t kBoth = 0xF130000000000353ULL;
+    constexpr std::uint64_t kPlain = 0xF130000000000354ULL;
+    constexpr std::uint32_t kHostileTemplate = 14;
+    f.session().setUnitReactionLookup([](const ow::object::Object& unit, const ow::object::Object& other) {
+        const bool hostile = unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE) == kHostileTemplate ||
+                             other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE) == kHostileTemplate;
+        return hostile ? 1 : 4;
+    });
+    f.transport().clearSent();
+    const auto npc = [](std::uint32_t flags) {
+        return ow::test::Fields{{uf::UNIT_NPC_FLAGS, flags}, {uf::UNIT_FIELD_FACTIONTEMPLATE, 35}};
+    };
+    const auto status = [&f](std::uint64_t guid, std::uint8_t known) {
+        ByteWriter w;
+        w.put(guid).put(known);
+        f.deliver(SMSG_TAXINODE_STATUS, std::move(w).data());
+    };
+
+    // 0x00729F40 on create: a flight master (0x2000) sends 0x1AA, a quest giver that is one sends both, a plain
+    // creature neither.
+    f.create(kFlight, ow::net::ObjectTypeId::Unit, npc(0x2000 | 0x1));
+    f.create(kBoth, ow::net::ObjectTypeId::Unit, npc(0x2000 | 0x2));
+    f.create(kPlain, ow::net::ObjectTypeId::Unit, npc(0x1));
+    auto taxi = f.sent(CMSG_TAXINODE_STATUS_QUERY);
+    REQUIRE(taxi.size() == 2);
+    CHECK(taxi[0] == ow::net::buildTaxiNodeStatusQuery(kFlight));
+    CHECK(taxi[1] == ow::net::buildTaxiNodeStatusQuery(kBoth));
+    const auto quest = f.sent(CMSG_QUESTGIVER_STATUS_QUERY);
+    REQUIRE(quest.size() == 1);
+    CHECK(quest.front() == ow::net::buildQuestGiverStatusQuery(kBoth));
+    f.transport().clearSent();
+
+    // 0x006D5FC0: an unknown node is 7, a known one 0; a unit that is no flight master keeps nothing.
+    CHECK(f.session().taxiNodeStatus(kFlight) == 0);
+    status(kFlight, 0);
+    CHECK(f.session().taxiNodeStatus(kFlight) == 7);
+    status(kBoth, 1);
+    CHECK(f.session().taxiNodeStatus(kBoth) == 0);
+    status(kPlain, 0);
+    CHECK(f.session().taxiNodeStatus(kPlain) == 0);
+    status(0x1234, 0); // a guid we cannot see
+    CHECK(f.session().taxiNodeStatus(0x1234) == 0);
+
+    // Our own reaction changing (0x006DC5A0 -> 0x006D51F0): every flight master we can talk to asks again, then
+    // one 0x417.
+    f.setValues(Self::kSelf, {{uf::UNIT_FIELD_BYTES_2, 0x100}});
+    CHECK(f.sent(CMSG_TAXINODE_STATUS_QUERY).size() == 2);
+    CHECK(multipleQueries(f) == 1);
+
+    // The flight master turns hostile: its status is cleared, nothing asked (0x00729F40).
+    f.setValues(kFlight, {{uf::UNIT_FIELD_FACTIONTEMPLATE, kHostileTemplate}});
+    CHECK(f.sent(CMSG_TAXINODE_STATUS_QUERY).empty());
+    CHECK(f.session().taxiNodeStatus(kFlight) == 0);
+    // Friendly again: it asks; the answer is kept; and goes with the unit.
+    f.setValues(kFlight, {{uf::UNIT_FIELD_FACTIONTEMPLATE, 35}});
+    CHECK(f.sent(CMSG_TAXINODE_STATUS_QUERY).size() == 1);
+    status(kFlight, 0);
+    CHECK(f.session().taxiNodeStatus(kFlight) == 7);
+    ByteWriter destroy;
+    destroy.put(kFlight).put(std::uint8_t{0});
+    f.deliver(ow::net::opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
+    CHECK(f.session().taxiNodeStatus(kFlight) == 0);
+}
+
+namespace {
+
+// SMSG_SET_FACTION_STANDING with the given (index, standing) entries: f32 bonus, u8 show, u32 count, entries.
+std::vector<std::uint8_t> factionStanding(std::initializer_list<std::pair<std::uint32_t, std::int32_t>> entries) {
+    ByteWriter w;
+    w.put(0.0f).put(std::uint8_t{1}).put(static_cast<std::uint32_t>(entries.size()));
+    for (const auto& [index, standing] : entries) {
+        w.put(index).put(standing);
+    }
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> factionAtWar(std::uint32_t index, std::uint8_t flags) {
+    ByteWriter w;
+    w.put(index).put(flags);
+    return std::move(w).data();
+}
+
+} // namespace
+
+TEST_CASE("session: a faction standing whose rank or at-war bit changes asks the givers again, once a packet") {
+    ow::test::SessionFixture f;
+    using ow::net::opcode::SMSG_SET_FACTION_STANDING;
+    // Index 5 has a Faction.dbc row with base 0, index 6 one with base 2900; the rest none (rank 3 always).
+    f.session().setReputationBaseLookup(
+        [](std::uint32_t index, std::uint8_t, std::uint8_t) -> std::optional<std::int32_t> {
+            if (index == 5) {
+                return 0;
+            }
+            return index == 6 ? std::optional(2900) : std::nullopt;
+        });
+    f.session().setGameUiInWorld(); // GameUI_EnterWorld takes the bases (0x005D2BC0)
+    f.transport().clearSent();
+    const auto& standings = f.session().loginState().factionStandings;
+
+    // 0 -> 100 stays neutral: no reaction change, but the faction becomes visible (neither visible nor hidden).
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{5, 100}}));
+    CHECK(multipleQueries(f) == 0);
+    CHECK(standings[5].standing == 100);
+    CHECK(standings[5].flags == 0x1);
+    CHECK(f.session().reputationRank(5) == 3);
+    // 3000 is friendly (0x005D0600): the rank changed, our player's reaction changes, one 0x417.
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{5, 3000}}));
+    CHECK(f.session().reputationRank(5) == 4);
+    CHECK(multipleQueries(f) == 1);
+    // Down to hostile (-3500, rank 1): at war is set, one 0x417; further down within hostile changes nothing.
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{5, -3500}}));
+    CHECK(f.session().reputationRank(5) == 1);
+    CHECK((standings[5].flags & 0x2) != 0);
+    CHECK(multipleQueries(f) == 1);
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{5, -3200}}));
+    CHECK(multipleQueries(f) == 0);
+    // Back up to unfriendly (-100, rank 2): the rank rose, so at war is cleared.
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{5, -100}}));
+    CHECK((standings[5].flags & 0x2) == 0);
+    CHECK(multipleQueries(f) == 1);
+
+    // Index 6's base counts: 100 more makes it friendly. Index 9 has no row: always neutral, never a change.
+    // Both in one packet: one 0x417 after the entries.
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{6, 100}, {9, -5000}, {5, 3000}}));
+    CHECK(f.session().reputationRank(6) == 4);
+    CHECK(f.session().reputationRank(9) == 3);
+    CHECK(multipleQueries(f) == 1);
+
+    // An index past the client's 128 records is refused (it would write past its table); the others are taken.
+    const auto errors = f.session().stats().parseErrors;
+    f.deliver(SMSG_SET_FACTION_STANDING, factionStanding({{200, -9000}, {5, 9000}}));
+    CHECK(f.session().stats().parseErrors == errors + 1);
+    CHECK(standings[5].standing == 9000);
+    CHECK(multipleQueries(f) == 1);
+}
+
+TEST_CASE("session: SMSG_SET_FACTION_ATWAR sets the at-war bit and always asks the givers again") {
+    ow::test::SessionFixture f;
+    using ow::net::opcode::SMSG_SET_FACTION_ATWAR;
+    f.transport().clearSent();
+    const auto& standings = f.session().loginState().factionStandings;
+    f.deliver(SMSG_SET_FACTION_ATWAR, factionAtWar(12, 0x3));
+    CHECK(standings[12].flags == 0x2); // only bit 0x2 is taken from the packet
+    CHECK(multipleQueries(f) == 1);
+    f.deliver(SMSG_SET_FACTION_ATWAR, factionAtWar(12, 0x0));
+    CHECK(standings[12].flags == 0x0);
+    CHECK(multipleQueries(f) == 1);
+    // Unchanged still asks (0x005D0850 does not compare).
+    f.deliver(SMSG_SET_FACTION_ATWAR, factionAtWar(12, 0x0));
+    CHECK(multipleQueries(f) == 1);
+    // An index of 128 or more is refused: the client would write past its table.
+    const auto errors = f.session().stats().parseErrors;
+    f.deliver(SMSG_SET_FACTION_ATWAR, factionAtWar(128, 0x2));
+    CHECK(f.session().stats().parseErrors == errors + 1);
+    CHECK(multipleQueries(f) == 0);
+}

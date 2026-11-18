@@ -6,6 +6,8 @@ The server sends this state as the character enters the world. Layouts below are
 |---|---|---|
 | `0x127` `SMSG_SET_PROFICIENCY` | `0x006CDEB0` | u8 item class (2 weapon, 4 armour), u32 subclass bit mask |
 | `0x122` `SMSG_INITIALIZE_FACTIONS` | `0x005D2E30` | u32 count (128), then count × (u8 flags, i32 standing); array index is `Faction.dbc` `reputationListID`. A smaller count overwrites only the first records |
+| `0x124` `SMSG_SET_FACTION_STANDING` | `0x005D20A0` | f32 refer-a-friend bonus, u8 show the "increased" message, u32 count, count × (u32 reputation index, i32 standing) |
+| `0x313` `SMSG_SET_FACTION_ATWAR` | `0x005D0850` | u32 reputation index, u8 flags (bit `0x2` at war) |
 | `0x2A5` `SMSG_SET_FORCED_REACTIONS` | `0x005D15D0` | u32 count, then count × (u32 `Faction.dbc` id, u32 reaction level); replaces the table |
 | `0x155` `SMSG_BINDPOINTUPDATE` | `0x006E2E90` case `0x155` → `0x006CEEC0` | f32 x/y/z, u32 map, u32 area |
 | `0x0FD` `SMSG_TUTORIAL_FLAGS` | `0x00530920` | 32 bytes (eight little-endian u32 masks); the client takes any size as its bit array |
@@ -22,3 +24,24 @@ All eight layouts have parser tests. The packet tests use captured payload bytes
 - `SMSG_MOTD`: the line reader (`0x0047B480`) fills at most 100 bytes. A line of 100 characters or more has no room for its terminator, so the reader moves past the end of the packet, and that line and all later ones read as empty. The packet is still taken. The same happens when the count is larger than the packet. We keep the lines before that point and drop the empty ones.
 
 Forced-reaction and MOTD counts are bounded by the remaining payload before allocation.
+
+### Faction standings after login (T-0457)
+
+The client's record per reputation index (16 bytes at `0x00C22B70`): the `Faction.dbc` id, the flags (`0x1`
+visible, `0x2` at war, `0x4` hidden, ...), the base reputation and the standing. `0x005D2BC0` fills the id and the
+base from `Faction.dbc` when the factions arrive and when the game UI enters the world (it needs our player): rows
+from the last to the first, each of the four (race mask, class mask) pairs matching when one mask is set and each
+set mask has our race's/class's bit, the matching pair's `ReputationBase` taken (later ones overwrite; openwow:
+`app::reputationBase`, checked on Faction.dbc against a separate decode). The rank (`0x005D0600`) is base + standing:
+42000 exalted (7), 21000 revered, 9000 honored, 3000 friendly, 0 neutral (3), -3000 unfriendly, -6000 hostile,
+below hated (0); an index without a row is neutral.
+
+`SMSG_SET_FACTION_STANDING` per entry: the rank before, the new standing, the rank after; a faction neither visible
+nor hidden becomes visible; a rank below unfriendly sets at war, a rank that rose clears it. When an entry's at-war
+bit or rank changed, our player's reaction changes once after the entries (`0x0071F8F0`, which asks the quest givers
+again: docs/protocol/quests.md "Who asks"). `SMSG_SET_FACTION_ATWAR` sets or clears the bit from the packet's `0x2`
+and always changes our reaction. Both index the table without a bound: an index of 128 or more is refused (an
+entry of the standing packet, the whole at-war packet). The standing packet's count is not bounded either; a read
+past the end keeps the last entry's values, which changes nothing, so we keep the whole entries. Not done yet: the
+reputation messages, the visible-faction list, `UPDATE_FACTION`, the quest log rebuild, and reactions from
+reputation (`Hud::reaction` reads only the faction templates and forced reactions): T-0466.

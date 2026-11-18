@@ -275,6 +275,11 @@ public:
     // dropped, and the entry goes away with the npc.
     // The marker over its head ("!"/"?") is drawn later. orig: 0x006D11C0 / 0x006D1230, docs/protocol/quests.md
     std::uint8_t questGiverStatus(std::uint64_t npc) const;
+    // A flight master's taxi-node status as the client keeps it on the unit (+0x94): 7 (the marker for a node we do
+    // not know yet, drawn when no quest status wins, 0x00745DA0) after SMSG_TAXINODE_STATUS said the node is
+    // unknown, else 0. Asked with CMSG_TAXINODE_STATUS_QUERY wherever a quest giver is asked (0x00729F40,
+    // 0x006D51F0); cleared with the quest status. orig: 0x006D5FC0, docs/protocol/quests.md "Who asks"
+    std::uint8_t taxiNodeStatus(std::uint64_t npc) const;
     // CMSG_QUESTGIVER_STATUS_MULTIPLE_QUERY (0x006D50C0): the server answers with every visible giver's status.
     // The session sends it itself on the field changes the original's callbacks send it on (onUpdateObject's
     // quest-giver triggers, docs/protocol/quests.md); this is for the callers outside it (the quest log's failed
@@ -289,9 +294,21 @@ public:
     // skill's (9) value changing asks the givers again (0x006DA4A0). Unset, a skill change asks nothing.
     // The game UI entered the world (GameUI_EnterWorld 0x00528010 sets 0x00BD0792): from now on an item of ours
     // made or destroyed that a quest in the log needs asks the givers again (Item_AddToNameTable's 0x005E1250).
-    void setGameUiInWorld() { m_gameUiInWorld = true; }
+    void setGameUiInWorld() {
+        m_gameUiInWorld = true;
+        computeReputationBases(); // GameUI_EnterWorld's 0x005D2BC0
+    }
     using SkillCategoryLookup = std::function<std::optional<std::uint32_t>(std::uint32_t skillLine)>;
     void setSkillCategoryLookup(SkillCategoryLookup lookup) { m_skillCategory = std::move(lookup); }
+    // The base reputation (Faction.dbc's ReputationBase for the first of its four race/class masks that matches,
+    // as 0x005D2BC0 picks it) of reputation index `index` for a character of `race` and `cls`; nullopt when no
+    // Faction.dbc row has that index. Taken when the factions arrive and when the game UI enters the world, as the
+    // client does; the standing ranks (0x005D0600) are base + standing. Unset, no index has a row (every rank 3).
+    using ReputationBaseLookup =
+        std::function<std::optional<std::int32_t>(std::uint32_t index, std::uint8_t race, std::uint8_t cls)>;
+    void setReputationBaseLookup(ReputationBaseLookup lookup) { m_reputationBase = std::move(lookup); }
+    // The standing rank of reputation index `index` (0x005D0600): 0 hated .. 7 exalted, 3 without a Faction.dbc row.
+    [[nodiscard]] int reputationRank(std::uint32_t index) const;
 
     // Melee: ask the server to start (CMSG_ATTACKSWING) or stop (CMSG_ATTACKSTOP) attacking. As in
     // the client, the checks (range, facing, CanAttack) are ours to do before asking; the server
@@ -810,6 +827,9 @@ private:
     void onSetProficiency(const net::WorldPacket& p, std::uint32_t now);
     void onInitializeFactions(const net::WorldPacket& p, std::uint32_t now);
     void onSetForcedReactions(const net::WorldPacket& p, std::uint32_t now);
+    void onSetFactionStanding(const net::WorldPacket& p, std::uint32_t now);
+    void onSetFactionAtWar(const net::WorldPacket& p, std::uint32_t now);
+    void computeReputationBases();
     void onBindPointUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onTutorialFlags(const net::WorldPacket& p, std::uint32_t now);
     void onMotd(const net::WorldPacket& p, std::uint32_t now);
@@ -839,6 +859,7 @@ private:
     void onQuestGiverStatus(const net::WorldPacket& p, std::uint32_t now);
     void onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_t now);
     void setQuestGiverStatus(const net::QuestGiverStatus& giver);
+    void onTaxiNodeStatus(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStart(const net::WorldPacket& p, std::uint32_t now);
     void onThreatUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onThreatClear(const net::WorldPacket& p, std::uint32_t now);
@@ -1039,8 +1060,12 @@ private:
     std::unordered_map<std::uint32_t, std::optional<net::ItemStats>> m_items; // by entry; nullopt: asked
     // Quest givers we were told about: npc guid -> the server's status byte, kept until the npc goes.
     std::unordered_map<std::uint64_t, std::uint8_t> m_questGiverStatus;
+    std::unordered_map<std::uint64_t, std::uint8_t> m_taxiNodeStatus; // taxiNodeStatus
     UnitReactionLookup m_unitReaction;
     SkillCategoryLookup m_skillCategory;
+    ReputationBaseLookup m_reputationBase;
+    // Per reputation index: the base reputation (0x00C22B78 + index * 16), nullopt without a Faction.dbc row.
+    std::array<std::optional<std::int32_t>, net::kFactionCount> m_reputationBases{};
     bool m_gameUiInWorld = false;
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.

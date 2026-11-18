@@ -40,6 +40,33 @@ struct InitializeFactions {
 [[nodiscard]] std::expected<InitializeFactions, std::string>
 parseInitializeFactions(std::span<const std::uint8_t> payload);
 
+// SMSG_SET_FACTION_STANDING (0x124): reputation changed (orig: NetClient_HandleSetFactionStanding 0x005D20A0).
+// f32 refer-a-friend bonus, u8 show the "increased" message, u32 count, count x (u32 index, i32 standing). The
+// client does not bound the count: a read past the end keeps the last entry's values, so it runs that entry again
+// (which changes nothing); we keep the whole entries and say the rest was cut short. An index of 128 or more is
+// written past the client's table; such entries are refused (`refused`).
+struct FactionStandingChange {
+    std::uint32_t index = 0; // Faction.dbc's reputation index
+    std::int32_t standing = 0;
+};
+struct SetFactionStanding {
+    float referBonus = 0;
+    bool showIncrease = false;
+    std::vector<FactionStandingChange> changes;
+    bool truncated = false;
+    std::size_t refused = 0;
+};
+[[nodiscard]] std::expected<SetFactionStanding, std::string>
+parseSetFactionStanding(std::span<const std::uint8_t> payload);
+
+// SMSG_SET_FACTION_ATWAR (0x313): u32 index, u8 flags; bit 0x2 is the at-war flag (orig: 0x005D0850). The client
+// writes the flags at index * 16 with no bound, so an index of 128 or more is refused.
+struct SetFactionAtWar {
+    std::uint32_t index = 0;
+    std::uint8_t flags = 0;
+};
+[[nodiscard]] std::expected<SetFactionAtWar, std::string> parseSetFactionAtWar(std::span<const std::uint8_t> payload);
+
 // SMSG_SET_FORCED_REACTIONS: a script makes units of some factions react at a fixed level
 // (orig: 0x005D15D0 fills the table at 0x00C23494, 0x005D06A0 scans it). Keyed by Faction.dbc id,
 // not by faction template.

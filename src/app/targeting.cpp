@@ -67,6 +67,38 @@ Factions Factions::load(const db::Database& db) {
     return out;
 }
 
+// orig: 0x005D2BC0 walks Faction.dbc from the last row to the first; a row with that index takes each of its four
+// (race mask, class mask) pairs in turn, and a pair matches when at least one mask is set and each set mask has our
+// bit (bit race - 1, class - 1). Later matches overwrite, so the first row's last match wins.
+std::optional<std::int32_t> reputationBase(const db::Database& db, std::uint32_t index, std::uint8_t race,
+                                           std::uint8_t cls) {
+    using F = db::schema::Faction;
+    const auto table = db.table<F>();
+    if (!table) {
+        return std::nullopt;
+    }
+    const auto* file = table->get().file();
+    std::optional<std::int32_t> base;
+    for (std::uint32_t i = file != nullptr ? file->recordCount() : 0; i-- > 0;) {
+        const auto row = file->record(i);
+        if (row.getInt32(F::kReputationIndex) != static_cast<std::int32_t>(index)) {
+            continue;
+        }
+        base = base.value_or(0);
+        constexpr std::uint32_t kPairs = 4;
+        for (std::uint32_t pair = 0; pair < kPairs; ++pair) {
+            const std::uint32_t raceMask = row.getUInt32(F::kReputationRaceMask + (pair * 4));
+            const std::uint32_t classMask = row.getUInt32(F::kReputationClassMask + (pair * 4));
+            const bool raceOk = raceMask == 0 || (raceMask & (1U << ((race - 1U) & 31U))) != 0;
+            const bool classOk = classMask == 0 || (classMask & (1U << ((cls - 1U) & 31U))) != 0;
+            if ((raceMask != 0 || classMask != 0) && raceOk && classOk) {
+                base = row.getInt32(F::kReputationBase + (pair * 4));
+            }
+        }
+    }
+    return base;
+}
+
 int Factions::reaction(std::uint32_t viewer, std::uint32_t other) const {
     const auto a = m_templates.find(viewer);
     const auto b = m_templates.find(other);

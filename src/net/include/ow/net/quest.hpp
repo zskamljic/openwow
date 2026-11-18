@@ -31,6 +31,25 @@ struct QuestGiverStatus {
 // CMSG_QUESTGIVER_STATUS_QUERY (0x182): guid npc. The server answers with SMSG_QUESTGIVER_STATUS.
 [[nodiscard]] std::vector<std::uint8_t> buildQuestGiverStatusQuery(std::uint64_t npc);
 
+// A flight master's taxi-node status (SMSG_TAXINODE_STATUS): whether we know its node. The client keeps it on the
+// unit beside the quest-giver status (+0x94) and draws marker 7 for an unknown node when no quest status wins
+// (0x00745DA0).
+struct TaxiNodeStatus {
+    std::uint64_t guid = 0;
+    std::uint8_t known = 0; // the server's byte: 0 the node is not known to us yet
+};
+
+// CMSG_TAXINODE_STATUS_QUERY (0x1AA): guid npc (0x006D5130). The server answers with SMSG_TAXINODE_STATUS.
+[[nodiscard]] std::vector<std::uint8_t> buildTaxiNodeStatusQuery(std::uint64_t npc);
+
+// SMSG_TAXINODE_STATUS (0x1AB): guid npc, u8 known - 9 bytes. Read as the client's 0x006D5FC0 does: past the end
+// gives zeros, so a short packet is still taken (`truncated` says so, for the log).
+struct TaxiNodeStatusRead {
+    TaxiNodeStatus status;
+    bool truncated = false;
+};
+[[nodiscard]] TaxiNodeStatusRead parseTaxiNodeStatus(std::span<const std::uint8_t> payload);
+
 // SMSG_QUESTGIVER_STATUS (0x183): guid npc, u8 status - 9 bytes.
 [[nodiscard]] std::expected<QuestGiverStatus, std::string> parseQuestGiverStatus(std::span<const std::uint8_t> payload);
 

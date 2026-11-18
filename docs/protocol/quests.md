@@ -35,7 +35,15 @@ a game object reacts as its creator, else by `GAMEOBJECT_FACTION`, neutral witho
 then `0x006D5080` -> `0x006D5000` sends the guid. In the captures that is one `0x182` per giver right after the
 first update in the world (13 at 664 s in `captures/2026-10-13-165914.owpk`, 8 at 326 s in
 `2026-10-11-185601.owpk`). openwow: `Session::requestQuestGiverStatus`, with the app's reaction
-(`Session::setUnitReactionLookup`, `Hud::reaction`). The flight master's `0x1AA` in the same function: T-0456.
+(`Session::setUnitReactionLookup`, `Hud::reaction`).
+
+The same function asks a flight master (`UNIT_NPC_FLAGS` `0x2000`) for its taxi node: `0x006D5130` sends
+`CMSG_TAXINODE_STATUS_QUERY` (`0x1AA`, u64 guid); a unit that is no flight master has its taxi status (`+0x94`)
+cleared, and a hostile one loses both. `0x006D51F0` (the walk below) sends `0x1AA` for every creature we can talk
+to that is a flight master. The answer, `SMSG_TAXINODE_STATUS` (`0x1AB`, u64 guid, u8 known; `0x006D5FC0` from
+`0x006E2E90`, only with our player), is kept on a unit with the flag as `+0x94 = known ? 0 : 7`; `0x00745DA0`
+draws marker kind 7 when no quest status wins. openwow: `Session::taxiNodeStatus` (T-0456; the marker is not drawn,
+as the quest marker is not).
 
 `0x417` is **not** sent at world entry. Its senders are the objects' update-field callbacks, each sending once
 (two fields changing in one block send two; the client merges nothing):
@@ -55,8 +63,11 @@ or a game object whose reaction to us is below 3 loses its status; then it sends
 reaction to us may have changed) runs `0x006DC5A0` for our player and vtable `+0x50` for any other unit; the unit
 callbacks call it on `UNIT_FIELD_CHARMEDBY`/`SUMMONEDBY` (`0x00728D60`), `UNIT_FIELD_FACTIONTEMPLATE`
 (`0x00723680`), `UNIT_FIELD_BYTES_2` byte 1 (`0x00724D90`), `UNIT_FIELD_FLAGS` bits `0x180` (`0x0073C330`) and
-`PLAYER_DUEL_TEAM` (`0x006D1B20`); so do `SMSG_SET_FORCED_REACTIONS` (`0x005D15D0`) and the group and faction
-standing packets openwow does not handle yet (T-0457). `0x005E1250` (an item entry) sends when a quest in the log
+`PLAYER_DUEL_TEAM` (`0x006D1B20`); so do `SMSG_SET_FORCED_REACTIONS` (`0x005D15D0`), `SMSG_SET_FACTION_ATWAR`
+(`0x005D0850`, always) and `SMSG_SET_FACTION_STANDING` (`0x005D20A0`, once a packet when an entry's rank or at-war
+bit changed; docs/protocol/login-state.md), T-0457. The group packets (`SMSG_GROUP_LIST` through `0x0052D410` /
+`0x0052D6E0`, `SMSG_PARTY_COMMAND_RESULT`'s leave) and `FactionToggleAtWar` (`0x005D0A10`) call it too; openwow
+keeps no group or reputation frame yet (T-0467, T-0466). `0x005E1250` (an item entry) sends when a quest in the log
 needs the item (questcache record `+0x1C44`); besides the count it runs when an item of ours is named
 (`Item_AddToNameTable` `0x0070AA40`, only once `GameUI_EnterWorld` set `0x00BD0792`) and destroyed (`0x0070AFC0`).
 The quest log's failed timers send too: `0x005E5840` (`SMSG_QUESTUPDATE_FAILEDTIMER`) and `0x005E57E0` (each rebuild

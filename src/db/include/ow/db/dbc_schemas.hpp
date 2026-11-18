@@ -735,6 +735,10 @@ struct Faction {
 
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kReputationIndex = 4; // -1: no reputation with it
+    // Four (race mask, class mask, base) triples: u32[4] each (0x005D2BC0 reads them as row +8, +0x18, +0x28).
+    static constexpr std::uint32_t kReputationRaceMask = 8;
+    static constexpr std::uint32_t kReputationClassMask = 24;
+    static constexpr std::uint32_t kReputationBase = 40;
 };
 
 /// FactionGroup.dbc — 4 records, 20 fields, 80 bytes/record.

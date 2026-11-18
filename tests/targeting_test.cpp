@@ -223,3 +223,25 @@ TEST_CASE("targeting: clicking a unit's box and projecting names") {
     CHECK(top.x == doctest::Approx(10.0));
     CHECK(top.z == doctest::Approx(3.0)); // scaled: 2 x 2 above the feet at -1
 }
+
+// Faction.dbc's base reputations as 0x005D2BC0 picks them. Expected values decoded separately (Python struct over
+// AzerothCore's extracted Faction.dbc): Stormwind (index 19) pairs race 0x44C/0x2B2/0x1 with bases 3100/-42000/4000,
+// Orgrimmar (14) race 0xA0/0x44D/0x2/0x210 with 3100/-42000/4000/500, Undercity (17) 0xA2/0x44D/0x10/0x200 with
+// 500/-42000/4000/3100.
+TEST_CASE("targeting: Faction.dbc base reputations by race" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    constexpr std::uint8_t kHuman = 1;
+    constexpr std::uint8_t kOrc = 2;
+    constexpr std::uint8_t kNightElf = 4;
+    constexpr std::uint8_t kUndead = 5;
+    constexpr std::uint8_t kBloodElf = 10;
+    constexpr std::uint8_t kWarrior = 1;
+    CHECK(reputationBase(db, 19, kHuman, kWarrior) == 4000);            // the third pair, mask 0x1
+    CHECK(reputationBase(db, 19, kNightElf, kWarrior) == 3100);         // the first, 0x44C has bit 0x8
+    CHECK(reputationBase(db, 19, kOrc, kWarrior) == -42000);            // the second, 0x2B2 has bit 0x2
+    CHECK(reputationBase(db, 14, kUndead, kWarrior) == 500);            // only the fourth, 0x210, has bit 0x10
+    CHECK(reputationBase(db, 17, kBloodElf, kWarrior) == 3100);         // only the fourth, 0x200
+    CHECK_FALSE(reputationBase(db, 127, kHuman, kWarrior).has_value()); // no row has index 127
+}

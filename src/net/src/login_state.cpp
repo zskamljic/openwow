@@ -39,6 +39,40 @@ std::expected<InitializeFactions, std::string> parseInitializeFactions(std::span
     return finishPacket(r, std::move(out), "initialize factions");
 }
 
+std::expected<SetFactionStanding, std::string> parseSetFactionStanding(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    SetFactionStanding out;
+    out.referBonus = r.getOr<float>(0);
+    out.showIncrease = r.getOr<std::uint8_t>(0) != 0;
+    const auto count = r.get<std::uint32_t>();
+    if (!count) {
+        return std::unexpected("truncated set faction standing");
+    }
+    constexpr std::size_t kEntry = 8;
+    const std::size_t whole = std::min<std::size_t>(*count, r.remaining() / kEntry);
+    out.truncated = whole < *count;
+    out.changes.reserve(whole);
+    for (std::size_t i = 0; i < whole; ++i) {
+        const FactionStandingChange change{.index = r.getOr<std::uint32_t>(0), .standing = r.getOr<std::int32_t>(0)};
+        if (change.index < kFactionCount) {
+            out.changes.push_back(change);
+        } else {
+            ++out.refused;
+        }
+    }
+    return out;
+}
+
+std::expected<SetFactionAtWar, std::string> parseSetFactionAtWar(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const SetFactionAtWar out{.index = r.getOr<std::uint32_t>(0), .flags = r.getOr<std::uint8_t>(0)};
+    if (r.ok() && out.index >= kFactionCount) {
+        return std::unexpected(
+            std::format("set faction at war: index {}, the client's table holds {}", out.index, kFactionCount));
+    }
+    return finishPacket(r, out, "set faction at war");
+}
+
 std::expected<std::vector<ForcedReaction>, std::string> parseSetForcedReactions(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto count = r.get<std::uint32_t>();

@@ -358,6 +358,8 @@ void Session::addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handl
     handlers.emplace(SMSG_SET_PROFICIENCY, &Session::onSetProficiency);
     handlers.emplace(SMSG_INITIALIZE_FACTIONS, &Session::onInitializeFactions);
     handlers.emplace(SMSG_SET_FORCED_REACTIONS, &Session::onSetForcedReactions);
+    handlers.emplace(SMSG_SET_FACTION_STANDING, &Session::onSetFactionStanding);
+    handlers.emplace(SMSG_SET_FACTION_ATWAR, &Session::onSetFactionAtWar);
     handlers.emplace(SMSG_BINDPOINTUPDATE, &Session::onBindPointUpdate);
     handlers.emplace(SMSG_TUTORIAL_FLAGS, &Session::onTutorialFlags);
     handlers.emplace(SMSG_MOTD, &Session::onMotd);
@@ -584,8 +586,11 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     }
     // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for
     // game objects -> CMSG_QUESTGIVER_STATUS_QUERY); the captures show one per giver after entering the world.
-    // A giver hostile to us has its status cleared instead (requestQuestGiverStatus).
-    if (block.guid != playerGuid() && object::isQuestGiver(*object)) {
+    // A giver hostile to us has its status cleared instead (requestQuestGiverStatus). A flight master asks for its
+    // taxi node there too (CMSG_TAXINODE_STATUS_QUERY, 0x006D5130).
+    if (block.guid != playerGuid() &&
+        (object::isQuestGiver(*object) ||
+         (object::isUnit(*object) && (object->u32(net::uf::UNIT_NPC_FLAGS) & kNpcFlagFlightMaster) != 0))) {
         requestQuestGiverStatus(*object);
     }
 }
@@ -697,6 +702,7 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     m_threatState.lists.erase(destroyed->guid);
     // The quest-giver status lives on the unit, so it goes with it.
     m_questGiverStatus.erase(destroyed->guid);
+    m_taxiNodeStatus.erase(destroyed->guid);
     m_lootLists.erase(destroyed->guid); // unit +0xC40/+0xC48 go with the unit
     m_vehicleIds.erase(destroyed->guid);
     m_parkedMovers.erase(destroyed->guid);
@@ -840,6 +846,28 @@ void Session::onQuestGiverStatusMultiple(const net::WorldPacket& p, std::uint32_
     }
 }
 
+// orig: 0x006D5FC0 (SMSG_TAXINODE_STATUS, from ClientServices_HandleChatNotice 0x006E2E90): kept on a unit with
+// UNIT_NPC_FLAGS 0x2000 only, as 7 for a node we do not know and 0 for one we do; then vtable +0x54 redraws the
+// marker (not drawn yet, as the quest-giver marker). Without our player the packet is dropped (0x004038F0).
+void Session::onTaxiNodeStatus(const net::WorldPacket& p, std::uint32_t) {
+    constexpr std::uint8_t kMarkerUnknownNode = 7;
+    const auto read = net::parseTaxiNodeStatus(p.payload);
+    if (read.truncated) {
+        parseError(p, "taxi node status", "truncated, read as the client does (zeros past the end)");
+    }
+    const auto* o = m_objects.find(read.status.guid);
+    if (m_objects.find(playerGuid()) == nullptr || o == nullptr || !object::isUnit(*o) ||
+        (o->u32(net::uf::UNIT_NPC_FLAGS) & kNpcFlagFlightMaster) == 0) {
+        return;
+    }
+    m_taxiNodeStatus[read.status.guid] = read.status.known != 0 ? 0 : kMarkerUnknownNode;
+}
+
+std::uint8_t Session::taxiNodeStatus(std::uint64_t npc) const {
+    const auto it = m_taxiNodeStatus.find(npc);
+    return it == m_taxiNodeStatus.end() ? 0 : it->second;
+}
+
 std::uint8_t Session::questGiverStatus(std::uint64_t npc) const {
     const auto it = m_questGiverStatus.find(npc);
     return it == m_questGiverStatus.end() ? 0 : it->second;
@@ -916,6 +944,7 @@ void Session::onInitializeFactions(const net::WorldPacket& p, std::uint32_t) {
     }
     // The client overwrites the records the packet has and keeps the rest (0x005D2E30).
     std::ranges::copy(factions->standings, m_loginState.factionStandings.begin());
+    computeReputationBases(); // 0x005D2BC0
 }
 
 void Session::onSetForcedReactions(const net::WorldPacket& p, std::uint32_t) {

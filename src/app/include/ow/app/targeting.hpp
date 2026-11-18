@@ -77,6 +77,11 @@ private:
     std::flat_map<std::uint32_t, std::uint32_t> m_forced; // Faction id -> reaction level
 };
 
+// The base reputation of Faction.dbc reputation index `index` for a character of `race` and `cls`
+// (Session::setReputationBaseLookup); nullopt when no row has that index. orig: 0x005D2BC0.
+[[nodiscard]] std::optional<std::int32_t> reputationBase(const db::Database& db, std::uint32_t index, std::uint8_t race,
+                                                         std::uint8_t cls);
+
 // --- Tab ---------------------------------------------------------------------------------------
 
 struct TabCandidate {

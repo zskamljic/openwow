@@ -28,6 +28,23 @@ std::vector<std::uint8_t> buildQuestGiverStatusQuery(std::uint64_t npc) {
     return std::move(w).data();
 }
 
+// orig: NetClient_SendTaxiNodeStatusQuery 0x006D5130
+std::vector<std::uint8_t> buildTaxiNodeStatusQuery(std::uint64_t npc) {
+    core::ByteWriter w;
+    w.put(npc);
+    return std::move(w).data();
+}
+
+// orig: 0x006D5FC0, called from ClientServices_HandleChatNotice 0x006E2E90 for opcode 0x1AB
+TaxiNodeStatusRead parseTaxiNodeStatus(std::span<const std::uint8_t> payload) {
+    LenientReader r(payload);
+    TaxiNodeStatusRead out;
+    out.status.guid = r.read<std::uint64_t>();
+    out.status.known = r.read<std::uint8_t>();
+    out.truncated = r.past();
+    return out;
+}
+
 // orig: FUN_006D11C0, called from the dispatcher FUN_006D7F10 for opcode 0x183
 std::expected<QuestGiverStatus, std::string> parseQuestGiverStatus(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);

@@ -7,6 +7,7 @@ add_library(ow_client STATIC
     src/merchant.cpp
     src/quest.cpp
     src/quest_givers.cpp
+    src/reputation.cpp
     src/loot.cpp
     src/loot_roll.cpp
     src/macros.cpp
