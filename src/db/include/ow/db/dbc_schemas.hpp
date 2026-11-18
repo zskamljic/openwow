@@ -551,6 +551,9 @@ struct CurrencyTypes {
     static constexpr std::uint32_t kRecordSize = 16;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kItemId = 4;     ///< the token item (0x005B0A90 reads +4)
+    static constexpr std::uint32_t kCategoryId = 8; ///< CurrencyCategory.dbc
+    static constexpr std::uint32_t kBitIndex = 12;  ///< 1..64: its bit in PLAYER_FIELD_KNOWN_CURRENCIES (0x005B0340)
 };
 
 /// DanceMoves.dbc — 24 records, 24 fields, 96 bytes/record.

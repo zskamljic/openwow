@@ -1101,6 +1101,18 @@ Event arguments are typed (`ui::EventArg`): the client's `%d` arguments are Lua 
 which CharacterFrame shows and hides). `IsMouseOver` (`0x0049E100`) tests the mouse against the frame's rectangle
 grown by its offsets; the character button opens CharacterFrame only through it.
 
+**The backpack's currencies (T-0472)**: `GetBackpackCurrencyInfo(index)` (`0x005B0A90`) answers name, count,
+extraCurrencyType, icon, item id of the index-th watched currency (`0x005B0340`): CurrencyTypes.dbc's rows in record
+order (id +0, item +4, category +8, bit +0xC), a row counting when its bit (1..64) is set in the player's
+`PLAYER_FIELD_KNOWN_CURRENCIES` and in the CVar `currencyTokensBackpack1` (bits 1..32, `0x00BD09FC`) or
+`currencyTokensBackpack2` (33..64, `0x00BD0A00`); both CVar ints at +0x30. Arena points (item 43307) count
+`PLAYER_FIELD_ARENA_CURRENCY` with type 1, honor (43308) `PLAYER_FIELD_HONOR_CURRENCY` with type 2, the rest the
+token's `ITEM_FIELD_STACK_COUNT` in the currency slots 118..149, type 0; no such row or an uncached item: five nils.
+`OpenBackpack` calls it through `BackpackTokenFrame_Update` (Blizzard_TokenUI); while it was missing, the error
+stopped `OpenAllBags` (Shift-B, Shift-click on the backpack) after the backpack, so bags 1..4 never opened. The bag
+keys (B `TOGGLEBACKPACK`, F8..F11 `TOGGLEBAG1..4`, Shift-B `OPENALLBAGS`, `TOGGLEKEYRING`) run FrameXML's bindings
+(`app/game_ui.cpp` `isActionCommand`). The rest of the token UI's functions (`GetCurrencyListInfo`...) are not in yet.
+
 Not yet: the character model and portraits, the stats (`UnitStat`...); T-0368: the item lock
 (`ITEM_LOCK_CHANGED`, item +0x394), the bank, `USE_BIND_CONFIRM`, readable and wrapped items, item functions by
 name.

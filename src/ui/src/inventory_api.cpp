@@ -896,6 +896,104 @@ int putItemInBag(lua_State* L) {
 // HasKey() (orig: 0x0051AE80 -> 0x00754AC0(0x100, 0x4F)): an item of the key family (the cache's bag family 0x100)
 // anywhere the player carries things - the keyring button shows then. The search's scope mask 0x4F is not fully
 // read: the equipment, the bags, the backpack and the keyring are searched here.
+// The currency shown on the backpack at 0-based `index` (orig: 0x005B0340): CurrencyTypes.dbc's rows in order, those
+// whose bit (1..64) the player knows (PLAYER_FIELD_KNOWN_CURRENCIES) and the CVars currencyTokensBackpack1 (bits
+// 1..32) and currencyTokensBackpack2 (33..64) have set; the row's token item, 0 for none.
+std::uint32_t backpackCurrency(lua_State* L, int index) {
+    const GameWorld* world = lua::worldOf(L);
+    const object::Object* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    const db::Database* db = world != nullptr ? world->database() : nullptr;
+    const auto* cvars = owner(L).environment().cvars;
+    if (index < 0 || self == nullptr || db == nullptr || cvars == nullptr) {
+        return 0;
+    }
+    const auto types = db->table<db::schema::CurrencyTypes>();
+    if (!types) {
+        return 0;
+    }
+    const auto mask = [&](std::string_view name) {
+        const core::CVar* cvar = cvars->find(name);
+        return cvar != nullptr ? static_cast<std::uint32_t>(cvar->getInt()) : 0u;
+    };
+    const std::array<std::uint32_t, 2> known{
+        self->u32(uf::PLAYER_FIELD_KNOWN_CURRENCIES),
+        self->u32(uf::PLAYER_FIELD_KNOWN_CURRENCIES + 1),
+    };
+    const std::array<std::uint32_t, 2> shown{
+        mask("currencyTokensBackpack1"),
+        mask("currencyTokensBackpack2"),
+    };
+    int found = 0;
+    for (const auto& row : types->get()) {
+        const std::uint32_t bit = row.getUInt32(db::schema::CurrencyTypes::kBitIndex);
+        if (bit < 1 || bit > 64) {
+            continue;
+        }
+        const std::size_t word = (bit - 1) / 32;
+        const std::uint32_t flag = 1u << ((bit - 1) % 32);
+        if ((known.at(word) & shown.at(word) & flag) != 0 && found++ == index) {
+            return row.getUInt32(db::schema::CurrencyTypes::kItemId);
+        }
+    }
+    return 0;
+}
+
+// GetBackpackCurrencyInfo(index) (orig: 0x005B0A90): name, count, extraCurrencyType (1 arena points, 2 honor, else
+// 0), icon and item id of the index-th currency shown on the backpack; five nils without one or before the token's
+// item is cached. Arena points (item 43307) and honor (43308) count the player's fields, the rest the token's stack
+// in the currency slots 118..149. (The client's search of those slots is guarded by a player virtual, +0x28, not
+// read; it is our own player here.)
+int getBackpackCurrencyInfo(lua_State* L) {
+    constexpr std::uint32_t kArenaPoints = 43307; // 0xA92B
+    constexpr std::uint32_t kHonorPoints = 43308; // 0xA92C
+    constexpr int kTokensStart = 118;             // 0x76..0x95: the currency token slots
+    constexpr int kTokensEnd = invslot::kCount;
+    const int index = lua::roundedArg(L, 1, "Usage: GetBackpackCurrencyInfo(index)") - 1;
+    const std::uint32_t entry = backpackCurrency(L, index);
+    const GameWorld* world = lua::worldOf(L);
+    const net::ItemStats* stats = entry != 0 && world != nullptr ? world->item(entry) : nullptr;
+    if (stats == nullptr) {
+        for (int i = 0; i < 5; ++i) {
+            lua_pushnil(L);
+        }
+        return 5;
+    }
+    if (stats->name.empty()) {
+        lua_pushnil(L);
+    } else {
+        lua::pushString(L, stats->name);
+    }
+    const object::Object* self = world->objects().find(world->player());
+    if (self == nullptr) {
+        lua_pushnumber(L, 0);
+        lua_pushnumber(L, 0);
+    } else {
+        std::uint32_t count = 0;
+        int type = 0;
+        if (entry == kArenaPoints) {
+            count = self->u32(uf::PLAYER_FIELD_ARENA_CURRENCY);
+            type = 1;
+        } else if (entry == kHonorPoints) {
+            count = self->u32(uf::PLAYER_FIELD_HONOR_CURRENCY);
+            type = 2;
+        } else {
+            for (int slot = kTokensStart; slot < kTokensEnd; ++slot) {
+                const auto* token =
+                    itemAt(*world, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
+                if (token != nullptr && token->u32(uf::OBJECT_FIELD_ENTRY) == entry) {
+                    count = token->u32(uf::ITEM_FIELD_STACK_COUNT);
+                    break;
+                }
+            }
+        }
+        lua_pushnumber(L, static_cast<lua_Number>(static_cast<std::int32_t>(count)));
+        lua_pushnumber(L, type);
+    }
+    lua::pushString(L, std::format("Interface\\Icons\\{}", world->itemIcon(stats->displayId)));
+    lua_pushnumber(L, entry);
+    return 5;
+}
+
 int hasKey(lua_State* L) {
     GameWorld* world = lua::worldOf(L);
     if (world == nullptr || world->objects().find(world->player()) == nullptr) {
@@ -968,6 +1066,7 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "GetItemInfo", .func = getItemInfo},
     {.name = "PutItemInBackpack", .func = putItemInBackpack},
     {.name = "PutItemInBag", .func = putItemInBag},
+    {.name = "GetBackpackCurrencyInfo", .func = getBackpackCurrencyInfo},
     {.name = "SpellCanTargetItem", .func = spellCanTargetItem},
     {.name = "HasKey", .func = hasKey},
 });

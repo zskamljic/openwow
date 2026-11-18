@@ -2144,11 +2144,12 @@ address	name	status	signature	reimpl	notes
 0x005AF9C0	Script_SaveEquipmentSet	reimpl	void __cdecl(void* L)	ow::ui (equipment_api.cpp)	Lua registration entry "SaveEquipmentSet"; table 0x00acfb78; T-0434: reimplemented, docs/re/equipment-sets.md
 0x005AFBB0	EquipmentSet_Init	understood	void __cdecl(void)	ow::client::Session (handler table)	T-0434: registers 0x4BC/0x137/0x4D6 and the EQUIPMENTSET handle table (0x238 records). docs/re/equipment-sets.md
 0x005AFD10	Script_GetCurrencyListSize	named	void __cdecl(void* L)		Lua registration entry "GetCurrencyListSize"; table 0x00acfc34
+0x005B0340	Currency_GetBackpackEntry	understood	CurrencyTypesRec* __cdecl(int index)	ow::ui (inventory_api.cpp backpackCurrency)	T-0472: the index-th CurrencyTypes.dbc row (record order) whose bit +0xC (1..64) is set in PLAYER_FIELD_KNOWN_CURRENCIES and currencyTokensBackpack1/2 (0x00BD09FC/0x00BD0A00 +0x30); null without. Callers: 0x005B0A90, Script_SetBackpackToken 0x006307E0. docs/re/ui.md "The backpack's currencies"
 0x005B0680	Script_GetCurrencyListInfo	named	void __cdecl(void* L)		Lua registration entry "GetCurrencyListInfo"; table 0x00acfc34
 0x005B0940	Script_ExpandCurrencyList	named	void __cdecl(void* L)		Lua registration entry "ExpandCurrencyList"; table 0x00acfc34
 0x005B09B0	Script_SetCurrencyUnused	named	void __cdecl(void* L)		Lua registration entry "SetCurrencyUnused"; table 0x00acfc34
 0x005B0A20	Script_SetCurrencyBackpack	named	void __cdecl(void* L)		Lua registration entry "SetCurrencyBackpack"; table 0x00acfc34
-0x005B0A90	Script_GetBackpackCurrencyInfo	named	void __cdecl(void* L)		Lua registration entry "GetBackpackCurrencyInfo"; table 0x00acfc34
+0x005B0A90	Script_GetBackpackCurrencyInfo	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "GetBackpackCurrencyInfo"; table 0x00acfc34; T-0472: name, count (arena 43307 / honor 43308 fields, else the token in slots 118..149), type 1/2/0, icon, item; five nils. docs/re/ui.md "The backpack's currencies"
 0x005B0CE0	Script_CanShowAchievementUI	named	void __cdecl(void* L)		Lua registration entry "CanShowAchievementUI"; table 0x00acfc70
 0x005B1390	Script_GetCategoryList	named	void __cdecl(void* L)		Lua registration entry "GetCategoryList"; table 0x00acfc70
 0x005B14B0	Script_GetStatisticsCategoryList	named	void __cdecl(void* L)		Lua registration entry "GetStatisticsCategoryList"; table 0x00acfc70

@@ -44,8 +44,8 @@ constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any 
 
 // The commands the bindings run for now: the action bars' (T-0328), opening the chat edit box (T-0329), the
 // movement keys and the game menu (T-0341: Escape's TOGGLEGAMEMENU also stops a cast, drops a spell's targeting and
-// clears the target, in FrameXML's ToggleGameMenu). The rest (targeting, the camera, the other windows) still go to
-// the HUD.
+// clears the target, in FrameXML's ToggleGameMenu), the bags (T-0472: B, F8-F12 and Shift-B toggle FrameXML's
+// ContainerFrames). The rest (targeting, the camera, the other windows) still go to the HUD.
 bool isActionCommand(std::string_view command) {
     for (const std::string_view prefix :
          {"ACTIONBUTTON", "MULTIACTIONBAR", "BONUSACTIONBUTTON", "SHAPESHIFTBUTTON", "ACTIONPAGE"}) {
@@ -54,10 +54,11 @@ bool isActionCommand(std::string_view command) {
         }
     }
     static constexpr auto kCommands = std::to_array<std::string_view>({
-        "NEXTACTIONPAGE", "PREVIOUSACTIONPAGE", "OPENCHAT",     "OPENCHATSLASH",  "REPLY",
-        "REPLY2",         "MOVEFORWARD",        "MOVEBACKWARD", "TURNLEFT",       "TURNRIGHT",
-        "STRAFELEFT",     "STRAFERIGHT",        "JUMP",         "SITORSTAND",     "TOGGLEAUTORUN",
-        "PITCHUP",        "PITCHDOWN",          "TOGGLERUN",    "TOGGLEGAMEMENU",
+        "NEXTACTIONPAGE", "PREVIOUSACTIONPAGE", "OPENCHAT",      "OPENCHATSLASH", "REPLY",      "REPLY2",
+        "MOVEFORWARD",    "MOVEBACKWARD",       "TURNLEFT",      "TURNRIGHT",     "STRAFELEFT", "STRAFERIGHT",
+        "JUMP",           "SITORSTAND",         "TOGGLEAUTORUN", "PITCHUP",       "PITCHDOWN",  "TOGGLERUN",
+        "TOGGLEGAMEMENU", "TOGGLEBACKPACK",     "TOGGLEBAG1",    "TOGGLEBAG2",    "TOGGLEBAG3", "TOGGLEBAG4",
+        "OPENALLBAGS",    "TOGGLEKEYRING",
     });
     return std::ranges::contains(kCommands, command);
 }

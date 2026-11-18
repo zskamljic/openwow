@@ -4,6 +4,8 @@
 /// inventory events (0x005D7070, 0x006DEDD0). docs/re/ui.md "Bags".
 #include "ui_fixture.hpp"
 
+#include "ow/core/cvar.hpp"
+
 #include "ow/db/database.hpp"
 #include "ow/net/update_fields.hpp"
 #include "test_env.hpp"
@@ -457,4 +459,45 @@ TEST_CASE("bags: PlaceAction puts an item on the bar") {
     CHECK(ui.eval("PickupInventoryItem(16) PickupAction(6) out = tostring(CursorHasItem()) .. GetCursorInfo()") ==
           "nilspell");
     CHECK(ui.world.bar[5] == (0x80000000U | 25U));
+}
+
+// GetBackpackCurrencyInfo (orig: 0x005B0A90 over 0x005B0340): CurrencyTypes.dbc's rows in record order, those the
+// player knows (PLAYER_FIELD_KNOWN_CURRENCIES) and currencyTokensBackpack1/2 show. OpenBackpack calls it through
+// BackpackTokenFrame_Update; without it OpenAllBags stopped after the backpack (T-0472).
+TEST_CASE("bags: GetBackpackCurrencyInfo lists the watched currencies" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    BagUi ui;
+    ow::core::CVarRegistry cvars;
+    ow::core::registerClientCVars(cvars, "enUS");
+    ow::core::registerWorldCVars(cvars, "enUS");
+    ui.script->environment().cvars = &cvars;
+    ui.world.db = &db;
+    const std::string all = "local t = {} for i = 1, 4 do local n, c, x, icon, id = GetBackpackCurrencyInfo(i) "
+                            "t[i] = tostring(n) .. ',' .. tostring(c) .. ',' .. tostring(x) .. ',' .. tostring(icon) "
+                            ".. ',' .. tostring(id) end out = table.concat(t, ' | ')";
+    constexpr std::string_view kNone = "nil,nil,nil,nil,nil";
+    CHECK(ui.eval(all) == std::format("{0} | {0} | {0} | {0}", kNone)); // nothing known, nothing watched
+
+    // Known: bits 3 (Stone Keeper's Shard, 38644), 10 (Emblem of Heroism, 40752), 12 (Arena Points, 43307),
+    // 13 (Honor Points, 43308). Watched: 10, 12, 13 and 14 (not known). Rows in the file: 103 (bit 12), 104 (13),
+    // ..., 4 (bit 3), 101 (bit 10).
+    ui.world.set(kPlayer, uf::PLAYER_FIELD_KNOWN_CURRENCIES, (1U << 2) | (1U << 9) | (1U << 11) | (1U << 12));
+    cvars.find("currencyTokensBackpack1")->setRaw(std::to_string((1U << 9) | (1U << 11) | (1U << 12) | (1U << 13)));
+    ui.world.set(kPlayer, uf::PLAYER_FIELD_ARENA_CURRENCY, 500);
+    ui.world.set(kPlayer, uf::PLAYER_FIELD_HONOR_CURRENCY, 1234);
+    ui.world.stats(43307, "Arena Points", 1, 0);
+    ui.world.stats(43308, "Honor Points", 1, 0);
+    ui.world.stats(40752, "Emblem of Heroism", 4, 0);
+    constexpr std::uint64_t kEmblems = 0x4000000000000120ULL;
+    ui.world.item(kEmblems, 40752, 3);
+    ui.world.place(118, kEmblems); // the first currency token slot
+    CHECK(ui.eval(all) == std::format("Arena Points,500,1,Interface\\Icons\\Icon43407,43307 | "
+                                      "Honor Points,1234,2,Interface\\Icons\\Icon43408,43308 | "
+                                      "Emblem of Heroism,3,0,Interface\\Icons\\Icon40852,40752 | {}",
+                                      kNone));
+    ui.world.cache.erase(43308); // not cached yet: five nils, the rest keep their places
+    CHECK(ui.eval(all).starts_with(
+        std::format("Arena Points,500,1,Interface\\Icons\\Icon43407,43307 | {} | Emblem", kNone)));
 }

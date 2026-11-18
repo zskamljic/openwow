@@ -731,6 +731,8 @@ address	name	status	type	notes
 0x00BD08F8	g_cvarAutoStand	named	CVar*	"autoStand" (name 0x00A02940), default "1", flags 0x10, registered in 0x0051D9B0; read by 0x0071B090 (T-0369)
 0x00BD091C	g_cvarAutoRangedCombat	named	CVar*	autoRangedCombat (0x0051D9B0): switch between auto attack and auto shot; read by 0x006D71E0, 0x006E4950 (T-0372)
 0x00BD0950	g_cvarShowLootSpam	understood	CVar*	"showLootSpam" (default 1): the roll lines 0x006FA840 / 0x006FB700 (T-0338)
+0x00BD09FC	g_cvarCurrencyTokensBackpack1	understood	CVar*	"currencyTokensBackpack1" (0x0051D9B0): +0x30 the mask of currency bits 1..32 shown on the backpack; read by 0x005B0030, 0x005B0340, 0x005B0590 (T-0472)
+0x00BD0A00	g_cvarCurrencyTokensBackpack2	understood	CVar*	"currencyTokensBackpack2" (0x0051D9B0): +0x30 the mask of currency bits 33..64 shown on the backpack (T-0472)
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
