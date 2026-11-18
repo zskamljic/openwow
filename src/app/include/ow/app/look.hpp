@@ -78,6 +78,12 @@ public:
     // whole model is built (0x006E09E0), so an item record that came after the slot was applied shows from the
     // slot's next change.
     static void keepAppliedItems(Look& look, const Look& applied);
+    // Whether `look` draws what `built` (our unit as the scene made it from the character list, Scene::builtLook) does:
+    // the list carries no item entries, so those are not compared (ObjectPresenter::syncSelf).
+    [[nodiscard]] static bool drawsAsBuilt(const Look& look, const Look& built) {
+        return look.kind == built.kind && look.character == built.character && look.equipment == built.equipment &&
+               look.displayId == built.displayId && look.model == built.model;
+    }
 
     // The skeleton the client draws for bones of this race and gender (CORPSE_FIELD_BYTES_1 bytes 1, 2);
     // nullopt for a race ChrRaces.dbc does not have.

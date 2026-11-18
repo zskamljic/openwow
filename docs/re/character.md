@@ -196,3 +196,24 @@ openwow: `ObjectPresenter::sync` asks `World::requestUnit` for each new look; a 
 the attached item models, every texture and the composited body (`prepareLook`), and `World::takeUnit` adds the
 unit on the first frame after, so the main thread only uploads. A look that changes or an object that leaves
 cancels the request (`World::cancelUnit`).
+
+## A unit's display changing (T-0474)
+
+Shapeshifts (druid forms), morphs and the night elf ghost's wisp are a new `UNIT_FIELD_DISPLAYID`; the client rebuilds
+the unit's model from it. The unit update-field callbacks are registered in `0x00741D00` (`0x004D5BA0`: type index
+3, the field's byte offset within the unit block, its size): `DISPLAYID` (byte `0xF4`) calls `0x00716860`, which
+calls vtable `+0x1C` (`0x0073E410`, the same for CGUnit_C and CGPlayer_C). Unless forced, that rebuilds only when
+`0x0072A480` says the display differs from the one built in its model, its extra info or its sound; it then resolves
+the display (`CGUnit_C_ResolveDisplay`), creates the model from vtable `+0x60`'s path (`0x00717B20`: the
+CreatureModelData path, `Spells\ErrorCube.mdx` without one), keeps the current animation and takes the collision size
+from the new model data. `NATIVEDISPLAYID` has no callback. A player whose display is its native one is drawn as its
+character (race, customisation, visible items); any other display is drawn as that creature (`LookResolver::unitLook`).
+
+openwow: other units relook on any field change (`ObjectPresenter::syncObject`). Our own unit is built by
+`Scene::load` from the character list; `ObjectPresenter::syncSelf` reads our look the same way and, when it draws
+otherwise (a form, a morph, other visible items), loads the new model on the worker and `Scene::replacePlayerUnit`
+swaps it in with its scale, collision size, attack animations and the ghost look. Differences: the old model stays
+drawn until the new one has loaded (what the original draws meanwhile is not checked), and visible-item changes
+rebuild the whole model where the client re-applies the slot (`0x006E1E10`). Checked in openwow on Owdruid (night
+elf druid, owtest) casting cat, bear and travel form, seen by itself and by Owshield; not compared on screen with the
+original.

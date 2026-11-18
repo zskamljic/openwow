@@ -58,6 +58,15 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     if ((!character && !creature) || (m_world->characters() == nullptr)) {
         return {};
     }
+    m_builtLook = {};
+    if (character) {
+        m_builtLook.kind = Look::Kind::Character;
+        m_builtLook.character = *character;
+        m_builtLook.equipment = m_options.equipment;
+    } else {
+        m_builtLook.kind = Look::Kind::Creature;
+        m_builtLook.displayId = *creature;
+    }
     auto look = character ? m_world->characters()->character(*character, m_options.equipment)
                           : m_world->characters()->creature(*creature);
     if (!look) {
@@ -204,6 +213,23 @@ void Scene::FrameEffect::apply(gx::GlowParams& params) const {
     params.effect = effect;
     params.nether = nether;
     params.special = special;
+}
+
+void Scene::replacePlayerUnit(std::uint32_t unit, float scale, const world::UnitShape& collision) {
+    if (!m_world) {
+        return;
+    }
+    if (m_playerUnit == 0 || !m_player) {
+        m_world->removeUnit(unit); // no player to draw (preview mode)
+        return;
+    }
+    m_world->removeUnit(m_playerUnit);
+    m_playerUnit = unit;
+    m_unitScale = scale;
+    m_player->setShape(collision);
+    m_swingAnimations = m_world->unitSwingAnimations(unit);
+    m_world->setUnitGhost(unit, m_ghostLook);
+    placePlayerUnit();
 }
 
 void Scene::placePlayerUnit() {

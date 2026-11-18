@@ -65,6 +65,28 @@ TEST_CASE("look: units, players and morphs, from the update fields alone") {
     CHECK(looks.of(p) != own);
 }
 
+TEST_CASE("look: our own unit, built from the character list, is rebuilt only for a look that draws otherwise") {
+    const ow::vfs::FileSystem empty;
+    const ow::db::Database db(empty);
+    const LookResolver looks(db);
+
+    // Scene::load built the unit from the character list: appearance and displays, no item entries.
+    auto p = player();
+    auto own = looks.of(p);
+    Look built;
+    built.kind = Look::Kind::Character;
+    built.character = {.race = 1, .gender = 0, .skin = 5, .face = 4, .hairStyle = 3, .hairColor = 2, .facialHair = 6};
+    CHECK(LookResolver::drawsAsBuilt(own, built));
+    own.itemEntries[4] = 1234; // an item entry the list does not carry: still the same model
+    CHECK(LookResolver::drawsAsBuilt(own, built));
+    own.equipment.displayIds[4] = 9; // what it wears differs: rebuilt
+    CHECK_FALSE(LookResolver::drawsAsBuilt(own, built));
+
+    // In a form at world entry (or after a teleport): the creature display, not the character.
+    p.applyValues({{uf::UNIT_FIELD_DISPLAYID, 892}});
+    CHECK_FALSE(LookResolver::drawsAsBuilt(looks.of(p), built));
+}
+
 TEST_CASE("look: a corpse is its owner's model, lying where they fell") {
     const ow::vfs::FileSystem empty;
     const ow::db::Database db(empty);

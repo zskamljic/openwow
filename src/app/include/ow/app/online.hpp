@@ -59,7 +59,19 @@ public:
         m_fades.clear();
         m_selfTint = {};
         m_selfEmote.reset();
+        m_self = {};
     }
+    // Our own model follows our update fields as another unit's does (T-0474): the client's UNIT_FIELD_DISPLAYID
+    // callback (0x00716860) rebuilds the unit's model (0x0073E410), so a shapeshift or a morph draws its creature
+    // display, and a change of visible items dresses the character again. `built` is the look the scene's unit was
+    // made from (Scene::builtLook). A new look's model loads on the worker; its unit comes back from here once it is
+    // in, for Scene::replacePlayerUnit (the old model is drawn until then).
+    struct SelfModel {
+        std::uint32_t unit = 0;
+        float scale = 1.0f;
+        world::UnitShape collision;
+    };
+    std::optional<SelfModel> syncSelf(const object::Object& self, world::World& world, const Look& built);
     // SMSG_EMOTE (T-0301): each unit the client would let emote (emoteAnimation) plays the emote's animation once,
     // while it stands; moving, a swing or a spell's animation ends it. Ours goes to the controller through
     // selfEmote. Call after sync, so the units are there.
@@ -177,6 +189,16 @@ private:
     Tint m_selfTint;
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
     std::optional<SelfEmote> m_selfEmote;
+    // syncSelf's: the look our unit has (or is loading), from which update fields, and the model being loaded.
+    struct SelfLook {
+        bool known = false; // `look` is set: the scene's built look until our fields were first read
+        Look look;
+        std::uint32_t valuesVersion = 0;
+        std::uint32_t ticket = 0; // World::requestUnit while the new look's model loads
+        float scale = 1.0f;       // ... and the resolved look's scale and collision size
+        world::UnitShape collision;
+    };
+    SelfLook m_self;
 };
 
 // The session's part of a frame, before the player moves: handles what the server sent since the

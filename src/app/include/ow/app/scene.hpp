@@ -4,6 +4,7 @@
 // --character/--creature (as the player in player mode, or as a preview unit), and moves the
 // player and its camera each frame. A map change is another load().
 
+#include "ow/app/look.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/passenger.hpp"
 #include "ow/app/screen_effect.hpp"
@@ -66,6 +67,12 @@ public:
     void placePlayerUnit();
     // The unit we are drawn as (the player's), so the app can change how it looks - dead, ghost.
     [[nodiscard]] std::uint32_t playerUnit() const { return m_playerUnit; }
+    // What load() built that unit from: the options' character and what it wears, or their creature display.
+    [[nodiscard]] const Look& builtLook() const { return m_builtLook; }
+    // Draws us as `unit` from now on (ObjectPresenter::syncSelf: a new look's model has loaded) and removes the old
+    // one: its scale, its collision size for the controller (the client's 0x0073E410 takes the size from the new
+    // model's record), its attack animations and the ghost look go with it.
+    void replacePlayerUnit(std::uint32_t unit, float scale, const world::UnitShape& collision);
     // Draws our own unit as a spirit (translucent, World::setUnitGhost). Remembered, so the renderer
     // is only touched when the state changes.
     void setGhostLook(bool ghost);
@@ -114,6 +121,7 @@ private:
     std::uint64_t m_controlledUnit = 0;
     glm::dvec3 m_loggedCamera{0.0};
     std::uint32_t m_playerUnit = 0;
+    Look m_builtLook;
     // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5
     // yards in front of the camera), and whether the ground snap is still pending.
     std::uint32_t m_previewUnit = 0;

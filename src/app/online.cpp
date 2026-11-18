@@ -447,6 +447,60 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     }
 }
 
+std::optional<ObjectPresenter::SelfModel> ObjectPresenter::syncSelf(const object::Object& self, world::World& world,
+                                                                    const Look& built) {
+    if (world.characters() == nullptr) {
+        return std::nullopt;
+    }
+    const bool first = !m_self.known;
+    if (first) {
+        m_self.known = true;
+        m_self.look = built;
+    }
+    // orig: 0x00716860 (UNIT_FIELD_DISPLAYID's callback) -> CGUnit_C vtable +0x1C (0x0073E410), which rebuilds the
+    // model when 0x0072A480 says the display's record, model or sound differ. Read, as syncObject, only after the
+    // fields changed.
+    if (first || m_self.valuesVersion != self.valuesVersion()) {
+        m_self.valuesVersion = self.valuesVersion();
+        const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
+        auto look = m_session != nullptr ? m_looks.of(self, item) : m_looks.of(self);
+        bool same = false;
+        if (first) {
+            same = LookResolver::drawsAsBuilt(look, built);
+        } else {
+            LookResolver::keepAppliedItems(look, m_self.look);
+            same = look == m_self.look;
+        }
+        const bool load = !same && look.kind != Look::Kind::None;
+        m_self.look = std::move(look);
+        if (load) {
+            if (m_self.ticket != 0) {
+                world.cancelUnit(m_self.ticket);
+                m_self.ticket = 0;
+            }
+            if (auto resolved = LookResolver::resolve(m_self.look, *world.characters())) {
+                m_self.scale = resolved->scale;
+                m_self.collision = resolved->collision;
+                m_self.ticket = world.requestUnit(std::move(*resolved));
+            } else {
+                log::debug("our unit: {}", resolved.error());
+            }
+        }
+    }
+    if (m_self.ticket == 0) {
+        return std::nullopt;
+    }
+    const auto unit = world.takeUnit(m_self.ticket);
+    if (!unit) {
+        return std::nullopt;
+    }
+    m_self.ticket = 0;
+    if (*unit == 0) {
+        return std::nullopt; // failed: the old model stays until the look changes again
+    }
+    return SelfModel{.unit = *unit, .scale = m_self.scale, .collision = m_self.collision};
+}
+
 // The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
 bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
     if (shown.ticket == 0) {
@@ -796,6 +850,11 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
         passenger.sent();
     }
     objects.sync(session.objects(), *world, session.playerGuid(), session.now(), session.attacks(), &session);
+    if (self != nullptr) {
+        if (const auto model = objects.syncSelf(*self, *world, scene.builtLook())) {
+            scene.replacePlayerUnit(model->unit, model->scale, model->collision);
+        }
+    }
     // The transports moved: so do we, with ours.
     passenger.carry(*player, transports);
     scene.placePlayerUnit();
