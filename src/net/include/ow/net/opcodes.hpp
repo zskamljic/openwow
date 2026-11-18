@@ -236,6 +236,7 @@ inline constexpr std::uint32_t SMSG_ENVIRONMENTAL_DAMAGE_LOG = 0x1FC; // FUN_007
 inline constexpr std::uint32_t SMSG_REMOVED_SPELL = 0x203;            // u32 spell (0x006E7840)
 inline constexpr std::uint32_t SMSG_ACCOUNT_DATA_TIMES = 0x209;
 inline constexpr std::uint32_t CMSG_REQUEST_ACCOUNT_DATA = 0x20A;
+inline constexpr std::uint32_t CMSG_UPDATE_ACCOUNT_DATA = 0x20B;
 inline constexpr std::uint32_t SMSG_UPDATE_ACCOUNT_DATA = 0x20C;
 inline constexpr std::uint32_t MSG_CORPSE_QUERY = 0x216;
 inline constexpr std::uint32_t SMSG_CHAT_WRONG_FACTION = 0x219;

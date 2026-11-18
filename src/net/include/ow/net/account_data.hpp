@@ -9,6 +9,7 @@
 #include <expected>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ow::net {
@@ -33,6 +34,12 @@ struct AccountDataTimes {
 
 // CMSG_REQUEST_ACCOUNT_DATA: u32 type. The client asks for a type whose server time is newer than its own copy.
 [[nodiscard]] std::vector<std::uint8_t> buildRequestAccountData(std::uint32_t type);
+
+// CMSG_UPDATE_ACCOUNT_DATA (orig: 0x006B9100): u32 type, u32 time, u32 uncompressed size, then the file deflated at
+// level 1 (nothing when it is empty). `time` is the client's counter: the server time of the last
+// SMSG_ACCOUNT_DATA_TIMES, one up per upload.
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
+buildUpdateAccountData(std::uint32_t type, std::uint32_t time, std::string_view text);
 
 // SMSG_UPDATE_ACCOUNT_DATA: guid (0 for a global type, the player's for a per-character one), u32 type, u32 time,
 // u32 uncompressed size, then the zlib data (none when the size is 0). orig: 0x006B9730, inflating with 0x00778180.

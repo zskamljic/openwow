@@ -340,6 +340,7 @@ bool Session::update() {
     m_auraUpdates = m_spells.takeAuraUpdates();
     m_spells.updateRunes(now());
     checkLifeState(now());
+    uploadConfigCaches(now(), false);
 
     if (const auto t = now(); t - m_lastPing >= kPingIntervalMs) {
         core::ByteWriter w;
@@ -2288,8 +2289,11 @@ std::unique_ptr<Session> Session::leaveWorld() {
         m_thread.join();
     }
     // What the receive thread still queued belongs to the world just left.
-    std::scoped_lock const lock(m_inboxMutex);
-    m_inbox.clear();
+    {
+        std::scoped_lock const lock(m_inboxMutex);
+        m_inbox.clear();
+    }
+    uploadConfigCaches(now(), true); // see saveConfigCache
     m_disconnected = true;
     return overTransport(std::move(m_world), m_timeout);
 }
@@ -2309,7 +2313,19 @@ void Session::onAccountDataTimes(const net::WorldPacket& p, std::uint32_t) {
         }
         return;
     }
-    for (const auto type : {net::account_data::kGlobalMacros, net::account_data::kCharacterMacros}) {
+    m_accountDataTime = times->serverTime; // orig: 0x006B94C0 -> 0x00C7BFF0
+    for (const auto type : {net::account_data::kGlobalConfig, net::account_data::kCharacterConfig}) {
+        // Nothing stored: the client's callback runs at once with its own file (0x006B9050); we have none.
+        if ((times->mask & (1u << type)) != 0 && times->times[type] == 0) {
+            m_configCaches.at(type).known = true;
+        }
+    }
+    for (const auto type : {
+             net::account_data::kGlobalConfig,
+             net::account_data::kCharacterConfig,
+             net::account_data::kGlobalMacros,
+             net::account_data::kCharacterMacros,
+         }) {
         const auto bit = 1u << type;
         if ((times->mask & bit) == 0 || times->times[type] == 0 || (m_accountDataAsked & bit) != 0) {
             continue;
@@ -2320,13 +2336,20 @@ void Session::onAccountDataTimes(const net::WorldPacket& p, std::uint32_t) {
     }
 }
 
-// orig: 0x006B9730. Only the macro files matter here; the others (config, bindings, layout, chat) are the UI's.
+// orig: 0x006B9730. The config and macro files; the others (bindings, layout, chat) are not read yet.
 void Session::onUpdateAccountData(const net::WorldPacket& p, std::uint32_t) {
     auto data = net::parseUpdateAccountData(p.payload);
     if (!data) {
         {
             parseError(p, "account data", data.error());
         }
+        return;
+    }
+    if (data->type == net::account_data::kGlobalConfig || data->type == net::account_data::kCharacterConfig) {
+        auto& cache = m_configCaches.at(data->type);
+        cache.text = std::move(data->text);
+        cache.known = true;
+        log::debug("session: {} config, {} byte(s)", data->type == 0 ? "account" : "character", cache.text.size());
         return;
     }
     if (data->type != net::account_data::kGlobalMacros && data->type != net::account_data::kCharacterMacros) {
@@ -2336,6 +2359,48 @@ void Session::onUpdateAccountData(const net::WorldPacket& p, std::uint32_t) {
     set = parseMacros(data->text);
     log::debug("session: {} {} macro(s)", set.size(),
                data->type == net::account_data::kGlobalMacros ? "account" : "character");
+}
+
+std::optional<std::string_view> Session::configCache(std::uint32_t type) const {
+    if (type >= m_configCaches.size() || !m_configCaches.at(type).known) {
+        return std::nullopt;
+    }
+    return m_configCaches.at(type).text;
+}
+
+void Session::saveConfigCache(std::uint32_t type, std::string text) {
+    if (type >= m_configCaches.size()) {
+        return;
+    }
+    constexpr std::uint32_t kSaveDelayMs = 30000; // orig: 0x006B9440 arms SaveTimerHandler for 30 s
+    auto& cache = m_configCaches.at(type);
+    cache.pending = std::move(text);
+    cache.sendAt = now() + kSaveDelayMs;
+}
+
+void Session::uploadConfigCaches(std::uint32_t now, bool all) {
+    for (std::uint32_t type = 0; type < m_configCaches.size(); ++type) {
+        auto& cache = m_configCaches.at(type);
+        if (!cache.pending) {
+            continue;
+        }
+        if (!all && static_cast<std::int32_t>(now - cache.sendAt) < 0) {
+            continue;
+        }
+        auto text = std::move(*cache.pending);
+        cache.pending.reset();
+        if (text == cache.text) {
+            continue; // orig: 0x006B9340: the same MD5 sends nothing
+        }
+        auto packet = net::buildUpdateAccountData(type, m_accountDataTime++, text);
+        if (!packet) {
+            log::warn("session: config type {} not sent: {}", type, packet.error());
+            continue;
+        }
+        send(opcode::CMSG_UPDATE_ACCOUNT_DATA, *packet);
+        log::debug("session: sent the {} config ({} byte(s))", type == 0 ? "account" : "character", text.size());
+        cache.text = std::move(text);
+    }
 }
 
 const Macro* Session::macro(std::uint32_t id) const {

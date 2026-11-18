@@ -20,4 +20,14 @@ std::expected<std::vector<std::uint8_t>, std::string> inflateExact(std::span<con
     return out;
 }
 
+std::expected<std::vector<std::uint8_t>, std::string> deflateZlib(std::span<const std::uint8_t> data, int level) {
+    uLongf size = compressBound(static_cast<uLong>(data.size()));
+    std::vector<std::uint8_t> out(size);
+    if (const int rc = compress2(out.data(), &size, data.data(), static_cast<uLong>(data.size()), level); rc != Z_OK) {
+        return std::unexpected(std::format("zlib deflate failed ({})", rc));
+    }
+    out.resize(size);
+    return out;
+}
+
 } // namespace ow::net

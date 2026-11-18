@@ -1156,7 +1156,8 @@ bool HudWorld::wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) 
 
 std::expected<std::unique_ptr<GameUi>, std::string>
 GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-               core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world) {
+               core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
+               const std::function<void()>& loadVariables) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -1208,6 +1209,9 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
         auto& script = gameUi->m_ui->script();
         fireCompanionEvents(script, *world, script.environment().chat,
                             [&script](std::string_view key) { return script.globalText(key); });
+    }
+    if (loadVariables) {
+        loadVariables();
     }
     gameUi->m_ui->enterWorld();
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).

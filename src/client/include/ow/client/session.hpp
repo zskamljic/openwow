@@ -355,6 +355,14 @@ public:
     const Macro* macro(std::uint32_t id) const;
     // Both sets as they came: [0] the account's, [1] the character's.
     [[nodiscard]] const std::array<std::vector<Macro>, 2>& macros() const { return m_macros; }
+    // The account's (0) and the character's (1) config-cache.wtf, account data types 0 and 1 (docs/protocol/
+    // account-data.md "Config"): nullopt until known - asked for when the server has one, empty when it has none.
+    // We keep no local copy, so the server's is the only one.
+    [[nodiscard]] std::optional<std::string_view> configCache(std::uint32_t type) const;
+    // A config-cache file written out (orig: 0x006B9BE0 when leaving the world): uploaded 30 s later when it differs
+    // from the server's (SaveTimerHandler 0x006B9340 compares MD5s; 0x006B9100 sends it). Leaving the world sends a
+    // pending one at once: the client's timer fires at the character screen, where our session runs no loop.
+    void saveConfigCache(std::uint32_t type, std::string text);
     void petAction(std::size_t slot, std::uint64_t target);
     bool requestStandState(std::uint8_t state);
 
@@ -921,6 +929,7 @@ private:
     void onSpellModifier(const net::WorldPacket& p, std::uint32_t now);
     void onAccountDataTimes(const net::WorldPacket& p, std::uint32_t now);
     void onUpdateAccountData(const net::WorldPacket& p, std::uint32_t now);
+    void uploadConfigCaches(std::uint32_t now, bool all); // the save timers that ran out (all: every pending one)
     void onStopMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onChatMessage(const net::WorldPacket& p, std::uint32_t now);
     void onGmChatMessage(const net::WorldPacket& p, std::uint32_t now);
@@ -1130,9 +1139,17 @@ private:
     std::optional<std::uint32_t> m_equipmentSetUse; // 0x00C1E956 (pending) and 0x00C1E958 (the set's index)
     std::vector<EquipmentSwapResult> m_swapResults;
     std::uint32_t m_accountDataAsked = 0;
-    bool m_sawForeignCorpse = false; // one line of debug output, not per corpse
-    std::uint64_t m_lootGuid = 0;    // player +0x18E0
-    bool m_autoLoot = false;         // player +0x18E8
+    struct ConfigCache {
+        bool known = false;
+        std::string text;                   // the server's copy (or what we last sent it)
+        std::optional<std::string> pending; // saved, not sent yet
+        std::uint32_t sendAt = 0;           // when the save timer runs out
+    };
+    std::array<ConfigCache, 2> m_configCaches;
+    std::uint32_t m_accountDataTime = 0; // orig: 0x00C7BFF0, the times packet's server time, one up per upload
+    bool m_sawForeignCorpse = false;     // one line of debug output, not per corpse
+    std::uint64_t m_lootGuid = 0;        // player +0x18E0
+    bool m_autoLoot = false;             // player +0x18E8
     std::optional<LootWindow> m_lootWindow;
     std::vector<net::LootMoneyNotify> m_lootMoneyNotices;
     LootRolls m_lootRolls;

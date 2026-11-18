@@ -17,4 +17,8 @@ namespace ow::net {
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
 inflateExact(std::span<const std::uint8_t> compressed, std::size_t size, std::size_t limit);
 
+// Deflates `data` into a zlib stream at `level` (the client's account data uses 1: 0x00778040 -> deflateInit_).
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> deflateZlib(std::span<const std::uint8_t> data,
+                                                                                int level);
+
 } // namespace ow::net

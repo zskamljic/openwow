@@ -362,6 +362,7 @@ public:
     void setCameraDistance(float distance) noexcept { m_cameraDistance = distance; }
     // The camera's pitch (radians, positive looks up), as the mouse sets it.
     void setCameraPitch(float pitch);
+    [[nodiscard]] float cameraPitch() const noexcept { return m_cameraPitch; }
     // The window's width / height: the shape of the camera's frustum test (T-0214).
     void setCameraAspect(float aspect) { m_cameraAspect = aspect; }
 

@@ -174,6 +174,9 @@ public:
     // Writes `SET <name> "<value>"` lines for every cvar of `group`.
     std::expected<void, std::string> saveGroupFile(const std::filesystem::path& path,
                                                    std::uint32_t group = kCVarGroupConfig) const;
+    // The text of a group's file: a `SET name "value"` line for each CVar of the group whose value is not its
+    // default (orig: ConsoleVar_WalkForSave 0x00767030 skips a value equal to the default, 0x0076E780).
+    [[nodiscard]] std::string groupText(std::uint32_t group) const;
 
     // Writes WTF/Config.wtf (group 0) and clears the dirty flag.
     std::expected<void, std::string> saveConfigFile(const std::filesystem::path& path);
@@ -184,6 +187,9 @@ public:
     // Config.wtf) with the value, as the client's 'set' command does, so register first and then load. Such a
     // CVar is not findable by lookup() until something registers it (CVar::findable).
     std::expected<std::size_t, std::string> loadConfigFile(const std::filesystem::path& path);
+    // loadConfigFile's parse of a file's text from elsewhere (orig: ConsoleVar_ParseConfigFile 0x00766400 on a
+    // config-cache file, account data 0 or 1). Leaves the dirty flag as it was: these are not Config.wtf's.
+    std::size_t loadConfigText(std::string_view text);
 
     // Parses one WTF line as the client's console reads it: `SET name "value"` (what the client writes), any
     // case, a bare value too (`set realmlist localhost`). Exposed for tests and for callers with their own

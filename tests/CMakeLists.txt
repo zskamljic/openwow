@@ -9,6 +9,7 @@ add_executable(ow_tests
     merchant_test.cpp
     quest_test.cpp
     macro_test.cpp
+    config_cache_test.cpp
     action_bar_test.cpp
     adt_test.cpp
     app_config_test.cpp

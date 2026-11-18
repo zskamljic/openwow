@@ -24,6 +24,7 @@
 #include "ow/app/input.hpp"
 #include "ow/app/online.hpp"
 #include "ow/app/options.hpp"
+#include "ow/app/saved_camera.hpp"
 #include "ow/app/scene.hpp"
 #include "ow/app/test_script.hpp"
 #include "ow/client/session.hpp"
@@ -31,6 +32,7 @@
 #include "ow/core/scope.hpp"
 #include "ow/db/database.hpp"
 #include "ow/gx/renderer.hpp"
+#include "ow/net/account_data.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/world.hpp"
 
@@ -108,6 +110,20 @@ template <class T> std::unique_ptr<T> createLogged(std::expected<std::unique_ptr
 
 // What is over the world once we play online: FrameXML (game_ui.hpp) and the interim HUD under it, which still
 // targets, attacks and takes the action keys but draws only with --interim-hud (and FrameXML is not loaded then).
+// Leaving the world (orig: CGGameUI_Shutdown 0x00528F00 -> 0x006B9BE0, the account's config and then the character's,
+// each written by 0x00512890; the character's after the camera, 0x005FF320). Only once they were loaded into the
+// CVars (FrameXML is up): a file written from the defaults alone would replace the server's.
+void saveConfigCaches(ow::client::Session& session, ow::core::CVarRegistry& cvars,
+                      const ow::world::PlayerController* player) {
+    constexpr std::uint32_t kAccountGroup = 1;   // CVar flags 0x10
+    constexpr std::uint32_t kCharacterGroup = 2; // 0x20
+    session.saveConfigCache(ow::net::account_data::kGlobalConfig, cvars.groupText(kAccountGroup));
+    if (player != nullptr) {
+        ow::app::saveCamera(cvars, *player);
+    }
+    session.saveConfigCache(ow::net::account_data::kCharacterConfig, cvars.groupText(kCharacterGroup));
+}
+
 struct WorldUi {
     std::unique_ptr<ow::app::Hud> hud;
     std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
@@ -132,14 +148,29 @@ struct WorldUi {
         return true;
     }
     // Loads FrameXML once the player's object exists: the client fires PLAYER_ENTERING_WORLD when the player is in
-    // the world, and PlayerFrame reads its unit then. False (logged) when it cannot be made.
-    bool framesReady() {
+    // the world, and PlayerFrame reads its unit then. And once the account's and the character's config caches are
+    // known: the client's VARIABLES_LOADED waits for them (0x00518BF0), which are parsed into the CVars after
+    // FrameXML loads, the character's camera with them (applySavedCamera). False (logged) when it cannot be made.
+    bool framesReady(ow::world::PlayerController* player) {
         if (!pending || pending->session->objects().find(pending->session->playerGuid()) == nullptr) {
             return true;
         }
+        const auto account = pending->session->configCache(ow::net::account_data::kGlobalConfig);
+        const auto character = pending->session->configCache(ow::net::account_data::kCharacterConfig);
+        if (!account || !character) {
+            return true;
+        }
+        auto* cvars = pending->cvars;
+        const auto loadVariables = [&] {
+            cvars->loadConfigText(*account); // orig: 0x00518BF0 -> ConsoleVar_ParseConfigFile, account (0x10) first
+            cvars->loadConfigText(*character);
+            if (player != nullptr) {
+                ow::app::applySavedCamera(*cvars, *player);
+            }
+        };
         frames = createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(),
                                                       pending->gpu->colorFormat(), *pending->fs, *pending->cvars,
-                                                      pending->session->character(), world.get()));
+                                                      pending->session->character(), world.get(), loadVariables));
         auto* session = pending->session;
         pending.reset();
         if (frames != nullptr) {
@@ -870,7 +901,7 @@ private:
         if (*m_glue != nullptr) {
             step = renderGlue(gpu, frame, **m_glue);
         } else {
-            if (!ui.framesReady()) {
+            if (!ui.framesReady(scene.player())) {
                 return false;
             }
             if (ui.frames != nullptr && ui.frames->quitAsked()) {
@@ -882,6 +913,9 @@ private:
             // orig: SMSG_LOGOUT_COMPLETE (0x006B2180): the world is left for the character screen (0x00406510 with
             // "charselect"), and after Quit() the client closes.
             if (const auto done = session != nullptr ? session->takeLogoutComplete() : std::nullopt) {
+                if (ui.frames != nullptr) {
+                    saveConfigCaches(*session, m_config->cvars(), scene.player());
+                }
                 ui.stop();
                 presenter.clear();
                 auto atCharacters = session->leaveWorld();

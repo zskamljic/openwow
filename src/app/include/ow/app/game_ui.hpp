@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <expected>
 #include <flat_map>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -262,8 +263,11 @@ public:
     // `window`, `device`, `fs` and `cvars` are non-owning observers and must outlive the UI. `world` is
     // setWorld's, given before the login events fire (null: none).
     static std::expected<std::unique_ptr<GameUi>, std::string>
+    // `loadVariables` runs after FrameXML is loaded and before VARIABLES_LOADED (the account data's callback
+    // 0x00518BF0 parses the config caches there).
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-           core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world);
+           core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
+           const std::function<void()>& loadVariables = {});
     GameUi(Token token, SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();

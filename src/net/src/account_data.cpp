@@ -30,6 +30,21 @@ std::vector<std::uint8_t> buildRequestAccountData(std::uint32_t type) {
     return std::move(w).data();
 }
 
+std::expected<std::vector<std::uint8_t>, std::string> buildUpdateAccountData(std::uint32_t type, std::uint32_t time,
+                                                                             std::string_view text) {
+    core::ByteWriter w;
+    w.put(type).put(time).put(static_cast<std::uint32_t>(text.size()));
+    if (!text.empty()) {
+        constexpr int kLevel = 1; // orig: 0x00778040(..., 1)
+        auto deflated = deflateZlib(core::asBytes(text), kLevel);
+        if (!deflated) {
+            return std::unexpected(deflated.error());
+        }
+        w.bytes(*deflated);
+    }
+    return std::move(w).data();
+}
+
 std::expected<AccountData, std::string> parseUpdateAccountData(std::span<const std::uint8_t> payload) {
     // A file over 64 KiB is not one the client writes (the macro file holds 54 macros of at most 255 characters).
     constexpr std::size_t kMaxSize = 64UZ * 1024;

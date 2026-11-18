@@ -7,6 +7,7 @@
 #include <charconv>
 #include <cstdio>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -199,18 +200,24 @@ std::expected<void, std::string> CVarRegistry::saveGroupFile(const std::filesyst
     if (!out) {
         return std::unexpected("cannot open " + path.string() + " for writing");
     }
-
-    // orig: FUN_0076f070(buf, 0x104, "SET %s \"%s\"\n", name, value)
-    for (const CVar* var : m_order) {
-        if (!var->belongsInGroup(group)) {
-            continue;
-        }
-        out << "SET " << var->name() << " \"" << var->value() << "\"\n";
-    }
+    out << groupText(group);
     if (!out) {
         return std::unexpected("failed writing " + path.string());
     }
     return {};
+}
+
+std::string CVarRegistry::groupText(std::uint32_t group) const {
+    std::string text;
+    // orig: FUN_0076f070(buf, 0x104, "SET %s \"%s\"\n", name, value), for the CVars the walker passes: in the group
+    // and not at their default (a CVar known only from a file has none, so it is always written).
+    for (const CVar* var : m_order) {
+        if (!var->belongsInGroup(group) || var->value() == var->defaultValue()) {
+            continue;
+        }
+        text += std::format("SET {} \"{}\"\n", var->name(), var->value());
+    }
+    return text;
 }
 
 std::expected<void, std::string> CVarRegistry::saveConfigFile(const std::filesystem::path& path) {
@@ -301,12 +308,18 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::
     }
     std::ostringstream buf;
     buf << in.rdbuf();
-    std::string text = buf.str();
+    const std::size_t applied = loadConfigText(buf.str());
+    // Loading is not a pending change: the file now matches what is on disk.
+    m_dirty = false;
+    return applied;
+}
 
+std::size_t CVarRegistry::loadConfigText(std::string_view text) {
+    const bool wasDirty = m_dirty;
     // orig: FUN_00766400 skips a UTF-8 BOM (EF BB BF) before parsing.
     if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
         static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) {
-        text.erase(0, 3);
+        text.remove_prefix(3);
     }
 
     // Split on CRLF (DAT_009f15f0) and also on bare LF: the original writes LF, but other tools
@@ -333,8 +346,7 @@ std::expected<std::size_t, std::string> CVarRegistry::loadConfigFile(const std::
             ++applied;
         }
     }
-    // Loading is not a pending change: the file now matches what is on disk.
-    m_dirty = false;
+    m_dirty = wasDirty;
     return applied;
 }
 

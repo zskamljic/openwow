@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <format>
 #include <span>
 #include <string>
 #include <string_view>
@@ -140,7 +141,39 @@ void registerClientCVars(CVarRegistry& cvars, std::string_view locale) {
     registerOne(cvars, "gxWindow", iequals(locale, "zhCN") ? "1" : "0", 3);
 }
 
+namespace {
+
+// The camera's eight views (0x005FD910): "camera" + Distance/Pitch/Yaw + the view's suffix, hidden, saved per account
+// (flags 0x50), with the defaults of the table at 0x00AD1BA8 (one row of three per view; the suffixes at 0x00AD1B54).
+void addCameraViewCVars(CVarRegistry& cvars) {
+    struct View {
+        std::string_view suffix;
+        std::array<std::string_view, 3> defaults; // distance, pitch, yaw
+    };
+    static constexpr std::array<View, 8> kViews{
+        {
+            {.suffix = "", .defaults = {"0.0", "0.0", "0.0"}},
+            {.suffix = "A", .defaults = {"0.0", "0.0", "0.0"}},
+            {.suffix = "B", .defaults = {"5.55", "10.0", "0.0"}},
+            {.suffix = "C", .defaults = {"5.55", "20.0", "0.0"}},
+            {.suffix = "D", .defaults = {"13.88", "30.0", "0.0"}},
+            {.suffix = "E", .defaults = {"13.88", "10.0", "0.0"}},
+            {.suffix = "Com", .defaults = {"0.0", "0.0", "0.0"}},
+            {.suffix = "Barber Shop", .defaults = {"5.0", "10.0", "0.0"}},
+        },
+    };
+    static constexpr std::array<std::string_view, 3> kKeys{"Distance", "Pitch", "Yaw"};
+    for (const auto& view : kViews) {
+        for (std::size_t k = 0; k < kKeys.size(); ++k) {
+            registerOne(cvars, std::format("camera{}{}", kKeys.at(k), view.suffix), view.defaults.at(k), 0x50);
+        }
+    }
+}
+
+} // namespace
+
 void registerWorldCVars(CVarRegistry& cvars, std::string_view locale) {
+    addCameraViewCVars(cvars);
     registerListed(cvars, true);
     addLocaleCVars(cvars, locale);
 }
