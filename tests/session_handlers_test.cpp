@@ -924,3 +924,79 @@ TEST_CASE("session: threat lists, AI reactions and emotes retain packet state") 
     f.deliver(opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
     CHECK_FALSE(s.threatState().lists.contains(kUnit));
 }
+
+// The client's ClientServices logout (docs/protocol/logout.md; orig: 0x006B1930, 0x006B08B0, 0x006B0900,
+// 0x006B18C0, 0x006B2180).
+TEST_CASE("session: a logout counts down, can be cancelled, and completes") {
+    using Event = ow::client::Session::LogoutEvent;
+    SessionFixture f;
+    auto& s = f.session();
+    const auto response = [&](std::uint32_t result, std::uint8_t instant) {
+        ow::core::ByteWriter w;
+        w.put(result).put(instant);
+        f.deliver(opcode::SMSG_LOGOUT_RESPONSE, std::move(w).data());
+    };
+
+    s.requestLogout(false);
+    s.requestLogout(false); // pending: not sent again
+    CHECK(f.sent(opcode::CMSG_LOGOUT_REQUEST).size() == 1);
+    response(0, 0);
+    CHECK(s.takeLogoutEvents() == std::vector{Event::Camping});
+    CHECK(s.takeLogoutEvents().empty());
+
+    // CancelLogout(): sent, nothing pending, so the server's ack raises no LOGOUT_CANCEL.
+    s.cancelLogout();
+    CHECK(f.sent(opcode::CMSG_LOGOUT_CANCEL).size() == 1);
+    CHECK_FALSE(s.logoutPending());
+    f.deliver(opcode::SMSG_LOGOUT_CANCEL_ACK, {});
+    CHECK(s.takeLogoutEvents().empty());
+
+    // The server cancelling a pending logout (moving, say) does.
+    s.requestLogout(true);
+    response(0, 0);
+    f.deliver(opcode::SMSG_LOGOUT_CANCEL_ACK, {});
+    CHECK(s.takeLogoutEvents() == std::vector{Event::Quitting, Event::Cancelled});
+
+    // A refusal (in combat): ERR_LOGOUT_FAILED, nothing pending, so a new request goes out.
+    s.requestLogout(false);
+    response(1, 0);
+    CHECK(s.takeLogoutEvents() == std::vector{Event::Failed});
+    CHECK_FALSE(s.logoutPending());
+
+    // An instant Quit (resting): no countdown event, then the completion says to quit.
+    s.requestLogout(true);
+    CHECK(f.sent(opcode::CMSG_LOGOUT_REQUEST).size() == 4);
+    response(0, 1);
+    CHECK(s.takeLogoutEvents().empty());
+    CHECK_FALSE(s.takeLogoutComplete().has_value());
+    f.deliver(opcode::SMSG_LOGOUT_COMPLETE, {});
+    const auto done = s.takeLogoutComplete();
+    REQUIRE(done.has_value());
+    CHECK(done->quit);
+    CHECK_FALSE(s.takeLogoutComplete().has_value());
+    // The request was still pending (a response leaves it so): leaving the world raises LOGOUT_CANCEL.
+    CHECK(s.takeLogoutEvents() == std::vector{Event::Cancelled});
+}
+
+TEST_CASE("session: ForceLogout sends CMSG_PLAYER_LOGOUT; a completion while pending is a LOGOUT_CANCEL") {
+    using Event = ow::client::Session::LogoutEvent;
+    SessionFixture f;
+    auto& s = f.session();
+    s.forceLogout();
+    CHECK(f.sent(opcode::CMSG_PLAYER_LOGOUT).size() == 1);
+    CHECK(f.sent(opcode::CMSG_LOGOUT_REQUEST).empty());
+    CHECK_FALSE(s.logoutPending());
+    f.deliver(opcode::SMSG_LOGOUT_COMPLETE, {});
+    CHECK(s.takeLogoutEvents().empty());
+    REQUIRE(s.takeLogoutComplete().has_value());
+
+    // orig: 0x006B2180 -> 0x006B1840 raises LOGOUT_CANCEL when a request is still pending as the world is left.
+    SessionFixture g;
+    auto& t = g.session();
+    t.requestLogout(false);
+    g.deliver(opcode::SMSG_LOGOUT_COMPLETE, {});
+    CHECK(t.takeLogoutEvents() == std::vector{Event::Cancelled});
+    const auto done = t.takeLogoutComplete();
+    REQUIRE(done.has_value());
+    CHECK_FALSE(done->quit);
+}

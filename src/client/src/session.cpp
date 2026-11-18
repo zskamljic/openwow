@@ -454,6 +454,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         t.emplace(MSG_MOVE_TELEPORT_ACK, &Session::onTeleport);
         t.emplace(SMSG_LOGOUT_RESPONSE, &Session::onLogoutResponse);
         t.emplace(SMSG_LOGOUT_COMPLETE, &Session::onLogoutComplete);
+        t.emplace(SMSG_LOGOUT_CANCEL_ACK, &Session::onLogoutCancelAck);
         t.emplace(SMSG_TRANSFER_PENDING, &Session::onTransferPending);
         t.emplace(SMSG_NEW_WORLD, &Session::onNewWorld);
         for (const auto op : {
@@ -1047,15 +1048,43 @@ void Session::onTeleport(const net::WorldPacket& p, std::uint32_t now) {
     send(opcode::MSG_MOVE_TELEPORT_ACK, net::buildTeleportAck(forced->guid, forced->counter, now));
 }
 
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
+// orig: 0x006B08B0 (result, instant): a refusal is GameError 0x19A (ERR_LOGOUT_FAILED) and nothing pending any
+// more; an accepted logout with a countdown is event 0x103 + the quit flag (PLAYER_CAMPING / PLAYER_QUITING); an
+// instant one waits for SMSG_LOGOUT_COMPLETE without an event.
 void Session::onLogoutResponse(const net::WorldPacket& p, std::uint32_t) {
     core::ByteReader r(p.payload);
-    const auto reason = r.getOr<std::uint32_t>(0);
+    const auto result = r.getOr<std::uint32_t>(0);
     const auto instant = r.getOr<std::uint8_t>(0);
-    log::debug("session: logout response {} (instant {})", reason, instant);
+    log::debug("session: logout response {} (instant {})", result, instant);
+    if (result != 0) {
+        m_logoutEvents.push_back(LogoutEvent::Failed);
+        m_logoutPending = false;
+    } else if (instant == 0) {
+        m_logoutEvents.push_back(m_logoutQuit ? LogoutEvent::Quitting : LogoutEvent::Camping);
+    }
 }
 
-void Session::onLogoutComplete(const net::WorldPacket&, std::uint32_t) { m_loggedOut = true; }
+// orig: 0x006B0900: LOGOUT_CANCEL (event 0x105) only while a request is still pending - after CancelLogout() the
+// ack raises nothing.
+void Session::onLogoutCancelAck(const net::WorldPacket&, std::uint32_t) {
+    log::debug("session: logout cancelled");
+    if (m_logoutPending) {
+        m_logoutEvents.push_back(LogoutEvent::Cancelled);
+        m_logoutPending = false;
+    }
+}
+
+// orig: 0x006B2180: the world is left (0x006B1840 raises LOGOUT_CANCEL if a request is still pending), then the
+// character screen (0x00406510) or, after Quit(), the client closes. The app does both (takeLogoutComplete).
+void Session::onLogoutComplete(const net::WorldPacket&, std::uint32_t) {
+    log::info("session: logout complete");
+    m_loggedOut = true;
+    if (m_logoutPending) {
+        m_logoutEvents.push_back(LogoutEvent::Cancelled);
+    }
+    m_logoutPending = false;
+    m_logoutComplete = LogoutComplete{.quit = m_logoutQuit};
+}
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
 void Session::onTransferPending(const net::WorldPacket&, std::uint32_t) { log::info("session: map transfer pending"); }
@@ -2226,6 +2255,43 @@ bool Session::logout(std::chrono::milliseconds wait) {
     }
     log::info("session: {}", m_loggedOut ? "logged out" : "logout not instant here; closing anyway");
     return m_loggedOut;
+}
+
+void Session::requestLogout(bool quit) {
+    if (m_disconnected || m_logoutPending) {
+        return;
+    }
+    m_logoutQuit = quit;
+    m_logoutPending = true;
+    send(opcode::CMSG_LOGOUT_REQUEST);
+}
+
+void Session::forceLogout() {
+    if (m_disconnected) {
+        return;
+    }
+    m_logoutQuit = false;
+    send(opcode::CMSG_PLAYER_LOGOUT);
+}
+
+void Session::cancelLogout() {
+    if (m_disconnected) {
+        return;
+    }
+    send(opcode::CMSG_LOGOUT_CANCEL);
+    m_logoutPending = false;
+}
+
+std::unique_ptr<Session> Session::leaveWorld() {
+    m_stop = true;
+    if (m_thread.joinable()) {
+        m_thread.join();
+    }
+    // What the receive thread still queued belongs to the world just left.
+    std::scoped_lock const lock(m_inboxMutex);
+    m_inbox.clear();
+    m_disconnected = true;
+    return overTransport(std::move(m_world), m_timeout);
 }
 
 std::optional<Teleport> Session::takeTeleport() { return std::exchange(m_teleport, std::nullopt); }

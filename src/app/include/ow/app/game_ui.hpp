@@ -99,6 +99,12 @@ public:
     [[nodiscard]] std::vector<ui::LootRollNoticeView> takeLootRollNotices() override;
     [[nodiscard]] bool takeMasterLootListUpdated() override;
     [[nodiscard]] std::optional<LootListView> lootList(std::uint64_t unit) const override;
+    [[nodiscard]] std::vector<LogoutEvent> takeLogoutEvents() override;
+    void requestLogout(bool quit) override;
+    void forceLogout() override;
+    void cancelLogout() override;
+    void forceQuit() override { m_quit = true; }
+    [[nodiscard]] bool quitAsked() const override { return m_quit; }
     void inviteToGroup(std::string_view name, std::uint32_t flags) override;
     void acceptGroup(std::uint32_t flags) override;
     // Gossip (T-0334): the session's packets, npccache and sends; the "npc" unit; the reach check of 0x0051FDE0.
@@ -242,6 +248,7 @@ private:
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise
     const db::Database* m_db = nullptr;                                        // null: none
+    bool m_quit = false;                                                       // forceQuit
 };
 
 class GameUi {
@@ -297,6 +304,7 @@ public:
     // (MoveForwardStart, ...; ui::InputControl).
     [[nodiscard]] bool bindsKeys() const { return m_bindsKeys; }
     [[nodiscard]] ui::InputControl& inputControl() { return m_ui->script().environment().input; }
+    [[nodiscard]] bool quitAsked() const { return m_quit; }
 
 private:
     // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
@@ -324,6 +332,7 @@ private:
     ui::InventoryWatch m_inventoryEvents;
     ui::ActionWatch m_actionEvents;
     std::uint64_t m_target = 0; // the target PLAYER_TARGET_CHANGED last told the frames about
+    bool m_quit = false;        // ForceQuit
 };
 
 } // namespace ow::app

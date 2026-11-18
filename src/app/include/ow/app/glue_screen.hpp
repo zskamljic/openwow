@@ -55,7 +55,8 @@ public:
     // window gets SDL text input while it lives. Without a 3D scene (its World fails) the model frames stay empty.
     static std::expected<std::unique_ptr<GlueScreen>, std::string>
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-           const db::Database& db, ClientConfig& config, client::LoginOptions server);
+           const db::Database& db, ClientConfig& config, client::LoginOptions server,
+           std::unique_ptr<client::Session> session = nullptr);
     GlueScreen(Token token, SDL_Window* window, const gx::Device& device, const vfs::FileSystem& fs,
                const db::Database& db, ClientConfig& config, std::unique_ptr<ui::Draw2d> draw,
                std::unique_ptr<ui::Interface> ui, client::LoginOptions server);

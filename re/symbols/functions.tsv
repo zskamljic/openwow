@@ -7,6 +7,7 @@ address	name	status	signature	reimpl	notes
 0x00403D10	NetClient_HandleNewWorld	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onNewWorld	SMSG_NEW_WORLD (0x03E) handler (opcode table); writes the pending-world globals like 0x00403DE0
 0x00403DE0	NetClient_HandleLoginVerifyWorld	reimpl	int __cdecl(void)	ow::client::Session::enterWorld	SMSG_LOGIN_VERIFY_WORLD (0x236): u32 map, Vec3, float facing. Only if map != ClntObjMgr_GetMapId(): stores pending world (0x00B2F048 map, 0x00B2FA1C x, 0x00B2FA20 y, 0x00B2FA24 z, 0x00B2F044 facing), validates the map id ('Bad SMSG_NEW_WORLD zoneID'), loads it (0x00403B70). Same map: ignored - the player is placed by its create block. docs/protocol/world.md
 0x00405AB0	PatchTable_Build	understood	void* __thiscall(PatchTable* self, const char* locale, char flag)		builds the archive patch table {dir, name, template, group} and opens each entry; sorts it between the two groups with FUN_0047B800/FUN_00401200. Entries: patch-?.MPQ/patch-%s-?.MPQ, patch.MPQ, patch-4, patch-3, patch-2 (some against '..\\Data\\'). NO priority integer exists - ordering is by insertion only. docs/re/vfs.md
+0x00406510	World_LeaveToGlue	understood	void __cdecl(int charselect, int glue, int flag)	ow::client::Session::leaveWorld	clears every world subsystem; with glue set opens "charselect" (or "login" when charselect is 0); SMSG_LOGOUT_COMPLETE passes (1, 1, 0) (T-0476, docs/protocol/logout.md)
 0x004067F0	Client_InitConsoleConfig	guess	int __cdecl(void)	ow::app::ClientConfig	start-up: ConsoleVar_SetConfigFile("Config.wtf"), registers locale "****" then applies the installed locale (0x00402D50), mounts Data\<locale>, then 0x00405DD0 -> 0x006B0BF0 (realmList, realmlist.wtf) (T-0391)
 0x004096D0	CatmullRomSpline_BaseCtor	understood	void __fastcall(CatmullRomSpline* self)		spline base: vtable 0x009E2F00, zeroes 25 inline points (+8, 0xC each), heap pointer +0x13C, count +0x144, span lengths +0x148 (25 inline, heap +0x1B4) (docs/re/transports.md, T-0355)
 0x00422530	SFile_Read	guess	int __cdecl(void* file, void* buf, uint size, uint* read, void* overlapped, uint)		every WowClientDB loader reads the header and each field through it (file, dest, 4, 0,0,0); returns 0 on failure. docs/formats/dbc.md
@@ -794,8 +795,8 @@ address	name	status	signature	reimpl	notes
 0x00510360	Script_GetBaseMip	named	void __cdecl(void* L)		Lua registration entry "GetBaseMip"; table 0x00ac80b0
 0x00510390	Script_SetBaseMip	named	void __cdecl(void* L)		Lua registration entry "SetBaseMip"; table 0x00ac80b0
 0x00510410	Script_Stuck	named	void __cdecl(void* L)		Lua registration entry "Stuck"; table 0x00ac80b0
-0x00510430	Script_Logout	named	void __cdecl(void* L)		Lua registration entry "Logout"; table 0x00ac80b0
-0x00510450	Script_Quit	named	void __cdecl(void* L)		Lua registration entry "Quit"; table 0x00ac80b0
+0x00510430	Script_Logout	reimpl	void __cdecl(void* L)	ow::ui::logout	Lua registration entry "Logout"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
+0x00510450	Script_Quit	reimpl	void __cdecl(void* L)	ow::ui::quit	Lua registration entry "Quit"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
 0x00510470	Script_GetFramerate	named	void __cdecl(void* L)		Lua registration entry "GetFramerate"; table 0x00ac80b0
 0x005104A0	Script_SetCursor	named	void __cdecl(void* L)		Lua registration entry "SetCursor"; table 0x00ac80b0
 0x00510920	Script_ResetCursor	named	void __cdecl(void* L)		Lua registration entry "ResetCursor"; table 0x00ac80b0
@@ -803,8 +804,8 @@ address	name	status	signature	reimpl	notes
 0x00510980	Script_ReportSuggestion	named	void __cdecl(void* L)		Lua registration entry "ReportSuggestion"; table 0x00ac80b0
 0x005109D0	Script_BeginTrade	named	void __cdecl(void* L)		Lua registration entry "BeginTrade"; table 0x00ac80b0
 0x005109E0	Script_CancelTrade	named	void __cdecl(void* L)		Lua registration entry "CancelTrade"; table 0x00ac80b0
-0x005109F0	Script_ForceLogout	named	void __cdecl(void* L)		Lua registration entry "ForceLogout"; table 0x00ac80b0
-0x00510A00	Script_ForceQuit	named	void __cdecl(void* L)		Lua registration entry "ForceQuit"; table 0x00ac80b0
+0x005109F0	Script_ForceLogout	reimpl	void __cdecl(void* L)	ow::ui::forceLogout	Lua registration entry "ForceLogout"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
+0x00510A00	Script_ForceQuit	reimpl	void __cdecl(void* L)	ow::ui::forceQuit	Lua registration entry "ForceQuit"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
 0x00510A10	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00ac80b0
 0x00510AC0	Script_GetNetStats	named	void __cdecl(void* L)		Lua registration entry "GetNetStats"; table 0x00ac80b0
 0x00510B30	Script_RunScript	named	void __cdecl(void* L)		Lua registration entry "RunScript"; table 0x00ac80b0
@@ -980,7 +981,7 @@ address	name	status	signature	reimpl	notes
 0x0051AC00	Script_DeclineGuild	named	void __cdecl(void* L)		Lua registration entry "DeclineGuild"; table 0x00ac80b0
 0x0051AC30	Script_AcceptArenaTeam	named	void __cdecl(void* L)		Lua registration entry "AcceptArenaTeam"; table 0x00ac80b0
 0x0051AC60	Script_DeclineArenaTeam	named	void __cdecl(void* L)		Lua registration entry "DeclineArenaTeam"; table 0x00ac80b0
-0x0051AC90	Script_CancelLogout	named	void __cdecl(void* L)		Lua registration entry "CancelLogout"; table 0x00ac80b0
+0x0051AC90	Script_CancelLogout	reimpl	void __cdecl(void* L)	ow::ui::cancelLogout	Lua registration entry "CancelLogout"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
 0x0051ACD0	Script_HasSoulstone	named	void __cdecl(void* L)		Lua registration entry "HasSoulstone"; table 0x00ac80b0
 0x0051ADD0	Script_UseSoulstone	named	void __cdecl(void* L)		Lua registration entry "UseSoulstone"; table 0x00ac80b0
 0x0051AE80	Script_HasKey	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "HasKey"; table 0x00ac80b0
@@ -3069,11 +3070,17 @@ address	name	status	signature	reimpl	notes
 0x006817A0	GxDevice_GetMaxFpsBk	understood	uint32_t __cdecl(void)		returns 0x00C5DF74. docs/re/frame-rate.md
 0x00682D20	CGxDevice_Get1B4	guess	int __thiscall(CGxDevice*)		returns device+0x1B4; 1 on the D3D9 device under Wine (OWPEEK); 0x004F7020 runs ScreenEffect type 3 only when non-zero; 0x008C0590 tests == 0 and == 5 (an API enum?) (docs/re/glow.md "The special effect", T-0411)
 0x006836D0	GxDevice_LimitFrameRate	understood	void __fastcall(CGxDevice* self)	ow::app::FrameLimiter	called after each present (e.g. 0x0069E220, the OpenGL swap): cap = maxFPS, or maxFPSBk when self+0xF64 (active?) is 0 and it is lower; 0 = none, below 9 -> 8; sleeps until 0x00C60308, then sets it to now + 1000/cap ms. docs/re/frame-rate.md
+0x006B08B0	ClientServices_OnLogoutResponse	understood	void __thiscall(ClientServices* this, uint32_t result, int instant)	ow::client::Session::onLogoutResponse	result != 0: GameError 0x19A ERR_LOGOUT_FAILED, +0x2F59 cleared; else not instant: event 0x103 + quit (PLAYER_CAMPING/PLAYER_QUITING) (T-0476)
+0x006B0900	ClientServices_OnLogoutCancelAck	understood	void __fastcall(ClientServices* this)	ow::client::Session::onLogoutCancelAck	event 0x105 LOGOUT_CANCEL only while +0x2F59 (pending) is set, then clears it (T-0476)
 0x006B0B50	ClientServices::SendPacket	named	void __cdecl(CDataStore* msg)		NetClient::Send on global connection 0x00C79CF4; fatal error if null
 0x006B0B80	ClientServices_SetMessageHandler	named	void __cdecl(uint32_t opcode, void* handler, void* context)		registers a world opcode handler (wraps NetClient::SetMessageHandler 0x00631FA0); ~44 registrars call it. Found for T-0126; docs/protocol/spell.md
 0x006B0BF0	Grunt_RegisterRealmListCVars	named	void __cdecl(int force, char* locale)		registers decorateAccountName, realmListbn (+realmlistbn.wtf), portal, serverAlert, realmList (default us.logon.worldofwarcraft.com:3724) and loads data\<locale>\realmlist.wtf, else realmlist.wtf (T-0391); T-0393: not reimplemented: openwow reads no realmlist.wtf, the login goes to the local server unless --server (user)
 0x006B0F40	ClientServices_ResultCodeName	understood	const char* __cdecl(int code)		the response code name from 0x00AD91F0 (RESPONSE_SUCCESS...), "" past 0x67; 0x52 CHAR_LOGIN_DISABLED, 0x54 CHAR_LOGIN_LOCKED_FOR_TRANSFER, 0x55 CHAR_LOGIN_LOCKED_BY_BILLING (T-0287)
-0x006B1930	ClientServices::Logout	guess	void __thiscall(ClientServices* this, uint8_t reason, char instant)		sends CMSG_LOGOUT_REQUEST (0x4B) or 0x4A when `instant`; called on idle timeout from 0x0052AF40
+0x006B1840	ClientServices_LeaveWorld	named	void __thiscall(ClientServices* this, int inWorld)		stores +0x2F54; LOGOUT_CANCEL (0x105) if a logout is still pending, then clears it (T-0476)
+0x006B18C0	ClientServices_CancelLogout	understood	void __fastcall(ClientServices* this)	ow::client::Session::cancelLogout	sends CMSG_LOGOUT_CANCEL (0x4E), clears +0x2F59; also called at UI shutdown from CGGameUI_UpdateTimers (T-0476)
+0x006B1930	ClientServices::Logout	understood	void __thiscall(ClientServices* this, uint8_t reason, char instant)	ow::client::Session::requestLogout	sends CMSG_LOGOUT_REQUEST (0x4B) or 0x4A when `instant`; called on idle timeout from 0x0052AF40; (quit, force): unless forced, nothing while +0x2F59 (pending); stores quit at +0x2F58, sends 0x4B and sets pending; forced sends 0x4A and sets nothing (T-0476)
+0x006B2180	ClientServices_OnLogoutComplete	understood	void __fastcall(ClientServices* this)	ow::client::Session::onLogoutComplete	in the world: 0x006B1840(0); 0x00406510(1, 1, 0) back to charselect; +0x2F59 cleared; quit byte +0x2F58 -> 0x004033C0(0) closes the client (T-0476)
+0x006B21F0	ClientServices_ForceLogout	understood	void __cdecl()	ow::client::Session::forceLogout	ClientServices::Logout(0, 1): CMSG_PLAYER_LOGOUT (T-0476)
 0x006B33D0	Script_GetNumWhoResults	named	void __cdecl(void* L)		Lua registration entry "GetNumWhoResults"; table 0x00ad93d8
 0x006B3430	Script_SetWhoToUI	named	void __cdecl(void* L)		Lua registration entry "SetWhoToUI"; table 0x00ad93d8
 0x006B4060	Script_GetNumFriends	named	void __cdecl(void* L)		Lua registration entry "GetNumFriends"; table 0x00ad93d8

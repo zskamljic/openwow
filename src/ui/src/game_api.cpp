@@ -865,6 +865,41 @@ int acceptGroup(lua_State* L) {
     return 0;
 }
 
+// Logout() and Quit() (orig: 0x00510430 and 0x00510450 -> ClientServices::Logout(quit, 0) 0x006B1930).
+int logout(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->requestLogout(false);
+    }
+    return 0;
+}
+int quit(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->requestLogout(true);
+    }
+    return 0;
+}
+// CancelLogout() (orig: 0x0051AC90 -> 0x006B18C0; from tainted code it is a blocked action instead, not modelled).
+int cancelLogout(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->cancelLogout();
+    }
+    return 0;
+}
+// ForceLogout() (orig: 0x005109F0 -> ClientServices::Logout(0, 1): CMSG_PLAYER_LOGOUT).
+int forceLogout(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->forceLogout();
+    }
+    return 0;
+}
+// ForceQuit() (orig: 0x00510A00 -> 0x004033C0(0)): the client closes, nothing sent.
+int forceQuit(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->forceQuit();
+    }
+    return 0;
+}
+
 // The actions FrameXML calls only on a click (a menu entry, a button, function="VehicleExit" in its XML, so
 // they must exist when it loads): they ask the server, the group or the vehicle for something openwow does
 // not send yet. Each does nothing and logs once that it did. `orig` is the original's address.
@@ -963,6 +998,11 @@ void registerNotWired(lua_State* L, FrameScript& script, std::index_sequence<I..
 constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "InviteUnit", .func = inviteUnit},
     {.name = "AcceptGroup", .func = acceptGroup},
+    {.name = "Logout", .func = logout},
+    {.name = "Quit", .func = quit},
+    {.name = "CancelLogout", .func = cancelLogout},
+    {.name = "ForceLogout", .func = forceLogout},
+    {.name = "ForceQuit", .func = forceQuit},
     // the client
     {.name = "GetCVar", .func = getCVar},
     {.name = "GetCVarBool", .func = getCVarBool},

@@ -31,7 +31,8 @@ constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any 
 
 std::expected<std::unique_ptr<GlueScreen>, std::string>
 GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
-                   const db::Database& db, ClientConfig& config, client::LoginOptions server) {
+                   const db::Database& db, ClientConfig& config, client::LoginOptions server,
+                   std::unique_ptr<client::Session> session) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -76,7 +77,14 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
     script.characterListUpdate = [self] { self->requestCharacters(); };
     script.enterWorld = [self](std::size_t index) { self->enterWorld(index); };
     script.disconnectFromServer = [self] { self->disconnect(); };
-    screen->m_ui->startGlue("login");
+    if (session != nullptr) {
+        screen->m_session = std::move(session);
+        script.environment().glue.connected = true;
+        screen->m_ui->startGlue("charselect");
+        screen->requestCharacters();
+    } else {
+        screen->m_ui->startGlue("login");
+    }
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).
     if (auto fonts = screen->m_renderer.prepareFonts(screen->m_ui->registry(), screen->m_ui->pixelsPerUnit()); !fonts) {
         return std::unexpected(fonts.error());

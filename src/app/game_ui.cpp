@@ -264,6 +264,22 @@ std::optional<ui::GameWorld::LootListView> HudWorld::lootList(std::uint64_t unit
     }
     return LootListView{.masterLooter = list->masterLooter, .looter = list->looter};
 }
+void HudWorld::requestLogout(bool quit) { m_session->requestLogout(quit); }
+void HudWorld::forceLogout() { m_session->forceLogout(); }
+void HudWorld::cancelLogout() { m_session->cancelLogout(); }
+
+std::vector<ui::GameWorld::LogoutEvent> HudWorld::takeLogoutEvents() {
+    std::vector<LogoutEvent> out;
+    for (const auto e : m_session->takeLogoutEvents()) {
+        switch (e) {
+        case client::Session::LogoutEvent::Camping: out.push_back(LogoutEvent::Camping); break;
+        case client::Session::LogoutEvent::Quitting: out.push_back(LogoutEvent::Quitting); break;
+        case client::Session::LogoutEvent::Failed: out.push_back(LogoutEvent::Failed); break;
+        case client::Session::LogoutEvent::Cancelled: out.push_back(LogoutEvent::Cancelled); break;
+        }
+    }
+    return out;
+}
 std::vector<std::optional<net::GossipMessage>> HudWorld::takeGossip() { return m_session->takeGossip(); }
 ui::GameWorld::NpcTextLookup HudWorld::npcText(std::uint32_t id, std::uint64_t npc) {
     const auto found = m_session->npcText(id, npc);
@@ -1452,10 +1468,23 @@ void GameUi::fireWorldEvents() {
     for (const auto& line : m_world->takeChatLines()) {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
     }
+    // Logout and quit (T-0476; orig: 0x006B08B0, 0x006B0900, 0x006B1840): events 0x103/0x104/0x105 and GameError
+    // 0x19A (a UI error).
+    for (const auto e : m_world->takeLogoutEvents()) {
+        switch (e) {
+        case ui::GameWorld::LogoutEvent::Camping: script.fireEvent("PLAYER_CAMPING"); break;
+        case ui::GameWorld::LogoutEvent::Quitting: script.fireEvent("PLAYER_QUITING"); break;
+        case ui::GameWorld::LogoutEvent::Cancelled: script.fireEvent("LOGOUT_CANCEL"); break;
+        case ui::GameWorld::LogoutEvent::Failed: m_world->postChatLine(ui::uiErrorLine("ERR_LOGOUT_FAILED")); break;
+        }
+    }
 }
 
 void GameUi::update(float elapsed) {
     if (m_world != nullptr) {
+        if (m_world->quitAsked()) {
+            m_quit = true;
+        }
         fireWorldEvents();
     }
     m_ui->script().update(elapsed);

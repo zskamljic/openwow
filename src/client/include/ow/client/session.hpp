@@ -195,6 +195,32 @@ public:
     // for a while after the connection closes (docs/re/server-quirks.md). True if it completed.
     bool logout(std::chrono::milliseconds wait = std::chrono::milliseconds(1500));
 
+    // Logging out from the world as the client's ClientServices does (docs/protocol/logout.md). What the UI hears of
+    // it, oldest first: the countdown started (PLAYER_CAMPING, or PLAYER_QUITING when quitting), the server refused
+    // (ERR_LOGOUT_FAILED), or a pending logout ended without completing (LOGOUT_CANCEL).
+    enum class LogoutEvent : std::uint8_t { Camping, Quitting, Failed, Cancelled };
+    [[nodiscard]] std::vector<LogoutEvent> takeLogoutEvents() { return std::exchange(m_logoutEvents, {}); }
+    // orig: ClientServices::Logout 0x006B1930 (Logout(): quit false; Quit(): true; force false): CMSG_LOGOUT_REQUEST
+    // and the request is pending - while it is, another is not sent. Nothing while disconnected.
+    void requestLogout(bool quit);
+    // orig: ForceLogout() (0x005109F0 -> 0x006B21F0 -> ClientServices::Logout(0, 1)): CMSG_PLAYER_LOGOUT, nothing
+    // pending, not quitting.
+    void forceLogout();
+    // orig: CancelLogout() (0x0051AC90 -> 0x006B18C0): CMSG_LOGOUT_CANCEL; nothing pending any more (so the
+    // server's SMSG_LOGOUT_CANCEL_ACK raises no LOGOUT_CANCEL).
+    void cancelLogout();
+    [[nodiscard]] bool logoutPending() const { return m_logoutPending; }
+    // Whether SMSG_LOGOUT_COMPLETE arrived since the last call: the character has left the world. Then `quit`
+    // says whether it was Quit() (orig: 0x006B2180 quits the client when ClientServices +0x2F58 is set).
+    struct LogoutComplete {
+        bool quit = false;
+    };
+    [[nodiscard]] std::optional<LogoutComplete> takeLogoutComplete() { return std::exchange(m_logoutComplete, {}); }
+    // After SMSG_LOGOUT_COMPLETE: the connection, back at the character list, in a new Session with none of this
+    // one's world state (orig: 0x00406510 clears every world subsystem and opens the "charselect" glue screen). This
+    // one is left without a connection.
+    [[nodiscard]] std::unique_ptr<Session> leaveWorld();
+
     // A teleport or map change waiting to be applied by the app.
     std::optional<Teleport> takeTeleport();
     // Sends MSG_MOVE_WORLDPORT_ACK after a Teleport with newMap has been loaded.
@@ -837,9 +863,9 @@ private:
     void onTriggerCinematic(const net::WorldPacket& p, std::uint32_t now);
     void onObjectSound(const net::WorldPacket& p, std::uint32_t now);
     void onTeleport(const net::WorldPacket& p, std::uint32_t now);
-    // NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
     void onLogoutResponse(const net::WorldPacket& p, std::uint32_t now);
     void onLogoutComplete(const net::WorldPacket& p, std::uint32_t now);
+    void onLogoutCancelAck(const net::WorldPacket& p, std::uint32_t now);
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table
     void onTransferPending(const net::WorldPacket& p, std::uint32_t now);
     void onNewWorld(const net::WorldPacket& p, std::uint32_t now);
@@ -1136,6 +1162,11 @@ private:
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_disconnected{false};
     bool m_loggedOut = false;
+    // orig: ClientServices +0x2F59 (a logout request is pending) and +0x2F58 (it is a Quit)
+    bool m_logoutPending = false;
+    bool m_logoutQuit = false;
+    std::vector<LogoutEvent> m_logoutEvents;        // takeLogoutEvents
+    std::optional<LogoutComplete> m_logoutComplete; // takeLogoutComplete
     std::string m_disconnectReason;
     Stats m_stats;
     PacketObserver m_observer;

@@ -5,6 +5,8 @@
 #include "ui_fixture.hpp"
 
 #include "ow/core/cvar.hpp"
+#include "ow/object/object_manager.hpp"
+#include "ow/ui/game_world.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/ui/load_log.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -203,4 +205,55 @@ TEST_CASE("game UI scale: a resized window" * doctest::skip(!ow::test::clientDir
     CHECK(number("floated") == 1);
     CHECK(number("MainMenuBar:GetBottom()") == doctest::Approx(0.0));
     CHECK(number("select(1, MainMenuBar:GetCenter())") == doctest::Approx(512.0));
+}
+
+namespace {
+
+struct MockLogoutWorld : ow::ui::GameWorld {
+    ow::object::ObjectManager manager;
+    bool logoutRequested = false;
+    bool quitRequested = false;
+    bool cancelRequested = false;
+    bool forceLogoutRequested = false;
+    bool forceQuitRequested = false;
+
+    const ow::object::ObjectManager& objects() const override { return manager; }
+    std::uint64_t player() const override { return 1; }
+    std::uint64_t target() const override { return 0; }
+    std::uint64_t focus() const override { return 0; }
+    std::uint64_t mouseover() const override { return 0; }
+    std::string_view name(const ow::object::Object& /*unit*/) const override { return {}; }
+    int reaction(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override { return 4; }
+    bool canAttack(const ow::object::Object& /*unit*/, const ow::object::Object& /*other*/) const override {
+        return false;
+    }
+    const ow::net::CreatureName* creature(const ow::object::Object& /*unit*/) const override { return nullptr; }
+
+    void requestLogout(bool quit) override { (quit ? quitRequested : logoutRequested) = true; }
+    void cancelLogout() override { cancelRequested = true; }
+    void forceLogout() override { forceLogoutRequested = true; }
+    void forceQuit() override { forceQuitRequested = true; }
+};
+
+} // namespace
+
+TEST_CASE("game API: logout and exit functions call world methods") {
+    GameUi ui;
+    MockLogoutWorld world;
+    ui.script->environment().world = &world;
+
+    CHECK(ui.eval("Logout() out = 'ok'") == "ok");
+    CHECK(world.logoutRequested);
+
+    CHECK(ui.eval("Quit() out = 'ok'") == "ok");
+    CHECK(world.quitRequested);
+
+    CHECK(ui.eval("CancelLogout() out = 'ok'") == "ok");
+    CHECK(world.cancelRequested);
+
+    CHECK(ui.eval("ForceLogout() out = 'ok'") == "ok");
+    CHECK(world.forceLogoutRequested);
+
+    CHECK(ui.eval("ForceQuit() out = 'ok'") == "ok");
+    CHECK(world.forceQuitRequested);
 }

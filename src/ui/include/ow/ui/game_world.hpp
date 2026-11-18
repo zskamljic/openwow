@@ -377,6 +377,17 @@ public:
     };
     [[nodiscard]] virtual std::optional<LootListView> lootList(std::uint64_t /*unit*/) const { return std::nullopt; }
 
+    // --- logout / quit (T-0476; docs/protocol/logout.md) -------------------------------------------------------
+    // What the UI hears of a logout (client::Session::LogoutEvent): PLAYER_CAMPING, PLAYER_QUITING,
+    // ERR_LOGOUT_FAILED, LOGOUT_CANCEL.
+    enum class LogoutEvent : std::uint8_t { Camping, Quitting, Failed, Cancelled };
+    [[nodiscard]] virtual std::vector<LogoutEvent> takeLogoutEvents() { return {}; }
+    virtual void requestLogout(bool /*quit*/) {} // Logout(), Quit()
+    virtual void forceLogout() {}                // ForceLogout()
+    virtual void cancelLogout() {}               // CancelLogout()
+    virtual void forceQuit() {}                  // ForceQuit(): the client closes now
+    [[nodiscard]] virtual bool quitAsked() const { return false; }
+
     // --- gossip (T-0334): the menus the server sent, the npccache, and what the gossip functions send ----------
     /// The gossip packets since the last call (client::Session::takeGossip): a menu, or nullopt for
     /// SMSG_GOSSIP_COMPLETE.

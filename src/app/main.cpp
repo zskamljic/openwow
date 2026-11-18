@@ -159,6 +159,15 @@ struct WorldUi {
         return frames != nullptr;
     }
 
+    // Leaving the world (a logout): FrameXML first (it reads the HUD's world), then the rest.
+    void stop() {
+        frames.reset();
+        world.reset();
+        hud.reset();
+        pending.reset();
+        held = {};
+    }
+
     struct Pending { // what framesReady makes FrameXML with; all outlive the WorldUi
         SDL_Window* window;
         const ow::gx::Renderer* gpu;
@@ -485,17 +494,15 @@ std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Sce
                   {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter});
 }
 
-// The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`; false (logged) when it cannot be
-// made. Nothing when the run goes straight into the world (Options::glueScreens).
+// The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`, or with `existingSession` (back from
+// the world after a logout) its character screen; false (logged) when it cannot be made.
 bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
                const ow::db::Database& db, const ow::app::Options& o, ow::app::ClientConfig& config,
-               std::unique_ptr<ow::app::GlueScreen>& glue) {
-    if (!o.glueScreens()) {
-        return true;
-    }
+               std::unique_ptr<ow::app::GlueScreen>& glue,
+               std::unique_ptr<ow::client::Session> existingSession = nullptr) {
     // The local server unless --server says otherwise (LoginOptions' default; realmList is not read, T-0393).
-    auto created =
-        ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, config, o.login.value_or({}));
+    auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, config,
+                                               o.login.value_or({}), std::move(existingSession));
     if (!created) {
         ow::log::error("{}", created.error());
         return false;
@@ -866,8 +873,25 @@ private:
             if (!ui.framesReady()) {
                 return false;
             }
+            if (ui.frames != nullptr && ui.frames->quitAsked()) {
+                script.quit = true;
+                return true;
+            }
             step = stepWorld(frame, options, m_window, scene, session.get(), presenter, *m_db, options.camera, wheel,
                              ui, phases);
+            // orig: SMSG_LOGOUT_COMPLETE (0x006B2180): the world is left for the character screen (0x00406510 with
+            // "charselect"), and after Quit() the client closes.
+            if (const auto done = session != nullptr ? session->takeLogoutComplete() : std::nullopt) {
+                ui.stop();
+                presenter.clear();
+                auto atCharacters = session->leaveWorld();
+                session.reset();
+                if (done->quit) {
+                    script.quit = true;
+                    return true;
+                }
+                return startGlue(m_window, gpu, *m_fs, *m_db, options, *m_config, *m_glue, std::move(atCharacters));
+            }
             scene.updateScreenEffect(frame.dt, options.camera, m_config->cvars());
             faceScripted(scene, script.face);
             step = step.and_then([&] {
