@@ -69,6 +69,13 @@ view.
 - Camera inside (0x007AD1F0): the walk starts at the camera's groups with the whole screen. It stops at exterior
   groups (0x10008) and notes every portal into a 0x50148 group (0x007A8F20); only when one was noted are the
   terrain, sky, outdoor doodads, ADT liquids and the other WMOs drawn (else the sky pass paints the fog colour).
+  Then CWorldScene_CullMapObjGroups (0x00799F80) goes over the scene's exterior groups (list 0x00CDAF50, every
+  placement's, **the camera's own included**): each whose box is in view is drawn and walked inwards when the way out
+  was seen, or when its box overlaps that of a group already drawn this frame (list 0x00CDB088; boxes compared as
+  min <= other max, other min < max), with or without a way out. T-0475: the camera ray counts every face (mask
+  0x80, 0x007CB0C0), so a camera just over the Mudsprocket lab's sloped door frame (-4600.5, -3170.3, 40.5) is in
+  its entrance group; its exterior group, with the steps under the player, still shows through that overlap.
+  `WmoRenderer::cullExteriorsFromInside`, `exteriorDrawnFromInside`.
 - Camera outside (0x00799F80 -> 0x007B3A10): per placement, every exterior group whose box is in view is drawn and
   starts a walk that only goes into non-exterior groups. Interior groups no walk reaches are not drawn.
 - A placement's doodads show with the groups that list them (**MODR**, group flag 0x800: u16 MODD indices), and a

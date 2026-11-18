@@ -167,6 +167,27 @@ and without the face-on rule, ours climbs the plinth and sticks there.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
   and back along the view, a frustum pull-in, and a 1/9-yard margin.
 
+## Wedged in a fall (T-0475)
+
+`CMovement_FallMove` (0x007612B0) has no cap on a frame's contacts. It counts contacts that spend no fall time
+(at most 0.0005 s, 0x00A25098; the time of a contact's motion comes from its drop, `CMovement_FallContactTime`
+0x0075EB00). Six in a row (the last contact that did spend time counts as the first) and it sets the horizontal
+speed (+0x8C) to 0 and goes on straight down with what is left of the motion; six more, or no horizontal motion
+left by then (`CMovement_TimeLeft`), and it lands where it is (`CMovement_Land` 0x00988490 clears Falling and
+FallingFar). A unit falling into a crease of two steep faces therefore comes to stand in it.
+
+The case: the Mudsprocket goblin lab (Dustwallow, where Brogg stands; GOBLINLAB.WMO, unique id 1441549). Walking in
+up the outside steps (from -4590.1, -3168.6 at 202.5 degrees) the unit drops onto the door sill between faces with
+normals (0.762, 0.136, 0.633) and (0.800, -0.199, 0.566), both just too steep. The original (capture, 2026-11-18)
+sends MSG_MOVE_FALL_LAND at (-4599.94, -3173.19, 38.30) there and walks on, sliding down the inside of the sill
+in short falls to the floor (34.81 at x -4616.8). Ours slid from one face to the other with a 4-contact cap and
+stayed airborne at (-4600.0, -3173.9, 38.4) for good at most frame rates. With the stuck exit
+(`PlayerController::moveInAir`) it lands on the sill and reaches the floor at 34.815 by x -4616.6
+(tests/mudsprocket_lab_test.cpp). A contact's time is ours approximated as its share of the frame's motion, and the
+slide is still along the contact plane: the client's (`CMovement_FallSlide` 0x0075E9C0) pushes out horizontally
+only, keeping the fall's z (T-0450). Still different afterwards: walking on, the original climbs onto the side of the
+inner stairs at (-4619.67, -3175.78) and stays there; ours slides past it.
+
 ## Hover (T-0081)
 
 `CMovement_HoverStep` (0x00762980) runs for Hover (0x40000000, SMSG_MOVE_SET_HOVER) when not falling. The hover height

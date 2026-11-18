@@ -194,6 +194,38 @@ std::vector<glm::vec4> cellCuts(const WmoCollision& wmo, const formats::WmoGroup
 
 } // namespace
 
+std::pair<glm::dvec3, glm::dvec3> groupWorldBox(const Placement& at, const formats::WmoGroup& group) {
+    const glm::vec3 lo(group.bounds[0], group.bounds[1], group.bounds[2]);
+    const glm::vec3 hi(group.bounds[3], group.bounds[4], group.bounds[5]);
+    const glm::mat3& r = at.rotation;
+    const glm::vec3 half = (hi - lo) * 0.5f;
+    glm::vec3 extent(0.0f);
+    for (int axis = 0; axis < 3; ++axis) {
+        extent += glm::abs(r[axis]) * half[axis]; // the turned box's half extent along x, y and z
+    }
+    const glm::dvec3 centre = at.position + glm::dvec3(r * ((lo + hi) * 0.5f));
+    return {centre - glm::dvec3(extent), centre + glm::dvec3(extent)};
+}
+
+// The client compares the boxes as min <= other max and other min < max (0x0079A03A..0x0079A0BE).
+bool exteriorDrawnFromInside(const Placement& at, const formats::WmoGroup& group, bool wayOut, const WmoCollision& in,
+                             const Placement& inAt, const std::vector<bool>& drawn) {
+    if (wayOut) {
+        return true;
+    }
+    const auto [lo, hi] = groupWorldBox(at, group);
+    for (std::size_t s = 0; s < in.groups.size() && s < drawn.size(); ++s) {
+        if (!drawn[s]) {
+            continue;
+        }
+        const auto [dlo, dhi] = groupWorldBox(inAt, in.groups[s]);
+        if (lo.x <= dhi.x && lo.y <= dhi.y && lo.z <= dhi.z && dlo.x < hi.x && dlo.y < hi.y && dlo.z < hi.z) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::optional<WmoCameraGroups> cameraGroups(const WmoCollision& wmo, const Placement& at, const glm::dvec3& eye,
                                             float maxDrop) {
     const glm::vec3 q = at.toModel(eye);

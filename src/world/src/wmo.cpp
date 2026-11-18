@@ -422,10 +422,10 @@ WmoRenderer::CameraLocation WmoRenderer::cull(const Camera& camera, const glm::m
     CameraLocation out;
     if (m_cameraIn != kNone) {
         out = {.interior = true, .outdoorVisible = cullInside(m_instances[m_cameraIn], eye, camera)};
-    }
-    for (std::size_t i = 0; i < m_instances.size(); ++i) {
-        if (i != m_cameraIn) {
-            cullOutside(m_instances[i], eye, camera, out.outdoorVisible);
+        cullExteriorsFromInside(eye, camera, out.outdoorVisible);
+    } else {
+        for (auto& inst : m_instances) {
+            cullOutside(inst, eye, camera);
         }
     }
     for (auto& inst : m_instances) {
@@ -484,12 +484,12 @@ bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera
     return seen.exteriorSeen;
 }
 
-// orig: 0x00799F80 -> 0x007B3A10, for a placement the camera is not in; nothing while `outdoor` is false.
-void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera, bool outdoor) {
+// orig: 0x00799F80 -> 0x007B3A10, with the camera outside every placement.
+void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera) {
     const auto& wmo = inst.model->collision;
     PortalVisibility seen{.visible = std::move(inst.visible)}; // last frame's buffer, refilled: no allocation
     seen.visible.assign(wmo.groups.size(), false);
-    for (std::size_t s = 0; outdoor && s < wmo.groups.size(); ++s) {
+    for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
         const auto& g = wmo.groups[s];
         if ((g.flags & formats::wmoGroupFlag::kNoPortalEntry) == 0 || !groupInView(camera, inst.placement, g)) {
             continue;
@@ -501,6 +501,48 @@ void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Cam
         }
     }
     inst.visible = std::move(seen.visible);
+}
+
+// orig: CWorldScene_CullMapObjGroups @ 0x00799F80, as CWorldScene_Cull (0x0079A870) runs it after the walk from the
+// camera's groups. Its list (0x00CDAF50, filled by FUN_00792AD0) holds every loaded exterior group (0x10008), the
+// camera's own placement's too; each whose box is in view is drawn and walked inwards (0x007B3A10) when a way out was
+// seen (0x00ADF59C >= 0) or when its box overlaps that of a group already drawn this frame (the list 0x00CDB088 that
+// CWorldScene_AddVisibleGroup 0x00799310 fills). So standing in a doorway the building's outside still shows (T-0475:
+// the camera over the Mudsprocket lab's door frame, its steps outside). The client's drawn list also grows with the
+// groups this pass adds; ours tests against the walk from the camera's groups alone.
+void WmoRenderer::cullExteriorsFromInside(const PortalCamera& eye, const Camera& camera, bool wayOut) {
+    const Instance& in = m_instances[m_cameraIn];
+    // The camera's placement last, so that the others are tested against the walk's groups alone.
+    for (std::size_t k = 1; k <= m_instances.size(); ++k) {
+        const std::size_t i = (m_cameraIn + k) % m_instances.size();
+        auto& inst = m_instances[i];
+        const auto& wmo = inst.model->collision;
+        PortalVisibility seen{.visible = std::move(m_exteriorVisible)};
+        seen.visible.assign(wmo.groups.size(), false);
+        for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
+            const auto& g = wmo.groups[s];
+            if ((g.flags & formats::wmoGroupFlag::kNoPortalEntry) == 0 || !groupInView(camera, inst.placement, g) ||
+                !exteriorDrawnFromInside(inst.placement, g, wayOut, in.model->collision, in.placement, in.visible)) {
+                continue;
+            }
+            if ((g.flags & formats::wmoGroupFlag::kAlwaysDraw) != 0) {
+                seen.visible[s] = true;
+            } else {
+                walkPortals(wmo, inst.placement, eye, static_cast<int>(s), NdcRect(), false, seen);
+            }
+        }
+        if (i == m_cameraIn) {
+            for (std::size_t s = 0; s < seen.visible.size() && s < inst.visible.size(); ++s) {
+                if (seen.visible[s]) {
+                    inst.visible[s] = true;
+                }
+            }
+            m_exteriorVisible = std::move(seen.visible);
+        } else {
+            m_exteriorVisible = std::move(inst.visible);
+            inst.visible = std::move(seen.visible);
+        }
+    }
 }
 
 // The doodads the drawn groups list (MODR).

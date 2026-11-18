@@ -303,6 +303,23 @@ TEST_CASE("player: in the air a wall turns the momentum along it") {
     CHECK(step.y * 60.0 == doctest::Approx(PlayerController::kRunSpeed * 0.7071).epsilon(0.05));
 }
 
+TEST_CASE("player: a fall wedged between two steep faces comes to stand (T-0475)") {
+    // A V along x of two faces at 55 degrees (too steep to stand on): the unit's pyramid wedges into the bottom, and
+    // every contact of the fall spends no time. CMovement_FallMove (0x007612B0) then goes on straight down and, stuck
+    // again, lands; ours used to slide from one face to the other, airborne for good (the Mudsprocket lab's door sill).
+    const double k = std::tan(glm::radians(55.0));
+    TestWorld world;
+    world.quad({-20, 0, 0}, {20, 0, 0}, {20, 10, 10 * k}, {-20, 10, 10 * k}, {0, -k, 1});
+    world.quad({-20, -10, 10 * k}, {20, -10, 10 * k}, {20, 0, 0}, {-20, 0, 0}, {0, k, 1});
+    PlayerController pc({0.0, 0.0, 3.0});
+    run(pc, kNoKeys, world, 0.1f);
+    REQUIRE(pc.airborne());
+    run(pc, kNoKeys, world, 1.5f);
+    CHECK_FALSE(pc.airborne());
+    CHECK(pc.position().z < 0.01); // in the bottom of the V
+    CHECK(std::abs(pc.position().y) < 0.01);
+}
+
 TEST_CASE("player: FallingFar after 500 ms of a fall, or once a jump is below its start") {
     const float dt = 1.0f / 60.0f;
     TestWorld ledge;

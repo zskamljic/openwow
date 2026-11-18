@@ -11,6 +11,7 @@
 #include <array>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ow::world {
@@ -27,6 +28,17 @@ struct WmoCameraGroups {
 };
 [[nodiscard]] std::optional<WmoCameraGroups> cameraGroups(const WmoCollision& wmo, const Placement& at,
                                                           const glm::dvec3& eye, float maxDrop);
+
+// A placed group's world box: its MOGP box turned and moved (the client's def group box, +0x24..+0x38).
+[[nodiscard]] std::pair<glm::dvec3, glm::dvec3> groupWorldBox(const Placement& at, const formats::WmoGroup& group);
+
+// With the camera inside placement `in`, whether exterior group `group` of placement `at` is drawn (and walked
+// inwards): a way out was seen, or its box overlaps that of a group of `in` already drawn (`drawn`, per slot). The
+// caller has checked that the group is exterior and its box in view. orig: CWorldScene_CullMapObjGroups @ 0x00799F80's
+// test.
+[[nodiscard]] bool exteriorDrawnFromInside(const Placement& at, const formats::WmoGroup& group, bool wayOut,
+                                           const WmoCollision& in, const Placement& inAt,
+                                           const std::vector<bool>& drawn);
 
 // A rectangle in normalised device coordinates (x, y in -1..1), the client's portal "view".
 struct NdcRect {

@@ -132,6 +132,7 @@ private:
     std::size_t m_cameraIn = kNone;
     WmoCameraGroups m_cameraGroups;
     std::pair<std::uint32_t, int> m_lastCameraGroup{0, -1}; // for the debug line when it changes
+    std::vector<bool> m_exteriorVisible; // cullExteriorsFromInside's buffer, kept: no allocation per frame
     const Model* model(const std::string& path, gx::Uploader& uploader);
     // Adds a placed instance: its doodads (set 0 and `doodadSet`) and liquids into `placed`, its bounds.
     void place(Instance inst, std::uint32_t doodadSet, bool movable, Placed& placed);
@@ -141,7 +142,8 @@ private:
     // doodads of what is drawn.
     void locateCamera(const glm::dvec3& eye, float maxDrop);
     bool cullInside(Instance& in, const PortalCamera& eye, const Camera& camera) const;
-    static void cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera, bool outdoor);
+    static void cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera);
+    void cullExteriorsFromInside(const PortalCamera& eye, const Camera& camera, bool wayOut);
     static void markDoodads(Instance& inst);
     // Appends group `index` as GPU buffers, batches and collision data; false if the upload fails.
     bool addGroup(const formats::WmoRoot& root, PreparedWmoGroup& prepared, std::span<const int> materialTextures,

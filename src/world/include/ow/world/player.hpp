@@ -416,7 +416,7 @@ private:
     [[nodiscard]] bool landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const;
     [[nodiscard]] float stepHeightLeft(double z) const;
     [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const;
-    void moveInAir(glm::vec3& p, glm::vec3 motion);
+    void moveInAir(glm::vec3& p, glm::vec3 motion, float dt);
     void turnAirMomentum(const glm::vec2& slid);
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi);

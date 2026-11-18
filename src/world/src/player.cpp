@@ -700,7 +700,7 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         // Simplified air control: input still steers while airborne (the client keeps momentum, T-0082).
         const float vz = m_verticalSpeed;
         m_verticalSpeed -= kGravity * dt;
-        moveInAir(p, glm::vec3(step, 0.5f * (vz + m_verticalSpeed) * dt));
+        moveInAir(p, glm::vec3(step, 0.5f * (vz + m_verticalSpeed) * dt), dt);
     }
     m_position += glm::dvec3(p);
 }
@@ -1399,13 +1399,29 @@ void PlayerController::turnAirMomentum(const glm::vec2& slid) {
 }
 
 // Jumping and falling: lands on walkable ground while moving down, slides along everything else; a
-// ceiling stops the rise.
-void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
-    constexpr int kMaxContacts = 4;
+// ceiling stops the rise. `dt`: the frame's time, which the motion spends.
+//
+// orig: CMovement_FallMove @ 0x007612B0 has no cap on its contacts; it gives up on contacts that spend no fall time
+// (0.0005 s, 0x00A25098): six in a row (counting the last that did spend some) and it drops the horizontal speed
+// (+0x8C) and goes on straight down with what is left of the motion; six more, or none of the motion horizontal by
+// then (CMovement_TimeLeft), and it lands where it is (0x00988490 clears Falling and FallingFar). That is how a unit
+// wedged between two steep faces comes to stand (T-0475: the Mudsprocket lab's door sill). Ours measures a contact's
+// time as its share of the frame's motion; the client converts the drop to time (FUN_0075EB00), and slides
+// horizontally out of the contact (FUN_0075E9C0) where ours slides along its plane (T-0450).
+void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
+    constexpr float kNoProgress = 0.0005f; // 0x00A25098, seconds
+    constexpr int kStuckContacts = 6;
+    // Each contact either spends 0.5 ms of the frame or counts towards the twelve stuck ones, so this bound is never
+    // reached; it only keeps rounding from looping forever.
+    constexpr int kMaxContacts = 256;
     m_transportContact.airStep = true;
+    const float total = glm::length(motion);
+    const float secondsPerYard = total > kCameraPullInMin ? dt / total : 0.0f;
+    int stuck = 0;
+    bool straightDown = false;
     for (int i = 0; i < kMaxContacts; ++i) {
         const float length = glm::length(motion);
-        if (length < 1e-5f) {
+        if (length < kCameraPullInMin) {
             break;
         }
         const glm::vec3 dir = motion / length;
@@ -1424,6 +1440,19 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion) {
                 m_transportContact.ground = m_triangles[hit->triangle].owner;
             }
             break;
+        }
+        if (hit->distance * secondsPerYard > kNoProgress) {
+            stuck = 1;
+        } else if (++stuck >= kStuckContacts) {
+            if (straightDown || glm::length(glm::vec2(motion)) < kCameraPullInMin) {
+                land();
+                break;
+            }
+            straightDown = true;
+            stuck = 0;
+            m_airVelocity = glm::vec2(0.0f);
+            motion = glm::vec3(0.0f, 0.0f, motion.z);
+            continue;
         }
         motion -= glm::dot(motion, n) * n;
         turnAirMomentum(glm::vec2(motion));
