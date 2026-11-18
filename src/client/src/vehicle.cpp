@@ -5,18 +5,11 @@
 #include "ow/core/log.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
 
 namespace ow::client {
 
 namespace opcode = net::opcode;
-
-namespace {
-
-bool isUnit(const object::Object& o) {
-    return o.type() == net::ObjectTypeId::Unit || o.type() == net::ObjectTypeId::Player;
-}
-
-} // namespace
 
 void Session::addVehicleHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     using namespace opcode;
@@ -100,7 +93,7 @@ void Session::applyControl(std::uint64_t guid, bool allow) {
             return;
         }
         const auto* camera = m_objects.find(m_cameraUnit);
-        if (camera != nullptr && isUnit(*camera) && controls(m_cameraUnit)) {
+        if (camera != nullptr && object::isUnit(*camera) && controls(m_cameraUnit)) {
             setActiveMover(m_cameraUnit);
             return;
         }
@@ -157,7 +150,7 @@ void Session::farSightChanged(std::uint64_t farSight) {
         }
         stopAttack();
         m_cameraUnit = farSight;
-        if (isUnit(*unit) && controls(farSight)) {
+        if (object::isUnit(*unit) && controls(farSight)) {
             setActiveMover(farSight);
         } else {
             setActiveMover(controls(me) ? me : 0);

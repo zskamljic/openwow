@@ -106,6 +106,10 @@ RULES = [
          "decode and build action slots through ow/net/spell.hpp's helpers (actionType, isMacroAction, "
          "itemActionEntry, itemAction, ...), each with the client function's mask (see T-0439)",
          dirs=("src/ui/", "src/app/", "src/client/")),
+    Rule("unit-type-test",
+         rx(r"ObjectTypeId::Unit\s*\|\|[^;]*ObjectTypeId::Player|ObjectTypeId::Player\s*\|\|[^;]*ObjectTypeId::Unit"),
+         "a unit or a player: use ow::object::isUnit (object/unit.hpp) (see T-0482)", dirs=("src",),
+         exempt=("src/object/include/ow/object/unit.hpp",)),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")
