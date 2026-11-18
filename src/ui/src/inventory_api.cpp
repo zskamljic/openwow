@@ -316,10 +316,59 @@ int getInventoryItemTexture(lua_State* L) {
     }
     return 1;
 }
-// GetInventoryItemCount(unit, slot) (orig: 0x005E9E40): the stack's count (1 for an empty slot, as the client).
+/// Whether ItemSubClass.dbc's row for the class and subclass has display flag 0x4 (soul bags, quivers, ammo
+/// pouches; orig: 0x005E9E40's walk of the table 0x00AD3F4C, record +0x14).
+bool countsContents(const GameWorld& world, const ItemKind& kind) {
+    const db::Database* db = world.database();
+    const auto table = db != nullptr ? db->table<db::schema::ItemSubClass>() : std::unexpected(std::string());
+    if (!table) {
+        return false;
+    }
+    for (const auto& row : table->get()) {
+        if (row.getUInt32(db::schema::ItemSubClass::kClassId) == kind.itemClass &&
+            row.getUInt32(db::schema::ItemSubClass::kSubClassId) == kind.subClass) {
+            return (row.getUInt32(db::schema::ItemSubClass::kDisplayFlags) & 0x4) != 0;
+        }
+    }
+    return false;
+}
+
+// GetInventoryItemCount(unit, slot) (orig: 0x005E9E40): for the player's ammo slot (0) how many of PLAYER_AMMO_ID
+// the player carries (0x00754D00), 1 without ammo; 1 for an empty slot; a container's: in the worn and bag slots
+// (0..22) a soul bag's, quiver's or ammo pouch's total stack of what it holds, else 0 (so a bag button shows no
+// number); any other item its stack count.
 int getInventoryItemCount(lua_State* L) {
-    const Held h = held(L, inventoryArgs(L, R"(Usage: GetInventoryItemCount("unit", slotID))"));
-    lua_pushnumber(L, h.item != nullptr ? h.item->u32(uf::ITEM_FIELD_STACK_COUNT) : 1);
+    constexpr const char* kUsage = R"(Usage: GetInventoryItemCount("unit", slotID))";
+    const GameWorld* world = lua::worldOf(L);
+    if (lua_isstring(L, 1) != 0 && lua::roundedArg(L, 2, kUsage) == 0 && world != nullptr) {
+        const UnitToken unit = resolveUnit(*world, lua_tostring(L, 1));
+        const auto* self = world->objects().find(world->player());
+        const std::uint32_t ammo = self != nullptr ? self->u32(uf::PLAYER_AMMO_ID) : 0;
+        lua_pushnumber(L, unit.valid && unit.guid == world->player() && ammo != 0 ? world->itemCount(ammo) : 1);
+        return 1;
+    }
+    const auto place = inventoryArgs(L, kUsage);
+    const Held h = held(L, place);
+    if (h.item == nullptr) {
+        lua_pushnumber(L, 1);
+        return 1;
+    }
+    if (h.item->type() != net::ObjectTypeId::Container) {
+        lua_pushnumber(L, h.item->u32(uf::ITEM_FIELD_STACK_COUNT));
+        return 1;
+    }
+    std::uint32_t total = 0;
+    if (place && place->slot < invslot::kPackStart &&
+        countsContents(*world, itemKind(*world, h.item->u32(uf::OBJECT_FIELD_ENTRY)))) {
+        const auto slots = std::min<std::uint32_t>(h.item->u32(uf::CONTAINER_FIELD_NUM_SLOTS), 36);
+        for (std::uint32_t i = 0; i < slots; ++i) {
+            const auto guid = h.item->u64(static_cast<std::uint16_t>(uf::CONTAINER_FIELD_SLOT_1 + (2 * i)));
+            if (const auto* inside = guid != 0 ? world->objects().find(guid) : nullptr) {
+                total += inside->u32(uf::ITEM_FIELD_STACK_COUNT);
+            }
+        }
+    }
+    lua_pushnumber(L, total);
     return 1;
 }
 int getInventoryItemLink(lua_State* L) {

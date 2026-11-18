@@ -254,8 +254,17 @@ std::vector<InventoryWatch::Event> InventoryWatch::poll(const GameWorld& world) 
     }
     Snapshot now = snapshot(world, *player);
     if (!m_started) {
-        // The first look takes things as they are (the client's watchers start with the objects).
+        // The first look takes things as they are (the client's watchers start with the objects), except that each
+        // bag there signals BAG_UPDATE n once, in slot order, empty or not: the containers' callbacks
+        // (0x005D9600, 0x005D7320 -> Container_SignalBagUpdate 0x005D7070) run as their objects come in. Observed in
+        // the original after PLAYER_ENTERING_WORLD: Owdk's four bags 1, 2, 3, 4; Owhunt's quiver 1; the player's own
+        // 0/-2/-4 not (T-0477). Without it a bag button kept the count it had before the bag's contents came.
         m_started = true;
+        for (std::size_t b = 0; b < now.bagItems.size(); ++b) {
+            if (now.bagItems[b] != 0 && world.objects().find(now.bagItems[b]) != nullptr) {
+                events.push_back({.name = "BAG_UPDATE", .args = {static_cast<double>(b + 1)}});
+            }
+        }
         m_last = std::move(now);
         return events;
     }

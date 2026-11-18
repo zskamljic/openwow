@@ -354,7 +354,13 @@ TEST_CASE("bags: GetItemInfo answers from the cache only, by an item object's na
 TEST_CASE("bags: the inventory events") {
     BagWorld w;
     ow::ui::InventoryWatch watch;
-    CHECK(watch.poll(w).empty()); // the first look takes things as they are
+    // The first look takes things as they are, but each bag there signals BAG_UPDATE n once (the original at world
+    // entry: Owdk's four bags 1..4, Owhunt's quiver 1; not the player's 0/-2/-4).
+    const auto first = watch.poll(w);
+    REQUIRE(first.size() == 1);
+    CHECK(first[0].name == "BAG_UPDATE");
+    CHECK(first[0].args == std::vector<ow::ui::EventArg>{1.0});
+    CHECK(watch.poll(w).empty()); // nothing changed since
     w.place(26, 0);
     w.place(30, kPotions); // moved within the backpack
     auto events = watch.poll(w);
@@ -500,4 +506,26 @@ TEST_CASE("bags: GetBackpackCurrencyInfo lists the watched currencies" * doctest
     ui.world.cache.erase(43308); // not cached yet: five nils, the rest keep their places
     CHECK(ui.eval(all).starts_with(
         std::format("Arena Points,500,1,Interface\\Icons\\Icon43407,43307 | {} | Emblem", kNone)));
+}
+
+// GetInventoryItemCount (orig: 0x005E9E40): an ordinary bag counts 0, so its bag button shows no number; a soul bag,
+// quiver or ammo pouch (ItemSubClass display flag 0x4) the stacks it holds; an empty slot 1; the ammo slot (0) the
+// carried count of PLAYER_AMMO_ID, 1 without ammo (T-0477).
+TEST_CASE("bags: GetInventoryItemCount for bags, quivers and the ammo slot" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    BagUi ui;
+    ui.world.db = &db;
+    const std::string counts =
+        "out = GetInventoryItemCount('player', 20) .. ' ' .. GetInventoryItemCount('player', 21) "
+        ".. ' ' .. GetInventoryItemCount('player', 16) .. ' ' .. GetInventoryItemCount('player', "
+        "27) .. ' ' .. GetInventoryItemCount('player', 0)";
+    // Small Brown Pouch (4496: Item.dbc class 1, subclass 0 "Bag"), a 2-pelt stack inside; slot 21 empty; the sword;
+    // the potions; no ammo.
+    CHECK(ui.eval(counts) == "0 1 1 5 1");
+    ui.world.set(kBag, uf::OBJECT_FIELD_ENTRY, 2101); // Light Quiver: class 11, subclass 2 "Quiver"
+    CHECK(ui.eval(counts) == "2 1 1 5 1");
+    ui.world.set(kPlayer, uf::PLAYER_AMMO_ID, 2512); // Rough Arrow, none carried (BagWorld::itemCount is 0)
+    CHECK(ui.eval(counts) == "2 1 1 5 0");
 }

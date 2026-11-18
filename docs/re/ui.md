@@ -1094,6 +1094,17 @@ the stack size (+0x5C), the equip location (`0x00AC7FD8` by inventory type: "", 
 `PLAYER_EQUIPMENT_CHANGED` (slot + 1[, 1 when filled]; `0x006DEDD0`), `PLAYERBANKSLOTS_CHANGED`, `PLAYER_MONEY`
 (`0x006DA070`), from the fields once a frame (`ui::InventoryWatch`; a stack's count counts too);
 `UNIT_INVENTORY_CHANGED` from a player's `PLAYER_VISIBLE_ITEM` range (`0x00614190`'s player watcher, 0x98 bytes).
+At world entry the original signals `BAG_UPDATE n` once for each equipped bag, empty or not, after
+`PLAYER_ENTERING_WORLD` (observed with an event-logging add-on: Owdk's four bags 1, 2, 3, 4; Owhunt's quiver 1;
+not the player's 0/-2/-4); the signals come from the container callbacks (`0x005D9600` a container's slot fields,
+`0x005D7320` an item's create or stack change -> its container, `0x005D9790`/`0x005D9B40` the player's slots), all
+through `Container_SignalBagUpdate`. `InventoryWatch`'s first look fires the same (T-0477).
+
+**`GetInventoryItemCount`** (`0x005E9E40`, T-0477): slot 0 (ammo) the carried count of `PLAYER_AMMO_ID`
+(`0x00754D00`), 1 without ammo; an empty slot 1; a container in slots 0..22 whose ItemSubClass.dbc display flags
+(record +0x14) have 0x4 (Soul Bag 1/1, Quiver 11/2, Ammo Pouch 11/3) the stacks it holds, any other container 0;
+any other item its stack count. FrameXML's bag buttons show a count > 0, so a bag shows none and a quiver its
+arrows (checked against the original: Owdk 0 0 0 0, Owhunt 196 1 1 1, ammo 196).
 Event arguments are typed (`ui::EventArg`): the client's `%d` arguments are Lua numbers - FrameXML compares them.
 
 **Start-up add-ons** (`0x005F84A0`): before `VARIABLES_LOADED` the client loads every add-on whose TOC is not

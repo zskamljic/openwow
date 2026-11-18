@@ -1169,6 +1169,9 @@ struct ItemSubClass {
     static constexpr std::uint32_t kRecordSize = 176;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kClassId = 0;
+    static constexpr std::uint32_t kSubClassId = 4;
+    static constexpr std::uint32_t kDisplayFlags = 20; ///< 0x4: a bag counting what it holds (soul bag, quiver, pouch)
 };
 
 /// ItemSubClassMask.dbc — 4 records, 19 fields, 76 bytes/record.
