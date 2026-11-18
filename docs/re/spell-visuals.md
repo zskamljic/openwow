@@ -108,4 +108,3 @@ SpellVisual[1], a kit held back by `0x0072AF60` (kit flag 1), a kit with flag 0x
 through `World::setUnitTint` (its children too); drawn as one layer by the zfill depth prepass (docs/re/m2-scene.md, T-0468). Checked on Owshield with `.aura
 44856` in Elwynn (T-0419, 2026-11-18): torso against the road beside it 44/23 in the original, 60/30 in ours
 (red; the same ratio). Ours is about 25% brighter overall with or without the aura: scene lighting, not the unit.
-
