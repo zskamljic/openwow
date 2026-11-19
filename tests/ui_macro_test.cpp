@@ -137,4 +137,8 @@ TEST_CASE("macro: inventory slot numbers") {
     CHECK(target("/use 4 2") == Target{.item = 0, .spell = kNoSpell}); // a bag that is not there
     CHECK(target("/use 5 2") == Target{.item = 0, .spell = kNoSpell});
     CHECK(target("/equipslot 14 13") == Target{.item = 9000, .spell = 0});
+    // An over-long slot number (macro/user/server data) must not overflow; it names no slot (T-0441).
+    CHECK(target("/use 99999999999") == Target{.item = 0, .spell = kNoSpell});
+    CHECK(target("/use 1 99999999999") == Target{.item = 0, .spell = kNoSpell});
+    CHECK(target("/equipslot 13 99999999999") == Target{.item = 0, .spell = kNoSpell});
 }

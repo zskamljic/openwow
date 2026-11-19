@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 
 namespace ow::ui::macro {
@@ -38,16 +39,17 @@ std::string_view upTo(std::string_view text, char sep, std::string_view* rest = 
     return trim(text.substr(start, end - start));
 }
 
-/// orig: 0x005EEB00: the leading digits' number (none: 0).
+/// orig: 0x005EEB00: the leading digits' number (none: 0). Accumulates in 32-bit arithmetic as the client
+/// does (a wrap on overflow), so an over-long number is not signed overflow (T-0441).
 int number(std::string_view text) {
-    int n = 0;
+    std::uint32_t n = 0;
     for (const char c : text) {
         if (!isDigit(c)) {
             break;
         }
-        n = (n * 10) + (c - '0');
+        n = (n * 10u) + static_cast<std::uint32_t>(c - '0');
     }
-    return n;
+    return static_cast<int>(n);
 }
 
 /// The client reads the first character even of an empty range (the byte after it in the body: a space, a newline
