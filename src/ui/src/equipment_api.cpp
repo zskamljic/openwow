@@ -9,6 +9,7 @@
 #include "ow/net/equipment_set.hpp"
 #include "ow/net/inventory.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
@@ -413,7 +414,7 @@ Found useSlot(const GameWorld& world, std::uint64_t guid) {
 // different item there: EQUIPMENT_MANAGER_COMBAT_SWAP, once); an item not found is sent as ignored
 // (EQUIPMENT_MANAGER_MISSING_ITEM, once). Then EQUIPMENT_SWAP_PENDING.
 int useEquipmentSet(lua_State* L) {
-    constexpr std::uint32_t kInCombat = 0x80000; // UNIT_FLAG_IN_COMBAT, bit 19 of UNIT_FIELD_FLAGS
+    constexpr std::uint32_t kInCombat = net::unit_flag::InCombat; // UNIT_FIELD_FLAGS 0x80000
     constexpr std::size_t kMainHand = 15;
     constexpr std::size_t kRanged = 17;
     const auto* set = setArg(L, 1, R"(Usage: UseEquipmentSet("setName"))");

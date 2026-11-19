@@ -5,6 +5,7 @@
 
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/chat.hpp"
@@ -23,9 +24,6 @@ namespace {
 namespace uf = net::uf;
 namespace schema = db::schema;
 
-constexpr std::uint32_t kFlagPlayerControlled = 0x8;     // UNIT_FIELD_FLAGS
-constexpr std::uint32_t kFlag0x200 = 0x200;              // UNIT_FIELD_FLAGS, read by 0x00729C70 for owned units
-constexpr std::uint32_t kFlagNotSelectable = 0x2000000;  // UNIT_FIELD_FLAGS
 constexpr std::uint8_t kStandFlagCreep = 0x2;            // UNIT_FIELD_BYTES_1 byte 2
 constexpr std::uint8_t kPvpFlagged = 0x1, kFfaPvp = 0x8; // UNIT_FIELD_BYTES_2 byte 1
 constexpr std::uint32_t kPlayerFlagAfk = 0x2, kPlayerFlagDnd = 0x4, kPlayerFlagGm = 0x8, kPlayerFlagDev = 0x8000;
@@ -55,7 +53,7 @@ bool canAttack(const GameWorld& world, const object::Object* self, const object:
 /// The selectable test (orig: CGUnit_C vtable +0xA4, 0x0071A390): an unselectable unit is no name's, unless it is
 /// the pet we created. The client compares PetInfo_GetPetGuid; openwow takes our UNIT_FIELD_SUMMON for it.
 bool selectable(const GameWorld& world, const object::Object& unit) {
-    if ((unit.u32(uf::UNIT_FIELD_FLAGS) & kFlagNotSelectable) == 0) {
+    if ((unit.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::NotSelectable) == 0) {
         return true;
     }
     const auto* self = world.objects().find(world.player());
@@ -79,7 +77,7 @@ bool ownedUnitShows(const GameWorld& world, const object::Object* self, const ob
         return false;
     }
     const bool creatorOnly = unit.u64(uf::UNIT_FIELD_CREATEDBY) != 0 && unit.u64(uf::UNIT_FIELD_SUMMONEDBY) == 0 &&
-                             (unit.u32(uf::UNIT_FIELD_FLAGS) & kFlag0x200) != 0;
+                             (unit.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::ImmuneToNpc) != 0;
     const std::uint32_t type = creatureType(world, unit);
     if (creatorOnly || type == kTypeCritter || type == kTypeNonCombatPet) {
         return has(mask, unitname::kNonCombatCreature);
@@ -372,7 +370,7 @@ UnitNameColor unitNameColor(const GameWorld& world, const object::Object& unit,
     if (self == nullptr) {
         return kPlayerName;
     }
-    if ((unit.u32(uf::UNIT_FIELD_FLAGS) & kFlagPlayerControlled) == 0) {
+    if ((unit.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::PlayerControlled) == 0) {
         if (static_cast<std::int32_t>(unit.u32(uf::UNIT_FIELD_HEALTH)) <= 0 ||
             (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0) {
             return kDead;

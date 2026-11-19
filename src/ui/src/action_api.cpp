@@ -11,6 +11,7 @@
 #include "ow/net/inventory.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
@@ -189,9 +190,8 @@ std::optional<std::string> attackIcon(const GameWorld& world) {
             }
         }
     }
-    constexpr std::uint32_t kDisarmed = 0x00200000;
     const std::uint32_t weapon = wornEntry(world, kMainHand);
-    const bool disarmed = (player->u32(uf::UNIT_FIELD_FLAGS) & kDisarmed) != 0 && weapon != 0 &&
+    const bool disarmed = (player->u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::Disarmed) != 0 && weapon != 0 &&
                           itemKind(world, weapon).itemClass == kWeaponClass;
     if (!disarmed && weapon != 0) {
         return itemEntryIcon(world, weapon);
@@ -202,9 +202,8 @@ std::optional<std::string> attackIcon(const GameWorld& world) {
 /// Auto Shot's or Shoot's icon (orig: 0x005A85E0): the ranged slot's weapon's, unless it is thrown or the player is
 /// disarmed of it (UNIT_FLAG2_DISARM_RANGED 0x400); nothing otherwise.
 std::optional<std::string> rangedIcon(const GameWorld& world) {
-    constexpr std::uint32_t kDisarmRanged = 0x400;
     const auto* player = world.objects().find(world.player());
-    if (player == nullptr || (player->u32(uf::UNIT_FIELD_FLAGS_2) & kDisarmRanged) != 0) {
+    if (player == nullptr || (player->u32(uf::UNIT_FIELD_FLAGS_2) & net::unit_flag2::DisarmRanged) != 0) {
         return std::nullopt;
     }
     const std::uint32_t weapon = wornEntry(world, kRanged);

@@ -5,6 +5,7 @@
 #include "ow/ui/game_world.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 
@@ -250,8 +251,6 @@ UnitToken byName(const GameWorld& world, std::string_view token) {
 }
 
 /// The unit flags and UNIT_FIELD_BYTES_2 PvP bits the assist test reads (orig: 0x007293D0).
-constexpr std::uint32_t kFlagPlayerControlled = 0x8, kFlagImmuneToPc = 0x100, kFlagImmuneToNpc = 0x200;
-constexpr std::uint32_t kFlagNotSelectable = 0x02000000;
 constexpr std::uint8_t kPvpFlagged = 0x1, kPvpFreeForAll = 0x4, kPvpSanctuary = 0x8;
 /// Creature cache type flags (+0xC of the record at unit +0x964): 0x00715F90 reads bit 12, 0x00715DF0 bit 26.
 constexpr std::uint32_t kTypeFlagBit12 = 0x1000, kTypeFlagBit26 = 0x04000000;
@@ -306,18 +305,18 @@ bool tabFilter(const GameWorld& world, const object::Object& self, const object:
 // orig: CGUnit_C__CanAssist @ 0x007293D0, flag 0 (docs/re/click-to-move.md "Follow")
 bool canAssist(const GameWorld& world, const object::Object& self, const object::Object& target) {
     const std::uint32_t targetFlags = target.u32(uf::UNIT_FIELD_FLAGS);
-    if ((targetFlags & kFlagNotSelectable) != 0) {
+    if ((targetFlags & net::unit_flag::NotSelectable) != 0) {
         return false;
     }
-    const bool selfControlled = (self.u32(uf::UNIT_FIELD_FLAGS) & kFlagPlayerControlled) != 0;
-    if ((targetFlags & (selfControlled ? kFlagImmuneToPc : kFlagImmuneToNpc)) != 0) {
+    const bool selfControlled = (self.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::PlayerControlled) != 0;
+    if ((targetFlags & (selfControlled ? net::unit_flag::ImmuneToPc : net::unit_flag::ImmuneToNpc)) != 0) {
         return false;
     }
     if (world.reaction(self, target) < kReactionFriendly && !creatureTypeFlag(world, self, kTypeFlagBit26)) {
         return false;
     }
     const std::uint8_t targetPvp = target.byte(uf::UNIT_FIELD_BYTES_2, 1);
-    if ((targetFlags & kFlagPlayerControlled) == 0) {
+    if ((targetFlags & net::unit_flag::PlayerControlled) == 0) {
         // An NPC: a player-controlled helper needs it PvP-flagged, or one of its two creature type flags.
         return !selfControlled || (targetPvp & kPvpFlagged) != 0 || creatureTypeFlag(world, target, kTypeFlagBit12) ||
                creatureTypeFlag(world, target, kTypeFlagBit26);

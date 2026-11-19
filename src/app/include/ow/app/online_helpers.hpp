@@ -36,8 +36,8 @@ struct EmoteUnit {
     std::uint16_t current = 0xFFFF; // the animation it plays now
 };
 // The animation a unit plays once for SMSG_EMOTE, or nullopt where the client plays none: asleep, swimming, the
-// emote's animation out of AnimationData's range or already playing, channelling, or fighting (UNIT_FLAG 0x800 or
-// an attack target) unless the animation is LiftOff or Land (192, 200).
+// emote's animation out of AnimationData's range or already playing, channelling, or fighting (UNIT_FIELD_FLAGS
+// 0x800 or an attack target) unless the animation is LiftOff or Land (192, 200).
 std::optional<std::uint16_t> emoteAnimation(std::uint32_t animationId, const EmoteUnit& unit);
 
 // --map's value as that directory: a directory ("Azeroth", any case), a map id ("0") or a map's English name

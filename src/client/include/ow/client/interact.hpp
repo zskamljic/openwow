@@ -7,6 +7,7 @@
 // plain one is 0x007116C0, which sends CMSG_GAMEOBJ_USE). This file is the decision; Session::interact
 // sends the packet. See docs/protocol/loot.md "Interacting".
 
+#include "ow/net/unit_flags.hpp"
 #include "ow/object/object_manager.hpp"
 
 #include <cstdint>
@@ -30,12 +31,12 @@ enum class Interaction : std::uint8_t {
 // UNIT_DYNAMIC_FLAGS bit 0x1: the server says we may loot this corpse.
 inline constexpr std::uint32_t kDynamicFlagLootable = 0x1;
 // UNIT_FIELD_FLAGS 0x04000000: skinnable once looted (AzerothCore's UNIT_FLAG_SKINNABLE).
-inline constexpr std::uint32_t kUnitFlagSkinnable = 0x04000000;
+inline constexpr std::uint32_t kUnitFlagSkinnable = net::unit_flag::Skinnable;
 // UNIT_FIELD_FLAGS 0x02000000: the client never treats a unit with it as an NPC to talk to (0x00729530).
-inline constexpr std::uint32_t kUnitFlagNoNpcInteract = 0x02000000;
+inline constexpr std::uint32_t kUnitFlagNoNpcInteract = net::unit_flag::NoNpcInteract;
 // UNIT_FIELD_FLAGS_2 0x4000: an NPC that talks to us whatever its reaction (AzerothCore's
 // UNIT_FLAG2_ALLOW_ENEMY_INTERACT).
-inline constexpr std::uint32_t kUnitFlag2AllowEnemyInteract = 0x4000;
+inline constexpr std::uint32_t kUnitFlag2AllowEnemyInteract = net::unit_flag2::AllowEnemyInteract;
 // UNIT_NPC_FLAGS 0x1: gossip; 0x10 trainer, 0x80 vendor, 0x2000 flight master (the chooser asks the flight
 // master before the vendor).
 inline constexpr std::uint32_t kNpcFlagGossip = 0x1;
@@ -47,8 +48,8 @@ inline constexpr std::uint32_t kNpcFlagsBeforeSpellClick = 0x00FFC000;
 inline constexpr std::uint32_t kNpcFlagSpellClick = 0x01000000;
 // UNIT_FIELD_FLAGS_2 (0x0071C570): 0x2000 no spell click; 0x1000 only for a unit in our party or raid (0x0052C8C0,
 // 0x00573200), which openwow does not keep, so none.
-inline constexpr std::uint32_t kUnitFlag2NoSpellClick = 0x2000;
-inline constexpr std::uint32_t kUnitFlag2SpellClickInGroup = 0x1000;
+inline constexpr std::uint32_t kUnitFlag2NoSpellClick = net::unit_flag2::NoSpellClick;
+inline constexpr std::uint32_t kUnitFlag2SpellClickInGroup = net::unit_flag2::SpellClickInGroup;
 // SMSG_QUESTGIVER_STATUS values the client does not open a quest dialog for (0x006D1DE0): none and
 // unavailable.
 inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;

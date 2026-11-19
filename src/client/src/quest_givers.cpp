@@ -10,6 +10,7 @@
 #include "ow/client/session.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/quest.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/quest_giver.hpp"
 #include "ow/object/skills.hpp"
@@ -28,7 +29,7 @@ namespace {
 // PLAYER_FLAGS 0x10: a ghost (the server's PLAYER_FLAGS_GHOST); 0x006E0FD0 runs 0x006DF710 when it toggles.
 constexpr std::uint32_t kPlayerFlagGhost = 0x10;
 // UNIT_FIELD_FLAGS bits 0x80 and 0x100, whose change 0x0073C330 treats as a reaction change.
-constexpr std::uint32_t kUnitFlagsReaction = 0x180;
+constexpr std::uint32_t kUnitFlagsReaction = net::unit_flag::ReactionChange;
 // The first field of each of the 25 quest log slots (5 fields each): 0x006DF370 is registered on it.
 constexpr std::uint16_t kQuestLogSlots = 25, kQuestLogStride = 5;
 constexpr std::uint16_t kDailyQuests = 25;

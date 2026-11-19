@@ -2,6 +2,7 @@
 
 #include "ow/client/spells.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 
@@ -19,19 +20,20 @@ namespace {
 
 namespace uf = net::uf;
 namespace cr = net::cast_result;
+namespace uflag = net::unit_flag;
 
 constexpr std::uint32_t kEffectTradeSkill = 47;
 
 // UNIT_FIELD_FLAGS and UNIT_DYNAMIC_FLAGS bits.
-constexpr std::uint32_t kUnitFlagImmuneToPc = 0x00000100;
-constexpr std::uint32_t kUnitFlagSilenced = 0x00002000;
-constexpr std::uint32_t kUnitFlagPacified = 0x00020000;
-constexpr std::uint32_t kUnitFlagStunned = 0x00040000;
-constexpr std::uint32_t kUnitFlagConfused = 0x00400000;
-constexpr std::uint32_t kUnitFlagFleeing = 0x00800000;
-constexpr std::uint32_t kUnitFlagUntargetable = 0x00010000; // the bit 0x00809610 tests at +0xD6
-constexpr std::uint32_t kUnitFlagInCombat = 0x00080000;
-constexpr std::uint32_t kUnitFlagTaxiFlight = 0x00100000;
+constexpr std::uint32_t kUnitFlagImmuneToPc = uflag::ImmuneToPc;
+constexpr std::uint32_t kUnitFlagSilenced = uflag::Silenced;
+constexpr std::uint32_t kUnitFlagPacified = uflag::Pacified;
+constexpr std::uint32_t kUnitFlagStunned = uflag::Stunned;
+constexpr std::uint32_t kUnitFlagConfused = uflag::Confused;
+constexpr std::uint32_t kUnitFlagFleeing = uflag::Fleeing;
+constexpr std::uint32_t kUnitFlagUntargetable = uflag::NotAttackable2; // the bit 0x00809610 tests at +0xD6
+constexpr std::uint32_t kUnitFlagInCombat = uflag::InCombat;
+constexpr std::uint32_t kUnitFlagTaxiFlight = uflag::TaxiFlight;
 constexpr std::uint32_t kDynFlagDead = 0x20;
 
 // The client's own target-mask bits (target_flag values; 0x00809610 builds them).
@@ -186,8 +188,7 @@ bool toolsCover(const ToolCategory& need, const std::vector<CarriedItems::Tool>&
 // Reagents, unless 0x00800D60 waives them: an arena's preparation (UNIT_FLAG_PREPARATION) for a spell with
 // AttributesEx5 0x2, or our PLAYER_NO_REAGENT_COST family flags covering this spell of our class's family.
 bool reagentsWaived(const SpellInfo& spell, const UnitState& caster, const CarriedItems& items) {
-    constexpr std::uint32_t kUnitFlagPreparation = 0x20;
-    if ((caster.flags & kUnitFlagPreparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0) {
+    if ((caster.flags & net::unit_flag::Preparation) != 0 && (spell.attributes[5] & kAttr5NoReagentWhilePrep) != 0) {
         return true;
     }
     if (spell.spellFamily == 0 || spell.spellFamily != caster.family) {

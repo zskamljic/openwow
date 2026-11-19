@@ -8,6 +8,7 @@
 #include "lua_helpers.hpp"
 
 #include "ow/core/strings.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
@@ -429,11 +430,12 @@ template <std::uint16_t Field, std::uint32_t Mask> int unitHasFlag(lua_State* L,
 
 // UnitAffectingCombat (orig: 0x0060F860): UNIT_FIELD_FLAGS 0x80000, in combat.
 int unitAffectingCombat(lua_State* L) {
-    return unitHasFlag<uf::UNIT_FIELD_FLAGS, 0x80000>(L, "Usage: UnitAffectingCombat(\"unit\")");
+    return unitHasFlag<uf::UNIT_FIELD_FLAGS, net::unit_flag::InCombat>(L, "Usage: UnitAffectingCombat(\"unit\")");
 }
 // UnitPlayerControlled (orig: 0x0060CBA0): UNIT_FIELD_FLAGS 0x8.
 int unitPlayerControlled(lua_State* L) {
-    return unitHasFlag<uf::UNIT_FIELD_FLAGS, 0x8>(L, "Usage: UnitPlayerControlled(\"unit\")");
+    return unitHasFlag<uf::UNIT_FIELD_FLAGS, net::unit_flag::PlayerControlled>(L,
+                                                                               "Usage: UnitPlayerControlled(\"unit\")");
 }
 // UnitIsTapped, UnitIsTappedByPlayer, UnitIsTappedByAllThreatList (orig: 0x00611130, 0x006111B0, 0x00611230):
 // UNIT_DYNAMIC_FLAGS 0x4, 0x8, 0x80.

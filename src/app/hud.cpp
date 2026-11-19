@@ -13,6 +13,7 @@
 #include "ow/formats/blp.hpp"
 #include "ow/formats/decode.hpp"
 #include "ow/gx/device.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/object/skills.hpp"
@@ -76,24 +77,23 @@ constexpr float kFloatStack = 14.0f;
 // how long we keep asking while standing next to it before the server's silence counts.
 constexpr std::uint32_t kRetrySwingMs = 500, kServerRefusalMs = 1500;
 // UNIT_FIELD_FLAGS 0x00100000 (AzerothCore's UNIT_FLAG_TAXI_FLIGHT): click-to-move gives such a target up.
-constexpr std::uint32_t kUnitFlagTaxiFlight = 0x00100000;
-constexpr std::uint32_t kUnitFlagStunned = 0x00040000;
+constexpr std::uint32_t kUnitFlagTaxiFlight = net::unit_flag::TaxiFlight;
+constexpr std::uint32_t kUnitFlagStunned = net::unit_flag::Stunned;
 // Close enough to ask for a swing (the server's own melee reach is about 5 yards), and close enough
 // that the range cannot be the reason it will not fight (its reach grows with the target's size).
 constexpr double kAskSwingRange = 6.0, kInReachForRefusal = 5.0;
 // How long we keep after one target before deciding we cannot get at it (or that it will not let us).
 constexpr std::uint32_t kReachTimeoutMs = 15000;
 
-// UNIT_FIELD_FLAGS that make a unit no target for Tab: 0x2 non-attackable, 0x80 / 0x10000 /
-// 0x100000 (the client's CanAttack rejects them too), 0x2000000 not selectable (orig: 0x00729740).
-constexpr std::uint32_t kNoAttackFlags = 0x2 | 0x80 | 0x10000 | 0x100000 | 0x2000000;
-constexpr std::uint32_t kUnitFlagPlayerControlled = 0x8;
+// UNIT_FIELD_FLAGS that make a unit no target for Tab (orig: 0x00729740).
+constexpr std::uint32_t kNoAttackFlags = net::unit_flag::NoAttack;
+constexpr std::uint32_t kUnitFlagPlayerControlled = net::unit_flag::PlayerControlled;
 // How often a shown unit's name text is built again (the client rebuilds it when marked dirty).
 constexpr std::uint32_t kNameRefreshMs = 500;
 // UNIT_FIELD_BYTES_2 byte 1.
 constexpr std::uint8_t kPvpFlag = 0x1, kSanctuary = 0x8;
 // UNIT_FIELD_FLAGS 0x2000000: not selectable at all (clicks pass through it).
-constexpr std::uint32_t kNotSelectable = 0x2000000;
+constexpr std::uint32_t kNotSelectable = net::unit_flag::NotSelectable;
 
 using object::isDead;
 using object::isUnit;
