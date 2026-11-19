@@ -153,3 +153,15 @@ TEST_CASE("bit: usable as a table field and passed around like any value") {
     CHECK(fx.eval("local f = bit.bor; return f(1, 2, 4)") == 7.0);
     CHECK(fx.eval("local t = {v = bit.lshift(1, 31)}; return t.v") == 2147483648.0);
 }
+
+TEST_CASE("tostring: number formatting rounds ties away from zero like the original (T-0455)") {
+    // 4.30621337890625 (exact float) is a tie at %.14g: the original's MSVC printf rounds it away from zero,
+    // glibc rounds it to even (T-0455, seen in GetDodgeChance's answer for Owtwo).
+    LuaFixture const fx;
+    CHECK(fx.evalString("return tostring(4.30621337890625)") == "4.3062133789063");
+    CHECK(fx.evalString("return tostring(-4.30621337890625)") == "-4.3062133789063");
+    CHECK(fx.evalString("return '' .. 4.30621337890625") == "4.3062133789063");
+    // Exact ties at the same significand (scaled by powers of two/ten in Lua arithmetic) round the same way.
+    CHECK(fx.evalString("return tostring(4.30621337890625 * 10)") == "43.062133789063");
+    CHECK(fx.evalString("return tostring(4.30621337890625 * 100)") == "430.62133789063");
+}

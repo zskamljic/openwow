@@ -520,7 +520,106 @@
 */
 #define LUA_NUMBER_SCAN		"%lf"
 #define LUA_NUMBER_FMT		"%.14g"
-#define lua_number2str(s,n)	sprintf((s), LUA_NUMBER_FMT, (n))
+
+/* WoW 3.3.5a: number-to-string uses MSVC printf semantics (%.14g, ties away
+** from zero). glibc rounds ties to even, so format in decimal and round
+** half away from zero before applying %g rules. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#if defined(__GNUC__) || defined(__clang__)
+#define OW_LUA_MAYBE_UNUSED __attribute__((unused))
+#else
+#define OW_LUA_MAYBE_UNUSED
+#endif
+static inline void ow_lua_number2str(char *s, LUA_NUMBER n) OW_LUA_MAYBE_UNUSED;
+static inline void ow_lua_number2str(char *s, LUA_NUMBER n) {
+  char tmp[48];
+  unsigned char dig[32];
+  int i, neg, exp10, eround, usef, out = 0;
+  double dn = (double)n;
+  if (!(dn == dn) || dn > 1.7976931348623157e308 || dn < -1.7976931348623157e308) {
+    sprintf(s, LUA_NUMBER_FMT, dn);
+    return;
+  }
+  neg = (dn < 0.0) || (dn == 0.0 && (1.0 / dn) < 0.0);
+  if (neg) dn = -dn;
+  if (dn == 0.0) {
+    if (neg) strcpy(s, "-0"); else strcpy(s, "0");
+    return;
+  }
+  sprintf(tmp, "%.16e", dn);
+  dig[0] = (unsigned char)(tmp[0] - '0');
+  for (i = 0; i < 16; i++) dig[i + 1] = (unsigned char)(tmp[i + 2] - '0');
+  {
+    int esign = (tmp[19] == '-') ? -1 : 1;
+    int eval = 0;
+    for (i = 20; tmp[i] != '\0'; i++) eval = eval * 10 + (tmp[i] - '0');
+    exp10 = esign * eval;
+  }
+  if (dig[14] >= 5) {
+    for (i = 13; i >= 0; i--) {
+      if (++dig[i] < 10) break;
+      dig[i] = 0;
+    }
+    if (i < 0) {
+      dig[0] = 1;
+      for (i = 1; i < 14; i++) dig[i] = 0;
+      exp10++;
+    }
+  }
+  eround = exp10;
+  usef = !(eround < -4 || eround >= 14);
+  if (neg) s[out++] = '-';
+  if (usef) {
+    if (eround >= 0) {
+      int intdigits = eround + 1;
+      for (i = 0; i < intdigits && i < 14; i++) s[out++] = (char)('0' + dig[i]);
+      for (; i < intdigits; i++) s[out++] = '0';
+      if (intdigits < 14) {
+        int last = 13;
+        while (last >= intdigits && dig[last] == 0) last--;
+        if (last >= intdigits) {
+          s[out++] = '.';
+          for (i = intdigits; i <= last; i++) s[out++] = (char)('0' + dig[i]);
+        }
+      }
+    } else {
+      int zeros = -eround - 1;
+      int last = 13;
+      while (last >= 0 && dig[last] == 0) last--;
+      s[out++] = '0';
+      if (last >= 0) {
+        s[out++] = '.';
+        for (i = 0; i < zeros; i++) s[out++] = '0';
+        for (i = 0; i <= last; i++) s[out++] = (char)('0' + dig[i]);
+      }
+    }
+  } else {
+    int last = 13;
+    while (last > 0 && dig[last] == 0) last--;
+    s[out++] = (char)('0' + dig[0]);
+    if (last > 0) {
+      s[out++] = '.';
+      for (i = 1; i <= last; i++) s[out++] = (char)('0' + dig[i]);
+    }
+    s[out++] = 'e';
+    s[out++] = (eround >= 0) ? '+' : '-';
+    {
+      int ae = eround >= 0 ? eround : -eround;
+      char ebuf[8];
+      int el = 0;
+      if (ae == 0) ebuf[el++] = '0';
+      while (ae > 0) { ebuf[el++] = (char)('0' + (ae % 10)); ae /= 10; }
+      if (el < 2) ebuf[el++] = '0';
+      while (el > 0) s[out++] = ebuf[--el];
+    }
+  }
+  s[out] = '\0';
+}
+
+#define lua_number2str(s,n)	ow_lua_number2str((s),(n))
+
 #define LUAI_MAXNUMBER2STR	32 /* 16 digits, sign, point, and \0 */
 #define lua_str2number(s,p)	strtod((s), (p))
 
