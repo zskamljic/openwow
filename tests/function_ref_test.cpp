@@ -30,7 +30,10 @@ TEST_CASE("FunctionRef calls the callable it refers to, with its state") {
 
 TEST_CASE("FunctionRef passes move-only and reference arguments through") {
     std::string seen;
-    const FunctionRef<void(std::string&&)> take([&](std::string&& s) { seen = std::move(s); });
+    // Name the callable: FunctionRef stores its address, so a temporary lambda bound straight to
+    // `take` would dangle after this statement (release builds compile the call to int3).
+    auto setter = [&](std::string&& s) { seen = std::move(s); };
+    const FunctionRef<void(std::string&&)> take(setter);
     take(std::string("moved"));
     CHECK(seen == "moved");
 }

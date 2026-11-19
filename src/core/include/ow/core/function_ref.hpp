@@ -2,8 +2,12 @@
 
 // A non-owning reference to a callable, for a callback that is only called during the call it is passed to:
 // unlike std::function it never copies the callable, so it never allocates. The callable must be an object
-// (wrap a plain function in a lambda) and outlive the FunctionRef, as a lambda passed straight to the
-// function taking it does. std::function_ref is C++26.
+// (wrap a plain function in a lambda) and outlive the FunctionRef. It is safe to pass a temporary lambda
+// straight to a function that invokes the FunctionRef within the full-expression, e.g. `f([](int x){...})`,
+// but a named FunctionRef must not bind to a temporary: `FunctionRef<int(int)> r([](int x){...});`
+// leaves r dangling after that statement. Name the lambda first when the reference is kept. FunctionRef
+// cannot tell the two apart, so it accepts rvalues like C++26 std::function_ref and leaves the lifetime
+// to the caller. std::function_ref itself is C++26.
 
 #include <functional>
 #include <memory>
