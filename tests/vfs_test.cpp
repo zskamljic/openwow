@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -133,4 +134,22 @@ TEST_CASE("vfs: loose files under Data/<locale>" * doctest::skip(!ow::test::clie
     CHECK(fs.readLoose("CREDITS.HTML").has_value());
     CHECK_FALSE(fs.readLoose("..\\Wow.exe").has_value());
     CHECK_FALSE(fs.readLoose("nothing.html").has_value());
+}
+
+TEST_CASE("vfs: readLoose does not throw on an unreadable subdirectory") {
+    namespace fsys = std::filesystem;
+    const auto root = ow::test::tempDir("vfs-readloose-perms");
+    const auto data = root / "Data";
+    fsys::create_directories(data / "Blocked");
+    // No read/execute permission: opening this directory for iteration must fail without throwing.
+    std::error_code ec;
+    fsys::permissions(data / "Blocked", fsys::perms::none, fsys::perm_options::replace, ec);
+
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(root) == 0);
+    CHECK_FALSE(fs.readLoose("Blocked/secret.txt").has_value());
+
+    // Restore so the next run's tempDir cleanup can remove it.
+    fsys::permissions(data / "Blocked", fsys::perms::owner_all, fsys::perm_options::replace, ec);
+    fsys::remove_all(root, ec);
 }

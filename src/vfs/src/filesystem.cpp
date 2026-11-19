@@ -224,9 +224,9 @@ std::optional<std::vector<std::uint8_t>> FileSystem::readLoose(std::string_view 
             }
             std::error_code ec;
             std::optional<std::filesystem::path> next;
-            for (const auto& entry : std::filesystem::directory_iterator(at, ec)) {
-                if (core::toLowerAscii(entry.path().filename().string()) == want) {
-                    next = entry.path();
+            for (std::filesystem::directory_iterator it(at, ec), end; !ec && it != end; it.increment(ec)) {
+                if (core::toLowerAscii(it->path().filename().string()) == want) {
+                    next = it->path();
                     break;
                 }
             }
