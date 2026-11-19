@@ -225,6 +225,8 @@ public:
     // The units the aura updates since the last call were for, one entry per packet (the client queues UNIT_AURA
     // at the end of each, 0x0072F5D0).
     std::vector<std::uint64_t> takeAuraUpdates() { return std::exchange(m_auraUpdates, {}); }
+    // Changes whenever a unit's auras change (update or removal); consumers can skip derived aura work in O(1).
+    [[nodiscard]] std::uint64_t auraGeneration() const { return m_auraGeneration; }
 
     std::vector<SpellEvent> takeEvents() { return std::exchange(m_events, {}); }
 
@@ -259,6 +261,7 @@ private:
     };
     std::unordered_map<std::uint64_t, UnitAuras> m_auras;
     std::vector<std::uint64_t> m_auraUpdates;
+    std::uint64_t m_auraGeneration = 0;
     std::vector<SpellEvent> m_events;
     std::uint8_t m_castCount = 0;
 };

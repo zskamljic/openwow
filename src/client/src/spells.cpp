@@ -336,12 +336,15 @@ void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {
     }
     unit.order.sorted = false;
     m_auraUpdates.push_back(update.unit);
+    ++m_auraGeneration;
 }
 
 void SpellState::forget(std::uint64_t guid) {
     m_casts.erase(guid);
     m_channels.erase(guid);
-    m_auras.erase(guid);
+    if (m_auras.erase(guid) != 0) {
+        ++m_auraGeneration;
+    }
 }
 
 std::uint8_t SpellState::nextCastCount() {

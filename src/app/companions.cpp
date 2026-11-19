@@ -90,6 +90,7 @@ void Companions::update(const Spellbook& book, client::Session& session) {
         // Entering the world (orig: 0x006E7F50): SpellBook_Clear empties the lists, every spell is added without
         // being announced, then the lists are sorted.
         m_initialSpells = spells.initialSpellsCount();
+        m_knownGeneration = spells.knownGeneration();
         for (auto& l : m_lists) {
             l.clear();
         }
@@ -99,7 +100,8 @@ void Companions::update(const Spellbook& book, client::Session& session) {
             add(book, session, spell, false);
         }
         sort(book, session);
-    } else if (spells.known() != m_known) {
+    } else if (spells.knownGeneration() != m_knownGeneration) {
+        m_knownGeneration = spells.knownGeneration();
         // SMSG_REMOVED_SPELL / SMSG_LEARNED_SPELL / SMSG_SUPERCEDED_SPELL: the old goes before the new comes.
         const auto& now = spells.known();
         std::vector<std::uint32_t> gone;
@@ -235,36 +237,51 @@ void Companions::answers(const Spellbook& book, client::Session& session) {
 // 0x00724820 and CGUnit_C_OnAuraRemoved 0x0071E930 -> 0x0053B440(1)), and with "CRITTER" when the player's critter
 // changed (0x006CF6C0, the UNIT_FIELD_CRITTER callback -> 0x0053B440(0)).
 void Companions::playerState(const Spellbook& book, const client::Session& session) {
-    const auto* me = session.objects().find(session.playerGuid());
+    const std::uint64_t player = session.playerGuid();
+    const auto* me = session.objects().find(player);
     if (me == nullptr) {
         m_playerSeen = false;
+        m_playerGuid = 0;
+        m_auraGeneration = session.spells().auraGeneration();
+        m_mountAuras.clear();
+        m_critter = 0;
         return;
     }
-    std::vector<std::uint32_t> mounts;
-    if (const auto* auras = session.spells().aurasOf(session.playerGuid())) {
-        for (const auto& [slot, aura] : *auras) {
-            const SpellInfo* info = book.find(aura.slot.spellId);
-            if (info != nullptr && std::ranges::contains(info->auraName, kAuraMounted)) {
-                mounts.push_back(aura.slot.spellId);
+
+    const std::uint64_t critter = me->u64(uf::UNIT_FIELD_CRITTER);
+    const std::uint64_t auraGeneration = session.spells().auraGeneration();
+    const bool refreshMounts = !m_playerSeen || player != m_playerGuid || auraGeneration != m_auraGeneration;
+
+    if (refreshMounts) {
+        auto& mounts = m_mountScratch;
+        mounts.clear();
+        if (const auto* auras = session.spells().aurasOf(player)) {
+            for (const auto& [slot, aura] : *auras) {
+                const SpellInfo* info = book.find(aura.slot.spellId);
+                if (info != nullptr && std::ranges::contains(info->auraName, kAuraMounted)) {
+                    mounts.push_back(aura.slot.spellId);
+                }
             }
         }
-    }
-    std::ranges::sort(mounts);
-    const std::uint64_t critter = me->u64(uf::UNIT_FIELD_CRITTER);
-    if (m_playerSeen) {
-        std::vector<std::uint32_t> changed;
-        std::ranges::set_symmetric_difference(m_mountAuras, mounts, std::back_inserter(changed));
-        for (std::size_t i = 0; i < changed.size(); ++i) {
-            m_events.push_back(
-                {.kind = ui::CompanionEvent::Kind::Update, .type = ui::CompanionType::Mount, .learnedName = {}});
+        std::ranges::sort(mounts);
+        if (m_playerSeen && player == m_playerGuid) {
+            std::vector<std::uint32_t> changed;
+            std::ranges::set_symmetric_difference(m_mountAuras, mounts, std::back_inserter(changed));
+            for (std::size_t i = 0; i < changed.size(); ++i) {
+                m_events.push_back(
+                    {.kind = ui::CompanionEvent::Kind::Update, .type = ui::CompanionType::Mount, .learnedName = {}});
+            }
         }
-        if (critter != m_critter) {
-            m_events.push_back(
-                {.kind = ui::CompanionEvent::Kind::Update, .type = ui::CompanionType::Critter, .learnedName = {}});
-        }
+        m_mountAuras.swap(mounts);
+        m_auraGeneration = auraGeneration;
     }
-    m_mountAuras = std::move(mounts);
+
+    if (m_playerSeen && player == m_playerGuid && critter != m_critter) {
+        m_events.push_back(
+            {.kind = ui::CompanionEvent::Kind::Update, .type = ui::CompanionType::Critter, .learnedName = {}});
+    }
     m_critter = critter;
+    m_playerGuid = player;
     m_playerSeen = true;
 }
 

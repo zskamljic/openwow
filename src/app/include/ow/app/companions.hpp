@@ -60,10 +60,14 @@ private:
 
     std::array<std::vector<std::uint32_t>, 2> m_lists;
     std::vector<std::uint32_t> m_known; // the session's known spells as the lists were last brought up to
-    std::uint32_t m_initialSpells = 0;  // SpellState::initialSpellsCount the lists were built for
-    std::vector<Pending> m_pending;     // creature queries the lists wait on
+    std::uint64_t m_knownGeneration = 0;
+    std::uint32_t m_initialSpells = 0; // SpellState::initialSpellsCount the lists were built for
+    std::vector<Pending> m_pending;    // creature queries the lists wait on
+    std::uint64_t m_playerGuid = 0;
     std::uint64_t m_critter = 0;
-    std::vector<std::uint32_t> m_mountAuras; // the player's auras whose spell applies MOUNTED, sorted
+    std::uint64_t m_auraGeneration = 0;
+    std::vector<std::uint32_t> m_mountAuras;   // the player's auras whose spell applies MOUNTED, sorted
+    std::vector<std::uint32_t> m_mountScratch; // reused to build the next mount list without per-frame allocation
     bool m_playerSeen = false;
     std::vector<ui::CompanionEvent> m_events;
 };
