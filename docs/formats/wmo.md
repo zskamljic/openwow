@@ -51,11 +51,25 @@ Read by the client only when group flag 0x1000 is set (orig 0x7D7C30).
 **MOPR** side: the sign of the plane on which the listing group lies (positive: `n·p + d > 0`). A portal leads
 somewhere only from that side: `(n·eye + d) * sign(side) >= 0`.
 
+**The sky-related group flags** (`wmoGroupFlag`, src/formats/include/ow/formats/wmo.hpp):
+
+- `0x100` **show exterior sky**: an interior group that still sees the outdoor sky. CWorldScene_LocateCamera
+  (0x00795D40) gives camera groups whose flags OR to `0x40140` (`0x100 | 0x40000 | 0x40`) outdoor fog and light.
+  Of the 3.3.5a client's 9,346 groups in 1,985 WMO roots, 116 set it, 99 of them interior (`0x2000`).
+- `0x40000` **show skybox**: the group uses the root's **MOSB** skybox. CMapObj_ReadRootChunks (0x007D7470)
+  clears the bit in every MOGI entry when MOSB is absent or its string is empty; CMapObjGroup_OnRead (0x007D82E0)
+  does the same for MOGP. When the camera walks into such a group from inside, CMapObj_WalkPortals (0x007AC060)
+  copies the skybox name from `CMapObj+0x12C` (the parsed MOSB) into `0x00CD861C`. 146 groups set it, 140 interior.
+- `0x400000` **no camera collision**: the group is skipped by the camera's group ray
+  (CMapObj_FindCameraGroups 0x007D59B0, mask `0x410080 = 0x400000 | 0x10000 | 0x80`). No 3.3.5a WMO group sets it;
+  the bit is still tested by the client. `0x80` is the separate unreachable/no-collision bit for units and camera.
+
 **The camera's groups** (0x00795D40, every frame; `ow::world::cameraGroups`, wmo_portals.hpp): a ray from the camera
 (0x00CD8F5C, the eye itself, not the player) 1760 yards straight down (0x00A3E6E8), ending at the terrain if that is
-nearer. Over every WMO placement (0x007D59B0) the nearest group mesh it hits wins; groups flagged 0x80, 0x10000 or
-0x400000 are skipped. Then the portals (0x007AF280): if the ray crosses a portal no farther down (1e-4) than that
-hit, the camera is in the group on its side of the portal, and in the one beyond as well unless that is exterior.
+nearer. Over every WMO placement (0x007D59B0) the nearest group mesh it hits wins; groups flagged `kNoCollision`
+(0x80), `kAlwaysDraw` (0x10000) or `kNoCameraCollision` (0x400000) are skipped. Then the portals (0x007AF280):
+if the ray crosses a portal no farther down (1e-4) than that hit, the camera is in the group on its side of the
+portal, and in the one beyond as well unless that is exterior.
 A first group that is exterior (0x8) means the camera is outside. The list is 0x00CDB0D4, the placement 0x00CD87A4;
 the fog (0x007A1150) reads the same list.
 
@@ -67,8 +81,9 @@ new rectangle (the client clamps maxY to the portal's alone; kept), unless the o
 portals deep at most (0x00ADFE40). Groups flagged 0x10000 are never walked into; they show whenever their box is in
 view.
 - Camera inside (0x007AD1F0): the walk starts at the camera's groups with the whole screen. It stops at exterior
-  groups (0x10008) and notes every portal into a 0x50148 group (0x007A8F20); only when one was noted are the
-  terrain, sky, outdoor doodads, ADT liquids and the other WMOs drawn (else the sky pass paints the fog colour).
+  groups (0x10008) and notes every portal into an outdoor-view group (`kOutdoorViewTarget`, 0x50148; 0x007A8F20);
+  only when one was noted are the terrain, sky, outdoor doodads, ADT liquids and the other WMOs drawn (else the sky
+  pass paints the fog colour).
   Then CWorldScene_CullMapObjGroups (0x00799F80) goes over the scene's exterior groups (list 0x00CDAF50, every
   placement's, **the camera's own included**): each whose box is in view is drawn and walked inwards when the way out
   was seen, or when its box overlaps that of a group already drawn this frame (list 0x00CDB088; boxes compared as

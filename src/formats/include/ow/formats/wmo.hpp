@@ -24,18 +24,27 @@ inline constexpr std::uint32_t kLiquid = 0x1000;
 inline constexpr std::uint32_t kInterior = 0x2000;
 inline constexpr std::uint32_t kAlwaysDraw = 0x10000;
 inline constexpr std::uint32_t kOceanLiquid = 0x80000;
-inline constexpr std::uint32_t kPortalOutsideBit = 0x100;
-inline constexpr std::uint32_t kPortalOutsideGroupBit = 0x40000;
+// An interior group that shows the outdoor sky: CWorldScene_LocateCamera (0x00795D40) gives camera
+// groups whose flags include 0x40140 (this | kShowSkybox | kExteriorLit) outdoor fog and light.
+inline constexpr std::uint32_t kShowExteriorSky = 0x100;
+// A group that shows the WMO's MOSB skybox. CMapObj_ReadRootChunks (0x007D7470) and
+// CMapObjGroup_OnRead (0x007D82E0) clear it when MOSB is absent or empty; CMapObj_WalkPortals
+// (0x007AC060) then copies the skybox name from CMapObj+0x12C into 0x00CD861C for such a group.
+inline constexpr std::uint32_t kShowSkybox = 0x40000;
 // The group takes no part in collision, for units or the camera: World_QueryCollision's group
 // loop (0x007AEF00) passes over it.
 inline constexpr std::uint32_t kNoCollision = 0x80;
-inline constexpr std::uint32_t kCameraSkipBitB = 0x400000;
+// The group does not block the camera's group ray: CMapObj_FindCameraGroups (0x007D59B0) skips
+// groups with 0x410080 (this | kAlwaysDraw | kNoCollision). No 3.3.5a WMO group sets this bit
+// (0 of 9,346 groups in 1,985 roots), but the client still tests it.
+inline constexpr std::uint32_t kNoCameraCollision = 0x400000;
 
 inline constexpr std::uint32_t kOutside = kExterior | kExteriorLit;
 inline constexpr std::uint32_t kNoPortalEntry = kExterior | kAlwaysDraw;
-inline constexpr std::uint32_t kOutsidePortalTarget =
-    kPortalOutsideGroupBit | kAlwaysDraw | kPortalOutsideBit | kExteriorLit | kExterior;
-inline constexpr std::uint32_t kCameraRayExcluded = kCameraSkipBitB | kAlwaysDraw | kNoCollision;
+// Reaching such a group through a portal from inside shows the outdoor view (0x007AC060).
+inline constexpr std::uint32_t kOutdoorViewTarget =
+    kShowSkybox | kAlwaysDraw | kShowExteriorSky | kExteriorLit | kExterior;
+inline constexpr std::uint32_t kCameraRayExcluded = kNoCameraCollision | kAlwaysDraw | kNoCollision;
 } // namespace wmoGroupFlag
 
 // MOMT flags.

@@ -41,7 +41,7 @@ struct Walk {
 
 // Whether the walk goes on into `other` through a portal it can see (0x007AC060's mode test); notes a way out.
 bool entersGroup(const Walk& walk, const formats::WmoGroup& other) {
-    if (walk.fromInside && (other.flags & formats::wmoGroupFlag::kOutsidePortalTarget) != 0) {
+    if (walk.fromInside && (other.flags & formats::wmoGroupFlag::kOutdoorViewTarget) != 0) {
         walk.out->exteriorSeen = true; // 0x007A8F20 notes the way out for the outdoor scene
     }
     // From inside it stops at those, from outside it only goes in.
