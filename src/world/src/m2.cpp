@@ -104,10 +104,35 @@ bool keepsZFill(const glm::mat3& rotationScale, glm::vec3 size) {
 }
 
 // orig: 0x0081EF30. The client's other keys (its textures and render state) only group draws; the client's sort
-// is not stable, ours ends on the batch index.
+// is not stable, ours ends on the batch index. Non-finite sort keys (NaN/inf from malformed file data) would make
+// plain float comparisons inconsistent and std::sort undefined. CM2Scene_Prepare 0x00821A20 computes keys from the
+// section's sort centre/radius with no sanitizing observed, and 0x0081EF30 compares them with < / sorts via
+// 0x0083DCF0, so a non-finite key leaves the original's order inconsistent too; we order them deterministically
+// (finite key order unchanged, T-0429).
 bool drawsBefore(const BlendedKey& a, const BlendedKey& b) {
-    if (a.key != b.key) {
-        return a.key > b.key;
+    // Descending by key (larger first), total over NaN/inf: +inf, finite desc, NaN, -inf.
+    const auto beforeByKey = [](float x, float y) {
+        const auto keyClass = [](float v) {
+            if (std::isnan(v)) {
+                return 2;
+            }
+            if (std::isinf(v)) {
+                return v > 0.0f ? 0 : 3;
+            }
+            return 1;
+        };
+        const int classX = keyClass(x);
+        const int classY = keyClass(y);
+        if (classX != classY) {
+            return classX < classY;
+        }
+        return classX == 1 && x > y;
+    };
+    if (beforeByKey(a.key, b.key)) {
+        return true;
+    }
+    if (beforeByKey(b.key, a.key)) {
+        return false;
     }
     if (a.depthOnly != b.depthOnly) {
         return a.depthOnly;
@@ -115,8 +140,11 @@ bool drawsBefore(const BlendedKey& a, const BlendedKey& b) {
     if (a.priorityPlane != b.priorityPlane) {
         return a.priorityPlane < b.priorityPlane;
     }
-    if (a.batchKey != b.batchKey) {
-        return a.batchKey > b.batchKey;
+    if (beforeByKey(a.batchKey, b.batchKey)) {
+        return true;
+    }
+    if (beforeByKey(b.batchKey, a.batchKey)) {
+        return false;
     }
     if (a.order != b.order) {
         return a.order < b.order;

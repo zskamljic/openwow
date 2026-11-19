@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <set>
 
@@ -566,4 +567,51 @@ TEST_CASE("m2: the view through a model's camera") {
     const auto risen = at(500);
     CHECK(risen.position.z == doctest::Approx(3.441488));
     CHECK(risen.pitch == doctest::Approx(-std::atan(1.0f / 21.401744f)).epsilon(1e-4));
+}
+
+TEST_CASE("m2: blended sort is a strict weak order with non-finite keys") {
+    using ow::world::detail::BlendedKey;
+    using ow::world::detail::drawsBefore;
+    // Non-finite sort keys (NaN/inf from malformed file data) must not make the comparator inconsistent
+    // for std::sort; finite-key order is unchanged (T-0429).
+    constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    const auto checkOrder = [](const std::vector<BlendedKey>& keys) {
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            CHECK_FALSE(drawsBefore(keys[i], keys[i])); // irreflexive
+            for (std::size_t j = 0; j < keys.size(); ++j) {
+                if (drawsBefore(keys[i], keys[j])) {
+                    CHECK_FALSE(drawsBefore(keys[j], keys[i])); // asymmetric
+                }
+                for (std::size_t k = 0; k < keys.size(); ++k) {
+                    if (drawsBefore(keys[i], keys[j]) && drawsBefore(keys[j], keys[k])) {
+                        CHECK(drawsBefore(keys[i], keys[k])); // transitive
+                    }
+                }
+            }
+        }
+        auto sorted = keys;
+        std::ranges::sort(sorted, drawsBefore);
+        CHECK(sorted.size() == keys.size());
+    };
+    checkOrder({
+        {.key = 4.0f, .batchKey = 4.0f, .order = 0, .batch = 0},
+        {.key = kNan, .batchKey = 2.0f, .order = 1, .batch = 1},
+        {.key = 2.0f, .batchKey = kNan, .order = 2, .batch = 2},
+        {.key = kNan, .batchKey = kNan, .order = 3, .batch = 3},
+        {.key = kInf, .batchKey = 1.0f, .order = 4, .batch = 4},
+        {.key = -kInf, .batchKey = 3.0f, .order = 5, .batch = 5},
+    });
+    // Finite keys keep their relative order.
+    const BlendedKey far{.key = 6.0f, .batchKey = 6.0f};
+    const BlendedKey near{.key = 2.0f, .batchKey = 2.0f};
+    const BlendedKey nanKey{.key = kNan, .batchKey = 1.0f};
+    CHECK(drawsBefore(far, near));
+    CHECK_FALSE(drawsBefore(near, far));
+    std::vector<BlendedKey> mixed{near, nanKey, far};
+    std::ranges::sort(mixed, drawsBefore);
+    REQUIRE(mixed.size() == 3);
+    CHECK(mixed[0].key == 6.0f);
+    CHECK(mixed[1].key == 2.0f);
+    CHECK(std::isnan(mixed[2].key));
 }
