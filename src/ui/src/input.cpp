@@ -279,7 +279,7 @@ bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifi
     }
     std::string& value = edit.text();
     std::size_t& cursor = edit.edit.cursor;
-    cursor = std::min(cursor, value.size());
+    cursor = core::utf8Floor(value, cursor);
     // The cursor moves and deletes whole UTF-8 characters.
     const auto previous = [&](std::size_t at) {
         --at;

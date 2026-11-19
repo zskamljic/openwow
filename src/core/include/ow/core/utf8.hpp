@@ -26,6 +26,16 @@ inline constexpr char32_t kReplacementCharacter = 0xFFFD;
     return end - at;
 }
 
+// Move `at` back to the start of its code point if it landed inside one (a continuation byte).
+// `at` at or past the end stays at the end. Cursor unit not checked against the client (T-0294).
+[[nodiscard]] constexpr std::size_t utf8Floor(std::string_view text, std::size_t at) noexcept {
+    at = std::min(at, text.size());
+    while (at > 0 && at < text.size() && isUtf8Continuation(text[at])) {
+        --at;
+    }
+    return at;
+}
+
 struct CodePoint {
     char32_t value = 0;
     std::size_t length = 0; // bytes consumed: utf8Length, or 1 for an ASCII byte

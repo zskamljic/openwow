@@ -1759,11 +1759,12 @@ int setHistoryLines(lua_State* L) {
     }
     return lua::raise(L, "Usage: {}:SetHistoryLines(numLines)", displayName(frame));
 }
-// SetCursorPosition(n): n bytes in, kept inside the text; GetCursorPosition answers it.
+// SetCursorPosition(n): n bytes in, kept inside the text on a UTF-8 codepoint boundary (cursor unit not
+// checked against the client, T-0294); GetCursorPosition answers it.
 int setCursorPosition(lua_State* L) {
     Frame& frame = frameSelf(L);
     const auto at = static_cast<std::size_t>(std::max(0.0, luaL_checknumber(L, 2)));
-    frame.edit.cursor = std::min(at, frame.text().size());
+    frame.edit.cursor = core::utf8Floor(frame.text(), at);
     owner(L).updateEditLook(frame);
     return 0;
 }
@@ -1774,7 +1775,8 @@ int getCursorPosition(lua_State* L) {
 // GetUTF8CursorPosition() (orig: 0x00976A70 -> 0x0076EEE0): the characters before the cursor, not its bytes.
 int getUtf8CursorPosition(lua_State* L) {
     const Frame& frame = frameSelf(L);
-    const std::string_view before = std::string_view(frame.text()).substr(0, frame.edit.cursor);
+    const std::size_t at = core::utf8Floor(frame.text(), frame.edit.cursor);
+    const std::string_view before = std::string_view(frame.text()).substr(0, at);
     const auto characters =
         std::ranges::count_if(before, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; });
     lua_pushnumber(L, static_cast<double>(characters));

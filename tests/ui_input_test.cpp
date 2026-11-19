@@ -529,3 +529,59 @@ TEST_CASE("ui input: a chat edit box's history comes back with Alt-Up and Alt-Do
     CHECK_FALSE(ui.vm.run("Chat:SetHistoryLines(0)", "t")); // a usage error, as in the client
     CHECK_FALSE(ui.vm.run("Chat:AddHistoryLine()", "t"));
 }
+
+TEST_CASE("ui input: edit cursor stays on UTF-8 codepoint boundaries") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="E"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(<FontString/></EditBox>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& e = frame(ui, "E");
+    clickAt(input, 50, 10);
+    REQUIRE(ui.script->focus() == &e);
+
+    // SetCursorPosition inside a 2-byte codepoint ("é" = C3 A9) moves to its start; Backspace/Delete
+    // remove whole codepoints and leave valid UTF-8. Cursor unit not checked against the client (T-0294).
+    REQUIRE(ui.vm.run("E:SetText('aéz')", "t")); // bytes: a, C3,A9, z
+    CHECK(e.text() == "a\xC3\xA9z");
+    REQUIRE(ui.vm.run("E:SetCursorPosition(2)", "t")); // inside 'é'
+    CHECK(e.edit.cursor == 1);
+    input.keyDown("DELETE");
+    CHECK(e.text() == "az");
+    REQUIRE(ui.vm.run("E:SetText('aéz') E:SetCursorPosition(2)", "t"));
+    CHECK(e.edit.cursor == 1);
+    input.keyDown("BACKSPACE");
+    CHECK(e.text() == "\xC3\xA9z");
+
+    // 3-byte codepoint ("€" = E2 82 AC).
+    REQUIRE(ui.vm.run("E:SetText('a€z')", "t"));
+    CHECK(e.text() == "a\xE2\x82\xACz");
+    REQUIRE(ui.vm.run("E:SetCursorPosition(2)", "t"));
+    CHECK(e.edit.cursor == 1);
+    REQUIRE(ui.vm.run("E:SetCursorPosition(3)", "t"));
+    CHECK(e.edit.cursor == 1);
+    input.keyDown("DELETE");
+    CHECK(e.text() == "az");
+    REQUIRE(ui.vm.run("E:SetText('a€z') E:SetCursorPosition(3)", "t"));
+    CHECK(e.edit.cursor == 1);
+    input.keyDown("BACKSPACE");
+    CHECK(e.text() == "\xE2\x82\xACz");
+
+    // 4-byte codepoint ("😀" = F0 9F 98 80).
+    REQUIRE(ui.vm.run("E:SetText('a😀z')", "t"));
+    CHECK(e.text() == "a\xF0\x9F\x98\x80z");
+    for (const int inside : {2, 3, 4}) {
+        const std::string set = "E:SetCursorPosition(" + std::to_string(inside) + ")";
+        REQUIRE(ui.vm.run(set, "t"));
+        CHECK(e.edit.cursor == 1);
+    }
+    input.keyDown("DELETE");
+    CHECK(e.text() == "az");
+    REQUIRE(ui.vm.run("E:SetText('a😀z') E:SetCursorPosition(4)", "t"));
+    CHECK(e.edit.cursor == 1);
+    input.keyDown("BACKSPACE");
+    CHECK(e.text() == "\xF0\x9F\x98\x80z");
+    CHECK(errors(ui).empty());
+}

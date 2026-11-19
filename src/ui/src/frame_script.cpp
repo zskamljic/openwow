@@ -470,7 +470,7 @@ void FrameScript::editTextChanged(Frame& edit, bool userInput) {
 }
 
 void FrameScript::showEditText(Frame& edit) const {
-    edit.edit.cursor = std::min(edit.edit.cursor, edit.text().size());
+    edit.edit.cursor = core::utf8Floor(edit.text(), edit.edit.cursor);
     if (Region* shown = edit.part("FontString")) {
         if (edit.edit.password) {
             std::size_t letters = 0;
@@ -493,7 +493,7 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
         ++letters;
     }
     std::size_t& cursor = edit.edit.cursor;
-    cursor = std::min(cursor, edit.text().size());
+    cursor = core::utf8Floor(edit.text(), cursor);
     const std::size_t before = edit.text().size();
     for (std::size_t at = 0; at < text.size();) {
         const std::size_t length = core::utf8Length(text, at);
@@ -531,7 +531,7 @@ void FrameScript::updateEditLook(Frame& edit) const {
     if (!cursor->shown()) {
         return;
     }
-    std::size_t before = std::min(edit.edit.cursor, edit.text().size());
+    std::size_t before = core::utf8Floor(edit.text(), edit.edit.cursor);
     if (edit.edit.password) {
         std::size_t letters = 0;
         for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text(), at)) {
