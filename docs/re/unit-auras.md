@@ -140,13 +140,18 @@ pair only once. `0x00614760`, called from `CGGameUI_UpdateTimers` each frame, se
 `Script_SignalUnitEvent` (once per token the unit has) and empties it. So: once per unit and frame, however many
 packets came. openwow: `client::SpellState::takeAuraUpdates` -> `ui::UnitEventWatch::poll`.
 
-## GetWeaponEnchantInfo (`0x005EACA0`), read but not done (T-0362)
+## GetWeaponEnchantInfo (`0x005EACA0`) (T-0362)
 
-BuffFrame calls it every frame. Six values, three for each of two equipped items (the main hand and the off hand, by BuffFrame's use; the slot
-numbers were not read): nothing
-but nils without the player or the item; with a temporary enchant (ITEM_FIELD_ENCHANTMENT slot 1's id, item
-fields `+0x4C`) 1, the ms left (the item's end clock `CGItem_C+0x3A8` minus now, `0x00707120`; nil when the
-slot's duration field `+0x50` is 0) and the charges (`+0x54` as a short).
+BuffFrame calls it every frame. Six values, three for each of two equipped items: the client passes slots `0xF`
+(main hand) and `0x10` (off hand) to `CGUnit_C_GetItemForSlot` (`0x00754390`, disassembly at `+0x5EACD1` and
+`+0x5EAD8F`). Without the player or the item every value is nil (checked with the hook, 2026-11-20). With a
+temporary enchant (ITEM_FIELD_ENCHANTMENT slot 1's id, item fields `+0x4C`) it answers 1, the ms left (the
+item's end clock `CGItem_C+0x3A8` minus now, `0x00707120`; nil when the slot's duration field `+0x50` is 0)
+and the charges (`+0x54` as a short, `0x005E82C0`).
+
+openwow: `inventory_api.cpp` `GetWeaponEnchantInfo` reads those two slots; a temporary enchant gives 1, a nil
+end clock (we do not keep `CGItem_C`'s clock) and the low short of ENCHANTMENT_2_3. The no-enchant case matches
+the original.
 
 ## Checked against the original (2026-11-10)
 

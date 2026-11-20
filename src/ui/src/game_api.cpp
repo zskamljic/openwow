@@ -15,7 +15,11 @@
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/ui/game_world.hpp"
 
 #include <algorithm>
 #include <array>
@@ -23,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -463,9 +468,53 @@ int nils2(lua_State* L) {
     pushNils(L, 2);
     return 2;
 }
-// GetRestState() (orig: 0x0051B8B0): nil three times without the player's rest state.
+// IsXPUserDisabled() (orig: 0x00614140): PLAYER_FLAGS bit 25 of the active player; no player: nil.
+int isXPUserDisabled(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const object::Object* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    if (self == nullptr) {
+        return 0;
+    }
+    lua::pushBoolean(L, (self->u32(net::uf::PLAYER_FLAGS) & 0x02000000U) != 0);
+    return 1;
+}
+
 int nils3(lua_State* L) {
     pushNils(L, 3);
+    return 3;
+}
+
+// GetNetStats() (orig: 0x00510AC0): bandwidth in, bandwidth out (the floats 0x006320d0 reads) and latency.
+// openwow has no bandwidth counters yet; all three are numbers so FrameXML's per-frame latency check works.
+int getNetStats(lua_State* L) {
+    pushZeros(L, 3);
+    return 3;
+}
+
+// GetRestState() (orig: 0x0051B8B0): the Exhaustion.dbc row (id, name, factor) for the byte at
+// PLAYER_BYTES_2+3; nil three times without a player or a row (MainMenuBar.lua:317 compares the id with 3).
+int getRestState(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const object::Object* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    if (self == nullptr) {
+        return nils3(L);
+    }
+    const auto rowId = static_cast<std::uint32_t>(self->byte(net::uf::PLAYER_BYTES_2, 3));
+    const db::Database* db = world->database();
+    if (db == nullptr) {
+        return nils3(L);
+    }
+    const auto table = db->table<db::schema::Exhaustion>();
+    if (!table) {
+        return nils3(L);
+    }
+    const auto row = table->get().find(rowId);
+    if (!row) {
+        return nils3(L);
+    }
+    lua_pushnumber(L, static_cast<double>(row->getUInt32(db::schema::Exhaustion::kId)));
+    lua_pushstring(L, std::string(row->getLocString(db::schema::Exhaustion::kName)).c_str());
+    lua_pushnumber(L, static_cast<double>(row->getFloat(db::schema::Exhaustion::kFactor)));
     return 3;
 }
 // GetMirrorTimerInfo(index) (orig: 0x0051CC10): the slot's type name (0x00513E00), value, max, scale,
@@ -1012,6 +1061,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "SetCVar", .func = setCVar},
     {.name = "RegisterForSave", .func = registerForSave},
     {.name = "GetTime", .func = getTime},
+    {.name = "GetNetStats", .func = getNetStats},           // orig: 0x00510AC0
+    {.name = "IsXPUserDisabled", .func = isXPUserDisabled}, // orig: 0x00614140
     {.name = "GetExistingLocales", .func = getExistingLocales},
     {.name = "GetExpansionLevel", .func = getExpansionLevel},
     {.name = "GetAccountExpansionLevel", .func = getExpansionLevel},
@@ -1048,7 +1099,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetCursorMoney", .func = returnZero}, // orig: 0x00515A50
     {.name = "DropCursorMoney", .func = accept},    // orig: 0x00522950, no coins on the cursor
     {.name = "GetXPExhaustion", .func = returnNil}, // orig: 0x0051B960
-    {.name = "GetRestState", .func = nils3},
+    {.name = "GetRestState", .func = getRestState},
     {.name = "IsInGuild", .func = returnNil},        // orig: 0x0060DB20
     {.name = "OffhandHasWeapon", .func = returnNil}, // orig: 0x005EAC10
     // action bars, pets, totems

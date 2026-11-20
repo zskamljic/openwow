@@ -272,14 +272,19 @@ void FrameScript::destroyRegion(Region& region) const {
 }
 
 void FrameScript::setParentKey(ScriptObject& object, std::string_view key) const {
-    Frame* parent = object.parent();
-    if (parent == nullptr || key.empty()) {
+    if (Frame* parent = object.parent(); parent != nullptr) {
+        setParentKey(*parent, object, key);
+    }
+}
+
+void FrameScript::setParentKey(ScriptObject& parent, ScriptObject& child, std::string_view key) const {
+    if (key.empty()) {
         return;
     }
     lua_State* L = state();
-    push(*parent);
+    push(parent);
     lua_pushlstring(L, key.data(), key.size());
-    push(object);
+    push(child);
     lua_settable(L, -3);
     lua_pop(L, 1);
 }

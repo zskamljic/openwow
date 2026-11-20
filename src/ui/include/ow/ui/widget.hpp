@@ -471,6 +471,9 @@ public:
 
     /// A Texture or FontString owned by `parent`.
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
+    /// A named animation (Alpha, AnimationGroup, ...): a ScriptObject with the client's type name, bound to Lua
+    /// by FrameScript::bind. No rendering or playback state yet (T-0362).
+    ScriptObject& createScriptObject(std::string_view type, std::string name, Frame& parent);
     /// Destroys a region after its Lua table has been invalidated by FrameScript.
     void destroyRegion(Region& region);
     [[nodiscard]] std::span<const std::unique_ptr<Region>> regions() const noexcept { return m_regions; }
@@ -496,6 +499,7 @@ private:
     std::vector<Frame*> m_updating;  ///< sorted by Frame::order; non-owning (frames live as long as the registry)
     std::vector<Frame*> m_cooldowns; ///< sorted by Frame::order; non-owning
     std::vector<std::unique_ptr<Region>> m_regions;
+    std::vector<std::unique_ptr<ScriptObject>> m_animations;
     std::vector<std::unique_ptr<FontObject>> m_fonts;
     NameMap<FontObject*> m_namedFonts;
     NameMap<Frame*> m_named;

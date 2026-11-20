@@ -5,6 +5,8 @@
 #include "ui_fixture.hpp"
 
 #include "ow/core/cvar.hpp"
+#include "ow/db/database.hpp"
+#include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/interface.hpp"
@@ -256,4 +258,67 @@ TEST_CASE("game API: logout and exit functions call world methods") {
 
     CHECK(ui.eval("ForceQuit() out = 'ok'") == "ok");
     CHECK(world.forceQuitRequested);
+}
+
+// T-0362: the five calls FrameXML makes every frame at world entry. Without a world the client's own answers are
+// three numbers from GetNetStats (0x00510AC0), three nils from GetRestState (0x0051B8B0), six nils from
+// GetWeaponEnchantInfo (0x005EACA0) and no value from IsXPUserDisabled (0x00614140).
+TEST_CASE("game API: the world-entry calls answer without a world") {
+    GameUi ui;
+    CHECK(ui.eval("local a, b, c = GetNetStats() out = tostring(a) .. tostring(b) .. tostring(c)") == "000");
+    CHECK(ui.eval("local a, b, c = GetRestState() out = tostring(a) .. tostring(b) .. tostring(c)") == "nilnilnil");
+    CHECK(ui.eval("local a, b, c, d, e, f = GetWeaponEnchantInfo() out = "
+                  "tostring(a) .. tostring(b) .. tostring(c) .. tostring(d) .. tostring(e) .. tostring(f)") ==
+          "nilnilnilnilnilnil");
+    CHECK(ui.eval("local x = IsXPUserDisabled() out = tostring(x)") == "nil");
+    CHECK(ui.eval("out = '[' .. debuglocals(3) .. ']'") == "[]");
+}
+
+namespace {
+
+struct FakeWorld : ow::ui::GameWorld {
+    static constexpr std::uint64_t kPlayer = 0x11;
+    ow::object::ObjectManager manager;
+    const ow::db::Database* db = nullptr;
+
+    FakeWorld() {
+        ow::net::UpdateBlock create;
+        create.type = ow::net::UpdateType::CreateObject2;
+        create.guid = kPlayer;
+        create.objectType = ow::net::ObjectTypeId::Player;
+        manager.apply(create);
+    }
+    [[nodiscard]] const ow::object::ObjectManager& objects() const override { return manager; }
+    [[nodiscard]] std::uint64_t player() const override { return kPlayer; }
+    [[nodiscard]] std::uint64_t target() const override { return 0; }
+    [[nodiscard]] std::uint64_t focus() const override { return 0; }
+    [[nodiscard]] std::uint64_t mouseover() const override { return 0; }
+    [[nodiscard]] const ow::db::Database* database() const override { return db; }
+    [[nodiscard]] std::string_view name(const ow::object::Object&) const override { return {}; }
+    [[nodiscard]] int reaction(const ow::object::Object&, const ow::object::Object&) const override { return 4; }
+    [[nodiscard]] bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
+    [[nodiscard]] const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
+};
+
+} // namespace
+
+// The rest state the original returned for a rested character (the hook, 2026-11-20): 1, "Rested", 2. The
+// PLAYER_BYTES_2 byte and PLAYER_FLAGS bit are the ones Script_GetRestState 0x0051B8B0 and
+// Script_IsXPUserDisabled 0x00614140 read.
+TEST_CASE("game API: rest and the XP flag from the active player" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    GameUi ui;
+    FakeWorld world;
+    world.db = &db;
+    ui.script->environment().world = &world;
+
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_BYTES_2, 1U << 24U);
+    CHECK(ui.eval("local a, b, c = GetRestState() out = a .. '|' .. b .. '|' .. c") == "1|Rested|2");
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_BYTES_2, 2U << 24U);
+    CHECK(ui.eval("local a, b, c = GetRestState() out = a .. '|' .. b .. '|' .. c") == "2|Normal|1");
+    CHECK(ui.eval("out = tostring(IsXPUserDisabled())") == "false");
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_FLAGS, 0x02000000U);
+    CHECK(ui.eval("out = tostring(IsXPUserDisabled())") == "true");
 }

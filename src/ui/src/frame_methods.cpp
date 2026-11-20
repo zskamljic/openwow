@@ -2294,6 +2294,27 @@ constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
     {.name = "GetJustifyV", .func = getJustifyV},
 });
 
+// Animation methods (T-0362): the XML creates the objects and FrameXML calls these on them, but openwow has no
+// playback yet. Answer the way an idle animation does rather than leaving a nil method in a global's metatable.
+int animationOffset(lua_State* L) {
+    lua::pushZeros(L, 2);
+    return 2;
+}
+constexpr std::array<luaL_Reg, 12> kAnimationMethods{
+    luaL_Reg{.name = "Play", .func = accept},
+    luaL_Reg{.name = "Pause", .func = accept},
+    luaL_Reg{.name = "Resume", .func = accept},
+    luaL_Reg{.name = "Stop", .func = accept},
+    luaL_Reg{.name = "IsPlaying", .func = returnFalse},
+    luaL_Reg{.name = "SetDuration", .func = accept},
+    luaL_Reg{.name = "GetDuration", .func = returnZero},
+    luaL_Reg{.name = "SetStartDelay", .func = accept},
+    luaL_Reg{.name = "GetStartDelay", .func = returnZero},
+    luaL_Reg{.name = "SetOffset", .func = accept},
+    luaL_Reg{.name = "GetOffset", .func = animationOffset},
+    luaL_Reg{.name = "SetChange", .func = accept},
+};
+
 // The method tables a type gets, from the most general to its own (later ones win a name); unused ones stay empty.
 // Held by value: an initializer_list member's backing array need not outlive a `TypeMethods{...}` element of the
 // table in installMethods, and the release build crashed in lua_setfield reading it (T-0333).
@@ -2322,7 +2343,8 @@ void FrameScript::installMethods() {
     const std::span<const luaL_Reg> model = kModelMethods;
     const std::span<const luaL_Reg> messageLog = lua::messageLogMethods();  // named to keep its row one line
     const std::span<const luaL_Reg> tooltip = lua::tooltipContentMethods(); // likewise
-    const std::array<TypeMethods, 25> types{
+    const std::span<const luaL_Reg> animation = kAnimationMethods;
+    const std::array<TypeMethods, 30> types{
         TypeMethods{.type = "Texture", .tables = {object, kRegionMethods, kTextureMethods}},
         TypeMethods{.type = "FontString", .tables = {object, kRegionMethods, kFontStringMethods}},
         TypeMethods{.type = "Font", .tables = {kFontMethods}},
@@ -2348,6 +2370,11 @@ void FrameScript::installMethods() {
         TypeMethods{.type = "Minimap", .tables = {object, frame, lua::gameTypeMethods("Minimap")}},
         TypeMethods{.type = "WorldFrame", .tables = {object, frame}},
         TypeMethods{.type = "QuestPOIFrame", .tables = {object, frame, lua::gameTypeMethods("QuestPOIFrame")}},
+        TypeMethods{.type = "AnimationGroup", .tables = {object, animation}},
+        TypeMethods{.type = "Alpha", .tables = {object, animation}},
+        TypeMethods{.type = "Scale", .tables = {object, animation}},
+        TypeMethods{.type = "Rotation", .tables = {object, animation}},
+        TypeMethods{.type = "Translation", .tables = {object, animation}},
     };
     for (const auto& t : types) {
         lua_newtable(L); // the metatable

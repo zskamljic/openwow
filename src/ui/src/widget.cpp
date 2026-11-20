@@ -142,6 +142,10 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
     return region;
 }
 
+ScriptObject& FrameRegistry::createScriptObject(std::string_view type, std::string name, Frame& parent) {
+    return *m_animations.emplace_back(std::make_unique<ScriptObject>(std::string(type), std::move(name), &parent));
+}
+
 void FrameRegistry::destroyRegion(Region& region) {
     // An anchor relative to the region would dangle: ~ScriptObject drops it, as if never set. Whether the client
     // keeps such a point (relative to its parent, or the screen) is not checked against it.

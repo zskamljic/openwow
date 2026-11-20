@@ -845,6 +845,21 @@ although `PLAYER_LOGIN` loads it (`CombatLog_LoadUI`); why is open. Ours loads t
 (Blizzard_CombatLog, Blizzard_CombatText, and Blizzard_DebugTools whenever a Lua error reaches
 `_ERRORMESSAGE`).
 
+**World-entry calls (T-0362).** FrameXML asks for `GetNetStats`, `GetRestState`, `IsXPUserDisabled` and
+`GetWeaponEnchantInfo` immediately after entering the world. The original's `GetNetStats` (`0x00510AC0`) pushes
+three numbers (bandwidth in/out and latency); openwow has no counters, so it answers `0,0,0`, which is enough for
+MainMenuBarMicroButtons.xml's per-frame latency check. `GetRestState` (`0x0051B8B0`) reads Exhaustion.dbc by
+`PLAYER_BYTES_2` byte 3 and answers id/name/factor (checked with the hook: `1/Rested/2` for Owbot);
+`IsXPUserDisabled` (`0x00614140`) reads PLAYER_FLAGS bit 25 and answers a Lua boolean. `GetWeaponEnchantInfo`
+is in `docs/re/unit-auras.md`.
+
+`debuglocals` (`0x00819A60`) returns no value in the release client (its debug flag `0x00D3F79C` is off), but
+Blizzard_DebugTools.lua:432 formats its answer with `%s`; openwow therefore answers an empty string so a Lua
+error no longer makes the error handler fail. `<Animations>` creates real named objects, too: the original's
+`TutorialFrameCallOutPulser` is TutorialFrame.xml's `$parentPulser` Alpha, whose `GetObjectType()` is `"Alpha"`
+(checked under the hook). openwow binds those XML names as globals with no-op animation methods; playback is
+not implemented.
+
 ## The UI's scale (T-0326)
 
 The game UI is not drawn at scale 1: `CGGameUI_UpdateUiScale` (`0x005240E0`, at Initialize and whenever the

@@ -112,6 +112,8 @@ public:
     void push(ScriptObject& object) const;
     /// parent[key] = object (orig: the region's LoadXML 0x00488670).
     void setParentKey(ScriptObject& object, std::string_view key) const;
+    /// The same `parentKey=` assignment onto an arbitrary parent, for an animation nested in an animation group.
+    void setParentKey(ScriptObject& parent, ScriptObject& child, std::string_view key) const;
     /// The object behind the table at `index`, or nullptr when it is not one.
     [[nodiscard]] static ScriptObject* toObject(lua_State* L, int index);
 

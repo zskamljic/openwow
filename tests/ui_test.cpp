@@ -85,6 +85,32 @@ TEST_CASE("ui: $parent takes the nearest named ancestor's name") {
     CHECK(ow::ui::resolveParentName("My$parent", &named) == "My$parent"); // prefix only
 }
 
+// T-0362: TutorialFrame.xml's `<Alpha name="$parentPulser">` is a global Alpha object in the original
+// (GetObjectType "Alpha"). It and its XML siblings need to exist even though openwow cannot play animations yet.
+TEST_CASE("ui: named animations bind as objects with no-op methods") {
+    UiFixture ui;
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = R"(<Ui><Frame name="CallOut">
+  <Animations>
+    <AnimationGroup looping="BOUNCE">
+      <Alpha name="$parentPulser" change="-.7" duration=".75"/>
+    </AnimationGroup>
+    <AnimationGroup name="$parentGroup" parentKey="group">
+      <Translation name="$parentShift" parentKey="shift"/>
+    </AnimationGroup>
+  </Animations>
+</Frame></Ui>)";
+    ui.load("T.toc", 0);
+    CHECK(ui.log.problemCount() == 0);
+    REQUIRE(ui.vm.run("OUT = CallOutPulser:GetObjectType()", "test"));
+    CHECK(ui.global("OUT") == "Alpha");
+    REQUIRE(ui.vm.run("CallOutPulser:Play() CallOutPulser:Stop() OUT = tostring(CallOutPulser:IsPlaying())", "test"));
+    CHECK(ui.global("OUT") == "false");
+    REQUIRE(ui.vm.run("OUT = type(CallOutGroup) .. type(CallOut.group) .. type(CallOut.group.shift)", "test"));
+    CHECK(ui.global("OUT") == "tabletabletable");
+    CHECK(ui.vm.errors().empty());
+}
+
 TEST_CASE("ui: templates, inheritance order and the creation log") {
     UiFixture ui;
     ui.files["UI\\Test.toc"] = "Templates.xml\nFrames.xml\n";

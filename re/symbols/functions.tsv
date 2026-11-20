@@ -808,7 +808,7 @@ address	name	status	signature	reimpl	notes
 0x005109F0	Script_ForceLogout	reimpl	void __cdecl(void* L)	ow::ui::forceLogout	Lua registration entry "ForceLogout"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
 0x00510A00	Script_ForceQuit	reimpl	void __cdecl(void* L)	ow::ui::forceQuit	Lua registration entry "ForceQuit"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
 0x00510A10	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00ac80b0
-0x00510AC0	Script_GetNetStats	named	void __cdecl(void* L)		Lua registration entry "GetNetStats"; table 0x00ac80b0
+0x00510AC0	Script_GetNetStats	reimpl	void __cdecl(void* L)	ow::ui game_api.cpp GetNetStats	Lua registration entry "GetNetStats"; table 0x00ac80b0; three numbers; openwow answers 0,0,0 until bandwidth counters exist (T-0362)
 0x00510B30	Script_RunScript	named	void __cdecl(void* L)		Lua registration entry "RunScript"; table 0x00ac80b0
 0x00510B80	Script_ReplaceTradeEnchant	named	void __cdecl(void* L)		Lua registration entry "ReplaceTradeEnchant"; table 0x00ac80b0
 0x00510B90	Script_IsMacClient	named	void __cdecl(void* L)		Lua registration entry "IsMacClient"; also registered as "IsLinuxClient", "GetTimeToWellRested"; table 0x00ac3e00
@@ -1001,7 +1001,7 @@ address	name	status	signature	reimpl	notes
 0x0051B740	Script_CheckTalentMasterDist	named	void __cdecl(void* L)		Lua registration entry "CheckTalentMasterDist"; table 0x00ac80b0
 0x0051B7A0	Script_CheckBinderDist	named	void __cdecl(void* L)		Lua registration entry "CheckBinderDist"; table 0x00ac80b0
 0x0051B800	Script_RetrieveCorpse	named	void __cdecl(void* L)		Lua registration entry "RetrieveCorpse"; table 0x00ac80b0
-0x0051B8B0	Script_GetRestState	named	void __cdecl(void* L)		Lua registration entry "GetRestState"; table 0x00ac80b0
+0x0051B8B0	Script_GetRestState	verified	void __cdecl(void* L)	ow::ui game_api.cpp GetRestState	Lua registration entry "GetRestState"; table 0x00ac80b0; Exhaustion.dbc id/name/factor from PLAYER_BYTES_2 byte 3; matched the original's 1/Rested/2 for Owbot (T-0362)
 0x0051B960	Script_GetXPExhaustion	named	void __cdecl(void* L)		Lua registration entry "GetXPExhaustion"; table 0x00ac80b0
 0x0051BA50	Script_GetZonePVPInfo	named	void __cdecl(void* L)		Lua registration entry "GetZonePVPInfo"; table 0x00ac80b0
 0x0051BCA0	Script_GetPVPDesired	named	void __cdecl(void* L)		Lua registration entry "GetPVPDesired"; table 0x00ac80b0
@@ -2654,7 +2654,7 @@ address	name	status	signature	reimpl	notes
 0x005EAC00	Script_UpdateInventoryAlertStatus	named	void __cdecl(void* L)		Lua registration entry "UpdateInventoryAlertStatus"; table 0x00ad1270
 0x005EAC10	Script_OffhandHasWeapon	named	void __cdecl(void* L)		Lua registration entry "OffhandHasWeapon"; table 0x00ad1270
 0x005EAC90	Script_RequestInspectHonorData	named	void __cdecl(void* L)		Lua registration entry "RequestInspectHonorData"; table 0x00ad1270
-0x005EACA0	Script_GetWeaponEnchantInfo	understood	void __cdecl(void* L)		Lua registration entry "GetWeaponEnchantInfo"; table 0x00ad1270; 6 values, per hand: 1/nil, ms left (0x00707120; nil when the duration field +0x50 is 0), charges (+0x54 short) of the item's temp enchant (item fields +0x4C); all nil without player or item (T-0362, docs/re/unit-auras.md)
+0x005EACA0	Script_GetWeaponEnchantInfo	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp GetWeaponEnchantInfo	Lua registration entry "GetWeaponEnchantInfo"; table 0x00ad1270; 6 values, per hand: 1/nil, ms left (0x00707120; nil when the duration field +0x50 is 0), charges (+0x54 short) of the item's temp enchant (item fields +0x4C); all nil without player or item (T-0362, docs/re/unit-auras.md); slots 0xF/0x10 via 0x00754390; openwow has no end clock so time-left is nil; six nils matched the original without temp enchants (T-0362)
 0x005EAE90	Script_HasWandEquipped	reimpl	void __cdecl(void* L)	ow::ui hasWandEquipped (stat_api.cpp)	Lua registration entry "HasWandEquipped"; table 0x00ad1270; matched the original on 3 characters; ranged slot item subclass 19 (T-0348, docs/re/paperdoll.md)
 0x005EBD20	CGCooldown_OnFrameRender	understood	void __thiscall(void* this, void* batch, int layer)	ow::ui::DrawList::addCooldown	vtable slot at 0x00A1D184; after CSimpleFrame's 0x00490840: layer 2 the sweep (star4.blp, blend 2, 10 verts, 24 idx) and the star (blend 3), layer 3 the edge (edge.blp, blend 0) when +0x3D8. T-0431, docs/re/action-bar.md "Cooldown frames"
 0x005EBF20	CGCooldown_ResetGeometry	named	void __fastcall(void* this)		the sweep, star and edge vertices to the frame rect (+0x64..+0x70), texcoords 0/1. T-0431
@@ -2956,7 +2956,7 @@ address	name	status	signature	reimpl	notes
 0x00613E10	Script_EjectPassengerFromSeat	named	void __cdecl(void* L)		Lua registration entry "EjectPassengerFromSeat"; table 0x00ad21d8
 0x00613ED0	Script_RespondInstanceLock	named	void __cdecl(void* L)		Lua registration entry "RespondInstanceLock"; table 0x00ad21d8
 0x00613F90	Script_GetPlayerInfoByGUID	named	void __cdecl(void* L)		Lua registration entry "GetPlayerInfoByGUID"; table 0x00ad21d8
-0x00614140	Script_IsXPUserDisabled	named	void __cdecl(void* L)		Lua registration entry "IsXPUserDisabled"; table 0x00ad21d8
+0x00614140	Script_IsXPUserDisabled	reimpl	void __cdecl(void* L)	ow::ui game_api.cpp IsXPUserDisabled	Lua registration entry "IsXPUserDisabled"; table 0x00ad21d8; PLAYER_FLAGS bit 25; Lua boolean; matched false for the rested original character (T-0362)
 0x00614190	CGUnit_C_AddEventWatchers	reimpl	void __cdecl(CGUnit_C* unit)	ow::ui::UnitEventWatch	CMirrorHandler on every named field id < 0x8E (8 bytes at 0,2,6,0xC; 28 at 0x7D,0x84; else 4) -> 0x0060C240; players also inventory 0x21C/0x98 (UNIT_INVENTORY_CHANGED) and 0x28/500 (0x1CC) (T-0327)
 0x00614300	CGUnit_C_RemoveEventWatchers	understood	void __cdecl(CGUnit_C* unit)		removes 0x00614190's watchers (T-0327)
 0x006143F0	Script_QueueUnitEvent	reimpl	void __cdecl(uint64_t* guid, int eventId)	ow::ui::UnitEventWatch::poll	queues (guid, event) in 0x00C25A04 unless already there; called with 0x8E UNIT_AURA at the end of 0x0072F5D0, and by 11 others (T-0345, docs/re/unit-auras.md)
@@ -4024,7 +4024,7 @@ address	name	status	signature	reimpl	notes
 0x00818E50	FrameScript_RunBuffer	reimpl	int __cdecl(const char* code, uint size, const char* chunkName, void* log, const char* addon)	ow::ui::ScriptVm::run	luaL_loadbuffer + pcall with the securecall error handler; compile and run errors go to the load log at level 2; addon files get (name, table) as varargs. docs/re/ui.md
 0x00818F60	FrameScript_RunFile	reimpl	int __cdecl(const char* path, const char* addon, void* md5, void* log)	ow::ui::FrameXmlLoader::runLua	collapses \..\, chunk name "@%s" (0x00A44880), "Error loading %s" (level 2) when unreadable. docs/re/ui.md
 0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel
-0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8
+0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8; release returns no value (debug flag 0x00D3F79C off); openwow answers an empty string so Blizzard_DebugTools.lua:432's %s does not error (T-0362)
 0x00819EA0	FrameScript_RunScript	reimpl	void __cdecl(int ref, CScriptObject* object, int nargs, int taint, void* event)	ow::ui::FrameScript::run	saves/sets globals this, event, arg1..argN (names built in the static buffer 0x00AF57F4, "arg" + digits, VsnprintfBuf past 9), pcall with the securecall error handler, restores them in reverse. docs/re/ui.md "Running a handler"
 0x0081B530	FrameScript_SignalEvent	named	void __cdecl(int eventId, const char* format, ...)		fires event id (name from 0x00C24EB0) with printf-style args via 0x0081AC90; 0x9D PLAYER_TARGET_CHANGED, 0x9E PLAYER_FOCUS_CHANGED (T-0327)
 0x0081B720	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00af5848

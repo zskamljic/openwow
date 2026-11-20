@@ -31,6 +31,12 @@ namespace {
 namespace uf = net::uf;
 using lua::owner;
 
+void pushNils(lua_State* L, int count) {
+    for (int i = 0; i < count; ++i) {
+        lua_pushnil(L);
+    }
+}
+
 /// (bag, slot) of a container function, the slot made 0-based; nullopt for no such slot.
 std::optional<ItemPlace> containerArgs(lua_State* L, const char* usage) {
     const int bag = lua::roundedArg(L, 1, usage);
@@ -406,6 +412,27 @@ int getInventoryItemDurability(lua_State* L) {
         return pushDurability(L, {});
     }
     return pushDurability(L, held(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)}));
+}
+// GetWeaponEnchantInfo() (orig: 0x005EACA0): three values per hand, main hand (slot 0xF) first, then off hand
+// (0x10) - the two pushes of 0x00754390 at +0x5eacd1 and +0x5ead8f. A temporary enchant is ITEM_FIELD_ENCHANTMENT_2_1
+// (item +0x4c); the client then reads the end clock at CGItem_C+0x3A8 (we do not keep it) and the charges as the
+// low short of ENCHANTMENT_2_3 (+0x54, 0x005E82C0). Without a temp enchant every value is nil (BuffFrame.lua:400).
+int getWeaponEnchantInfo(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    for (const int slot : {15, 16}) {
+        const object::Object* item =
+            world != nullptr
+                ? itemAt(*world, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)})
+                : nullptr;
+        if (item == nullptr || item->u32(uf::ITEM_FIELD_ENCHANTMENT_2_1) == 0) {
+            pushNils(L, 3);
+            continue;
+        }
+        lua_pushnumber(L, 1);
+        lua_pushnil(L); // no enchant end clock in the received item data
+        lua_pushnumber(L, static_cast<std::int16_t>(item->u32(uf::ITEM_FIELD_ENCHANTMENT_2_3) & 0xffffU));
+    }
+    return 6;
 }
 // GetInventoryItemCooldown(unit, slot) (orig: 0x005E7E60): start, duration, enable of the item's cooldown; three
 // zeros for an empty slot, an item without a use spell (0x00707C60) and one whose charges are used up.
@@ -1090,6 +1117,7 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "GetContainerItemQuestInfo", .func = getContainerItemQuestInfo},
     {.name = "GetContainerItemCooldown", .func = getContainerItemCooldown},
     {.name = "SetBagPortraitTexture", .func = setBagPortraitTexture},
+    {.name = "GetWeaponEnchantInfo", .func = getWeaponEnchantInfo}, // orig: 0x005EACA0
     {.name = "GetInventoryItemTexture", .func = getInventoryItemTexture},
     {.name = "GetInventoryItemCount", .func = getInventoryItemCount},
     {.name = "GetInventoryItemLink", .func = getInventoryItemLink},

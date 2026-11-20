@@ -205,6 +205,14 @@ int debugstack(lua_State* L) {
     return 1;
 }
 
+// debuglocals([level]) (orig: 0x00819A60): the stack's locals as one string, but only with the client's debug
+// flag 0x00D3F79C; the release build (checked with the hook) returns nothing. FrameXML's error handler formats
+// its result with %s, so an absent value would make the handler itself error; answer an empty string instead.
+int debuglocals(lua_State* L) {
+    lua_pushliteral(L, "");
+    return 1;
+}
+
 constexpr std::array<luaL_Reg, 16> kBaseGlobals{
     luaL_Reg{.name = "setglobal", .func = setglobal},
     luaL_Reg{.name = "getglobal", .func = getglobal},
@@ -217,7 +225,7 @@ constexpr std::array<luaL_Reg, 16> kBaseGlobals{
     luaL_Reg{.name = "debugbreak", .func = doNothing},
     luaL_Reg{.name = "debughook", .func = doNothing},
     luaL_Reg{.name = "debugtimestamp", .func = doNothing},
-    luaL_Reg{.name = "debuglocals", .func = doNothing},
+    luaL_Reg{.name = "debuglocals", .func = debuglocals},
     luaL_Reg{.name = "debugprofilestart", .func = debugprofilestart},
     luaL_Reg{.name = "debugprofilestop", .func = debugprofilestop},
     luaL_Reg{.name = "scrub", .func = scrub},
