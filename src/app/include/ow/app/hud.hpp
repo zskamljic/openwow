@@ -246,9 +246,10 @@ private:
     explicit Hud(const gx::Device& device);
 
     void setTarget(client::Session& session, std::uint64_t guid);
-    // The unit whose model box the ray through pixel (x, y) enters first; 0 for none.
-    std::uint64_t unitAt(float x, float y, const client::Session& session, const world::World& world,
-                         const ObjectPresenter& presenter, const world::Camera& camera) const;
+    // The unit or game object whose model box the ray through pixel (x, y) enters first; 0 for none.
+    // orig: the client's world pick takes any object with a model, and a game object's +0xB0 is its use handler.
+    std::uint64_t objectAt(float x, float y, const client::Session& session, const world::World& world,
+                           const ObjectPresenter& presenter, const world::Camera& camera) const;
     void tab(client::Session& session, bool reverse);
     // Starts attacking (or stops): turns the character to face the target, as the client does
     // before it asks the server for a swing.
@@ -257,19 +258,25 @@ private:
                 bool face = true);
     // A right-click on a unit we can attack with autoInteract on (orig: CGUnit_C_OnRightClick 0x00731260 ->
     // 0x006E4950(guid, 0, silent) and 0x0072EE20): within the melee range the swing goes out and we turn to the
-    // unit (click-to-move action 2); beyond it no swing, and we walk to where it stands (action 10) and swing on
-    // arrival.
-    void rightClickAttack(client::Session& session, world::PlayerController* player, const object::Object& target);
+    // unit (click-to-move action 2); beyond it no swing, and we walk to where it stands (action 10, or 11 for the
+    // ranged auto attack) and start the fight on arrival.
+    void rightClickAttack(client::Session& session, world::PlayerController* player, const world::World& world,
+                          const object::Object& target);
+    // A right-click on a game object (orig: CGGameObject_C_Use 0x0070F680): its type handler's reach test either
+    // sends CMSG_GAMEOBJ_USE and 0x481, or says ERR_USE_TOO_FAR and walks there with action 7.
+    void rightClickGameObject(client::Session& session, world::PlayerController* player, const object::Object& target);
+    // CGGameObject_C_Use's check and send, also run when action 7 arrives. False when the object is gone.
+    bool useGameObject(client::Session& session, world::PlayerController* player, const object::Object& target);
     // A right-click on the ground with autoInteract on (orig: GameUI_OnWorldClick 0x00527360 -> 0x0072B6D0): walk
     // there (click-to-move action 4).
     void walkToPlace(client::Session& session, const world::PlayerController* player, const glm::vec3& place);
     // The right click released over the world this frame, when no unit took it: a place to walk to (walkToPlace).
     void rightClickGround(client::Session& session, const world::PlayerController* player, const world::World& world,
                           const ObjectPresenter& presenter, const world::Camera& camera);
-    // Whether the client's attack start (0x006E4950) refuses the swing from `from`: mounted and out of the melee
-    // range.
+    // Whether the client's attack start (0x006E4950) refuses the swing from `from`: mounted and out of `reach`
+    // (the melee range, or the ranged auto attack's).
     [[nodiscard]] static bool startAttackRefused(const object::Object& self, const object::Object& target,
-                                                 const glm::vec3& from, std::uint32_t now);
+                                                 const glm::vec3& from, std::uint32_t now, float reach);
     void stopAttack(client::Session& session);
     // Asks for the swing again while the server refuses it (we are still walking into reach).
     void retryAttack(client::Session& session, world::PlayerController* player);
@@ -279,9 +286,11 @@ private:
     // when the click is none of these (the attack/target path then takes it).
     bool rightClickInteract(client::Session& session, world::PlayerController* player, const object::Object& target);
     // Starts click-to-move to `target` (orig: 0x0072B4A0): the target must suit the action (an NPC is a unit, a
-    // loot is dead) and we must be alive; beyond 80 yards it says ERR_AUTOFOLLOW_TOO_FAR. False when no walk began.
+    // loot is dead, a game object is one) and we must be alive; beyond 80 yards it says ERR_AUTOFOLLOW_TOO_FAR.
+    // `arrivalOverride` is action 7's previous reach (0x00CA11E8), which the client reads before writing the new
+    // one. False when no walk began.
     bool walkTo(client::Session& session, const world::PlayerController* player, const object::Object& target,
-                ClickToMoveAction action);
+                ClickToMoveAction action, std::optional<float> arrivalOverride = std::nullopt);
     // What click-to-move walked to, now that we stand there (orig: 0x0071B1E0): the loot or the NPC's hello,
     // without another range check.
     void arrived(client::Session& session, world::PlayerController* player, const ClickToMove::Arrival& arrival);
@@ -310,14 +319,15 @@ private:
     void gameError(client::Session& session, std::string_view key);
     [[nodiscard]] bool autoInteract(const client::Session& session) const;
     // A right-click (or the attack key) on `press`: loot a corpse or talk to an NPC, else attack, else target it.
-    void rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press);
+    void rightClick(client::Session& session, world::PlayerController* player, const world::World& world,
+                    std::uint64_t press);
     // Each update: our position for the NPC reach check (selfPosition), and the --interact-after / --loot-after
     // right-clicks when due.
-    void updateInteractions(client::Session& session, world::PlayerController* player);
+    void updateInteractions(client::Session& session, world::PlayerController* player, const world::World& world);
     // pressLootNearest's right-click: the nearest unit whose right-click is a loot.
     void lootNearest(client::Session& session, world::PlayerController* player);
     // pressInteract's right-click: the nearest unit with that name (a GM teleport first when it is out of reach).
-    void interactNamed(client::Session& session, world::PlayerController* player);
+    void interactNamed(client::Session& session, world::PlayerController* player, const world::World& world);
     // Gives up on the current target: the server will not let us hit it.
     void refuseTarget(client::Session& session);
     // The damage text over `guid` (ours when 0) and over us, from the session's swings.
@@ -386,6 +396,9 @@ private:
     };
     AutoCombat m_autoCombat;
     std::uint32_t m_combatCancelsSeen = 0;
+    // g_clickToMoveGameObjectRange 0x00CA11E8: the game-object walk's reach, written after the walk starts and so
+    // read by the next one (0x0072B730). Zero until a game object has been right-clicked.
+    float m_gameObjectArrival = 0.0f;
     // setUnitNames: the client keeps one name entry per unit (PlayerName.cpp, the list 0x00AF46FC) and rebuilds its
     // text when marked dirty; openwow rebuilds a shown unit's text twice a second and when the mask changes.
     struct NameEntry {

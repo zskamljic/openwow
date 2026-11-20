@@ -24,6 +24,28 @@ float lootRange(const object::Object& self, const object::Object& target) {
 
 float npcInteractRange(const object::Object& target) { return target.f32(uf::UNIT_FIELD_COMBATREACH) + kNpcRangeBonus; }
 
+float gameObjectUseRange(const object::Object& gameObject) {
+    // The per-type handler is chosen in CGGameObject_C_Ctor 0x00714250 from GAMEOBJECT_BYTES_1's type byte and
+    // keeps its reach at +0xC (read by 0x00711470 -> 0x0070FA70). Only the reach values we read from the
+    // handlers are named here; an unlisted type has no reach test of its own.
+    constexpr float kFive = 5.0f;  // 0x00A33570
+    constexpr float kTen = 10.0f;  // 0x00A33578
+    constexpr float kThree = 3.0f; // 0x00A3357C
+    switch (gameObject.byte(uf::GAMEOBJECT_BYTES_1, 1)) {
+    case 2:  // button, 0x007125C0
+    case 5:  // trap, 0x007125F0
+    case 9:  // 0x007126D0
+    case 13: // 0x0070C9A0
+    case 14: // 0x0070C510
+        return kFive;
+    case 4: // chest (herbs, mines), 0x0070C4E0
+        return kTen;
+    case 7: // 0x0070C6A0
+        return kThree;
+    default: return 0.0f;
+    }
+}
+
 bool canInteractAsNpc(const object::Object& target, bool talkable) {
     // orig: 0x00729530 - an NPC (any npc flag) without the no-interact flag, friendly enough or one that allows
     // enemies.

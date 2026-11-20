@@ -154,6 +154,46 @@ TEST_CASE("net: the loot and interact builders") {
           std::vector<std::uint8_t>{0x23, 0x01, 0x00, 0x2E, 0x0C, 0x00, 0x30, 0xF1, 1, 0, 0, 0, 2});
 }
 
+TEST_CASE("client: a game object's use range comes from its type handler's vtable (0x00714250)") {
+    // GAMEOBJECT_BYTES_1's second byte is the type (0x0070F680). 0x00A33570 = 5, 0x00A33578 = 10, 0x00A3357C = 3.
+    struct Pair {
+        std::uint8_t type;
+        float range;
+    };
+    for (const Pair p : {
+             Pair{.type = 2, .range = 5.0f},
+             Pair{.type = 4, .range = 10.0f},
+             Pair{.type = 5, .range = 5.0f},
+             Pair{.type = 7, .range = 3.0f},
+             Pair{.type = 9, .range = 5.0f},
+             Pair{.type = 13, .range = 5.0f},
+             Pair{.type = 14, .range = 5.0f},
+             Pair{.type = 0, .range = 0.0f},
+             Pair{.type = 3, .range = 0.0f},
+         }) {
+        ow::test::SessionFixture f;
+        constexpr std::uint64_t kChest = 0xF110000000000042ULL;
+        f.createStill(kChest, net::ObjectTypeId::GameObject,
+                      {{uf::GAMEOBJECT_BYTES_1, static_cast<std::uint32_t>(p.type) << 8}});
+        CHECK(client::gameObjectUseRange(*f.session().objects().find(kChest)) == doctest::Approx(p.range));
+    }
+}
+
+TEST_CASE("client: using a game object sends the use and the report-use (0x0070F680)") {
+    ow::test::SessionFixture f;
+    constexpr std::uint64_t kChest = 0xF110000000000042ULL;
+    f.createStill(kChest, net::ObjectTypeId::GameObject, {{uf::GAMEOBJECT_BYTES_1, 4u << 8}});
+    auto& s = f.session();
+    REQUIRE(s.interact(kChest, client::Interaction::UseGameObject));
+    const auto use = f.sent(net::opcode::CMSG_GAMEOBJ_USE);
+    const auto report = f.sent(net::opcode::CMSG_GAMEOBJ_REPORT_USE);
+    REQUIRE(use.size() == 1);
+    REQUIRE(report.size() == 1);
+    const std::vector<std::uint8_t> guidBytes{0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0xF1};
+    CHECK(use.front() == guidBytes);
+    CHECK(report.front() == guidBytes);
+}
+
 TEST_CASE("client: right-clicking a unit decides as 0x00731260 does") {
     ow::test::SessionFixture f;
     const auto& objects = f.session().objects();

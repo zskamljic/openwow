@@ -278,6 +278,58 @@ TEST_CASE("click-to-move: the attack walk goes where the unit stood and faces it
     CHECK(step.forward);
 }
 
+TEST_CASE("click-to-move: a game-object walk tracks the object and reports the guid on arrival") {
+    constexpr std::uint64_t kChest = 0xF130000000040042ULL;
+    ClickToMove ctm;
+    Walker w;
+    const glm::vec3 chest{20.0f, 0.0f, 0.0f};
+    REQUIRE(ctm.start(ClickToMoveAction::GameObject, kChest, chest, 0.0f, w.mover, w.now)); // first walk: 0 reach
+    CHECK_FALSE(ctm.fixedDestination()); // 0x007317A0 case 7 follows the object's current position
+    ClickToMove::Step step;
+    glm::vec3 at = chest;
+    for (int i = 0; i < 1000 && ctm.active(); ++i) {
+        at.y += 0.02f; // the object stands still in practice, but the update still tracks it
+        step = w.frame(ctm, at);
+    }
+    CHECK_FALSE(ctm.active()); // arrival 0: the give-up test ends it (the client's one-walk-late bug)
+    CHECK_FALSE(step.arrival);
+    // The second walk uses the reach the first one wrote (range * 0.9), so it arrives as intended.
+    w = Walker{};
+    REQUIRE(ctm.start(ClickToMoveAction::GameObject, kChest, chest, 9.0f, w.mover, w.now));
+    for (int i = 0; i < 1000 && !step.arrival; ++i) {
+        step = w.frame(ctm, chest);
+    }
+    REQUIRE(step.arrival);
+    CHECK(step.arrival->action == ClickToMoveAction::GameObject);
+    CHECK(step.arrival->guid == kChest);
+    CHECK(glm::distance(glm::vec2(w.mover.position), glm::vec2(chest)) <= 9.0f);
+    // Gone: the object's absence ends this action (unlike a place or the melee attack walk).
+    w = Walker{};
+    REQUIRE(ctm.start(ClickToMoveAction::GameObject, kChest, chest, 9.0f, w.mover, w.now));
+    CHECK_FALSE(w.frame(ctm, std::nullopt).forward);
+    CHECK_FALSE(ctm.active());
+}
+
+TEST_CASE("click-to-move: the ranged-attack walk follows the unit and stops at 0.9 of the spell's range") {
+    constexpr std::uint64_t kRabbit = 0xF130000002000042ULL;
+    ClickToMove ctm;
+    Walker w;
+    const glm::vec3 stood{40.0f, 0.0f, 0.0f};
+    REQUIRE(ctm.start(ClickToMoveAction::RangedAttack, kRabbit, stood, clickToMoveSkinArrival(30.0f), w.mover, w.now));
+    CHECK_FALSE(ctm.fixedDestination()); // action 11 goes after the moving target (0x007317A0)
+    glm::vec3 at = stood;
+    ClickToMove::Step step;
+    for (int i = 0; i < 1000 && !step.arrival && ctm.active(); ++i) {
+        at.y += 0.1f; // the rabbit hops away
+        step = w.frame(ctm, at);
+    }
+    REQUIRE(step.arrival);
+    CHECK(step.arrival->action == ClickToMoveAction::RangedAttack);
+    CHECK(step.arrival->guid == kRabbit);
+    CHECK(glm::distance(glm::vec2(w.mover.position), glm::vec2(at)) <= 27.0f); // 0.9 * 30
+    CHECK(w.mover.position.y > 0.0f); // we followed it rather than the stored place
+}
+
 TEST_CASE("click-to-move: turning only turns to the facing, never runs, and ends there") {
     ClickToMove ctm;
     Walker w;

@@ -47,7 +47,11 @@ bool Session::interact(std::uint64_t guid, Interaction what, bool autoLoot) {
         return true;
     case Interaction::Gossip: send(opcode::CMSG_GOSSIP_HELLO, net::buildGossipHello(guid)); return true;
     case Interaction::QuestGiver: send(opcode::CMSG_QUESTGIVER_HELLO, net::buildQuestGiverHello(guid)); return true;
-    case Interaction::UseGameObject: send(opcode::CMSG_GAMEOBJ_USE, net::buildGameObjUse(guid)); return true;
+    // orig: 0x0070F680's success branch - the type handler sends 0xB1, then the use is reported with 0x481.
+    case Interaction::UseGameObject:
+        send(opcode::CMSG_GAMEOBJ_USE, net::buildGameObjUse(guid));
+        send(opcode::CMSG_GAMEOBJ_REPORT_USE, net::buildGameObjUse(guid));
+        return true;
     // orig: 0x006DAF60 - with an item on the cursor the client sells it instead (CMSG_SELL_ITEM); the cursor is
     // the UI's, so a right-click with one only lists the goods here.
     case Interaction::Vendor: listInventory(guid); return true;

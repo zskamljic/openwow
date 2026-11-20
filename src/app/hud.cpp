@@ -343,8 +343,8 @@ void Hud::setTarget(client::Session& session, std::uint64_t guid) {
     }
 }
 
-std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, const world::World& world,
-                          const ObjectPresenter& presenter, const world::Camera& camera) const {
+std::uint64_t Hud::objectAt(float x, float y, const client::Session& session, const world::World& world,
+                            const ObjectPresenter& presenter, const world::Camera& camera) const {
     if (m_width <= 0 || m_height <= 0 || x < 0 || y < 0) {
         return 0;
     }
@@ -352,7 +352,10 @@ std::uint64_t Hud::unitAt(float x, float y, const client::Session& session, cons
     std::uint64_t best = 0;
     double bestDistance = camera.farPlane;
     session.objects().forEach([&](const object::Object& o) {
-        if (!isUnit(o) || o.guid() == session.playerGuid() || (o.u32(uf::UNIT_FIELD_FLAGS) & kNotSelectable)) {
+        const bool unitObject = isUnit(o);
+        const bool gameObject = o.type() == net::ObjectTypeId::GameObject;
+        if ((!unitObject && !gameObject) || o.guid() == session.playerGuid() ||
+            (unitObject && (o.u32(uf::UNIT_FIELD_FLAGS) & kNotSelectable) != 0)) {
             return;
         }
         const auto unit = presenter.unitOf(o.guid());
@@ -998,7 +1001,7 @@ void Hud::updateSelection(client::Session& session, world::PlayerController* pla
     if (m_click && !session.dead()) {
         log::debug("hud: click at ({:.0f}, {:.0f})", m_click->first, m_click->second);
         // A click on nothing clears the target, as in the client.
-        setTarget(session, unitAt(m_click->first, m_click->second, session, world, presenter, camera));
+        setTarget(session, objectAt(m_click->first, m_click->second, session, world, presenter, camera));
     }
     updateCombat(session, player, world, presenter, camera);
     m_clearPressed = m_tabPressed = m_tabReverse = false;
@@ -1011,7 +1014,7 @@ void Hud::updateSelection(client::Session& session, world::PlayerController* pla
     if (m_pressed) {
         m_mouseOver = 0;
     } else if (const auto now = session.now(); std::exchange(m_mouseMoved, false) || now - m_lastPick >= kPickMs) {
-        m_mouseOver = unitAt(m_mouseX, m_mouseY, session, world, presenter, camera);
+        m_mouseOver = objectAt(m_mouseX, m_mouseY, session, world, presenter, camera);
         m_lastPick = now;
     }
     if (std::exchange(m_targetNearest, false) && m_target == 0 && !session.dead()) {
@@ -1035,12 +1038,12 @@ void Hud::updateCombat(client::Session& session, world::PlayerController* player
     if ((m_rightClick || m_attackPressed != 0) && !session.dead()) {
         auto press = m_attackPressed;
         if (press == 0 && m_rightClick) {
-            press = unitAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
+            press = objectAt(m_rightClick->first, m_rightClick->second, session, world, presenter, camera);
         }
-        rightClick(session, player, press);
+        rightClick(session, player, world, press);
     }
     rightClickGround(session, player, world, presenter, camera);
-    updateInteractions(session, player);
+    updateInteractions(session, player, world);
     if (!m_rightDown && m_attacking != 0) {
         stopAttack(session);
     }
@@ -1124,12 +1127,15 @@ net::Vec3 ourPosition(const client::Session& session, const world::PlayerControl
 
 } // namespace
 
-void Hud::rightClick(client::Session& session, world::PlayerController* player, std::uint64_t press) {
+void Hud::rightClick(client::Session& session, world::PlayerController* player, const world::World& world,
+                     std::uint64_t press) {
     if (const auto* o = session.objects().find(press)) {
-        if (m_attackPressed == 0 && rightClickInteract(session, player, *o)) {
+        if (o->type() == net::ObjectTypeId::GameObject && m_attackPressed == 0) {
+            rightClickGameObject(session, player, *o);
+        } else if (m_attackPressed == 0 && rightClickInteract(session, player, *o)) {
             // looted or talking (or walking there is the client's; we do nothing out of range)
         } else if (canAttack(*o, session) && m_attackPressed == 0 && autoInteract(session)) {
-            rightClickAttack(session, player, *o);
+            rightClickAttack(session, player, world, *o);
         } else if (canAttack(*o, session)) {
             attack(session, player, *o);
         } else {
@@ -1138,12 +1144,12 @@ void Hud::rightClick(client::Session& session, world::PlayerController* player, 
     }
 }
 
-void Hud::updateInteractions(client::Session& session, world::PlayerController* player) {
+void Hud::updateInteractions(client::Session& session, world::PlayerController* player, const world::World& world) {
     if (const auto* self = session.objects().find(session.playerGuid())) {
         m_selfPosition = ourPosition(session, player, *self);
     }
     if (!m_interactName.empty() && session.now() >= m_interactRetryAt) {
-        interactNamed(session, player);
+        interactNamed(session, player, world);
     }
     if (std::exchange(m_lootNearest, false) || (m_lootRetryAt != 0 && session.now() >= m_lootRetryAt)) {
         lootNearest(session, player);
@@ -1189,7 +1195,7 @@ void Hud::lootNearest(client::Session& session, world::PlayerController* player)
     rightClickInteract(session, player, *best);
 }
 
-void Hud::interactNamed(client::Session& session, world::PlayerController* player) {
+void Hud::interactNamed(client::Session& session, world::PlayerController* player, const world::World& world) {
     const auto* self = session.objects().find(session.playerGuid());
     if (self == nullptr) {
         return;
@@ -1225,7 +1231,7 @@ void Hud::interactNamed(client::Session& session, world::PlayerController* playe
         return;
     }
     log::info("hud: --interact-after: right-click on {:#x} ({})", best->guid(), m_interactName);
-    rightClick(session, player, best->guid()); // the whole click: talk, loot or skin, else attack, else target
+    rightClick(session, player, world, best->guid()); // the whole click: talk, loot or skin, else attack
     m_interactName.clear();
     m_interactTeleported = false;
 }
@@ -1391,9 +1397,10 @@ void Hud::gameError(client::Session& session, std::string_view key) {
 }
 
 bool Hud::walkTo(client::Session& session, const world::PlayerController* player, const object::Object& target,
-                 ClickToMoveAction action) {
+                 ClickToMoveAction action, std::optional<float> arrivalOverride) {
     const auto* self = session.objects().find(session.playerGuid());
-    if (player == nullptr || self == nullptr || target.guid() == self->guid() || !isUnit(target)) {
+    const bool gameObject = action == ClickToMoveAction::GameObject;
+    if (player == nullptr || self == nullptr || target.guid() == self->guid() || (!gameObject && !isUnit(target))) {
         return false; // the corpse object's walk (5 yards) is not here: nothing right-clicks one yet
     }
     const auto health = [](const object::Object& o) { return static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_HEALTH)); };
@@ -1403,8 +1410,10 @@ bool Hud::walkTo(client::Session& session, const world::PlayerController* player
     if (health(*self) < 1) {
         return false;
     }
-    float arrival = 0.0f;
-    if (action == ClickToMoveAction::Npc) {
+    float arrival = arrivalOverride.value_or(0.0f);
+    if (arrivalOverride) {
+        // action 7: 0x0072B730 starts the walk before writing 0x00CA11E8, so it reads the previous reach.
+    } else if (action == ClickToMoveAction::Npc) {
         arrival = clickToMoveNpcArrival(target.f32(uf::UNIT_FIELD_COMBATREACH));
     } else if (action == ClickToMoveAction::Skin) {
         // orig: 0x0071B3B0 case 9 - no spell for the unit: no walk.
@@ -1434,13 +1443,13 @@ bool Hud::walkTo(client::Session& session, const world::PlayerController* player
     return true;
 }
 
-// orig: 0x006E4950's range test - only while mounted (+0x9C0): beyond the melee range (3D) no swing.
+// orig: 0x006E4950's range test - only while mounted (+0x9C0): beyond the melee range (or the ranged auto
+// attack's, with autoRangedCombat) in 3D no swing.
 bool Hud::startAttackRefused(const object::Object& self, const object::Object& target, const glm::vec3& from,
-                             std::uint32_t now) {
+                             std::uint32_t now, float reach) {
     if (self.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) == 0) {
         return false;
     }
-    const float reach = client::lootRange(self, target);
     const glm::vec3 d = positionOf(target, now) - from;
     return glm::dot(d, d) > reach * reach;
 }
@@ -1451,7 +1460,7 @@ void Hud::rightClickGround(client::Session& session, const world::PlayerControll
                            const ObjectPresenter& presenter, const world::Camera& camera) {
     const auto release = std::exchange(m_rightRelease, std::nullopt);
     if (!release || !autoInteract(session) ||
-        unitAt(release->first, release->second, session, world, presenter, camera) != 0) {
+        objectAt(release->first, release->second, session, world, presenter, camera) != 0) {
         return;
     }
     const Ray ray = screenRay(camera, release->first, release->second, m_width, m_height);
@@ -1478,66 +1487,123 @@ void Hud::walkToPlace(client::Session& session, const world::PlayerController* p
     }
 }
 
-void Hud::rightClickAttack(client::Session& session, world::PlayerController* player, const object::Object& target) {
+void Hud::rightClickAttack(client::Session& session, world::PlayerController* player, const world::World& world,
+                           const object::Object& target) {
     const auto* self = session.objects().find(session.playerGuid());
     if (player == nullptr || self == nullptr) {
         return;
     }
     setTarget(session, target.guid());
     const glm::vec3 us(player->position());
-    const glm::vec3 at = positionOf(target, session.now());
-    const float reach = client::lootRange(*self, target); // CGUnit_C_GetMeleeRange 0x004F5F40
+    const float melee = client::lootRange(*self, target); // CGUnit_C_GetMeleeRange 0x004F5F40
+    // orig: 0x006D71E0 - autoRangedCombat with a known auto shot or wand picks the ranged form and its range.
+    const std::uint32_t ranged = rangedAttackSpell(session);
+    const auto rangedRange =
+        ranged != 0 ? m_spellBar->rangeTo(session, ranged, spellTargetFor(session, target.guid())) : std::nullopt;
+    const float rangedMax = rangedRange && rangedRange->max > 0.0f ? rangedRange->max : 0.0f;
+    const float attackReach = rangedMax != 0.0f ? rangedMax : melee;
     // orig: 0x006E4950(guid, 0, autoInteract) - on foot the swing goes out wherever the unit is (the original sent
     // CMSG_ATTACKSWING 40 yards away, then walked); mounted (player +0x9C0, which Script_IsMounted reads) only within
-    // the melee range (3D, 0x004F61D0), and the silent form says nothing beyond it. Not done: the dismount before
-    // that swing (0x007412E0) and the ranged form (autoRangedCombat with a ranged auto attack, 0x00BE5D84, measured
-    // with that spell's range).
-    if (!startAttackRefused(*self, target, us, session.now())) { // refused, the walk below still starts
+    // the attack's reach (3D, 0x004F61D0), and the silent form says nothing beyond it. Within reach the mount is
+    // cleared first (0x007412E0), which we cannot mirror: openwow keeps it in the server's update fields only.
+    if (!startAttackRefused(*self, target, us, session.now(), attackReach)) { // refused, the walk below still starts
         attack(session, player, target, false);
         m_rightDown = true; // the client's attack stays on; the interim one stops when the button is released
     }
-    // orig: 0x0072EE20 - within the reach, strictly, turn to it (0x0072B660, action 2); else walk to where it
-    // stands (action 10; the client puts the place on the floor under the unit, 0x00783A40, which is where a unit
-    // on the ground stands already). Action 11 (the ranged walk) is not done.
-    if (glm::dot(at - us, at - us) < reach * reach) {
+    // orig: 0x0072EE20 - within the melee reach, strictly, turn to it (0x0072B660, action 2); else walk to the
+    // floor under it (0x00783A40), with action 10, or 11 for the ranged auto attack. Action 11 tracks the unit.
+    glm::vec3 at = positionOf(target, session.now());
+    if (const auto floor = world.groundHeight(glm::dvec3(at), 2.0)) {
+        at.z = static_cast<float>(*floor); // orig: 0x00783A40 + its plane's height under the unit
+    }
+    if (glm::dot(at - us, at - us) < melee * melee) {
         (void)m_clickToMove.start(ClickToMoveAction::TurnOnly, 0, {}, 0.0f, clickToMoveMover(session, *player),
                                   session.now(), angleTo(us, at));
         noteFollowEnd();
         m_teleportsSeen = player->teleports();
         return;
     }
-    // orig: 0x0071B3B0 case 10 - the melee range less 4/3.
+    // orig: 0x0071B3B0 cases 10 and 11 - the melee range less 4/3, or 0.9 of the ranged auto attack's range.
+    const ClickToMoveAction action = rangedMax != 0.0f ? ClickToMoveAction::RangedAttack : ClickToMoveAction::Attack;
+    const float arrival = rangedMax != 0.0f ? clickToMoveSkinArrival(rangedMax) : clickToMoveLootArrival(melee);
     const bool started =
-        m_clickToMove.start(ClickToMoveAction::Attack, target.guid(), at, clickToMoveLootArrival(reach),
-                            clickToMoveMover(session, *player), session.now());
+        m_clickToMove.start(action, target.guid(), at, arrival, clickToMoveMover(session, *player), session.now());
     noteFollowEnd();
     if (!started) {
         gameError(session, "ERR_AUTOFOLLOW_TOO_FAR"); // 0x139, from 0x00715C70: 80 yards or more
         return;
     }
     m_teleportsSeen = player->teleports();
-    log::debug("hud: click-to-move to attack {:#x}, {:.2f} yards away, stopping {:.2f} yards from where it stood",
-               target.guid(), glm::distance(us, at), clickToMoveLootArrival(reach));
+    log::debug("hud: click-to-move {} {:#x}, {:.2f} yards away, stopping {:.2f} yards from it",
+               action == ClickToMoveAction::RangedAttack ? "to shoot" : "to attack", target.guid(),
+               glm::distance(us, at), arrival);
     if (session.standState() != 0) {
         session.requestStandState(0);
     }
 }
 
+bool Hud::useGameObject(client::Session& session, world::PlayerController* player, const object::Object& target) {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (player == nullptr || self == nullptr) {
+        return false;
+    }
+    const float range = client::gameObjectUseRange(target);
+    const glm::vec3 at = positionOf(target, session.now());
+    const glm::vec3 us(player->position());
+    const glm::vec3 delta = at - us;
+    // orig: 0x0070FA70 tests the player's position against the object's model box expanded by `range`; the centre's
+    // distance is close for the small chest and herb models (the box also adds about half a yard of leeway).
+    if (range <= 0.0f || glm::dot(delta, delta) <= range * range) {
+        session.interact(target.guid(), client::Interaction::UseGameObject);
+        return true;
+    }
+    if (!autoInteract(session)) {
+        gameError(session, "ERR_USE_TOO_FAR"); // error 0xF0, from the type handler's check
+        return false;
+    }
+    // orig: 0x0072B730 - the walk starts with the *previous* reach, then the new one is written at 0x00CA11E8.
+    const float arrival = m_gameObjectArrival;
+    if (!walkTo(session, player, target, ClickToMoveAction::GameObject, arrival)) {
+        return false;
+    }
+    m_gameObjectArrival = range * 0.9f;
+    return false;
+}
+
+void Hud::rightClickGameObject(client::Session& session, world::PlayerController* player,
+                               const object::Object& target) {
+    // orig: InteractUnit 0x005277B0 selects the object, then calls its vtable +0xB0 (CGGameObject_C_Use).
+    setTarget(session, target.guid());
+    useGameObject(session, player, target);
+}
+
 void Hud::arrived(client::Session& session, world::PlayerController* player, const ClickToMove::Arrival& arrival) {
     const auto* self = session.objects().find(session.playerGuid());
     const auto* target = session.objects().find(arrival.guid);
-    if (self == nullptr || target == nullptr || !isUnit(*target)) {
-        return; // the client looks the guid up as a unit, and drops it when it is gone
+    if (self == nullptr || target == nullptr) {
+        return; // the client looks the guid up, and drops it when it is gone
     }
-    if (arrival.action == ClickToMoveAction::Attack) {
-        // orig: 0x0071B1E0 -> 0x006E4950(guid, 0, 0): not silent now, so mounted and out of the melee range it says
-        // so (error 0x86) and does not swing.
+    if (arrival.action == ClickToMoveAction::GameObject) {
+        // orig: 0x0071B1E0 case 7 -> CGGameObject_C_Use 0x0070F680 again, no distance test here.
+        useGameObject(session, player, *target);
+        return;
+    }
+    if (!isUnit(*target)) {
+        return; // the attack and interaction arrivals all look the guid up as a unit
+    }
+    if (arrival.action == ClickToMoveAction::Attack || arrival.action == ClickToMoveAction::RangedAttack) {
+        // orig: 0x0071B1E0 -> 0x006E4950(guid, 0, 0): not silent now, so mounted and out of the attack's reach it
+        // says so (error 0x86) and does not start the fight.
         const auto us = m_selfPosition.value_or(net::Vec3{});
-        if (startAttackRefused(*self, *target, glm::vec3(us.x, us.y, us.z), session.now())) {
+        const std::uint32_t ranged = rangedAttackSpell(session);
+        const auto range =
+            ranged != 0 ? m_spellBar->rangeTo(session, ranged, spellTargetFor(session, target->guid())) : std::nullopt;
+        const float reach = (range && range->max > 0.0f) ? range->max : client::lootRange(*self, *target);
+        if (startAttackRefused(*self, *target, glm::vec3(us.x, us.y, us.z), session.now(), reach)) {
             gameError(session, "ERR_OUT_OF_RANGE");
             return;
         }
-        // The melee form sends the swing with no further test; the server answers for a target that cannot be hit.
+        // attack() sends the melee swing straight away; with a ranged auto attack it arms the tick instead.
         attack(session, player, *target, false);
         m_rightDown = true;
         return;

@@ -58,6 +58,11 @@ inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
 // reach + 4/3) yards (0x004F5F40, the melee range); beyond that, with the autoInteract cvar, it walks
 // there first (click-to-move action 6) and sends nothing yet. orig: 0x006DAD90.
 [[nodiscard]] float lootRange(const object::Object& self, const object::Object& target);
+// How far a game object's use handler reaches, from GAMEOBJECT_BYTES_1's type byte. The chest handler (type 4,
+// also the herbs and mines; 0x0070C4E0) sets 10 yards at 0x00A33578; 0 means the handler has no range limit
+// (the type's own spell/lock tests decide). The check itself expands the object's model box by this distance
+// (0x0070FA70), which we approximate with the distance to its position. orig: 0x0070F680 -> handler +0x1C.
+[[nodiscard]] float gameObjectUseRange(const object::Object& gameObject);
 // An NPC within its combat reach + 4 yards answers (0x006DDBB0); beyond that the client walks there
 // (click-to-move action 5) or, without the autoInteract cvar, says ERR_TOO_FAR_TO_INTERACT (error 0x2C9).
 [[nodiscard]] float npcInteractRange(const object::Object& target);

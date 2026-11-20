@@ -16,6 +16,11 @@ object and calls its vtable `+0xB0`.
 | corpse | `0x00706010` | loots a lootable corpse (bones, insignia) through `0x006DAC40` |
 | game object | the type handler's slot 9; `0x007116C0` for the plain types | lock and spell checks, else `CMSG_GAMEOBJ_USE` (u64 guid) |
 
+A successful use also sends `CMSG_GAMEOBJ_REPORT_USE` `0x481` (u64 guid) right after `0xB1` (`0x0070F680`,
+T-0374). The type handler's reach test (slot `+0x1C`) says `ERR_USE_TOO_FAR` `0xF0` when we are outside the
+model box expanded by its per-type range: chests (and herbs and mines, type 4) 10 yards, buttons/traps 5,
+type 7 3, others no test. With `autoInteract` the walk to it is click-to-move action 7 (T-0372).
+
 The game-object type handlers are separate vtables from `0x00A33618`, `0xC8` bytes apart; the corpse vtable
 starts at `0x00A331C8` (after the string `.\Corpse_C.cpp`), the unit and player ones were found through
 their `+0x4C` slot (`CGUnit_C_IsQuestGiver 0x007192C0`).

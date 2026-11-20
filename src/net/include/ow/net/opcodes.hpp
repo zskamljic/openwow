@@ -335,6 +335,8 @@ inline constexpr std::uint32_t SMSG_QUESTUPDATE_ADD_PVP_KILL = 0x46F;   // u32 q
 inline constexpr std::uint32_t CMSG_REQUEST_VEHICLE_EXIT = 0x476;       // empty (0x0074C7F0)
 inline constexpr std::uint32_t SMSG_SET_PHASE_SHIFT = 0x47C;
 inline constexpr std::uint32_t SMSG_POWER_UPDATE = 0x480; // mana/rage/energy tick (FUN_007236C0)
+// u64 the game object. The client sends it after CMSG_GAMEOBJ_USE on a successful right-click (0x0070F680).
+inline constexpr std::uint32_t CMSG_GAMEOBJ_REPORT_USE = 0x481;
 inline constexpr std::uint32_t SMSG_HIGHEST_THREAT_UPDATE = 0x482;
 inline constexpr std::uint32_t SMSG_THREAT_UPDATE = 0x483;
 inline constexpr std::uint32_t SMSG_THREAT_REMOVE = 0x484;
