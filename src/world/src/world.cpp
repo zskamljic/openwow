@@ -758,6 +758,9 @@ std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m
 
 void World::setUnitOwnLight(std::uint32_t id, std::optional<std::size_t> slot) { m_m2s->setUnitOwnLight(id, slot); }
 void World::setUnitTint(std::uint32_t id, const glm::vec4& tint) { m_m2s->setUnitTint(id, tint); }
+void World::setScenePointLights(std::span<const GxPointLight> lights) {
+    m_scenePointLights.assign(lights.begin(), lights.end());
+}
 std::optional<LightState> World::lightParams(std::uint32_t paramsId, float dayTime) const {
     return m_lights ? m_lights->params(paramsId, dayTime) : std::nullopt;
 }
@@ -1017,6 +1020,38 @@ void applyFogOverride(LightState& light, const std::optional<FogOverride>& fog, 
     light.fogStart = light.fogEnd * fog->startScalar;
 }
 
+// The client's CGxLightSet keeps the nearest four point lights (0x00834F60). No allocation: the
+// glue screens have at most a handful, and the 3.3.5 shader has room for four.
+std::size_t nearestPointLights(const std::vector<GxPointLight>& lights, const Camera& camera,
+                               std::array<const GxPointLight*, 4>& out) {
+    std::array<float, 4> distanceSq{};
+    std::size_t count = 0;
+    for (const auto& light : lights) {
+        const glm::vec3 delta = light.position - glm::vec3(camera.position);
+        const float d2 = glm::dot(delta, delta);
+        std::size_t slot = count < out.size() ? count++ : out.size();
+        if (slot == out.size()) {
+            std::size_t worst = 0;
+            for (std::size_t i = 1; i < out.size(); ++i) {
+                if (distanceSq[i] > distanceSq[worst]) {
+                    worst = i;
+                }
+            }
+            if (d2 >= distanceSq[worst]) {
+                continue;
+            }
+            slot = worst;
+        }
+        for (std::size_t i = slot; i > 0 && distanceSq[i - 1] > d2; --i) {
+            out[i] = out[i - 1];
+            distanceSq[i] = distanceSq[i - 1];
+        }
+        out[slot] = &light;
+        distanceSq[slot] = d2;
+    }
+    return count;
+}
+
 } // namespace
 
 void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
@@ -1093,6 +1128,14 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         u.unitLightDirection.at(slot) = glm::vec4(unitLight.towards, 0);
         u.unitDirectColor.at(slot) = glm::vec4(unitLight.direct, 0);
         u.unitAmbientColor.at(slot) = glm::vec4(unitLight.ambient, 0);
+    }
+    std::array<const GxPointLight*, 4> nearest{};
+    const std::size_t pointCount = nearestPointLights(m_scenePointLights, camera, nearest);
+    u.pointLightCount.x = static_cast<int>(pointCount);
+    for (std::size_t i = 0; i < pointCount; ++i) {
+        const GxPointLight& point = *nearest[i];
+        u.pointLightPosition.at(i) = glm::vec4(point.position - glm::vec3(camera.position), 0);
+        u.pointLightColor.at(i) = glm::vec4(point.color, 0);
     }
     // Inside a WMO with no way out in view the original draws no terrain, sky or outdoor doodads; whatever the WMO
     // doesn't cover shows the fog colour.

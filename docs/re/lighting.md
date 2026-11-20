@@ -170,6 +170,24 @@ diffuse = 1.25 f - 0.25 S and ambient += 0.25 (S - f). Point lights (type 1) go 
 instead. openwow: `world::mergeDirectionalLights` (tests/lighting_test.cpp checks RaceLights.HUMAN as the
 original holds them). Used for the glue model scenes (docs/re/ui.md "The light sets").
 
+### Glue model point lights (T-0470)
+
+Point lights (M2 type 1) are **not** folded into the set's directional result: CGxLightSet_AddLight keeps the
+nearest four in a separate list (`+0x84` pointers, `+0x90` distances, `+0xA4` count) and FUN_008353D0 installs
+them as D3D point lights with zero ambient and specular. `CGxLight_SetPosition` (0x00835690) takes the
+bone-attached model position computed in `CM2Model_AnimateBones` (0x0082F0F0, runtime stride 0xD4); FUN_008350A0
+transforms it by the camera matrix. M2 diffuse colour (+0x38) times intensity (+0x4C) is sampled and scaled by
+the model's +0x198; visibility comes from +0x88. For glue models the attenuation is hardcoded to
+`(0, 0.7, 0.03)` (wowdev.wiki/M2 "Lights"; the constants 0x009E2EC0 = 0.7 and 0x009F23C8 = 0.03), so the
+contribution is `diffuse * saturate(dot(n, lightPos - vertexPos)) / (0.7*d + 0.03*d*d)`.
+
+Glue_ModelLightingCallback (0x004E3A20) only clears/adds the **frame's** light set; the model's own lights
+remain. `UI_NightElf.m2` has three point lights (diffuse intensities 13.0, 2.5 and 0.7) and one ambient-only
+directional light, so replacing all of them with the frame's weak RaceLights made that screen far too dark.
+openwow: `world::GxPointLight`, `World::setScenePointLights`, the `pointLights()` term in `scene.glsl` (M2
+fragments only), and `GlueModelScene::samplePointLights`. `UI_Human.m2` has no point lights, so its screen is
+unchanged.
+
 ## Light params slots (T-0407)
 
 Each Light row has 8 LightParams ids (slot 0 clear weather, 1 underwater, 2/3 storm above/under water, 4 death,

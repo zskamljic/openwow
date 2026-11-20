@@ -767,7 +767,9 @@ keeps the same in `FrameScript::environment.glue` (`src/ui/src/glue_characters.c
   openwow: ui::Frame::ModelScene::lights, app::GlueModelScene lights the background with its set (replacing the
   model's own lights) and the character, with what it holds, with its own (World::setUnitLight). Compared with
   the original (Owtwo/Human, Owhunt/Orc): same lighting to the eye, region means within about 10/255. Not
-  modelled: omni (point) lights (none in RaceLights), the ghost sets (T-0405), the pet's set.
+  model's own point lights are separate from the merged directional set and stay live even when the frame's set
+  replaces it (T-0470, docs/re/lighting.md "Glue model point lights"); `UI_NightElf.m2` has three, which had made
+  that screen far too dark. Not modelled: the ghost sets (T-0405), the pet's set.
 
 The glue's Interface registers the client's CVars and reads ChrRaces and ChrClasses (with their expansions),
 as the game's does. `GetServerName` answers the realm connected to (the host sets `realmName`).

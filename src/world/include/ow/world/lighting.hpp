@@ -152,6 +152,23 @@ struct GxDirectionalLight {
     glm::vec3 diffuse{0.0f};
 };
 
+// A point light as the client's CGxLight keeps one for the scene's nearest four: a world position and its diffuse
+// colour times intensity (its ambient and specular are zero, FUN_008353D0). The glue backgrounds' M2 lights are
+// sampled from their tracks every frame (CM2Model_AnimateBones 0x0082F0F0); docs/re/lighting.md.
+struct GxPointLight {
+    glm::vec3 position{0.0f};
+    glm::vec3 color{0.0f};
+};
+
+// The client's fixed D3D attenuation for glue-model point lights: 1 / (0.7 * d + 0.03 * d * d).
+// wowdev.wiki/M2 "Lights" and the constants at 0x009E2EC0/0x009F23C8 (FUN_008353D0).
+constexpr float kPointLightLinearAttenuation = 0.7f;
+constexpr float kPointLightQuadraticAttenuation = 0.03f;
+
+[[nodiscard]] constexpr float pointLightAttenuation(float distance) {
+    return kPointLightLinearAttenuation * distance + kPointLightQuadraticAttenuation * distance * distance;
+}
+
 // What a model is lit with: one direction (towards the light, as LightState::lightDirection), the direct
 // colour along it and the ambient.
 struct ModelLight {

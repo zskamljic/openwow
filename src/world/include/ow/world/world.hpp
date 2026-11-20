@@ -25,6 +25,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -72,6 +73,11 @@ struct SceneUniformData {
     std::array<glm::vec4, 2> unitLightDirection;
     std::array<glm::vec4, 2> unitDirectColor;
     std::array<glm::vec4, 2> unitAmbientColor;
+    // The scene's nearest four point lights, as the client's CGxLightSet keeps them: camera-relative
+    // position (xyz) and diffuse colour times intensity (rgb). M2 fragment shaders add their own term.
+    std::array<glm::vec4, 4> pointLightPosition;
+    std::array<glm::vec4, 4> pointLightColor;
+    glm::ivec4 pointLightCount{0}; // x = how many of the four are live (std140 needs a vec4 slot)
 };
 
 class FrameUniforms {
@@ -166,6 +172,9 @@ public:
     // A light of the scene's own in place of the map's (the glue screens' model frames light their
     // models with the model's lights and the frame's fog); nullopt goes back to the map's.
     void setSceneLight(std::optional<LightState> light) { m_sceneLight = light; }
+    // The scene's point lights (the background M2's on the glue screens); only the nearest four are kept,
+    // like CGxLightSet_AddLight @ 0x00834F60. Empty clears them.
+    void setScenePointLights(std::span<const GxPointLight> lights);
     // Which of the map's default light's 8 LightParams the zone light takes its colours and fog from (a ScreenEffect
     // row's: the ghost's 4, "death"); nullopt, or a slot over 7, for the usual blend (orig:
     // DayNight_SetLightParamsSlot @ 0x007ECEC0, LightSystem::evaluate).
@@ -343,6 +352,7 @@ private:
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
     std::optional<LightState> m_sceneLight;                              // setSceneLight
+    std::vector<GxPointLight> m_scenePointLights;                        // setScenePointLights
     LightState m_drawnLight;                                             // drawnLight
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride

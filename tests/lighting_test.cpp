@@ -110,6 +110,15 @@ TEST_CASE("lighting: directional lights merge into one as the client's light set
     CHECK(a.ambient.g == doctest::Approx(0.5f));
 }
 
+// The glue models' point lights use D3D's fixed attenuation, not the M2 attenuation tracks:
+// wowdev.wiki/M2 "Lights" and the constants 0.7 (0x009E2EC0) and 0.03 (0x009F23C8) read in FUN_008353D0.
+TEST_CASE("lighting: glue model point lights use the client's fixed attenuation") {
+    CHECK(kPointLightLinearAttenuation == doctest::Approx(0.7f));
+    CHECK(kPointLightQuadraticAttenuation == doctest::Approx(0.03f));
+    CHECK(pointLightAttenuation(1.0f) == doctest::Approx(0.73f));
+    CHECK(pointLightAttenuation(10.0f) == doctest::Approx(10.0f));
+}
+
 // The glue character screen's ghost light (T-0405; orig: 0x004E3A20 reads LightParams 3's bands 37 and 38 at time 0):
 // LightIntBand 37 = 0x5E99C6, 38 = 0x1A3855, each a single key at 0.
 TEST_CASE("lighting: a LightParams row's light at a time of day" * doctest::skip(!ow::test::clientDir())) {

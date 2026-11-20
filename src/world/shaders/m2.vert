@@ -24,6 +24,7 @@ layout(set = 2, binding = 0, std430) readonly buffer Bones {
 layout(location = 0) out vec3 vNormal;
 layout(location = 1) out vec2 vUv;
 layout(location = 2) out float vDistance;
+layout(location = 3) out vec3 vViewPosition; // camera-relative, for the scene's point lights
 
 void main() {
     vec4 pos = vec4(inPos, 1.0);
@@ -41,4 +42,5 @@ void main() {
     vec3 uv = vec3(inUv, 1.0);
     vUv = vec2(dot(pc.uvRow0.xyz, uv), dot(pc.uvRow1.xyz, uv));
     vDistance = length(p.xyz);
+    vViewPosition = p.xyz;
 }

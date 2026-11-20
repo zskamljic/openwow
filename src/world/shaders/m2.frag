@@ -8,6 +8,7 @@
 layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec2 vUv;
 layout(location = 2) in float vDistance;
+layout(location = 3) in vec3 vViewPosition;
 
 layout(push_constant) uniform Push {
     mat4 model;
@@ -34,8 +35,17 @@ void main() {
         // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
         if (!gl_FrontFacing && (flags & 0x4) != 0) n = -n;
-        // 0x2000, 0x4000: unit light 0 or 1 (M2Renderer::setUnitOwnLight)
-        color *= (flags & 0x2000) != 0 ? unitLight(n, 0) : (flags & 0x4000) != 0 ? unitLight(n, 1) : sceneLight(n);
+        // 0x2000, 0x4000: unit light 0 or 1 (M2Renderer::setUnitOwnLight). The scene's point lights
+        // belong to the background M2, so they join only its sceneLight path, not a unit's own set.
+        vec3 lit;
+        if ((flags & 0x2000) != 0) {
+            lit = unitLight(n, 0);
+        } else if ((flags & 0x4000) != 0) {
+            lit = unitLight(n, 1);
+        } else {
+            lit = min(sceneLight(n) + pointLights(n, vViewPosition), vec3(1.0));
+        }
+        color *= lit;
     }
     if ((flags & 0x2) == 0) color = applyFog(color, vDistance); // 0x2 = unfogged
     if ((flags & 0x1000) != 0) {

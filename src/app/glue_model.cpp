@@ -27,8 +27,9 @@ constexpr float kNoFog = 1.0e6f;
 
 // A light set's lights merged as the client's lighting callback adds them (orig: 0x004E3A20: a set with an added
 // light is cleared, 0x004E2730, and lit with its lights only; CGxLightSet_AddLight skips a disabled one). nullopt:
-// nothing was added, the model keeps its own lights. Omni (point) lights are left out: the client keeps the
-// nearest four for its point lighting, which openwow does not have; the glue's RaceLights has none.
+// nothing was added, the model keeps its own lights. Only the frame's directional lights are folded into this
+// merged light: the model's point lights stay separate (samplePointLights, World::setScenePointLights) because the
+// client keeps the nearest four as D3D point lights (CGxLightSet_AddLight 0x00834F60); the glue's RaceLights has none.
 std::optional<world::ModelLight> setLight(const ui::Frame::ModelScene::LightSet& set) {
     if (!set.added) {
         return std::nullopt;
@@ -48,9 +49,10 @@ std::optional<world::ModelLight> setLight(const ui::Frame::ModelScene::LightSet&
     return world::mergeDirectionalLights(std::span(lights.data(), count));
 }
 
-// The model's lights at `t`, the way the glue backgrounds use them: their ambient and diffuse summed
+// The model's directional lights at `t`, the way the glue backgrounds use them: their ambient and diffuse summed
 // (ResetLights' "default lights for the background", GlueParent.lua), unless the background's light set had a light
-// added. The model lights' direction is not read; the glue backgrounds' diffuse intensity is 0.
+// added. Point lights are handled separately (samplePointLights); the model lights' direction is not read and the
+// glue backgrounds' diffuse intensity is 0.
 // `fog` false: the light set's fog was cleared (a ghost's default light, see GlueModelScene::modelFog).
 world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& t, const ui::Frame::ModelScene& model,
                              const std::optional<world::ModelLight>& set, bool fog) {
@@ -79,6 +81,30 @@ world::LightState sceneLight(const formats::M2Model& m2, const world::AnimTime& 
     light.fogEnd = fog && model.fog ? model.fogFar : kNoFog + 1.0f;
     light.glow = model.glow;
     return light;
+}
+
+// The background M2's point lights, sampled at the frame's time and hung on their animated bones, as the
+// client keeps them in the model's own CGxLightSet alongside the frame's directional lights (0x004E3A20 only
+// clears the frame's set; CM2Model_AnimateBones 0x0082F0F0 still samples the M2's lights). The positions are
+// world positions; World::draw makes them camera-relative with the nearest-four selection.
+void samplePointLights(const formats::M2Model& m2, const world::AnimTime& t, std::span<const glm::mat4> bones,
+                       float scale, std::vector<world::GxPointLight>& out) {
+    out.clear();
+    for (const auto& l : m2.lights) {
+        if (l.type != 1) { // 0 directional, 1 point (wowdev.wiki/M2 "Lights")
+            continue;
+        }
+        if (!l.visible.empty() && world::sampleTrack(l.visible, t, m2.globalLoops, std::uint8_t{1}) == 0) {
+            continue;
+        }
+        glm::vec3 position(l.position[0], l.position[1], l.position[2]);
+        if (l.bone >= 0 && static_cast<std::size_t>(l.bone) < bones.size()) {
+            position = glm::vec3(bones[static_cast<std::size_t>(l.bone)] * glm::vec4(position, 1.0f));
+        }
+        const glm::vec3 color = world::sampleTrack(l.diffuseColor, t, m2.globalLoops, glm::vec3(0.0f)) *
+                                world::sampleTrack(l.diffuseIntensity, t, m2.globalLoops, 0.0f);
+        out.push_back(world::GxPointLight{.position = position * scale, .color = color});
+    }
 }
 
 } // namespace
@@ -324,6 +350,9 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area,
     }
     const world::Camera camera =
         world::m2CameraView(m_m2->cameras[static_cast<std::size_t>(model.camera)], t, m_m2->globalLoops, aspect);
+    world::computeBoneMatrices(*m_m2, t, m_bones);
+    samplePointLights(*m_m2, t, m_bones, model.scale, m_pointLights);
+    m_world->setScenePointLights(m_pointLights);
     using SetId = ui::Frame::ModelScene::LightSetId;
     m_world->setSceneLight(
         sceneLight(*m_m2, t, model, modelLight(model, SetId::Background), modelFog(model, SetId::Background)));

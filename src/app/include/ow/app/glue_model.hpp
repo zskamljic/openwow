@@ -110,7 +110,8 @@ private:
     std::size_t m_data = 0;         // its data sequence
     double m_timeMs = 0.0;          // into it
     double m_globalMs = 0.0;        // the global sequences' clock
-    std::vector<glm::mat4> m_bones; // the background's bones at animTime(), for its attachment
+    std::vector<glm::mat4> m_bones; // the background's bones at animTime(), for its attachment and lights
+    std::vector<world::GxPointLight> m_pointLights; // the background M2's live point lights (reused each frame)
 
     std::optional<std::uint64_t> m_characterGuid;  // the character asked for
     Hung m_character;                              // on attachment 0, lit with unit light 0
