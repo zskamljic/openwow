@@ -1266,6 +1266,15 @@ int castShapeshiftForm(lua_State* L) {
     return 0;
 }
 
+// CancelShapeshiftForm() (orig: 0x0053DE60 -> 0x00726CE0): turn off the player's active form aura, if one is on.
+// Tainted code cannot turn off a form on the forms bar (0x00802F80's Script_taintCurrent branch).
+int cancelShapeshiftForm(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->cancelShapeshiftForm(ow_taint_get(L) != OW_TAINT_SECURE);
+    }
+    return 0;
+}
+
 // GetShapeshiftFormCooldown(index) (orig: 0x0053C180): start, duration, enable as GetSpellCooldown's; 0, 0, 1 past
 // the list.
 int getShapeshiftFormCooldown(lua_State* L) {
@@ -1305,6 +1314,7 @@ constexpr auto kActionGlobals = std::to_array<luaL_Reg>({
     {.name = "GetShapeshiftFormInfo", .func = getShapeshiftFormInfo},
     {.name = "GetShapeshiftForm", .func = getShapeshiftForm},
     {.name = "CastShapeshiftForm", .func = castShapeshiftForm},
+    {.name = "CancelShapeshiftForm", .func = cancelShapeshiftForm},
     {.name = "GetShapeshiftFormCooldown", .func = getShapeshiftFormCooldown},
     {.name = "GetNumSpellTabs", .func = getNumSpellTabs},
     {.name = "GetSpellTabInfo", .func = getSpellTabInfo},

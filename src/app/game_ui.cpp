@@ -700,48 +700,12 @@ std::optional<ui::GameWorld::VehicleSeatState> HudWorld::vehicleSeat(std::uint64
     return state;
 }
 
-// orig: 0x00802F80 for the player and a companion. Nothing while the player is charmed (UNIT_FIELD_CHARMEDBY). A
-// SUMMON effect whose creature is the player's critter (with the first effect's SummonProperties slot the
-// companions') sends CMSG_DISMISS_CRITTER with it. A spell with an aura effect (0x007FDF20 -> 0x0076BE10: 6, 35, 65,
-// 119, 128, 129, 143) then: on a mount (UNIT_FIELD_MOUNTDISPLAYID) and applying MOUNTED, another of the player's
-// auras whose spell applies MOUNTED with the same creature is turned off instead (the client calls itself for it;
-// ours cancels that one's aura, as the call comes to for a mount); else CMSG_CANCEL_AURA. Not done:
-// the client takes the mount's model off at once (0x00740450(0)), ours when the server's update says so; the
-// AttributesEx 0x2000 case that sends nothing (with 0x006E2880), and the parts for forms and vehicles (no companion
-// has those effects).
-void HudWorld::turnCompanionOff(std::uint32_t spellId) {
-    const Spellbook& book = m_hud->spellBar().book();
-    const SpellInfo* info = book.find(spellId);
-    const auto* me = m_session->objects().find(m_session->playerGuid());
-    if (info == nullptr || me == nullptr || me->u64(net::uf::UNIT_FIELD_CHARMEDBY) != 0) {
-        return;
-    }
-    const std::uint64_t critter = me->u64(net::uf::UNIT_FIELD_CRITTER);
-    for (std::size_t e = 0; e < info->effect.size(); ++e) {
-        if (info->effect[e] == kEffectSpellSummon && info->summonSlot == kSummonSlotCompanion &&
-            guidEntry(critter) == static_cast<std::uint32_t>(info->miscValue[e])) {
-            m_session->dismissCritter(critter);
-        }
-    }
-    constexpr std::array<std::uint32_t, 7> kAuraEffects{6, 35, 65, 119, 128, 129, 143};
-    if (!std::ranges::any_of(info->effect, [&](std::uint32_t e) { return std::ranges::contains(kAuraEffects, e); })) {
-        return;
-    }
-    std::uint32_t cancel = spellId;
-    if (me->u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID) != 0 && std::ranges::contains(info->auraName, kAuraMounted)) {
-        if (const auto* auras = m_session->spells().aurasOf(m_session->playerGuid())) {
-            for (const auto& [slot, aura] : *auras) {
-                const SpellInfo* other = book.find(aura.slot.spellId);
-                if (other != nullptr && other->auraName[0] == kAuraMounted &&
-                    other->miscValue[0] == info->miscValue[0] && other->id != spellId) {
-                    cancel = other->id;
-                    break;
-                }
-            }
-        }
-    }
-    m_session->cancelAura(cancel);
+// orig: 0x00802F80 and 0x0053DE60 -> 0x00726CE0, in SpellBar so the action bar's toggled spells use the same path.
+void HudWorld::turnSpellOff(std::uint32_t spellId, int slot, bool tainted) {
+    m_hud->spellBar().turnSpellOff(*m_session, spellId, slot, tainted);
 }
+
+void HudWorld::cancelShapeshiftForm(bool tainted) { m_hud->spellBar().cancelShapeshiftForm(*m_session, tainted); }
 
 std::vector<ui::EquipmentSwapResult> HudWorld::takeEquipmentSwapResults() {
     std::vector<ui::EquipmentSwapResult> out;
@@ -930,6 +894,8 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
     }
     ui::AuraView view;
     view.spellId = info->id;
+    view.slot = found->slot.slot;
+    view.cancelable = (found->slot.flags & net::aura_flag::Positive) != 0;
     view.name = info->name;
     view.rank = info->rank;
     view.icon = info->icon;

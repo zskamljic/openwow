@@ -21,7 +21,9 @@ modifier/multiplier arrays.
 ## The cast path: `Spell_C_CastSpell` 0x0080CCE0
 
 Lua `CastSpell`/`UseAction` → 0x0080DA80 (a toggled aura cancels; the current melee swing, autorepeat or
-cast spell stops) → 0x0080DA40 → **0x0080CCE0**, which refuses in this order:
+cast spell stops) → 0x0080DA40 → **0x0080CCE0**, which refuses in this order. T-0397: `SpellBar::cast` now does the
+toggled-aura part first through `SpellBar::turnSpellOff` (0x00802F80), so a stance or companion that is on is turned
+off instead of being cast again.
 
 1. passive (`Attributes & 0x40`): nothing.
 2. lost control (charmed/vehicle bits): `CANT_DO_THAT_RIGHT_NOW`.

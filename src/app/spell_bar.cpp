@@ -1,5 +1,6 @@
 #include "ow/app/spell_bar.hpp"
 
+#include "ow/app/companions.hpp"
 #include "ow/app/icons.hpp"
 #include "ow/app/macro.hpp"
 #include "ow/app/palette.hpp"
@@ -7,6 +8,7 @@
 #include "ow/core/format.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
+#include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/player.hpp"
@@ -582,9 +584,83 @@ std::optional<CastTarget> SpellBar::castTarget(const client::Session& session, c
     return t;
 }
 
-// orig: Spell_C_CastSpell @ 0x0080CCE0, in its order: dead, a cast in progress, the cooldown, the
-// range (when the target is one the spell takes), Spell_C_CheckCast's caster state, then the target.
-// Each refusal is the client's own: an error line and no packet (docs/re/spell-rules.md).
+// orig: 0x00802F80 for the player. Nothing while charmed; a summon whose creature is the crit dismisses it
+// (CMSG_DISMISS_CRITTER). A spell with an aura effect (0x007FDF20 -> 0x0076BE10: 6, 35, 65, 119, 128, 129, 143)
+// then cancels one of the player's auras with CMSG_CANCEL_AURA (0x136, u32 spell). While mounted the client picks
+// another MOUNTED aura with the same creature when there is one. For a form on the forms bar, tainted Lua code is
+// refused (the Script_taintCurrent branch); the local form reset 0x00721CF0 is not modelled - the server's aura
+// update clears the form. The vehicle and far-sight branches are not modelled (no companion has those effects).
+void SpellBar::turnSpellOff(client::Session& session, std::uint32_t spellId, int slot, bool tainted) {
+    (void)slot; // the client uses it only for the vehicle branch, which is not modelled
+    const SpellInfo* info = m_book.find(spellId);
+    const auto* me = session.objects().find(session.playerGuid());
+    if (info == nullptr || me == nullptr || me->u64(net::uf::UNIT_FIELD_CHARMEDBY) != 0) {
+        return;
+    }
+    const std::uint64_t critter = me->u64(net::uf::UNIT_FIELD_CRITTER);
+    for (std::size_t e = 0; e < info->effect.size(); ++e) {
+        if (info->effect[e] == kEffectSpellSummon && info->summonSlot == kSummonSlotCompanion &&
+            guidEntry(critter) == static_cast<std::uint32_t>(info->miscValue[e])) {
+            session.dismissCritter(critter);
+        }
+    }
+    constexpr std::array<std::uint32_t, 7> kAuraEffects{6, 35, 65, 119, 128, 129, 143};
+    if (!std::ranges::any_of(info->effect, [&](std::uint32_t e) { return std::ranges::contains(kAuraEffects, e); })) {
+        return;
+    }
+    std::uint32_t cancel = spellId;
+    if (me->u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID) != 0 && std::ranges::contains(info->auraName, kAuraMounted)) {
+        if (const auto* auras = session.spells().aurasOf(session.playerGuid())) {
+            for (const auto& [auraSlot, aura] : *auras) {
+                const SpellInfo* other = m_book.find(aura.slot.spellId);
+                if (other != nullptr && std::ranges::contains(other->auraName, kAuraMounted) &&
+                    other->miscValue[0] == info->miscValue[0] && other->id != spellId) {
+                    cancel = other->id;
+                    break;
+                }
+            }
+        }
+    }
+    const std::uint8_t form = me->byte(net::uf::UNIT_FIELD_BYTES_2, 3);
+    if (form != 0 && std::ranges::contains(info->auraName, kAuraModShapeshift) && tainted &&
+        std::ranges::contains(spellBook(session).forms, spellId)) {
+        return;
+    }
+    session.cancelAura(cancel);
+}
+
+// orig: 0x0053DE60 -> 0x00726CE0: the player's positive aura-36 spell whose misc value is the current form.
+void SpellBar::cancelShapeshiftForm(client::Session& session, bool tainted) {
+    const auto* me = session.objects().find(session.playerGuid());
+    if (me == nullptr) {
+        return;
+    }
+    const std::uint8_t form = me->byte(net::uf::UNIT_FIELD_BYTES_2, 3);
+    if (form == 0) {
+        return;
+    }
+    const auto* auras = session.spells().aurasOf(session.playerGuid());
+    if (auras == nullptr) {
+        return;
+    }
+    for (const auto& aura : std::views::values(*auras)) {
+        if ((aura.slot.flags & net::aura_flag::Positive) == 0) {
+            continue;
+        }
+        const SpellInfo* info = m_book.find(aura.slot.spellId);
+        if (info == nullptr) {
+            continue;
+        }
+        for (std::size_t e = 0; e < info->auraName.size(); ++e) {
+            if (info->auraName[e] == static_cast<std::uint32_t>(kAuraModShapeshift) &&
+                std::cmp_equal(info->miscValue[e], form)) {
+                turnSpellOff(session, info->id, -1, tainted); // orig: 0x00726CE0 passes -1
+                break;
+            }
+        }
+    }
+}
+
 bool SpellBar::castNamed(client::Session& session, world::PlayerController* player, std::string_view name,
                          const Target& target) {
     const auto id = spellByName(name, session.spells().known(), m_book);
@@ -596,6 +672,9 @@ bool SpellBar::castNamed(client::Session& session, world::PlayerController* play
     return true;
 }
 
+// orig: Spell_C_CastSpell @ 0x0080CCE0, in its order: dead, a cast in progress, the cooldown, the
+// range (when the target is one the spell takes), Spell_C_CheckCast's caster state, then the target.
+// Each refusal is the client's own: an error line and no packet (docs/re/spell-rules.md).
 void SpellBar::cast(client::Session& session, world::PlayerController* player, std::uint32_t spellId,
                     const Target& target, const std::optional<ItemCast>& item) {
     namespace cr = net::cast_result;
@@ -603,6 +682,16 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     const auto* info = m_book.find(spellId);
     if ((info == nullptr) || info->passive) {
         return; // the client does nothing for a passive one
+    }
+    // orig: Spell_C_CastSpellById 0x0080DA80: casting a spell that is on turns it off instead. This is how the
+    // forms bar and right-clicking a stance button leave a form; a companion's critter or mount goes through
+    // the same TurnSpellOff call (0x00802F80).
+    const auto* auras = session.spells().aurasOf(session.playerGuid());
+    if (companionOn(*info, m_book, session) ||
+        (auras != nullptr &&
+         app::spellOn(*info, std::views::values(*auras) | std::views::transform(&client::Aura::slot)))) {
+        turnSpellOff(session, spellId, -1, false);
+        return;
     }
     // orig: Spell_C_CastSpellById 0x0080DA80: casting the auto-repeat spell we are shooting stops it instead.
     if (spellId == session.autoRepeat()) {

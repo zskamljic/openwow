@@ -84,12 +84,23 @@ struct FakeWorld : ow::ui::GameWorld {
     // The auras: the wolf has one buff and one debuff, found by index or name; the query is kept to look at.
     mutable ow::ui::AuraQuery asked;
     mutable std::string askedName, askedRank;
+    bool playerCancelable = true;
+    std::vector<std::string> canceled;
     std::vector<std::uint64_t> auraPackets;
     std::optional<ow::ui::AuraView> aura(const ow::object::Object& unit,
                                          const ow::ui::AuraQuery& query) const override {
         asked = query;
         askedName = query.name.value_or("<none>");
         askedRank = query.rank.value_or("<none>");
+        if (unit.guid() == kPlayer &&
+            ((query.index == 0 && (query.filter & ow::ui::AuraQuery::Cancelable) != 0) || query.name == "Renew")) {
+            ow::ui::AuraView view;
+            view.spellId = 139;
+            view.name = "Renew";
+            view.slot = 7;
+            view.cancelable = playerCancelable;
+            return view;
+        }
         if (unit.guid() != kWolf) {
             return std::nullopt;
         }
@@ -117,6 +128,9 @@ struct FakeWorld : ow::ui::GameWorld {
         return std::nullopt;
     }
     std::span<const std::uint64_t> auraUpdates() const override { return auraPackets; }
+    void turnSpellOff(std::uint32_t spellId, int slot, bool tainted) override {
+        canceled.push_back(std::to_string(spellId) + ":" + std::to_string(slot) + ":" + (tainted ? "1" : "0"));
+    }
     const ow::net::CreatureName* creature(const ow::object::Object& unit) const override {
         return unit.guid() == kWolf ? &wolfRecord : nullptr;
     }
@@ -315,6 +329,25 @@ TEST_CASE("UnitAura, UnitBuff, UnitDebuff: the arguments 0x00608390 reads and th
           "error: [string \"test\"]:1: Usage: UnitBuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
     CHECK(ui.eval("UnitDebuff('target', true)") ==
           "error: [string \"test\"]:1: Usage: UnitDebuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
+}
+
+TEST_CASE("CancelUnitBuff: the slot, the cancelable filter and the caller's taint (0x00804220)") {
+    UnitUi ui;
+    CHECK(ui.eval("CancelUnitBuff('player', 'Renew') out = ''") == "");
+    CHECK(ui.world.canceled == std::vector<std::string>{"139:7:0"});
+    CHECK(ui.eval("forceinsecure() CancelUnitBuff('player', 1, 'CANCELABLE') out = ''") == "");
+    CHECK(ui.world.canceled.back() == "139:7:1");
+
+    ui.world.playerCancelable = false;
+    ui.world.canceled.clear();
+    CHECK(ui.eval("CancelUnitBuff('player', 'Renew') out = ''") == "");
+    CHECK(ui.world.canceled.empty()); // the client refuses a slot without flag 0x10 by default
+    CHECK(ui.eval("CancelUnitBuff('player', 'Renew', nil, 'PLAYER') out = ''") == "");
+    CHECK(ui.world.canceled == std::vector<std::string>{"139:7:0"});
+    CHECK(ui.eval("CancelUnitBuff('target', 1, 'CANCELABLE') out = ''") == "");
+    CHECK(ui.world.canceled.size() == 1); // another unit's vehicle-aura branch is not modelled
+    CHECK(ui.eval("CancelUnitBuff('player')") ==
+          "error: [string \"test\"]:1: Usage: CancelUnitBuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
 }
 
 TEST_CASE("the one token a GUID is named by (0x0060B420), through its owner too") {

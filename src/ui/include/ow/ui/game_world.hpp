@@ -167,6 +167,8 @@ struct AuraQuery {
 /// An aura as UnitAura answers it (orig: 0x006147C0).
 struct AuraView {
     std::uint32_t spellId = 0;
+    std::uint8_t slot = 0;   ///< the aura's slot, for the cancel request (orig: CGUnit_C's +0xC50 array index)
+    bool cancelable = false; ///< slot flag 0x10 (orig: the flags byte at +0xC)
     std::string name, rank;
     std::string icon; ///< empty without one
     std::uint32_t count = 0;
@@ -543,9 +545,12 @@ public:
     /// Whether a spell is on for the player (orig: Spell_C_IsSpellOn 0x00802CB0): a companion's critter is out, its
     /// mount's MOUNTED aura is on, or a toggled spell's positive aura is.
     [[nodiscard]] virtual bool spellOn(std::uint32_t /*spellId*/) const { return false; }
-    /// Turns a companion that is on off (orig: 0x00802F80's companion part): its critter dismissed, its aura
-    /// cancelled.
-    virtual void turnCompanionOff(std::uint32_t /*spellId*/) {}
+    /// Turns a spell off (orig: 0x00802F80): dismisses a companion's critter, then sends CMSG_CANCEL_AURA.
+    /// `slot` is the aura slot or -1 when no slot was named; `tainted` is the client's Script_taintCurrent (a
+    /// form on the forms bar is not turned off from tainted code).
+    virtual void turnSpellOff(std::uint32_t /*spellId*/, int /*slot*/, bool /*tainted*/) {}
+    /// Cancels the player's active shapeshift-form aura (orig: 0x0053DE60 -> 0x00726CE0), if there is one.
+    virtual void cancelShapeshiftForm(bool /*tainted*/) {}
     /// Vehicles (docs/re/vehicles.md). A unit's seat: the vehicle it rides, the seat's VehicleSeat.dbc flags and
     /// whether it sits there yet (the passenger state 3 of unit +0xF60 that UnitInVehicle tests); nullopt for a unit
     /// on no vehicle. Only our player's seat is known.

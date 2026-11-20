@@ -59,12 +59,15 @@ active icon while on and it has one), name, isActive, isCastable (on, or +4 and 
 without the player; `GetShapeshiftForm([flag])` 0x0053DE10 -> 0x0053D4B0 the last entry that is on (1-based), else
 count + 1 while the form byte is set, else 0; a true flag (0x00815500's reading) gives 0 without a form byte;
 `CastShapeshiftForm(i)` 0x0053C0F0 `Spell_C_CastSpellById`; `GetShapeshiftFormCooldown(i)` 0x0053C180
-`Spell_C_SpellCooldownLeft`'s start, duration, enable, or 0, 0, 1 past the list. `CancelShapeshiftForm` 0x0053DE60
--> 0x00726CE0 cancels the positive aura-36 aura matching the form (0x00802F80); not done (no aura cancelling yet).
-Event names: the table 0x00C24EB0 filled by 0x00608880.
+`Spell_C_SpellCooldownLeft`'s start, duration, enable, or 0, 0, 1 past the list; `CancelShapeshiftForm` 0x0053DE60
+-> 0x00726CE0 walks the player's positive auras and cancels the one with aura 36 (0x24) whose misc value is the
+form byte, passing slot -1 to 0x00802F80. A form on the forms bar is not turned off from tainted Lua code (the
+`Script_taintCurrent` branch of 0x00802F80). Event names: the table 0x00C24EB0 filled by 0x00608880.
 
 Ours: `ow::app::Spellbook::forms`, `spellOn` (spell_rules.hpp), `SpellBar::updateForms`, the functions in
-`src/ui/src/action_api.cpp`, the events in `ActionWatch::formEvents`.
+`src/ui/src/action_api.cpp`, the events in `ActionWatch::formEvents`. `SpellBar::cancelShapeshiftForm` and
+`SpellBar::turnSpellOff` (T-0397) implement the two cancel paths. Verified live on Owtwo (Battle Stance): a tainted
+`CancelShapeshiftForm()` sent no CMSG_CANCEL_AURA, the secure call sent spell 2457, and the server removed the aura.
 
 ## The pet bar (T-0196)
 

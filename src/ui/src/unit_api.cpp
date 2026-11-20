@@ -564,40 +564,52 @@ std::uint8_t auraFilter(std::string_view words, std::uint8_t filter) {
     }
 }
 
+/// The arguments Script_ReadUnitAuraArgs 0x006110A0 and Script_ParseAuraArgs 0x00608390 read for the aura
+/// functions. The strings point into Lua's stack and stay valid for the callback.
+struct AuraArgs {
+    const char* token;
+    AuraQuery query;
+};
+
+AuraArgs readAuraArgs(lua_State* L, const char* usage) {
+    if (lua_isstring(L, 1) == 0 || (lua_isnumber(L, 2) == 0 && lua_isstring(L, 2) == 0)) {
+        lua::raise(L, "{}", usage);
+        return {}; // never reached: lua_error longjmps
+    }
+    AuraArgs args{.token = lua_tostring(L, 1), .query = {}};
+    int filterArg = 3;
+    if (lua_isnumber(L, 2) != 0) {
+        // Index 1 is the first; 0 and below name nothing (the client's index - 1 is then negative, with no name).
+        const auto n = lua_tointeger(L, 2);
+        args.query.index = n < 1 ? -1 : static_cast<int>(std::min<lua_Integer>(n - 1, 256));
+    } else {
+        args.query.name = lua_tostring(L, 2);
+        if (const char* rank = lua_tostring(L, 3)) {
+            args.query.rank = rank;
+        }
+        filterArg = 4;
+    }
+    if (lua_isstring(L, filterArg) != 0) {
+        args.query.filter = auraFilter(lua_tostring(L, filterArg), args.query.filter);
+    }
+    return args;
+}
+
 /// UnitAura, UnitBuff and UnitDebuff (orig: 0x00614D40, 0x00614CA0, 0x00614CF0 over 0x006110A0 for the arguments
 /// and 0x006147C0 for the answer): ("unit", index[, "filter"]) or ("unit", "name"[, "rank"[, "filter"]]). The
 /// filter starts as HELPFUL; UnitBuff and UnitDebuff then force theirs. Answers name, rank, icon, count,
 /// debuffType, duration, expirationTime, unitCaster, isStealable, shouldConsolidate, spellId - nothing for no
 /// such aura or a unit that is not in the world.
 int unitAuraWith(lua_State* L, const char* usage, std::uint8_t forced) {
-    if (lua_isstring(L, 1) == 0 || (lua_isnumber(L, 2) == 0 && lua_isstring(L, 2) == 0)) {
-        return lua::raise(L, "{}", usage);
-    }
-    const char* token = lua_tostring(L, 1);
-    AuraQuery query;
-    int filterArg = 3;
-    if (lua_isnumber(L, 2) != 0) {
-        // Index 1 is the first; 0 and below name nothing (the client's index - 1 is then negative, with no name).
-        const auto n = lua_tointeger(L, 2);
-        query.index = n < 1 ? -1 : static_cast<int>(std::min<lua_Integer>(n - 1, 256));
-    } else {
-        query.name = lua_tostring(L, 2);
-        if (const char* rank = lua_tostring(L, 3)) {
-            query.rank = rank;
-        }
-        filterArg = 4;
-    }
-    if (lua_isstring(L, filterArg) != 0) {
-        query.filter = auraFilter(lua_tostring(L, filterArg), query.filter);
-    }
+    AuraArgs args = readAuraArgs(L, usage);
     if (forced == AuraQuery::Helpful) {
-        query.filter = static_cast<std::uint8_t>((query.filter & ~AuraQuery::Harmful) | AuraQuery::Helpful);
+        args.query.filter = static_cast<std::uint8_t>((args.query.filter & ~AuraQuery::Harmful) | AuraQuery::Helpful);
     } else if (forced == AuraQuery::Harmful) {
-        query.filter = static_cast<std::uint8_t>((query.filter & ~AuraQuery::Helpful) | AuraQuery::Harmful);
+        args.query.filter = static_cast<std::uint8_t>((args.query.filter & ~AuraQuery::Helpful) | AuraQuery::Harmful);
     }
     const GameWorld* world = lua::worldOf(L);
-    const auto* unit = unitOf(L, token);
-    const auto aura = unit != nullptr ? world->aura(*unit, query) : std::nullopt;
+    const auto* unit = unitOf(L, args.token);
+    const auto aura = unit != nullptr ? world->aura(*unit, args.query) : std::nullopt;
     if (!aura) {
         return 0;
     }
@@ -635,10 +647,29 @@ int unitDebuff(lua_State* L) {
     return unitAuraWith(L, R"(Usage: UnitDebuff("unit", [index] or ["name", "rank"][, "filter"]))", AuraQuery::Harmful);
 }
 
+// CancelUnitBuff ("unit", [index] or ["name", "rank"][, "filter"]) (orig: 0x00804220). The player's aura is turned
+// off when its slot is cancelable (flag 0x10) or the filter asks for PLAYER (bit 4); the aura effect and the packet
+// are 0x00802F80's. The branch for another unit only leaves a vehicle, which openwow does not model here.
+int cancelUnitBuff(lua_State* L) {
+    const AuraArgs args = readAuraArgs(L, R"(Usage: CancelUnitBuff("unit", [index] or ["name", "rank"][, "filter"]))");
+    GameWorld* world = lua::worldOf(L);
+    const auto* unit = unitOf(L, args.token);
+    if (world == nullptr || unit == nullptr || unit->guid() != world->player()) {
+        return 0;
+    }
+    const auto aura = world->aura(*unit, args.query);
+    if (!aura || (!aura->cancelable && (args.query.filter & AuraQuery::Player) == 0)) {
+        return 0;
+    }
+    world->turnSpellOff(aura->spellId, static_cast<int>(aura->slot), ow_taint_get(L) != OW_TAINT_SECURE);
+    return 0;
+}
+
 constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitAura", .func = unitAura},
     {.name = "UnitBuff", .func = unitBuff},
     {.name = "UnitDebuff", .func = unitDebuff},
+    {.name = "CancelUnitBuff", .func = cancelUnitBuff},
     {.name = "UnitExists", .func = unitExists},
     {.name = "UnitGUID", .func = unitGuid},
     {.name = "UnitName", .func = unitName},

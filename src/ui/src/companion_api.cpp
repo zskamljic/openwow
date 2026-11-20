@@ -182,7 +182,7 @@ int dismissCompanion(lua_State* L) {
     const std::vector<std::uint32_t> spells(list.begin(), list.end()); // turning one off may change the lists
     for (const std::uint32_t id : spells) {
         if (world->spellOn(id)) {
-            world->turnCompanionOff(id);
+            world->turnSpellOff(id, -1, false);
         }
     }
     return 0;

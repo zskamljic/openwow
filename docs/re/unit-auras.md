@@ -45,6 +45,15 @@ case:
 So `"HELPFUL|HARMFUL"` is harmful only: the two replace each other and the last one wins. Unknown words are skipped.
 UnitBuff then forces bit 1 (and clears 2), UnitDebuff bit 2 (and clears 1).
 
+`CancelUnitBuff` (`0x00804220`, T-0397) reads exactly the same arguments as `UnitAura`. For the player it finds the
+same aura, then turns it off through 0x00802F80 only when the spell has an aura effect and either the slot's flags
+have 0x10 (`CANCELABLE`) or the filter asks for `PLAYER` (bit 4). A query for another unit only leaves a vehicle,
+which is not modelled here. FrameXML's `BuffButton_OnClick` (`BuffFrame.lua:271`) calls it with the button's `unit`,
+`GetID()` and `filter`, so right-clicking a buff sends CMSG_CANCEL_AURA for that spell. Ours carries the slot and
+the 0x10 flag on `ui::AuraView` for this; `GameWorld::turnSpellOff` receives the caller's taint. Verified live:
+`BuffButton1:Click("RightButton")` on Prayer of Fortitude (21562) sent `CMSG_CANCEL_AURA` `3a 54 00 00` and the
+aura was gone in the next `UnitBuff` answer.
+
 The answer (`0x006147C0`) for a unit that is in the world: nothing at all when the unit has an aura of type 295
 and is not friendly to the player (no 3.3.5a spell has that type), else the slot `0x0072C9B0` finds, as eleven
 values:

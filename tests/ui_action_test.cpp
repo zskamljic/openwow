@@ -20,6 +20,7 @@
 
 #include <array>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <set>
 #include <string>
@@ -64,7 +65,12 @@ struct ActionWorld : ow::ui::GameWorld {
                                                       : companionLists.at(static_cast<std::size_t>(type));
     }
     bool spellOn(std::uint32_t spellId) const override { return std::ranges::contains(on, spellId); }
-    void turnCompanionOff(std::uint32_t spellId) override { done.push_back("off " + std::to_string(spellId)); }
+    void turnSpellOff(std::uint32_t spellId, int slot, bool tainted) override {
+        done.push_back(std::format("off {} slot {} taint {}", spellId, slot, tainted ? 1 : 0));
+    }
+    void cancelShapeshiftForm(bool tainted) override {
+        done.push_back(std::format("cancel form taint {}", tainted ? 1 : 0));
+    }
     std::string_view creatureName(std::uint32_t entry) const override {
         const auto it = creatures.find(entry);
         return it != creatures.end() ? std::string_view(it->second) : std::string_view();
@@ -377,7 +383,7 @@ TEST_CASE("actions: companions") {
     // CallCompanion casts it; DismissCompanion turns off the type's that are on.
     CHECK(ui.eval("CallCompanion('CRITTER', 2) CallCompanion('CRITTER', 5) DismissCompanion('MOUNT') "
                   "DismissCompanion('CRITTER') out = ''") == "");
-    CHECK(ui.world.done == std::vector<std::string>{"cast 10673", "off 458"});
+    CHECK(ui.world.done == std::vector<std::string>{"cast 10673", "off 458 slot -1 taint 0"});
 
     // An action slot or the cursor holding one: "companion", its index + 1, its type (and the slot's spell).
     ui.world.bar[20] = kBombay;
@@ -627,6 +633,10 @@ TEST_CASE("actions: the forms bar's functions (0x0053C0B0 .. 0x0053DE90)") {
     CHECK(ui.eval("out = GetShapeshiftForm() .. GetShapeshiftForm(1) .. GetShapeshiftForm('no')") == "303");
     CHECK(ui.eval("CastShapeshiftForm(2) CastShapeshiftForm(7) out = ''") == "");
     CHECK(ui.world.done == std::vector<std::string>{"cast 768"});
+    CHECK(ui.eval("CancelShapeshiftForm() out = ''") == "");
+    CHECK(ui.world.done.back() == "cancel form taint 0");
+    CHECK(ui.eval("forceinsecure() CancelShapeshiftForm() out = ''") == "");
+    CHECK(ui.world.done.back() == "cancel form taint 1");
     CHECK(ui.eval("local s, d, e = GetShapeshiftFormCooldown(1) out = s .. d .. e") == "001");
     CHECK(ui.eval("local s, d, e = GetShapeshiftFormCooldown(9) out = s .. d .. e") == "001");
 }

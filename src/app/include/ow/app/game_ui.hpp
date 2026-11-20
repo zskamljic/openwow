@@ -190,7 +190,8 @@ public:
     // Companions (T-0435): the lists, brought up to the known spells by takeCompanionEvents once a frame.
     [[nodiscard]] std::span<const std::uint32_t> companions(ui::CompanionType type) const override;
     [[nodiscard]] bool spellOn(std::uint32_t spellId) const override;
-    void turnCompanionOff(std::uint32_t spellId) override;
+    void turnSpellOff(std::uint32_t spellId, int slot, bool tainted) override;
+    void cancelShapeshiftForm(bool tainted) override;
     [[nodiscard]] std::optional<VehicleSeatState> vehicleSeat(std::uint64_t unit) const override;
     [[nodiscard]] std::uint64_t activeMover() const override;
     void exitVehicle(std::uint32_t seatFlags) override;

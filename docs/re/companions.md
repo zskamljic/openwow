@@ -51,7 +51,10 @@ aura effect (`0x007FDF20` -> `0x0076BE10`: 6, 35, 65, 119, 128, 129, 143): while
 the same creature is turned off instead; else the mount's model comes off at once (`0x00740450(0)`, not done: ours
 waits for the server's update); the forms and vehicle parts (no companion has them) and an AttributesEx 0x2000 case
 that sends nothing (with `0x006E2880`, not done); then CMSG_CANCEL_AURA (0x136, u32 the spell). Another unit (a pet)
-gets CMSG_PET_CANCEL_AURA 0x26B (not used here).
+gets CMSG_PET_CANCEL_AURA 0x26B (not used here). T-0397: the player's path is now shared by `DismissCompanion`,
+`CancelUnitBuff`, `CancelShapeshiftForm` and a toggled cast in `ow::app::SpellBar::turnSpellOff`; the form branch
+refuses a forms-bar spell when the Lua caller is tainted. The vehicle branch, the immediate local dismount and the
+AttributesEx 0x2000 refusal are still not modelled.
 
 ## The Lua API (table 0x00ACCCE0)
 

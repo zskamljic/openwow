@@ -91,6 +91,11 @@ public:
     }
     // A spell that is not on the bar, as a click on it in the spellbook casts it (--cast-spell-after).
     void pressSpell(std::uint32_t spellId) { m_pressedSpell = spellId; }
+    // Turns a spell's aura off (orig: 0x00802F80): a companion's critter is dismissed; the player's aura is
+    // cancelled with CMSG_CANCEL_AURA. `slot` is -1 when no aura slot was named; `tainted` is the Lua taint state.
+    void turnSpellOff(client::Session& session, std::uint32_t spellId, int slot, bool tainted);
+    // The active shapeshift-form aura (orig: 0x0053DE60 -> 0x00726CE0).
+    void cancelShapeshiftForm(client::Session& session, bool tainted);
     // A pet bar slot (0..9) from the code (--pet-action-after); Ctrl+1..0 by hand.
     void pressPetSlot(std::size_t slot) { m_petPressed = slot; }
     // A macro slot pressed since the last call (its id; the HUD runs it, as its lines may target first).
