@@ -125,6 +125,35 @@ TEST_CASE("session: say, whisper and channel speak setChatLanguage's language wh
     }
 }
 
+TEST_CASE("session: text emotes send CMSG_TEXT_EMOTE and SMSG_TEXT_EMOTE waits in takeTextEmotes") {
+    SessionFixture f;
+    auto& s = f.session();
+    f.transport().clearSent();
+
+    s.sendTextEmote(101, net::language::kCommon, kOther);
+    const auto sent = f.sent(opcode::CMSG_TEXT_EMOTE);
+    REQUIRE(sent.size() == 1);
+    ow::core::ByteReader sentReader(sent[0]);
+    CHECK(sentReader.get<std::uint32_t>() == 101);
+    CHECK(sentReader.get<std::uint32_t>() == net::language::kCommon);
+    CHECK(sentReader.get<std::uint64_t>() == kOther);
+    CHECK(sentReader.remaining() == 0);
+
+    ow::core::ByteWriter w;
+    w.put(kOther).put(std::uint32_t{101}).put(net::language::kCommon);
+    sized(w, "Owtwo");
+    f.deliver(opcode::SMSG_TEXT_EMOTE, std::move(w).data());
+    auto emotes = s.takeTextEmotes();
+    REQUIRE(emotes.size() == 1);
+    CHECK(emotes[0].sender == kOther);
+    CHECK(emotes[0].emoteId == 101);
+    CHECK(emotes[0].emoteNum == net::language::kCommon);
+    CHECK(emotes[0].targetName == "Owtwo");
+    CHECK(emotes[0].at > 0);
+    CHECK(s.takeTextEmotes().empty()); // taking clears, as with chat lines
+    CHECK(s.takeChatLines().empty());  // a text emote is not a chat line until the UI formats it
+}
+
 TEST_CASE("session: SMSG_MESSAGECHAT and SMSG_GM_MESSAGECHAT land in takeChatLines, cleared by it") {
     SessionFixture f;
     auto& s = f.session();

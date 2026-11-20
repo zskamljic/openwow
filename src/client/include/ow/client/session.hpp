@@ -664,6 +664,9 @@ public:
     void channel(const std::string& channelName, const std::string& text);
     // Any type with its target (a whisper's name, a channel's name; empty for the rest), as SendChatMessage sends.
     void sendChat(std::uint8_t type, std::uint32_t languageId, const std::string& target, const std::string& text);
+    // CMSG_TEXT_EMOTE (0x104) from DoEmote: an EmotesText.dbc id, the language the client echoes in
+    // SMSG_TEXT_EMOTE, and the target's guid (0 with no target; the client substitutes 0 for itself).
+    void sendTextEmote(std::uint32_t emoteId, std::uint32_t languageId, std::uint64_t target);
     // Joining and leaving a channel (CMSG_JOIN_CHANNEL / CMSG_LEAVE_CHANNEL). The server answers
     // with a CHAT_MSG_CHANNEL_JOIN / LEAVE line carrying the channel name, which is what
     // joinedChannels() is built from - so a joined channel is only real once that line arrives.
@@ -710,6 +713,16 @@ public:
         std::optional<ChatChannel> channel; // ChannelNotice: our slot as the notice found it (before freeing it)
     };
     std::vector<ChatLine> takeChatLines();
+    // SMSG_TEXT_EMOTE, before it is turned into a chat line: the client builds that line out of its
+    // EmotesText/EmotesTextData tables and the sender's name, which Session does not have.
+    struct TextEmoteEvent {
+        std::uint64_t sender = 0;
+        std::uint32_t emoteId = 0;
+        std::uint32_t emoteNum = 0;
+        std::string targetName;
+        std::uint32_t at = 0;
+    };
+    std::vector<TextEmoteEvent> takeTextEmotes();
     // The names of the channels we are in, by the server's own notices (joined/left).
     std::vector<std::string> joinedChannels() const { return m_channels; }
     const std::vector<ChatChannel>& chatChannels() const { return m_chatChannels; }
@@ -900,6 +913,7 @@ private:
     void onThreatRemove(const net::WorldPacket& p, std::uint32_t now);
     void onAiReaction(const net::WorldPacket& p, std::uint32_t now);
     void onEmote(const net::WorldPacket& p, std::uint32_t now);
+    void onTextEmote(const net::WorldPacket& p, std::uint32_t now);
     void onAttackStop(const net::WorldPacket& p, std::uint32_t now);
     void onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onSwingError(const net::WorldPacket& p, std::uint32_t now);
@@ -1125,6 +1139,7 @@ private:
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;
+    std::vector<TextEmoteEvent> m_textEmotes;
     std::vector<std::string> m_channels;
     std::vector<ChatChannel> m_chatChannels;   // the client's channel table, grown to at most 10 slots
     std::vector<std::string> m_channelQueries; // askForChannels' names whose answer is still out

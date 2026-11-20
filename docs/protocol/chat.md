@@ -181,6 +181,29 @@ events and the edit box sends through SendChatMessage, with the client's numbere
 (docs/re/chat-frame.md, T-0329). A custom channel (`/join OwChatTest`) goes out with id 0 (0x00507A80 fills the
 id only from a ChatChannels row of that name; until T-0329 we refused such names).
 
+## Text emotes (T-0365)
+
+`/bow`, `/wave` and the rest are FrameXML slash commands (the `EMOTE<n>_CMD<n>` / `EMOTE<n>_TOKEN`
+globals in ChatFrame.lua), not chat text. They call the client's `DoEmote` (`Script_DoEmote`
+`0x00500980`), which finds the name case-insensitively in `EmotesText.dbc` and sends
+`CMSG_TEXT_EMOTE` `0x104` (`0x006DD9E0`): `u32` EmotesText id, `u32` language, `u64` target guid
+(zero for no target or the player). The original also plays the emote animation locally before
+sending; we leave that to the server's `SMSG_EMOTE`, which our unit animator already handles.
+
+`SMSG_TEXT_EMOTE` `0x105` (`0x00504070`) carries `u64` sender guid, `u32` EmotesText id, `u32`
+emote number (the language the sender chose), `u32` string length (including its NUL) and that
+many bytes of target name. The server does not send a line of text: `0x00503660` picks one of the
+eight `EmotesTextData` ids at byte offsets +12..+44 of the EmotesText row, using
+`(sender is player ? 2 : 0) | (target is player ? 1 : 0) | (no target ? 4 : 0)` and the gender bit 8
+(the 3.3.5a rows leave those ids at 0, so the client falls back to the same ids). It fills `%s`
+with the sender and target names and fires `CHAT_MSG_TEXT_EMOTE` with the usual 13 chat arguments.
+`Session` keeps the packet fields until `HudWorld::takeChatLines` has the DBCs and names to format
+it; a sender whose name is not known yet is queued by `0x00502EA0` in the client.
+
+Verified live against the shared server: `/bow` and `/wave Owshield` sent `0x104` with ids 17 and
+101, the server answered with `0x103` plus `0x105`, and a `CHAT_MSG_TEXT_EMOTE` listener saw
+`You bow down graciously.|Owtwo|0x00000000000003EB` (no FrameXML error).
+
 ## What the interim chat box does
 
 `Hud` (the interim one, `--interim-hud` only): Enter opens it, typing goes into it (the
@@ -212,9 +235,8 @@ instead of dropping them.
 - **The chat frame**: ChatFrame1 is FrameXML's (T-0329; its own "not done yet" in docs/re/chat-frame.md).
 - **Text over heads** for say/yell: the board marks it optional, and it needs the same projection the
   floating damage text uses (which works, see T-0123).
-- **Text emotes** (`/wave` sends a `TEXT_EMOTE` with an emote id, not text) and `/say`-style
-  languages other than common; no `/afk` and `/dnd` either (both are just another `ChatType` once
-  `Session::say` takes one).
+- `/say`-style languages other than common; no `/afk` and `/dnd` either (both are just another
+  `ChatType` once `Session::say` takes one).
 - **Add-on messages** (`LANG_ADDON`, two strings) and battle.net chat.
 - **The guild, party and raid channels**: the packets are `CHAT_MSG_*` values in the same packet, so
   they need the social/group state we don't have yet.

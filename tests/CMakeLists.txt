@@ -109,6 +109,7 @@ add_executable(ow_tests
     ui_log_lines_test.cpp
     ui_tooltip_test.cpp
     ui_draw_test.cpp
+    ui_emotes_test.cpp
     ui_font_test.cpp
     ui_game_api_test.cpp
     ui_edit_history_test.cpp

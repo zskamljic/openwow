@@ -679,6 +679,10 @@ struct EmotesText {
     static constexpr std::uint32_t kRecordSize = 76;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4;      // string: "WAVE", matched by Script_DoEmote
+    static constexpr std::uint32_t kTextEmote = 8; // Emotes.dbc id, for the animation and the sound
+    static constexpr std::uint32_t kTextData = 12; // eight uint32 EmotesTextData ids, byte offsets +12..+44
+    static constexpr std::uint32_t kTextDataCount = 8;
 };
 
 /// EmotesTextData.dbc — 1327 records, 18 fields, 72 bytes/record.
@@ -689,6 +693,7 @@ struct EmotesTextData {
     static constexpr std::uint32_t kRecordSize = 72;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kText = 4; // string: "%s waves at %s." (filled by 0x00503660)
 };
 
 /// EmotesTextSound.dbc — 542 records, 5 fields, 20 bytes/record.

@@ -148,6 +148,29 @@ std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::ui
     return out;
 }
 
+std::expected<TextEmote, std::string> parseTextEmote(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    TextEmote out{
+        .sender = r.getOr<std::uint64_t>(0),
+        .emoteId = r.getOr<std::uint32_t>(0),
+        .emoteNum = r.getOr<std::uint32_t>(0),
+        .targetName = {},
+    };
+    if (const auto e = readInto(r, out.targetName); !e.empty()) {
+        return std::unexpected("truncated text emote name");
+    }
+    if (!r.ok()) {
+        return std::unexpected("truncated text emote");
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> buildTextEmote(std::uint32_t emoteId, std::uint32_t language, std::uint64_t target) {
+    core::ByteWriter w;
+    w.put(emoteId).put(language).put(target);
+    return std::move(w).data();
+}
+
 std::expected<std::string, std::string> parseNotification(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto text = r.cstring();

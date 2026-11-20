@@ -617,6 +617,10 @@ public:
     /// CMSG_MESSAGECHAT: `target` is the whisper's name or the channel's name.
     virtual void sendChat(std::uint8_t /*type*/, std::uint32_t /*language*/, std::string_view /*target*/,
                           std::string_view /*text*/) {}
+    /// CMSG_TEXT_EMOTE (0x104) for an EmotesText.dbc id; `target` is the target unit's guid, or nullopt
+    /// when the emote has none (DoEmote's empty/unresolved target).
+    virtual void doEmote(std::uint32_t /*emoteId*/, std::uint32_t /*language*/,
+                         std::optional<std::uint64_t> /*target*/) {}
     /// CMSG_JOIN_CHANNEL (with a slot in the channel table) / CMSG_LEAVE_CHANNEL; false when nothing was sent.
     virtual bool joinChannel(std::string_view /*name*/, std::string_view /*password*/) { return false; }
     virtual void leaveChannel(std::string_view /*name*/) {}

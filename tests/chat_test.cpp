@@ -583,6 +583,35 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a whisper from another realm names its sender"
     CHECK(parsed->text == "psst, over the realms");
 }
 
+TEST_CASE("net: CMSG_TEXT_EMOTE and SMSG_TEXT_EMOTE (T-0365)") {
+    // 0x006DD9E0: PutUInt32(0x104), EmotesText.dbc id, language, full target guid. WAVE is row 101.
+    const auto sent = buildTextEmote(101, 7, kCreature);
+    ow::core::ByteReader w(sent);
+    CHECK(w.get<std::uint32_t>() == 101);
+    CHECK(w.get<std::uint32_t>() == 7);
+    CHECK(w.get<std::uint64_t>() == kCreature);
+    CHECK(w.remaining() == 0);
+
+    // 0x00504070: guid64, emote id, emoteNum, size-prefixed target name. The name is a name, not a guid.
+    ow::core::ByteWriter p;
+    p.put(kPlayer).put(std::uint32_t{101}).put(std::uint32_t{7});
+    sized(p, "Owtwo");
+    const auto parsed = parseTextEmote(std::move(p).data());
+    REQUIRE(parsed);
+    CHECK(parsed->sender == kPlayer);
+    CHECK(parsed->emoteId == 101);
+    CHECK(parsed->emoteNum == 7);
+    CHECK(parsed->targetName == "Owtwo");
+
+    ow::core::ByteWriter emptyTarget;
+    emptyTarget.put(kPlayer).put(std::uint32_t{34}).put(std::uint32_t{0}).put(std::uint32_t{1}).put(std::uint8_t{0});
+    const auto dance = parseTextEmote(std::move(emptyTarget).data());
+    REQUIRE(dance);
+    CHECK(dance->emoteId == 34); // DANCE, with no target name at all
+    CHECK(dance->targetName.empty());
+    CHECK_FALSE(parseTextEmote({}).has_value());
+}
+
 TEST_CASE("net: a slash line's word and rest, and which words are the chat box's own (T-0230)") {
     const auto yell = splitSlash("/Y hello there");
     CHECK(yell.word == "/Y");

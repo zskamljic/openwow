@@ -18,6 +18,7 @@
 #include "ow/net/char_enum.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/skills.hpp"
+#include "ow/ui/emotes.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/log_lines.hpp"
 
@@ -1000,6 +1001,36 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
             .channel = std::move(channel),
         });
     }
+    // SMSG_TEXT_EMOTE: the server sends ids and a name; the client fills EmotesTextData.dbc's format
+    // string with them (0x00503660) and fires CHAT_MSG_TEXT_EMOTE with the same 13 chat arguments.
+    for (const auto& emote : m_session->takeTextEmotes()) {
+        if (m_db == nullptr) {
+            continue;
+        }
+        const auto line = ui::textEmoteLine(*m_db, *this, emote.sender, emote.emoteId, emote.targetName);
+        if (!line) {
+            continue;
+        }
+        out.push_back({
+            .origin = ui::ChatLineView::Origin::Chat,
+            .type = static_cast<std::uint8_t>(net::ChatType::TextEmote),
+            .language = emote.emoteNum,
+            .sender = emote.sender,
+            .receiver = 0,
+            .senderName = line->senderName,
+            .receiverName = {},
+            .channelName = {},
+            .text = line->text,
+            .chatTag = 0,
+            .achievementId = 0,
+            .notice = {},
+            .noticeArg = {},
+            .noticeArgs = {},
+            .errorInChat = true,
+            .infoMessage = false,
+            .channel = std::nullopt,
+        });
+    }
     // The logs' lines (T-0281): experience, discovered areas and items received.
     for (const auto& gain : m_session->takeXpEvents()) {
         auto lines = gain.kind == client::XpEvent::Kind::Exploration
@@ -1060,6 +1091,9 @@ std::vector<std::uint32_t> HudWorld::languages() const {
 }
 void HudWorld::sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) {
     m_session->sendChat(type, language, std::string(target), std::string(text));
+}
+void HudWorld::doEmote(std::uint32_t emoteId, std::uint32_t language, std::optional<std::uint64_t> target) {
+    m_session->sendTextEmote(emoteId, language, target.value_or(0));
 }
 bool HudWorld::joinChannel(std::string_view name, std::string_view password) {
     return m_session->joinChannel(std::string(name), std::string(password));

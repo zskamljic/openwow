@@ -114,6 +114,9 @@ inline constexpr std::uint32_t SMSG_TUTORIAL_FLAGS = 0x0FD;    // 32 bytes of tu
 // u32 stand state (CGPlayer_C_RequestStandState 0x006DCB40)
 inline constexpr std::uint32_t CMSG_STANDSTATECHANGE = 0x101;
 inline constexpr std::uint32_t SMSG_EMOTE = 0x103;
+// CMSG_TEXT_EMOTE 0x104 (0x006DD9E0) and SMSG_TEXT_EMOTE 0x105 (0x00504070), chat.hpp.
+inline constexpr std::uint32_t CMSG_TEXT_EMOTE = 0x104;
+inline constexpr std::uint32_t SMSG_TEXT_EMOTE = 0x105;
 inline constexpr std::uint32_t CMSG_AUTOSTORE_LOOT_ITEM = 0x108; // u8 loot slot (0x006D2C20)
 inline constexpr std::uint32_t CMSG_AUTOEQUIP_ITEM = 0x10A;      // u8 bag, u8 slot (inventory.hpp)
 inline constexpr std::uint32_t CMSG_AUTOSTORE_BAG_ITEM = 0x10B;  // u8 src bag, src slot, dst bag (0x006DBAE0)

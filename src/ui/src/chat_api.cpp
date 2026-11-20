@@ -8,11 +8,14 @@
 #include "ow/core/strings.hpp"
 #include "ow/net/chat.hpp"
 #include "ow/ui/chat.hpp"
+#include "ow/ui/emotes.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -354,6 +357,40 @@ bool sendTarget(lua_State* L, const GameWorld& w, std::uint8_t type, std::string
     }
 }
 
+// DoEmote("emote"[, "target"]) (orig: Script_DoEmote @ 0x00500980): the name is resolved against
+// EmotesText.dbc and sent via CMSG_TEXT_EMOTE (0x006DD9E0). A name the DBC does not hold is ignored; a
+// non-string first argument raises the client's usage error. An emote requested with no target resolves
+// to guid 0, as does one aimed at the player (the client never sends its own guid).
+int doEmote(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, R"(Usage: DoEmote("emote"[, "target"]))");
+    }
+    GameWorld* w = world(L);
+    if (w == nullptr || w->player() == 0 || w->database() == nullptr) {
+        return 0;
+    }
+    const std::string_view name = lua_tostring(L, 1);
+    const auto id = textEmoteId(*w->database(), name);
+    if (!id) {
+        return 0;
+    }
+    const std::string_view target = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : std::string_view{};
+    std::optional<std::uint64_t> guid;
+    if (!target.empty() && target.front() != '%') {
+        // 0x00520190: a unit token or a name; the client passes the min/max distance as 0/FLT_MAX.
+        const UnitToken token = resolveUnit(*w, target);
+        if (token.valid && token.guid != kNoUnit) {
+            guid = token.guid;
+        }
+    }
+    // 0x006DD9E0 writes 0 when the target is the player, who is the sender of this emote.
+    if (guid == w->player()) {
+        guid = 0;
+    }
+    w->doEmote(*id, w->defaultLanguage(), guid);
+    return 0;
+}
+
 // SendChatMessage(text [,type] [,language] [,target]): CMSG_MESSAGECHAT. Not done of what the client does: the
 // group types (PARTY, RAID, BATTLEGROUND, RAID_WARNING: the client checks the group first and shows game error
 // 0x50 without one; we have no group, so they send nothing), AFK and DND (their own packets, 0x006DC640), the
@@ -577,6 +614,7 @@ constexpr auto kChatGlobals = std::to_array<luaL_Reg>({
     {.name = "SetChatColorNameByClass", .func = setChatColorNameByClass},
     {.name = "LoggingChat", .func = lua::returnNil}, // orig: 0x004FBD00, chat logging is off
     {.name = "SendChatMessage", .func = sendChatMessage},
+    {.name = "DoEmote", .func = doEmote},
     {.name = "JoinChannelByName", .func = joinChannelByName},
     {.name = "JoinTemporaryChannel", .func = joinChannelByName},
     {.name = "JoinPermanentChannel", .func = joinPermanentChannel},

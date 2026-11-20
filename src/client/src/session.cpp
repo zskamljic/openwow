@@ -6,6 +6,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/net/account_data.hpp"
+#include "ow/net/chat.hpp"
 #include "ow/net/movement.hpp"
 #include "ow/net/stand_state.hpp"
 #include "ow/net/update_fields.hpp" // net::uf:: the update field ids
@@ -414,6 +415,7 @@ void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
 void Session::addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     using namespace opcode;
     handlers.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
+    handlers.emplace(SMSG_TEXT_EMOTE, &Session::onTextEmote);
     handlers.emplace(SMSG_GM_MESSAGECHAT, &Session::onGmChatMessage);
     handlers.emplace(SMSG_NOTIFICATION, &Session::onNotification);
     // The client's own notices for a chat that did not happen (a whisper nobody wants, a wrong
@@ -1726,6 +1728,11 @@ void Session::say(const std::string& text, net::ChatType type, std::optional<std
     log::debug("session: we {} {:?}", net::chatTypeName(type), text);
 }
 
+void Session::sendTextEmote(std::uint32_t emoteId, std::uint32_t languageId, std::uint64_t target) {
+    send(opcode::CMSG_TEXT_EMOTE, net::buildTextEmote(emoteId, languageId, target));
+    log::debug("session: we text emote {} to {:x}", emoteId, target);
+}
+
 void Session::whisper(const std::string& name, const std::string& text, std::optional<std::uint32_t> languageId) {
     if (name.empty() || text.empty()) {
         return; // the client refuses both
@@ -1764,6 +1771,25 @@ void Session::sendChat(std::uint8_t type, std::uint32_t languageId, const std::s
 }
 
 std::vector<Session::ChatLine> Session::takeChatLines() { return std::exchange(m_chatLines, {}); }
+std::vector<Session::TextEmoteEvent> Session::takeTextEmotes() { return std::exchange(m_textEmotes, {}); }
+
+// SMSG_TEXT_EMOTE (0x105, read by 0x00504070): unlike a chat message it carries no text and no sender name -
+// the client looks the name up and formats one of EmotesTextData.dbc's strings itself. We keep the packet's
+// fields until the HUD, which has the DBCs, can do that (docs/protocol/chat.md).
+void Session::onTextEmote(const net::WorldPacket& p, std::uint32_t now) {
+    auto emote = net::parseTextEmote(p.payload);
+    if (!emote) {
+        parseError(p, "text emote", emote.error());
+        return;
+    }
+    m_textEmotes.push_back({
+        .sender = emote->sender,
+        .emoteId = emote->emoteId,
+        .emoteNum = emote->emoteNum,
+        .targetName = std::move(emote->targetName),
+        .at = now,
+    });
+}
 
 bool Session::joinChannel(const std::string& name, const std::string& password) {
     auto payload = net::buildJoinChannel(name, password);

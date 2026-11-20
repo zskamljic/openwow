@@ -5,6 +5,7 @@ add_library(ow_ui STATIC
     src/companion_api.cpp
     src/vehicle_api.cpp
     src/equipment_api.cpp
+    src/emotes.cpp
     src/action_watch.cpp
     src/backdrop.cpp
     src/bindings.cpp

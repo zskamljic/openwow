@@ -221,6 +221,7 @@ public:
     [[nodiscard]] std::uint32_t defaultLanguage() const override;
     [[nodiscard]] std::vector<std::uint32_t> languages() const override;
     void sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) override;
+    void doEmote(std::uint32_t emoteId, std::uint32_t language, std::optional<std::uint64_t> target) override;
     bool joinChannel(std::string_view name, std::string_view password) override;
     void leaveChannel(std::string_view name) override;
     // Tooltips (T-0333): the database, the spell rules' numbers and the player's stats.

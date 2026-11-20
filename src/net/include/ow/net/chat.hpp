@@ -110,6 +110,22 @@ struct ChatMessage {
 [[nodiscard]] std::expected<ChatMessage, std::string> parseChatMessage(std::span<const std::uint8_t> payload,
                                                                        bool gmMessage = false);
 
+// SMSG_TEXT_EMOTE (0x105), read by FUN_00504070: sender guid, EmotesText.dbc id, the language/emote
+// number the sender chose, then a length-prefixed target name. The chat line is built by the client
+// out of these fields and EmotesTextData.dbc (ui::formatTextEmote), not sent as text by the server.
+struct TextEmote {
+    std::uint64_t sender = 0;
+    std::uint32_t emoteId = 0;
+    std::uint32_t emoteNum = 0; // the second u32; the client calls it the language, the server echoes it
+    std::string targetName;
+};
+[[nodiscard]] std::expected<TextEmote, std::string> parseTextEmote(std::span<const std::uint8_t> payload);
+
+// CMSG_TEXT_EMOTE (0x104), written by FUN_006DD9E0: EmotesText.dbc id, language, full target guid (0
+// when there is no target or it is the player). The server echoes the language in SMSG_TEXT_EMOTE.
+[[nodiscard]] std::vector<std::uint8_t> buildTextEmote(std::uint32_t emoteId, std::uint32_t language,
+                                                       std::uint64_t target);
+
 // SMSG_NOTIFICATION (0x1CB): one line of server text with no sender and no type.
 [[nodiscard]] std::expected<std::string, std::string> parseNotification(std::span<const std::uint8_t> payload);
 
@@ -154,10 +170,9 @@ struct ChatRequest {
     return type == std::to_underlying(ChatType::Whisper) || type == std::to_underlying(ChatType::Channel);
 }
 
-// What a line typed into the chat box asks for. The client has a whole command table of its own for
-// this; ours covers the few the demo needs, and everything it does not know (a `.` command, a
-// `/dance`) goes out as a plain say, which is exactly what the client does with the ones the server
-// owns.
+// What a line typed into the chat box asks for. The client's own command table lives in FrameXML;
+// ours covers the chat commands, and a slash command it does not know (a `/dance`, `/cast`, ...) is
+// refused here - the client sends none of those as chat, its Lua calls DoEmote or CastSpellByName.
 struct ChatCommand {
     enum class Kind : std::uint8_t {
         Say,
