@@ -216,6 +216,16 @@ from `LiquidGrid::triangles`), probed in both windings, the 1.0 frustum pass, th
 and the pitch turn (`PlayerController::updateCameraWater`); tests in `tests/player_test.cpp` (T-0215) and
 `tests/liquid_grid_test.cpp`. The swim lift we had before (1.1 yards, our own value) is gone.
 
+The saved view (T-0490): `cameraView` (account group, default 2) and `cameraSavedDistance` /
+`cameraSavedPitch` (character group, defaults 5.55 / 10 degrees) are registered from the client's table at
+`0x00AD1BA8`. `GameUi::framesReady` waits for account-data types 0 and 1 like the client's `VARIABLES_LOADED`
+(`0x00518BF0`), loads their `SET` lines into the CVars and calls `app::applySavedCamera` before entering the
+world. Leaving it calls `app::saveCamera`: the wanted distance (`+0x1E8`) and pitch (`+0x230`, degrees, with our
+opposite sign) are formatted with `%f` through `ConsoleVar_ApplyValue` (`0x005FF320`), then the changed cache is
+uploaded (`docs/protocol/account-data.md`). Verified live on Owshield: the original had `+0x118 = 5.55` and
+`+0x120 = 0.17453292` rad (10 degrees down); ours applied 5.55 / -0.174533 rad. Regression:
+`tests/config_cache_test.cpp`.
+
 Not done yet:
 - the WMO liquids in the camera's water test (the map-object path 0x007A30D0 is not read), and the pivot height the original uses while swimming (`[0x4A]` 1.5308, against 1.7463 standing; ours
   keeps `eyeHeight`);
