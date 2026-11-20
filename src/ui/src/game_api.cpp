@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -535,13 +536,110 @@ int getMirrorTimerInfo(lua_State* L) {
 
 // --- groups, LFG, friends, chat ------------------------------------------------------------------
 
-// GetPartyMember(1-4) (orig: 0x0052C1D0): nil without a group.
+// The party slot at index 1..4, when it holds a member (0x00BD1948; Script_GetPartyMember 0x0052C1D0).
+const net::PartyMember* partySlot(const GameWorld* world, int index, bool allowOffline = true) {
+    if (world == nullptr || index < 1 || index > 4) {
+        return nullptr;
+    }
+    const std::span<const net::PartyMember> party = world->partyMembers();
+    if (static_cast<std::size_t>(index) > party.size()) {
+        return nullptr;
+    }
+    const net::PartyMember& member = party[static_cast<std::size_t>(index) - 1];
+    return !member.empty() && (allowOffline || member.online()) ? &member : nullptr;
+}
+
+const net::PartyMember* partyMemberOf(const GameWorld& world, std::uint64_t guid) {
+    if (guid == 0) {
+        return nullptr;
+    }
+    const auto it =
+        std::ranges::find_if(world.partyMembers(), [guid](const net::PartyMember& m) { return m.guid == guid; });
+    return it != world.partyMembers().end() ? &*it : nullptr;
+}
+
+// GetPartyMember(1-4) (orig: 0x0052C1D0): 1 when the slot has a guid, nil otherwise.
 int getPartyMember(lua_State* L) {
     const int index = lua_isnumber(L, 1) != 0 ? static_cast<int>(lua_tonumber(L, 1)) : 0;
     if (index < 1 || index > 4) {
         return lua::raise(L, "Usage: GetPartyMember(1-4)");
     }
-    return returnNil(L);
+    return lua::pushFlag(L, partySlot(lua::worldOf(L), index) != nullptr);
+}
+// GetNumPartyMembers() (orig: 0x0052C110): the occupied slots, online or not.
+int getNumPartyMembers(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    std::size_t count = 0;
+    if (world != nullptr) {
+        for (const net::PartyMember& member : world->partyMembers()) {
+            if (!member.empty()) {
+                ++count;
+            }
+        }
+    }
+    lua_pushnumber(L, static_cast<double>(count));
+    return 1;
+}
+// IsPartyLeader() (orig: 0x0052CCD0): the leader guid is our own.
+int isPartyLeader(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    return lua::pushFlag(L, world != nullptr && world->partyLeader() != 0 && world->partyLeader() == world->player());
+}
+// GetPartyLeaderIndex() (orig: 0x0052C270): the slot plus one, or 0 without a leader.
+int getPartyLeaderIndex(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    double index = 0;
+    if (world != nullptr && world->partyLeader() != 0) {
+        const std::span<const net::PartyMember> party = world->partyMembers();
+        for (std::size_t i = 0; i < party.size(); ++i) {
+            if (party[i].guid == world->partyLeader()) {
+                index = static_cast<double>(i + 1);
+                break;
+            }
+        }
+    }
+    lua_pushnumber(L, index);
+    return 1;
+}
+// UnitInParty("unit") (orig: 0x0060C920, 0x0052C680): us or one of the four slots, pets excluded.
+int unitInParty(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const UnitToken token =
+        world != nullptr ? resolveUnit(*world, lua::checkString(L, 1, R"(Usage: UnitInParty("unit"))")) : UnitToken{};
+    if (!token.valid || token.guid == 0 || world == nullptr) {
+        return returnNil(L);
+    }
+    if (token.guid == world->player()) {
+        return lua::pushFlag(L, true);
+    }
+    return lua::pushFlag(L, partyMemberOf(*world, token.guid) != nullptr);
+}
+// UnitIsPartyLeader("unit") (orig: 0x0060C770): the resolved unit's guid is the leader's.
+int unitIsPartyLeader(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const UnitToken token = world != nullptr
+                                ? resolveUnit(*world, lua::checkString(L, 1, R"(Usage: UnitIsPartyLeader("unit"))"))
+                                : UnitToken{};
+    return lua::pushFlag(L, token.valid && world != nullptr && token.guid != 0 && token.guid == world->partyLeader());
+}
+// UnitGroupRolesAssigned("unit") (orig: 0x0060C810, 0x0052C860): tank, healer, damage from the role mask.
+int unitGroupRolesAssigned(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const UnitToken token =
+        world != nullptr ? resolveUnit(*world, lua::checkString(L, 1, R"(Usage: UnitGroupRolesAssigned("unit"))"))
+                         : UnitToken{};
+    std::uint8_t role = 0;
+    if (token.valid && world != nullptr) {
+        if (token.guid == world->player()) {
+            role = 0; // our own role is kept apart, in 0x00BD198A
+        } else if (const net::PartyMember* member = partyMemberOf(*world, token.guid); member != nullptr) {
+            role = member->role;
+        }
+    }
+    for (const int bit : {1, 2, 3}) {
+        lua::pushBoolean(L, ((role >> bit) & 1U) != 0);
+    }
+    return 3;
 }
 // GetLFGInfoServer() (orig: 0x00552F30): not in a group, then the default LFG state at 0x00ACD9A0
 // (all clear): false five times, "", 0, 0, 0, 0.
@@ -712,10 +810,27 @@ int getMapInfo(lua_State* L) {
     return 3;
 }
 // GetLootMethod() (orig: 0x0052CD90): the method's name (0x00ACC6C8 starts at 3, "group"), then the party
-// and raid loot masters' indices, nil without a group.
+// and raid loot masters' indices, nil without one.
 int getLootMethod(lua_State* L) {
-    lua_pushstring(L, "group");
-    pushNils(L, 2);
+    constexpr std::array<const char*, 5> kMethods{"freeforall", "roundrobin", "master", "group", "needbeforegreed"};
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint8_t method = world != nullptr ? world->partyLootMethod() : 3;
+    lua_pushstring(L, method < kMethods.size() ? kMethods[method] : "group");
+    const std::uint64_t master = world != nullptr ? world->partyLootMaster() : 0;
+    if (master != 0 && world != nullptr && master == world->player()) {
+        lua_pushnumber(L, 0); // the loot master is us
+    } else if (master == 0 || world == nullptr) {
+        lua_pushnil(L);
+    } else {
+        const std::span<const net::PartyMember> party = world->partyMembers();
+        const auto it = std::ranges::find_if(party, [master](const net::PartyMember& m) { return m.guid == master; });
+        if (it == party.end()) {
+            lua_pushnil(L);
+        } else {
+            lua_pushnumber(L, static_cast<double>(it - party.begin() + 1));
+        }
+    }
+    lua_pushnil(L); // the raid loot master; no raid table yet
     return 3;
 }
 // GetSkillLineInfo(index) (orig: 0x005CDE20): a line that does not exist: nil three times, 0 four times,
@@ -732,7 +847,8 @@ int getSkillLineInfo(lua_State* L) {
 
 // GetLootThreshold() (orig: 0x0052C2A0): the group's loot threshold, 0x00ACC6CC, which starts at 2 (uncommon).
 int getLootThreshold(lua_State* L) {
-    lua_pushnumber(L, 2);
+    const GameWorld* world = lua::worldOf(L);
+    lua_pushnumber(L, world != nullptr ? world->partyLootThreshold() : 2);
     return 1;
 }
 // CombatLogSetCurrentEntry(index[, ignoreFilter]) (orig: 0x0074FAE0): nil, there is no such entry.
@@ -794,13 +910,6 @@ int getGuildInfo(lua_State* L) {
 // before the spell book is known.
 int zeros3(lua_State* L) {
     pushZeros(L, 3);
-    return 3;
-}
-// UnitGroupRolesAssigned("unit") (orig: 0x0060C810): tank, healer, damage; false three times without the unit.
-int falses3(lua_State* L) {
-    for (int i = 0; i < 3; ++i) {
-        lua::pushBoolean(L, 0);
-    }
     return 3;
 }
 // UnitIsSameServer("unit", "otherUnit") (orig: 0x00612670): 1 when the first unit does not resolve.
@@ -1146,12 +1255,12 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsActiveBattlefieldArena", .func = nils2},
     {.name = "GetNumBattlegroundTypes", .func = returnZero}, // orig: 0x0054C870
     // groups, LFG, friends, chat
-    {.name = "GetNumPartyMembers", .func = returnZero}, // orig: 0x0052C110
-    {.name = "GetNumRaidMembers", .func = returnZero},  // orig: 0x00572B40
+    {.name = "GetNumPartyMembers", .func = getNumPartyMembers}, // orig: 0x0052C110
+    {.name = "GetNumRaidMembers", .func = returnZero},          // orig: 0x00572B40
     {.name = "GetPartyMember", .func = getPartyMember},
-    {.name = "IsPartyLeader", .func = returnNil}, // orig: 0x0052CCD0
-    {.name = "IsPartyLFG", .func = returnNil},    // orig: 0x0052C310
-    {.name = "RequestRaidInfo", .func = accept},  // orig: 0x00500BE0, asks the server
+    {.name = "IsPartyLeader", .func = isPartyLeader}, // orig: 0x0052CCD0
+    {.name = "IsPartyLFG", .func = returnNil},        // orig: 0x0052C310
+    {.name = "RequestRaidInfo", .func = accept},      // orig: 0x00500BE0, asks the server
     {.name = "GetLFGInfoServer", .func = getLFGInfoServer},
     {.name = "IsListedInLFR", .func = returnFalse}, // orig: 0x005586D0
     {.name = "GetLFGProposal", .func = accept},     // orig: 0x00554170, nothing without a proposal
@@ -1225,49 +1334,49 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "DungeonUsesTerrainMap", .func = returnNil}, // orig: 0x00544C40, no map shown
     {.name = "IsResting", .func = returnNil},             // orig: 0x0060DD40, nil without the player
     // the eighth round: UnitPopup, PartyMemberFrame, PlayerFrame. nil without the unit, the group or the system:
-    {.name = "CanComplainChat", .func = returnNil},           // orig: 0x00500C80
-    {.name = "CanGrantLevel", .func = returnNil},             // orig: 0x0051D230
-    {.name = "CanSummonFriend", .func = returnNil},           // orig: 0x0051D2B0
-    {.name = "GetMuteStatus", .func = returnNil},             // orig: 0x004FCDF0
-    {.name = "GetVoiceStatus", .func = returnNil},            // orig: 0x007DB8D0
-    {.name = "GetReadyCheckStatus", .func = returnNil},       // orig: 0x00574180, no ready check
-    {.name = "HasFullControl", .func = returnNil},            // orig: 0x00611600
-    {.name = "InCombatLockdown", .func = returnNil},          // orig: 0x00511CC0
-    {.name = "IsArenaTeamCaptain", .func = returnNil},        // orig: 0x0060DC70
-    {.name = "IsDisplayChannelModerator", .func = returnNil}, // orig: 0x004FFAE0
-    {.name = "IsDisplayChannelOwner", .func = returnNil},     // orig: 0x004FFA70
-    {.name = "IsGuildLeader", .func = returnNil},             // orig: 0x0060DB80
-    {.name = "IsMuted", .func = returnNil},                   // orig: 0x006B6CF0
-    {.name = "IsPVPTimerRunning", .func = returnNil},         // orig: 0x0051BD60
-    {.name = "IsSilenced", .func = returnNil},                // orig: 0x004FFB50
-    {.name = "NoPlayTime", .func = returnNil},                // orig: 0x0051CBA0
-    {.name = "PartialPlayTime", .func = returnNil},           // orig: 0x0051CB30
-    {.name = "PetCanBeAbandoned", .func = returnNil},         // orig: 0x005D3780
-    {.name = "PetCanBeDismissed", .func = returnNil},         // orig: 0x005D3820
-    {.name = "PetCanBeRenamed", .func = returnNil},           // orig: 0x005D38C0
-    {.name = "UnitInRaid", .func = returnNil},                // orig: 0x0060CA20
-    {.name = "UnitIsInMyGuild", .func = returnNil},           // orig: 0x0060C550
-    {.name = "UnitIsPartyLeader", .func = returnNil},         // orig: 0x0060C770
-    {.name = "UnitIsPVP", .func = returnNil},                 // orig: 0x0060CE20
-    {.name = "UnitIsRaidOfficer", .func = returnNil},         // orig: 0x0060C8A0
-    {.name = "UnitIsSilenced", .func = returnNil},            // orig: 0x004FCCF0
-    {.name = "UnitIsTalking", .func = returnNil},             // orig: 0x007DF0B0
-    {.name = "UnitPlayerOrPetInParty", .func = returnNil},    // orig: 0x0060C9A0
-    {.name = "UnitPlayerOrPetInRaid", .func = returnNil},     // orig: 0x0060CB20
-    {.name = "HasLFGRestrictions", .func = returnFalse},      // orig: 0x0052C350, its flag starts clear
-    {.name = "PlayerIsPVPInactive", .func = returnFalse},     // orig: 0x00612E20, false without the unit
-    {.name = "GetBillingTimeRested", .func = returnZero},     // orig: 0x00511C40, before the login says
-    {.name = "GetPVPDesired", .func = returnZero},            // orig: 0x0051BCA0, 0 without the player
-    {.name = "GetPVPTimer", .func = returnZero},              // orig: 0x0051BD00
-    {.name = "GetPartyLeaderIndex", .func = returnZero},      // orig: 0x0052C270, 0x00ACC6C4 (-1) plus one
-    {.name = "UnitVehicleSkin", .func = emptyString},         // orig: 0x006137D0
+    {.name = "CanComplainChat", .func = returnNil},               // orig: 0x00500C80
+    {.name = "CanGrantLevel", .func = returnNil},                 // orig: 0x0051D230
+    {.name = "CanSummonFriend", .func = returnNil},               // orig: 0x0051D2B0
+    {.name = "GetMuteStatus", .func = returnNil},                 // orig: 0x004FCDF0
+    {.name = "GetVoiceStatus", .func = returnNil},                // orig: 0x007DB8D0
+    {.name = "GetReadyCheckStatus", .func = returnNil},           // orig: 0x00574180, no ready check
+    {.name = "HasFullControl", .func = returnNil},                // orig: 0x00611600
+    {.name = "InCombatLockdown", .func = returnNil},              // orig: 0x00511CC0
+    {.name = "IsArenaTeamCaptain", .func = returnNil},            // orig: 0x0060DC70
+    {.name = "IsDisplayChannelModerator", .func = returnNil},     // orig: 0x004FFAE0
+    {.name = "IsDisplayChannelOwner", .func = returnNil},         // orig: 0x004FFA70
+    {.name = "IsGuildLeader", .func = returnNil},                 // orig: 0x0060DB80
+    {.name = "IsMuted", .func = returnNil},                       // orig: 0x006B6CF0
+    {.name = "IsPVPTimerRunning", .func = returnNil},             // orig: 0x0051BD60
+    {.name = "IsSilenced", .func = returnNil},                    // orig: 0x004FFB50
+    {.name = "NoPlayTime", .func = returnNil},                    // orig: 0x0051CBA0
+    {.name = "PartialPlayTime", .func = returnNil},               // orig: 0x0051CB30
+    {.name = "PetCanBeAbandoned", .func = returnNil},             // orig: 0x005D3780
+    {.name = "PetCanBeDismissed", .func = returnNil},             // orig: 0x005D3820
+    {.name = "PetCanBeRenamed", .func = returnNil},               // orig: 0x005D38C0
+    {.name = "UnitInRaid", .func = returnNil},                    // orig: 0x0060CA20
+    {.name = "UnitIsInMyGuild", .func = returnNil},               // orig: 0x0060C550
+    {.name = "UnitIsPartyLeader", .func = unitIsPartyLeader},     // orig: 0x0060C770
+    {.name = "UnitIsPVP", .func = returnNil},                     // orig: 0x0060CE20
+    {.name = "UnitIsRaidOfficer", .func = returnNil},             // orig: 0x0060C8A0
+    {.name = "UnitIsSilenced", .func = returnNil},                // orig: 0x004FCCF0
+    {.name = "UnitIsTalking", .func = returnNil},                 // orig: 0x007DF0B0
+    {.name = "UnitPlayerOrPetInParty", .func = returnNil},        // orig: 0x0060C9A0
+    {.name = "UnitPlayerOrPetInRaid", .func = returnNil},         // orig: 0x0060CB20
+    {.name = "HasLFGRestrictions", .func = returnFalse},          // orig: 0x0052C350, its flag starts clear
+    {.name = "PlayerIsPVPInactive", .func = returnFalse},         // orig: 0x00612E20, false without the unit
+    {.name = "GetBillingTimeRested", .func = returnZero},         // orig: 0x00511C40, before the login says
+    {.name = "GetPVPDesired", .func = returnZero},                // orig: 0x0051BCA0, 0 without the player
+    {.name = "GetPVPTimer", .func = returnZero},                  // orig: 0x0051BD00
+    {.name = "GetPartyLeaderIndex", .func = getPartyLeaderIndex}, // orig: 0x0052C270
+    {.name = "UnitVehicleSkin", .func = emptyString},             // orig: 0x006137D0
     {.name = "GetDungeonDifficulty", .func = ones2},
     {.name = "GetRaidDifficulty", .func = ones2},
     {.name = "GetRaidRosterInfo", .func = getRaidRosterInfo},
     {.name = "GetRaidTargetIndex", .func = getRaidTargetIndex},
     {.name = "GetGuildInfo", .func = getGuildInfo},
     {.name = "GetSummonFriendCooldown", .func = zeros3},
-    {.name = "UnitGroupRolesAssigned", .func = falses3},
+    {.name = "UnitGroupRolesAssigned", .func = unitGroupRolesAssigned}, // orig: 0x0060C810
     {.name = "UnitIsSameServer", .func = unitIsSameServer},
     {.name = "CheckInteractDistance", .func = checkInteractDistance},
     {.name = "BNGetFriendInfoByID", .func = accept}, // orig: 0x00539CC0, nothing without Battle.net
@@ -1275,7 +1384,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     // the ninth round: WorldMapFrame, PaperDollFrame, TargetFrame. nil, 0 or nothing without the unit, the map,
     // the quest log or the equipment sets (each original read: the no-object path). The world map's continent
     // and zone lists (GetMapContinents, GetMapZones) are built when the world loads; not here yet: nothing.
-    {.name = "UnitInParty", .func = returnNil},
+    {.name = "UnitInParty", .func = unitInParty}, // orig: 0x0060C920
     {.name = "IsModifiedClick", .func = returnNil},
     {.name = "CursorCanGoInSlot", .func = returnNil},
     {.name = "QuestMapUpdateAllQuests", .func = returnZero},

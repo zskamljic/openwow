@@ -225,6 +225,7 @@ address	name	status	type	notes
 0x00ACC648	typeid_SAVEDVARIABLE	named	struct TypeDescriptor	RTTI type descriptor .?AUSAVEDVARIABLE@@
 0x00ACC664	typeid_CGAutoCompleteName_AUTOCOMPLETE_NAMENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUAUTOCOMPLETE_NAMENODE@CGAutoCompleteName@@
 0x00ACC69C	typeid_CGGameUI_THREATMAP	named	struct TypeDescriptor	RTTI type descriptor .?AUTHREATMAP@CGGameUI@@
+0x00ACC6C8	g_partyLootMethod	understood	uint8	Loot method (0 free, 1 group, 2 master, 3 master? actually 3 = group in the 3.3.5 wire); 0x0052BD90, GetLootMethod 0x0052CD90. T-0467
 0x00ACC7EC	typeid_?AV?$TSExplicitList@UUSEABLESTYLE@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UUSEABLESTYLE@@$0?CCCCCCCD@@@ (not demangled)
 0x00ACC828	typeid_STYLEREC	named	struct TypeDescriptor	RTTI type descriptor .?AUSTYLEREC@@
 0x00ACC840	typeid_USEABLESTYLE	named	struct TypeDescriptor	RTTI type descriptor .?AUUSEABLESTYLE@@
@@ -737,6 +738,10 @@ address	name	status	type	notes
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
+0x00BD1948	g_partyGuids	named	uint32[8]	Four party member guids (lo, hi interleaved), 0x00BD1948 + slot*8; the 0x310-byte stat records start at 0x00BD0D08. 0x0052D410/0x0052D6E0. T-0467
+0x00BD1970	g_partyLootMaster	named	uint64	Master looter guid (lo at +0, hi at +4), set by 0x0052BD90. T-0467
+0x00BD1988	g_partyHeaderBytes	named	uint8[3]	Our own subgroup, member flags and role from the SMSG_GROUP_LIST header (0x006D8Dxx), also cleared by 0x0052D6E0. T-0467
+0x00BD1998	g_partyOldMemberCount	understood	uint8	Count of members in the previous group list, set by 0x0052BD60; 0x0052D410 refreshes our player once per new member while this is 0. T-0467 docs/protocol/group.md
 0x00BE5D68	g_spellStealMask	named	uint32_t	dispel-type bits the player can steal (SpellBook_AddSpell; UnitAura isStealable 0x0053D680) (T-0345)
 0x00BE5D6C	g_skinSpells	understood	uint32_t[4]	the known spell whose first effect is SKINNING (0x5F), by EffectMiscValue 0..3 (skinning, herbs, mining, engineering); written by SpellBook_AddSpell, zeroed by 0x0053FAD0 and SpellBook_Clear; read by 0x0053BCE0 (T-0369)
 0x00BE5D7C	g_skinPlayerSpell	named	uint32_t	the known spell whose first effect is 0x74 (Remove Insignia 22027): what 0x0053BCE0 gives for a player or a corpse (T-0369)
@@ -749,6 +754,7 @@ address	name	status	type	notes
 0x00BE8E4C	g_summonEntries	named	int*	creature entries the player's spells summon, count 0x00BE8E48 (SpellBook_AddSpell; 0x0053D750) (T-0345)
 0x00BEA570	g_activeBattlefieldInstanceType	named	int32_t	Map.dbc InstanceType (+8) of the active battlefield (status 3 in 0x0054AE40); 4 = arena (IsActiveBattlefieldArena 0x00549AD0, no ghost screen effect in 0x004F88B0) (T-0407)
 0x00BEAE20	g_macroList	understood	uint32[72]	the macro ids in list order: account 0..35, character 36..71, each sorted by name (0x00566240). T-0432
+0x00BEB608	g_raidMemberCount	named	uint32	Nonzero while the raid table is active; the party handler uses it to detect a raid and 0x006D8FF8 fills it. T-0467
 0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)
 0x00BF90F8	g_merchantBuyback	reimpl	int[12]	buyback inventory slots by sale time; count 0x00BFA3F4 (T-0336)
 0x00BF9128	g_merchantRows	reimpl	MerchantRow[150]	0x20 each: slot, item, display, stock, price, durability, buy count, extended cost (T-0336)

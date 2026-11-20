@@ -138,6 +138,26 @@ std::uint64_t playerPet(const GameWorld& world) {
     return self != nullptr ? petOf(*self) : 0;
 }
 
+/// The guid in party slot `index` (1..4), as 0x0052BC50 reads the table at 0x00BD1948.
+std::uint64_t partyGuid(const GameWorld& world, int index) {
+    const std::span<const net::PartyMember> party = world.partyMembers();
+    if (index < 1 || static_cast<std::size_t>(index) > party.size()) {
+        return 0;
+    }
+    return party[static_cast<std::size_t>(index) - 1].guid;
+}
+
+/// "partypetN" (0x0052C6E0): the member object's charm or summon, else its pet record from party stats,
+/// which we do not keep. Offline members have no object, so their token names no unit.
+std::uint64_t partyPet(const GameWorld& world, int index) {
+    const std::uint64_t guid = partyGuid(world, index);
+    if (guid == 0) {
+        return 0;
+    }
+    const auto* member = world.objects().find(guid);
+    return member != nullptr ? petOf(*member) : 0;
+}
+
 /// The "target"/"pet" suffixes after a base (orig: 0x0060AAA0). The player's own target is the UI's, anyone
 /// else's their UNIT_FIELD_TARGET; "pet" only works on the player or a group member (or with the player's flag
 /// at +0x1008+8 bit 19 - a GM's; not ours). False ends the token as no unit.
@@ -184,10 +204,19 @@ std::optional<std::uint64_t> base(const GameWorld& world, std::string_view& text
     if (take(text, "target")) {
         return world.target();
     }
-    // The group tokens: no party, raid, arena or boss frames yet. "partypet" before "party", "raidpet" before
-    // "raid", "arenapet" before "arena", as the client tests them.
-    for (const std::string_view group :
-         {"partypet", "party", "raidpet", "raid", "boss", "arenapet", "arena", "commentator"}) {
+    // The group tokens (orig: 0x0060ABF0 -> 0x00512A60 / 0x00512A70): "partyN" is the slot's guid,
+    // including an offline member; "partypetN" is that member's charm or summon from its object, or its
+    // cached pet guid (0x00BD0E68 + N*0xC4, only filled by party-member stats we do not keep yet). Check
+    // "partypet" before "party", "raidpet" before "raid" and "arenapet" before "arena", as the client does.
+    if (take(text, "partypet")) {
+        const int index = takeIndex(text);
+        return partyPet(world, index);
+    }
+    if (take(text, "party")) {
+        const int index = takeIndex(text);
+        return partyGuid(world, index);
+    }
+    for (const std::string_view group : {"raidpet", "raid", "boss", "arenapet", "arena", "commentator"}) {
         if (take(text, group)) {
             takeIndex(text);
             return 0;
@@ -217,8 +246,20 @@ std::optional<std::uint64_t> base(const GameWorld& world, std::string_view& text
     return std::nullopt;
 }
 
-/// A name standing for a unit (orig: 0x0060A630): the player's, else its pet's, compared whole and in any
-/// case, with "-target"/"-pet" suffixes after it. Only the first 0x30 characters before them count.
+// The party frame's names (0x0060A360) are checked before pet names in 0x0060A630. The group list already
+// put them in the name cache; an object need not exist (or be named yet).
+std::uint64_t partyByName(const GameWorld& world, std::string_view name) {
+    for (const net::PartyMember& member : world.partyMembers()) {
+        if (member.guid != 0 && core::iequals(world.playerName(member.guid), name)) {
+            return member.guid;
+        }
+    }
+    return 0;
+}
+
+/// A name standing for a unit (orig: 0x0060A630): the player's, then the four party members' (0x0052BD10
+/// names from the party frame), then its pet's, compared whole and in any case, with "-target"/"-pet" suffixes
+/// after it. Only the first 0x30 characters before them count.
 UnitToken byName(const GameWorld& world, std::string_view token) {
     std::string_view name = token;
     std::string_view rest;
@@ -240,9 +281,14 @@ UnitToken byName(const GameWorld& world, std::string_view token) {
     const auto* self = world.objects().find(world.player());
     if (self != nullptr && core::iequals(world.name(*self), name)) {
         guid = self->guid();
-    } else if (const auto* pet = world.objects().find(playerPet(world));
-               pet != nullptr && core::iequals(world.name(*pet), name)) {
-        guid = pet->guid();
+    } else {
+        guid = partyByName(world, name);
+        if (guid == 0) {
+            const auto* pet = world.objects().find(playerPet(world));
+            if (pet != nullptr && core::iequals(world.name(*pet), name)) {
+                guid = pet->guid();
+            }
+        }
     }
     if (guid == 0 || !applySuffixes(world, rest, guid)) {
         return {};

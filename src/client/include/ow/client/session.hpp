@@ -24,6 +24,7 @@
 #include "ow/net/death.hpp"
 #include "ow/net/equipment_set.hpp"
 #include "ow/net/gossip.hpp"
+#include "ow/net/group.hpp"
 #include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
 #include "ow/net/loot.hpp"
@@ -488,9 +489,25 @@ public:
     // MASTER_LOOTER and LOOTER lines); nullopt when none arrived for it.
     [[nodiscard]] std::optional<net::LootList> lootList(std::uint64_t creature) const;
     // CMSG_GROUP_INVITE (InviteUnit, 0x006D4300; not to ourselves: error 0x40, not shown here) and CMSG_GROUP_ACCEPT
-    // (AcceptGroup, 0x006D4450). The group itself (SMSG_GROUP_LIST) is not kept yet.
+    // (AcceptGroup, 0x006D4450).
     void inviteToGroup(std::string_view name, std::uint32_t flags = 0);
     void acceptGroup(std::uint32_t flags = 0);
+
+    // --- The party table (SMSG_GROUP_LIST; docs/protocol/group.md) ---
+    static constexpr std::size_t kPartySlots = 4;
+    /// The four slots at 0x00BD1948: empty entries have guid 0. The array itself outlives every call.
+    [[nodiscard]] std::span<const net::PartyMember> partyMembers() const { return m_party; }
+    [[nodiscard]] std::size_t partyCount() const;
+    [[nodiscard]] const net::PartyMember* partyMember(std::uint64_t guid) const;
+    [[nodiscard]] std::uint64_t partyLeader() const { return m_partyLeader; }
+    [[nodiscard]] std::uint8_t partyLootMethod() const { return m_partyLootMethod; }
+    [[nodiscard]] std::uint64_t partyLootMaster() const { return m_partyLootMaster; }
+    [[nodiscard]] std::uint8_t partyLootThreshold() const { return m_partyLootThreshold; }
+    /// PARTY_MEMBERS_CHANGED, PARTY_LEADER_CHANGED, PARTY_LOOT_METHOD_CHANGED, PLAYER_ROLES_ASSIGNED and
+    /// PARTY_INVITE_CANCEL since the last call, oldest first.
+    std::vector<net::GroupEvent> takeGroupEvents() { return std::exchange(m_groupEvents, {}); }
+    /// Members whose target the original clears (0x0052D410 for offline ones, 0x006D8EB0 for departed ones).
+    std::vector<std::uint64_t> takeGroupTargetClears() { return std::exchange(m_groupTargetClears, {}); }
 
     // --- Gossip (docs/protocol/gossip.md) ---
     // The gossip packets since the last call, oldest first: a menu (SMSG_GOSSIP_MESSAGE), or nullopt for
@@ -709,7 +726,8 @@ public:
         std::uint8_t chatTag = 0;
         std::uint32_t achievementId = 0;
         std::string notice, noticeArg;
-        bool errorInChat = true;            // ChatError: a SYSTEM line (else UI_ERROR_MESSAGE)
+        bool errorInChat = true;            // ChatError: a SYSTEM line (else an informational or error UI message)
+        bool infoMessage = false;           // ChatError, not in chat: UI_INFO_MESSAGE (GameError kind 1)
         std::optional<ChatChannel> channel; // ChannelNotice: our slot as the notice found it (before freeing it)
     };
     std::vector<ChatLine> takeChatLines();
@@ -957,6 +975,7 @@ private:
     void channelYouLeft(const net::ChannelNotice& notice, std::uint32_t now);
     void channelMember(const net::ChannelNotice& notice, std::uint32_t now);
     static void addLootHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addGroupHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void onLootResponse(const net::WorldPacket& p, std::uint32_t now);
     void onInventoryChangeFailure(const net::WorldPacket& p, std::uint32_t now);
     void onEquipmentSetList(const net::WorldPacket& p, std::uint32_t now);
@@ -976,6 +995,16 @@ private:
     void onLootAllPassed(const net::WorldPacket& p, std::uint32_t now);
     void onLootMasterList(const net::WorldPacket& p, std::uint32_t now);
     void onLootList(const net::WorldPacket& p, std::uint32_t now);
+    void onGroupList(const net::WorldPacket& p, std::uint32_t now);
+    void onPartyCommandResult(const net::WorldPacket& p, std::uint32_t now);
+    // 0x0052D6E0: clear the slots, refresh each member's and our own reaction, then optionally signal.
+    void clearParty(bool notify);
+    bool groupListDuplicate(const net::GroupList& list, std::uint32_t now) const;
+    std::size_t addGroupListMembers(const net::GroupList& list, std::size_t oldCount);
+    void applyGroupListSettings(const net::GroupList& list, std::size_t added, std::size_t oldCount,
+                                std::uint64_t oldLeader, std::uint8_t oldRole, std::uint8_t oldMethod,
+                                std::uint64_t oldMaster, std::uint8_t oldThreshold);
+    void queuePartyError(std::string_view key, std::string_view arg, std::uint8_t kind, std::uint32_t now);
     // A roll result whose ending (0x006FB700 / 0x006FB470) waits for the item cache and the player's name.
     struct LootRollResult {
         LootRollNotice notice;
@@ -1174,6 +1203,20 @@ private:
     std::vector<std::uint64_t> m_candidateNamesAsked; // GetMasterLootCandidate's name queries still open
     bool m_masterLootListUpdated = false;
     std::unordered_map<std::uint64_t, net::LootList> m_lootLists; // by creature, while it exists
+    // The party table (0x00BD1948) and the group settings the Lua API reads.
+    std::array<net::PartyMember, kPartySlots> m_party{};
+    std::uint64_t m_partyLeader = 0;
+    std::uint64_t m_partyLootMaster = 0;
+    std::uint8_t m_partyLootMethod = 3;
+    std::uint8_t m_partyLootThreshold = 2;
+    std::uint8_t m_partyRole = 0; // 0x00BD198A
+    // The duplicate filter of 0x006D8880 (60 seconds, one party cache).
+    std::uint64_t m_groupListGuid = 0;
+    std::uint32_t m_groupListCounter = 0;
+    std::uint32_t m_groupListAt = 0;
+    bool m_groupListWasRaid = false;
+    std::vector<net::GroupEvent> m_groupEvents;
+    std::vector<std::uint64_t> m_groupTargetClears;
     std::vector<std::optional<net::GossipMessage>> m_gossip;
     std::vector<net::QuestGiverPacket> m_questGiver;
     std::vector<net::MerchantPacket> m_merchant;

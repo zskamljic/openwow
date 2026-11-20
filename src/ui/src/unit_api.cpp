@@ -372,9 +372,28 @@ int unitIsDeadOrGhost(lua_State* L) {
     return lua::pushFlag(L, dead || showsFeigned(L, *unit));
 }
 
-// UnitIsConnected("unit") (orig: 0x0060F790): 1 while the unit's object is there (the group's flags otherwise).
+// UnitIsConnected("unit") (orig: 0x0060F790): 1 while the unit's object is there; without one, the party
+// status bit at 0x00BD0D08 (+8) for a member, or the presence of a party-pet record for a pet (0x00513CB0).
 int unitIsConnected(lua_State* L) {
-    return lua::pushFlag(L, unitOf(L, lua::checkString(L, 1, "Usage: UnitIsConnected(\"unit\")")) != nullptr);
+    const std::string_view token = lua::checkString(L, 1, "Usage: UnitIsConnected(\"unit\")");
+    const GameWorld* world = lua::worldOf(L);
+    if (world == nullptr) {
+        return lua::pushFlag(L, false);
+    }
+    const UnitToken t = resolveUnit(*world, token);
+    if (!t.valid || t.guid == 0) {
+        return lua::pushFlag(L, false);
+    }
+    if (world->objects().find(t.guid) != nullptr) {
+        return lua::pushFlag(L, true);
+    }
+    for (const net::PartyMember& member : world->partyMembers()) {
+        if (member.guid == t.guid) {
+            return lua::pushFlag(L, member.online());
+        }
+    }
+    // The party-pet records are only filled by SMSG_PARTY_MEMBER_STATS; no pet stats are kept yet.
+    return lua::pushFlag(L, false);
 }
 
 /// The two units of a two-unit function, or nulls.

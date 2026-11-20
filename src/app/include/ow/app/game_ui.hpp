@@ -108,6 +108,13 @@ public:
     [[nodiscard]] bool quitAsked() const override { return m_quit; }
     void inviteToGroup(std::string_view name, std::uint32_t flags) override;
     void acceptGroup(std::uint32_t flags) override;
+    [[nodiscard]] std::span<const net::PartyMember> partyMembers() const override;
+    [[nodiscard]] std::uint64_t partyLeader() const override;
+    [[nodiscard]] std::uint8_t partyLootMethod() const override;
+    [[nodiscard]] std::uint64_t partyLootMaster() const override;
+    [[nodiscard]] std::uint8_t partyLootThreshold() const override;
+    [[nodiscard]] std::vector<net::GroupEvent> takeGroupEvents() override;
+    [[nodiscard]] std::vector<std::uint64_t> takeGroupTargetClears() override;
     // Gossip (T-0334): the session's packets, npccache and sends; the "npc" unit; the reach check of 0x0051FDE0.
     [[nodiscard]] std::vector<std::optional<net::GossipMessage>> takeGossip() override;
     [[nodiscard]] NpcTextLookup npcText(std::uint32_t id, std::uint64_t npc) override;
@@ -201,6 +208,7 @@ public:
     bool stopCasting() override;
     bool stopTargeting() override;
     bool clearTarget() override;
+    void clearTargetGuid(std::uint64_t guid) override;
     void followUnit(std::string_view text, std::optional<std::uint64_t> token) override;
     [[nodiscard]] std::vector<ui::FollowEvent>
     takeFollowEvents() override; // the HUD's target (it still does the targeting)

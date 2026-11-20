@@ -60,6 +60,7 @@ add_executable(ow_tests
     mirror_timer_test.cpp
     logs_test.cpp
     gossip_test.cpp
+    group_test.cpp
     quest_dialog_test.cpp
     loot_test.cpp
     loot_roll_test.cpp

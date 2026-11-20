@@ -412,6 +412,12 @@ void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
     handlers.emplace(SMSG_ADD_RUNE_POWER, &Session::onSpellPacket<net::parseAddRunePower, &SpellState::addRunePower>);
 }
 
+void Session::addGroupHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    using namespace opcode;
+    handlers.emplace(SMSG_GROUP_LIST, &Session::onGroupList);
+    handlers.emplace(SMSG_PARTY_COMMAND_RESULT, &Session::onPartyCommandResult);
+}
+
 void Session::addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     using namespace opcode;
     handlers.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
@@ -476,6 +482,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         addMovementStateHandlers(t);
         addVehicleHandlers(t);
         addLootHandlers(t);
+        addGroupHandlers(t);
         addNpcHandlers(t);
         addQuestHandlers(t);
         t.emplace(opcode::SMSG_INVENTORY_CHANGE_FAILURE, &Session::onInventoryChangeFailure);

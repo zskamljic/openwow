@@ -11,6 +11,7 @@
 
 #include "ow/net/equipment_set.hpp"
 #include "ow/net/gossip.hpp"
+#include "ow/net/group.hpp"
 #include "ow/net/loot.hpp"
 #include "ow/net/merchant.hpp"
 #include "ow/net/query.hpp"
@@ -372,6 +373,14 @@ public:
     /// CMSG_GROUP_INVITE (orig: 0x006D4300) / CMSG_GROUP_ACCEPT (0x006D4450) with InviteUnit's / AcceptGroup's flags.
     virtual void inviteToGroup(std::string_view /*name*/, std::uint32_t /*flags*/) {}
     virtual void acceptGroup(std::uint32_t /*flags*/) {}
+    /// The party table (SMSG_GROUP_LIST) and its settings, as the Lua API reads them.
+    [[nodiscard]] virtual std::span<const net::PartyMember> partyMembers() const { return {}; }
+    [[nodiscard]] virtual std::uint64_t partyLeader() const { return 0; }
+    [[nodiscard]] virtual std::uint8_t partyLootMethod() const { return 3; }
+    [[nodiscard]] virtual std::uint64_t partyLootMaster() const { return 0; }
+    [[nodiscard]] virtual std::uint8_t partyLootThreshold() const { return 2; }
+    [[nodiscard]] virtual std::vector<net::GroupEvent> takeGroupEvents() { return {}; }
+    [[nodiscard]] virtual std::vector<std::uint64_t> takeGroupTargetClears() { return {}; }
     /// SMSG_LOOT_LIST's looters of a unit (unit +0xC40, +0xC48); nullopt when none arrived for it.
     struct LootListView {
         std::uint64_t masterLooter = 0;
@@ -577,6 +586,8 @@ public:
     virtual bool stopTargeting() { return false; }
     /// ClearTarget: the target is cleared; true when there was one.
     virtual bool clearTarget() { return false; }
+    /// GameUI_ClearTarget(guid): only clears when that member is the current target (0x005241B0).
+    virtual void clearTargetGuid(std::uint64_t /*guid*/) {}
     /// FollowUnit: `text` as given and the unit it resolved to, as a token or by name (0x00520190; 0 for a token
     /// naming no unit, empty when no name matched). Starts following, or posts the client's game error.
     virtual void followUnit(std::string_view /*text*/, std::optional<std::uint64_t> /*token*/) {}

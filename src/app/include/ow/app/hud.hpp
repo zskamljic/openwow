@@ -188,8 +188,12 @@ public:
     // The spell bar's view of a unit (hostile, friendly), as update() builds the target's; IsActionInRange's unit.
     [[nodiscard]] SpellBar::Target spellTargetFor(const client::Session& session, std::uint64_t guid) const;
     [[nodiscard]] std::uint64_t target() const { return m_target; }
-    // FrameXML's ClearTarget (Escape's TOGGLEGAMEMENU): the target cleared; true when there was one.
-    bool clearTarget(client::Session& session) {
+    // FrameXML's ClearTarget (Escape's TOGGLEGAMEMENU), or GameUI_ClearTarget(guid) when `guid` is set:
+    // the latter clears only when that unit is the target (0x005241B0); true when there was one.
+    bool clearTarget(client::Session& session, std::uint64_t guid = 0) {
+        if (guid != 0 && m_target != guid) {
+            return false;
+        }
         const bool had = m_target != 0;
         setTarget(session, 0);
         return had;

@@ -9,6 +9,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <map>
 #include <optional>
 #include <span>
@@ -29,6 +30,8 @@ struct FakeWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
     std::uint64_t self = kPlayer, targetGuid = 0, mouseoverGuid = 0;
     std::map<std::uint64_t, std::string> names{{kPlayer, "Arthas"}, {kWolf, "Young Wolf"}, {kPet, "Wolfie"}};
+    std::array<ow::net::PartyMember, 4> party{};
+    std::map<std::uint64_t, std::string> playerNames;
     ow::net::CreatureName wolfRecord = [] {
         ow::net::CreatureName r;
         r.entry = 299;
@@ -70,6 +73,11 @@ struct FakeWorld : ow::ui::GameWorld {
     std::string_view name(const ow::object::Object& unit) const override {
         const auto it = names.find(unit.guid());
         return it != names.end() ? std::string_view(it->second) : std::string_view();
+    }
+    std::span<const ow::net::PartyMember> partyMembers() const override { return party; }
+    std::string_view playerName(std::uint64_t guid) const override {
+        const auto it = playerNames.find(guid);
+        return it != playerNames.end() ? std::string_view(it->second) : std::string_view();
     }
     // The wolf hates us (1), we are hostile to it (1); anyone to itself friendly (4), else neutral.
     int reaction(const ow::object::Object& unit, const ow::object::Object& other) const override {
@@ -196,6 +204,25 @@ TEST_CASE("unit tokens resolve as the client's 0x0060ABF0") {
     CHECK(resolveUnit(w, "Wolfie").guid == kPet);
     CHECK(ow::ui::unitTokens(w, kPet) == std::vector<std::string>{"pet"});
     CHECK(ow::ui::unitTokens(w, kWolf) == std::vector<std::string>{"target"});
+}
+
+TEST_CASE("a party member's name resolves without an object (0x0060A630)") {
+    constexpr std::uint64_t kMate = 0x0000000000000042ull;
+    FakeWorld w;
+    w.party[0].guid = kMate;
+    w.party[0].status = 1;
+    w.playerNames[kMate] = "Owgrpb";
+    using ow::ui::resolveUnit;
+    // The group list's name is enough: the original asks the party frame before the name cache or objects.
+    CHECK(resolveUnit(w, "Owgrpb").guid == kMate);
+    CHECK(resolveUnit(w, "owgrpb").guid == kMate);
+    CHECK(resolveUnit(w, "party1").guid == kMate);
+    CHECK(!resolveUnit(w, "nobody").valid);
+    UnitUi ui;
+    ui.world.party = w.party;
+    ui.world.playerNames = w.playerNames;
+    // The original pushes 1 or nil here (0x0060C920), not a Lua boolean.
+    CHECK(ui.eval("out = tostring(UnitInParty('Owgrpb')) .. '/' .. tostring(UnitInParty('party1'))") == "1/1");
 }
 
 TEST_CASE("unit functions answer from the objects") {

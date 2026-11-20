@@ -257,6 +257,13 @@ std::vector<ui::LootRollNoticeView> HudWorld::takeLootRollNotices() {
 }
 void HudWorld::inviteToGroup(std::string_view name, std::uint32_t flags) { m_session->inviteToGroup(name, flags); }
 void HudWorld::acceptGroup(std::uint32_t flags) { m_session->acceptGroup(flags); }
+std::span<const net::PartyMember> HudWorld::partyMembers() const { return m_session->partyMembers(); }
+std::uint64_t HudWorld::partyLeader() const { return m_session->partyLeader(); }
+std::uint8_t HudWorld::partyLootMethod() const { return m_session->partyLootMethod(); }
+std::uint64_t HudWorld::partyLootMaster() const { return m_session->partyLootMaster(); }
+std::uint8_t HudWorld::partyLootThreshold() const { return m_session->partyLootThreshold(); }
+std::vector<net::GroupEvent> HudWorld::takeGroupEvents() { return m_session->takeGroupEvents(); }
+std::vector<std::uint64_t> HudWorld::takeGroupTargetClears() { return m_session->takeGroupTargetClears(); }
 bool HudWorld::takeMasterLootListUpdated() { return m_session->takeMasterLootListUpdated(); }
 std::optional<ui::GameWorld::LootListView> HudWorld::lootList(std::uint64_t unit) const {
     const auto list = m_session->lootList(unit);
@@ -741,6 +748,7 @@ void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(s
 bool HudWorld::stopCasting() { return SpellBar::cancel(*m_session); }
 bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
+void HudWorld::clearTargetGuid(std::uint64_t guid) { (void)m_hud->clearTarget(*m_session, guid); }
 void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> token) {
     m_hud->follow(*m_session, text, token);
 }
@@ -963,7 +971,7 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
             .noticeArg = std::move(line.noticeArg),
             .noticeArgs = {},
             .errorInChat = line.errorInChat,
-            .infoMessage = false,
+            .infoMessage = line.infoMessage,
             .channel = std::move(channel),
         });
     }
@@ -1450,6 +1458,18 @@ void GameUi::fireWorldEvents() {
     if (const std::uint64_t target = m_world->target(); target != m_target) {
         m_target = target;
         script.fireEvent("PLAYER_TARGET_CHANGED");
+    }
+    for (const net::GroupEvent event : m_world->takeGroupEvents()) {
+        switch (event) {
+        case net::GroupEvent::MembersChanged: script.fireEvent("PARTY_MEMBERS_CHANGED"); break;
+        case net::GroupEvent::LeaderChanged: script.fireEvent("PARTY_LEADER_CHANGED"); break;
+        case net::GroupEvent::LootMethodChanged: script.fireEvent("PARTY_LOOT_METHOD_CHANGED"); break;
+        case net::GroupEvent::RolesAssigned: script.fireEvent("PLAYER_ROLES_ASSIGNED"); break;
+        case net::GroupEvent::InviteCancel: script.fireEvent("PARTY_INVITE_CANCEL"); break;
+        }
+    }
+    for (const std::uint64_t guid : m_world->takeGroupTargetClears()) {
+        m_world->clearTargetGuid(guid);
     }
     for (const auto& e : m_unitEvents.poll(*m_world)) {
         script.fireEvent(e.name, std::span(&e.unit, 1));
