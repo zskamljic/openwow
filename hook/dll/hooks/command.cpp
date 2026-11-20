@@ -19,7 +19,10 @@
 // The same bridge reads memory: `ConsoleExec("OWPEEK 0xD25220 16")` appends 16 dwords from
 // that address to `ow-result.txt`, one per line as `address hex float`. It is how static RE
 // gets checked against live values (e.g. shader constants) without a debugger: Yama
-// (ptrace_scope 1) stops other processes from reading the client's memory.
+// (ptrace_scope 1) stops other processes from reading the client's memory. T-0374 adds
+// `OWPOKE <addr> <u64>` (set a global), `OWUSE <guid>` (call a game object's use path) and
+// `OWCTM <guid> <range>` (start its action-7 walk) so right-clicks can be reproduced without
+// driving the pointer.
 
 #include "hooks.hpp"
 #include "log.hpp"
@@ -47,6 +50,23 @@ const auto kFrameScriptExecute = reinterpret_cast<FrameScriptExecuteFn>(0x008192
 // lua_State* of the FrameScript VM (null until the UI is initialised).
 auto* const kLuaState = reinterpret_cast<void* const*>(0x00D3F78C);
 
+// T-0374: the original's game-object right-click path. ObjectManager_FindByGuid (0x004D4DB0)
+// reads the low/high guid dwords and a type mask (0x20 = GAMEOBJECT); the file/line arguments
+// at the call site are ignored by the function. CGGameObject_C_Use (0x0070F680) is fastcall:
+// the object pointer arrives in ECX.
+using FindByGuidFn = void*(__cdecl*)(std::uint32_t low, std::uint32_t high, std::uint32_t type, const char* file,
+                                     int line);
+using GameObjectUseFn = void(__fastcall*)(void* object);
+using PlayerGetActiveFn = void*(__cdecl*)();
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wattributes" // thiscall on a free function typedef: the client's calling convention
+using ClickToGameObjectFn = bool(__thiscall*)(void* self, const std::uint64_t* guid, float range);
+#pragma GCC diagnostic pop
+const auto kFindByGuid = reinterpret_cast<FindByGuidFn>(0x004D4DB0);
+const auto kGameObjectUse = reinterpret_cast<GameObjectUseFn>(0x0070F680);
+const auto kPlayerGetActive = reinterpret_cast<PlayerGetActiveFn>(0x004038F0);
+const auto kClickToGameObject = reinterpret_cast<ClickToGameObjectFn>(0x0072B730);
+
 // Idle logout: the game logs out with IDLE_MESSAGE when OsGetAsyncTimeMs() minus the last
 // input-event time exceeds 30 minutes (FUN_0052AF40). Input handlers (FUN_004943C0 …)
 // store the event time at 0x00B499A4. Automation never produces input, so the first
@@ -63,6 +83,9 @@ constexpr const char* kResultFile = "ow-result.txt";
 // tools/orig-lua.sh, which wraps the snippet and defines the OwPrint() helper.
 constexpr std::string_view kResultMarker = "OWRES ";
 constexpr std::string_view kPeekMarker = "OWPEEK ";
+constexpr std::string_view kPokeMarker = "OWPOKE ";
+constexpr std::string_view kUseMarker = "OWUSE ";
+constexpr std::string_view kWalkMarker = "OWCTM ";
 constexpr unsigned long kMaxPeekDwords = 1024;
 constexpr DWORD kPollIntervalMs = 200;
 
@@ -103,6 +126,62 @@ void peek(std::string_view args) {
     }
 }
 
+// T-0374 test tooling: set a 64-bit global such as g_mouseoverGuid (0x00BD07A0) so a script can call
+// InteractUnit("mouseover") on a game object without driving the pointer.
+void poke(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uintptr_t address = std::strtoul(text.c_str(), &rest, 0);
+    const std::uint64_t value = std::strtoull(rest, nullptr, 0);
+    if (!hooks::readableMemory(address, sizeof value)) {
+        appendResult(std::format("ERROR: cannot write 8 bytes at {:#010x}", address));
+        return;
+    }
+    std::memcpy(reinterpret_cast<void*>(address), &value, sizeof value);
+    appendResult(std::format("poked {:#010x} = {:#018x}", address, value));
+}
+
+// T-0374 test tooling: call CGGameObject_C_Use on the object with this GUID, exactly where the
+// client's right-click/click-to-move arrival path calls it. This avoids GUI picking; the
+// pointer is left alone.
+void useGameObject(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uint64_t guid = std::strtoull(text.c_str(), &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWUSE needs a numeric guid");
+        return;
+    }
+    void* object = kFindByGuid(static_cast<std::uint32_t>(guid), static_cast<std::uint32_t>(guid >> 32), 0x20,
+                               ".\\Unit_C.cpp", 0x4C74);
+    if (object == nullptr) {
+        appendResult(std::format("ERROR: game object {:#018x} not found", guid));
+        return;
+    }
+    kGameObjectUse(object);
+    appendResult(std::format("used {:#018x}", guid));
+}
+
+// T-0374 test tooling: start the original's action-7 walk to a game object directly, bypassing
+// the use-range check. The player pointer is ECX; guid and range are stack arguments.
+void walkToGameObject(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uint64_t guid = std::strtoull(text.c_str(), &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWCTM needs a numeric guid");
+        return;
+    }
+    const float range = std::strtof(rest, &rest);
+    void* player = kPlayerGetActive();
+    if (player == nullptr) {
+        appendResult("ERROR: no active player");
+        return;
+    }
+    const bool started = kClickToGameObject(player, &guid, range);
+    appendResult(std::format("walk {} range {} -> {}", guid, range, started));
+}
+
 void __cdecl consoleExec(const char* command) {
     if (command == nullptr) {
         s_consoleExec(command);
@@ -117,6 +196,18 @@ void __cdecl consoleExec(const char* command) {
     }
     if (line.starts_with(kPeekMarker)) {
         peek(line.substr(kPeekMarker.size()));
+        return;
+    }
+    if (line.starts_with(kPokeMarker)) {
+        poke(line.substr(kPokeMarker.size()));
+        return;
+    }
+    if (line.starts_with(kUseMarker)) {
+        useGameObject(line.substr(kUseMarker.size()));
+        return;
+    }
+    if (line.starts_with(kWalkMarker)) {
+        walkToGameObject(line.substr(kWalkMarker.size()));
         return;
     }
     s_consoleExec(command);

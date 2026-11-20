@@ -265,6 +265,8 @@ void deliverScripted(const Script::Action& call, ow::app::Hud& hud, ow::client::
         session.whisper(whisper->name, whisper->text);
     } else if (const auto* interact = std::get_if<Script::Interact>(&call)) { // T-0334
         hud.pressInteract(interact->name);
+    } else if (const auto* guid = std::get_if<Script::InteractGuid>(&call)) { // T-0374 test-only
+        hud.pressInteractGuid(guid->guid);
     } else if (const auto* cast = std::get_if<Script::Cast>(&call)) { // T-0196
         hud.castSpell(cast->spell);
     } else if (const auto* slot = std::get_if<Script::Slot>(&call)) { // T-0126: a fight with spells, no keyboard

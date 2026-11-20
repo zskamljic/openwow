@@ -1151,6 +1151,11 @@ void Hud::updateInteractions(client::Session& session, world::PlayerController* 
     if (!m_interactName.empty() && session.now() >= m_interactRetryAt) {
         interactNamed(session, player, world);
     }
+    if (m_interactGuid != 0) {
+        const std::uint64_t guid = std::exchange(m_interactGuid, 0);
+        log::info("hud: test right-click on {:#x}", guid);
+        rightClick(session, player, world, guid);
+    }
     if (std::exchange(m_lootNearest, false) || (m_lootRetryAt != 0 && session.now() >= m_lootRetryAt)) {
         lootNearest(session, player);
     }

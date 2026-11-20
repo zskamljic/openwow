@@ -137,6 +137,27 @@ tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xD38B04 1")'    # DayNight time of day
 tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xD250A0 32")'   # terrain VS constants c0..c7: view, projection
 ```
 
+### Reproducing game-object right-clicks (`OWPOKE`, `OWUSE`, `OWCTM`, T-0374)
+
+The detour also answers three commands, so world interactions can be driven from the bridge without
+moving the pointer (which may belong to the user):
+
+```sh
+tools/orig-lua.sh 'SetCVar("autoInteract",1); ConsoleExec("OWUSE 0xf110000e87000ffb"); ConsoleExec("OWRES OWEND")'
+tools/orig-lua.sh 'ConsoleExec("OWCTM 0xf110000e4a000ffc 4.5"); ConsoleExec("OWPEEK 0xCA11F4 1"); ConsoleExec("OWRES OWEND")'
+```
+
+- `OWPOKE <address> <u64>` writes eight bytes after a `VirtualQuery` check (e.g. `g_mouseoverGuid` at
+  `0x00BD07A0`). Poking the mouseover GUID alone is not enough to right-click: `GameUI_InteractUnit`
+  (`0x005277B0`) calls the object's vtable `+0xB0`, whose type-handler `+0x18` returns 0 for game objects.
+- `OWUSE <guid>` looks the object up with `ObjectManager_FindByGuid` (`0x004D4DB0`, type mask `0x20`) and
+  calls `CGGameObject_C_Use` (`0x0070F680`) with the pointer in ECX — the same call the right-click and
+  click-to-move arrival paths make. It sends the use packets when in range, otherwise starts action 7
+  when `autoInteract` is on; an object beyond the 80-yard click-to-move limit does nothing.
+- `OWCTM <guid> <range>` calls `ClickToMove_ToGameObject` (`0x0072B730`) directly to start that walk
+  without the use-range check, then writes `range × 0.9` to `0x00CA11E8` (the previous walk's reach).
+  Check the action at `0x00CA11F4` (`7` = game object, `0xD` = none).
+
 **Matching openwow's camera to the original** (T-0103): `c0..c3` at `0x00D250A0` are the world-to-view
 rows (view = x·c0 + y·c1 + z·c2 + c3) and `c4..c7` the projection. With `A` = the 3×3 of c0..c2 and `t` = c3:
 camera = −A·t, forward = A's third column, yaw = atan2(fwd.y, fwd.x), pitch = asin(fwd.z),

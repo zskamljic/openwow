@@ -133,6 +133,8 @@ public:
     void pressLootNearest() { m_lootNearest = true; }
     // --interact-after: a right-click on the nearest unit named `name` (talking to an NPC), as a player would.
     void pressInteract(std::string name) { m_interactName = std::move(name); }
+    // T-0374 test-only: right-click the object with this guid, as a picked game object would be.
+    void pressInteractGuid(std::uint64_t guid) { m_interactGuid = guid; }
     void pressReleaseSpirit() { m_releaseSpirit = true; }
     // Shift+mouse wheel: the action bar's previous (-1, wheel up) or next (+1) page.
     void stepActionPage(int direction) { m_spellBar->stepPage(direction); }
@@ -362,6 +364,7 @@ private:
     bool m_lootNearest = false; // pressLootNearest
     std::optional<net::Vec3> m_selfPosition;
     std::string m_interactName;          // pressInteract; cleared once done
+    std::uint64_t m_interactGuid = 0;    // pressInteractGuid (T-0374 test-only)
     std::uint32_t m_interactRetryAt = 0; // the next try (session clock): the name cache, or after the teleport
     bool m_interactTeleported = false;
     std::uint32_t m_lootRetryAt = 0; // its second try, after teleporting next to the corpse (session clock) //

@@ -91,6 +91,9 @@ public:
     struct Interact {
         std::string name;
     };
+    struct InteractGuid {
+        std::uint64_t guid;
+    };
     struct Cast {
         std::uint32_t spell;
     };
@@ -105,8 +108,8 @@ public:
         std::uint32_t action;
     };
     enum class Press : std::uint8_t { Tab, Attack, Loot, Release, Sit };
-    using Action = std::variant<Click, RightClick, Hover, Key, Type, Ui, Say, Yell, Whisper, Interact, Cast, Slot, Pet,
-                                SetAction, Press>;
+    using Action = std::variant<Click, RightClick, Hover, Key, Type, Ui, Say, Yell, Whisper, Interact, InteractGuid,
+                                Cast, Slot, Pet, SetAction, Press>;
 
     // What the script asked for since the last step.
     struct Actions {

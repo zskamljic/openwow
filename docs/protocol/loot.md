@@ -21,6 +21,12 @@ T-0374). The type handler's reach test (slot `+0x1C`) says `ERR_USE_TOO_FAR` `0x
 model box expanded by its per-type range: chests (and herbs and mines, type 4) 10 yards, buttons/traps 5,
 type 7 3, others no test. With `autoInteract` the walk to it is click-to-move action 7 (T-0372).
 
+Live check (T-0374, `OWUSE` from the hook, `docs/re/hook.md`): a chest 1 yard away produced only the
+type-handler's use packet (`0x12E` cast spell here) and `0x481`; one 14.4 yards away started action 7
+and wrote `0x00CA11E8 = 4.5` (0.9 × its 5-yard reach), while a chest 84 yards away was refused by the
+80-yard click-to-move limit. Poking `g_mouseoverGuid` and calling `InteractUnit("mouseover")` does *not*
+reproduce a game-object right-click: the object's vtable `+0xB0` type-handler slot `+0x18` returns 0.
+
 The game-object type handlers are separate vtables from `0x00A33618`, `0xC8` bytes apart; the corpse vtable
 starts at `0x00A331C8` (after the string `.\Corpse_C.cpp`), the unit and player ones were found through
 their `+0x4C` slot (`CGUnit_C_IsQuestGiver 0x007192C0`).

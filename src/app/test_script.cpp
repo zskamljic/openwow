@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -111,6 +112,15 @@ int luaHover(lua_State* L) {
 template <class Call> int luaText(lua_State* L) {
     const char* text = luaL_checkstring(L, 1);
     actions(L).calls.emplace_back(Call{text});
+    return 0;
+}
+
+int luaInteractGuid(lua_State* L) {
+    const char* text = luaL_checkstring(L, 1);
+    char* rest = nullptr;
+    const auto guid = static_cast<std::uint64_t>(std::strtoull(text, &rest, 0));
+    luaL_argcheck(L, rest != text && *rest == '\0', 1, "expected a numeric guid");
+    actions(L).calls.emplace_back(TestScript::InteractGuid{guid});
     return 0;
 }
 
@@ -236,7 +246,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using P = TestScript::Press;
-    const std::array<std::pair<const char*, lua_CFunction>, 31> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 32> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
@@ -250,6 +260,7 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"yell", luaText<TestScript::Yell>},
             {"whisper", luaWhisper},
             {"interact", luaText<TestScript::Interact>},
+            {"interact_guid", luaInteractGuid},
             {"screenshot", luaScreenshot},
             {"shot_every", luaShotEvery},
             {"cast", luaCast},
