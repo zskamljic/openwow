@@ -290,7 +290,8 @@ public:
     // non-owning observer that must outlive the UI or be replaced first.
     void setWorld(ui::GameWorld* world);
     // Once a frame, before draw(): the unit events (PLAYER_TARGET_CHANGED, the field events of
-    // ui::UnitEventWatch), OnUpdate, the input's frame, text input while an edit box has the focus.
+    // ui::UnitEventWatch), OnUpdate and the input's frame. Text input is synced by handle() as well:
+    // a key can change the focus while an event is dispatched (T-0394).
     void update(float elapsed);
     // Where the Minimap frame's map is seen from this frame (MinimapMap::setView), before draw(); nullopt: no map.
     void setMinimapView(std::optional<MinimapView> view) { m_minimap.setView(view); }
@@ -313,6 +314,11 @@ public:
 private:
     // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
     void fireWorldEvents();
+    // One SDL event, without the text-input sync handle() adds around it.
+    bool dispatch(const SDL_Event& event);
+    // Start/stop SDL text input as soon as an edit box gains/loses the keyboard focus, not at the end of the
+    // frame: the next key events in the same SDL poll loop would otherwise be typed with text input still off.
+    void syncTextInput();
     SDL_Window* m_window;       // never null
     const gx::Device* m_device; // never null: the 2D layer's GPU objects go back to it
     std::unique_ptr<ui::Draw2d> m_draw;

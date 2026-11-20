@@ -1265,7 +1265,7 @@ GameUi::~GameUi() {
 // so it gets what nothing above took. A key's release goes to whoever took its press (CSimpleTop + 0x80, a
 // frame per key). While the world holds a button (the camera drag) the frames get no motion (the capture
 // flag, CSimpleTop + 0xD0C).
-bool GameUi::handle(const SDL_Event& event) {
+bool GameUi::dispatch(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION: return m_worldButtons == 0 && feedUi(m_input, m_window, m_screen, event);
     case SDL_EVENT_MOUSE_BUTTON_DOWN: {
@@ -1325,6 +1325,28 @@ bool GameUi::handle(const SDL_Event& event) {
     }
 }
 
+bool GameUi::handle(const SDL_Event& event) {
+    const bool taken = dispatch(event);
+    // OPENCHAT's binding opens the chat edit box on a key event: SDL must be told before the rest of this
+    // poll loop's keys arrive, or the first characters are typed with text input off (T-0394). At the frame
+    // rates of the nested-X recipe that gap lasted long enough to lose most of a line.
+    syncTextInput();
+    return taken;
+}
+
+void GameUi::syncTextInput() {
+    const bool wantText = m_ui->script().focus() != nullptr;
+    if (wantText == m_textInput) {
+        return;
+    }
+    m_textInput = wantText;
+    if (wantText) {
+        SDL_StartTextInput(m_window);
+    } else {
+        SDL_StopTextInput(m_window);
+    }
+}
+
 bool GameUi::clickAt(float x, float y) {
     return scriptedClick(
         m_window, x, y, [this](const SDL_Event& e) { return handle(e); },
@@ -1332,7 +1354,10 @@ bool GameUi::clickAt(float x, float y) {
 }
 
 bool GameUi::typeText(const std::string& text) {
-    return m_ui->script().focus() != nullptr && scriptedText(text, [this](const SDL_Event& e) { return handle(e); });
+    // SDL only produces text events while text input is active; a scripted type() models that gate, so a
+    // focus change that has not reached SDL yet loses the text just as a real keystroke would (T-0394).
+    return SDL_TextInputActive(m_window) && m_ui->script().focus() != nullptr &&
+           scriptedText(text, [this](const SDL_Event& e) { return handle(e); });
 }
 
 bool GameUi::pressKey(std::string_view name) {
@@ -1494,15 +1519,8 @@ void GameUi::update(float elapsed) {
     m_ui->script().update(elapsed);
     m_input.update(elapsed);
     // Text only while an edit box has the focus, so the movement keys are never an input method's.
-    const bool wantText = m_ui->script().focus() != nullptr;
-    if (wantText != m_textInput) {
-        m_textInput = wantText;
-        if (wantText) {
-            SDL_StartTextInput(m_window);
-        } else {
-            SDL_StopTextInput(m_window);
-        }
-    }
+    // handle() also syncs: a key can open the chat box while events are still being pumped.
+    syncTextInput();
     m_errorLog.drain(m_ui->vm(), "game ui");
 }
 

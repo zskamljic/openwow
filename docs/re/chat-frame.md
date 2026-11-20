@@ -101,6 +101,16 @@ ChatFrame.lua's edit box does the rest (slash commands are its own SlashCmdList)
 the box parses the line and calls SendChatMessage, JoinPermanentChannel (`/join`), ... GetAutoCompleteResults
 (`0x0057B3A0`) searches friends, guild, group and recent whisperers; we keep none of those, so it finds nothing.
 
+**SDL text input and the first characters (T-0394)**: OPENCHAT opens and focuses ChatFrame1EditBox from a key
+event, but the host only called `SDL_StartTextInput` in `GameUi::update()` at the end of the frame. Keystrokes
+that arrived in the same SDL poll loop were delivered before text input was enabled, so SDL never generated
+their `SDL_EVENT_TEXT_INPUT` events and the first characters were lost (the nested-X recipe lost most of a
+line at a 0.2 s delay, less at 0.5 s, none at 1.5 s). `GameUi::handle()` now calls `syncTextInput()` after each
+event, so the focus change reaches SDL before the next key in the queue; `update()` still syncs for focus changed
+by a frame's `OnUpdate`. `GameUi::typeText()` checks `SDL_TextInputActive()` so a scripted `type()` models that
+same gate and can reproduce the bug without X11 input automation (docs/TESTING.md "Typing immediately after
+Return"). The original client has no SDL layer; this is ours to match its behaviour.
+
 ## ScrollingMessageFrame (CSimpleMessageScrollFrame)
 
 Its Lua table is `0x00B2CEE0` (`0x00B2D068` is MessageFrame's), its XML `0x0096AC50`: font, fade,

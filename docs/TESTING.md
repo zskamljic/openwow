@@ -434,6 +434,22 @@ from framexml`, `Joined Channel: [1. OwChatTest]`, `[1. OwChatTest] [Owshield]: 
 channel line from the original; the original's trace had Owshield's whisper, channel join and channel line. The
 debug build runs at ~4 fps there (world collision, not the UI), so the timings are generous.
 
+**Typing immediately after Return (T-0394)**: `type(text)` is gated on SDL text input being active, as a real
+keystroke is; `handle()` now syncs that state on every event, not only in `update()` at the end of the frame, so
+OPENCHAT's focus change takes effect before the rest of the poll loop. A deterministic repro (all three script
+actions in one step, with no `sleep()` between them):
+
+```sh
+DISPLAY=:0 OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal build/debug/src/app/openwow -v \
+  --capture /tmp/t0394-chat.owpk \
+  --script-string 'login("owtest","owtest","Owtwo") wait_frames(700 - frame()) key("ENTER") type("fourth line") key("ENTER") sleep(2) key("ENTER") type("history two") key("ENTER") wait_frames(900 - frame()) quit()'
+build/debug/src/tools/owtool/owtool pkt dump /tmp/t0394-chat.owpk --hex | grep -A2 'C>S 0x095'
+```
+
+Before the fix both `type()` calls logged `no edit box has the focus` and no `CMSG_MESSAGECHAT` was sent. After it
+both lines were sent whole (`01 00 00 00 07 ... fourth line` / `... history two`). No X11 input automation was
+used; the script drives the same event path as SDL.
+
 **The logs' chat lines (T-0281)**: xp and item pushes as CHAT_MSG_COMBAT_XP_GAIN / CHAT_MSG_LOOT. `print` in `ui()`
 goes to the chat frame, so the recorded events come out through `error()` in the log. What was run (it printed `You
 gain 170 experience.` and `You receive item: [Tough Wolf Meat]x8.`):
