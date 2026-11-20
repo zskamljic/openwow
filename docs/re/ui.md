@@ -625,6 +625,25 @@ runs. What it does, and where it comes from:
   character; the cursor is the box's OVERLAY texture, one unit wide, after the text before it, blinking half a
   second each way while it has the focus. SetText puts the cursor at the end and runs OnTextChanged(false).
   Not yet: the selection (HighlightText), history lines, multi-line boxes, autoFocus on show.
+
+**Edit-box text scrolling (T-0388).** CSimpleEditBox keeps a visible byte range at `+0x2D0` (first byte) and
+`+0x2D4` (count), with the caret's byte offset at `+0x2F4`. Its OnUpdate (0x00967670, blinking at `+0x2FC` only
+while the caret is inside that range) calls the layer update 0x00967020; dirty bit `+0x2A4 & 1` runs the text
+layout 0x00966710. That layout measures the text from the first visible byte with `FUN_00482510` (0x0096689a),
+using the FontString's width less 0.8 UI units of right gap (`DDC_GetWidthScale` and `FUN_0047c070`), stores the
+count, and cuts the shown FontString to the range. If the caret is outside it, 0x009649D0 moves the start so the
+caret sits at `0.25 * width` from the left when it went off the left (constant at 0x009E8CE4) or `0.75 * width`
+when it went off the right (0x009E9EE4), clamped to a start of 0, then measures the range again. Moving the caret
+within the range does not scroll. Everything outside the range is clipped, including the cursor.
+
+openwow resolves the same rule in a prepass of `GlueRenderer::draw` before the draw list is submitted (the caret
+is a texture added before the FontString, so it would otherwise use the previous frame's scroll). The prepass
+measures the text before the caret in the frame's effective scale, including a password's `*` characters, and
+slides the caret texture with the text; `drawGlyphs` skips glyphs whose bearing lies outside the resolved text
+rectangle. It keeps the 0.25/0.75 anchors and the 0.8-unit gap but not the original's byte-range cutting or
+multi-line wrapping. Verified from scripted screenshots: 40 `a`s in `AccountLoginAccountEdit` and 80 in
+`ChatFrame1EditBox` (a scaled frame) both leave the caret at 0.75 of the box and no changed pixels outside the
+box in the text's row band.
 - **XML booleans** are the client's (0x00815400): a first letter 1-9, T or Y is true, 0, F or N false, else "on"
   and "enabled" are true. GlueXML writes `password="1"`.
 - **OnUpdate(elapsed)** runs once a frame on every visible frame that has one (`FrameScript::update`); the login

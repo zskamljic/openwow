@@ -4,6 +4,7 @@
 #include "ui_fixture.hpp"
 
 #include "ow/ui/frame_draw.hpp"
+#include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/widget.hpp"
 
 #include <doctest/doctest.h>
@@ -239,4 +240,21 @@ TEST_CASE("ui draw: a region's look as the original keeps it") {
     CHECK(solid->solidColor.value_or(glm::vec4{0.0f}).r ==
           doctest::Approx(229.0f / 255.0f)); // 0.9 is 229, as the client's
     CHECK(ui::quantizeColor({0.78f, 0.0f, 0.0f, 1.0f}).r == doctest::Approx(199.0f / 255.0f));
+}
+
+// T-0388: the original's CSimpleEditBox keeps the caret inside its text insets by sliding the shown text.
+// From its layout 0x00966710 -> 0x009649d0: the caret stays where it is inside the visible window, moves to
+// 0.25 of the box when it goes off the left and to 0.75 when it goes off the right.
+TEST_CASE("ui draw: an edit box scrolls its text to keep the cursor in view") {
+    const auto scroll = [](float caret, float width, float previous) {
+        return ui::GlueRenderer::editScrollFromWidths(caret, width, previous, 1.0f);
+    };
+    CHECK(scroll(0.0f, 100.0f, 0.0f) == 0.0f);
+    CHECK(scroll(99.0f, 100.0f, 0.0f) == 0.0f); // still inside the 0.8-unit right gap
+    CHECK(scroll(100.0f, 100.0f, 0.0f) == doctest::Approx(25.0f));
+    CHECK(scroll(100.0f, 100.0f, 25.0f) == 25.0f); // still inside the scrolled window
+    CHECK(scroll(160.0f, 100.0f, 25.0f) == doctest::Approx(85.0f));
+    CHECK(scroll(30.0f, 100.0f, 25.0f) == 25.0f); // moving left inside the window keeps the start
+    CHECK(scroll(10.0f, 100.0f, 25.0f) == 0.0f);  // off the left: clamp the 25% anchor at the start
+    CHECK(ui::GlueRenderer::editScrollFromWidths(99.0f, 100.0f, 0.0f, 2.0f) == doctest::Approx(24.0f));
 }

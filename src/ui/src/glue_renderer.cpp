@@ -3,10 +3,13 @@
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/core/utf8.hpp"
+#include "ow/ui/layout.hpp"
 #include "ow/ui/widget.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <tuple>
 
@@ -107,16 +110,47 @@ const Font* GlueRenderer::font(const FontSpec& spec, int px, int outline) const 
     return it == m_rasterised.end() ? nullptr : &it->second;
 }
 
-void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixelsPerUnit) {
-    ++m_drawCount;
-    for (const DrawItem& item : list.items()) {
-        // UI units, y up from the bottom -> pixels, y down from the top.
-        const Rect r{
+void GlueRenderer::resolveEditScroll(const DrawList& list, const Screen& screen, float pixelsPerUnit) {
+    // UI units, y up from the bottom -> pixels, y down from the top.
+    const auto rectOf = [&](const DrawItem& item) {
+        return Rect{
             .x = item.rect.left * pixelsPerUnit,
             .y = (screen.height - item.rect.top) * pixelsPerUnit,
             .w = (item.rect.right - item.rect.left) * pixelsPerUnit,
             .h = (item.rect.top - item.rect.bottom) * pixelsPerUnit,
         };
+    };
+    for (const DrawItem& item : list.items()) {
+        if (item.region == nullptr || item.region->type() != "FontString") {
+            continue;
+        }
+        Frame* edit = item.region->parent();
+        if (edit == nullptr || edit->type() != "EditBox" || edit->part("FontString") != item.region) {
+            continue;
+        }
+        const Rect text = rectOf(item);
+        edit->edit.visibleLeft = text.x;
+        edit->edit.visibleRight = text.x + text.w;
+        edit->edit.scrollPixels = editScrollPixels(*edit, *item.region, pixelsPerUnit, text.w);
+    }
+}
+
+void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixelsPerUnit) {
+    ++m_drawCount;
+    // UI units, y up from the bottom -> pixels, y down from the top.
+    const auto rectOf = [&](const DrawItem& item) {
+        return Rect{
+            .x = item.rect.left * pixelsPerUnit,
+            .y = (screen.height - item.rect.top) * pixelsPerUnit,
+            .w = (item.rect.right - item.rect.left) * pixelsPerUnit,
+            .h = (item.rect.top - item.rect.bottom) * pixelsPerUnit,
+        };
+    };
+    // DrawList adds a frame's textures before its FontStrings, so the caret would otherwise slide using the
+    // previous frame's scroll. Resolve every edit box's visible text first (orig: 0x00966710's layout pass).
+    resolveEditScroll(list, screen, pixelsPerUnit);
+    for (const DrawItem& item : list.items()) {
+        const Rect r = rectOf(item);
         if (item.minimap != nullptr) {
             if (m_minimap) {
                 m_minimap(item, r);
@@ -136,7 +170,7 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
         } else if (item.region->type() == "FontString") {
             drawText(item, r, pixelsPerUnit);
         } else {
-            drawTexture(item, r);
+            drawTextureOrCaret(item, r);
         }
     }
     // Forget the font strings no longer shown (hidden, or gone and their address maybe reused), now and
@@ -176,6 +210,59 @@ const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float 
     return laid.glyphs != nullptr ? &laid : nullptr;
 }
 
+float GlueRenderer::editScrollFromWidths(float prefixPixels, float boxWidthPixels, float previousScroll,
+                                         float pixelsPerUnit) {
+    if (boxWidthPixels <= 0.0f) {
+        return previousScroll;
+    }
+    // The visible text ends 0.8 UI units short of the box's right edge (0x0096689a: DDC_GetWidthScale *
+    // 1024 / 1024, then FUN_0047c070 at 4:3). The caret may still move inside this window without scrolling.
+    const float visibleEnd = previousScroll + std::max(0.0f, boxWidthPixels - 0.8f * pixelsPerUnit);
+    if (prefixPixels < previousScroll) {
+        return std::max(0.0f, prefixPixels - 0.25f * boxWidthPixels);
+    }
+    if (prefixPixels > visibleEnd) {
+        return std::max(0.0f, prefixPixels - 0.75f * boxWidthPixels);
+    }
+    return previousScroll;
+}
+
+float GlueRenderer::editScrollPixels(const Frame& edit, const Region& shown, float pixelsPerUnit, float width) const {
+    std::string_view prefix = shown.text;
+    if (edit.edit.password) {
+        // The FontString shows one '*' a character, but the caret is a byte offset into the real text.
+        const std::string_view text = edit.text();
+        std::size_t letters = 0;
+        for (std::size_t at = 0; at < std::min(edit.edit.cursor, text.size()); at += core::utf8Length(text, at)) {
+            ++letters;
+        }
+        prefix = prefix.substr(0, std::min(letters, prefix.size()));
+    } else {
+        prefix = prefix.substr(0, std::min(edit.edit.cursor, prefix.size()));
+    }
+    // The caret's anchor offset is in the frame's own scale (layout.cpp), as is the resolved text rect;
+    // font measurement is in unscaled UI units, so bring it into the same pixels before comparing.
+    const float scaledPixelsPerUnit = pixelsPerUnit * effectiveScale(shown);
+    const auto size = m_fonts->measure(shown.font, prefix, pixelsPerUnit);
+    if (!size) {
+        return edit.edit.scrollPixels;
+    }
+    return editScrollFromWidths(size->first * scaledPixelsPerUnit, width, edit.edit.scrollPixels, scaledPixelsPerUnit);
+}
+
+void GlueRenderer::drawTextureOrCaret(const DrawItem& item, const Rect& r) {
+    // An edit box's caret is anchored to the text's unscrolled width; slide it with the text so it stays where
+    // the visible characters end (orig: CSimpleEditBox's cursor, 0x00967670).
+    Rect drawn = r;
+    if (const Frame* edit = item.region->parent(); edit != nullptr && edit->part("EditCursor") == item.region) {
+        drawn.x -= edit->edit.scrollPixels;
+        if (drawn.x < edit->edit.visibleLeft || drawn.x + drawn.w > edit->edit.visibleRight) {
+            return;
+        }
+    }
+    drawTexture(item, drawn);
+}
+
 void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
     const Region& region = *item.region;
     const glm::vec3 tint(region.vertexColor);
@@ -206,6 +293,13 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
 void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit) {
     const Region& region = *item.region;
     const FontSpec& spec = region.font;
+    const Frame* edit = region.parent();
+    const bool editText = edit != nullptr && edit->type() == "EditBox" && edit->part("FontString") == &region;
+    const float scroll = editText ? edit->edit.scrollPixels : 0.0f;
+    // Only edit boxes clip: other FontStrings are sized to their text and the client's layout is still being
+    // filled in for some of them (T-0469's realm name has a Size of 1 and LEFT/RIGHT anchors).
+    const float clipLeft = editText ? r.x : std::numeric_limits<float>::lowest();
+    const float clipRight = editText ? r.x + r.w : std::numeric_limits<float>::max();
     // The client wraps to the width the anchors resolve to, not the FontString's own size field: the
     // character screen's realm name has <Size x="1"/> and LEFT/RIGHT anchors, and stays on one line
     // across the box on the original (T-0469).
@@ -240,22 +334,22 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     };
     for (std::size_t i = 0; i < layout.lines.size(); ++i) {
         const TextLayout::Line& line = layout.lines[i];
-        const glm::vec2 pen{std::floor(lineLeft(spec, r, line.width)) - static_cast<float>(shadowPen),
+        const glm::vec2 pen{std::floor(lineLeft(spec, r, line.width)) - static_cast<float>(shadowPen) - scroll,
                             top + static_cast<float>(i * layout.lineStep) + ascent};
         const auto placed = all.subspan(line.first, line.count);
         if (hasShadow) {
-            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient);
+            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient, clipLeft, clipRight);
         }
         if (outline != nullptr) {
-            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient);
+            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient, clipLeft, clipRight);
         }
-        drawGlyphs(glyphs, placed, pen, color, gradient);
+        drawGlyphs(glyphs, placed, pen, color, gradient, clipLeft, clipRight);
         gradient.first += static_cast<int>(placed.size());
     }
 }
 
 void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen,
-                              glm::vec4 tint, const GlyphGradient& gradient) {
+                              glm::vec4 tint, const GlyphGradient& gradient, float clipLeft, float clipRight) {
     int index = gradient.first;
     for (const auto& g : placed) {
         glm::vec4 faded = tint;
@@ -265,7 +359,13 @@ void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Gl
                 gradient.alpha > 0 ? tint.a * static_cast<float>(alpha) / static_cast<float>(gradient.alpha) : 0.0f;
         }
         if (faded.a > 0.0f) {
-            m_draw->glyph(glyphs, pen.x + static_cast<float>(g.x), pen.y, g.codepoint, faded);
+            const float x = pen.x + static_cast<float>(g.x);
+            const Font::Glyph* face = glyphs.glyph(g.codepoint);
+            const float left = x + (face != nullptr ? face->x : 0.0f);
+            if (face != nullptr && (left < clipLeft || left + face->w > clipRight)) {
+                continue;
+            }
+            m_draw->glyph(glyphs, x, pen.y, g.codepoint, faded);
         }
     }
 }

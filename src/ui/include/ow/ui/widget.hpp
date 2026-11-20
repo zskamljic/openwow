@@ -303,7 +303,12 @@ public:
         int maxBytes = 0;                  ///< SetMaxBytes: bytes, 0 = no limit
         std::array<float, 4> textInsets{}; ///< <TextInsets>, SetTextInsets: left, right, top, bottom
         float blink = 0.0f;                ///< seconds into the cursor's blink
-        bool multiLine = false;            ///< multiLine=, SetMultiLine: Up and Down move between lines (flag 2)
+        /// Pixels the shown text is scrolled left so the cursor stays inside the box (orig: the visible range
+        /// at CSimpleEditBox+0x2D0/+0x2D4, 0x009649d0). The renderer sets it, and the text rect it belongs to,
+        /// when it knows the resolved width; the caret is clipped to that rect.
+        float scrollPixels = 0.0f;
+        float visibleLeft = 0.0f, visibleRight = 0.0f;
+        bool multiLine = false; ///< multiLine=, SetMultiLine: Up and Down move between lines (flag 2)
         /// ignoreArrows=, SetAltArrowKeyMode (flag 0x10): the arrow keys work in the box only with Alt held;
         /// without, they go on to the key bindings (orig: the edit box's key handler 0x00967760).
         bool ignoreArrows = false;

@@ -52,6 +52,13 @@ public:
 
     // Draws the list between the Draw2d's begin() and end(). `screen` is in UI units.
     void draw(const DrawList& list, const Screen& screen, float pixelsPerUnit);
+    // The scroll rule an edit box uses to keep its cursor in view (T-0388); public so it can be tested
+    // without a GPU. The caret stays put while it is inside the visible window; outside, the client puts it
+    // at 0.25 or 0.75 of `boxWidthPixels` (0x00966710 -> 0x009649d0). `pixelsPerUnit` is the effective
+    // pixels per UI unit (including the frame's scale) and scales the 0.8-unit gap the client leaves at
+    // the right of the visible text (0x0096689a).
+    [[nodiscard]] static float editScrollFromWidths(float prefixPixels, float boxWidthPixels, float previousScroll,
+                                                    float pixelsPerUnit);
 
 private:
     // A font string laid out, kept until what it was laid out from changes: text is laid out again only
@@ -75,7 +82,16 @@ private:
 
     // `region`'s text laid out for this screen in `wrap` UI units of width, or null when there is nothing to draw.
     const LaidText* laidOut(const Region& region, float pixelsPerUnit, float wrap);
+    // Resolve every edit box's visible text range before the draw loop: the caret is submitted before its
+    // FontString, so it would otherwise slide using the previous frame's scroll (orig: 0x00966710).
+    void resolveEditScroll(const DrawList& list, const Screen& screen, float pixelsPerUnit);
+    // Draws a texture, sliding an edit box's caret with its text and clipping it to the resolved text range.
+    void drawTextureOrCaret(const DrawItem& item, const Rect& r);
     void drawTexture(const DrawItem& item, const Rect& r);
+    // How far an edit box's text is scrolled left to keep its cursor inside `width` pixels (orig:
+    // CSimpleEditBox's 0x009649d0, called from its text layout 0x00966710). Zero when the font is unmeasurable.
+    [[nodiscard]] float editScrollPixels(const Frame& edit, const Region& shown, float pixelsPerUnit,
+                                         float width) const;
     void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
     // A FontString's SetAlphaGradient over one line (Region::gradientStart/Length): `first` is the line's first
     // glyph as gradientGlyphCount counts them, `alpha` the text colour's alpha byte the fade starts from.
@@ -85,8 +101,10 @@ private:
         int alpha = 255;
         int first = 0;
     };
+    // Glyphs outside [clipLeft, clipRight] are not submitted: the client draws a FontString's text inside its
+    // rectangle (CSimpleEditBox's visible range, 0x00966710).
     void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint,
-                    const GlyphGradient& gradient);
+                    const GlyphGradient& gradient, float clipLeft, float clipRight);
     // The font rasterised for `spec` at `px`, or its outline (`outline` pixels; 0: the glyphs).
     [[nodiscard]] const Font* font(const FontSpec& spec, int px, int outline) const;
 
