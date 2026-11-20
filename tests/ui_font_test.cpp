@@ -121,6 +121,10 @@ TEST_CASE("ui fonts: text measures what the original's does" * doctest::skip(!ow
         return fonts.measure(spec, text, kPixelsPerUnit, wrap).value_or(std::pair{-1.0f, -1.0f});
     };
     // OptionsFontSmall (10, shadow 1): 44 and 172 pixels by 16.
+    // GlueFontDisableLarge's 18 and outline (T-0469). A realm name with a PvP suffix stays on one
+    // line when it has LEFT/RIGHT anchors, even though its <Size x="1"/> makes GetWidth answer 1.
+    CHECK(size(font(18, 0), "Paradise (PVP)", 244.0f).second == doctest::Approx(17.92f));
+    CHECK(size(font(18, 0), "Paradise (PVP)", 1.0f).second == doctest::Approx(35.84f));
     CHECK(size(font(10, 1), "High").first == doctest::Approx(28.16f));
     CHECK(size(font(10, 1), "High").second == doctest::Approx(10.24f));
     CHECK(size(font(10, 1), "Game Sound Output").first == doctest::Approx(110.08f));

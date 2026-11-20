@@ -70,11 +70,11 @@ private:
         const Font* outlined = nullptr; // the outline's font, or null
         std::uint64_t drawn = 0;        // the last draw() that showed it
 
-        [[nodiscard]] bool laidFrom(const Region& region, float perUnit) const;
+        [[nodiscard]] bool laidFrom(const Region& region, float perUnit, float wrap) const;
     };
 
-    // `region`'s text laid out for this screen, or null when there is nothing to draw.
-    const LaidText* laidOut(const Region& region, float pixelsPerUnit);
+    // `region`'s text laid out for this screen in `wrap` UI units of width, or null when there is nothing to draw.
+    const LaidText* laidOut(const Region& region, float pixelsPerUnit, float wrap);
     void drawTexture(const DrawItem& item, const Rect& r);
     void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
     // A FontString's SetAlphaGradient over one line (Region::gradientStart/Length): `first` is the line's first

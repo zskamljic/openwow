@@ -146,17 +146,16 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
     }
 }
 
-bool GlueRenderer::LaidText::laidFrom(const Region& region, float perUnit) const {
+bool GlueRenderer::LaidText::laidFrom(const Region& region, float perUnit, float wrap) const {
     const FontSpec& spec = region.font;
     return text == region.text && file == spec.file && height == spec.height && spacing == spec.spacing &&
-           shadowX == spec.shadowX && outline == spec.outline && pixelsPerUnit == perUnit &&
-           wrapWidth == region.layout.width;
+           shadowX == spec.shadowX && outline == spec.outline && pixelsPerUnit == perUnit && wrapWidth == wrap;
 }
 
-const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float pixelsPerUnit) {
+const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float pixelsPerUnit, float wrap) {
     LaidText& laid = m_texts[&region];
     laid.drawn = m_drawCount;
-    if (!laid.laidFrom(region, pixelsPerUnit)) {
+    if (!laid.laidFrom(region, pixelsPerUnit, wrap)) {
         const FontSpec& spec = region.font;
         laid.text = region.text;
         laid.file = spec.file;
@@ -165,11 +164,10 @@ const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float 
         laid.shadowX = spec.shadowX;
         laid.outline = spec.outline;
         laid.pixelsPerUnit = pixelsPerUnit;
-        laid.wrapWidth = region.layout.width;
+        laid.wrapWidth = wrap;
         laid.glyphs = nullptr;
         laid.outlined = nullptr;
-        if (m_fonts->layout(spec, region.text, pixelsPerUnit, region.layout.width, laid.layout) &&
-            !laid.layout.lines.empty()) {
+        if (m_fonts->layout(spec, region.text, pixelsPerUnit, wrap, laid.layout) && !laid.layout.lines.empty()) {
             laid.glyphs = font(spec, laid.layout.px, 0);
             const int outlinePx = outlinePixels(spec.outline);
             laid.outlined = outlinePx > 0 ? font(spec, laid.layout.px, outlinePx) : nullptr;
@@ -208,7 +206,11 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
 void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit) {
     const Region& region = *item.region;
     const FontSpec& spec = region.font;
-    const LaidText* laid = region.text.empty() ? nullptr : laidOut(region, pixelsPerUnit);
+    // The client wraps to the width the anchors resolve to, not the FontString's own size field: the
+    // character screen's realm name has <Size x="1"/> and LEFT/RIGHT anchors, and stays on one line
+    // across the box on the original (T-0469).
+    const float wrap = std::max(0.0f, r.w / pixelsPerUnit);
+    const LaidText* laid = region.text.empty() ? nullptr : laidOut(region, pixelsPerUnit, wrap);
     if (laid == nullptr) {
         return;
     }

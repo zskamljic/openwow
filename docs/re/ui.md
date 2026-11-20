@@ -375,7 +375,9 @@ work on both.
 
 **A FontString's size** is its text's, measured as the client's font engine measures it, unless it has a
 width or height of its own (orig: 0x00483F30, 0x00484080). It is never below 1, so an empty string is 1x1.
-With a width of its own, the text wraps to it.
+With a width of its own, the text wraps to it. Wrapping uses the width its anchors resolve to, though: the
+character screen's `CharSelectRealmName` has `<Size x="1"/>` and LEFT/RIGHT anchors, so `GetWidth()` answers
+1 but a realm name with a PvP suffix is laid out across the whole box on one line (T-0469).
 
 **The measurement** (`ow::ui::FontMeasure`; orig: FUN_006C1430, FUN_006C8CC0, FUN_006C22F0). Everything is in
 whole pixels:
