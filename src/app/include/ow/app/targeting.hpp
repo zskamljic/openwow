@@ -21,6 +21,9 @@
 #include <unordered_map>
 #include <vector>
 
+namespace ow::client {
+class Session;
+}
 namespace ow::db {
 class Database;
 }
@@ -67,6 +70,15 @@ public:
     // scanned by 0x005D06A0 - and only then falls back to the template test. That is the reaction the
     // nameplates and CanAttack want.
     [[nodiscard]] int reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t other) const;
+    // The client's actual player branch (0x007251C0): a forced reaction wins, then a faction with a
+    // reputation index is unfriendly while at war and friendly otherwise (0x005D04B0), and only a
+    // faction without one falls through to the template test.
+    [[nodiscard]] int reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t other,
+                                         const client::Session& session) const;
+    // CGUnit_C_ReactionByTemplate 0x0071F770 when `other` is our player: a forced reaction by the viewer's
+    // Faction.dbc id wins, then a faction with a reputation index reacts at its rank, else by template.
+    [[nodiscard]] int reactionToPlayer(std::uint32_t viewerTemplate, std::uint32_t playerTemplate,
+                                       const client::Session& session) const;
     // The forced reactions, by Faction id (SMSG_SET_FORCED_REACTIONS): the server sends the whole
     // table, so this replaces it. An empty list clears it.
     void setForcedReactions(std::span<const net::ForcedReaction> reactions);
@@ -74,7 +86,8 @@ public:
 
 private:
     std::unordered_map<std::uint32_t, FactionTemplateInfo> m_templates;
-    std::flat_map<std::uint32_t, std::uint32_t> m_forced; // Faction id -> reaction level
+    std::flat_map<std::uint32_t, std::uint32_t> m_forced;               // Faction id -> reaction level
+    std::unordered_map<std::uint32_t, std::uint32_t> m_reputationIndex; // Faction id -> reputation index
 };
 
 // The base reputation of Faction.dbc reputation index `index` for a character of `race` and `cls`

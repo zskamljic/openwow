@@ -1,5 +1,6 @@
 #include "ow/app/targeting.hpp"
 
+#include "ow/client/session.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 
@@ -64,6 +65,18 @@ Factions Factions::load(const db::Database& db) {
         }
         out.add(row.getUInt32(S::kId), info);
     }
+    // Faction.dbc's reputation index (row +4) decides whether the player's reaction comes from standings
+    // (0x00718B30/0x005D04B0) or from the template test.
+    using F = db::schema::Faction;
+    const auto factions = db.table<F>();
+    if (factions) {
+        for (const auto row : factions->get()) {
+            const std::int32_t index = row.getInt32(F::kReputationIndex);
+            if (index >= 0 && static_cast<std::uint32_t>(index) < net::kFactionCount) {
+                out.m_reputationIndex.emplace(row.getUInt32(F::kId), static_cast<std::uint32_t>(index));
+            }
+        }
+    }
     return out;
 }
 
@@ -118,6 +131,40 @@ int Factions::reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t oth
         }
     }
     return reaction(playerTemplate, other);
+}
+
+int Factions::reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t other,
+                                 const client::Session& session) const {
+    const auto o = m_templates.find(other);
+    if (o != m_templates.end()) {
+        if (const auto forced = m_forced.find(o->second.faction); forced != m_forced.end()) {
+            return static_cast<int>(forced->second);
+        }
+        const auto repIndex = m_reputationIndex.find(o->second.faction);
+        if (repIndex != m_reputationIndex.end()) {
+            // 0x007251C0 returns unfriendly for at war and friendly otherwise, without using the rank;
+            // ReactionByTemplate (used when another unit looks at us) is the one that returns the rank.
+            const auto& standing = session.loginState().factionStandings.at(repIndex->second);
+            return (standing.flags & 0x2) != 0 ? kReactionUnfriendly : kReactionFriendly;
+        }
+    }
+    return reaction(playerTemplate, other);
+}
+
+int Factions::reactionToPlayer(std::uint32_t viewerTemplate, std::uint32_t playerTemplate,
+                               const client::Session& session) const {
+    const auto viewer = m_templates.find(viewerTemplate);
+    if (viewer == m_templates.end() || !m_templates.contains(playerTemplate)) {
+        return kReactionNeutral;
+    }
+    if (const auto forced = m_forced.find(viewer->second.faction); forced != m_forced.end()) {
+        return static_cast<int>(forced->second);
+    }
+    const auto repIndex = m_reputationIndex.find(viewer->second.faction);
+    if (repIndex != m_reputationIndex.end()) {
+        return session.reputationRank(repIndex->second);
+    }
+    return reaction(viewerTemplate, playerTemplate);
 }
 
 void Factions::setForcedReactions(std::span<const net::ForcedReaction> reactions) {

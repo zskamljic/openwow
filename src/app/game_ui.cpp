@@ -470,6 +470,161 @@ std::optional<std::uint32_t> HudWorld::factionGroup(std::uint32_t id) const {
     const auto* t = m_hud->factions().find(id);
     return t != nullptr ? std::optional(t->factionGroup) : std::nullopt;
 }
+
+// The reputation frame's view of the session's standings. The original rebuilds it at 0x005D2BC0 and on
+// 0x005D1880; we rebuild it lazily whenever its version changes.
+void HudWorld::syncReputation() const {
+    if (!m_reputationLoaded) {
+        if (m_db != nullptr) {
+            m_reputation.load(*m_db);
+        }
+        m_reputationLoaded = true;
+    }
+    if (m_reputationVersion == m_session->reputationVersion() && m_reputation.loaded()) {
+        return;
+    }
+    m_reputationVersion = m_session->reputationVersion();
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    const std::uint8_t race = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 0) : std::uint8_t{0};
+    const std::uint8_t cls = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
+    const auto watched = self != nullptr
+                             ? static_cast<std::int32_t>(self->u32(net::uf::PLAYER_FIELD_WATCHED_FACTION_INDEX))
+                             : std::int32_t{-1};
+    m_reputation.rebuild(m_session->loginState().factionStandings, race, cls, watched);
+    m_factionUpdate = true;
+}
+
+void HudWorld::syncWatchedFaction() const {
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    m_reputation.setWatchedIndex(self != nullptr
+                                     ? static_cast<std::int32_t>(self->u32(net::uf::PLAYER_FIELD_WATCHED_FACTION_INDEX))
+                                     : std::int32_t{-1});
+}
+
+int HudWorld::numFactions() const {
+    syncReputation();
+    return m_reputation.numFactions();
+}
+std::optional<ui::FactionInfo> HudWorld::factionInfo(int index) const {
+    syncReputation();
+    return m_reputation.info(index);
+}
+std::optional<ui::FactionInfo> HudWorld::factionInfoById(std::uint32_t id) const {
+    syncReputation();
+    return m_reputation.infoById(id);
+}
+std::optional<ui::WatchedFactionInfo> HudWorld::watchedFactionInfo() const {
+    syncReputation();
+    syncWatchedFaction();
+    return m_reputation.watchedInfo();
+}
+bool HudWorld::factionInactive(int index) const {
+    syncReputation();
+    return m_reputation.inactiveAt(index);
+}
+int HudWorld::selectedFaction() const {
+    syncReputation();
+    return m_reputation.selectedIndex();
+}
+void HudWorld::selectFaction(int index) {
+    syncReputation();
+    const auto id = m_reputation.factionIdAt(index);
+    m_reputation.selectFaction(id.value_or(0));
+}
+void HudWorld::setWatchedFactionIndex(int index) {
+    syncReputation();
+    m_session->setWatchedFaction(
+        index >= 1 && index <= m_reputation.numFactions() ? m_reputation.reputationIndexAt(index).value_or(-1) : -1);
+}
+void HudWorld::toggleFactionAtWar(int index) {
+    syncReputation();
+    // 0x005D0A10 and 0x005D1C10 refuse every visible row but the first, even other headers.
+    if (index != 1) {
+        return;
+    }
+    const auto repIndex = m_reputation.reputationIndexAt(index);
+    const auto info = m_reputation.info(index);
+    if (!repIndex || !info) {
+        return;
+    }
+    m_session->setFactionAtWar(static_cast<std::uint32_t>(*repIndex), !info->atWarWith);
+}
+void HudWorld::setFactionInactive(int index, bool inactive) {
+    syncReputation();
+    if (index != 1) {
+        return;
+    }
+    const auto repIndex = m_reputation.reputationIndexAt(index);
+    if (repIndex) {
+        m_session->setFactionInactive(static_cast<std::uint32_t>(*repIndex), inactive);
+    }
+}
+void HudWorld::collapseFactionHeader(int index) {
+    syncReputation();
+    const auto id = m_reputation.factionIdAt(index);
+    if (id && m_reputation.headerAt(index)) {
+        m_reputation.setCollapsed(*id, true);
+        m_factionUpdate = true;
+    } else {
+        m_reputation.setAllCollapsed(true);
+        m_factionUpdate = true;
+    }
+}
+void HudWorld::expandFactionHeader(int index) {
+    syncReputation();
+    const auto id = m_reputation.factionIdAt(index);
+    if (id && m_reputation.headerAt(index)) {
+        m_reputation.setCollapsed(*id, false);
+        m_factionUpdate = true;
+    } else {
+        m_reputation.setAllCollapsed(false);
+        m_factionUpdate = true;
+    }
+}
+void HudWorld::collapseAllFactionHeaders() {
+    syncReputation();
+    m_reputation.setAllCollapsed(true);
+    m_factionUpdate = true;
+}
+void HudWorld::expandAllFactionHeaders() {
+    syncReputation();
+    m_reputation.setAllCollapsed(false);
+    m_factionUpdate = true;
+}
+bool HudWorld::takeFactionUpdate() {
+    const bool update = m_factionUpdate;
+    m_factionUpdate = false;
+    return update;
+}
+
+std::vector<ui::FactionStandingEventView> HudWorld::takeFactionStandingEvents() {
+    syncReputation();
+    std::vector<ui::FactionStandingEventView> out;
+    for (const auto& packet : m_session->takeFactionStandingNotices()) {
+        ui::FactionStandingEventView view;
+        view.referBonus = packet.referBonus;
+        view.showIncrease = packet.showIncrease;
+        view.questLogUpdate = packet.questLogUpdate;
+        view.rankEffect = packet.rankEffect;
+        view.tutorialTrigger = packet.tutorialTrigger;
+        for (const auto& change : packet.changes) {
+            view.changes.push_back({
+                .reputationIndex = change.index,
+                .factionId = m_reputation.factionIdForIndex(static_cast<int>(change.index)).value_or(0),
+                .delta = change.delta,
+                .oldRank = change.oldRank,
+                .newRank = change.newRank,
+                .message = change.message,
+                .generic = change.generic,
+                .rankMessage = change.rankMessage,
+                .rankUp = change.rankUp,
+            });
+        }
+        out.push_back(std::move(view));
+    }
+    return out;
+}
+
 std::string_view HudWorld::creatureName(std::uint32_t entry) const {
     const auto* found = m_session->creatureName(entry, 0);
     return found != nullptr ? std::string_view(found->name) : std::string_view{};
@@ -1452,12 +1607,36 @@ void fireGroupLootEvents(ui::FrameScript& script, ui::GameWorld& world) {
 
 } // namespace
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) one branch per client world event, in dispatch order
 void GameUi::fireWorldEvents() {
     auto& script = m_ui->script();
+    auto& env = script.environment();
+    const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
     // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
     if (const std::uint64_t target = m_world->target(); target != m_target) {
         m_target = target;
         script.fireEvent("PLAYER_TARGET_CHANGED");
+    }
+    if (m_world->takeFactionUpdate()) {
+        script.fireEvent("UPDATE_FACTION");
+    }
+    // Standing changes (0x005D20A0): the client prints the two GlobalStrings lines, rebuilds the quest log
+    // on a rank change, fires a newly set tutorial bit, and always signals UPDATE_FACTION above.
+    const auto nameForFaction = [this](std::uint32_t id) {
+        const auto info = m_world->factionInfoById(id);
+        return info ? info->name : std::string{};
+    };
+    for (const auto& packet : m_world->takeFactionStandingEvents()) {
+        for (const auto& line : ui::factionStandingLines(packet, nameForFaction, globalText)) {
+            m_world->postChatLine(line);
+        }
+        if (packet.questLogUpdate) {
+            env.questLog.requestUpdate();
+        }
+        if (packet.tutorialTrigger) {
+            script.fireEvent("TUTORIAL_TRIGGER", std::array{ui::EventArg(static_cast<double>(0xF + 1))});
+        }
+        // packet.rankEffect is the rank-up visual (0x006F9260 kind 9); no effect player is wired yet.
     }
     for (const net::GroupEvent event : m_world->takeGroupEvents()) {
         switch (event) {
@@ -1476,7 +1655,6 @@ void GameUi::fireWorldEvents() {
     }
     fireAll(script, m_inventoryEvents.poll(*m_world));
     fireAll(script, m_actionEvents.poll(*m_world));
-    auto& env = script.environment();
     fireAll(script, env.loot.sync(*m_world), true);
     fireGroupLootEvents(script, *m_world);
     const auto subject = [&script] { return ui::questTextSubject(script.environment()); };
@@ -1512,7 +1690,6 @@ void GameUi::fireWorldEvents() {
         }
     }
     // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
-    const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
     fireCompanionEvents(script, *m_world, env.chat, globalText);
     for (const auto& line : m_world->takeChatLines()) {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
@@ -1528,6 +1705,7 @@ void GameUi::fireWorldEvents() {
         }
     }
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 void GameUi::update(float elapsed) {
     if (m_world != nullptr) {

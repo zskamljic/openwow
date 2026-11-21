@@ -1,7 +1,9 @@
+#include "session_fixture.hpp"
 #include "test_env.hpp"
 
 #include "ow/app/targeting.hpp"
 #include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
@@ -79,6 +81,62 @@ TEST_CASE("targeting: FactionTemplate.dbc reactions" * doctest::skip(!ow::test::
     CHECK(factions.reaction(25, 1) == kReactionNeutral); // the kobold's own side would say neutral
     CHECK(factions.reaction(1, 15) == kReactionNeutral);
     CHECK(factions.reaction(1, 35) == kReactionFriendly);
+}
+
+TEST_CASE("targeting: player reactions use forced, at-war and reputation ranks" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto factions = Factions::load(db);
+
+    std::optional<std::uint32_t> templateId;
+    std::optional<std::uint32_t> reputationIndex;
+    for (const auto row : db.table<ow::db::schema::FactionTemplate>()->get()) {
+        if (row.getUInt32(ow::db::schema::FactionTemplate::kFaction) == 469) {
+            templateId = row.getUInt32(ow::db::schema::FactionTemplate::kId);
+            break;
+        }
+    }
+    for (const auto row : db.table<ow::db::schema::Faction>()->get()) {
+        if (row.getUInt32(ow::db::schema::Faction::kId) == 469) {
+            reputationIndex = static_cast<std::uint32_t>(row.getInt32(ow::db::schema::Faction::kReputationIndex));
+            break;
+        }
+    }
+    REQUIRE(templateId.has_value());
+    REQUIRE(reputationIndex.has_value());
+
+    ow::test::SessionFixture fixture;
+    auto& session = fixture.session();
+    session.setReputationBaseLookup(
+        [index = *reputationIndex](std::uint32_t i, std::uint8_t, std::uint8_t) -> std::optional<std::int32_t> {
+            return i == index ? std::optional<std::int32_t>(0) : std::nullopt;
+        });
+    session.setGameUiInWorld();
+    const auto sendStanding = [&](std::uint8_t flags, std::int32_t standing) {
+        ow::core::ByteWriter w;
+        w.put(std::uint32_t{ow::net::kFactionCount});
+        for (std::uint32_t i = 0; i < ow::net::kFactionCount; ++i) {
+            w.put(static_cast<std::uint8_t>(i == *reputationIndex ? flags : 0))
+                .put(std::int32_t{i == *reputationIndex ? standing : 0});
+        }
+        fixture.deliver(ow::net::opcode::SMSG_INITIALIZE_FACTIONS, std::move(w).data());
+    };
+
+    // A faction with standings reacts friendly by rank when we look at it, and at its rank when it looks at us.
+    sendStanding(0, 4000);
+    CHECK(factions.reactionFromPlayer(1, *templateId, session) == kReactionFriendly);
+    CHECK(factions.reactionToPlayer(*templateId, 1, session) == 4);
+    // At war overrides friendliness from our side (0x007251C0), but not the rank ReactionByTemplate returns.
+    sendStanding(0x2, 4000);
+    CHECK(factions.reactionFromPlayer(1, *templateId, session) == kReactionUnfriendly);
+    CHECK(factions.reactionToPlayer(*templateId, 1, session) == 4);
+    // A forced reaction by the other unit's Faction.dbc id wins on both paths.
+    const std::vector<ow::net::ForcedReaction> forced{{.faction = 469, .reaction = 7}};
+    factions.setForcedReactions(forced);
+    CHECK(factions.reactionFromPlayer(1, *templateId, session) == 7);
+    CHECK(factions.reactionToPlayer(*templateId, 1, session) == 7);
 }
 
 TEST_CASE("targeting: Tab reach and order (orig 0x00524440, 0x005131D0)") {

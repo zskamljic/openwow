@@ -38,6 +38,50 @@ namespace ow::ui {
 /// and "%b" formats).
 using EventArg = std::variant<std::string, double, bool>;
 
+/// One visible row of the reputation frame (GetFactionInfo's 13 answers, 0x005D0DA0). The client's boolean
+/// answers are the number 1 or nil, so the Lua layer pushes them as flags; `standingID` is the rank plus one.
+struct FactionInfo {
+    std::string name, description;
+    int standingID = 0;
+    int barMin = 0, barMax = 0, barValue = 0;
+    bool atWarWith = false, canToggleAtWar = false;
+    bool isHeader = false, isCollapsed = false, hasRep = false, isWatched = false, isChild = false;
+};
+
+/// GetWatchedFactionInfo's five answers (0x005D1240).
+struct WatchedFactionInfo {
+    std::string name;
+    int standingID = 0;
+    int barMin = 0, barMax = 0, barValue = 0;
+};
+
+/// One entry of SMSG_SET_FACTION_STANDING (0x124) as the chat lines need it (0x005D20A0).
+struct FactionStandingChangeView {
+    std::uint32_t reputationIndex = 0;
+    std::uint32_t factionId = 0; ///< Faction.dbc id, for the name in the client's lines
+    std::int32_t delta = 0;
+    int oldRank = 0, newRank = 0;
+    bool message = false;     ///< whether 0x0050B8C0 printed a delta line at all
+    bool generic = false;     ///< 0x0050B8C0's "without the number" form
+    bool rankMessage = false; ///< the "You are now ..." line was allowed by the flags
+    bool rankUp = false;      ///< the rank increased, for the rank-up effect
+};
+
+/// The whole standing packet, taken once and posted as chat/events by GameUi::fireWorldEvents.
+struct FactionStandingEventView {
+    float referBonus = 0.0f;
+    bool showIncrease = false;
+    bool questLogUpdate = false;
+    bool rankEffect = false;      ///< 0x006F9260's effect kind 9, only with showIncrease and a rank increase
+    bool tutorialTrigger = false; ///< a newly set tutorial bit 0xF (0x00530840)
+    std::vector<FactionStandingChangeView> changes;
+};
+
+/// A rank-up visual's key (0x006F9260's effect kind 9, model "HARDCODED Reputation").
+struct FactionRankEffectView {
+    std::uint64_t unit = 0;
+};
+
 /// A group loot roll's chat line (client::LootRollNotice), once its item and player are cached.
 struct LootRollNoticeView {
     enum class Kind : std::uint8_t { Roll, Won, AllPassed };
@@ -315,6 +359,35 @@ public:
     [[nodiscard]] virtual const net::GuildInfo* guild(std::uint32_t /*id*/) const { return nullptr; }
     /// FactionTemplate.dbc's faction group of template `id` (the record's +0xC); nullopt without such a row.
     [[nodiscard]] virtual std::optional<std::uint32_t> factionGroup(std::uint32_t /*id*/) const { return std::nullopt; }
+
+    // --- reputation (T-0466): the visible faction list and what its Lua functions send ---------------------
+    /// GetNumFactions (0x005CFF20): the number of visible rows.
+    [[nodiscard]] virtual int numFactions() const { return 0; }
+    /// GetFactionInfo(index) / GetFactionInfoByID(id) (0x005D1150, 0x005D11E0).
+    [[nodiscard]] virtual std::optional<FactionInfo> factionInfo(int /*index*/) const { return std::nullopt; }
+    [[nodiscard]] virtual std::optional<FactionInfo> factionInfoById(std::uint32_t /*id*/) const {
+        return std::nullopt;
+    }
+    /// GetWatchedFactionInfo (0x005D1240): the player's watched reputation, if one is set.
+    [[nodiscard]] virtual std::optional<WatchedFactionInfo> watchedFactionInfo() const { return std::nullopt; }
+    /// IsFactionInactive(index) (0x005D0740) and GetSelectedFaction (0x005D0820), both one-based.
+    [[nodiscard]] virtual bool factionInactive(int /*index*/) const { return false; }
+    [[nodiscard]] virtual int selectedFaction() const { return 0; }
+    /// The visible index's actions. All take the client's one-based visible index, except SetSelectedFaction,
+    /// which takes the selected index directly (0x005D07B0), and the header collapse-all functions.
+    virtual void selectFaction(int /*index*/) {}
+    virtual void setWatchedFactionIndex(int /*index*/) {}
+    virtual void toggleFactionAtWar(int /*index*/) {}
+    virtual void setFactionInactive(int /*index*/, bool /*inactive*/) {}
+    virtual void collapseFactionHeader(int /*index*/) {}
+    virtual void expandFactionHeader(int /*index*/) {}
+    virtual void collapseAllFactionHeaders() {}
+    virtual void expandAllFactionHeaders() {}
+    /// UPDATE_FACTION (event 0x16A) since the last call, fired once per rebuild or standing packet.
+    [[nodiscard]] virtual bool takeFactionUpdate() { return false; }
+    /// Standing packets since the last call, with the Faction.dbc ids needed for their chat lines
+    /// (NetClient_HandleSetFactionStanding 0x005D20A0).
+    [[nodiscard]] virtual std::vector<FactionStandingEventView> takeFactionStandingEvents() { return {}; }
 
     // --- loot (T-0331): the server's window, the item cache, and what LootSlot/CloseLoot send ---------------
     /// The open loot window by the server's table slot (client::Session::lootWindow); nullopt for none.

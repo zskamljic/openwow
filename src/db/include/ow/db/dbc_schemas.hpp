@@ -747,6 +747,12 @@ struct Faction {
     static constexpr std::uint32_t kReputationRaceMask = 8;
     static constexpr std::uint32_t kReputationClassMask = 24;
     static constexpr std::uint32_t kReputationBase = 40;
+    // Four u32 reputation flags; bit 0x80 of an applicable pair is the "has a reputation bar" flag
+    // (0x005D0CE0). The frame also reads the parent (row +0x48) and the name (row +0x5C).
+    static constexpr std::uint32_t kReputationFlags = 56;
+    static constexpr std::uint32_t kParent = 72;
+    static constexpr std::uint32_t kName = 92;
+    static constexpr std::uint32_t kDescription = 160;
 };
 
 /// FactionGroup.dbc — 4 records, 20 fields, 80 bytes/record.

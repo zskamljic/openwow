@@ -35,6 +35,7 @@ add_library(ow_ui STATIC
     src/quest_frame.cpp
     src/quest_log_api.cpp
     src/quest_log.cpp
+    src/reputation_state.cpp
     src/loot_api.cpp
     src/message_frame.cpp
     src/movement_api.cpp

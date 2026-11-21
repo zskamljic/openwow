@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <format>
 #include <string>
@@ -214,6 +215,7 @@ bool isPlayerGuid(std::uint64_t guid) { return guid != 0 && (guid >> 60) == 0; }
 
 // The client's formatter (0x0076F0A0) over arguments already made text: %s, %d, %i and %u take the next one (or the
 // n-th for %n$s), %% is a percent sign. A missing argument is empty.
+// NOLINTBEGIN(readability-function-cognitive-complexity) one branch per client format specifier, in its order
 std::string fillFormat(std::string_view format, std::span<const std::string> args) {
     std::string out;
     out.reserve(format.size());
@@ -242,6 +244,26 @@ std::string fillFormat(std::string_view format, std::span<const std::string> arg
             which = position == 0 ? args.size() : position - 1;
             j = k + 1;
         }
+        // A float's precision ("%.1f" in the Refer-A-Friend line) is part of the format, not an argument;
+        // the argument is already the text the client's vsnprintf would have produced.
+        std::size_t spec = j;
+        if (spec < format.size() && format[spec] == '.') {
+            ++spec;
+            while (spec < format.size() && std::isdigit(static_cast<unsigned char>(format[spec])) != 0) {
+                ++spec;
+            }
+        }
+        if (spec < format.size() && (spec != j || format[spec] == 'f' || format[spec] == 'F') &&
+            (format[spec] == 'f' || format[spec] == 'F')) {
+            if (which < args.size()) {
+                out += args[which];
+            }
+            if (!positional) {
+                ++next;
+            }
+            i = spec;
+            continue;
+        }
         if (j < format.size() && (format[j] == 's' || format[j] == 'd' || format[j] == 'i' || format[j] == 'u')) {
             if (which < args.size()) {
                 out += args[which];
@@ -256,6 +278,7 @@ std::string fillFormat(std::string_view format, std::span<const std::string> arg
     }
     return out;
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 namespace {
 

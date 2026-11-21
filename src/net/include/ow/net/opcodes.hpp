@@ -127,6 +127,7 @@ inline constexpr std::uint32_t CMSG_SWAP_INV_ITEM = 0x10D;       // u8 dst slot,
 inline constexpr std::uint32_t SMSG_INVENTORY_CHANGE_FAILURE = 0x112; // 0x006E2E90 (inventory.hpp)
 inline constexpr std::uint32_t SMSG_INITIALIZE_FACTIONS = 0x122;      // the 128 faction standings (FUN_005D2E30)
 inline constexpr std::uint32_t SMSG_SET_FACTION_STANDING = 0x124;     // reputation changes (0x005D20A0)
+inline constexpr std::uint32_t CMSG_SET_FACTION_ATWAR = 0x125;        // u32 reputation index, u8 flags (0x005D0B30)
 inline constexpr std::uint32_t SMSG_SET_PROFICIENCY = 0x127;          // u8 item class, u32 subclass mask (FUN_006CDEB0)
 inline constexpr std::uint32_t CMSG_SET_ACTION_BUTTON = 0x128;
 inline constexpr std::uint32_t SMSG_ACTION_BUTTONS = 0x129;   // 144 action bar slots (FUN_006D8750)
@@ -305,6 +306,9 @@ inline constexpr std::uint32_t SMSG_SPLINE_MOVE_STOP_SWIM = 0x30C;
 inline constexpr std::uint32_t SMSG_SPLINE_MOVE_SET_RUN_MODE = 0x30D;
 inline constexpr std::uint32_t SMSG_SPLINE_MOVE_SET_WALK_MODE = 0x30E;
 inline constexpr std::uint32_t SMSG_SET_FACTION_ATWAR = 0x313; // u32 index, u8 flags (0x005D0850)
+// u32 faction id or -1 (0x005D0BA0) and u32 index, u8 inactive (0x005D1C10 / 0x005D1EE0).
+inline constexpr std::uint32_t CMSG_SET_FACTION_INACTIVE = 0x317;
+inline constexpr std::uint32_t CMSG_SET_WATCHED_FACTION = 0x318;
 inline constexpr std::uint32_t MSG_MOVE_TIME_SKIPPED = 0x319;
 inline constexpr std::uint32_t SMSG_SPLINE_MOVE_ROOT = 0x31A;
 inline constexpr std::uint32_t MSG_RAID_TARGET_UPDATE = 0x321; // u8 icon index, 0xFF clears (0x006D8Dxx)

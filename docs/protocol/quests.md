@@ -67,7 +67,7 @@ callbacks call it on `UNIT_FIELD_CHARMEDBY`/`SUMMONEDBY` (`0x00728D60`), `UNIT_F
 (`0x005D0850`, always) and `SMSG_SET_FACTION_STANDING` (`0x005D20A0`, once a packet when an entry's rank or at-war
 bit changed; docs/protocol/login-state.md), T-0457. The group packets (`SMSG_GROUP_LIST` through `0x0052D410` /
 `0x0052D6E0`, `SMSG_PARTY_COMMAND_RESULT`'s leave) and `FactionToggleAtWar` (`0x005D0A10`) call it too; openwow
-keeps no group or reputation frame yet (T-0467, T-0466). `0x005E1250` (an item entry) sends when a quest in the log
+keeps the party table (T-0467) and the reputation frame/state (T-0466). `0x005E1250` (an item entry) sends when a quest in the log
 needs the item (questcache record `+0x1C44`); besides the count it runs when an item of ours is named
 (`Item_AddToNameTable` `0x0070AA40`, only once `GameUI_EnterWorld` set `0x00BD0792`) and destroyed (`0x0070AFC0`).
 The quest log's failed timers send too: `0x005E5840` (`SMSG_QUESTUPDATE_FAILEDTIMER`) and `0x005E57E0` (each rebuild

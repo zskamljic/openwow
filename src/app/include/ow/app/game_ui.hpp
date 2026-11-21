@@ -25,6 +25,7 @@
 #include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/ui/inventory.hpp"
+#include "ow/ui/reputation_state.hpp"
 #include "ow/ui/script_vm.hpp"
 
 #include <SDL3/SDL_mouse.h>
@@ -83,6 +84,23 @@ public:
     [[nodiscard]] const net::CreatureName* creature(const object::Object& unit) const override;
     [[nodiscard]] const net::GuildInfo* guild(std::uint32_t id) const override;
     [[nodiscard]] std::optional<std::uint32_t> factionGroup(std::uint32_t id) const override;
+    // Reputation frame (T-0466): the session's standings and Faction.dbc, rebuilt when they change.
+    [[nodiscard]] int numFactions() const override;
+    [[nodiscard]] std::optional<ui::FactionInfo> factionInfo(int index) const override;
+    [[nodiscard]] std::optional<ui::FactionInfo> factionInfoById(std::uint32_t id) const override;
+    [[nodiscard]] std::optional<ui::WatchedFactionInfo> watchedFactionInfo() const override;
+    [[nodiscard]] bool factionInactive(int index) const override;
+    [[nodiscard]] int selectedFaction() const override;
+    void selectFaction(int index) override;
+    void setWatchedFactionIndex(int index) override;
+    void toggleFactionAtWar(int index) override;
+    void setFactionInactive(int index, bool inactive) override;
+    void collapseFactionHeader(int index) override;
+    void expandFactionHeader(int index) override;
+    void collapseAllFactionHeaders() override;
+    void expandAllFactionHeaders() override;
+    [[nodiscard]] bool takeFactionUpdate() override;
+    [[nodiscard]] std::vector<ui::FactionStandingEventView> takeFactionStandingEvents() override;
     [[nodiscard]] std::optional<Loot> loot() const override;
     [[nodiscard]] bool autoLoot() const override;
     [[nodiscard]] const net::ItemStats* item(std::uint32_t entry) const override;
@@ -242,6 +260,9 @@ public:
     [[nodiscard]] bool wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const override;
 
 private:
+    void syncReputation() const;
+    void syncWatchedFaction() const;
+
     client::Session* m_session;      // never null; the name caches ask the server, so not const
     bool m_equipmentManager = false; // the equipmentManager CVar (setEquipmentManager)
     Companions m_companions;
@@ -259,7 +280,11 @@ private:
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise
     const db::Database* m_db = nullptr;                                        // null: none
-    bool m_quit = false;                                                       // forceQuit
+    mutable ui::ReputationState m_reputation;                                  // rebuilt when the standings change
+    mutable std::uint64_t m_reputationVersion = 0;
+    mutable bool m_reputationLoaded = false;
+    mutable bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents
+    bool m_quit = false;                  // forceQuit
 };
 
 class GameUi {

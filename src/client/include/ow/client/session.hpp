@@ -336,6 +336,35 @@ public:
     void setReputationBaseLookup(ReputationBaseLookup lookup) { m_reputationBase = std::move(lookup); }
     // The standing rank of reputation index `index` (0x005D0600): 0 hated .. 7 exalted, 3 without a Faction.dbc row.
     [[nodiscard]] int reputationRank(std::uint32_t index) const;
+    /// Incremented whenever a faction packet changes the standings, so the UI can rebuild its cached list.
+    [[nodiscard]] std::uint64_t reputationVersion() const { return m_reputationVersion; }
+    /// One entry of SMSG_SET_FACTION_STANDING as the chat/rank lines need it (0x005D20A0). `generic` is the
+    /// client's "without the number" form, `rankMessage` the allowed "You are now ..." line, `newlyAdded` a row
+    /// the client had to add to its visible list first.
+    struct FactionStandingNotice {
+        std::uint32_t index = 0;
+        std::int32_t delta = 0;
+        int oldRank = 0, newRank = 0;
+        bool message = false, generic = false, rankMessage = false, rankUp = false, newlyAdded = false;
+    };
+    struct FactionStandingNoticePacket {
+        float referBonus = 0.0f;
+        bool showIncrease = false;
+        bool questLogUpdate = false;
+        bool rankEffect = false;
+        bool tutorialTrigger = false;
+        std::vector<FactionStandingNotice> changes;
+    };
+    /// Standing packets since the last call, in arrival order. The UI turns them into chat lines, a quest-log
+    /// rebuild, the rank-up effect and the tutorial event (0x005D20A0); no line is formatted here.
+    [[nodiscard]] std::vector<FactionStandingNoticePacket> takeFactionStandingNotices() {
+        return std::exchange(m_factionStandingNotices, {});
+    }
+    /// The three reputation-frame packets (0x005D0B30, 0x005D0BA0, 0x005D1C10). The arguments are the
+    /// Faction.dbc row's reputation index for at-war/inactive, and -1 to stop watching a faction.
+    void setFactionAtWar(std::uint32_t index, bool atWar);
+    void setWatchedFaction(std::int32_t index);
+    void setFactionInactive(std::uint32_t index, bool inactive);
 
     // Melee: ask the server to start (CMSG_ATTACKSWING) or stop (CMSG_ATTACKSTOP) attacking. As in
     // the client, the checks (range, facing, CanAttack) are ours to do before asking; the server
@@ -1144,6 +1173,8 @@ private:
     ReputationBaseLookup m_reputationBase;
     // Per reputation index: the base reputation (0x00C22B78 + index * 16), nullopt without a Faction.dbc row.
     std::array<std::optional<std::int32_t>, net::kFactionCount> m_reputationBases{};
+    std::uint64_t m_reputationVersion = 0;
+    std::vector<FactionStandingNoticePacket> m_factionStandingNotices; // takeFactionStandingNotices
     bool m_gameUiInWorld = false;
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.

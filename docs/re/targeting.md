@@ -81,8 +81,11 @@ human player's side (template 1, enemy groups 4|8) — and red in the client. op
 up the target template's Faction.dbc id and applies the server's forced reaction for that id, matching the
 client's table at `0x00C23494`. `0x005D06A0` scans that table; `0x0071F770` and the player branch of
 `0x007251C0` use it when a reaction involves the local player. This path feeds HUD nameplate colours and the
-attackability check. Reputation standings, duel/group/FFA reaction rules, and the other unit-to-unit paths
-remain unimplemented. The packet layouts and state are in [login-state.md](../protocol/login-state.md).
+attackability check. T-0466 adds the reputation part: `Factions::reactionFromPlayer` returns unfriendly while at
+war and friendly otherwise for a faction with a reputation index, and `Factions::reactionToPlayer` returns the
+viewer faction's rank through `Session::reputationRank`; both still let a forced reaction win. Duel/group/FFA
+rules and the other unit-to-unit paths remain unimplemented. The packet layouts and state are in
+[login-state.md](../protocol/login-state.md).
 
 ## Unit names
 

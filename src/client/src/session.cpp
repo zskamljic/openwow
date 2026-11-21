@@ -955,6 +955,7 @@ void Session::onInitializeFactions(const net::WorldPacket& p, std::uint32_t) {
     }
     // The client overwrites the records the packet has and keeps the rest (0x005D2E30).
     std::ranges::copy(factions->standings, m_loginState.factionStandings.begin());
+    ++m_reputationVersion;    // the client rebuilds the visible list here (0x005D2BC0)
     computeReputationBases(); // 0x005D2BC0
 }
 

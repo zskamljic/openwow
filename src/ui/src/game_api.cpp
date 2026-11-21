@@ -51,6 +51,59 @@ bool isPlayer(std::string_view unit) { return core::iequals(unit, "player"); }
 
 // --- the client and its CVars --------------------------------------------------------------------
 
+// GetText("token" [,gender] [,ordinal]) (orig: Script_GetText 0x0081B720, lookup 0x00819D40): the
+// GlobalStrings key with the locale's plural suffix and, for gender 3, "_FEMALE", then the same key
+// without the female suffix, the bare key with it, and finally the bare key. Missing strings are "".
+int getText(lua_State* L) {
+    const char* token = checkString(L, 1, R"(Usage: GetText("token" [,gender] [,ordinal]))");
+    const int gender = lua_isnumber(L, 2) != 0 ? static_cast<int>(lua_tonumber(L, 2)) : 0;
+    const int ordinal = lua_isnumber(L, 3) != 0 ? static_cast<int>(lua_tonumber(L, 3)) : -1;
+    // 0x00817D10: enUS picks the singular only for 1, its plural otherwise. The ordinal defaults to -1,
+    // so ordinary calls ask for the plural key first; the bare key is the last fallback.
+    const int form = ordinal == 1 ? 0 : 1;
+    std::string pluralSuffix;
+    if (form >= 1 && form <= 9) {
+        pluralSuffix = std::format("_P{}", form);
+    }
+    const std::string femaleSuffix = gender == 3 ? "_FEMALE" : "";
+
+    const auto find = [L](const std::string& key) -> std::optional<std::string> {
+        lua_getfield(L, LUA_GLOBALSINDEX, key.c_str());
+        const char* value = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : nullptr;
+        std::optional<std::string> out = value != nullptr ? std::optional(std::string(value)) : std::nullopt;
+        lua_pop(L, 1);
+        return out;
+    };
+    const std::string base(token);
+    const auto emit = [L, &find](const std::string& key) {
+        if (const auto value = find(key)) {
+            lua_pushstring(L, value->c_str());
+            return true;
+        }
+        return false;
+    };
+    std::string key = base;
+    key += pluralSuffix;
+    key += femaleSuffix;
+    if (emit(key)) {
+        return 1;
+    }
+    key.resize(base.size() + pluralSuffix.size());
+    if (emit(key)) {
+        return 1;
+    }
+    key = base;
+    key += femaleSuffix;
+    if (emit(key)) {
+        return 1;
+    }
+    if (emit(base)) {
+        return 1;
+    }
+    lua_pushliteral(L, "");
+    return 1;
+}
+
 // GetCVar("cvar") (orig: 0x00510040): the value, nil for an unknown one.
 int getCVar(lua_State* L) { return lua::getCVarValue(L, true, false); }
 // GetCVarBool("cvar") (orig: 0x005100C0): 1 when the value reads as true, else nil.
@@ -1153,6 +1206,134 @@ void registerNotWired(lua_State* L, FrameScript& script, std::index_sequence<I..
 
 // --- the tables ----------------------------------------------------------------------------------
 
+// --- reputation -----------------------------------------------------------------------------------
+
+// GetFactionInfo returns thirteen values; the client pushes the number 1 for its true flags and nil for
+// false (0x005D0DA0). A faction we do not know returns thirteen nils.
+int pushFactionInfo(lua_State* L, const std::optional<FactionInfo>& info) {
+    if (!info) {
+        pushNils(L, 13);
+        return 13;
+    }
+    lua_pushstring(L, info->name.c_str());
+    lua_pushstring(L, info->description.c_str());
+    lua_pushnumber(L, info->standingID);
+    lua_pushnumber(L, info->barMin);
+    lua_pushnumber(L, info->barMax);
+    lua_pushnumber(L, info->barValue);
+    pushFlag(L, info->atWarWith);
+    pushFlag(L, info->canToggleAtWar);
+    pushFlag(L, info->isHeader);
+    pushFlag(L, info->isCollapsed);
+    pushFlag(L, info->hasRep);
+    pushFlag(L, info->isWatched);
+    pushFlag(L, info->isChild);
+    return 13;
+}
+
+// GetNumFactions() (orig: 0x005CFF20) and GetFactionInfo(index) (0x005D1150).
+int getNumFactions(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua_pushnumber(L, world != nullptr ? world->numFactions() : 0);
+    return 1;
+}
+int getFactionInfo(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    return pushFactionInfo(L, world != nullptr ? world->factionInfo(checkInt(L, 1, "Usage: GetFactionInfo(index)"))
+                                               : std::nullopt);
+}
+// GetFactionInfoByID(id) (orig: 0x005D11E0).
+int getFactionInfoById(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const auto id = static_cast<std::uint32_t>(checkInt(L, 1, "Usage: GetFactionInfoByID(id)"));
+    return pushFactionInfo(L, world != nullptr ? world->factionInfoById(id) : std::nullopt);
+}
+// GetWatchedFactionInfo() (orig: 0x005D1240): name, standingID, bounds and value, or nil and four zeros.
+int getWatchedFactionInfo(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const auto info = world != nullptr ? world->watchedFactionInfo() : std::nullopt;
+    if (!info) {
+        lua_pushnil(L);
+        lua_pushnumber(L, 0);
+        lua_pushnumber(L, 0);
+        lua_pushnumber(L, 0);
+        lua_pushnumber(L, 0);
+        return 5;
+    }
+    lua_pushstring(L, info->name.c_str());
+    lua_pushnumber(L, info->standingID);
+    lua_pushnumber(L, info->barMin);
+    lua_pushnumber(L, info->barMax);
+    lua_pushnumber(L, info->barValue);
+    return 5;
+}
+// IsFactionInactive(index) (orig: 0x005D0740) and GetSelectedFaction (0x005D0820).
+int isFactionInactive(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const int index = checkInt(L, 1, "Usage: IsFactionInactive(index)");
+    return pushFlag(L, world != nullptr && world->factionInactive(index));
+}
+int getSelectedFaction(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua_pushnumber(L, world != nullptr ? world->selectedFaction() : 0);
+    return 1;
+}
+// The actions (orig: 0x005D07B0, 0x005D1420, 0x005D1390, 0x005D1EE0/0x005D1E50, 0x005D1F70/0x005D2000).
+int setSelectedFaction(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->selectFaction(checkInt(L, 1, "Usage: SetSelectedFaction(index)"));
+    }
+    return 0;
+}
+int setWatchedFactionIndex(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->setWatchedFactionIndex(checkInt(L, 1, "Usage: SetWatchedFactionIndex(index)"));
+    }
+    return 0;
+}
+int factionToggleAtWar(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->toggleFactionAtWar(checkInt(L, 1, "Usage: FactionToggleAtWar(index)"));
+    }
+    return 0;
+}
+int setFactionInactive(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->setFactionInactive(checkInt(L, 1, "Usage: SetFactionInactive(index)"), true);
+    }
+    return 0;
+}
+int setFactionActive(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->setFactionInactive(checkInt(L, 1, "Usage: SetFactionActive(index)"), false);
+    }
+    return 0;
+}
+int collapseFactionHeader(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->collapseFactionHeader(checkInt(L, 1, "Usage: CollapseFactionHeader(index)"));
+    }
+    return 0;
+}
+int expandFactionHeader(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->expandFactionHeader(checkInt(L, 1, "Usage: ExpandFactionHeader(index)"));
+    }
+    return 0;
+}
+int collapseAllFactionHeaders(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->collapseAllFactionHeaders();
+    }
+    return 0;
+}
+int expandAllFactionHeaders(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->expandAllFactionHeaders();
+    }
+    return 0;
+}
+
 constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "InviteUnit", .func = inviteUnit},
     {.name = "AcceptGroup", .func = acceptGroup},
@@ -1162,6 +1343,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "ForceLogout", .func = forceLogout},
     {.name = "ForceQuit", .func = forceQuit},
     // the client
+    {.name = "GetText", .func = getText}, // orig: 0x0081B720
     {.name = "GetCVar", .func = getCVar},
     {.name = "GetCVarBool", .func = getCVarBool},
     {.name = "GetCVarDefault", .func = getCVarDefault},
@@ -1254,6 +1436,22 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetWorldPVPQueueStatus", .func = getWorldPVPQueueStatus},
     {.name = "IsActiveBattlefieldArena", .func = nils2},
     {.name = "GetNumBattlegroundTypes", .func = returnZero}, // orig: 0x0054C870
+    // reputation (T-0466)
+    {.name = "GetNumFactions", .func = getNumFactions},
+    {.name = "GetFactionInfo", .func = getFactionInfo},
+    {.name = "GetFactionInfoByID", .func = getFactionInfoById},
+    {.name = "GetWatchedFactionInfo", .func = getWatchedFactionInfo},
+    {.name = "IsFactionInactive", .func = isFactionInactive},
+    {.name = "GetSelectedFaction", .func = getSelectedFaction},
+    {.name = "SetSelectedFaction", .func = setSelectedFaction},
+    {.name = "SetWatchedFactionIndex", .func = setWatchedFactionIndex},
+    {.name = "FactionToggleAtWar", .func = factionToggleAtWar},
+    {.name = "SetFactionInactive", .func = setFactionInactive},
+    {.name = "SetFactionActive", .func = setFactionActive},
+    {.name = "CollapseFactionHeader", .func = collapseFactionHeader},
+    {.name = "ExpandFactionHeader", .func = expandFactionHeader},
+    {.name = "CollapseAllFactionHeaders", .func = collapseAllFactionHeaders},
+    {.name = "ExpandAllFactionHeaders", .func = expandAllFactionHeaders},
     // groups, LFG, friends, chat
     {.name = "GetNumPartyMembers", .func = getNumPartyMembers}, // orig: 0x0052C110
     {.name = "GetNumRaidMembers", .func = returnZero},          // orig: 0x00572B40

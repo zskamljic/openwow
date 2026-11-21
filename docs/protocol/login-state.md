@@ -42,6 +42,9 @@ bit or rank changed, our player's reaction changes once after the entries (`0x00
 again: docs/protocol/quests.md "Who asks"). `SMSG_SET_FACTION_ATWAR` sets or clears the bit from the packet's `0x2`
 and always changes our reaction. Both index the table without a bound: an index of 128 or more is refused (an
 entry of the standing packet, the whole at-war packet). The standing packet's count is not bounded either; a read
-past the end keeps the last entry's values, which changes nothing, so we keep the whole entries. Not done yet: the
-reputation messages, the visible-faction list, `UPDATE_FACTION`, the quest log rebuild, and reactions from
-reputation (`Hud::reaction` reads only the faction templates and forced reactions): T-0466.
+past the end keeps the last entry's values, which changes nothing, so we keep the whole entries. T-0466: the
+standing handler records the delta/rank message flags, quest-log rebuild, rank-up visual flag and newly set
+tutorial bit; `Session::takeFactionStandingNotices()` passes them to `ui::factionStandingLines` and `GameUi`,
+which also fires `UPDATE_FACTION`. `ui::ReputationState` builds the visible list from Faction.dbc, with
+collapse/expand, watched and at-war state. `Factions::reactionFromPlayer` and `reactionToPlayer` apply forced
+reactions, at war and reputation ranks; the template test remains the fallback.

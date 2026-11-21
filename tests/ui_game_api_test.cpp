@@ -135,6 +135,18 @@ TEST_CASE("game API: the pure functions") {
     CHECK(ui.eval(R"(out = format("%1$d%%", 42))") == "42%");
 }
 
+TEST_CASE("game API: GetText uses the client's suffix lookup order (orig 0x0081B720)") {
+    GameUi ui;
+    REQUIRE(ui.vm.run("KEY = 'bare' KEY_P1 = 'plural' KEY_FEMALE = 'female' KEY_P1_FEMALE = 'plural female'", "test"));
+    REQUIRE(ui.vm.run("ONLY_FEMALE_FEMALE = 'female fallback' SINGULAR = 'one' SINGULAR_P1 = 'many'", "test"));
+    CHECK(ui.eval("out = GetText('KEY')") == "plural");
+    CHECK(ui.eval("out = GetText('KEY', 3)") == "plural female");
+    CHECK(ui.eval("out = GetText('KEY', nil, 1)") == "bare");
+    CHECK(ui.eval("out = GetText('SINGULAR')") == "many");
+    CHECK(ui.eval("out = GetText('ONLY_FEMALE', 3)") == "female fallback");
+    CHECK(ui.eval("out = GetText('NO_SUCH_KEY')") == "");
+}
+
 TEST_CASE("game API: no character data answers as the client does without it") {
     GameUi ui;
     CHECK(ui.eval("local a, b = UnitName('player') out = a .. tostring(b)") == "nil");

@@ -389,8 +389,8 @@ bool Hud::canAttack(const object::Object& o, const client::Session& session) con
     }
     // Not friendly (or better): CGUnit_C::IsFriendlyTo is UnitReaction(other) >= 4, so a neutral
     // unit is still attackable, exactly as in the client (orig: 0x00514050).
-    if (m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
-                                      o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE)) >= kReactionFriendly) {
+    if (m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
+                                      session) >= kReactionFriendly) {
         return false;
     }
     // Another player (or a pet) only when it is flagged for PvP.
@@ -481,7 +481,7 @@ void Hud::tab(client::Session& session, bool reverse) {
         if (const auto* o = session.objects().find(*next)) {
             log::debug("hud: tab -> {:#x} (template {} vs our {}, reaction {})", *next,
                        o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), selfTemplate,
-                       m_factions.reactionFromPlayer(selfTemplate, o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE)));
+                       m_factions.reactionFromPlayer(selfTemplate, o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), session));
         }
         setTarget(session, *next);
     }
@@ -1109,7 +1109,7 @@ int Hud::reactionOf(const object::Object& o, const client::Session& session) con
         return kReactionFriendly;
     }
     return m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
-                                         o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+                                         o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE), session);
 }
 
 namespace {
@@ -1809,7 +1809,12 @@ int Hud::reaction(const object::Object& unit, const object::Object& other, const
     if (subject->guid() == session.playerGuid()) {
         return reactionOf(other, session);
     }
-    return m_factions.reaction(subject->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE));
+    const std::uint32_t viewerTemplate = subject->u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
+    const std::uint32_t otherTemplate = other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
+    if (other.guid() == session.playerGuid()) {
+        return m_factions.reactionToPlayer(viewerTemplate, otherTemplate, session);
+    }
+    return m_factions.reaction(viewerTemplate, otherTemplate);
 }
 
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) {

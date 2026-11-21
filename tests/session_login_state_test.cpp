@@ -12,11 +12,112 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 using ow::test::SessionFixture;
 namespace opcode = ow::net::opcode;
+
+TEST_CASE("session: a standing packet records the original's chat, rank and tutorial decisions") {
+    using ow::net::uf::UNIT_FIELD_LEVEL;
+    SessionFixture f({{ow::net::uf::UNIT_FIELD_HEALTH, 100}, {UNIT_FIELD_LEVEL, 10}});
+    auto& session = f.session();
+    session.setReputationBaseLookup([](std::uint32_t index, std::uint8_t, std::uint8_t) -> std::optional<std::int32_t> {
+        return index == 5 ? std::optional<std::int32_t>(0) : std::nullopt;
+    });
+    session.setGameUiInWorld(); // computes the bases from the lookup, as GameUI_EnterWorld does
+
+    ow::core::ByteWriter init;
+    init.put(std::uint32_t{ow::net::kFactionCount});
+    for (std::uint32_t i = 0; i < ow::net::kFactionCount; ++i) {
+        init.put(static_cast<std::uint8_t>(i == 5 ? 0x1 : 0)).put(std::int32_t{0});
+    }
+    f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(init).data());
+
+    ow::core::ByteWriter standing;
+    standing.put(0.0f).put(std::uint8_t{1}).put(std::uint32_t{1}).put(std::uint32_t{5}).put(std::int32_t{4000});
+    f.deliver(opcode::SMSG_SET_FACTION_STANDING, std::move(standing).data());
+
+    auto notices = session.takeFactionStandingNotices();
+    REQUIRE(notices.size() == 1);
+    REQUIRE(notices[0].changes.size() == 1);
+    const auto& change = notices[0].changes[0];
+    CHECK(change.index == 5);
+    CHECK(change.delta == 4000);
+    CHECK(change.oldRank == 3);
+    CHECK(change.newRank == 4);
+    CHECK(change.message);
+    CHECK_FALSE(change.generic);
+    CHECK(change.rankMessage);
+    CHECK(change.rankUp);
+    CHECK_FALSE(change.newlyAdded);
+    CHECK(notices[0].showIncrease);
+    CHECK(notices[0].questLogUpdate);
+    CHECK(notices[0].rankEffect);
+    CHECK(notices[0].tutorialTrigger);
+    CHECK(session.loginState().tutorialFlags.at(0) == (1U << 15));
+    CHECK(session.loginState().factionStandings.at(5).flags == 0x1);
+    CHECK(session.takeFactionStandingNotices().empty());
+}
+
+TEST_CASE("session: outgoing faction packets obey the original's guards") {
+    using ow::net::uf::PLAYER_FIELD_WATCHED_FACTION_INDEX;
+    SessionFixture f({{ow::net::uf::UNIT_FIELD_HEALTH, 100}, {PLAYER_FIELD_WATCHED_FACTION_INDEX, 7}});
+    auto& session = f.session();
+    session.setReputationBaseLookup([](std::uint32_t index, std::uint8_t, std::uint8_t) -> std::optional<std::int32_t> {
+        return index == 5 ? std::optional<std::int32_t>(-4000) : std::nullopt;
+    });
+    session.setGameUiInWorld();
+    const auto setFlags = [&](std::uint8_t flags) {
+        ow::core::ByteWriter init;
+        init.put(std::uint32_t{ow::net::kFactionCount});
+        for (std::uint32_t i = 0; i < ow::net::kFactionCount; ++i) {
+            init.put(static_cast<std::uint8_t>(i == 5 ? flags : 0)).put(std::int32_t{0});
+        }
+        f.deliver(opcode::SMSG_INITIALIZE_FACTIONS, std::move(init).data());
+    };
+    setFlags(0x1);
+
+    const auto countSent = [&](std::uint32_t opcode) {
+        std::size_t n = 0;
+        for (const auto& sent : f.transport().sent()) {
+            n += sent.opcode == opcode;
+        }
+        return n;
+    };
+    const auto payloadOf = [&](std::uint32_t opcode) {
+        for (const auto& sent : f.transport().sent()) {
+            if (sent.opcode == opcode) {
+                return sent.payload;
+            }
+        }
+        return std::vector<std::uint8_t>{};
+    };
+
+    f.transport().clearSent();
+    session.setWatchedFaction(7); // already watching: no packet (0x005D0BA0)
+    CHECK(countSent(opcode::CMSG_SET_WATCHED_FACTION) == 0);
+    session.setWatchedFaction(5);
+    CHECK(countSent(opcode::CMSG_SET_WATCHED_FACTION) == 1);
+
+    f.transport().clearSent();
+    session.setFactionAtWar(5, false); // rank 1: the client refuses peace (0x005D0A10)
+    CHECK(countSent(opcode::CMSG_SET_FACTION_ATWAR) == 0);
+    setFlags(0x11); // flag 0x10: at war cannot be started
+    f.transport().clearSent();
+    session.setFactionAtWar(5, true);
+    CHECK(countSent(opcode::CMSG_SET_FACTION_ATWAR) == 1);
+    const auto warPayload = payloadOf(opcode::CMSG_SET_FACTION_ATWAR);
+    REQUIRE(warPayload.size() == 5);
+    CHECK(warPayload[4] == 0);
+
+    f.transport().clearSent();
+    setFlags(0x3);
+    f.transport().clearSent();
+    session.setFactionAtWar(5, false);
+    CHECK(countSent(opcode::CMSG_SET_FACTION_ATWAR) == 0); // rank 1 still refuses
+}
 
 TEST_CASE("session: login-time player state is kept") {
     SessionFixture f;
