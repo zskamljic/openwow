@@ -1405,8 +1405,12 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk
     if (const auto zoom = m_ui->cvars().getInt("minimapZoom")) {
         minimap.zoom = ui::minimapZoomLevel(*zoom);
     }
+    if (const auto texture = m_ui->cvars().getString("minimapPlayerTexture");
+        texture.has_value() && !texture->empty()) {
+        minimap.playerTexture = *texture;
+    }
     m_renderer.setMinimapPainter([this, &minimap](const ui::DrawItem& item, const ui::Rect& pixels) {
-        m_minimap.paint(item, pixels, minimap.zoom, minimap.mask, m_images);
+        m_minimap.paint(item, pixels, minimap.zoom, minimap.mask, minimap.playerTexture, m_minimap.facing(), m_images);
     });
     m_renderer.setModelPainter([this](const ui::DrawItem& item, const ui::Rect& pixels) {
         m_models.paint(*item.model, pixels, *m_draw, m_ui->script().environment().world);

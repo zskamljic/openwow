@@ -500,6 +500,7 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                     view = ow::app::MinimapView{
                         .mapDirectory = world->mapDirectory(),
                         .position = player->position(),
+                        .facing = player->orientation(),
                         .ambient = light.color(ow::world::LightColor::Ambient),
                         .direct = light.color(ow::world::LightColor::Direct),
                     };

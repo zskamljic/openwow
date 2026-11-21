@@ -34,6 +34,31 @@ TEST_CASE("minimap: SetZoom's levels and the radius of each") {
     CHECK(ow::ui::minimapRadius(5) == doctest::Approx(66.667f));
 }
 
+TEST_CASE("minimap: the player arrow's UVs turn with the facing") {
+    // Live 3.3.5a Texture:GetTexCoord() at facing 3.14 was UL (1.208232, 1.205980), LL (1.205980, -0.208232),
+    // UR (-0.205980, 1.208232), LR (-0.208232, -0.205980): the 8 values are UL, LL, UR, LR (0x0048E170's
+    // SetTexCoord usage string). Draw2d orders its corners UL, UR, LR, LL.
+    const auto south = ow::ui::minimapArrowUv(3.1400001049042f);
+    CHECK(south[0].x == doctest::Approx(1.2082320f).epsilon(1e-5));
+    CHECK(south[0].y == doctest::Approx(1.2059798f).epsilon(1e-5));
+    CHECK(south[1].x == doctest::Approx(-0.2059798f).epsilon(1e-5));
+    CHECK(south[1].y == doctest::Approx(1.2082320f).epsilon(1e-5));
+    CHECK(south[2].x == doctest::Approx(-0.2082320f).epsilon(1e-5));
+    CHECK(south[2].y == doctest::Approx(-0.2059798f).epsilon(1e-5));
+    CHECK(south[3].x == doctest::Approx(1.2059798f).epsilon(1e-5));
+    CHECK(south[3].y == doctest::Approx(-0.2082320f).epsilon(1e-5));
+    // Facing north puts the 0x00483120 corners outside 0..1 symmetrically; clamped sampling shows the arrow.
+    const auto north = ow::ui::minimapArrowUv(0.0f);
+    CHECK(north[0].x == doctest::Approx(-0.2071068f).epsilon(1e-5));
+    CHECK(north[0].y == doctest::Approx(-0.2071068f).epsilon(1e-5));
+    CHECK(north[1].x == doctest::Approx(1.2071068f).epsilon(1e-5));
+    CHECK(north[1].y == doctest::Approx(-0.2071068f).epsilon(1e-5));
+    CHECK(north[2].x == doctest::Approx(1.2071068f).epsilon(1e-5));
+    CHECK(north[2].y == doctest::Approx(1.2071068f).epsilon(1e-5));
+    CHECK(north[3].x == doctest::Approx(-0.2071068f).epsilon(1e-5));
+    CHECK(north[3].y == doctest::Approx(1.2071068f).epsilon(1e-5));
+}
+
 TEST_CASE("minimap: Northshire shows one tile at the default zoom") {
     // x -8913, y -137: col = floor((17066.667 - (y + 266.667)) / 533.333) = 31 (y - 266.667 gives 32), row 48 (49);
     // the block's corner (x -8533.333, y 533.333), the player at ((533.333 + 137), (-8533.333 + 8913)) / 1066.667.

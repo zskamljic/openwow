@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <numbers>
 
 namespace ow::ui {
 
@@ -123,6 +124,21 @@ std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& 
         };
     }
     return count;
+}
+
+std::array<glm::vec2, 4> minimapArrowUv(float facing) {
+    // 0x00483120: the offset from the texture's centre is (sin, -cos) rotated by `facing - pi/4`. WoW's
+    // Texture:GetTexCoord order is UL, LL, UR, LR - Script_SetTexCoord's 8-argument usage string (0x0048E170)
+    // names them UL, ULy, LLx, LLy, URx, URy, LRx, LRy. Draw2d wants UL, UR, LR, LL. Live check at facing 3.14:
+    // UL (1.208232, 1.205980), LL (1.205980, -0.208232), UR (-0.205980, 1.208232).
+    const float angle = facing - (std::numbers::pi_v<float> / 4.0f);
+    const float s = std::sin(angle);
+    const float c = std::cos(angle);
+    const glm::vec2 ul{s + 0.5f, 0.5f - c};
+    const glm::vec2 ll{0.5f - c, 0.5f - s};
+    const glm::vec2 ur{c + 0.5f, s + 0.5f};
+    const glm::vec2 lr{0.5f - s, c + 0.5f};
+    return {ul, ur, lr, ll};
 }
 
 glm::vec4 minimapTint(glm::vec3 ambient, glm::vec3 direct, float alpha) {

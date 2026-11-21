@@ -52,6 +52,7 @@ address	name	status	signature	reimpl	notes
 0x00482900	Math_FloatsDiffer	understood	bool __cdecl(float a, float b)		|a - b| >= kAngleEpsilon (2^-22)
 0x00482D10	CSimpleFont_SetFont	named	bool __thiscall(CSimpleFont* this, const char* file, float height, uint flags)	ow::ui::FontObject	creates the GX font (FUN_004BE9C0 -> FUN_006BDE80) when file, height or flags changed
 0x004830E0	CSimpleTexture_PostLoadXML	understood	void __fastcall(CSimpleTexture* this)	ow::ui::placeUnanchored	No point after the load: SetAllPoints(frame)
+0x00483120	CSimpleTexture_RotateTexCoords	understood	void __thiscall(CSimpleTexture* this, float facing, float cx, float cy)	ow::ui::minimapArrowUv	Writes the 8 UV floats at +0x140..+0x15c: angle facing-pi/4 (0x009EA28C), corners (s+cx, cy-c), (cx-c, cy-s), (c+cx, s+cy), (cx-s, c+cy); GetTexCoord's order is UL, LL, UR, LR. docs/re/minimap.md "The player arrow" (T-0424)
 0x004836D0	CSimpleFontString_PostLoadXML	understood	void __fastcall(CSimpleFontString* this)	ow::ui::placeUnanchored	No point after the load: LEFT, RIGHT or CENTER on the frame by justifyH
 0x00483E80	CSimpleFontString_GetStringWidth	reimpl	float __fastcall(CSimpleFontString* this)	ow::ui::FontMeasure::measure	cached at +0x100: FUN_004BDCD0(font +0xE8, text, height, shadow x +0x10C * scale) / scale
 0x00483F30	CSimpleFontString_GetWidth	reimpl	float __thiscall(CLayoutFrame* this)	ow::ui::FrameScript::updateTextSize	layout vfunc +0x28: the explicit width, else the string width, never below one unit
@@ -89,7 +90,7 @@ address	name	status	signature	reimpl	notes
 0x0048C610	Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1028
 0x0048C670	Script_GetTexture	named	void __cdecl(void* L)		Lua registration entry "GetTexture"; table 0x00ac1028
 0x0048C6F0	Script_SetTexture	named	void __cdecl(void* L)		Lua registration entry "SetTexture"; table 0x00ac1028
-0x0048C7F0	Script_GetTexCoord	named	void __cdecl(void* L)		Lua registration entry "GetTexCoord"; table 0x00ac1028
+0x0048C7F0	Script_GetTexCoord	named	void __cdecl(void* L)		Lua registration entry "GetTexCoord"; table 0x00ac1028. The eight values are UL, LL, UR, LR (T-0424; 0x0048E170's usage string).
 0x0048C860	Script_SetRotation	named	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00ac1028
 0x0048C9A0	Script_SetDesaturated	named	void __cdecl(void* L)		Lua registration entry "SetDesaturated"; table 0x00ac1028
 0x0048CA30	Script_IsDesaturated	named	void __cdecl(void* L)		Lua registration entry "IsDesaturated"; table 0x00ac1028
@@ -134,7 +135,7 @@ address	name	status	signature	reimpl	notes
 0x0048E010	Script_CanNonSpaceWrap	named	void __cdecl(void* L)		Lua registration entry "CanNonSpaceWrap"; table 0x00ac1118
 0x0048E080	Script_CanWordWrap	named	void __cdecl(void* L)		Lua registration entry "CanWordWrap"; table 0x00ac1118
 0x0048E0E0	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00ac1118
-0x0048E170	Script_SetTexCoord	named	void __cdecl(void* L)		Lua registration entry "SetTexCoord"; table 0x00ac1028
+0x0048E170	Script_SetTexCoord	named	void __cdecl(void* L)		Lua registration entry "SetTexCoord"; table 0x00ac1028. Usage: SetTexCoord(minX, maxX, minY, maxY) or SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy) (T-0424).
 0x0048E360	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00ac1118
 0x0048E430	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00ac1118
 0x0048E500	Script_SetNonSpaceWrap	named	void __cdecl(void* L)		Lua registration entry "SetNonSpaceWrap"; table 0x00ac1118
@@ -1659,12 +1660,14 @@ address	name	status	signature	reimpl	notes
 0x0057BAB0	Script_GetNumBankSlots	named	void __cdecl(void* L)		Lua registration entry "GetNumBankSlots"; table 0x00aceb7c
 0x0057BB30	Script_GetBankSlotCost	named	void __cdecl(void* L)		Lua registration entry "GetBankSlotCost"; table 0x00aceb7c
 0x0057BBC0	Script_PurchaseSlot	named	void __cdecl(void* L)		Lua registration entry "PurchaseSlot"; table 0x00aceb7c
+0x0057BCC0	CGMinimapFrame_SetPlayerFacing	understood	void __thiscall(void* this, float facing)	ow::app::MinimapView::facing	Stores facing at +0x2A4 and 0x00BEBA70, then rotates the arrow texture at +0x2A0 with 0x00483120; with rotateMinimap it passes 0 instead. docs/re/minimap.md "The player arrow" (T-0424)
 0x0057BEA0	CGMinimapFrame_PostLoadXML	named	void __thiscall(void* this, void* node, void* status)		vtable 0x00A11DD8 +0x5C: minimapPlayerTexture CVar must load; child MinimapCompassTexture -> this+0x2A8. docs/re/minimap.md
 0x0057BF50	Script_GetZoomLevels	named	void __cdecl(void* L)		Lua registration entry "GetZoomLevels"; table 0x00acebb8
 0x0057BF90	Script_GetZoom	named	void __cdecl(void* L)		Lua registration entry "GetZoom"; table 0x00acebb8
 0x0057BFD0	Script_SetZoom	named	void __cdecl(void* L)		Lua registration entry "SetZoom"; table 0x00acebb8
+0x0057C6A0	CGMinimapFrame_OnLayerUpdate	understood	void __thiscall(void* this)		CSimpleFrame's, then the active player's facing from object vtable +0x34 -> 0x0057BCC0 (the camera's facing without an object). docs/re/minimap.md "The player arrow" (T-0424)
 0x0057D5F0	Minimap_PlaceTileQuad	understood	void __thiscall(void* tile, ...)	ow::ui::minimapQuads	a tile slot's clipped quad: positions, tile uv (p - quarter min) * 2, mask uv (p - (c - r)) / 2r. docs/re/minimap.md
-0x0057DCA0	CGMinimapFrame_ctor	named	void* __thiscall(void* this, void* parent)		vtable 0x00A11DD8; blip quad sizes 0x00BEBA44..; first frame at 0x00BEBA88. docs/re/minimap.md
+0x0057DCA0	CGMinimapFrame_ctor	named	void* __thiscall(void* this, void* parent)		vtable 0x00A11DD8; blip quad sizes 0x00BEBA44..; first frame at 0x00BEBA88. docs/re/minimap.md. A CSimpleTexture child at +0x2A0 is the player arrow (T-0424).
 0x0057E100	Script_SetPlayerTexture	named	void __cdecl(void* L)		Lua registration entry "SetPlayerTexture"; table 0x00acebb8
 0x0057E1C0	Script_SetPlayerTextureHeight	named	void __cdecl(void* L)		Lua registration entry "SetPlayerTextureHeight"; table 0x00acebb8
 0x0057E280	Script_SetPlayerTextureWidth	named	void __cdecl(void* L)		Lua registration entry "SetPlayerTextureWidth"; table 0x00acebb8

@@ -16,7 +16,7 @@ FrameXML's `Minimap` (Minimap.xml: 140x140, `minimapPlayerModel="Interface\Minim
 |---|---|---|
 | +0x00 | 0x0057DFD0 | destructor |
 | +0x5C | 0x0057BEA0 | PostLoadXML: the `minimapPlayerTexture` CVar (else `Interface\Minimap\MinimapArrow.tga`) must load ("Invalid minimapPlayerTexture in Minimap.xml"); the child `MinimapCompassTexture` -> this+0x2A8 (turned with the facing when `rotateMinimap`) |
-| +0x78 | 0x0057C6A0 | OnLayerUpdate: CSimpleFrame's, then the player's facing (vtable +0x34) -> 0x0057BCC0 (this+0x2A4) |
+| +0x78 | 0x0057C6A0 | OnLayerUpdate: CSimpleFrame's, then the player's facing (object vtable +0x34) -> **0x0057BCC0** (this+0x2A4, then the arrow's UVs) |
 | +0x7C | 0x0057C720 | the mouse over the minimap (blip tooltips) |
 | +0x84 | 0x005832C0 | OnFrameRender(batch, layer): CSimpleFrame's (0x00490840) for the layer, then **for layer 0 (BACKGROUND) only** queues the draw callback 0x005832A0 -> **0x00581E80** |
 | +0x94 | 0x0057D580 | 0x0048F620 then CSimpleFrame's 0x00490980 |
@@ -30,6 +30,23 @@ So the map is drawn **after the frame's BACKGROUND regions and before its BORDER
 frame), `Interface\Minimap\POIIcons` (0x00BEBA3C), `ObjectIcons` (0x00BEBA38), `PartyRaidBlips` (0x00BEBA34), the
 vehicle icons (0x00BEBA04..), `Rotating-MinimapArrow` (0x00BEBA24), `-GuideArrow` (0x00BEBA2C), `-CorpseArrow`
 (0x00BEBA28), `-GroupArrow` (0x00BEBA20). Freed by 0x0057BD90.
+
+## The player arrow (T-0424)
+
+The `minimapPlayerModel` `.mdx` in Minimap.xml is **not** the 3.3.5a arrow: this build's arrow is a 40x40
+`CSimpleTexture` child at frame+0x2A0 (ctor 0x0057DCA0). `PostLoadXML` 0x0057BEA0 checks the
+`minimapPlayerTexture` CVar, default `Interface\Minimap\MinimapArrow.tga` (the `.tga` string at 0x00A11F00 is
+referenced here; the `.mdx` string 0x00A0B637 has no xref). Live 3.3.5a: `Minimap:GetRegions()` is one unnamed
+Texture, `GetWidth`/`GetHeight` 40, `GetPoint(1)` CENTER,CENTER,1.449,1.449.
+
+`OnLayerUpdate` 0x0057C6A0 reads the player's facing through the object's vtable +0x34 and calls `0x0057BCC0`, which
+stores it at +0x2A4 (and 0x00BEBA70) and rotates the arrow's UVs with **0x00483120** (unless `rotateMinimap`, when
+it passes 0 and the compass texture at +0x2A8 turns instead - T-0426). 0x00483120 writes eight floats at
+texture+0x140: angle `facing - pi/4` (0x009EA28C), centre 0.5, corners from `sin`/`cos`. Their order is the one
+`GetTexCoord` 0x0048C7F0 returns, **UL, LL, UR, LR** - proved by `SetTexCoord` 0x0048E170's usage string
+`SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy)`. At live facing 3.14 the values are UL
+(1.208232, 1.205980), LL (1.205980, -0.208232), UR (-0.205980, 1.208232), LR (-0.208232, -0.205980): the arrow
+points down.
 
 ## Zoom
 
@@ -89,12 +106,11 @@ The four tiles are a 2x2 block of ADT tiles (533.333 yards) around the player:
 lines starting `dir:` are skipped; otherwise the name up to the tab is the key (hashed, case-insensitively
 0x0076F640) and the part after the tab (at most 0x28 bytes) the file under `Textures\Minimap`.
 
-## Not done yet (T-0340 drew the outdoor tiles only)
+## Not done yet
 
-The player arrow (the `minimapPlayerModel` model, T-0424); blips, party members, POI arrows, tracking, pings and the
-mouse-over tooltips (T-0425); the indoor WMO maps (0x00581740, the 252 other tile slots) and `rotateMinimap`
-(T-0426). Ours loads a tile's texture synchronously when the block moves (IconCache-style), a brief hitch at a
-tile border.
+Blips, party members, POI arrows, tracking, pings and the mouse-over tooltips (T-0425); the indoor WMO maps
+(0x00581740, the 252 other tile slots) and `rotateMinimap` (T-0426). Ours loads a tile's texture synchronously
+when the block moves (IconCache-style), a brief hitch at a tile border.
 
 ## Ours (T-0340)
 
@@ -103,3 +119,11 @@ tile border.
 from the DrawList item the Minimap frame gets after its BACKGROUND layer. Checked against the original at
 Northshire (Owshield, 1920x1200, zoom 3): same tiles, placement and mask; colour within ~10% (each client's own
 light).
+
+### The arrow (T-0424)
+
+`ow::ui::minimapArrowUv` turns the texture's four UVs as 0x00483120 does; `MinimapView::facing` carries the
+player's orientation from `PlayerController::orientation()` and `MinimapMap::paint` draws the texture at the frame
+centre (40 UI units, offset 1.449) after the tiles, tinted by the item's alpha. `GameUi` reads the
+`minimapPlayerTexture` CVar and keeps the client's default when it is unset. Compared at 1920x1200 in Redridge
+(Owtwo, facing 3.14, zoom 3): the down arrow sits over the map centre in both clients. Captures stay outside git.

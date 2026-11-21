@@ -377,6 +377,8 @@ public:
         struct Minimap {
             int zoom = 3;
             std::string mask = R"(Textures\MinimapMask)";
+            // The minimapPlayerTexture CVar, else the client's default (orig: 0x0057BEA0).
+            std::string playerTexture = R"(Interface\Minimap\MinimapArrow.tga)";
         } minimap;
         /// The game tables and spells the stat functions read (stat_api.cpp), built from `world`'s database on
         /// first use.

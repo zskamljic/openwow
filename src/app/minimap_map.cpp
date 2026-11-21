@@ -72,7 +72,7 @@ ui::ImageId MinimapMap::tile(std::string_view directory, int col, int row) {
 }
 
 void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
-                       IconCache& masks) {
+                       std::string_view playerTexture, float facing, IconCache& masks) {
     if (!m_view || m_view->mapDirectory.empty()) {
         return;
     }
@@ -114,6 +114,22 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
             .h = w * (quad.max.y - quad.min.y),
         };
         m_draw->maskedImage(r, image, quad.uvMin, quad.uvMax, maskImage, quad.min, quad.max, tint);
+    }
+
+    // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the
+    // client turns its UVs with the player's facing and leaves the 40x40 quad where it is (0x0057BCC0 ->
+    // 0x00483120). Its 1.449-pixel offset is the live Texture:GetPoint() result.
+    if (const ui::ImageId arrow = masks.get(playerTexture); arrow != 0) {
+        const float scale = pixels.w / (item.rect.right - item.rect.left);
+        const float size = ui::kMinimapArrowSize * scale;
+        const float offset = ui::kMinimapArrowOffset * scale;
+        const ui::Rect r{
+            .x = pixels.x + (pixels.w - size) * 0.5f + offset,
+            .y = pixels.y + (pixels.h - size) * 0.5f - offset,
+            .w = size,
+            .h = size,
+        };
+        m_draw->image(r, arrow, ui::minimapArrowUv(facing), {1.0f, 1.0f, 1.0f, item.alpha}, {});
     }
 }
 

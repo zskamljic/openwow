@@ -2,8 +2,9 @@
 
 // The Minimap frame's map (T-0340, docs/re/minimap.md): the terrain tiles of the 2x2 ADT block around the player
 // (ui::minimapBlock), through the minimap's mask, tinted by the world's light, drawn into the frame's rect where the
-// draw list puts it (after the frame's BACKGROUND layer; orig: CGMinimapFrame's draw 0x00581E80). Outdoors only:
-// the indoor WMO maps, the player arrow, blips and the rest are not drawn yet (docs/re/minimap.md "Not done yet").
+// draw list puts it (after the frame's BACKGROUND layer; orig: CGMinimapFrame's draw 0x00581E80), then the player's
+// arrow, a centre-anchored texture turned with the facing (orig: 0x0057C6A0 / 0x00483120). Outdoors only: the
+// indoor WMO maps, blips and the rest are not drawn yet (docs/re/minimap.md "Not done yet").
 
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/minimap.hpp"
@@ -33,6 +34,7 @@ class IconCache;
 struct MinimapView {
     std::string_view mapDirectory; // Map.dbc's ("Azeroth"); must stay alive until the draw
     glm::dvec3 position{0.0};      // the player, world coordinates
+    float facing = 0.0f;           // the player's facing, radians; turns the arrow (orig: this+0x2A4)
     glm::vec3 ambient{0.0f};       // LightIntBand 1
     glm::vec3 direct{0.0f};        // LightIntBand 0
 };
@@ -45,8 +47,11 @@ public:
 
     // This frame's view, before the UI is drawn; nullopt draws no map (no player yet).
     void setView(std::optional<MinimapView> view) { m_view = view; }
-    // Draws the map of `item` (a DrawItem::minimap) into `pixels`, at `zoom`, through `mask` (an image of `masks`).
-    void paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask, IconCache& masks);
+    [[nodiscard]] float facing() const { return m_view ? m_view->facing : 0.0f; }
+    // Draws the map of `item` (a DrawItem::minimap) into `pixels`, at `zoom`, through `mask`, then the arrow from
+    // `playerTexture` (both images from `masks`), turned with `facing`.
+    void paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
+               std::string_view playerTexture, float facing, IconCache& masks);
 
 private:
     // One of the four tiles' textures (orig: the tile slots at 0x00BEBB10, +0x90): which tile it holds, and the
