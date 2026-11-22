@@ -677,9 +677,12 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         std::max(glm::length(step) * kPyramidHeight + fall, hovering ? (2.0f * hoverHeight) + rise : 0.0f) +
         kGatherMargin;
     m_triangles.clear();
-    const bool loaded =
-        collide(m_position, {-reach, -reach, -below},
-                {reach, reach, m_shape.height + m_shape.stepHeight + fall + rise + kGatherMargin}, m_triangles);
+    const glm::vec3 lo(-reach, -reach, -below);
+    const glm::vec3 hi(reach, reach, m_shape.height + m_shape.stepHeight + fall + rise + kGatherMargin);
+    const bool loaded = collide(m_position, lo, hi, m_triangles);
+    if (loaded) {
+        gatherWaterWalkCollision(lo, hi);
+    }
 
     glm::vec3 p(0.0f);
     if (!loaded) {
@@ -1484,6 +1487,33 @@ void PlayerController::gatherFlightCollision(const glm::vec3& lo, const glm::vec
             if (t.normal.z < 0.0f) {
                 t = CollisionTriangle::make(t.v[0], t.v[2], t.v[1]).value_or(t);
             }
+        }
+    }
+}
+
+// orig: CMovement_CollisionQueryFlags 0x0075E3D0's other liquid bit. WaterWalking (0x10000000) without Swimming
+// (0x200000) adds query flag 0x10000 when the movement's pitch (+0x24) is above -0.6457718 (0x00A37F60) or flags2
+// (+0x48) has 0x200. CMap_QueryCollision's liquid step (0x007A5A60 for chunks, 0x007C94B0 for WMO groups) then keeps
+// only LiquidType records with byte +8 & 0x4: World's waterWalkCollisionTriangles has already applied that filter.
+// A flier's 0x20000 is handled by gatherFlightCollision instead, where every liquid is kept.
+void PlayerController::gatherWaterWalkCollision(const glm::vec3& lo, const glm::vec3& hi) {
+    if (!waterWalking || !m_waterWalkCollision || m_flying || swimming()) {
+        return;
+    }
+    // The server's SMSG_MOVE_WATER_WALK/LAND_WALK flag is what CMovement's MovementFlags bit holds; the
+    // remaining flags (including Swimming) come from this frame's move state. m_move.pitch is the pitch our
+    // mover reports (0 on the ground), i.e. CMovement+0x24, so the comparison is the client's.
+    const std::uint32_t flags = movementFlags() | waterWalkFlag::kMovement;
+    if (!waterWalkAddsLiquids(flags, moverFlags2, m_move.pitch)) {
+        return;
+    }
+    const auto first = static_cast<std::ptrdiff_t>(m_triangles.size());
+    m_waterWalkCollision(m_position, lo, hi, m_triangles);
+    // Our liquid grid's triangles face down; the ground step needs them face up, as the client's 0x10000 query gives
+    // them. A callback that already returns them up-facing is left alone.
+    for (auto& t : std::ranges::subrange(m_triangles.begin() + first, m_triangles.end())) {
+        if (t.normal.z < 0.0f) {
+            t = CollisionTriangle::make(t.v[0], t.v[2], t.v[1]).value_or(t);
         }
     }
 }

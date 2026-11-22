@@ -283,6 +283,10 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     player.setLiquidCollisionFn(
         [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                std::vector<world::CollisionTriangle>& out) { m_world->liquidCollisionTriangles(origin, lo, hi, out); });
+    player.setWaterWalkCollisionFn([this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                          std::vector<world::CollisionTriangle>& out) {
+        m_world->waterWalkCollisionTriangles(origin, lo, hi, out);
+    });
     player.setFlightBoundsFn(
         [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                std::vector<world::CollisionTriangle>& out) { m_world->flightBoundTriangles(origin, lo, hi, out); });

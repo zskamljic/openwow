@@ -283,6 +283,14 @@ public:
         m_liquidGrid.triangles(origin, lo, hi, out);
         m_liquidGrid.wmoTriangles(origin, lo, hi, out);
     }
+    // Only the liquids the water-walking query keeps: query flag 0x10000 without 0x20000 keeps instances whose
+    // LiquidType record has byte +8 & 0x4 (0x007A5A60 for MH2O, 0x007C94B0 for MLIQ; T-0464). A swimmer's or
+    // flier's 0x20000 takes every liquid, which is what liquidCollisionTriangles above returns.
+    void waterWalkCollisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                     std::vector<CollisionTriangle>& out) const {
+        m_liquidGrid.triangles(origin, lo, hi, out, true);
+        m_liquidGrid.wmoTriangles(origin, lo, hi, out, true);
+    }
     // The flight bounds' triangles in the box (TerrainCollision::flightBoundTriangles): what a flier collides with
     // besides the world (the query flag 0x200 CMovement_CollisionQueryFlags adds for Flying).
     void flightBoundTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,

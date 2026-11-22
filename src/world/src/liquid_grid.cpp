@@ -1,4 +1,5 @@
 #include "ow/world/liquid_grid.hpp"
+#include "ow/world/liquid.hpp"
 #include "ow/world/scene_collision.hpp"
 
 #include "ow/core/log.hpp"
@@ -27,7 +28,7 @@ float interpolate(const std::vector<float>& heights, int columns, int row, int c
 
 } // namespace
 
-void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
+void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt, const LiquidTypes* types) {
     std::vector<TileLiquid> liquids;
     liquids.reserve(adt.liquids.size());
     for (const auto& l : adt.liquids) {
@@ -38,6 +39,7 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
         TileLiquid copy;
         copy.chunkOrigin = {static_cast<double>(chunk.position[0]), static_cast<double>(chunk.position[1])};
         copy.type = l.type;
+        copy.waterWalkable = types != nullptr && (types->find(l.type).flags & LiquidTypes::kFlagWaterWalkable) != 0;
         copy.vertexFormat = l.vertexFormat;
         copy.minHeight = l.minHeight;
         copy.x = l.x;
@@ -67,7 +69,7 @@ void LiquidGrid::addTile(int tx, int ty, const formats::AdtFile& adt) {
 void LiquidGrid::removeTile(int tx, int ty) { m_tiles.erase(tileKey(tx, ty)); }
 
 void LiquidGrid::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
-                              const glm::mat3& rotation, std::uint32_t owner) {
+                              const glm::mat3& rotation, std::uint32_t owner, const LiquidTypes* types) {
     if (liquid.tiles.empty() || type == 0) {
         return;
     }
@@ -78,6 +80,7 @@ void LiquidGrid::addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t ty
     grid.yTiles = liquid.yTiles;
     grid.corner = liquid.corner;
     grid.type = type;
+    grid.waterWalkable = types != nullptr && (types->find(type).flags & LiquidTypes::kFlagWaterWalkable) != 0;
     grid.heights = liquid.heights;
     grid.tiles = liquid.tiles;
     grid.position = position;
@@ -155,7 +158,7 @@ LiquidSurface LiquidGrid::surfaceAt(const glm::dvec2& xz) const {
 }
 
 void LiquidGrid::triangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                           std::vector<CollisionTriangle>& out) const {
+                           std::vector<CollisionTriangle>& out, bool waterWalkableOnly) const {
     const glm::dvec3 low = origin + glm::dvec3(lo);
     const glm::dvec3 high = origin + glm::dvec3(hi);
     // Only the tiles under the box: a tile's instances never reach past it (surfaceAt).
@@ -168,6 +171,9 @@ void LiquidGrid::triangles(const glm::dvec3& origin, const glm::vec3& lo, const 
                 continue;
             }
             for (const auto& l : it->second) {
+                if (waterWalkableOnly && !l.waterWalkable) {
+                    continue;
+                }
                 appendTriangles(l, origin, low, high, out);
             }
         }
@@ -241,10 +247,13 @@ template <typename Grid> std::array<int, 4> wmoTileRange(const Grid& g, const gl
 } // namespace
 
 void LiquidGrid::wmoTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                              std::vector<CollisionTriangle>& out) const {
+                              std::vector<CollisionTriangle>& out, bool waterWalkableOnly) const {
     const glm::dvec3 low = origin + glm::dvec3(lo);
     const glm::dvec3 high = origin + glm::dvec3(hi);
     for (const auto& g : m_wmos) {
+        if (waterWalkableOnly && !g.waterWalkable) {
+            continue;
+        }
         appendWmoTriangles(g, origin, low, high, out);
     }
 }

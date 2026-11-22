@@ -146,6 +146,19 @@ PlayerInput forward() {
 
 } // namespace
 
+TEST_CASE("player: water-walking query flag needs WaterWalking, not Swimming and pitch or flags2 0x200 (T-0464)") {
+    using namespace waterWalkFlag;
+    // CMovement_CollisionQueryFlags 0x0075E3D0: flags & 0x10000000, !flags & 0x200000, and
+    // (CMovement+0x24 > -0.6457718 [0x00A37F60] || flags2 & 0x200).
+    CHECK(waterWalkAddsLiquids(kMovement, 0, 0.0f));
+    CHECK_FALSE(waterWalkAddsLiquids(0, 0, 0.0f));
+    CHECK_FALSE(waterWalkAddsLiquids(kMovement | kSwimming, 0, 0.0f));
+    CHECK_FALSE(waterWalkAddsLiquids(kMovement, 0, kMinPitch)); // strict >
+    CHECK(waterWalkAddsLiquids(kMovement, 0, kMinPitch + 0.01f));
+    CHECK(waterWalkAddsLiquids(kMovement, kPitch2, -1.0f));
+    CHECK_FALSE(waterWalkAddsLiquids(kMovement | kSwimming, kPitch2, 0.0f));
+}
+
 TEST_CASE("player: running, walking backwards, turning") {
     TestWorld ground;
     ground.floor(5.0);
@@ -1390,4 +1403,37 @@ TEST_CASE("player: MovementFlags2 0x4000 drops only the liquids from a flier's q
     run(pc, down, world, 8.0f);
     CHECK(pc.flying());
     CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
+}
+
+TEST_CASE("player: water walking makes flag-4 liquid surfaces walkable ground (T-0464)") {
+    // orig: query flag 0x10000 adds only LiquidType flag-4 instances (0x007A5A60 / 0x007C94B0) as ground for the
+    // ground step. Our grid supplies the filter; this test supplies the already-filtered, up-facing surface.
+    TestWorld world;
+    world.floor(-10.0);
+    TestWorld surface; // up-facing, as gatherWaterWalkCollision turns our liquid triangles
+    surface.quad({-50, -50, 0}, {50, -50, 0}, {50, 50, 0}, {-50, 50, 0}, {0, 0, 1});
+    const auto liquid = surface.collide();
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    pc.setWaterWalkCollisionFn([&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                   std::vector<CollisionTriangle>& out) { liquid(origin, lo, hi, out); });
+
+    // Without the server's WaterWalking flag the liquid is not in the query: we fall to the lake bed.
+    run(pc, forward(), world, 1.0f);
+    INFO("z without water walking ", pc.position().z);
+    CHECK(pc.position().z < -5.0f);
+    CHECK(pc.position().z > -10.1f);
+
+    // With it, the surface is ground: the walk stays on it at z = 0.
+    pc.teleport({0.0, 0.0, 0.0}, 0.0f);
+    pc.waterWalking = true;
+    run(pc, forward(), world, 1.0f);
+    INFO("z while water walking ", pc.position().z);
+    CHECK(pc.position().z == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK(pc.position().x > 5.0f);
+    CHECK_FALSE(pc.swimming());
+
+    // SMSG_MOVE_LAND_WALK takes the surface away again.
+    pc.waterWalking = false;
+    run(pc, kNoKeys, world, 1.0f);
+    CHECK(pc.position().z == doctest::Approx(-10.0f).epsilon(0.1));
 }

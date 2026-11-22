@@ -19,6 +19,26 @@
 
 namespace ow::world {
 
+// MovementFlags and MovementFlags2 bits the client's water-walking collision query reads
+// (CMovement_CollisionQueryFlags 0x0075E3D0). Kept here so ow_world needs no dependency on ow/net.
+namespace waterWalkFlag {
+inline constexpr std::uint32_t kMovement = 0x10000000; // WaterWalking, SMSG_MOVE_WATER_WALK
+inline constexpr std::uint32_t kSwimming = 0x200000;   // the query refuses to add liquids while swimming
+inline constexpr std::uint16_t kPitch2 = 0x0200;       // flags2 bit accepted instead of a high pitch
+// CMovement +0x24 is the movement's pitch; 0x00A37F60 holds -0.6457718f (-37 degrees, big-endian bytes
+// bf 25 51 4d). The comparison in 0x0075E3D0 is strict: const < pitch.
+inline constexpr float kMinPitch = -0.6457718f;
+inline constexpr std::uint32_t kLiquidQuery = 0x10000;
+} // namespace waterWalkFlag
+
+// The exact gate from 0x0075E3D0: WaterWalking set, Swimming clear, and either the mover's pitch is above
+// -0.6457718 or flags2 has 0x200. When it holds, the query adds 0x10000 and CMap's liquid step keeps only
+// LiquidType flag-4 instances (0x007A5A60 / 0x007C94B0; docs/re/collision.md, T-0464).
+[[nodiscard]] constexpr bool waterWalkAddsLiquids(std::uint32_t flags, std::uint16_t flags2, float pitch) noexcept {
+    using namespace waterWalkFlag;
+    return (flags & kMovement) != 0 && (flags & kSwimming) == 0 && (pitch > kMinPitch || (flags2 & kPitch2) != 0);
+}
+
 struct PlayerInput {
     bool forward = false, backward = false;
     bool turnLeft = false, turnRight = false;     // A/D (strafe instead while steering with the mouse)
@@ -177,6 +197,10 @@ public:
     // Every liquid's surface triangles in a box, terrain and WMO (World::liquidCollisionTriangles): the client's
     // world query with flag 0x20000, which a swimmer's move sweeps against as a ceiling (CMovement_SwimStep).
     void setLiquidCollisionFn(LiquidTrianglesFn fn) { m_liquidCollision = std::move(fn); }
+    // Walkable liquids' surface triangles in a box (World::waterWalkCollisionTriangles): only the instances whose
+    // LiquidType has flag 0x4, which are the ones query flag 0x10000 keeps. The controller adds them to its ground
+    // query while water walking (CMovement_CollisionQueryFlags 0x0075E3D0; T-0464).
+    void setWaterWalkCollisionFn(LiquidTrianglesFn fn) { m_waterWalkCollision = std::move(fn); }
     // The flight bounds' triangles in a box (World::flightBoundTriangles): a flier's move collides with them and with
     // the liquids' surfaces besides the world (CMovement_CollisionQueryFlags 0x0075E3D0 adds 0x200 and 0x20000 for
     // Flying).
@@ -276,6 +300,13 @@ public:
     // query drops the liquids so it can dive into water (move event 0x38/0x39 in CGUnit_ApplyMoveEvent 0x006ED0F0;
     // CGUnit_C CollisionQueryFlags 0x0075E3D0; T-0465). Cleared by 0x33F, not by taking off/landing.
     bool canTransitionSwimFly = false;
+    // SMSG_MOVE_WATER_WALK / SMSG_MOVE_LAND_WALK (MovementFlag 0x10000000): with it, and when
+    // waterWalkAddsLiquids()'s pitch gate passes, the ground query includes the walkable liquids' surfaces
+    // (0x10000). Server-driven like canFly; Session::moverWaterWalk feeds it (T-0464).
+    bool waterWalking = false;
+    // The mover's MovementFlags2 from its server state. Only bit 0x200 is read here (the pitch gate's alternative);
+    // Session::moverFlags2 feeds it. T-0465's 0x4000 stays in canTransitionSwimFly above.
+    std::uint16_t moverFlags2 = 0;
     // SMSG_MOVE_SET_HOVER (MovementFlag Hover 0x40000000): on the ground we float `hoverHeight` above it
     // (UNIT_FIELD_HOVERHEIGHT; orig: CMovement +0xB4 is CGUnit_C +0x83C, which the field's callback 0x0071CA10
     // copies; the client's default is 1) and the jump key does nothing (CMovement_Jump 0x009883F0).
@@ -425,6 +456,8 @@ private:
     void turnAirMomentum(const glm::vec2& slid);
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi);
+    // Water-walking query flag 0x10000: appends the flag-4 liquids (turned face-up) to this frame's ground triangles.
+    void gatherWaterWalkCollision(const glm::vec3& lo, const glm::vec3& hi);
     struct HoverGround {
         float distance = 0.0f;   // how far below the ground is, at most twice the hover height
         bool nothing = true;     // nothing within twice the hover height: the hover becomes a fall
@@ -466,7 +499,7 @@ private:
     std::optional<float> m_liquidHeight;
     float m_swimBob = 0.0f, m_swimTime = 0.0f, m_swimPitch = 0.0f;
     LiquidFn m_liquid;
-    LiquidTrianglesFn m_liquidTriangles, m_liquidCollision, m_flightBounds;
+    LiquidTrianglesFn m_liquidTriangles, m_liquidCollision, m_waterWalkCollision, m_flightBounds;
     // The liquid surfaces around this frame's swim move, facing down (the client's cache 0x00ADBA54), and the shape
     // swept against them: the unit's, kSwimStart of its height tall.
     std::vector<CollisionTriangle> m_liquidCeiling;

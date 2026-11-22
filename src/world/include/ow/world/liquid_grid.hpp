@@ -22,6 +22,8 @@
 
 namespace ow::world {
 
+struct LiquidTypes;
+
 // The answer for one position: is there liquid under it, how high, and what kind.
 struct LiquidSurface {
     bool has = false;
@@ -34,12 +36,14 @@ class LiquidGrid {
 public:
     // ADT MH2O: one tile's liquids, positioned by the tile. Only what the query needs is copied - the
     // renderer keeps its own copy of the vertices.
-    void addTile(int tx, int ty, const formats::AdtFile& adt);
+    // `types` supplies LiquidType.dbc so the water-walking query can select flag-4 instances; without it
+    // none are marked walkable. The surface and the ordinary collision queries do not need it.
+    void addTile(int tx, int ty, const formats::AdtFile& adt, const LiquidTypes* types = nullptr);
     void removeTile(int tx, int ty);
     // A WMO group's MLIQ, placed the way the renderer places it (rotation * model + position), with
     // the same arguments LiquidRenderer::addWmoLiquid takes, so World can hand both the same values.
     void addWmoLiquid(const formats::WmoLiquid& liquid, std::uint32_t type, const glm::dvec3& position,
-                      const glm::mat3& rotation, std::uint32_t owner);
+                      const glm::mat3& rotation, std::uint32_t owner, const LiquidTypes* types = nullptr);
     void removeWmo(std::uint32_t owner);
 
     // The surface under (x, y), or `has == false`. The higher of the candidates wins, which is what
@@ -49,14 +53,17 @@ public:
     // positions relative to `origin`: two per MH2O cell, split from vertex (row, column) to
     // (row + 1, column + 1), as the client's world intersect tests them (0x007A3570, docs/re/camera.md).
     // The WMO liquids are not in it: their intersect path is not read yet.
+    // `waterWalkableOnly` applies query flag 0x10000's LiquidType flag-4 filter (T-0464); the ordinary camera,
+    // swim and flight queries pass false and take every liquid.
     void triangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                   std::vector<CollisionTriangle>& out) const;
+                   std::vector<CollisionTriangle>& out, bool waterWalkableOnly = false) const;
     // Appends the WMO groups' liquid triangles that reach into the box, likewise: two per MLIQ tile with liquid,
     // split from vertex (row, column) to (row + 1, column + 1), dropped when all three corners are outside one face
-    // of the box. orig: 0x007C94B0, CMapObjGroup_QueryCollision's step for query flags & 0x30000 (0x20000 takes
-    // every liquid; the texture projector asks for it, the ground circle's second pass).
+    // of the box. orig: 0x007C94B0, CMapObjGroup_QueryCollision's step for query flags & 0x30000 (0x10000 alone
+    // takes only flag-4 liquids; 0x20000 takes every liquid; the texture projector asks for the latter, the ground
+    // circle's second pass).
     void wmoTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                      std::vector<CollisionTriangle>& out) const;
+                      std::vector<CollisionTriangle>& out, bool waterWalkableOnly = false) const;
 
     [[nodiscard]] std::size_t tileCount() const { return m_tiles.size(); }
     [[nodiscard]] std::size_t wmoCount() const { return m_wmos.size(); }
@@ -67,6 +74,7 @@ private:
     struct TileLiquid {
         glm::dvec2 chunkOrigin{};
         std::uint32_t type = 0;
+        bool waterWalkable = false; // LiquidType byte +8 & 0x4, for query flag 0x10000
         std::uint16_t vertexFormat = 0;
         float minHeight = 0.0f;
         std::uint8_t x = 0, y = 0, width = 8, height = 8;
@@ -79,6 +87,7 @@ private:
         std::uint32_t xVerts = 0, yVerts = 0, xTiles = 0, yTiles = 0;
         std::array<float, 3> corner{};
         std::uint32_t type = 0;
+        bool waterWalkable = false; // LiquidType byte +8 & 0x4, for query flag 0x10000
         std::vector<float> heights;
         std::vector<std::uint8_t> tiles;
         glm::dvec3 position{};

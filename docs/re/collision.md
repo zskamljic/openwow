@@ -161,8 +161,8 @@ and without the face-on rule, ours climbs the plinth and sticks there.
 **Differences from the client (deliberate or not yet RE'd):**
 - **Not loaded yet:** where the terrain tile isn't loaded, the player keeps its height. The client falls
   when its cache is empty, but it never runs before its tiles are in.
-- **Not implemented:** water walking (the query flag 0x10000, T-0464) and the actual swim↔fly transition once a
-  flier is submerged (T-0465 only removes the liquid from the query; it does not swap the movement mode). Other
+- **Not implemented:** the actual swim↔fly transition once a flier is submerged (T-0465 only removes the liquid
+  from the query; it does not swap the movement mode). Other
   units' walkable limit (cos 80) and step height (2.0) are not used: openwow moves only its own player with
   collision; the server places the rest.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
@@ -188,6 +188,29 @@ stayed airborne at (-4600.0, -3173.9, 38.4) for good at most frame rates. With t
 slide is still along the contact plane: the client's (`CMovement_FallSlide` 0x0075E9C0) pushes out horizontally
 only, keeping the fall's z (T-0450). Still different afterwards: walking on, the original climbs onto the side of the
 inner stairs at (-4619.67, -3175.78) and stays there; ours slides past it.
+
+## Water walking (T-0464)
+
+`CMovement_CollisionQueryFlags` (0x0075E3D0) adds query flag 0x10000 to the ground collision query when
+`flags & 0x10000000` (WaterWalking, SMSG_MOVE_WATER_WALK) is set, `flags & 0x200000` (Swimming) is clear, and
+either the movement's pitch at `CMovement+0x24` is strictly above the constant at 0x00A37F60
+(-0.6457718f, about -37 degrees; bytes `bf 25 51 4d`) or `flags2 & 0x200` is set. The flag is rejected while
+swimming or when the pitch gate fails; there is no live-water check on the unit in that function.
+
+The flag alone does not make every liquid solid. `CMap_QueryCollision`'s liquid step filters instances by
+LiquidType.dbc: `CMap_QueryTerrainLiquidCollision` (FUN_007A5A60, per ADT chunk, before
+`CMapChunk_QueryLiquidCollision` 0x007A3CF0) and `CMapObjGroup_QueryLiquid` (0x007C94B0, per WMO group) both read
+the type row (table base 0x00AD4074, rows 0x00AD4084, row count at 0x00AD4070, looked up by 0x0065C290 with the
+descriptor 0x00AD407C) and keep an instance only when `byte[+8] & 0x4` is set. Query flag 0x20000 (a swimmer's
+or flier's liquid surfaces) skips that filter and takes every liquid; that is why the flight path is untouched here.
+
+openwow: `waterWalkAddsLiquids` is the pure gate above; `OnlineContext` copies `Session::moverWaterWalk()` and
+`moverFlags2()` onto `PlayerController::waterWalking` / `moverFlags2`, and `gatherWaterWalkCollision` adds
+`World::waterWalkCollisionTriangles` to the ground sweep (turning our down-facing liquid triangles face up).
+`LiquidGrid` stores the flag-4 bit per ADT/WMO liquid instance when the tile is loaded. `CGUnit_C_UpdateSwimState`
+(0x00730D10) has no WaterWalking-movement-flag gate: it still uses `Unit_GetLiquidLevel` (0x0077F1E0) depth, so
+the swim-state decision is left alone. This is static RE plus doctests; no live two-client `.aura 546` comparison
+was attempted.
 
 ## Hover (T-0081)
 

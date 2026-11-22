@@ -49,6 +49,9 @@ struct LiquidTypes {
     enum class Ramp : std::uint8_t { None = 0, River = 1, Ocean = 2, Wmo = 3 };
     // LiquidType flag 0x200: lit like outdoor liquid even in an interior WMO group (0x793D20).
     static constexpr std::uint32_t kFlagExteriorLit = 0x200;
+    // LiquidType byte +8 bit 0x4: the only liquids the water-walking query flag 0x10000 keeps
+    // (0x007A5A60, 0x007C94B0; docs/re/collision.md, T-0464).
+    static constexpr std::uint32_t kFlagWaterWalkable = 0x4;
     struct Type {
         std::uint32_t flags = 0;
         Kind kind = Kind::Water;

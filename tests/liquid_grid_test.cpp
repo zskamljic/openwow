@@ -1,6 +1,7 @@
 #include "test_env.hpp"
 
 #include "ow/formats/adt.hpp"
+#include "ow/world/liquid.hpp"
 #include "ow/world/liquid_grid.hpp"
 
 #include <doctest/doctest.h>
@@ -257,4 +258,64 @@ TEST_CASE("liquid grid: a WMO group's MLIQ gives the projector two triangles per
     out.clear();
     grid.wmoTriangles(origin, {-1.0f, -1.0f, -6.0f}, {2.0f * u, 2.0f * u, -4.0f}, out);
     CHECK(out.empty());
+}
+
+TEST_CASE("liquid grid: the water-walking query keeps only LiquidType flag-4 instances (T-0464)") {
+    // CMovement_CollisionQueryFlags' 0x10000 alone filters both MH2O (0x007A5A60) and MLIQ (0x007C94B0) by
+    // LiquidType byte +8 & 0x4; 0x20000 (swimming/flight) keeps every liquid.
+    LiquidTypes types;
+    types.types[1].flags = LiquidTypes::kFlagWaterWalkable;
+    types.types[2].flags = 0;
+    const auto u = static_cast<float>(ow::formats::kUnitSize);
+
+    auto walkable = flatLiquid(10.0f, 10.0f, 1);
+    walkable.type = 1;
+    walkable.cells = 1ull;
+    auto ordinary = flatLiquid(20.0f, 20.0f, 1);
+    ordinary.type = 2;
+    ordinary.cells = 1ull;
+    auto adt = adtWith(walkable, 0.0f, 0.0f);
+    adt.liquids.push_back(ordinary);
+    LiquidGrid grid;
+    grid.addTile(32, 32, adt, &types);
+
+    const glm::dvec3 origin(-0.5 * u, -0.5 * u, 0.0);
+    const glm::vec3 lo(-u, -u, -1.0f);
+    const glm::vec3 hi(u, u, 30.0f);
+    std::vector<CollisionTriangle> all;
+    std::vector<CollisionTriangle> walk;
+    grid.triangles(origin, lo, hi, all);
+    grid.triangles(origin, lo, hi, walk, true);
+    REQUIRE(all.size() == 4); // two instances, two triangles each
+    REQUIRE(walk.size() == 2);
+    for (const auto& t : walk) {
+        for (const auto& v : t.v) {
+            CHECK(v.z == doctest::Approx(10.0f));
+        }
+    }
+
+    ow::formats::WmoLiquid liquid;
+    liquid.xVerts = 2;
+    liquid.yVerts = 2;
+    liquid.xTiles = 1;
+    liquid.yTiles = 1;
+    liquid.corner = {0.0f, 0.0f, 0.0f};
+    liquid.tiles = {0};
+    liquid.heights.assign(4, 10.0f);
+    grid.addWmoLiquid(liquid, 1, glm::dvec3(100.0, 200.0, 0.0), glm::mat3(1.0f), 42, &types);
+    grid.addWmoLiquid(liquid, 2, glm::dvec3(100.0, 200.0, 10.0), glm::mat3(1.0f), 43, &types);
+    const glm::dvec3 wmoOrigin(100.0, 200.0, 10.0);
+    const glm::vec3 wmoLo(-1.0f, -1.0f, -5.0f);
+    const glm::vec3 wmoHi(u + 1.0f, u + 1.0f, 15.0f);
+    all.clear();
+    walk.clear();
+    grid.wmoTriangles(wmoOrigin, wmoLo, wmoHi, all);
+    grid.wmoTriangles(wmoOrigin, wmoLo, wmoHi, walk, true);
+    CHECK(all.size() == 4);
+    REQUIRE(walk.size() == 2);
+    for (const auto& t : walk) {
+        for (const auto& v : t.v) {
+            CHECK(v.z == doctest::Approx(0.0f)); // the 10-yard surface, not the 20-yard one
+        }
+    }
 }

@@ -933,9 +933,13 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     lap(3);
     // The liquid grid answers "how deep is it here" every frame for swimming, so it is filled with the
     // same values the renderer draws from (the renderer's own copy lives on the GPU).
-    m_liquidGrid.addTile(tx, ty, adt);
+    // LiquidType.dbc tells the water-walking query (0x10000) which instances are solid ground; the other
+    // liquid queries do not need the flag, but keeping the same table here avoids a second lookup later.
+    const auto* liquidTypes = m_liquids ? &m_liquids->types() : nullptr;
+    m_liquidGrid.addTile(tx, ty, adt, liquidTypes);
     for (const auto& l : wmos.liquids) {
-        m_liquidGrid.addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId);
+        m_liquidGrid.addWmoLiquid(*l.liquid, l.type, l.placement.position, l.placement.rotation, l.uniqueId,
+                                  liquidTypes);
     }
     if (m_liquids) {
         m_liquids->addTile(adt, tx, ty, uploader);
