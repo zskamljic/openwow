@@ -8,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -212,6 +213,60 @@ TEST_CASE("ui fonts: text measures what the original's does" * doctest::skip(!ow
     CHECK(size(font(12, 1), "(for best results choose the region closest to you)", 235.0f).second ==
           doctest::Approx(24.32f));
     CHECK(size(font(18, 2, 2.0f), "line one\nline two").second == doctest::Approx(38.4f)); // 2 x 28 + 4
+}
+
+// EULAText block 36, TOSFont (FRIZQT__.TTF 12 OUTLINE) wrapped to 530 units. The original lays it
+// out in 8 lines (97.28 units); ours used to need 9 (109.44). T-0244's probes on the original pin
+// the counts: changing only '/' or only '.' in the URL keeps 8 lines, changing both gives 9, and
+// one dot after "www." alone gives 9. FUN_006C02F0 admits breaks after '-', ';' and '/', never
+// after '.' or ':'; the punctuation changes where the client's persistent break state lands on the
+// following lines, not the break predicate itself (T-0303).
+// orig: CSimpleFontString_GetStringHeight 0x00483FA0 -> CSimpleFontString_WrapText 0x00483A40 ->
+// FUN_006C1D40 0x006C1D40 / FUN_006C02F0 0x006C02F0.
+TEST_CASE("ui fonts: EULAText block 36 wraps like the client" * doctest::skip(!ow::test::clientDir())) {
+    vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    ui::FontMeasure fonts([&fs](std::string_view path) -> std::optional<std::string> {
+        auto data = fs.read(path);
+        if (!data) {
+            return std::nullopt;
+        }
+        return std::string(core::asChars(std::span<const std::uint8_t>(*data)));
+    });
+    const ui::FontSpec spec{.file = "Fonts\\FRIZQT__.TTF", .height = 12.0f, .outline = ui::FontOutline::Normal};
+    constexpr float kPpu = 1200.0f / 768.0f;
+    const std::string text =
+        "3. Service and Terms of Use. You must accept the Terms of Use in order to access the Service and play the "
+        "Game. The Terms of Use agreement governs all aspects of game play. You may view the Terms of Use by visiting "
+        "the following website: http://www.worldofwarcraft.com/legal/termsofuse.shtml. If you do not agree with the "
+        "Terms of Use, then (a) you may not register for an Account to play the Game, and (b) you may call "
+        "(800)757-7707 within thirty (30) days after the original purchase to arrange to return the Game and to "
+        "request a full refund of the purchase price. Once you accept the License Agreement and the Terms of Use, "
+        "you will no longer be eligible for a refund.";
+    const auto lineCount = [&](std::string_view value) {
+        ui::TextLayout laid;
+        REQUIRE(fonts.layout(spec, value, kPpu, 530.0f, laid));
+        return laid.lines.size();
+    };
+    CHECK(lineCount(text) == 8);
+    std::string noSlash = text;
+    std::ranges::replace(noSlash, '/', 'x');
+    CHECK(lineCount(noSlash) == 8); // slashes gone: the remaining punctuation still lands the breaks
+    std::string noDot = text;
+    std::ranges::replace(noDot, '.', 'x');
+    CHECK(lineCount(noDot) == 8); // dots gone: the slashes change the persistent break state
+    std::ranges::replace(noSlash, '.', 'x');
+    CHECK(lineCount(noSlash) == 9); // neither left: one more line
+    const std::string oneDot =
+        "3. Service and Terms of Use. You must accept the Terms of Use in order to access the Service and play the "
+        "Game. The Terms of Use agreement governs all aspects of game play. You may view the Terms of Use by visiting "
+        "the following website: httpxxxwww.worldofwarcraftxcomxlegalxtermsofusexshtmlx If you do not agree with the "
+        "Terms of Use, then (a) you may not register for an Account to play the Game, and (b) you may call "
+        "(800)757-7707 within thirty (30) days after the original purchase to arrange to return the Game and to "
+        "request a full refund of the purchase price. Once you accept the License Agreement and the Terms of Use, "
+        "you will no longer be eligible for a refund.";
+    CHECK(lineCount(oneDot) == 9); // one dot after "www." is not enough on its own
+    CHECK(lineCount(text) == 8);   // no state leaked between the probes
 }
 
 // orig: 0x006C78F0's walk over the glyphs' vertices, a glyph's two edges a step apart (T-0473).

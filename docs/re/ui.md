@@ -450,8 +450,15 @@ whole pixels:
 - Kerning (FT_Get_Kerning, unscaled, FUN_006C3D40) counts only when negative, and per pair in whole pixels,
   rounded towards zero: pairs under a pixel change nothing, and "10" at 23 pixels (−1.77) loses one.
 - Lines are the pixel height apart, plus the spacing rounded up (1.5 is 3 pixels at 1200 lines, 2 is 4). The
-  widest line is the width. Wrapping breaks at the space before a word that would not fit, and drops that
-  space.
+  widest line is the width. Wrapping (T-0303) scans glyph by glyph rather than by words: it remembers the
+  last legal break and, when the next glyph would overflow, ends the line there; with no remembered break
+  it hard-splits inside the word. The break predicate is FUN_006C02F0 @ 0x006C02F0: a break is admitted
+  before whitespace, `|`, CJK code points and after `-`, `;`, `/`, but **not** after `.` or `:`. The caller
+  0x006C7B10 sets its byte flag once before the line loop; FUN_006C1D40 @ 0x006C1D40 updates the remembered
+  break only when that flag is set (or a break was already remembered), and a hard split clears the flag to
+  `(flags >> 6) & 1`. The client's cap is rounded in pixel space (FUN_0088CF60), which costs one UI unit
+  at 530; with that correction all nine EULA block-36 URL variants agree with the original. Anchored
+  FontStrings reporting `<Size x="1"/>` still use the old word-only fallback (T-0114).
 - Back in UI units: pixels / pixels per unit.
 
 **A FontString's effective scale (T-0478).** The client gives the GX font its height *times the FontString's
@@ -703,9 +710,9 @@ the TOS, EULA, termination, scan, contest and survey screens (`file="tos.html"` 
   otherwise the next block goes below it.
 - Checked against the original (1920x1200, the login screen): all 1510 SimpleHTML regions agree in type, layer,
   shown, alpha, text and colour, and every block of TOSText (99), EULAText (82) and CreditsText (1267) in its
-  offset, width, height and justification, except four that wrap one line differently: the client breaks inside a
-  word after `.` and `/` when the word does not fit (T-0303). The credits are a chain of 1267 anchors, which our
-  layout's recursion bound (64) cut at 61; it is 4096 now.
+  offset, width, height and justification, except four that wrapped one line differently; the glyph-level wrap
+  above now reproduces all nine punctuation variants of EULAText block 36 (T-0303). The credits are a chain of
+  1267 anchors, which our layout's recursion bound (64) cut at 61; it is 4096 now.
 - GetBoundsRect (0x0049E700) asks a virtual not followed; ours is the union of the frame's, its shown regions'
   and shown children's rectangles (GlueDialog sizes itself to an HTML text with it).
 - Not yet: OnHyperlinkClick/Enter/Leave (hit-testing `|H` links), SetHyperlinksEnabled, the per-style font

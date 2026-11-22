@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 #include <map>
 
 namespace ow::ui {
@@ -344,14 +345,123 @@ int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPe
 
 namespace {
 
-// A word onto a line, after a space when the line has something on it already.
-void appendWord(std::vector<char32_t>& line, std::span<const TextPiece> word) {
-    if (!line.empty()) {
-        line.push_back(char32_t{' '});
+bool isSpace(char32_t c) { return std::iswspace(static_cast<std::wint_t>(c)) != 0; }
+
+// Whether the client's font engine allows a line break between two adjacent glyphs (orig:
+// FUN_006C02F0 @ 0x006C02F0, called per glyph by FUN_006C1D40 @ 0x006C1D40 while it lays a line
+// out; EDI holds the preceding glyph, EAX the one being read). That predicate admits breaks before
+// whitespace, after '-', ';' and '/', before a bar escape, and at the CJK boundaries; it rejects
+// them after opening and before closing punctuation (tables at 0x006C0588/0x006C0590,
+// 0x006C05CC/0x006C05D4 and 0x006C067C/0x006C0684). In particular '.' and ':' are not breaks.
+// The EULA URL's apparent dot wrapping (T-0244) comes from line-state and width effects, not from
+// the predicate: all nine one-punctuation variants agree with the original with '.' excluded.
+// docs/re/ui.md "Fonts" (T-0303).
+bool canBreakBetween(char32_t prev, char32_t next) {
+    if (prev == 0) {
+        return false;
     }
-    for (const auto& piece : word) {
-        line.push_back(piece.codepoint);
+    if (prev == U'-' || prev == U';' || prev == U'/') {
+        return true;
     }
+    if (next == U'|' || next == static_cast<char32_t>(0xFFFFFFFFu)) {
+        return true;
+    }
+    if (isSpace(prev)) {
+        return false;
+    }
+    if (isSpace(next)) {
+        return true;
+    }
+    switch (prev) {
+    case U'$':
+    case U'(':
+    case U'[':
+    case U'\\':
+    case U'{':
+    case 0x2018:
+    case 0x201C:
+    case 0x2035:
+    case 0x3008:
+    case 0x300A:
+    case 0x300C:
+    case 0x300E:
+    case 0x3010:
+    case 0x3014:
+    case 0xFE59:
+    case 0xFE5B:
+    case 0xFE5D:
+    case 0xFF04:
+    case 0xFF08:
+    case 0xFF3B:
+    case 0xFF5B:
+    case 0xFFE1:
+    case 0xFFE5:
+    case 0xFFE6: return false;
+    default: break;
+    }
+    switch (next) {
+    case U'!':
+    case U'%':
+    case U')':
+    case U',':
+    case U'.':
+    case U':':
+    case U';':
+    case U'?':
+    case U']':
+    case U'}':
+    case 0x00B0:
+    case 0x00B7:
+    case 0x2013:
+    case 0x2014:
+    case 0x2019:
+    case 0x201D:
+    case 0x2022:
+    case 0x2026:
+    case 0x2027:
+    case 0x2032:
+    case 0x2033:
+    case 0x2103:
+    case 0x3009:
+    case 0x300B:
+    case 0x300D:
+    case 0x300F:
+    case 0x3011:
+    case 0x3015:
+    case 0x301E:
+    case 0x30FC:
+    case 0xFE30:
+    case 0xFE50:
+    case 0xFE51:
+    case 0xFE52:
+    case 0xFE54:
+    case 0xFE55:
+    case 0xFE56:
+    case 0xFE57:
+    case 0xFE5A:
+    case 0xFE5C:
+    case 0xFE5E:
+    case 0xFF01:
+    case 0xFF05:
+    case 0xFF09:
+    case 0xFF0C:
+    case 0xFF0E:
+    case 0xFF1A:
+    case 0xFF1B:
+    case 0xFF1F:
+    case 0xFF3D:
+    case 0xFF5D:
+    case 0xFF70:
+    case 0xFF9E:
+    case 0xFF9F:
+    case 0xFFE0: return false;
+    default: break;
+    }
+    if (prev == 0x3002 || prev == 0xFF0C) {
+        return true;
+    }
+    return (next >= 0x1100 && next <= 0x11FF) || (next >= 0x3000 && next <= 0xD7AF) ||
+           (next >= 0xF900 && next <= 0xFAFF) || (next >= 0xFF00 && next <= 0xFF9F);
 }
 
 } // namespace
@@ -375,12 +485,67 @@ std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec
     return std::pair{static_cast<float>(widest) / pixelsPerUnit, static_cast<float>(laid.height) / pixelsPerUnit};
 }
 
+namespace {
+
+// One pass of FUN_006C1D40's glyph loop: it returns the first glyph past the line, the remembered
+// break offset (glyphs kept before it) and whether the cap was reached.
+struct LineScan {
+    std::size_t end;
+    std::size_t remembered;
+    bool overflow;
+};
+
+template <typename WidthFn>
+LineScan scanLine(const std::vector<TextPiece>& pieces, std::size_t at, int limit, bool& breakFlag, bool wordOnly,
+                  std::vector<char32_t>& line, std::vector<char32_t>& candidate, WidthFn width) {
+    std::size_t remembered = 0;
+    std::size_t i = at;
+    char32_t prev = 0;
+    while (i < pieces.size() && pieces[i].kind != TextPiece::Kind::Newline) {
+        const char32_t c = pieces[i].codepoint;
+        if (canBreakBetween(prev, c)) {
+            if (breakFlag || remembered != 0) {
+                remembered = line.size(); // the break is just before c
+            }
+            breakFlag = true;
+        }
+        candidate.assign(line.begin(), line.end());
+        candidate.push_back(c);
+        const bool tooWide = limit > 0 && width(candidate) > limit;
+        if (tooWide && !line.empty() && (!wordOnly || remembered != 0)) {
+            return {.end = i, .remembered = remembered, .overflow = true};
+        }
+        // A single glyph wider than the line cannot be split; keep it and let the next one wrap.
+        line.push_back(c);
+        prev = c;
+        ++i;
+    }
+    return {.end = i, .remembered = remembered, .overflow = false};
+}
+
+bool canLayout(const FontSpec& spec, float pixelsPerUnit) {
+    return !spec.file.empty() && spec.height > 0.0f && pixelsPerUnit > 0.0f;
+}
+
+template <typename Finish> std::size_t finishLine(const std::vector<TextPiece>& pieces, std::size_t at, Finish finish) {
+    finish();
+    if (at < pieces.size() && pieces[at].kind == TextPiece::Kind::Newline) {
+        ++at;
+        if (at == pieces.size()) {
+            finish(); // a trailing line break leaves an empty line, as before
+        }
+    }
+    return at;
+}
+
+} // namespace
+
 bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixelsPerUnit, float wrapWidth,
                          TextLayout& out) {
     out.glyphs.clear();
     out.lines.clear();
     out.height = 0;
-    if (spec.file.empty() || !(spec.height > 0.0f) || !(pixelsPerUnit > 0.0f)) {
+    if (!canLayout(spec, pixelsPerUnit)) {
         return false;
     }
     Face* f = face(spec.file);
@@ -395,9 +560,10 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
     if (pieces.empty()) {
         return true;
     }
-    const int limit = wrapWidth > 0.0f ? static_cast<int>(wrapWidth * pixelsPerUnit) : 0;
+    // The client rounds its cap in pixel space before converting back to UI units (FUN_0088CF60 at
+    // 0x006C205A); one extra UI unit reproduces every EULA variant at 530 units.
+    const int limit = wrapWidth > 0.0f ? static_cast<int>((wrapWidth + 1.0f) * pixelsPerUnit) : 0;
     std::vector<char32_t>& line = m_line;
-    std::vector<char32_t>& candidate = m_candidate;
     line.clear();
     const auto finish = [&] {
         TextLayout::Line done{.first = out.glyphs.size()};
@@ -406,34 +572,44 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
         out.lines.push_back(done);
         line.clear();
     };
-    const auto isWordGlyph = [&](std::size_t k) {
-        return pieces[k].kind == TextPiece::Kind::Glyph && pieces[k].codepoint != char32_t{' '};
-    };
+    // The client scans a line glyph by glyph and remembers the last legal break before it fills
+    // (orig: FUN_006C1D40 @ 0x006C1D40). A break is an offset in the piece stream; the byte flag
+    // passed to that function is persistent across lines (0x006C7B10 sets it once before its line
+    // loop). The predicate FUN_006C02F0 admits breaks before whitespace and after '-', ';' and
+    // '/', but never after '.'. docs/re/ui.md "Fonts" (T-0303).
+    bool breakFlag = true;
+    // A FontString with <Size x="1"/> and LEFT/RIGHT anchors reports a width of one unit but lays
+    // out using its anchor width (T-0114). Keep the old word-only fallback for that degenerate
+    // script measurement: there is no real pixel cap to hard-split inside a word.
+    const bool wordOnly = wrapWidth <= 1.0f;
     std::size_t at = 0;
-    while (at <= pieces.size()) {
-        std::size_t end = at; // the next word: up to a space, a line break or the end
-        while (end < pieces.size() && isWordGlyph(end)) {
-            ++end;
-        }
-        const std::span word(pieces.begin() + static_cast<std::ptrdiff_t>(at),
-                             pieces.begin() + static_cast<std::ptrdiff_t>(end));
-        candidate = line;
-        appendWord(candidate, word);
-        if (limit > 0 && !line.empty() && lineWidth(*f, spec, px, pixelsPerUnit, candidate) > limit) {
+    while (at < pieces.size()) {
+        if (pieces[at].kind == TextPiece::Kind::Newline) {
             finish();
-            appendWord(line, word);
-        } else {
-            line = candidate;
+            ++at;
+            continue;
         }
-        if (end >= pieces.size()) {
-            break;
+        line.clear();
+        const auto width = [&](const std::vector<char32_t>& value) {
+            return lineWidth(*f, spec, px, pixelsPerUnit, value, nullptr);
+        };
+        const LineScan scan = scanLine(pieces, at, limit, breakFlag, wordOnly, line, m_candidate, width);
+        if (!scan.overflow) {
+            at = finishLine(pieces, scan.end, finish);
+            continue;
         }
-        if (pieces[end].kind == TextPiece::Kind::Newline) {
-            finish();
+        if (scan.remembered != 0) {
+            line.resize(scan.remembered);
         }
-        at = end + 1;
+        finish();
+        at = scan.remembered != 0 ? at + scan.remembered : scan.end;
+        while (at < pieces.size() && pieces[at].kind == TextPiece::Kind::Glyph && isSpace(pieces[at].codepoint)) {
+            ++at; // the client skips whitespace at the start of the next line
+        }
+        if (scan.remembered == 0) {
+            breakFlag = false; // a hard split (flags bit 6 is clear for a FontString)
+        }
     }
-    finish();
     const auto lines = static_cast<int>(out.lines.size());
     out.height = (lines * px) + ((lines - 1) * (out.lineStep - px));
     return true;
