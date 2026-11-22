@@ -3,15 +3,28 @@
 
 #include "test_env.hpp"
 
+#include "ow/core/strings.hpp"
 #include "ow/ui/draw2d.hpp"
+#include "ow/ui/frame_script.hpp"
+#include "ow/ui/frame_xml.hpp"
+#include "ow/ui/script_vm.hpp"
+#include "ow/ui/widget.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <set>
 #include <span>
+#include <string>
+#include <string_view>
+#include <tuple>
 #include <vector>
 
 TEST_CASE("glyph atlas: FRIZQT__.TTF draws accented letters, and both glue sizes fit" *
@@ -105,4 +118,114 @@ TEST_CASE("glyph atlas: an outline glyph is its glyph drawn around itself" * doc
         CHECK(o->h == g->h + (2 * kThick));
         CHECK(outlineMismatches(atlas, *g, *o, kThick) == 0);
     }
+}
+
+// T-0389: the glue baker must not stop at Latin-1. FRIZQT__.TTF maps these itself; ą/ę/ż and Cyrillic are
+// absent from it (the client skips them too), see the DejaVu test below for a font that does map Cyrillic.
+TEST_CASE("font: glue inks non-Latin-1 glyphs" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto ttf = fs.read("Fonts\\FRIZQT__.TTF");
+    REQUIRE(ttf);
+    const auto bytes = std::as_bytes(std::span(*ttf));
+    const auto options = ow::ui::GlyphAtlas::FontOptions{.hinted = false};
+
+    ow::ui::GlyphAtlas capped;
+    auto latin1 = capped.addFont(bytes, 16.0f, ow::ui::GlyphAtlas::FontOptions{.hinted = false, .lastChar = 0xFF});
+    REQUIRE(latin1);
+    CHECK_FALSE(latin1->has(U'š')); // the old glue cap: this is what made the letter vanish
+
+    ow::ui::GlyphAtlas full;
+    auto glue = full.addFont(bytes, 16.0f, options);
+    REQUIRE(glue);
+    for (const char32_t c : {U'Š', U'š', U'Ł', U'ł', U'Ž', U'ž', U'Δ', U'Ω'}) {
+        CAPTURE(static_cast<std::uint32_t>(c));
+        const auto* g = glue->glyph(c);
+        REQUIRE(g != nullptr);
+        CHECK(g->advance > 0.0f);
+        bool inked = false;
+        for (int y = 0; y < static_cast<int>(g->h) && !inked; ++y) {
+            for (int x = 0; x < static_cast<int>(g->w); ++x) {
+                inked = texel(full, *g, x, y) > 0.0f;
+                if (inked) {
+                    break;
+                }
+            }
+        }
+        CHECK(inked); // a baked quad with actual coverage, not just a metric
+    }
+    CHECK_FALSE(glue->has(U'ą')); // FRIZQT__ has no glyph for it
+    CHECK(glue->width("x\xC5\xA1y\xC3\xA9z") > glue->width("xyz"));
+}
+
+// A font that really maps Cyrillic: the atlas machinery is not Latin-1-specific. Skipped where DejaVu is absent.
+TEST_CASE("font: the glyph atlas bakes Cyrillic from a font that maps it" *
+          doctest::skip(!std::filesystem::exists("/usr/share/fonts/TTF/DejaVuSans.ttf"))) {
+    std::ifstream file("/usr/share/fonts/TTF/DejaVuSans.ttf", std::ios::binary);
+    REQUIRE(file.good());
+    const std::vector<char> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    ow::ui::GlyphAtlas atlas;
+    auto font = atlas.addFont(std::as_bytes(std::span(data)), 12.0f, ow::ui::GlyphAtlas::FontOptions{.hinted = false});
+    REQUIRE(font);
+    for (const char32_t c : {U'Ж', U'ш', U'і'}) {
+        CAPTURE(static_cast<std::uint32_t>(c));
+        const auto* g = font->glyph(c);
+        REQUIRE(g != nullptr);
+        CHECK(g->w > 0.0f);
+        CHECK(g->h > 0.0f);
+    }
+}
+
+// The memory bound (T-0389): every font/size/outline the loaded GlueXML asks for, baked with its whole cmap,
+// still fits the fixed 2048x2048 atlas. The numbers are at 1200 screen lines, as in docs/re/ui.md.
+TEST_CASE("glue: all glue fonts fit the atlas with the whole character map" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto reader = [&](std::string_view path) -> std::optional<std::string> {
+        const auto data = fs.read(path);
+        if (!data) {
+            return std::nullopt;
+        }
+        return std::string(ow::core::asChars(std::span<const std::uint8_t>(*data)));
+    };
+    ow::ui::FrameRegistry registry(ow::ui::kGlueFrameTypes);
+    auto vm = ow::ui::ScriptVm::create();
+    REQUIRE(vm.has_value());
+    ow::ui::LoadLog log;
+    auto script = ow::ui::FrameScript::create(*vm, registry);
+    ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\GlueXML\\GlueXML.toc", log);
+
+    std::set<std::tuple<std::string, int, int>> wanted; // file, pixel size, outline pixels
+    for (const auto& frame : registry.frames()) {
+        for (const ow::ui::Region* region : frame->regions()) {
+            if (region->type() != "FontString") {
+                continue;
+            }
+            const ow::ui::FontSpec& spec = region->font;
+            if (spec.file.empty() || !(spec.height > 0.0f)) {
+                continue;
+            }
+            const int px = std::min(static_cast<int>(std::lround(spec.height * (1200.0f / 768.0f))), 32);
+            wanted.emplace(spec.file, px, 0);
+            if (spec.outline == ow::ui::FontOutline::Normal) {
+                wanted.emplace(spec.file, px, 2);
+            } else if (spec.outline == ow::ui::FontOutline::Thick) {
+                wanted.emplace(spec.file, px, 4);
+            }
+        }
+    }
+    REQUIRE(wanted.size() == 14);
+    ow::ui::GlyphAtlas atlas;
+    for (const auto& [file, px, outline] : wanted) {
+        CAPTURE(file);
+        CAPTURE(px);
+        CAPTURE(outline);
+        const auto ttf = fs.read(file);
+        REQUIRE(ttf.has_value());
+        auto font = atlas.addFont(std::as_bytes(std::span(*ttf)), static_cast<float>(px),
+                                  ow::ui::GlyphAtlas::FontOptions{.hinted = false, .outline = outline});
+        REQUIRE(font.has_value());
+        CHECK(font->has(U'š'));
+    }
+    CHECK(atlas.usedTexels() < static_cast<std::size_t>(ow::ui::GlyphAtlas::kSize) * ow::ui::GlyphAtlas::kSize);
 }

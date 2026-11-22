@@ -92,16 +92,22 @@ std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry&
             log::warn("ui: cannot read the font {}", file);
             continue;
         }
-        // Unhinted, as the client's font engine draws (load flags 0x208A), and Latin-1 only: the glue
-        // screens ask for a dozen sizes, and the whole of FRIZQT__ at each would not fit the atlas.
-        // An outlined font gets its outline as a font of its own, one quad a glyph under the glyph's.
+        // Unhinted, as the client's font engine draws (load flags 0x208A), with the font's whole cmap: the
+        // client looks glyphs up by code point and renders one on a miss (0x006C3FC0 -> 0x006C2480 ->
+        // 0x006C8CC0, docs/re/ui.md). FRIZQT__ maps 252 code points; baking all of them at every size 8..32,
+        // and the 14 GlueXML / 25 FrameXML font-size-outline combinations measured at 1200 screen lines,
+        // fit the fixed 2048x2048 atlas (T-0389). An outlined font gets its outline as a font of its own,
+        // one quad a glyph under the glyph's.
         auto font = m_draw->addFont(std::as_bytes(std::span(*bytes)), static_cast<float>(px),
-                                    GlyphAtlas::FontOptions{.hinted = false, .lastChar = 0xFF, .outline = outline});
+                                    GlyphAtlas::FontOptions{.hinted = false, .outline = outline});
         if (!font) {
             return std::unexpected(font.error());
         }
         m_rasterised.emplace(std::move(key), std::move(*font));
     }
+    const std::size_t used = m_draw->glyphTexelsUsed();
+    log::info("ui: glyph atlas {}x{}: {} texels used ({:.1f}%)", GlyphAtlas::kSize, GlyphAtlas::kSize, used,
+              100.0f * static_cast<float>(used) / static_cast<float>(GlyphAtlas::kSize * GlyphAtlas::kSize));
     return {};
 }
 

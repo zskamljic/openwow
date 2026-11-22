@@ -409,6 +409,17 @@ Not done: `|T` textures in text, `nonspacewrap`/`indented`, the vertical justifi
 bitmap widths (no glue font uses them); kerning for THICK (unchecked); fonts other than FRIZQT__ (none were
 compared).
 
+**Glue glyph rasterisation (T-0389).** The client does not bake a character range: `FUN_006C3FC0` (0x006C3FC0)
+looks a code point up in a hash map (`FUN_006F6020`) and calls `FUN_006C2480` -> `IGxuFontGlyph_Render`
+(0x006C8CC0) only on a miss. It keeps an eight-entry per-font cache at +0x18C (0x18 bytes a glyph) in front of
+its shared glyph store (`FUN_006C9D90`); `FUN_006C3710` clears both when a font is resized or recreated. Our
+Draw2d atlas is baked once before `build()`, so rather than a mid-frame GPU upload we bake every code point the
+font maps (unhinted, load flags 0x208A): FRIZQT__.TTF maps 252, including U+0160/0161 (Š/š), U+0141/0142
+(Ł/ł), U+017D/017E (Ž/ž) and four Greek symbols, but not `ą`, `ę`, `ż` or Cyrillic (the client skips those too).
+At 1200 screen lines the loaded GlueXML asks for 14 font/size/outline combinations and FrameXML for 25; all fit
+the fixed 2048x2048 R8 atlas (4 MiB on the CPU and 4 MiB on the GPU), and `GlueRenderer::prepareFonts` logs how
+many texels are used. A font with a far larger cmap would need a growing atlas (follow-up).
+
 ### SetAlphaGradient (T-0473)
 
 `FontString:SetAlphaGradient(start, length)` (`0x0048D0F0`) keeps both as shorts (+0x11C/+0x11E, `0x00482230`) and
@@ -478,7 +489,8 @@ login capture is unchanged within 2/255). With the video options open the glue s
 quads a frame (`owtool ui load ... --lua show.lua --draw-list`), the audio options ~2110.
 
 **Drawing it**: `openwow --glue` loads GlueXML through `ow::ui::Interface` (also owtool's `ui load`), fires
-FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings ask for (unhinted, Latin-1)
+FRAMES_LOADED then SET_GLUE_SCREEN login, rasterises the fonts the font strings ask for (unhinted, each font's
+full character map)
 and draws the DrawList every frame with Draw2d: textures through IconCache, tiled ones through a repeating
 sampler, ADD through an additive pipeline. A font string is laid out again only when its text, font or wrap
 width changes (GlueRenderer keeps the layout per region), so a steady frame allocates nothing (T-0247). The Model frames'

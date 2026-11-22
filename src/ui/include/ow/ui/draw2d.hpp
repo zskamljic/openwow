@@ -81,7 +81,8 @@ private:
 // without a GPU.
 class GlyphAtlas {
 public:
-    // Texels a side: the glue screens' dozen Latin-1 sizes, and an outline font for each outlined one (T-0246).
+    // Texels a side: the glue screens' font sizes with their full character maps, and an outline font for each
+    // outlined one (T-0246, T-0389).
     static constexpr std::uint32_t kSize = 2048;
 
     GlyphAtlas();
@@ -94,11 +95,14 @@ public:
         // so the outline under a glyph is one quad, not eight (T-0246).
         int outline = 0;
     };
-    // Rasterises every character `ttf` maps from U+0020 on (FRIZQT__.TTF: Latin-1 and a few
-    // hundred more) at `pixelSize`.
+    // Rasterises every character `ttf` maps from U+0020 on up to `options.lastChar` (FRIZQT__.TTF: 252
+    // code points, including Š/š, Ł/ł and Ž/ž) at `pixelSize`.
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize);
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize, FontOptions options);
     [[nodiscard]] std::span<const std::uint8_t> pixels() const { return m_pixels; }
+    // Texels reached by the shelf packer (including the padding and the unused rest of the last shelf):
+    // 4 MiB minus this is what is still free.
+    [[nodiscard]] std::size_t usedTexels() const { return (static_cast<std::size_t>(m_penY) * kSize) + m_penX; }
     // The texel solid rects sample, in uv.
     [[nodiscard]] static glm::vec2 solidUv() { return glm::vec2(0.5f / static_cast<float>(kSize)); }
 
@@ -133,6 +137,8 @@ public:
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize);
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize,
                                              GlyphAtlas::FontOptions options);
+    // How much of the 2048x2048 glyph atlas the fonts added so far occupy (T-0389).
+    [[nodiscard]] std::size_t glyphTexelsUsed() const { return m_glyphs.usedTexels(); }
     // Uploads the atlas: call once, after the last addFont(). Until then nothing is drawn.
     std::expected<void, std::string> build(gx::Uploader& uploader);
     // Forgets every font, so that addFont() and build() can make a new atlas (a resized window wants its fonts at
