@@ -5,13 +5,16 @@
 /// systems behind them.
 
 #include "lua_helpers.hpp"
+#include "ow/net/query.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/inventory.hpp"
 #include "ow/ui/minimap.hpp"
 
 #include <glm/vec4.hpp>
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -357,6 +360,110 @@ constexpr auto kPlayerModelMethods = std::to_array<luaL_Reg>({
     {.name = "SetCreature", .func = accept},
 });
 
+// --- DressUpModel --------------------------------------------------------------------------------
+
+// The equipment slot an item of this inventory type goes into (orig: 0x005980D0's switch from ItemStats+0x28 to
+// CCharacterComponent's slot; the protocol slots here are PLAYER_VISIBLE_ITEM_n's). The types the switch does not
+// handle - neck, rings, trinkets, bags - have no slot; neither do weapons the model cannot attach.
+std::optional<std::size_t> dressSlot(std::uint32_t inventoryType) {
+    switch (inventoryType) {
+    case 1: return 0; // INVTYPE_HEAD
+    case 3: return 2; // INVTYPE_SHOULDER
+    case 4: return 3; // INVTYPE_BODY (shirt)
+    case 5:
+    case 20: return 4;  // INVTYPE_CHEST, INVTYPE_ROBE
+    case 6: return 5;   // INVTYPE_WAIST
+    case 7: return 6;   // INVTYPE_LEGS
+    case 8: return 7;   // INVTYPE_FEET
+    case 9: return 8;   // INVTYPE_WRIST
+    case 10: return 9;  // INVTYPE_HAND
+    case 16: return 14; // INVTYPE_CLOAK -> component slot 10 (0x005980D0 case 0x10)
+    case 19: return 18; // INVTYPE_TABARD -> component slot 9 (case 0x13)
+    case 13:
+    case 17:
+    case 21:
+    case 25: return 15; // weapon, 2-hand, main hand, thrown: the main-hand record (0xf)
+    case 14:
+    case 22:
+    case 23: return 16; // shield, off hand, holdable: the off-hand record (0x10)
+    case 15:
+    case 26: return 15; // ranged, ranged-right also attach to the main-hand record (0xf)
+    default: return std::nullopt;
+    }
+}
+
+// GameError_Show(0x15) (ERR_NOT_EQUIPPABLE): the error table 0x00AC8AF0's kind 2 (UI_ERROR_MESSAGE).
+void notEquippable(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->postChatLine(uiErrorLine("ERR_NOT_EQUIPPABLE"));
+    }
+}
+
+// TryOn(item | "item:link" | "name") (orig: 0x00598830 -> 0x00597FC0 -> 0x005980D0): a DressUpModel's own copy
+// wears the item; the player's fields are not touched. A number is an item entry, a string a link or an item name
+// (0x00754C30); "enchant:" links are not handled yet (they look up a SpellItemEnchantment's source item).
+int tryOn(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    const GameWorld* const world = lua::worldOf(L);
+    std::uint32_t entry = 0;
+    if (lua_isnumber(L, 2) != 0) {
+        entry = static_cast<std::uint32_t>(lua_tonumber(L, 2));
+    } else if (lua_isstring(L, 2) != 0) {
+        const std::string_view text = lua_tostring(L, 2);
+        if (text.starts_with("enchant:")) {
+            notEquippable(L);
+            return 0;
+        }
+        entry = world != nullptr ? itemByName(*world, text) : 0;
+    }
+    const net::ItemStats* stats = entry != 0 && world != nullptr ? world->item(entry) : nullptr;
+    const auto slot = stats != nullptr ? dressSlot(stats->inventoryType) : std::nullopt;
+    if (!slot) {
+        notEquippable(L);
+        return 0;
+    }
+    frame.model.dressItems[*slot] = entry;
+    ++frame.model.dressSerial;
+    return 0;
+}
+
+// Dress() (orig: 0x00597ED0 -> CGCharacterModelBase_SetUnitGuid): rebuild the copy from the kept unit's items.
+int dress(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.model.dressItems.fill(std::nullopt);
+    ++frame.model.dressSerial;
+    return 0;
+}
+
+// Undress() (orig: 0x00597E90 -> 0x00597BA0): remove the eleven modelled CCharacterComponent items (the client also
+// clears its twelfth, the quiver, which our Equipment models as bag display ids) and the two hand weapons from the
+// copy; the ranged slot and the invisible neck/finger/trinket slots stay as they were.
+int undress(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    constexpr std::array<std::size_t, 13> kSlots{
+        0,  2,  3, 4, 5, 6, 7, 8, 9, // the component items (head..hands)
+        14, 18,                      // cape, tabard
+        15, 16,                      // the two hand weapons
+    };
+    for (const std::size_t slot : kSlots) {
+        frame.model.dressItems[slot] = 0;
+    }
+    ++frame.model.dressSerial;
+    return 0;
+}
+
+// A DressUpModel inherits PlayerModel's methods (the client registers PlayerModel's table for it too) and adds
+// these three (table 0x00ACF54C).
+constexpr auto kDressUpModelMethods = std::to_array<luaL_Reg>({
+    {.name = "SetUnit", .func = setUnit},
+    {.name = "SetRotation", .func = setModelRotation},
+    {.name = "RefreshUnit", .func = refreshUnit},
+    {.name = "SetCreature", .func = accept},
+    {.name = "TryOn", .func = tryOn},
+    {.name = "Dress", .func = dress},
+    {.name = "Undress", .func = undress},
+});
+
 // --- QuestPOIFrame -------------------------------------------------------------------------------
 // The blob's looks (orig: SetFillTexture 0x0058FE50 and the rest of 0x00ACF180); no blobs are drawn yet.
 constexpr auto kQuestPoiMethods = std::to_array<luaL_Reg>({
@@ -383,8 +490,11 @@ std::span<const luaL_Reg> gameTypeMethods(std::string_view type) {
     if (type == "Minimap") {
         return kMinimapMethods;
     }
-    if (type == "PlayerModel" || type == "DressUpModel" || type == "TabardModel") {
+    if (type == "PlayerModel" || type == "TabardModel") {
         return kPlayerModelMethods;
+    }
+    if (type == "DressUpModel") {
+        return kDressUpModelMethods;
     }
     if (type == "QuestPOIFrame") {
         return kQuestPoiMethods;

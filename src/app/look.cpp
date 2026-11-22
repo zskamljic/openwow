@@ -45,10 +45,10 @@ LookResolver::LookResolver(const db::Database& db)
       m_creatureModels(tableOrNull<db::schema::CreatureModelData>(db)), m_races(tableOrNull<db::schema::ChrRaces>(db)) {
 }
 
-world::Equipment LookResolver::visibleEquipment(const object::Object& o, ItemLookup* items) const {
+world::Equipment LookResolver::equipmentForItems(std::span<const std::uint32_t> entries, ItemLookup* items) const {
     world::Equipment equipment;
-    for (std::size_t slot = 0; slot < equipment.displayIds.size(); ++slot) {
-        const auto entry = o.u32(visibleItemField(slot));
+    for (std::size_t slot = 0; slot < equipment.displayIds.size() && slot < entries.size(); ++slot) {
+        const auto entry = entries[slot];
         if (entry == 0) {
             continue;
         }
@@ -62,6 +62,37 @@ world::Equipment LookResolver::visibleEquipment(const object::Object& o, ItemLoo
         }
     }
     return equipment;
+}
+
+world::Equipment LookResolver::visibleEquipment(const object::Object& o, ItemLookup* items) const {
+    std::array<std::uint32_t, world::kEquipmentSlots> entries{};
+    for (std::size_t slot = 0; slot < entries.size(); ++slot) {
+        entries[slot] = o.u32(visibleItemField(slot));
+    }
+    return equipmentForItems(entries, items);
+}
+
+// orig: a DressUpModel's item override on the model copy (Script_TryOn 0x00598830 -> 0x005980D0; Undress
+// 0x00597BA0 clears the component slots and both hand weapons; Dress 0x00597ED0 rebuilds from the unit).
+// The looked-up entries replace only this look's equipment, never the unit's fields or our own worn items.
+void applyDressItems(Look& look, std::span<const std::optional<std::uint32_t>> items, const LookResolver& looks,
+                     ItemLookup itemStats) {
+    std::array<std::uint32_t, world::kEquipmentSlots> entries{};
+    for (std::size_t slot = 0; slot < entries.size() && slot < items.size(); ++slot) {
+        if (const auto entry = items[slot]) {
+            entries[slot] = *entry;
+        }
+    }
+    const world::Equipment equipment = looks.equipmentForItems(entries, &itemStats);
+    for (std::size_t slot = 0; slot < look.itemEntries.size() && slot < items.size(); ++slot) {
+        const auto entry = items[slot];
+        if (!entry) {
+            continue;
+        }
+        look.equipment.displayIds[slot] = equipment.displayIds[slot];
+        look.equipment.inventoryTypes[slot] = equipment.inventoryTypes[slot];
+        look.itemEntries[slot] = *entry;
+    }
 }
 
 void LookResolver::keepAppliedItems(Look& look, const Look& applied) {

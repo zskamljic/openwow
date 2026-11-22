@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace ow::db {
@@ -51,6 +52,13 @@ struct Look {
 // until the server answered.
 using ItemLookup = core::FunctionRef<const net::ItemStats*(std::uint32_t)>;
 
+class LookResolver;
+
+// A DressUpModel's per-slot item change on the look copied from its unit (orig: 0x005980D0): no value keeps the
+// slot as the unit has it, 0 removes it, another is the item entry to wear. Only the copy changes.
+void applyDressItems(Look& look, std::span<const std::optional<std::uint32_t>> items, const LookResolver& looks,
+                     ItemLookup itemStats);
+
 class LookResolver {
 public:
     // Resolves the tables it needs once; `db` must outlive the resolver. Missing tables are logged
@@ -68,6 +76,10 @@ public:
     // after the answer came (the client's query callback, 0x005EEB70, does nothing; the slot is applied again on the
     // next change of its field, 0x006E1E10).
     [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o, ItemLookup* items = nullptr) const;
+    // The same display ids and inventory types from item entries in equipment-slot order (a DressUpModel's
+    // overridden slots); 0 leaves the slot empty.
+    [[nodiscard]] world::Equipment equipmentForItems(std::span<const std::uint32_t> entries,
+                                                     ItemLookup* items = nullptr) const;
     // A corpse's equipment: CORPSE_FIELD_ITEM holds ItemDisplayInfo ids (low 24 bits) and the inventory
     // type (top byte), less the helm and cloak its flags hide and the ranged slot, which the client
     // does not hang on a corpse (CGCorpse_C_BuildModel, 0x00705B20).

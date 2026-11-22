@@ -11,6 +11,9 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
+#include <optional>
+
 using ow::app::Look;
 using ow::app::LookResolver;
 using ow::object::Object;
@@ -235,6 +238,58 @@ TEST_CASE("look: a visible item's display comes from the item cache, else Item.d
     auto again = looks.of(p, items);
     LookResolver::keepAppliedItems(again, taken);
     CHECK(again == after);
+}
+
+TEST_CASE("model look: a DressUpModel copy's TryOn and Undress override only its own slots") {
+    const ow::vfs::FileSystem empty;
+    const ow::db::Database db(empty);
+    const LookResolver looks(db);
+
+    ow::net::ItemStats helm;
+    helm.displayId = 1001;
+    helm.inventoryType = 1;
+    ow::net::ItemStats sword;
+    sword.displayId = 1002;
+    sword.inventoryType = 21;
+    const auto items = [&](std::uint32_t entry) -> const ow::net::ItemStats* {
+        if (entry == 111) {
+            return &helm;
+        }
+        if (entry == 222) {
+            return &sword;
+        }
+        return nullptr;
+    };
+
+    Look copied;
+    copied.kind = Look::Kind::Character;
+    copied.equipment.displayIds[4] = 99; // what the copied unit wears on its chest
+    copied.equipment.inventoryTypes[4] = 5;
+    copied.itemEntries[4] = 77;
+    std::array<std::optional<std::uint32_t>, ow::world::kEquipmentSlots> dress{};
+    dress[0] = 111;
+    dress[15] = 222;
+    ow::app::applyDressItems(copied, dress, looks, items);
+    CHECK(copied.itemEntries[0] == 111);
+    CHECK(copied.equipment.displayIds[0] == 1001);
+    CHECK(copied.equipment.inventoryTypes[0] == 1);
+    CHECK(copied.itemEntries[15] == 222);
+    CHECK(copied.equipment.displayIds[15] == 1002);
+    CHECK(copied.equipment.displayIds[4] == 99); // an unoverridden slot stays the unit's
+    CHECK(copied.itemEntries[4] == 77);
+
+    // Undress (0) clears the slot; Dress (no value anywhere) leaves this look as it was.
+    dress[0] = 0;
+    dress[15] = 0;
+    ow::app::applyDressItems(copied, dress, looks, items);
+    CHECK(copied.itemEntries[0] == 0);
+    CHECK(copied.equipment.displayIds[0] == 0);
+    CHECK(copied.itemEntries[15] == 0);
+    CHECK(copied.equipment.displayIds[15] == 0);
+    const auto undressed = copied;
+    dress.fill(std::nullopt);
+    ow::app::applyDressItems(copied, dress, looks, items);
+    CHECK(copied == undressed);
 }
 
 // One rule for "dead" (T-0139): the HUD, the presenter and the session used to disagree on it.

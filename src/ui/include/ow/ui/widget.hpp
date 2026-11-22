@@ -343,6 +343,13 @@ public:
         /// is a new `unitSerial`, which the host takes as the moment to look at the unit again.
         std::uint64_t unit = 0;
         std::uint32_t unitSerial = 0;
+        /// DressUpModel's own TryOn/Dress/Undress change only this copy's worn items (orig: Script_TryOn
+        /// 0x00598830 -> 0x005980D0, Script_Dress 0x00597ED0, Script_Undress 0x00597E90 -> 0x00597BA0). Indexed
+        /// by equipment slot (PLAYER_VISIBLE_ITEM_n order): no value keeps the item the copied unit has, 0 removes
+        /// it, another is the item entry to wear. Dress clears them; Undress sets the component and hand slots
+        /// to 0. `dressSerial` tells the host to copy the unit again with this override.
+        std::array<std::optional<std::uint32_t>, 19> dressItems{};
+        std::uint32_t dressSerial = 0;
         /// A light of a ModelFFX light set (orig: a CGxLight; AddLight's parse 0x00960A10). Colours are times
         /// their intensity, each channel first clamped to 0..1 and kept as a byte.
         struct Light {

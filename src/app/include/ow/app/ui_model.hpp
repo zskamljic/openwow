@@ -64,6 +64,7 @@ private:
         std::unique_ptr<world::World> world;
         bool failed = false;                     // the World could not be made: never tried again
         std::uint32_t serial = 0;                // the copy asked for
+        std::uint32_t dressSerial = 0;           // the DressUpModel item override asked for
         std::uint32_t ticket = 0;                // World::requestUnit
         std::uint32_t unit = 0;                  // the copy shown
         float scale = 1.0f;                      // its look's
@@ -72,7 +73,7 @@ private:
         std::vector<std::uint32_t> globalLoops;  // its global sequences, for the camera's tracks
         vk::Rect2D area{};                       // where it is drawn this frame
     };
-    void copyUnit(Scene& scene, const ui::GameWorld& world, std::uint64_t guid);
+    void copyUnit(Scene& scene, const ui::Frame& frame, const ui::GameWorld& world, std::uint64_t guid);
     static void drawScene(const gx::FrameContext& frame, Scene& scene);
 
     const gx::Device* m_device; // never null

@@ -6,6 +6,7 @@
 #include "ui_fixture.hpp"
 
 #include "ow/db/database.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/stat_api.hpp"
@@ -17,6 +18,8 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 
 using ow::test::UiFixture;
 namespace uf = ow::net::uf;
@@ -33,6 +36,8 @@ struct FakeWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
     const ow::db::Database* db = nullptr;
     std::uint32_t weaponSkillLine = 0; // what SkillLineAbility_Find would answer for a weapon's spell
+    std::unordered_map<std::uint32_t, ow::net::ItemStats> items; // the item cache TryOn reads
+    std::vector<std::string> errors;                             // UI_ERROR_MESSAGE keys
 
     FakeWorld() {
         add(kPlayer, ow::net::ObjectTypeId::Player);
@@ -67,6 +72,16 @@ struct FakeWorld : ow::ui::GameWorld {
     const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
     const ow::db::Database* database() const override { return db; }
     std::uint32_t spellSkillLine(std::uint32_t) const override { return weaponSkillLine; }
+    const ow::net::ItemStats* item(std::uint32_t entry) const override {
+        const auto it = items.find(entry);
+        return it == items.end() ? nullptr : &it->second;
+    }
+    const ow::net::ItemStats* cachedItem(std::uint32_t entry) const override { return item(entry); }
+    void postChatLine(const ow::ui::ChatLineView& line) override {
+        if (line.origin == ow::ui::ChatLineView::Origin::ChatError) {
+            errors.push_back(line.notice);
+        }
+    }
 };
 
 struct StatUi : UiFixture {
@@ -254,4 +269,63 @@ TEST_CASE("PlayerModel: SetUnit keeps the unit and copies it when it is there; S
     CHECK(frame->model.unit == ow::ui::kNoUnit);
     CHECK(frame->model.unitSerial == 2);
     CHECK(ui.eval("TestModel:SetUnit()").find("Usage: SetUnit(\"unit\")") != std::string::npos);
+}
+
+TEST_CASE("ui model: DressUpModel TryOn, Dress and Undress change only the copy's items") {
+    StatUi ui;
+    ui.files["Empty.toc"] = "";
+    (void)ui.load("Empty.toc"); // a loader, which CreateFrame needs
+    ow::net::ItemStats helm;
+    helm.displayId = 1001;
+    helm.inventoryType = 1; // INVTYPE_HEAD
+    ow::net::ItemStats sword;
+    sword.displayId = 1002;
+    sword.inventoryType = 21; // INVTYPE_WEAPONMAINHAND
+    ow::net::ItemStats cloak;
+    cloak.inventoryType = 16; // INVTYPE_CLOAK, the client's component slot 10
+    ow::net::ItemStats tabard;
+    tabard.inventoryType = 19; // INVTYPE_TABARD, component slot 9
+    ow::net::ItemStats offHand;
+    offHand.inventoryType = 22; // INVTYPE_WEAPONOFFHAND
+    ow::net::ItemStats ranged;
+    ranged.inventoryType = 26; // INVTYPE_RANGEDRIGHT, which 0x005980D0 puts on the main-hand record
+    ui.world.items.emplace(111, helm);
+    ui.world.items.emplace(222, sword);
+    ui.world.items.emplace(333, cloak);
+    ui.world.items.emplace(444, tabard);
+    ui.world.items.emplace(555, offHand);
+    ui.world.items.emplace(666, ranged);
+
+    CHECK(ui.eval("local m = CreateFrame('DressUpModel', 'DressMe') m:SetUnit('player') out = 'ok'") == "ok");
+    const auto* frame = ui.registry.findFrame("DressMe");
+    REQUIRE(frame != nullptr);
+    CHECK(ui.eval("DressMe:TryOn('|cff0070dd|Hitem:111:0:0:0:0:0:0:0:80|h[Helm]|h|r') out = 'ok'") == "ok");
+    CHECK(frame->model.dressItems[0] == 111u); // the copy's head slot
+    CHECK(frame->model.dressSerial == 1);
+    CHECK(frame->model.unit == kPlayer); // the unit it copied, and its serial, are untouched
+    CHECK(frame->model.unitSerial == 1);
+    CHECK(ui.eval("DressMe:TryOn(222) DressMe:TryOn(333) DressMe:TryOn(444) DressMe:TryOn(555) "
+                  "DressMe:TryOn(666) out = 'ok'") == "ok");
+    CHECK(frame->model.dressItems[15] == 666u); // ranged-right also uses the main-hand record
+    CHECK(frame->model.dressItems[14] == 333u); // cape, not the tabard slot
+    CHECK(frame->model.dressItems[18] == 444u); // tabard, not the cape slot
+    CHECK(frame->model.dressItems[16] == 555u); // off hand
+    CHECK(ui.eval("DressMe:Undress() out = 'ok'") == "ok");
+    CHECK(frame->model.dressItems[0] == 0u);
+    CHECK(frame->model.dressItems[14] == 0u);
+    CHECK(frame->model.dressItems[18] == 0u);
+    CHECK(frame->model.dressItems[15] == 0u);
+    CHECK(frame->model.dressItems[16] == 0u);
+    CHECK_FALSE(frame->model.dressItems[17].has_value()); // the ranged slot is not cleared
+    CHECK(frame->model.dressSerial == 7);
+
+    CHECK(ui.eval("DressMe:Dress() out = 'ok'") == "ok");
+    for (const auto& dress : frame->model.dressItems) {
+        CHECK_FALSE(dress.has_value()); // back to the unit's own items
+    }
+    CHECK(frame->model.dressSerial == 8);
+    CHECK(ui.eval("DressMe:TryOn('enchant:5') DressMe:TryOn(nil) out = 'ok'") == "ok");
+    CHECK(ui.world.errors == std::vector<std::string>{"ERR_NOT_EQUIPPABLE", "ERR_NOT_EQUIPPABLE"});
+    CHECK(frame->model.dressSerial == 8); // the refused calls made no copy
+    CHECK(ui.eval("local m = CreateFrame('PlayerModel', 'PlainModel') out = tostring(m.TryOn)") == "nil");
 }

@@ -1961,9 +1961,9 @@ address	name	status	signature	reimpl	notes
 0x00597960	Script_SetCreature	named	void __cdecl(void* L)		Lua registration entry "SetCreature"; table 0x00acf514
 0x00597A10	Script_SetRotation	understood	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00acf514; via 0x005970F0 sets the facing +0x328 too (GetFacing answers 0.61 after Model_OnLoad) (T-0348, docs/re/paperdoll.md)
 0x00597B00	Script_RefreshUnit	reimpl	void __cdecl(void* L)	ow::ui refreshUnit (game_methods.cpp)	Lua registration entry "RefreshUnit"; table 0x00acf514; copies the kept unit again (0x005977E0) (T-0348, docs/re/paperdoll.md)
-0x00597E90	Script_Undress	named	void __cdecl(void* L)		Lua registration entry "Undress"; table 0x00acf550
-0x00597ED0	Script_Dress	named	void __cdecl(void* L)		Lua registration entry "Dress"; table 0x00acf550
-0x00598830	Script_TryOn	named	void __cdecl(void* L)		Lua registration entry "TryOn"; table 0x00acf550
+0x00597E90	Script_Undress	reimpl	void __cdecl(void* L)	ow::ui undress (game_methods.cpp)	Lua registration entry "Undress"; table 0x00acf550; clears the copy's 12 component items and both hand weapons via 0x00597BA0 (T-0453, docs/re/paperdoll.md)
+0x00597ED0	Script_Dress	reimpl	void __cdecl(void* L)	ow::ui dress (game_methods.cpp)	Lua registration entry "Dress"; table 0x00acf550; rebuilds the copy from the kept unit GUID (+0x368/+0x36C) (T-0453, docs/re/paperdoll.md)
+0x00598830	Script_TryOn	reimpl	void __cdecl(void* L)	ow::ui tryOn (game_methods.cpp)	Lua registration entry "TryOn"; table 0x00acf550; 0x00597FC0 -> 0x005980D0 puts an item's display on the copy only; 0x15 ERR_NOT_EQUIPPABLE otherwise (T-0453, docs/re/paperdoll.md)
 0x00598EC0	TabardFrame_Close	named	void __cdecl(void)		with a tabard NPC open: 0x006DB5F0 on the player, releases the NPC, event 0x16D (CLOSE_TABARD_FRAME); called by GameUI_CloseNpcWindows (T-0078)
 0x00598FA0	Script_CanSaveTabardNow	named	void __cdecl(void* L)		Lua registration entry "CanSaveTabardNow"; table 0x00acf588
 0x005991D0	Script_GetUpperBackgroundFileName	named	void __cdecl(void* L)		Lua registration entry "GetUpperBackgroundFileName"; table 0x00acf588

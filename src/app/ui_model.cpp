@@ -68,14 +68,15 @@ UiModelScenes::UiModelScenes(const gx::Device& device, vk::Format colorFormat, c
 // Each World waits for the GPU before it frees its resources.
 UiModelScenes::~UiModelScenes() = default;
 
-void UiModelScenes::copyUnit(Scene& scene, const ui::GameWorld& world, std::uint64_t guid) {
+void UiModelScenes::copyUnit(Scene& scene, const ui::Frame& frame, const ui::GameWorld& world, std::uint64_t guid) {
     const auto* object = world.objects().find(guid);
     const world::CharacterLibrary* library = scene.world->characters();
     if (object == nullptr || library == nullptr) {
         return;
     }
     const auto item = [&world](std::uint32_t entry) { return world.item(entry); };
-    const Look look = m_looks->of(*object, item);
+    Look look = m_looks->of(*object, item);
+    applyDressItems(look, frame.model.dressItems, *m_looks, item);
     if (look.kind == Look::Kind::None) {
         return;
     }
@@ -134,9 +135,10 @@ void UiModelScenes::paint(const ui::Frame& frame, const ui::Rect& pixels, ui::Dr
         scene.world->setSkyVisible(false);
         scene.world->setSceneLight(frameLight());
     }
-    if (frame.model.unitSerial != scene.serial) {
+    if (frame.model.unitSerial != scene.serial || frame.model.dressSerial != scene.dressSerial) {
         scene.serial = frame.model.unitSerial;
-        copyUnit(scene, *world, frame.model.unit);
+        scene.dressSerial = frame.model.dressSerial;
+        copyUnit(scene, frame, *world, frame.model.unit);
     }
     if (scene.ticket != 0) {
         if (const auto unit = scene.world->takeUnit(scene.ticket)) {

@@ -102,3 +102,31 @@ Ours: `app::UiModelScenes` (ui_model.cpp) draws each PlayerModel frame's unit th
 recorded into the 2D layer at the frame's place (`Draw2d::record`); matches the original's size and framing for
 Owtwo. The weapons are in hand where the original sheathes them (T-0076, as in the world), and the lighting is a
 little brighter.
+
+### DressUpModel's own methods (T-0453)
+
+The DressUpModel Lua table at 0x00ACF54C (next to PlayerModel's 0x00ACF514) registers only three methods:
+
+| Method | Address | What it does |
+|---|---|---|
+| Undress | 0x00597E90 | 0x00597BA0: removes the twelve CCharacterComponent slot items from the copy and clears its two hand-weapon records (+0x384, +0x38C, slots 0xF/0x10); the ranged slot is untouched. |
+| Dress | 0x00597ED0 | `CGCharacterModelBase_SetUnitGuid` on the kept GUID (+0x368/+0x36C): rebuilds the copy from the unit's fields (0x005989E0 reads race, customisation and PLAYER_VISIBLE_ITEM_n 0..18). |
+| TryOn | 0x00598830 | 0x00597FC0 -> 0x005980D0: a numeric item entry, an `item:` link's entry (with gem fields) or a name/enchant lookup (0x00754C30); puts that item's display id on the copy only. Anything else raises `GameError_Show(0x15)` = ERR_NOT_EQUIPPABLE (the table 0x00AC8AF0, kind 2). |
+
+0x005980D0's switch on `ItemStats+0x28` (inventory type) picks the CCharacterComponent slot: 1 head, 3 shoulder,
+4 shirt, 5/20 chest, 6 waist, 7 legs, 8 feet, 9 wrist, 10 hands, 19 tabard (component 9), 16 cape (component 10);
+13/17/21/25, 15 and 26 attach to the main-hand record (0xF), 14/22/23 to the off-hand record (0x10), with an
+alternation between the two for one-hand weapons when dual wielding; 2/11/12/18/24/28 have no drawn slot. The
+component slot 11 the quiver uses is cleared by Undress but is not reached by this switch. TryOn never writes the
+player's fields. The copy's slots at +0x384/+0x388 (main hand) and +0x38C/+0x390 (off hand) hold the item's display
+id, inventory type and model flags.
+
+Ours: `ui::Frame::ModelScene::dressItems` keeps per-equipment-slot item entries for the frame (no value: keep the
+unit's item, 0: remove, other: wear), with a serial that makes `UiModelScenes` copy the unit again.
+`app::applyDressItems` applies them to the copied `Look` through `LookResolver::equipmentForItems`, the same cache/
+Item.dbc lookup that reads a unit's visible items. Ours models the eleven component slots the switch reaches (the
+client's twelfth, the quiver, is bag display ids here); TryOn maps each inventory type to its protocol slot, with
+ranged weapons on the main-hand record as in 0x005980D0. The three Lua methods are registered only for DressUpModel
+(PlayerModel's SetUnit/SetRotation/RefreshUnit/SetCreature stay available). No live comparison was made for this
+ticket: an original `Wow.exe` was already running and was not driven. Doctests cover the override and the Lua
+methods. `enchant:` links and the client's alternation between the two hand-weapon records are not modelled.
