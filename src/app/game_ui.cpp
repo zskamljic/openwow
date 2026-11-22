@@ -1,6 +1,7 @@
 /// @file game_ui.cpp
 
 #include "ow/app/game_ui.hpp"
+#include "ow/app/combat_log.hpp"
 #include "ow/app/hud.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/spell_rules.hpp"
@@ -1099,6 +1100,20 @@ bool HudWorld::tutorialSet(std::uint8_t index) const {
     return (flags[index / 32] & (1U << (index % 32))) != 0;
 }
 
+std::vector<ui::EnchantmentLogView> HudWorld::takeEnchantmentLogs() {
+    std::vector<ui::EnchantmentLogView> out;
+    for (const auto& event : m_session->takeEnchantmentLogs()) {
+        out.push_back({
+            .target = event.log.target,
+            .caster = event.log.caster,
+            .itemEntry = event.log.itemEntry,
+            .enchantSpell = event.log.enchantSpell,
+            .at = event.at,
+        });
+    }
+    return out;
+}
+
 std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
     std::vector<ui::ChatLineView> out = std::exchange(m_postedLines, {});
     for (auto& line : m_session->takeChatLines()) {
@@ -1662,6 +1677,19 @@ void GameUi::fireWorldEvents() {
     auto& script = m_ui->script();
     auto& env = script.environment();
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
+
+    // Combat log (T-0363): the session queues the enchantment packets; 0x0074FF20 appends an entry and 0x0074F910
+    // fires the filtered event only when it passes, and the unfiltered one whenever a frame registered it.
+    for (const auto& queued : m_world->takeEnchantmentLogs()) {
+        const auto entry = enchantmentLogEntry(*m_world, queued, m_world->seconds(queued.at));
+        const bool visible = env.combatLog.passesFilter(entry);
+        env.combatLog.append(entry);
+        if (visible) {
+            script.fireEvent("COMBAT_LOG_EVENT", std::span<const ui::EventArg>(entry.args));
+        }
+        script.fireEvent("COMBAT_LOG_EVENT_UNFILTERED", std::span<const ui::EventArg>(entry.args));
+    }
+
     // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
     if (const std::uint64_t target = m_world->target(); target != m_target) {
         m_target = target;
@@ -1730,9 +1758,9 @@ void GameUi::fireWorldEvents() {
     const core::CVar* manager = env.cvars != nullptr ? env.cvars->find("equipmentManager") : nullptr;
     m_world->setEquipmentManager(manager != nullptr && manager->getInt() != 0);
     for (const auto& r : m_world->takeEquipmentSwapResults()) {
-        std::vector<ui::EventArg> args{ui::EventArg(r.result == 0)}; // no name: arg2 is nil, as the client's null
+        std::vector<ui::EventArg> args{ui::EventArg(r.result == 0), ui::kEventNil}; // arg2 is nil without a name
         if (r.name) {
-            args.emplace_back(*r.name);
+            args[1] = *r.name;
         }
         script.fireEvent("EQUIPMENT_SWAP_FINISHED", args);
         if (r.result == 4) {

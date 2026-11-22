@@ -69,13 +69,7 @@ std::string formatGlobal(const FrameScript& script, std::string_view key, std::s
     const std::string format = script.globalText(key);
     lua_pushlstring(L, format.data(), format.size());
     for (const auto& a : args) {
-        if (const auto* s = std::get_if<std::string>(&a)) {
-            lua_pushlstring(L, s->data(), s->size());
-        } else if (const auto* b = std::get_if<bool>(&a)) {
-            lua::pushBoolean(L, *b ? 1 : 0);
-        } else {
-            lua_pushnumber(L, std::get<double>(a));
-        }
+        lua::pushArg(L, a);
     }
     std::string out;
     if (lua_pcall(L, static_cast<int>(args.size()) + 1, 1, 0) == 0 && lua_isstring(L, -1) != 0) {

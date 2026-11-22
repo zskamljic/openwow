@@ -3085,6 +3085,12 @@ shared implementations rather than a parsing mistake.
 | `CombatLog_Object_IsA` | `0x0074d600` |
 | `CombatTextSetActiveUnit` | `0x0074d580` |
 
+The history/cursor/filter functions (`CombatLogGetNumEntries`, `GetCurrentEntry`, `SetCurrentEntry`,
+`AdvanceEntry`, `AddFilter`, `ResetFilter`, `ClearEntries`) are backed by `ow::ui::CombatLog` (T-0363). Index 0
+selects the newest entry, a positive index counts from the oldest, a negative one from the newest; a negative
+`AdvanceEntry` walks towards older entries, as FrameXML's refilter uses. Entries are the 11 arguments
+`FUN_0074E290` pushes for enchantments; see docs/re/combat-log.md.
+
 ### `0x00af51c8` (11 entries)
 
 | Lua name | function |

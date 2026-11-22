@@ -102,6 +102,13 @@ struct CombatEvent {
     std::uint8_t environmentType = 0;
 };
 
+// SMSG_ENCHANTMENTLOG with the client clock at arrival, waiting for the app's combat-log pump (T-0363).
+// orig: 0x00751050 turns it into an ENCHANT_APPLIED/ENCHANT_REMOVED combat-log entry, not a chat line.
+struct EnchantmentLogEvent {
+    net::EnchantmentLog log;
+    std::uint32_t at = 0;
+};
+
 // Experience since the last takeXpEvents(): an SMSG_LOG_XPGAIN (a kill or a quest turn-in) or a
 // discovered area (SMSG_EXPLORATION_EXPERIENCE). The client shows the gain and its "Discovered %s"
 // line; we keep all three kinds in one list so the app sees them in arrival order.
@@ -443,10 +450,12 @@ public:
     // The swings reported since the last call, oldest first, cleared by it (the damage text). A
     // spell's damage and heal, an aura tick, a power gain and environmental damage arrive here too.
     std::vector<CombatEvent> takeCombatEvents();
+    // The enchantment logs since the last call, oldest first, cleared by it (the app's combat-log pump).
+    std::vector<EnchantmentLogEvent> takeEnchantmentLogs();
     // The experience gains and discovered areas since the last call, oldest first, cleared by it.
     std::vector<XpEvent> takeXpEvents();
     // Items the server pushed into a player's bags (SMSG_ITEM_PUSH_RESULT) since the last call, oldest first,
-    // cleared by it. SMSG_ENCHANTMENTLOG is the combat log's (0x00751050), which we have not: only logged (T-0363).
+    // cleared by it. SMSG_ENCHANTMENTLOG is the combat log's (takeEnchantmentLogs, T-0363).
     std::vector<net::ItemPushResult> takeItemPushes();
     [[nodiscard]] const WorldStateInfo& worldStateInfo() const { return m_worldState; }
 
@@ -1199,6 +1208,7 @@ private:
     ThreatState m_threatState;
     std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;
+    std::vector<EnchantmentLogEvent> m_enchantmentLogs;
     std::vector<net::SwingError> m_swingErrors;
     // Experience (LOG_XPGAIN and discoveries) and items the server pushed: the chat frame drains them each frame.
     std::vector<XpEvent> m_xpEvents;

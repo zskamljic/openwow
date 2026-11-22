@@ -11,6 +11,7 @@ add_library(ow_ui STATIC
     src/bindings.cpp
     src/chat.cpp
     src/chat_api.cpp
+    src/combat_log.cpp
     src/draw2d.cpp
     src/font.cpp
     src/frame_draw.cpp

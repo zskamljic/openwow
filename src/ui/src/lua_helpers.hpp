@@ -33,6 +33,18 @@ namespace ow::ui::lua {
 inline FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
 inline GameWorld* worldOf(lua_State* L) { return owner(L).environment().world; }
 inline void pushString(lua_State* L, std::string_view text) { lua_pushlstring(L, text.data(), text.size()); }
+/// Pushes one event argument the way the client's format dispatch does, including a null string as nil.
+inline void pushArg(lua_State* L, const EventArg& arg) {
+    if (const auto* text = std::get_if<std::string>(&arg)) {
+        lua_pushlstring(L, text->data(), text->size());
+    } else if (const auto* flag = std::get_if<bool>(&arg)) {
+        lua_pushboolean(L, *flag ? 1 : 0);
+    } else if (const auto* number = std::get_if<double>(&arg)) {
+        lua_pushnumber(L, *number);
+    } else {
+        lua_pushnil(L);
+    }
+}
 
 /// Deliver the common event-vector shape used by the chat, gossip, loot, merchant, quest, and trainer APIs.
 template <typename Events> void fireEvents(lua_State* L, const Events& events) {

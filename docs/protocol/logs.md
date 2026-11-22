@@ -45,7 +45,9 @@ Power types with a `UNIT_FIELD_POWER1 + type` field: 0 mana, 1 rage, 2 focus, 3 
 - **Energize** and **enchantment**: combat log and floating text (`0x00752040`). The enchantment log
   (`0x00751050`) looks the spell up in its table (`0x00AD48C0`), skips one with flag 2 at +0x40, and adds a
   combat log entry 0x1F (0x20 without a caster: ENCHANT_APPLIED / ENCHANT_REMOVED, unchecked) with the row's
-  +0x38 and the item entry; no chat line.
+  +0x38 and the item entry; no chat line. openwow queues the parsed packet in `Session`, turns it into the
+  11-argument `ENCHANT_APPLIED`/`ENCHANT_REMOVED` entry in `ow::app::enchantmentLogEntry`, and fires
+  `COMBAT_LOG_EVENT`/`COMBAT_LOG_EVENT_UNFILTERED` (T-0363, docs/re/combat-log.md).
 
 ## What the client prints (T-0281)
 

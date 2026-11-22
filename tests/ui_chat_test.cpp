@@ -65,6 +65,9 @@ struct ChatWorld : ow::ui::GameWorld {
 };
 
 std::string show(const ow::ui::EventArg& a) {
+    if (std::holds_alternative<std::monostate>(a)) {
+        return "nil";
+    }
     if (const auto* s = std::get_if<std::string>(&a)) {
         return *s;
     }

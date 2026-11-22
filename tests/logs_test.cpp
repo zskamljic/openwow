@@ -257,7 +257,7 @@ TEST_CASE("session: environment damage and a power gain become combat events") {
     CHECK(events[1].damage == 90);
 }
 
-TEST_CASE("session: pushed items queue up for the chat frame; an enchantment log keeps nothing") {
+TEST_CASE("session: pushed items queue for chat; an enchantment log queues for the combat log") {
     SessionFixture f;
     ow::core::ByteWriter push;
     push.put(SessionFixture::kSelf).put(std::uint32_t{0}).put(std::uint32_t{1}).put(std::uint32_t{1});
@@ -272,4 +272,13 @@ TEST_CASE("session: pushed items queue up for the chat frame; an enchantment log
     CHECK(items[0].itemEntry == 3732);
     CHECK(items[0].slot == 24);
     CHECK(f.session().takeItemPushes().empty());
+
+    // orig: 0x00751050 posts it to the combat log; no chat line (T-0363).
+    const auto logs = f.session().takeEnchantmentLogs();
+    REQUIRE(logs.size() == 1);
+    CHECK(logs[0].log.target == 0x1B7);
+    CHECK(logs[0].log.caster == 0x1B7);
+    CHECK(logs[0].log.itemEntry == 11750);
+    CHECK(logs[0].log.enchantSpell == 3616);
+    CHECK(f.session().takeEnchantmentLogs().empty());
 }

@@ -13,6 +13,7 @@ add_executable(ow_tests
     action_bar_test.cpp
     adt_test.cpp
     app_config_test.cpp
+    app_combat_log_test.cpp
     app_options_test.cpp
     test_script_test.cpp
     args_test.cpp
@@ -23,6 +24,7 @@ add_executable(ow_tests
     capture_test.cpp
     character_test.cpp
     chat_test.cpp
+    combat_log_test.cpp
     collision_test.cpp
     combat_test.cpp
     companions_test.cpp

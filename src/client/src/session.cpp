@@ -1628,14 +1628,15 @@ void Session::onItemPushResult(const net::WorldPacket& p, std::uint32_t) {
     m_itemPushes.push_back(*push);
 }
 
-void Session::onEnchantmentLog(const net::WorldPacket& p, std::uint32_t) {
+void Session::onEnchantmentLog(const net::WorldPacket& p, std::uint32_t now) {
     auto entry = net::parseEnchantmentLog(p.payload);
     if (!entry) {
         parseError(p, "enchantment log", entry.error());
         return;
     }
-    // orig: 0x00751050 adds it to the combat log (ENCHANT_APPLIED, or ENCHANT_REMOVED without a caster), which we
-    // have not yet (T-0363): only logged, nothing kept.
+    // orig: 0x00751050 builds an ENCHANT_APPLIED (or ENCHANT_REMOVED without a caster) combat-log entry and posts
+    // it. Keep the packet and the client clock for the app's pump (T-0363).
+    m_enchantmentLogs.push_back({.log = *entry, .at = now});
     log::debug("session: enchantment log: {:#x} by {:#x}, item {} spell {}", entry->target, entry->caster,
                entry->itemEntry, entry->enchantSpell);
 }
@@ -2313,6 +2314,7 @@ void Session::answerResurrect(std::uint64_t resurrector, bool accept) {
 std::vector<net::SwingError> Session::takeSwingErrors() { return std::exchange(m_swingErrors, {}); }
 
 std::vector<CombatEvent> Session::takeCombatEvents() { return std::exchange(m_combatEvents, {}); }
+std::vector<EnchantmentLogEvent> Session::takeEnchantmentLogs() { return std::exchange(m_enchantmentLogs, {}); }
 
 std::vector<net::Emote> Session::takeEmotes() { return std::exchange(m_emotes, {}); }
 

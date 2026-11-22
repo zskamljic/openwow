@@ -19,6 +19,7 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/ui/combat_log.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <algorithm>
@@ -904,10 +905,100 @@ int getLootThreshold(lua_State* L) {
     lua_pushnumber(L, world != nullptr ? world->partyLootThreshold() : 2);
     return 1;
 }
-// CombatLogSetCurrentEntry(index[, ignoreFilter]) (orig: 0x0074FAE0): nil, there is no such entry.
+// The combat log's stored entries (orig: 0x0074FA70, 0x0074F2B0, 0x0074FAE0, 0x0074FC20, 0x00751120,
+// 0x0074FF70 and 0x0074FA60). The store is filled by the app when a combat log packet arrives.
+int combatLogGetNumEntries(lua_State* L) {
+    lua_pushnumber(L, static_cast<double>(lua::owner(L).environment().combatLog.numEntries()));
+    return 1;
+}
+int combatLogGetCurrentEntry(lua_State* L) {
+    const auto* entry = lua::owner(L).environment().combatLog.currentEntry();
+    if (entry == nullptr) {
+        return 0; // the client returns no values without a current entry
+    }
+    for (const auto& arg : entry->args) {
+        lua::pushArg(L, arg);
+    }
+    return static_cast<int>(entry->args.size());
+}
 int combatLogSetCurrentEntry(lua_State* L) {
-    checkInt(L, 1, "Usage: CombatLogSetCurrentEntry(index [,ignoreFilter])");
-    return returnNil(L);
+    const int index = checkInt(L, 1, "Usage: CombatLogSetCurrentEntry(index [,ignoreFilter])");
+    const bool ignoreFilter = lua_toboolean(L, 2) != 0;
+    return lua::owner(L).environment().combatLog.setCurrentEntry(index, ignoreFilter) ? lua::returnOne(L)
+                                                                                      : lua::returnNil(L);
+}
+int combatLogAdvanceEntry(lua_State* L) {
+    const int count = checkInt(L, 1, "Usage: CombatLogAdvanceEntry(count [,ignoreFilter])");
+    const bool ignoreFilter = lua_toboolean(L, 2) != 0;
+    return lua::owner(L).environment().combatLog.advanceEntry(count, ignoreFilter) ? lua::returnOne(L)
+                                                                                   : lua::returnNil(L);
+}
+int combatLogClearEntries(lua_State* L) {
+    lua::owner(L).environment().combatLog.clear();
+    return 0;
+}
+int combatLogResetFilter(lua_State* L) {
+    lua::owner(L).environment().combatLog.resetFilter();
+    return 0;
+}
+
+// CombatLogAddFilter(events, srcFlags|srcGUID, dstFlags|dstGUID [,zone, zoneName]) (orig: 0x0074FF70). The
+// client's first argument is a ", "-separated string; accept a table of names too, as FrameXML builds lists.
+void combatLogFilterEvents(lua_State* L, CombatLogFilter& filter) {
+    if (lua_isnoneornil(L, 1)) {
+        filter.allEvents = true;
+        return;
+    }
+    const auto addName = [&filter](std::string_view name) {
+        name = core::trim(name);
+        if (!name.empty()) {
+            filter.events.emplace_back(name);
+        }
+    };
+    if (lua_istable(L, 1)) {
+        lua_pushnil(L);
+        while (lua_next(L, 1) != 0) {
+            if (lua_isstring(L, -1) != 0) {
+                addName(lua_tostring(L, -1));
+            }
+            lua_pop(L, 1);
+        }
+        return;
+    }
+    if (lua_isstring(L, 1) == 0) {
+        return;
+    }
+    const std::string_view list = lua_tostring(L, 1);
+    std::size_t first = 0;
+    while (first <= list.size()) {
+        const std::size_t comma = list.find(',', first);
+        addName(list.substr(first, comma == std::string_view::npos ? comma : comma - first));
+        if (comma == std::string_view::npos) {
+            break;
+        }
+        first = comma + 1;
+    }
+}
+void combatLogFilterTarget(lua_State* L, int arg, std::uint64_t& guid, std::uint32_t& flags) {
+    if (lua_isnumber(L, arg) != 0) {
+        flags = static_cast<std::uint32_t>(std::llround(lua_tonumber(L, arg)));
+    } else if (lua_isstring(L, arg) != 0) {
+        guid = parseCombatLogGuid(lua_tostring(L, arg)).value_or(0);
+    }
+}
+int combatLogAddFilter(lua_State* L) {
+    CombatLogFilter filter;
+    combatLogFilterEvents(L, filter);
+    combatLogFilterTarget(L, 2, filter.sourceGuid, filter.sourceFlags);
+    combatLogFilterTarget(L, 3, filter.destGuid, filter.destFlags);
+    if (lua_isnumber(L, 4) != 0) {
+        filter.zone = static_cast<std::uint32_t>(std::llround(lua_tonumber(L, 4)));
+    }
+    if (lua_isstring(L, 5) != 0) {
+        filter.zoneName = lua_tostring(L, 5);
+    }
+    lua::owner(L).environment().combatLog.addFilter(std::move(filter));
+    return 0;
 }
 
 // GetComboPoints("unit"[, "target"]) (orig: 0x00611670): 0 without the units.
@@ -1486,8 +1577,10 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "CalendarGetDate", .func = calendarGetDate},
     {.name = "CanPartyLFGBackfill", .func = returnFalse}, // orig: 0x00553170, not in an LFG party
     {.name = "CombatLog_Object_IsA", .func = combatLogObjectIsA},
-    {.name = "CombatLogResetFilter", .func = accept},    // orig: 0x0074FA60, no combat log entries yet
-    {.name = "CombatTextSetActiveUnit", .func = accept}, // orig: 0x0074D580
+    {.name = "CombatLogResetFilter", .func = combatLogResetFilter},   // orig: 0x0074FA60
+    {.name = "CombatLogClearEntries", .func = combatLogClearEntries}, // orig: 0x00751120
+    {.name = "CombatLogAdvanceEntry", .func = combatLogAdvanceEntry}, // orig: 0x0074FC20
+    {.name = "CombatTextSetActiveUnit", .func = accept},              // orig: 0x0074D580
     {.name = "CreateWorldMapArrowFrame", .func = createWorldMapArrowFrame},
     {.name = "GetChannelDisplayInfo", .func = getChannelDisplayInfo},
     {.name = "GetGMTicket", .func = accept},              // orig: 0x005AD070, asks the server; the answer is an event
@@ -1502,9 +1595,9 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "PetHasActionBar", .func = returnNil},          // orig: 0x005D3720
     {.name = "SetGuildRosterSelection", .func = setGuildRosterSelection},
     // the third round
-    {.name = "CombatLogAddFilter", .func = accept},      // no combat log entries to filter yet
-    {.name = "GetGuildRosterMOTD", .func = emptyString}, // no guild
-    {.name = "GetMouseFocus", .func = returnNil},        // the input router's hover is not handed to Lua yet
+    {.name = "CombatLogAddFilter", .func = combatLogAddFilter}, // orig: 0x0074FF70
+    {.name = "GetGuildRosterMOTD", .func = emptyString},        // no guild
+    {.name = "GetMouseFocus", .func = returnNil},               // the input router's hover is not handed to Lua yet
     {.name = "GetNumVoiceSessionMembersBySessionID", .func = accept}, // nothing for a session that is not there
     {.name = "GetSelectedSkill", .func = returnZero},                 // none selected (-1) plus one
     {.name = "GetSendMailPrice", .func = getSendMailPrice},
@@ -1518,7 +1611,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetMapInfo", .func = getMapInfo},
     {.name = "GetLootMethod", .func = getLootMethod},
     {.name = "GetSkillLineInfo", .func = getSkillLineInfo},
-    {.name = "CombatLogGetNumEntries", .func = returnZero}, // orig: 0x0074FA70, no entries yet
+    {.name = "CombatLogGetNumEntries", .func = combatLogGetNumEntries}, // orig: 0x0074FA70
     {.name = "GetLootThreshold", .func = getLootThreshold},
     {.name = "GetCurrentMapContinent", .func = returnZero},
     {.name = "CombatLogSetCurrentEntry", .func = combatLogSetCurrentEntry},
@@ -1526,7 +1619,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsReferAFriendLinked", .func = returnNil},       // orig: 0x0051D1B0, nil without the unit
     {.name = "GetCurrentMapDungeonLevel", .func = returnZero}, // orig: 0x00544FC0, no map shown
     {.name = "GetComboPoints", .func = getComboPoints},
-    {.name = "CombatLogGetCurrentEntry", .func = accept}, // orig: 0x0074F2B0, nothing without entries
+    {.name = "CombatLogGetCurrentEntry", .func = combatLogGetCurrentEntry}, // orig: 0x0074F2B0
     {.name = "GetInstanceInfo", .func = getInstanceInfo},
     {.name = "UnitIsPVPFreeForAll", .func = unitIsPVPFreeForAll},
     {.name = "DungeonUsesTerrainMap", .func = returnNil}, // orig: 0x00544C40, no map shown

@@ -246,6 +246,7 @@ public:
     [[nodiscard]] std::span<const std::uint64_t> auraUpdates() const override;
     // Chat (T-0329): the session's lines and channel table, its name cache, and Languages.dbc / ChrRaces.dbc.
     [[nodiscard]] std::vector<ui::ChatLineView> takeChatLines() override;
+    [[nodiscard]] std::vector<ui::EnchantmentLogView> takeEnchantmentLogs() override;
     [[nodiscard]] std::vector<ui::ChatChannelView> chatChannels() const override;
     [[nodiscard]] std::string_view playerName(std::uint64_t guid) const override;
     [[nodiscard]] std::string languageName(std::uint32_t id) const override;

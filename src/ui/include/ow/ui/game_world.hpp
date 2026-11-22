@@ -35,9 +35,19 @@ class Database;
 
 namespace ow::ui {
 
-/// One argument of an event: a string, a number or a boolean (orig: FrameScript_SignalEvent's "%s", "%d"/"%u"/"%f"
-/// and "%b" formats).
-using EventArg = std::variant<std::string, double, bool>;
+/// One argument of an event: a string, a number, a boolean or nil (orig: FrameScript_SignalEvent's "%s",
+/// "%d"/"%u"/"%f" and "%b" formats; a null `%s` pushed no value in the client, which Lua reads as nil).
+using EventArg = std::variant<std::monostate, std::string, double, bool>;
+
+/// The nil event argument (event payloads whose client formatter pushed a null string).
+inline constexpr std::monostate kEventNil{};
+
+/// SMSG_ENCHANTMENTLOG with the client clock at arrival, as the app's combat-log pump sees it (T-0363).
+struct EnchantmentLogView {
+    std::uint64_t target = 0, caster = 0;
+    std::uint32_t itemEntry = 0, enchantSpell = 0;
+    std::uint32_t at = 0; ///< milliseconds on the client clock, as Session::now reports
+};
 
 /// One visible row of the reputation frame (GetFactionInfo's 13 answers, 0x005D0DA0). The client's boolean
 /// answers are the number 1 or nil, so the Lua layer pushes them as flags; `standingID` is the rank plus one.
@@ -717,6 +727,9 @@ public:
     // --- chat (T-0329; docs/re/chat-frame.md) ------------------------------------------------------------------
     /// The chat lines since the last call (Session::takeChatLines): a call takes them.
     [[nodiscard]] virtual std::vector<ChatLineView> takeChatLines() { return {}; }
+    /// The enchantment logs since the last call, oldest first, cleared by it (the app's combat-log pump;
+    /// T-0363). The client posts one entry per SMSG_ENCHANTMENTLOG (0x00751050).
+    [[nodiscard]] virtual std::vector<EnchantmentLogView> takeEnchantmentLogs() { return {}; }
     /// The channel table, by slot.
     [[nodiscard]] virtual std::vector<ChatChannelView> chatChannels() const { return {}; }
     /// A player's name from the name cache (asking the server the first time); empty until known.

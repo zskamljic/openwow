@@ -724,13 +724,7 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
     for (std::size_t i = base; i < end; ++i) {
         lua_pushlstring(L, event.data(), event.size());
         for (const auto& a : args) {
-            if (const auto* text = std::get_if<std::string>(&a)) {
-                lua_pushlstring(L, text->data(), text->size());
-            } else if (const auto* flag = std::get_if<bool>(&a)) {
-                lua::pushBoolean(L, *flag ? 1 : 0);
-            } else {
-                lua_pushnumber(L, std::get<double>(a));
-            }
+            lua::pushArg(L, a);
         }
         run(*m_dispatch[i], "OnEvent", static_cast<int>(args.size()) + 1);
     }

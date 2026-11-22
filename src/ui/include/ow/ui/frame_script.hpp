@@ -6,6 +6,7 @@
 
 #include "ow/core/strings.hpp"
 #include "ow/ui/chat.hpp"
+#include "ow/ui/combat_log.hpp"
 #include "ow/ui/gossip_frame.hpp"
 #include "ow/ui/input_control.hpp"
 #include "ow/ui/inventory.hpp"
@@ -344,6 +345,8 @@ public:
         GlueCharacters glue;
         /// The chat windows' settings and the chat types' colours (chat.hpp).
         ChatState chat;
+        /// The combat log's entries, cursor and filters (combat_log.hpp, T-0363).
+        CombatLog combatLog;
         /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
         /// has one (FrameXML's load) or in tests: every unit is then missing.
         GameWorld* world = nullptr;
