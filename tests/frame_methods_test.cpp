@@ -61,12 +61,83 @@ TEST_CASE("frame methods: IsVisible walks the parent chain, and hides with it") 
   </Script>
 </Ui>)");
     INFO(errors(ui));
-    CHECK(ui.global("V0") == "truetruetrue");
-    CHECK(ui.global("V1") == "falsefalsefalse");
-    CHECK(ui.global("V2") == "truetruefalse");
-    CHECK(ui.global("V3") == "false");
-    CHECK(ui.global("V4") == "false");
-    CHECK(ui.global("V5") == "true");
+    // orig: Script_IsVisible @ 0x0049FE30 pushes the number 1 or nil (T-0451), so tostring gives "1"/"nil".
+    CHECK(ui.global("V0") == "111");
+    CHECK(ui.global("V1") == "nilnilnil");
+    CHECK(ui.global("V2") == "11nil");
+    CHECK(ui.global("V3") == "nil");
+    CHECK(ui.global("V4") == "nil");
+    CHECK(ui.global("V5") == "1");
+    CHECK(ui.vm.errors().empty());
+}
+
+// T-0451: the original's IsShown/IsVisible push 1 or nil (Script_IsShown 0x0049FE90,
+// Script_IsVisible 0x0049FE30, and the Texture/FontString entries in docs/re/lua-api.md), never
+// Lua booleans. Concatenation exposes the difference: tostring(true) is not tostring(1).
+TEST_CASE("frame methods: IsShown and IsVisible answer 1 or nil") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="Shown">
+    <Layers><Layer level="ARTWORK"><Texture name="$parentTex"/></Layer></Layers>
+    <Frames><Frame name="$parentKid"/></Frames>
+  </Frame>
+  <Script>
+    local tex, kid = ShownTex, ShownKid
+    A = tostring(Shown:IsShown()) .. tostring(kid:IsShown()) .. tostring(tex:IsShown())
+    Shown:Hide()
+    B = tostring(Shown:IsShown()) .. tostring(kid:IsShown()) .. tostring(tex:IsShown())
+    tex:Show() -- a region's own flag can be set while its parent is hidden
+    C = tostring(tex:IsShown()) .. ":" .. tostring(tex:IsVisible())
+    Shown:Show()
+    D = tostring(kid:IsVisible()) .. tostring(tex:IsVisible())
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("A") == "111");
+    // IsShown reads its own flag; only IsVisible walks ancestors (the test above).
+    CHECK(ui.global("B") == "nil11");
+    CHECK(ui.global("C") == "1:nil");
+    CHECK(ui.global("D") == "11");
+    CHECK(ui.vm.errors().empty());
+}
+
+// T-0451: each answer below was checked against its own decompile in docs/re/lua-api.md; methods
+// the client pushes through lua_pushboolean (IsMouseOver 0x0049E100, HasFocus 0x00976490) keep
+// boolean answers, and the Button's IsEnabled (0x00977170) pushes the number 0 when disabled.
+TEST_CASE("frame methods: sibling predicates keep the client's 1/nil and boolean answers") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Script>
+    local f = CreateFrame("Frame")
+    local tex = f:CreateTexture()
+    local e = CreateFrame("EditBox")
+    local b = CreateFrame("Button")
+    local out = {}
+    local function add(value) table.insert(out, tostring(value)) end
+    add(f:IsObjectType("Frame"))
+    add(f:IsObjectType("Button"))
+    add(f:HasScript("OnShow"))
+    f:RegisterEvent("PLAYER_LOGIN")
+    add(f:IsEventRegistered("player_login"))
+    add(f:IsEventRegistered("PLAYER_LOGOUT"))
+    f:EnableMouse(true) f:EnableKeyboard(true)
+    add(tostring(f:IsMouseEnabled()) .. tostring(f:IsKeyboardEnabled()))
+    f:SetToplevel(true) f:SetClampedToScreen(true) f:IgnoreDepth(true)
+    add(tostring(f:IsToplevel()) .. tostring(f:IsClampedToScreen()) .. tostring(f:IsIgnoringDepth()))
+    add(f:IsUserPlaced())
+    add(select('#', f:IsProtected()) .. ":" .. tostring(f:IsProtected()))
+    add(f:CanChangeProtectedState())
+    e:SetNumeric(true) e:SetPassword(true) e:SetAutoFocus(false)
+    add(tostring(e:IsNumeric()) .. tostring(e:IsPassword()) .. tostring(e:IsAutoFocus()))
+    b:Disable()
+    add(b:IsEnabled())
+    b:Enable()
+    add(b:IsEnabled())
+    add(tex:SetTexture("x"))
+    add(type(f:IsMouseOver()))
+    ALL = table.concat(out, "|")
+  </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("ALL") == "1|nil|1|1|nil|11|111|nil|2:nil|1|11nil|0|1|1|boolean");
     CHECK(ui.vm.errors().empty());
 }
 
@@ -236,8 +307,9 @@ TEST_CASE("frame methods: IsObjectType knows the type families") {
           tostring(tex:IsObjectType("FontString"))
   </Script></Ui>)");
     INFO(errors(ui));
-    CHECK(ui.global("FAM") == "truetruefalsefalse");
-    CHECK(ui.global("REG") == "truetruefalse");
+    // orig: Script_IsObjectType @ 0x0048BE30 pushes 1 or nil (T-0451).
+    CHECK(ui.global("FAM") == "11nilnil");
+    CHECK(ui.global("REG") == "11nil");
     CHECK(ui.vm.errors().empty());
 }
 
@@ -350,7 +422,8 @@ TEST_CASE("frame methods: the glue API the login screen calls") {
     CHECK(ui.global("CAPS") == "7:16");
     CHECK(ui.global("MUSIC_USAGE") == "Usage: PlayGlueMusic(\"filename\")");
     CHECK(ui.global("SCREEN_USAGE") == "Usage: SetCurrentScreen(\"screen\")");
-    CHECK(ui.global("SLIDER") == "falsetrue");
+    // orig: Script_IsEnabled @ 0x00972050 (Slider) pushes 1 or nil (T-0451).
+    CHECK(ui.global("SLIDER") == "nil1");
     CHECK(ui.vm.errors().empty());
 }
 
@@ -592,12 +665,13 @@ TEST_CASE("frame methods: SetParent moves a FontString or Texture to the new fra
   </Script>
 </Ui>)");
     INFO(errors(ui));
-    CHECK(ui.global("V0") == "false");
-    CHECK(ui.global("V1") == "true New");
+    // orig: Script_IsVisible @ 0x0048D240 (FontString) pushes 1 or nil (T-0451).
+    CHECK(ui.global("V0") == "nil");
+    CHECK(ui.global("V1") == "1 New");
     CHECK(ui.global("V2") == "01");
     // the original's message, measured (T-0473)
     CHECK(ui.global("V3").ends_with("OldText:SetParent(): Cannot set a 'nil' parent for fonts or textures"));
-    CHECK(ui.global("V4") == "false");
+    CHECK(ui.global("V4") == "nil");
 }
 
 // The answers measured on the original (T-0473): 1 until the string is drawn after SetText, then nil for negative

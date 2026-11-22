@@ -24,7 +24,7 @@ namespace ow::ui {
 
 namespace {
 
-using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnTrue, lua::returnZero;
+using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne, lua::returnZero;
 using lua::self, lua::frameSelf, lua::regionSelf, lua::displayName;
 
 void pushString(lua_State* L, std::string_view s) {
@@ -34,6 +34,10 @@ void pushString(lua_State* L, std::string_view s) {
         lua_pushlstring(L, s.data(), s.size());
     }
 }
+
+// The client's frame/region predicates answer the number 1 or nil (the two Lua push helpers
+// 0x0084E2A0 and 0x0084E280), not a Lua boolean (0x0084E4D0). lua::pushFlag is that pair; the methods
+// that really push a boolean, e.g. IsMouseOver (0x0049E100) and HasFocus (0x00976490), keep pushBoolean.
 
 // --- every object ------------------------------------------------------------------------------
 
@@ -50,7 +54,8 @@ int getObjectType(lua_State* L) {
 }
 int isObjectType(lua_State* L) {
     const ScriptObject& object = self(L);
-    lua::pushBoolean(L, static_cast<int>(ui::isObjectType(object.type(), luaL_checkstring(L, 2))));
+    // orig: Script_IsObjectType @ 0x0048BE30 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, ui::isObjectType(object.type(), luaL_checkstring(L, 2)));
     return 1;
 }
 int getParent(lua_State* L) {
@@ -113,7 +118,8 @@ int hide(lua_State* L) {
     return 0;
 }
 int isShown(lua_State* L) {
-    lua::pushBoolean(L, static_cast<int>(self(L).shown()));
+    // orig: Script_IsShown @ 0x0049FE90 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, self(L).shown());
     return 1;
 }
 int isVisible(lua_State* L) {
@@ -122,8 +128,16 @@ int isVisible(lua_State* L) {
     const bool visible = frame != nullptr
                              ? frame->visible()
                              : object.shown() && (object.parent() == nullptr || object.parent()->visible());
-    lua::pushBoolean(L, static_cast<int>(visible));
+    // orig: Script_IsVisible @ 0x0049FE30 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, visible);
     return 1;
+}
+// IsProtected (orig: Script_IsProtected @ 0x0049CAD0) answers two 1-or-nil flags: the region's
+// protection and a taint bit. We keep neither state, so our regions answer nil, nil (T-0451).
+int isProtected(lua_State* L) {
+    lua_pushnil(L);
+    lua_pushnil(L);
+    return 2;
 }
 int setAlpha(lua_State* L) {
     ScriptObject& object = self(L);
@@ -433,8 +447,10 @@ constexpr std::array<luaL_Reg, 33> kObjectMethods{
     luaL_Reg{.name = "SetAlpha", .func = setAlpha},
     luaL_Reg{.name = "GetAlpha", .func = getAlpha},
     luaL_Reg{.name = "SetParent", .func = setParent},
-    luaL_Reg{.name = "IsProtected", .func = returnFalse},
-    luaL_Reg{.name = "CanChangeProtectedState", .func = returnTrue},
+    luaL_Reg{.name = "IsProtected", .func = isProtected},
+    // orig: Script_CanChangeProtectedState @ 0x0049CB60: 1 while unprotected or tainted, nil otherwise.
+    // We keep no protected state; unprotected frames answer 1 (T-0451).
+    luaL_Reg{.name = "CanChangeProtectedState", .func = returnOne},
     luaL_Reg{.name = "SetPoint", .func = setPoint},
     luaL_Reg{.name = "ClearAllPoints", .func = clearAllPoints},
     luaL_Reg{.name = "SetAllPoints", .func = setAllPoints},
@@ -501,7 +517,9 @@ int setTexture(lua_State* L) {
         region.solidColor.reset();
         owner(L).setTexture(region, lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "");
     }
-    lua::pushBoolean(L, 1);
+    // orig: Script_SetTexture @ 0x0048C6F0 (docs/re/lua-api.md): 1 on success, nil when the file
+    // cannot be loaded. We do not load files here, so only the success answer exists (T-0451).
+    lua::pushFlag(L, true);
     return 1;
 }
 int getTexture(lua_State* L) {
@@ -919,8 +937,9 @@ int unregisterAllEvents(lua_State* L) {
 int isEventRegistered(lua_State* L) {
     Frame& frame = frameSelf(L);
     const std::string_view event = luaL_checkstring(L, 2);
-    lua::pushBoolean(L, static_cast<int>(std::ranges::any_of(
-                            frame.events(), [&](const std::string& e) { return core::iequals(e, event); })));
+    // orig: Script_IsEventRegistered @ 0x0049F160 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L,
+                  std::ranges::any_of(frame.events(), [&](const std::string& e) { return core::iequals(e, event); }));
     return 1;
 }
 
@@ -951,7 +970,8 @@ int getScript(lua_State* L) {
 }
 int hasScript(lua_State* L) {
     Frame const& frame = frameSelf(L);
-    lua::pushBoolean(L, static_cast<int>(FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value()));
+    // orig: Script_HasScript @ 0x0049EAB0 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, FrameScript::handlerFormat(frame.type(), luaL_checkstring(L, 2)).has_value());
     return 1;
 }
 // HookScript: the old handler, then the hook, with the same arguments.
@@ -1114,7 +1134,8 @@ template <bool Frame::* Flag> int setFrameFlag(lua_State* L) {
     return 0;
 }
 template <bool Frame::* Flag> int getFrameFlag(lua_State* L) {
-    lua::pushBoolean(L, frameSelf(L).*Flag ? 1 : 0);
+    // orig: Script_IsMouseEnabled @ 0x004A1060 / Script_IsKeyboardEnabled @ 0x004A0F60: 1 or nil.
+    lua::pushFlag(L, frameSelf(L).*Flag);
     return 1;
 }
 int setToplevel(lua_State* L) {
@@ -1122,7 +1143,8 @@ int setToplevel(lua_State* L) {
     return 0;
 }
 int isToplevel(lua_State* L) {
-    lua::pushBoolean(L, frameSelf(L).toplevel ? 1 : 0);
+    // orig: Script_IsToplevel @ 0x0049FC30 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, frameSelf(L).toplevel);
     return 1;
 }
 int setClampedToScreen(lua_State* L) {
@@ -1130,7 +1152,8 @@ int setClampedToScreen(lua_State* L) {
     return 0;
 }
 int isClampedToScreen(lua_State* L) {
-    lua::pushBoolean(L, frameSelf(L).clampedToScreen ? 1 : 0);
+    // orig: Script_IsClampedToScreen @ 0x004A0DC0 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, frameSelf(L).clampedToScreen);
     return 1;
 }
 int setHitRectInsets(lua_State* L) {
@@ -1306,7 +1329,8 @@ int ignoreDepth(lua_State* L) {
     return 0;
 }
 int isIgnoringDepth(lua_State* L) {
-    lua::pushBoolean(L, static_cast<int>(frameSelf(L).ignoreDepth));
+    // orig: Script_IsIgnoringDepth @ 0x004A1E00 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, frameSelf(L).ignoreDepth);
     return 1;
 }
 int setDepth(lua_State* L) {
@@ -1358,7 +1382,8 @@ constexpr std::array<luaL_Reg, 63> kFrameMethods{
     luaL_Reg{.name = "GetFrameStrata", .func = getFrameStrata},
     luaL_Reg{.name = "IsMouseEnabled", .func = getFrameFlag<&Frame::mouseEnabled>},
     luaL_Reg{.name = "IsKeyboardEnabled", .func = getFrameFlag<&Frame::keyboardEnabled>},
-    luaL_Reg{.name = "IsUserPlaced", .func = returnFalse},
+    // orig: Script_IsUserPlaced @ 0x004A0D00: 1 or nil, so our static "no" is nil (T-0451).
+    luaL_Reg{.name = "IsUserPlaced", .func = returnNil},
     // Stacking, input and backdrop; moving and sizing are accepted and do nothing yet.
     luaL_Reg{.name = "SetFrameLevel", .func = setFrameLevel},
     luaL_Reg{.name = "SetFrameStrata", .func = setFrameStrata},
@@ -1462,8 +1487,14 @@ int disable(lua_State* L) {
     }
     return 0;
 }
+// IsEnabled on a Slider (orig: Script_IsEnabled @ 0x00972050, table 0x00b2ce20) pushes 1 or nil;
+// a Button (orig: Script_IsEnabled @ 0x00977170, table 0x00b2d418) always pushes a number, 1 or 0 (T-0451).
 int isEnabled(lua_State* L) {
-    lua::pushBoolean(L, static_cast<int>(frameSelf(L).enabled()));
+    lua::pushFlag(L, frameSelf(L).enabled());
+    return 1;
+}
+int isButtonEnabled(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).enabled() ? 1.0 : 0.0);
     return 1;
 }
 // Click([button[, down]]): PreClick, OnClick, PostClick on an enabled button.
@@ -1616,7 +1647,7 @@ constexpr std::array<luaL_Reg, 27> kButtonMethods{
     luaL_Reg{.name = "SetFormattedText", .func = setFrameFormattedText},
     luaL_Reg{.name = "Enable", .func = enable},
     luaL_Reg{.name = "Disable", .func = disable},
-    luaL_Reg{.name = "IsEnabled", .func = isEnabled},
+    luaL_Reg{.name = "IsEnabled", .func = isButtonEnabled},
     luaL_Reg{.name = "Click", .func = click},
     luaL_Reg{.name = "GetTextWidth", .func = getButtonTextWidth},
     luaL_Reg{.name = "GetTextHeight", .func = getButtonTextHeight},
@@ -1709,7 +1740,9 @@ template <bool Frame::EditBox::* Flag> int setEditFlag(lua_State* L) {
     return 0;
 }
 template <bool Frame::EditBox::* Flag> int getEditFlag(lua_State* L) {
-    lua::pushBoolean(L, frameSelf(L).edit.*Flag ? 1 : 0);
+    // orig: Script_IsAutoFocus @ 0x00975A20 / Script_IsNumeric @ 0x00975C30 /
+    // Script_IsPassword @ 0x00975CE0 (docs/re/lua-api.md): 1 or nil, T-0451.
+    lua::pushFlag(L, frameSelf(L).edit.*Flag);
     return 1;
 }
 // 1 or nil, as the client answers IsMultiLine (0x00975B80) and GetAltArrowKeyMode (0x009768E0).

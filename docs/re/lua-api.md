@@ -28,6 +28,24 @@ shared implementations rather than a parsing mistake.
 | `0x00608560` | 4: `GetNumMapDebugObjects`, `GetPVPRankProgress`, `GetWaterDetail`, `PaidChange_GetPreviousRaceIndex` |
 | `0x00510bb0` | 4: `AppendToFile`, `DeleteFile`, `GMRequestPlayerInfo`, `ReadFile` |
 
+## Frame and region predicate answers (T-0451)
+
+Most frame/region methods that answer yes/no push the **number 1 or nil**, not a Lua boolean:
+`IsShown` (`0x0049FE90`, also `0x0048C610`/`0x0048D2A0`), `IsVisible` (`0x0049FE30`, also
+`0x0048C5B0`/`0x0048D240`), `IsObjectType` (`0x0048BE30`, `0x0048CD70`, `0x004A4170`, `0x004A8290`),
+`HasScript` (`0x0049EAB0`, `0x004A5AF0`, `0x004A7480`), `IsEventRegistered` (`0x0049F160`),
+`IsMouseEnabled`/`IsKeyboardEnabled` (`0x004A1060`/`0x004A0F60`), `IsToplevel` (`0x0049FC30`),
+`IsClampedToScreen` (`0x004A0DC0`), `IsIgnoringDepth` (`0x004A1E00`), `IsUserPlaced` (`0x004A0D00`),
+the edit box's `IsAutoFocus`/`IsNumeric`/`IsPassword` (`0x00975A20`/`0x00975C30`/`0x00975CE0`), the
+Slider's `IsEnabled` (`0x00972050`), and the success answer of `SetTexture` (`0x0048C6F0`; a failed
+file load returns nil). `IsProtected` (`0x0049CAD0`) pushes two such flags. The Lua push helpers are
+`0x0084E2A0` (number) and `0x0084E280` (nil).
+
+There are real exceptions, verified in the same decompiles: `IsMouseOver` (`0x0049E100`),
+`IsDragging` (`0x0049E0B0`), `IsPlaying` (`0x004A5060`, `0x004A7AA0`) and the edit box's `HasFocus`
+(`0x00976490`) push a Lua boolean via `0x0084E4D0`; the Button's `IsEnabled` (`0x00977170`) pushes
+the **number 1 or 0** (never nil).
+
 ## Blizzard API tables (.data)
 
 ### `0x00ac80b0` (310 entries)
