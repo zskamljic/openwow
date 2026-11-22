@@ -83,9 +83,9 @@ struct MinimapBlip {
 };
 inline constexpr float kMinimapBlipSize = 0.0375f;
 
-/// The class blip's cell: class id - 1 in the party array, with the party self sentinel -1 mapped to cell 15
-/// (orig: CGMinimapFrame_DrawPartyRaidBlips @ 0x0057FF70, docs/re/minimap.md).
-[[nodiscard]] int minimapPartyBlipIcon(int classId, bool self = false);
+/// The class blip's cell in the 5-record party array: `icon - 1`, where the record's icon is the member's class id
+/// (orig: the local_1c == 1 branch of CGMinimapFrame_DrawPartyRaidBlips @ 0x0057FF70, docs/re/minimap.md).
+[[nodiscard]] int minimapPartyBlipIcon(int classId);
 /// The four UVs of a PartyRaidBlips cell in Draw2d's order (UL, UR, LR, LL). The client builds 32 cells in an
 /// 8x4 grid, with v increasing upward (orig: Minimap_LoadTextures @ 0x005832F0, table 0x00BF7BC8).
 [[nodiscard]] std::array<glm::vec2, 4> minimapBlipUv(int icon);

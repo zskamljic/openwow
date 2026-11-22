@@ -112,14 +112,18 @@ lines starting `dir:` are skipped; otherwise the name up to the tab is the key (
   address, blip pointer at +4). Each record is 0x28 bytes; x/y at +8/+0xC (indoor coordinates are transformed through
   0x004C2300 first) and the icon cell at +0x1C. It builds a world-space quad from the four corner offsets at
   0x00BF7FC8 (+/- a half blip size, scaled by frame+0x7C), then appends that cell's eight UV floats.
-- In the party array, icon `-1` indexes cell **15**; other records use `icon - 1`. The original trusts the record;
-  ours clamps the cell to 0..31 so bad update data cannot read outside the atlas.
+- 0x0057FF70 walks two arrays: the 5-record party array at 0x00BF80AC/0x00BF80B0 (source 0x00BF8208) uses
+  `cell = icon - 1`; the 40-record raid array at 0x00BF809C/0x00BF80A0 (source 0x00BF8398) uses
+  `cell = icon + 15`. The icon field is at record +0x1C in both. The original trusts the
+  record; ours clamps the party cell to 0..31 so bad update data cannot read outside the atlas. We draw party
+  members with the first branch and skip the local player (its arrow is drawn separately).
 - `Minimap_LoadTextures` **0x005832F0** fills the 32-cell table at 0x00BF7BC8 as 8 columns x 4 rows: `u = (i & 7)/8`
   and the top `v = (i / 8 + 1)/4`, i.e. v increases upward. The cell quad is UL, UR, LL, LR in the table order;
   `MinimapMap` reorders it for Draw2d's UL, UR, LR, LL.
-- `0x0057C660` turns a blip's world x/y into the view's coordinates: half the square, minus `(other y - player y)` for
-  x and plus `(other x - player x)` for y, scaled by 1/zoom. This is the same east/south mapping as the tile block
-  (`minimapBlock`), so ours uses `0.5 + (player.y - blip.y)/(2r)` and `0.5 + (player.x - blip.x)/(2r)`.
+- `0x0057C660` turns a blip's world x/y into the view's coordinates (y **up**, as in the frame's viewport): half the
+  square, minus `(blip y - player y)` for x and plus `(blip x - player x)` for y, scaled by 1/zoom. That is the
+  east/south mapping of the tile block; ours flips y for Draw2d's y-down rects and uses
+  `0.5 + (player.y - blip.y)/(2r)` and `0.5 + (player.x - blip.x)/(2r)`.
 - The constructor **0x0057DCA0** sizes the class blips from 0x00A11F90 (0.0375) times 1.6667 * the DDC height; ours
   uses 0.0375 of the map square's width, so the blip keeps its size across frame sizes and zooms.
 
@@ -148,7 +152,7 @@ centre (40 UI units, offset 1.449) after the tiles, tinted by the item's alpha. 
 
 ### Party blips (T-0425, first slice)
 
-`ow::ui::minimapBlipIcon`, `minimapBlipUv` and `minimapBlipPosition` hold the atlas/placement arithmetic
+`ow::ui::minimapPartyBlipIcon`, `minimapBlipUv` and `minimapBlipPosition` hold the atlas/placement arithmetic
 (tests/ui_minimap_test.cpp). `main.cpp` fills `MinimapView::blips` from the session's online party members, skipping
 the local player; the class byte comes from `UNIT_FIELD_BYTES_0` byte 1 (0x0017). `MinimapMap::paint` draws the
 cell UVs from `Interface\Minimap\PartyRaidBlips` after the tiles and before the arrow, clipped to the map square.

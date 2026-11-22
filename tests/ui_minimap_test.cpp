@@ -121,13 +121,12 @@ TEST_CASE("minimap: the tiles' colour from the light, in the client's byte steps
     CHECK(down.r * 255.0f == doctest::Approx(135.0f));
 }
 
-TEST_CASE("minimap: party blips use the class atlas cell and the self sentinel") {
-    // 0x0057FF70: the record's +0x1C is class - 1; the party array's -1 sentinel becomes cell 15.
+TEST_CASE("minimap: party blips use the class atlas cell") {
+    // 0x0057FF70's party branch: the 5-record array's +0x1C is class - 1; the 40-record raid array adds 15.
     CHECK(ow::ui::minimapPartyBlipIcon(1) == 0);
     CHECK(ow::ui::minimapPartyBlipIcon(11) == 10);
     CHECK(ow::ui::minimapPartyBlipIcon(0) == 0); // a bad class id must not index before the table
     CHECK(ow::ui::minimapPartyBlipIcon(99) == 31);
-    CHECK(ow::ui::minimapPartyBlipIcon(4, true) == 15);
     CHECK(ow::ui::kMinimapBlipSize == doctest::Approx(0.0375f)); // 0x00A11F90, 0x0057DCA0
 }
 

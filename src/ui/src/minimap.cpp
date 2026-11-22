@@ -153,12 +153,9 @@ glm::vec4 minimapTint(glm::vec3 ambient, glm::vec3 direct, float alpha) {
             std::clamp(alpha, 0.0f, 1.0f)};
 }
 
-int minimapPartyBlipIcon(int classId, bool self) {
-    // 0x0057FF70: the record's icon index is `class - 1`; in the party array a -1 sentinel becomes cell 15.
-    // The original indexes its table directly; we bound the cell so bad update data cannot read past it.
-    if (self) {
-        return 15;
-    }
+int minimapPartyBlipIcon(int classId) {
+    // 0x0057FF70's party branch (the 5-record array, local_1c == 1): cell = icon - 1. The original indexes its
+    // table directly; we bound the cell so bad update data cannot read past it.
     return std::clamp(classId - 1, 0, 31);
 }
 

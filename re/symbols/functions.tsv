@@ -1683,7 +1683,7 @@ address	name	status	signature	reimpl	notes
 0x0057F1B0	Script_GetTrackingInfo	named	void __cdecl(void* L)		Lua registration entry "GetTrackingInfo"; table 0x00acebb8
 0x0057F380	Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00acebb8
 0x0057F4F0	Script_GetTrackingTexture	named	void __cdecl(void* L)		Lua registration entry "GetTrackingTexture"; table 0x00acebb8
-0x0057FF70	CGMinimapFrame_DrawPartyRaidBlips	understood	void __thiscall(void* frame, void* view)	ow::app::MinimapMap::paint	draws the two 0x28-byte blip arrays at 0x00BF809C/0x00BF80AC; icon +0x1C -> PartyRaidBlips cell (party -1 -> 15), UVs 0x00BF7BC8. T-0425 first slice. docs/re/minimap.md
+0x0057FF70	CGMinimapFrame_DrawPartyRaidBlips	understood	void __thiscall(void* frame, void* view)	ow::app::MinimapMap::paint	draws the two 0x28-byte blip arrays at 0x00BF809C/0x00BF80AC; icon +0x1C -> PartyRaidBlips cell: the 5-record party array at +4 uses icon-1, the 40-record raid array uses icon+15; UVs 0x00BF7BC8. T-0425 first slice. docs/re/minimap.md
 0x00581E80	CGMinimapFrame_Draw	understood	void __fastcall(void* frame)	ow::app::MinimapMap::paint	layer-0 render callback: view, tiles 0x007F5BA0, tint, 4 tile quads, WMO map, blips, arrows. T-0340 reimplements the outdoor tiles only. docs/re/minimap.md
 0x005832C0	CGMinimapFrame_OnFrameRender	understood	void __thiscall(void* this, void* batch, int layer)	ow::ui::DrawList::addFrame	vtable +0x84: CSimpleFrame's for the layer, then for layer 0 queues 0x005832A0 -> 0x00581E80. docs/re/minimap.md
 0x005832F0	Minimap_LoadTextures	named	void __cdecl()		Textures\MinimapMask -> 0x00BEBA30, POIIcons, ObjectIcons, PartyRaidBlips, vehicle icons, rotating arrows; POI cell uvs. docs/re/minimap.md
