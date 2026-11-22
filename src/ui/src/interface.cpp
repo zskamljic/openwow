@@ -101,15 +101,17 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
 } // namespace
 
 Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOptions options, ScriptVm vm)
-    // The archives, then the client's loose files (SimpleHTML's tos.html and the like live in Data/<locale>/).
-    // The client's SFile looks at its disk index before the archives (0x00424780); only the order differs.
+    // The client's loose files first, then the archives: FrameXML.toc, FrameScript::RunFile, SimpleHTML's
+    // file= and the other UI reads pass flags 1 to SFile_OpenFile (0x00424B50), and FUN_00424780 checks its
+    // scanned disk index before falling back to SFile_LookupFile (0x00460EA0 -> 0x0045FA10). T-0413,
+    // docs/re/vfs.md. SimpleHTML's tos.html and the like live loose under Data/<locale>/.
     : m_fs(&fs), m_cvars(options.cvars != nullptr ? options.cvars : &m_ownCVars),
       m_reader([&fs](std::string_view path) -> std::optional<std::string> {
           std::vector<std::uint8_t> bytes;
-          if (auto data = fs.read(path)) {
-              bytes = std::move(*data);
-          } else if (auto loose = fs.readLoose(path)) {
+          if (auto loose = fs.readLoose(path)) {
               bytes = std::move(*loose);
+          } else if (auto data = fs.read(path)) {
+              bytes = std::move(*data);
           } else {
               return std::nullopt;
           }

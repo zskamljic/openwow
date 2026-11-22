@@ -572,8 +572,9 @@ the TOS, EULA, termination, scan, contest and survey screens (`file="tos.html"` 
 - The files are **loose**: `Data/enUS/tos.html`, `eula.html`, `Credits.html`, `Credits_BC.html`, `Credits_LK.html`,
   `connection-help.html` (UTF-8 with a byte order mark, lowercase tags, single-quoted attributes). CreditsFrame
   names `credits.html`; the client runs on Windows, so case does not matter. SFile_OpenFile (0x00424B50 ->
-  0x00424780) checks a scanned disk index before the archives; that index was not followed further. Ours:
-  `vfs::FileSystem::readLoose` (Data/<locale>, then Data, case-insensitive), after the archives.
+  0x00424780) checks a scanned disk index before the archives for the flags this `file=` read uses
+  (docs/re/vfs.md "Loose files shadow archives", T-0413). Ours: `vfs::FileSystem::readLoose`
+  (Data/<locale>, then Data, case-insensitive), before the archives.
 - SetText (0x0096D890; Lua 0x009750D0 takes anything, nil is no text): the old content goes; the text is parsed as
   XML; root `HTML` with a `BODY` child -> its children: `H1`/`H2`/`H3`/`P` a block in that style, `BR` a block
   holding "\n", `IMG` a texture; anything else is logged "Unknown element type". Not such a document: the whole

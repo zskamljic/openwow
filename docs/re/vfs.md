@@ -107,3 +107,26 @@ this, StormLib's empty entry was served as a 0-byte file. Looking up each listed
 230 ms to the debug index build (705 → 937 ms). Not handled: a marker in an archive whose listfile does
 not name the file while a lower one does (none in the shipped set; the index trusts the listing archive).
 
+## Loose files shadow archives for the UI's reads (T-0413)
+
+Static decompiles (2026-11-22; `tools/ghidra.sh q 'decompile ...'`, saved in /tmp/opencode/t0413-sfile.txt and
+t0413-{callers,loadfile,uiread}.txt) settle the order that the comment in `src/ui/src/interface.cpp` left open:
+
+- `SFile_OpenFile` (0x00424B50) passes its flags straight to `FUN_00424780`. There, `(flags & 3) == 0` skips
+  the disk path and goes to `FUN_00460EA0` -> `SFile_LookupFile` (0x0045FA10), i.e. archives only. For
+  `flags & 3 == 1` it first normalises the name (0x0041D930), looks it up in the critical-section-protected
+  disk index (0x004229E0 snapshot, 0x00422250 find), joins the index root `DAT_00b324d8/00b324dc` to the
+  name and tries that disk file again (0x00428670/0x004286C0, 0x00422250); only on a miss does it reach
+  `FUN_00460EA0`. The index is built by `FUN_00424690` from the roots at `DAT_00b32360`, `DAT_00b32258`
+  and `DAT_00b32150`. Flags with bit 1 take the separate basename/direct-disk branch (`FUN_00428500` ->
+  0x00421CC0), not the UI's path.
+- The UI reads use **flags 1**: `FrameXML_LoadToc` (0x00814340), `FrameScript_RunFile` (0x00818F60),
+  `FrameXML_ParseFile` (0x00812530) and `Script_GetCreditsText` (0x004DCD60) all call the read-whole-file
+  helper `FUN_00424E80(0, name, ..., flags=1, ...)`; `CSimpleHTML_LoadXML`'s `file=` (0x0096DA40) calls that
+  helper with 1 as well. The texture path at 0x0087EE60 calls `SFile_OpenFile(0, name, 1, ...)` directly.
+  So a loose file under the client's disk roots takes precedence over an MPQ entry of the same name.
+- `ow::ui::Interface`'s shared text reader now tries `vfs::FileSystem::readLoose` (Data/<locale>, then Data)
+  before `read` (the MPQ chain), matching this order. The other `Interface` reads (DBC tables, WTF bindings,
+  BLP/M2 metadata for imageSize/modelInfo) are separate paths and were not changed by T-0413. This is a
+  static result: no live shadowing test was run against the original client.
+
