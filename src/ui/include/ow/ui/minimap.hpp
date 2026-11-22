@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -82,6 +83,9 @@ struct MinimapBlip {
     glm::dvec2 world{};      ///< x north, y west, as the player's `MinimapView::position`
     int icon = 0;            ///< PartyRaidBlips cell 0..31, POIIcons cell 0..195, tracked category 0..13
     float brightness = 1.0f; ///< the client dims tracked objects of source 1 to 0xB0/0xFF (0x00580380)
+    /// The tooltip's name, looked up from the record's guid in the original (0x0057C720 -> FindByGuid). A
+    /// non-owning view: the host's party member keeps the string alive for the frame the view is used in.
+    std::string_view name;
 };
 inline constexpr float kMinimapBlipSize = 0.0375f;
 
@@ -94,6 +98,15 @@ inline constexpr float kMinimapBlipSize = 0.0375f;
 /// Where a blip falls in the map square: x right as the world's y goes west, y down as its x goes north
 /// (orig: the blip quad's corner offsets at 0x00BF7FC8 and 0x0057C660, docs/re/minimap.md).
 [[nodiscard]] glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusYards);
+
+/// The drawn blip under `cursor` (fractions of the map square, y down), or nullopt. The client's mouse-over
+/// 0x0057C720 tests each record's square with `x-H < mouse <= x+H`, H = 0x00BEBA58 = half its 0x00A11F94 blip,
+/// then ORs every hit into a bitmask and appends every name to one tooltip - there is no closest-blip choice.
+/// Ours tests one third of each drawn blip's square (the client's 0x00A11F94 hit size vs its 0x00A11F90 quad);
+/// the first hit stands in for the single line we show. `ringFrom` skips members drawn as ring arrows (0x007F3F40);
+/// 0 tests every blip.
+[[nodiscard]] std::optional<std::size_t> minimapBlipAt(glm::vec2 cursor, glm::dvec2 center, float radiusYards,
+                                                       std::span<const MinimapBlip> blips, float ringFrom = 0.0f);
 
 /// The POIIcons atlas (orig: Minimap_LoadTextures @ 0x005832F0): 0xC4 = 14x14 cells of 18x18 pixels in the 256-pixel
 /// texture (0x00A120B0 is 18.0f; FUN_004C4E10 rounds 0xC4 up to 14 columns). The client insets a cell's top and left

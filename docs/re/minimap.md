@@ -182,12 +182,44 @@ eight vehicle-icon arrays (0x00BEBA04.., rotated quads), not tracked objects.
   `MinimapMap::paint` draws the group texture after the class blips. Geometry/UVs are binary-derived only: no live
   original-client comparison was made for this slice.
 
+### Mouse-over tooltips (T-0494)
+
+`CGMinimapFrame_OnMouseOver` **0x0057C720** is vtable +0x7C, one combined mouse-over/tooltip routine, not a
+separate helper. `0x0048F950` runs first: on a fresh move (squared distance from the frame's last mouse position
+at +0x4A/+0x4B at least 0x00AC1264 = 0.0001) it calls vtable +0xB8, then `CSimpleFrame_IsPointOn` decides whether
+the mouse is on the frame. `0x00489230` copies the viewport from frame+0x44/+0x48 into the local offsets; the
+mouse at frame+0x24/+0x28 is then compared directly against blip x/y in those same view units (ours maps them
+to 0..1 of the map square).
+
+- The 0x40-byte static POIs at 0x00BF5FC0 (count 0x00BF5FBC, x/y +0x34/+0x38) and the 23 arrays of 0x28-byte
+  class-blip records at 0x00BF80A0 (counts at 0x00BF809C + i*0x10, x/y +8/+0xC, guid +0/+4) use an axis-aligned
+  square: `x-H < mouseX <= x+H && y-H < mouseY <= y+H`, H = 0x00BEBA58. The constructor 0x0057DCA0 derives H
+  from 0x00A11F94 (0.0125) and the drawn blip's half-size 0x00BEBA50 from 0x00A11F90 (0.0375), both times
+  0.6 (DDC height at 768 UI units) * 0x00A0B634 (0.4166667) * 0.5: **the hit box is one third of the drawn quad
+  per axis**, not its full size. Other masks: 0x00BEBA78 for the 0x00BF8090 records (stride 0x4C), 0x00BEBA7C
+  for five arrays around 0x00BF8210, 0x00BEBA80/84 for 40 arrays at 0x00BF83A0; those use
+  `abs(mouse - position) < scale * 0x005` (0x009E3000) instead.
+- Every hit ORs a bit into 0x00BEBA74/78/7C/80/84 and 0x00BEB9A8: there is no closest-blip selection, and one
+  0x1000-byte string accumulates **every** hovered name. The sequence is hide (0x0048F620), SetOwner
+  (**0x0061EA00**, anchor 8 = ANCHOR_CURSOR from the table at 0x0061EB40), one **0x006201C0** AddLine per name
+  (gold 0x00AD2D2C = 0xFFFFD200), then 0x0048F660/show. Class-blip names come from `ObjectManager_FindByGuid`
+  (lo, hi, 1, ".\\MinimapFrame.cpp", 0x25C) with a 0x0067D770 name-cache fallback; record flags +0x18..+0x1A
+  add `|cffb0b0b0` for dimmed members and optional localized `<...>` lines. No hit skips the tooltip entirely.
+
+Ours: `ow::ui::minimapBlipAt` applies the same square at one third of our drawn blip size to the vectors
+`MinimapMap` draws, skipping members drawn as ring arrows; `MinimapBlip::name` carries the party packet's name
+(the client reads it from the blip's guid). `GameUi::updateMinimapTooltip` maps the mouse into the frame's
+bottom-anchored map square (the geometry `paint` uses) and drives GameTooltip at ANCHOR_CURSOR. Only the first
+hit is shown, and POIs/tracked blips have no names in our vectors yet. Hand-derived doctests in
+`tests/ui_minimap_test.cpp`; no live original-client comparison for this slice.
+
 ## Not done yet
 
 Feeding the POI/tracked blip vectors from the client's records and tracking arrays (the Lua tracking state), the
-vehicle icons (0x00580720), corpse/guide ring arrows (0x0057D860) and pings, and the mouse-over tooltips. The indoor
-WMO maps (0x00581740, the 252 other tile slots) and `rotateMinimap` (T-0426) are not drawn either. Ours loads a tile's
-texture synchronously when the block moves (IconCache-style), a brief hitch at a tile border.
+vehicle icons (0x00580720), corpse/guide ring arrows (0x0057D860) and pings. The indoor WMO maps (0x00581740,
+the 252 other tile slots) and `rotateMinimap` (T-0426) are not drawn either. Ours loads a tile's texture
+synchronously when the block moves (IconCache-style), a brief hitch at a tile border. The mouse-over shows one
+name, not every simultaneously hovered blip, and has no tooltip lines for POIs or tracked objects.
 
 ## Ours (T-0340)
 

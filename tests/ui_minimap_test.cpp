@@ -159,6 +159,42 @@ TEST_CASE("minimap: a blip's square position follows the map's east/south axes")
     CHECK(east.y == doctest::Approx(0.5f));
 }
 
+TEST_CASE("minimap: hover picks the drawn party blip under the cursor") {
+    // 0x0057C720 tests a square around every blip (`x-H < mouse <= x+H`, the same on y, H half the blip) and
+    // keeps every hit; there is no nearest-blip choice. Ours uses one third of our drawn 0.0375-size square
+    // (0x00A11F94 vs 0x00A11F90) and takes the first hit for the single tooltip line.
+    const ow::ui::MinimapBlip ally{.world = {0.0, -50.0}, .icon = 10, .name = "Owshield"};
+    const ow::ui::MinimapBlip other{.world = {0.0, 0.0}, .icon = 3, .name = {}};
+    const std::array<ow::ui::MinimapBlip, 2> blips{ally, other};
+    const glm::dvec2 player{0.0, 0.0};
+    // 50 yards east of the player at a 100-yard radius is three quarters across the square.
+    const auto hit = ow::ui::minimapBlipAt({0.75f, 0.5f}, player, 100.0f, blips);
+    REQUIRE(hit.has_value());
+    CHECK(*hit == 0);
+    CHECK(blips[*hit].name == "Owshield");
+    // 0.005 into the 0.00625 hit half-square still hits; 0.007 past it is outside, and the other blip is not there.
+    CHECK(ow::ui::minimapBlipAt({0.755f, 0.505f}, player, 100.0f, blips) == 0);
+    CHECK_FALSE(ow::ui::minimapBlipAt({0.757f, 0.5f}, player, 100.0f, blips).has_value());
+    CHECK_FALSE(ow::ui::minimapBlipAt({0.25f, 0.5f}, player, 100.0f, blips).has_value());
+    // The lower bound is open and the upper closed, as in the client's two compares per axis.
+    constexpr float kHalf = ow::ui::kMinimapBlipSize / 6.0f;
+    CHECK_FALSE(ow::ui::minimapBlipAt({0.75f - kHalf, 0.5f}, player, 100.0f, blips).has_value());
+    CHECK(ow::ui::minimapBlipAt({0.75f + kHalf, 0.5f}, player, 100.0f, blips) == 0);
+}
+
+TEST_CASE("minimap: hover skips ring arrows and blips outside the square") {
+    // 0x007F3F40 switches a member past 0.8 radii to a ring arrow, which 0x0057FF70 draws instead of a class
+    // blip; the hover follows what was drawn.
+    const std::array<ow::ui::MinimapBlip, 2> blips{
+        ow::ui::MinimapBlip{.world = {0.0, -90.0}, .name = {}},  // 90 yards east at radius 100: on the ring
+        ow::ui::MinimapBlip{.world = {0.0, -200.0}, .name = {}}, // beyond the square's edge
+    };
+    const glm::dvec2 player{0.0, 0.0};
+    CHECK_FALSE(ow::ui::minimapBlipAt({0.95f, 0.5f}, player, 100.0f, blips, ow::ui::kMinimapRingFrom).has_value());
+    CHECK(ow::ui::minimapBlipAt({0.95f, 0.5f}, player, 100.0f, blips) == 0); // drawn without the ring rule
+    CHECK_FALSE(ow::ui::minimapBlipAt({1.5f, 0.5f}, player, 100.0f, blips).has_value());
+}
+
 TEST_CASE("minimap: static POIs use the POIIcons 14x14 grid of 18-pixel cells") {
     // 0x005832F0: col = icon % 14, row = icon / 14, u0 = (col*18 + 1)/256 and u1 = (col+1)*18/256, with the same
     // one-texel inset on v; the table is UL, UR, LL, LR and Draw2d wants UL, UR, LR, LL.
@@ -209,7 +245,7 @@ TEST_CASE("minimap: tracked blips use ObjectIcons cells 2..15") {
     CHECK(ow::ui::minimapTrackedBlipUv(14) == cellUv(15));
     // A blip 100 yards north of the player at a 100-yard zoom sits on the map's top edge; its icon is the category
     // number (0), which the draw pass maps to ObjectIcons cell 2.
-    const ow::ui::MinimapBlip north{.world = {100.0, 0.0}, .icon = 0};
+    const ow::ui::MinimapBlip north{.world = {100.0, 0.0}, .icon = 0, .name = {}};
     const glm::vec2 at = ow::ui::minimapBlipPosition({0.0, 0.0}, north.world, 100.0f);
     CHECK(at == glm::vec2{0.5f, 0.0f});
     CHECK(ow::ui::minimapTrackedBlipUv(north.icon) == cellUv(2));

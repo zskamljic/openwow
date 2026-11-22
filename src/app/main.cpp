@@ -489,6 +489,9 @@ std::vector<ow::ui::MinimapBlip> partyMinimapBlips(const ow::client::Session& se
         blips.push_back(ow::ui::MinimapBlip{
             .world = {object->position().x, object->position().y},
             .icon = ow::ui::minimapPartyBlipIcon(object->byte(ow::net::uf::UNIT_FIELD_BYTES_0, 1)),
+            // The client reads the name from the blip record's guids (0x0057C720); the group packet's name
+            // stays alive with the session's member list for as long as this frame's view is used.
+            .name = member.name,
         });
     }
     return blips;

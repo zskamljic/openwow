@@ -22,8 +22,10 @@
 #include "ow/object/skills.hpp"
 #include "ow/ui/emotes.hpp"
 #include "ow/ui/inventory.hpp"
+#include "ow/ui/layout.hpp"
 #include "ow/ui/log_lines.hpp"
 #include "ow/ui/quest_log.hpp"
+#include "ow/ui/widget.hpp"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
@@ -1334,6 +1336,44 @@ std::optional<bool> HudWorld::spellInRange(std::uint32_t spell, std::uint64_t un
     return m_hud->spellBar().inRange(*m_session, spell, m_hud->spellTargetFor(*m_session, unit));
 }
 
+// T-0494: the minimap's own GetMouseOver (orig: CGMinimapFrame 0x0057C720). The client asks
+// GameTooltip:SetOwner(Minimap, "ANCHOR_CURSOR") - param_2 8 in 0x0061EA00's anchor table at 0x0061EB40 -
+// then adds one line per hit in the gold of 0x00AD2D2C (0xFFFFD200). We only have names for the party class
+// blips we draw; the other blip arrays are not fed by the client's POI/tracking records yet, so they stay silent.
+void GameUi::updateMinimapTooltip() {
+    ui::Interface& iface = *m_ui;
+    ui::FrameScript& script = iface.script();
+    ui::Frame* tip = iface.registry().findFrame("GameTooltip");
+    ui::Frame* minimap = iface.registry().findFrame("Minimap");
+    if (tip == nullptr || minimap == nullptr) {
+        return;
+    }
+    const ui::FrameScript::Environment& env = script.environment();
+    const MinimapView* view = m_minimap.view();
+    const std::optional<ui::UiRect> rect = ui::layoutRect(*minimap, iface.screen());
+    const float width = rect ? rect->right - rect->left : 0.0f;
+    const bool onMap = view != nullptr && rect && width > 0.0f && minimap->shown() && env.mouseX >= rect->left &&
+                       env.mouseX < rect->right && env.mouseY >= rect->top - width && env.mouseY < rect->top;
+    const auto hit = onMap && !view->blips.empty()
+                         ? ui::minimapBlipAt({(env.mouseX - rect->left) / width, (rect->top - env.mouseY) / width},
+                                             {view->position.x, view->position.y}, ui::minimapRadius(env.minimap.zoom),
+                                             view->blips, ui::kMinimapRingFrom)
+                         : std::nullopt;
+    // An unowned tooltip (or one another frame owns) is none of this frame's business: the client's frame
+    // leave/hide 0x0048F620 only clears the tooltip it owns.
+    if (tip->tooltip.owner != minimap && !hit) {
+        return;
+    }
+    if (!hit || view->blips[*hit].name.empty()) {
+        script.setTooltipOwner(*tip, nullptr, "ANCHOR_NONE", 0.0f, 0.0f);
+        return;
+    }
+    script.setTooltipOwner(*tip, minimap, "ANCHOR_CURSOR", 0.0f, 0.0f);
+    constexpr glm::vec4 kGold{1.0f, 210.0f / 255.0f, 0.0f, 1.0f};
+    script.addTooltipLine(*tip, view->blips[*hit].name, {}, kGold, kGold, false);
+    script.showTooltip(*tip);
+}
+
 // The player's numbers the description formulas read: level, sex, home zone, attack powers, armor, and the worn main
 // hand's damage and speed from the item cache.
 ui::SpellTextContext HudWorld::spellTextContext() const {
@@ -1832,6 +1872,7 @@ void GameUi::update(float elapsed) {
     // Text only while an edit box has the focus, so the movement keys are never an input method's.
     // handle() also syncs: a key can open the chat box while events are still being pumped.
     syncTextInput();
+    updateMinimapTooltip();
     m_errorLog.drain(m_ui->vm(), "game ui");
 }
 

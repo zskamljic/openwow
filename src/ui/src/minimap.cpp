@@ -207,6 +207,30 @@ glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusY
             0.5f + static_cast<float>(center.x - world.x) * scale};
 }
 
+std::optional<std::size_t> minimapBlipAt(glm::vec2 cursor, glm::dvec2 center, float radiusYards,
+                                         std::span<const MinimapBlip> blips, float ringFrom) {
+    // orig: CGMinimapFrame_OnMouseOver @ 0x0057C720 (docs/re/minimap.md). Its lower bound is open and its upper
+    // bound closed in both axes; it does not compare distances, and it keeps every hit (we return the first).
+    // The ctor makes 0x00BEBA58 (the hit half-size) from 0x00A11F94 (0.0125) and 0x00BEBA50 (the drawn blip's
+    // half-size) from 0x00A11F90 (0.0375), so the hit box is one third of the drawn square, per axis.
+    const float half = kMinimapBlipSize / 6.0f;
+    for (std::size_t i = 0; i < blips.size(); ++i) {
+        const MinimapBlip& blip = blips[i];
+        if (ringFrom > 0.0f && glm::length(blip.world - center) > ringFrom * radiusYards) {
+            continue; // drawn as a ring arrow, as 0x007F3F40's outside flag decides
+        }
+        const glm::vec2 at = minimapBlipPosition(center, blip.world, radiusYards);
+        // A blip whose centre is outside the square is not drawn, so it cannot be hovered either.
+        if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
+            continue;
+        }
+        if (cursor.x > at.x - half && cursor.x <= at.x + half && cursor.y > at.y - half && cursor.y <= at.y + half) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
 glm::vec2 minimapRingArrowPosition(float angle) {
     // orig: Minimap_DrawPartyRingArrows @ 0x00580AE0 (docs/re/minimap.md). The client's view has y up, so its
     // `+cos` northward offset becomes a smaller y here. The ring is a fixed distance from the centre, not from

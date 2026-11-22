@@ -337,7 +337,7 @@ public:
     // a key can change the focus while an event is dispatched (T-0394).
     void update(float elapsed);
     // Where the Minimap frame's map is seen from this frame (MinimapMap::setView), before draw(); nullopt: no map.
-    void setMinimapView(std::optional<MinimapView> view) { m_minimap.setView(view); }
+    void setMinimapView(std::optional<MinimapView> view) { m_minimap.setView(std::move(view)); }
     // The 2D layer, after the world was drawn into `frame`.
     void draw(const gx::FrameContext& frame);
 
@@ -357,6 +357,9 @@ public:
 private:
     // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
     void fireWorldEvents();
+    // update()'s minimap mouse-over (T-0494; orig: CGMinimapFrame 0x0057C720): shows the hovered blip's name in
+    // GameTooltip, anchored at the cursor, and hides it again once the mouse leaves that blip.
+    void updateMinimapTooltip();
     // One SDL event, without the text-input sync handle() adds around it.
     bool dispatch(const SDL_Event& event);
     // Start/stop SDL text input as soon as an edit box gains/loses the keyboard focus, not at the end of the
