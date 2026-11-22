@@ -17,6 +17,7 @@
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/pet.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/skills.hpp"
 #include "ow/ui/emotes.hpp"
@@ -45,6 +46,15 @@ namespace ow::app {
 namespace {
 
 constexpr float kUiHeight = 768.0f; // the client's UI is 768 units high at any window size
+
+// The item object behind an entry, for an on-use enchantment (the item's descriptor holds the enchant ids).
+const object::Object* usedItemObject(const client::Session& session, std::uint32_t entry) {
+    auto place = findItem(session.objects(), session.playerGuid(), entry, false);
+    if (!place) {
+        place = findItem(session.objects(), session.playerGuid(), entry, true);
+    }
+    return place ? session.objects().find(place->guid) : nullptr;
+}
 
 // The commands the bindings run for now: the action bars' (T-0328), opening the chat edit box (T-0329), the
 // movement keys and the game menu (T-0341: Escape's TOGGLEGAMEMENU also stops a cast, drops a spell's targeting and
@@ -116,6 +126,11 @@ void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::Chat
 
 HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
     : m_session(&session), m_hud(&hud), m_db(db) {
+    if (db != nullptr) {
+        if (const auto table = db->table<db::schema::SpellItemEnchantment>()) {
+            m_enchantments = &table->get();
+        }
+    }
     // Spell.dbc for the session's channel and delay handlers (their record lookup, 0x004CFD20).
     session.setSpellShowLookup([&hud](std::uint32_t spellId) -> std::optional<client::SpellShowFlags> {
         const SpellInfo* info = hud.spellBar().book().find(spellId);
@@ -660,7 +675,8 @@ ui::SpellCooldown HudWorld::itemCooldown(std::uint32_t entry) const {
     if (stats == nullptr) {
         return {};
     }
-    const auto [start, duration] = m_hud->spellBar().cooldownWindow(*m_session, useSpell(*stats), entry);
+    const auto spell = useSpell(*stats, usedItemObject(*m_session, entry), m_enchantments);
+    const auto [start, duration] = m_hud->spellBar().cooldownWindow(*m_session, spell, entry);
     if (duration == 0) {
         return {};
     }
@@ -781,6 +797,21 @@ ui::SpellCooldown HudWorld::spellCooldown(std::uint32_t spellId) const {
         return {};
     }
     return {.start = seconds(start), .duration = duration / 1000.0, .enabled = true};
+}
+
+// orig: Script_GetPetActionCooldown @ 0x005D5280: the slot's spell on the pet list (index 1) through
+// Spell_C_SpellCooldownLeft @ 0x00809000, reported in GetTime seconds with the list's "not on event" flag.
+ui::SpellCooldown HudWorld::petActionCooldown(std::size_t index) const {
+    const auto& pet = m_session->pet();
+    if (!pet || index >= pet->actions.size() || !net::isPetSpellAction(pet->actions[index])) {
+        return {.enabled = false};
+    }
+    const auto [start, duration, enabled] =
+        m_hud->spellBar().petCooldownWindow(*m_session, net::petActionId(pet->actions[index]));
+    if (duration == 0) {
+        return {.enabled = false};
+    }
+    return {.start = seconds(start), .duration = duration / 1000.0, .enabled = enabled};
 }
 
 int HudWorld::actionPage() const { return m_hud->spellBar().page(); }

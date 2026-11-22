@@ -104,7 +104,7 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
     });
 }
 
-void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
+void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now, bool pet) {
     spendRunes(cast, now); // orig: 0x0080E1B0 -> 0x005EE240
     // Only the cast it ends: a unit may start another cast while its last one is still in flight.
     bool ended = false;
@@ -122,6 +122,7 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now) {
         .hits = cast.hits,
         .result = 0,
         .ours = cast.caster == m_self,
+        .pet = pet,
         .at = now,
         .castCount = cast.castCount,
         .endedCast = ended,
@@ -264,16 +265,20 @@ void SpellState::spellDelayed(const net::CastTimeChange& delay, std::uint32_t no
     castChanged(SpellEvent::Kind::Delayed, delay.caster, it->second.spellId, delay.time, it->second.castCount, now);
 }
 
+// The server sends cooldowns for either our guid or our pet's (0x00806DD0); the client puts them on list 0 or 1.
 void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now) {
-    if (cooldown.guid != m_self) {
-        return; // our pet's: no pet bar yet
+    const bool pet = cooldown.guid == m_pet && m_pet != 0;
+    if (cooldown.guid != m_self && !pet) {
+        return;
     }
+    auto& cooldowns = pet ? m_petCooldowns : m_cooldowns;
+    auto& deferred = pet ? m_petDeferred : m_deferred;
     ++m_cooldownChanges;
     for (const auto& s : cooldown.spells) {
         if ((cooldown.flags & 0x1) != 0) {
-            m_deferred[s.spellId] = s.cooldown;
+            deferred[s.spellId] = s.cooldown;
         } else {
-            m_cooldowns[s.spellId] = {.start = now, .duration = s.cooldown};
+            cooldowns[s.spellId] = {.start = now, .duration = s.cooldown};
         }
     }
 }
@@ -281,19 +286,24 @@ void SpellState::spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t
 // orig: Spell_C_HandleCooldownEvent @ 0x00804010 -> 0x00802970: every entry of the spell waiting for its event
 // starts now; the others are left alone. SMSG_CLEAR_COOLDOWN removes every entry of the spell.
 void SpellState::cooldownEvent(const net::CooldownEvent& event, std::uint32_t now) {
-    if (event.guid != m_self) {
+    const bool pet = event.guid == m_pet && m_pet != 0;
+    if (event.guid != m_self && !pet) {
         return;
     }
+    auto& cooldowns = pet ? m_petCooldowns : m_cooldowns;
+    auto& deferred = pet ? m_petDeferred : m_deferred;
+    auto& started = pet ? m_petStarted : m_started;
+    auto& seen = pet ? m_petEventsSeen : m_eventsSeen;
     ++m_cooldownChanges;
-    if (const auto it = m_deferred.find(event.spellId); it != m_deferred.end()) {
-        m_cooldowns[event.spellId] = {.start = now, .duration = it->second};
-        m_deferred.erase(it);
+    if (const auto it = deferred.find(event.spellId); it != deferred.end()) {
+        cooldowns[event.spellId] = {.start = now, .duration = it->second};
+        deferred.erase(it);
     }
-    if (const auto it = m_started.find(event.spellId); it != m_started.end() && it->second.onEvent) {
+    if (const auto it = started.find(event.spellId); it != started.end() && it->second.onEvent) {
         it->second.start = now;
         it->second.onEvent = false;
     } else {
-        m_eventsSeen[event.spellId] = now;
+        seen[event.spellId] = now;
     }
 }
 
@@ -312,14 +322,74 @@ void SpellState::startCooldown(std::uint32_t spellId, const StartedCooldown& coo
     }
 }
 
+void SpellState::startPetCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) {
+    StartedCooldown& kept = m_petStarted[spellId] = cooldown;
+    ++m_cooldownChanges;
+    if (const auto seen = m_petEventsSeen.find(spellId); seen != m_petEventsSeen.end()) {
+        if (kept.onEvent && seen->second >= kept.start) {
+            kept.start = seen->second;
+            kept.onEvent = false;
+        }
+        m_petEventsSeen.erase(seen);
+    }
+}
+
+bool SpellState::clearEventCooldown(std::uint32_t spellId, std::uint32_t item, std::uint32_t category) {
+    bool cleared = false;
+    for (auto it = m_started.begin(); it != m_started.end();) {
+        const auto& c = it->second;
+        const bool matchSpell = it->first == spellId && c.item == item && c.recovery != 0;
+        const bool matchCategory = category != 0 && c.category == category && c.categoryRecovery != 0;
+        if (c.onEvent && (matchSpell || matchCategory)) {
+            it = m_started.erase(it);
+            cleared = true;
+        } else {
+            ++it;
+        }
+    }
+    if (m_deferred.erase(spellId) != 0) {
+        cleared = true;
+    }
+    if (cleared) {
+        ++m_cooldownChanges;
+    }
+    return cleared;
+}
+
 void SpellState::clearCooldown(const net::CooldownEvent& event) {
-    if (event.guid != m_self) {
+    const bool pet = event.guid == m_pet && m_pet != 0;
+    if (event.guid != m_self && !pet) {
+        return;
+    }
+    auto& cooldowns = pet ? m_petCooldowns : m_cooldowns;
+    auto& deferred = pet ? m_petDeferred : m_deferred;
+    auto& started = pet ? m_petStarted : m_started;
+    ++m_cooldownChanges;
+    cooldowns.erase(event.spellId);
+    deferred.erase(event.spellId);
+    started.erase(event.spellId);
+}
+
+// orig: the SMSG_PET_SPELLS handler (0x005D6B90) resets the pet's cooldown list (0x00804420 -> 0x00802A50 clears
+// the list at 0x00D3F5C4) at every bar update before adding what the server sent.
+void SpellState::petSpells(std::uint64_t pet, const std::vector<net::PetSpellCooldown>& cooldowns, std::uint32_t now) {
+    m_petCooldowns.clear();
+    m_petDeferred.clear();
+    m_petStarted.clear();
+    m_petEventsSeen.clear();
+    m_pet = pet;
+    if (pet == 0) {
         return;
     }
     ++m_cooldownChanges;
-    m_cooldowns.erase(event.spellId);
-    m_deferred.erase(event.spellId);
-    m_started.erase(event.spellId);
+    for (const auto& c : cooldowns) {
+        const auto left = std::max(c.cooldownMs, c.categoryCooldownMs);
+        if (c.onHold) {
+            m_petDeferred[c.spellId] = left;
+        } else if (left != 0) {
+            m_petCooldowns[c.spellId] = {.start = now, .duration = left};
+        }
+    }
 }
 
 void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {
@@ -367,6 +437,11 @@ const UnitCast* SpellState::castOf(std::uint64_t caster) const {
 const Cooldown* SpellState::cooldownOf(std::uint32_t spellId) const {
     const auto it = m_cooldowns.find(spellId);
     return it == m_cooldowns.end() ? nullptr : &it->second;
+}
+
+const Cooldown* SpellState::petCooldownOf(std::uint32_t spellId) const {
+    const auto it = m_petCooldowns.find(spellId);
+    return it == m_petCooldowns.end() ? nullptr : &it->second;
 }
 
 const std::flat_map<std::uint8_t, Aura>* SpellState::aurasOf(std::uint64_t unit) const {

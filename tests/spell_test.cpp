@@ -738,6 +738,81 @@ TEST_CASE("spell state: cooldowns, deferred and cleared") {
     CHECK_FALSE(s.cooldownOf(543));
 }
 
+TEST_CASE("spell state: pet cooldowns are a separate list, reset by SMSG_PET_SPELLS") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.petSpells(kWolf,
+                {
+                    {.spellId = 17253, .cooldownMs = 1000, .categoryCooldownMs = 6000},
+                    {.spellId = 3110, .cooldownMs = 1500, .categoryCooldownMs = 500, .onHold = true},
+                },
+                1000);
+    CHECK(s.petGuid() == kWolf);
+    REQUIRE(s.petCooldownOf(17253));
+    CHECK(s.petCooldownOf(17253)->start == 1000);
+    CHECK(s.petCooldownOf(17253)->duration == 6000); // the longer of the two counts
+    CHECK_FALSE(s.petCooldownOf(3110));              // on hold: no cooldown until its event
+    CHECK_FALSE(s.cooldownOf(17253));                // not on our list
+
+    // SMSG_SPELL_COOLDOWN and its event go to the list of the guid SMSG_PET_SPELLS named.
+    s.spellCooldown({.guid = kWolf, .flags = 0, .spells = {{.spellId = 26064, .cooldown = 45000}}}, 2000);
+    REQUIRE(s.petCooldownOf(26064));
+    CHECK(s.petCooldownOf(26064)->duration == 45000);
+    s.spellCooldown({.guid = kMage, .flags = 0, .spells = {{.spellId = 133, .cooldown = 3000}}}, 2000);
+    CHECK(s.cooldownOf(133) != nullptr);
+    s.spellCooldown({.guid = kWolf, .flags = 1, .spells = {{.spellId = 1850, .cooldown = 180000}}}, 2500);
+    CHECK_FALSE(s.petCooldownOf(1850));
+    s.cooldownEvent({.spellId = 1850, .guid = kWolf}, 9000);
+    REQUIRE(s.petCooldownOf(1850));
+    CHECK(s.petCooldownOf(1850)->start == 9000);
+    s.clearCooldown({.spellId = 1850, .guid = kWolf});
+    CHECK_FALSE(s.petCooldownOf(1850));
+
+    // A bar update clears the old list first even when the pet is unchanged (0x00804420 -> 0x00802A50).
+    s.petSpells(kWolf, {}, 10000);
+    CHECK(s.petCooldowns().empty());
+    CHECK(s.petGuid() == kWolf);
+    s.startPetCooldown(26064, {.start = 11000, .recovery = 45000});
+    REQUIRE(s.petCooldownOf(26064) == nullptr);
+    REQUIRE(s.petStartedCooldowns().contains(26064));
+    s.petSpells(0, {}, 12000); // dismissed: the bar and its list go away
+    CHECK(s.petGuid() == 0);
+    CHECK(s.petStartedCooldowns().empty());
+
+    // A GO by our minion is marked as the pet's; an ordinary GO by us is not.
+    s.spellGo(castOf(kWolf, 17253, 0, kMage), 13000, true);
+    auto events = s.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].pet);
+    CHECK_FALSE(events[0].ours);
+    CHECK(events[0].caster == kWolf);
+    s.spellGo(castOf(kMage, 133, 0), 14000);
+    events = s.takeEvents();
+    REQUIRE(events.size() == 1);
+    CHECK_FALSE(events[0].pet);
+    CHECK(events[0].ours);
+}
+
+TEST_CASE("spell state: NOT_READY clears only the cooldowns waiting on their event") {
+    SpellState s;
+    s.setSelf(kMage);
+    s.startCooldown(12043,
+                    {.start = 1000, .category = 4, .categoryRecovery = 60000, .onEvent = true}); // Presence of Mind
+    s.startCooldown(439, {.item = 118, .start = 1000, .category = 4, .categoryRecovery = 60000, .onEvent = true});
+    s.startCooldown(2139, {.start = 1000, .recovery = 24000}); // Counterspell: ready on its own
+    s.spellCooldown({.guid = kMage, .flags = 1, .spells = {{.spellId = 543, .cooldown = 30000}}}, 1000);
+
+    CHECK(s.clearEventCooldown(12043, 0, 4));
+    CHECK_FALSE(s.startedCooldowns().contains(12043));
+    CHECK_FALSE(s.startedCooldowns().contains(439)); // same category, also waiting
+    CHECK(s.startedCooldowns().contains(2139));      // not waiting: untouched
+    CHECK(s.cooldownChanges() == 5);                 // three starts, the deferred entry and the clear
+
+    CHECK(s.clearEventCooldown(543, 0, 0)); // the server's flag-1 entry goes too
+    CHECK(s.clearEventCooldown(2139, 0, 0) == false);
+    CHECK(s.startedCooldowns().contains(2139));
+}
+
 TEST_CASE("spell state: a cooldown event that came before its entry was made") {
     SpellState s;
     s.setSelf(kMage);

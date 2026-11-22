@@ -180,7 +180,6 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     if (!row) {
         return nullptr;
     }
-
     using S = schema::Spell;
     SpellInfo info;
     info.id = id;
@@ -192,6 +191,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.categoryFlags = categoryFlags(info.category);
     info.gcdCategory = row->getUInt32(S::kStartRecoveryCategory);
     info.gcd = row->getUInt32(S::kStartRecoveryTime);
+    info.dmgClass = row->getUInt32(S::kDmgClass);
     info.schoolMask = row->getUInt32(S::kSchoolMask);
     info.visual = row->getUInt32(S::kSpellVisual0);
     info.passive = (row->getUInt32(S::kAttributes) & kAttrPassive) != 0;

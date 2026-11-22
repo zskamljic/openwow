@@ -8,6 +8,7 @@
 // Packets: docs/protocol/spell.md.
 
 #include "ow/client/runes.hpp"
+#include "ow/net/pet.hpp"
 #include "ow/net/spell.hpp"
 
 #include <array>
@@ -80,6 +81,8 @@ struct SpellEvent {
     std::vector<std::uint64_t> hits;
     std::uint8_t result = 0;
     bool ours = false; // cast by us
+    // Go: the caster is our charm or summon (0x0080FC4C); its cooldown goes on the pet list, not ours.
+    bool pet = false;
     std::uint32_t at = 0;
     std::uint8_t castCount = 0; // the cast's counter (the client's castID, CGUnit_C+0xA5C)
     // Go, Failed, Interrupted: it ended the unit's cast in progress (the client then fires UNIT_SPELLCAST_STOP;
@@ -158,7 +161,8 @@ public:
     // One slot changed by us (CMSG_SET_ACTION_BUTTON); out-of-range slots are ignored.
     void setAction(std::size_t slot, std::uint32_t action);
     void spellStart(const net::SpellCast& cast, std::uint32_t now);
-    void spellGo(const net::SpellCast& cast, std::uint32_t now);
+    // `pet`: the caster's CHARMEDBY or SUMMONEDBY is us (orig: 0x0080FC4C), so the GO starts a pet cooldown.
+    void spellGo(const net::SpellCast& cast, std::uint32_t now, bool pet = false);
     void castFailed(const net::CastFailed& failed, std::uint32_t now);
     void spellFailure(const net::SpellFailure& failure, std::uint32_t now);
     // MSG_CHANNEL_START (0x00801C90), MSG_CHANNEL_UPDATE (0x00801DB0) and SMSG_SPELL_DELAYED (0x00801B80), for a
@@ -171,8 +175,16 @@ public:
     void spellCooldown(const net::SpellCooldown& cooldown, std::uint32_t now);
     void cooldownEvent(const net::CooldownEvent& event, std::uint32_t now);
     void clearCooldown(const net::CooldownEvent& event);
+    // SMSG_PET_SPELLS (0x005D6B90): our pet's guid, and the cooldowns the server sends with its bar. A zero guid
+    // dismisses the bar and its cooldowns. The server's later spell/cooldown packets for this guid use the pet list.
+    void petSpells(std::uint64_t pet, const std::vector<net::PetSpellCooldown>& cooldowns, std::uint32_t now);
     // Our own cast went off (SpellBar works the values out from Spell.dbc and the item; one entry per spell).
     void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown);
+    // The same for a cast by our pet; SpellBar uses the pet's haste and our spell-modifier tables.
+    void startPetCooldown(std::uint32_t spellId, const StartedCooldown& cooldown);
+    // A server NOT_READY for a spell the client thinks is waiting on its event: drop those entries (0x00807DA0).
+    // `item` and `category` are the cast's item entry (0 for none) and the spell's category.
+    bool clearEventCooldown(std::uint32_t spellId, std::uint32_t item, std::uint32_t category);
     // Counts the changes to our cooldowns (the server's, the events, the clears and the ones we start): the UI
     // fires its cooldown events when it moves (orig: the calls of 0x0053BAC0 and 0x005D6F10 in those handlers).
     [[nodiscard]] std::uint32_t cooldownChanges() const { return m_cooldownChanges; }
@@ -217,6 +229,13 @@ public:
     [[nodiscard]] const std::unordered_map<std::uint32_t, StartedCooldown>& startedCooldowns() const {
         return m_started;
     }
+    // The pet's list (the original's list index 1), as GetPetActionCooldown reads it.
+    [[nodiscard]] const Cooldown* petCooldownOf(std::uint32_t spellId) const;
+    [[nodiscard]] const std::unordered_map<std::uint32_t, Cooldown>& petCooldowns() const { return m_petCooldowns; }
+    [[nodiscard]] const std::unordered_map<std::uint32_t, StartedCooldown>& petStartedCooldowns() const {
+        return m_petStarted;
+    }
+    [[nodiscard]] std::uint64_t petGuid() const { return m_pet; }
     // The auras on `unit` by slot (empty slots are left out).
     [[nodiscard]] const std::flat_map<std::uint8_t, Aura>* aurasOf(std::uint64_t unit) const;
     // The unit's aura lists, for the one who sorts them; null for a unit no aura update came for. They stay while
@@ -237,7 +256,7 @@ private:
     [[nodiscard]] bool castShown(std::uint32_t spellId, std::uint64_t caster, bool channel) const;
     void castChanged(SpellEvent::Kind kind, std::uint64_t caster, std::uint32_t spellId, std::uint32_t time,
                      std::uint8_t castCount, std::uint32_t now);
-    std::uint64_t m_self = 0;
+    std::uint64_t m_self = 0, m_pet = 0;
     SpellModifiers m_modifiers;
     RuneState m_runes;
     RuneState::Regen m_runeRegen{};
@@ -248,12 +267,12 @@ private:
     std::flat_map<std::uint64_t, UnitCast> m_casts;
     std::flat_map<std::uint64_t, UnitChannel> m_channels;
     SpellShowLookup m_showLookup;
-    std::unordered_map<std::uint32_t, Cooldown> m_cooldowns;
+    std::unordered_map<std::uint32_t, Cooldown> m_cooldowns, m_petCooldowns;
     // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.
-    std::unordered_map<std::uint32_t, std::uint32_t> m_deferred;
-    std::unordered_map<std::uint32_t, StartedCooldown> m_started;
+    std::unordered_map<std::uint32_t, std::uint32_t> m_deferred, m_petDeferred;
+    std::unordered_map<std::uint32_t, StartedCooldown> m_started, m_petStarted;
     // When SMSG_COOLDOWN_EVENT last came for a spell with no entry waiting for it (startCooldown).
-    std::unordered_map<std::uint32_t, std::uint32_t> m_eventsSeen;
+    std::unordered_map<std::uint32_t, std::uint32_t> m_eventsSeen, m_petEventsSeen;
     std::uint32_t m_cooldownChanges = 0;
     struct UnitAuras {
         std::flat_map<std::uint8_t, Aura> slots;

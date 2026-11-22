@@ -621,6 +621,9 @@ public:
     [[nodiscard]] virtual ActionState actionState(std::size_t /*slot*/) const { return {}; }
     /// A spell's cooldown (its own, its category's, the global one) as GetSpellCooldown answers it.
     [[nodiscard]] virtual SpellCooldown spellCooldown(std::uint32_t /*spellId*/) const { return {}; }
+    /// Pet action slot `index` (0-based)'s cooldown on the client's pet list, as GetPetActionCooldown answers it.
+    /// The default is the client's answer with no pet: 0, 0, 0.
+    [[nodiscard]] virtual SpellCooldown petActionCooldown(std::size_t /*index*/) const { return {}; }
     /// A counter that moves whenever the player's cooldowns change (client::SpellState::cooldownChanges).
     [[nodiscard]] virtual std::uint32_t cooldownChanges() const { return 0; }
     /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.

@@ -512,6 +512,43 @@ std::uint32_t useSpell(const net::ItemStats& item) {
     return spellWithTrigger(item, kOnUse);
 }
 
+// orig: Item_GetEnchantUseSpell @ 0x00706EC0 and the fallback of Item_GetUseSpell @ 0x00707C60. The object's
+// enchantment array starts at ITEM_FIELD_ENCHANTMENT_1_1, three update fields per slot; the DBC row's three
+// Effect/EffectArg pairs decide which slot carries the use spell.
+std::uint32_t useSpell(const net::ItemStats& item, const object::Object* object,
+                       const db::DbcStore<db::schema::SpellItemEnchantment>* enchantments) {
+    if (const auto spell = useSpell(item); spell != 0) {
+        return spell;
+    }
+    if (object == nullptr || enchantments == nullptr) {
+        return 0;
+    }
+    using S = db::schema::SpellItemEnchantment;
+    constexpr std::uint32_t kEffectUseSpell = 7;
+    constexpr std::uint32_t kEnchantSlots = 12;
+    constexpr std::uint32_t kEffects = 3;
+    for (std::uint32_t slot = 0; slot < kEnchantSlots; ++slot) {
+        const auto id = object->u32(static_cast<std::uint16_t>(uf::ITEM_FIELD_ENCHANTMENT_1_1 + 3 * slot));
+        if (id == 0) {
+            continue;
+        }
+        const auto row = enchantments->find(id);
+        if (!row) {
+            continue;
+        }
+        for (std::uint32_t effect = 0; effect < kEffects; ++effect) {
+            if (row->getUInt32(S::kEffect0 + effect * 4) != kEffectUseSpell) {
+                continue;
+            }
+            const auto spell = row->getUInt32(S::kEffectArg0 + effect * 4);
+            if (spell != 0) {
+                return spell;
+            }
+        }
+    }
+    return 0;
+}
+
 std::uint32_t learnedSpell(const net::ItemStats& item) {
     constexpr std::uint32_t kLearnSpellId = 6;
     return spellWithTrigger(item, kLearnSpellId);

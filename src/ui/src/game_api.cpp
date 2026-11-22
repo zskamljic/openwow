@@ -375,10 +375,18 @@ int isPetAttackAction(lua_State* L) {
     checkInt(L, 1, "Usage: IsPetAttackAction(index)");
     return returnFalse(L);
 }
-// GetPetActionCooldown(index) (orig: 0x005D5280): start, duration and enable, all 0 without a pet.
+// GetPetActionCooldown(index) (orig: 0x005D5280): start, duration and enable, all 0 without a pet. The original
+// checks 1..9 (not the bar's tenth slot), then asks for the spell of that action on the pet's cooldown list.
 int getPetActionCooldown(lua_State* L) {
-    checkInt(L, 1, "Usage: GetPetActionCooldown(index)");
-    pushZeros(L, 3);
+    const int index = checkInt(L, 1, "Usage: GetPetActionCooldown(index)");
+    const GameWorld* world = lua::worldOf(L);
+    // With no pet, or an index outside 1..9, the original pushes three zeroes (0x005D5280).
+    const SpellCooldown cd = world != nullptr && index >= 1 && index <= 9
+                                 ? world->petActionCooldown(static_cast<std::size_t>(index - 1))
+                                 : SpellCooldown{.enabled = false};
+    lua_pushnumber(L, cd.start);
+    lua_pushnumber(L, cd.duration);
+    lua_pushnumber(L, cd.enabled ? 1 : 0);
     return 3;
 }
 // GetMultiCastBarOffset() (orig: 0x005B71E0): the totem bar's first action page, 6 (0x00A0B708).

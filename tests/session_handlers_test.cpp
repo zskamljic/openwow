@@ -340,6 +340,47 @@ TEST_CASE("session: our cast's SMSG_SPELL_START and SMSG_SPELL_GO arrive as spel
     CHECK(s.spells().castOf(SessionFixture::kSelf) == nullptr); // the cast is over
 }
 
+TEST_CASE("session: a minion's SMSG_SPELL_GO is marked as the pet's, not ours") {
+    SessionFixture f;
+    const auto& s = f.session();
+    constexpr std::uint64_t kCharmed = 0xF130000000000124ull;
+    constexpr std::uint64_t kSummoned = 0xF130000000000125ull;
+    const auto self = SessionFixture::kSelf;
+    f.createStill(kCharmed, ow::net::ObjectTypeId::Unit,
+                  {
+                      {uf::UNIT_FIELD_CHARMEDBY, static_cast<std::uint32_t>(self)},
+                      {uf::UNIT_FIELD_CHARMEDBY + 1, static_cast<std::uint32_t>(self >> 32)},
+                  });
+    f.createStill(kSummoned, ow::net::ObjectTypeId::Unit,
+                  {
+                      {uf::UNIT_FIELD_SUMMONEDBY, static_cast<std::uint32_t>(self)},
+                      {uf::UNIT_FIELD_SUMMONEDBY + 1, static_cast<std::uint32_t>(self >> 32)},
+                  });
+    const auto go = [&](std::uint64_t caster, std::uint32_t spell) {
+        ow::core::ByteWriter w;
+        spellHeader(w, caster, 1, spell);
+        w.put(std::uint32_t{123456});                // server clock
+        w.put(std::uint8_t{0}).put(std::uint8_t{0}); // no hits or misses
+        w.put(std::uint32_t{0});                     // no targets
+        f.deliver(opcode::SMSG_SPELL_GO, std::move(w).data());
+        const auto events = s.spellEvents();
+        REQUIRE(events.size() == 1);
+        return events[0];
+    };
+
+    const auto charmed = go(kCharmed, 17253);
+    CHECK(charmed.pet);
+    CHECK_FALSE(charmed.ours);
+    CHECK(charmed.caster == kCharmed);
+    CHECK(charmed.spellId == 17253);
+    CHECK(go(kSummoned, 3110).pet); // SUMMONEDBY is checked when CHARMEDBY is empty
+    const auto other = go(kMage, 133);
+    CHECK_FALSE(other.pet);
+    CHECK_FALSE(other.ours);
+    CHECK(go(self, 133).ours);
+    CHECK_FALSE(go(self, 133).pet);
+}
+
 TEST_CASE("session: MSG_CHANNEL_START and _UPDATE, only for a unit that is in the world") {
     SessionFixture f;
     const auto& s = f.session();

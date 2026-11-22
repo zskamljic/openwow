@@ -194,7 +194,9 @@ recovery, +0x24 "starts on its event", +0x28 global-cooldown category, +0x2C glo
   `Attributes & 0x02000000`. Such an entry blocks the spell until SMSG_COOLDOWN_EVENT starts it.
 - Nothing is added when recovery, category recovery and the event flag are all 0.
 - Our charm's or summon's cast (0x0080FC4C) goes through 0x00805230 with the global cooldown (op 21, the haste rule
-  as in 0x00805D70): not done by us (no pet cooldowns yet).
+  as in 0x00805D70) **on the pet's list** (T-0366, below). The owner check reads the caster's field array from
+  `UNIT_FIELD_CHARM` (unit fields +4 dwords): `CHARMEDBY` at +0x18/+0x1C and `SUMMONEDBY` at +0x20/+0x24, falling
+  through to the second when the first is empty. Its recovery/category come from the spell record without an item.
 
 **SMSG_COOLDOWN_EVENT** (0x00802970): every entry of the spell waiting for its event starts now (both starts) with
 no GCD; an entry not waiting is left alone, and nothing is added. **SMSG_CLEAR_COOLDOWN** removes every entry of
@@ -207,11 +209,26 @@ global-cooldown category (`StartRecoveryCategory`). So one spell's category cool
 category. An entry waiting for its event counts from now + 1 and reports a start of now and a duration of 1. The
 latest end wins.
 
+**The pet's list** (T-0366). `Spell_C_SpellCooldownLeft` (0x00809000) takes a bool selecting the list: ours at
+0x00D3F5AC, the pet's at 0x00D3F5C4. SMSG_PET_SPELLS (0x005D6B90) resets the pet list on *every* bar update
+(0x00804420 -> 0x00802A50) before adding the cooldowns the packet carries: a spell's time is the longer of its
+`cooldownMs` and `categoryCooldownMs`; an `onHold` (flag bit 31) entry waits for its event instead. A zero pet guid
+takes the bar and its cooldowns away. The server's later SMSG_SPELL_COOLDOWN / _COOLDOWN_EVENT / _CLEAR_COOLDOWN for
+the pet's guid go to that list too (0x00806DD0). A pet's GO is routed there by the owner check above (0x0080FC4C);
+a GCD started by a press (`PetInfo_SendPetAction` 0x005D4210 -> `FUN_00805D70` 0x00805D70) is on that list as well.
+Its category is 0x85/1500 ms unless the spell state permits otherwise or Attributes byte +4 has 0x12 (a damage
+ability); `round(modCastSpeed * 1500 - 0.5)` clamped to 1000..1500 ms. `GetPetActionCooldown` (0x005D5280) checks
+1-based slots 1..9, then reads the slot's spell action and calls 0x00809000 with `pet = 1`; it pushes three zeroes
+when there is no pet, no action or no index in range. Its third value is the walk's `notEvent`: 0 while waiting on
+an event.
+
 **The refusal's text** (0x00807F10, the game error 0x00808200 shows): NOT_READY and ITEM_NOT_READY by the spell's
 Category - 4 and 9 `ERR_POTION_COOLDOWN`, 10 and 11 `ERR_FOOD_COOLDOWN` - else ITEM_NOT_READY `ERR_ITEM_COOLDOWN`
 ("Item is not ready yet.") and NOT_READY `ERR_ABILITY_COOLDOWN` with `Attributes & 0x10` or `ERR_SPELL_COOLDOWN`
 ("Spell is not ready yet."). The server's NOT_READY for a spell the client thinks ready also clears its entries
-(0x00807DA0 -> 0x00802970): not done.
+(0x00807DA0 -> 0x00802970): the caller passes the *player's* list pointer (0x00D3F5AC), so only entries still
+waiting on their event are dropped, matched by (spell, item, recovery) or by (category, category recovery); the
+pet's list is not touched. ITEM_NOT_READY has no such branch.
 
 Ours: `client::SpellState` keeps the server's (`cooldowns()`) and the ones we started (`startedCooldowns()`,
 `client::StartedCooldown`); `app::SpellBar::startCooldown` fills the latter on our GO and `SpellBar::cooldown` walks

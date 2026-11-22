@@ -2219,6 +2219,10 @@ struct SpellItemEnchantment {
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kName = 56;     ///< column 14: localised name (0x00751050's +0x38)
     static constexpr std::uint32_t kGateByte = 64; ///< 0x00751050 drops a row with bit 2 of this byte set
+    // DBCache_GetRecord's row starts after the ID (0x00706EC0/0x00707C60 read Effect at row+0 and EffectArg at
+    // row+0x24); from a DbcRecordView, which includes the ID, those are +4 and +0x28.
+    static constexpr std::uint32_t kEffect0 = 4;
+    static constexpr std::uint32_t kEffectArg0 = 40;
 };
 
 /// SpellItemEnchantmentCondition.dbc — 49 records, 31 fields, 64 bytes/record.

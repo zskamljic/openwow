@@ -139,7 +139,10 @@ add_executable(ow_tests
     vfs_test.cpp
     transport_motion_test.cpp
     world_session_test.cpp
-    world_state_test.cpp)
+    world_state_test.cpp
+    # SpellBar and its icon cache live in the executable, but the pet bar's cooldown rules are tested here.
+    ../src/app/spell_bar.cpp
+    ../src/app/icons.cpp)
 target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::client ow::formats ow::world ow::app ow::ui ow::lua51 doctest::doctest ZLIB::ZLIB)
 openwow_target_warnings(ow_tests)
 add_test(NAME ow_tests COMMAND ow_tests)

@@ -292,6 +292,8 @@ struct FakeWorld : ow::ui::GameWorld {
     static constexpr std::uint64_t kPlayer = 0x11;
     ow::object::ObjectManager manager;
     const ow::db::Database* db = nullptr;
+    ow::ui::SpellCooldown petCooldown;
+    mutable std::size_t petSlot = 99;
 
     FakeWorld() {
         ow::net::UpdateBlock create;
@@ -310,9 +312,34 @@ struct FakeWorld : ow::ui::GameWorld {
     [[nodiscard]] int reaction(const ow::object::Object&, const ow::object::Object&) const override { return 4; }
     [[nodiscard]] bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
     [[nodiscard]] const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
+    [[nodiscard]] ow::ui::SpellCooldown petActionCooldown(std::size_t index) const override {
+        petSlot = index;
+        return petCooldown;
+    }
 };
 
 } // namespace
+
+// Script_GetPetActionCooldown @ 0x005D5280 checks the 1-based Lua index before asking the world for pet list 1.
+TEST_CASE("game API: GetPetActionCooldown asks for slots 1..9 on the pet's list") {
+    GameUi ui;
+    FakeWorld world;
+    world.petCooldown = {.start = 1.5, .duration = 2.0, .enabled = false};
+    ui.script->environment().world = &world;
+
+    const auto ask = [&](int index) {
+        return ui.eval("local a, b, c = GetPetActionCooldown(" + std::to_string(index) +
+                       ") out = string.format('%.1f|%.1f|%d', a, b, c)");
+    };
+    CHECK(ask(3) == "1.5|2.0|0");
+    CHECK(world.petSlot == 2); // the bar's zero-based slot
+    CHECK(ask(9) == "1.5|2.0|0");
+    CHECK(world.petSlot == 8);
+    CHECK(ask(0) == "0.0|0.0|0"); // the client checks 1..9, not the bar's tenth slot
+    CHECK(world.petSlot == 8);
+    CHECK(ask(10) == "0.0|0.0|0");
+    CHECK(world.petSlot == 8);
+}
 
 // The rest state the original returned for a rested character (the hook, 2026-11-20): 1, "Rested", 2. The
 // PLAYER_BYTES_2 byte and PLAYER_FLAGS bit are the ones Script_GetRestState 0x0051B8B0 and

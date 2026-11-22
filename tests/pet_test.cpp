@@ -76,6 +76,25 @@ TEST_CASE("pet: a zero guid is no pet, and a cut-off bar is refused") {
     }
 }
 
+TEST_CASE("pet: server cooldowns go to the pet list once SMSG_PET_SPELLS names the pet") {
+    ow::test::SessionFixture f;
+    const auto& s = f.session();
+    ow::core::ByteWriter other;
+    other.put(kImp).put(std::uint8_t{0}).put(std::uint32_t{3110}).put(std::uint32_t{5000});
+    f.deliver(opcode::SMSG_SPELL_COOLDOWN, std::move(other).data()); // no bar yet: no pet list to find
+    CHECK(s.spells().petCooldownOf(3110) == nullptr);
+
+    f.deliver(opcode::SMSG_PET_SPELLS, impSpells());
+    REQUIRE(s.spells().petCooldownOf(3110) == nullptr); // the packet's on-hold entry is deferred
+
+    ow::core::ByteWriter cd;
+    cd.put(kImp).put(std::uint8_t{0}).put(std::uint32_t{3110}).put(std::uint32_t{5000});
+    f.deliver(opcode::SMSG_SPELL_COOLDOWN, std::move(cd).data());
+    REQUIRE(s.spells().petCooldownOf(3110));
+    CHECK(s.spells().petCooldownOf(3110)->duration == 5000);
+    CHECK(s.spells().cooldownOf(3110) == nullptr); // still not on our list
+}
+
 TEST_CASE("pet: CMSG_PET_ACTION is the pet, the slot as it is, the target") {
     const auto bytes = buildPetAction(kImp, command(pet_action::kCommandAttack), 0x1234);
     ow::core::ByteReader r(bytes);

@@ -21,6 +21,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -187,6 +188,10 @@ public:
     // `item`: the entry of the item it is used through (an item's cooldown is its own), or 0.
     [[nodiscard]] std::pair<std::uint32_t, std::uint32_t>
     cooldownWindow(const client::Session& session, std::uint32_t spellId, std::uint32_t item = 0) const;
+    // A pet action's cooldown on the client's list 1 as GetPetActionCooldown answers it: start, duration and
+    // whether it is ready to be cast (false while it waits on its event). {0, 0, true} for none.
+    [[nodiscard]] std::tuple<std::uint32_t, std::uint32_t, bool> petCooldownWindow(const client::Session& session,
+                                                                                   std::uint32_t spellId) const;
     // An attack spell's key was pressed since the last call: the HUD starts or stops the swing.
     bool takeAttackToggle() { return std::exchange(m_attackToggle, false); }
 
@@ -198,6 +203,8 @@ private:
     // pet's current mode and stay/follow outlined (PetActionBarFrame). Part of draw().
     void drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session, float x,
                     float y) const;
+    void drawPetSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                     const net::PetSpells& pet, std::size_t slot, float x, float y, std::string_view key) const;
     // draw()'s parts: one action slot (its item or spell contents), our cast bar, the error lines.
     void drawSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
                   std::size_t i, const ui::Rect& r) const;
@@ -226,6 +233,9 @@ private:
     // update()'s parts: the slot pressed this frame (turn to the target first when asked), our own spell events.
     void runPressed(client::Session& session, world::PlayerController* player, const Target& target);
     void ownSpellEvents(client::Session& session);
+    void petEvent(client::Session& session, const client::SpellEvent& e, const SpellInfo* info);
+    void failedEvent(client::Session& session, const client::SpellEvent& e, const SpellInfo* info);
+    void interruptedEvent(client::Session& session, const client::SpellEvent& e);
     // cast()'s checks that report their own error: a spell that teaches one we know (ERR_SPELL_ALREADY_KNOWN_S), and
     // the reagents, tools and totems it needs. True: refused.
     bool refuseBusy(client::Session& session, const SpellInfo& info, const std::optional<ItemCast>& item,
@@ -263,8 +273,14 @@ private:
     // one - and the whole of it. One waiting for its SMSG_COOLDOWN_EVENT is {1, 1}, as the client reports it.
     std::pair<std::uint32_t, std::uint32_t> cooldown(const client::Session& session, std::uint32_t spellId,
                                                      std::uint32_t now, std::uint32_t item = 0) const;
+    // The same walk on the pet's list, including the haste-scaled global cooldown of 0x00805D70.
+    std::tuple<std::uint32_t, std::uint32_t, bool> petCooldown(const client::Session& session, std::uint32_t spellId,
+                                                               std::uint32_t now) const;
+    static std::uint32_t petGlobalCooldown(const client::Session& session, const SpellInfo& info, const UnitState& me);
     // Our cast went off: the cooldowns the client starts itself (client::StartedCooldown).
     void startCooldown(client::Session& session, const SpellInfo& info, const client::SpellEvent& go);
+    // A cast by our minion went off: the same entry on the pet's list (0x0080FC4C -> 0x00805B10 with flag 1).
+    void startPetCooldown(client::Session& session, const SpellInfo& info, const client::SpellEvent& go);
     // What fits in a slot for this spell, cached: the name never changes, and the font is the HUD's one.
     const std::string& label(const ui::Font& font, const SpellInfo& info) const;
     // A unit's auras as rows of icons from (x, y) down, `perRow` to a row, left-aligned or (alignRight)
@@ -287,8 +303,9 @@ private:
     std::optional<ItemCast> m_targetingItem;     // ... and the item it is cast through, if any
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
-    // For the item checks and their messages (checkItems, itemRefusal).
+    // For the item checks and their messages (checkItems, itemRefusal), and an item's on-use enchantment.
     const db::DbcStore<db::schema::Item>* m_items = nullptr;
+    const db::DbcStore<db::schema::SpellItemEnchantment>* m_enchantments = nullptr;
     const db::DbcStore<db::schema::ItemSubClass>* m_subClasses = nullptr;
     const db::DbcStore<db::schema::ItemSubClassMask>* m_subClassMasks = nullptr;
     const db::DbcStore<db::schema::ChrClasses>* m_classes = nullptr;
@@ -315,7 +332,7 @@ private:
     struct Running {
         std::uint32_t start = 0, duration = 0;
     };
-    std::unordered_map<std::uint32_t, Running> m_gcd;
+    std::unordered_map<std::uint32_t, Running> m_gcd, m_petGcd;
     std::uint32_t m_lastCast = 0, m_lastCastAt = 0; // to take a refused cast's GCD back
 
     // How our last cast ended, for the cast bar's last moment (CastingBarFrame's flash and fade).

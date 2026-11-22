@@ -86,6 +86,7 @@ struct SpellInfo {
     std::uint32_t recovery = 0, categoryRecovery = 0; // ms
     std::uint32_t category = 0, categoryFlags = 0;    // SpellCategory.dbc's flags
     std::uint32_t gcdCategory = 0, gcd = 0;           // StartRecoveryCategory (133: the global cooldown), ms
+    std::uint32_t dmgClass = 0;                       // DmgClass: 2 melee, 3 ranged (0x00805D70)
     float maxRange = 0.0f, maxRangeFriendly = 0.0f;   // yards
     SpellTarget target = SpellTarget::None;
     std::uint32_t schoolMask = 0;

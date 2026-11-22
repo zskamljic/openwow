@@ -1,15 +1,24 @@
+#include "session_fixture.hpp"
+
+#include "ow/app/spell_bar.hpp"
 #include "ow/app/spell_rules.hpp"
 #include "ow/app/spellbook.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/db/database.hpp"
+#include "ow/net/movement.hpp"
+#include "ow/net/opcodes.hpp"
+#include "ow/net/pet.hpp"
+#include "ow/net/update_fields.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "test_env.hpp"
 
 #include "ow_luacpp.h"
 
+#include <SDL3/SDL_keycode.h>
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <set>
 #include <string>
 #include <vector>
@@ -252,4 +261,109 @@ TEST_CASE("spell rules: a toggled spell is on while a positive aura of it is (0x
         ow::net::AuraSlot{.slot = 1, .spellId = 5487, .flags = ow::net::aura_flag::Negative},
     };
     CHECK_FALSE(ow::app::spellOn(bear, negative));
+}
+
+namespace {
+
+constexpr std::uint64_t kPet = 0xF140000001000002ull;
+
+// The CHARMEDBY field pair that makes Session::ourMinion accept the caster (0x0080FC4C).
+void createPet(ow::test::SessionFixture& f) {
+    f.createStill(
+        kPet, ow::net::ObjectTypeId::Unit,
+        {
+            {ow::net::uf::UNIT_FIELD_CHARMEDBY, static_cast<std::uint32_t>(ow::test::SessionFixture::kSelf)},
+            {ow::net::uf::UNIT_FIELD_CHARMEDBY + 1, static_cast<std::uint32_t>(ow::test::SessionFixture::kSelf >> 32)},
+        });
+}
+
+std::vector<std::uint8_t> petBar(std::uint32_t spell) {
+    ow::core::ByteWriter w;
+    w.put(kPet).put(std::uint16_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0});
+    w.put((std::uint32_t{1} << 24) | spell); // slot 1: an enabled spell action
+    for (std::size_t i = 1; i < ow::net::kPetActionSlots; ++i) {
+        w.put(std::uint32_t{0});
+    }
+    w.put(std::uint8_t{1}).put(spell); // one known spell, no cooldowns yet
+    w.put(std::uint8_t{0});
+    return std::move(w).data();
+}
+
+void deliverGo(ow::test::SessionFixture& f, std::uint64_t caster, std::uint32_t spell) {
+    ow::core::ByteWriter w;
+    ow::net::writePackedGuid(w, caster); // cast item: the caster
+    ow::net::writePackedGuid(w, caster);
+    w.put(std::uint8_t{1}).put(spell).put(std::uint32_t{0});
+    w.put(std::uint32_t{123456});                // server clock
+    w.put(std::uint8_t{0}).put(std::uint8_t{0}); // no hits or misses
+    w.put(std::uint32_t{0});                     // no targets
+    f.deliver(ow::net::opcode::SMSG_SPELL_GO, std::move(w).data());
+}
+
+void deliverFailure(ow::test::SessionFixture& f, std::uint32_t spell, std::uint8_t result) {
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{1}).put(spell).put(result);
+    f.deliver(ow::net::opcode::SMSG_CAST_FAILED, std::move(w).data());
+}
+
+} // namespace
+
+// Furious Howl's 40 s recovery is in Spell.dbc, so the pet's GO makes an entry on the pet list which
+// PetActionButton_OnUpdate/GetPetActionCooldown read (0x0080FC4C -> 0x00805B10 -> 0x00809000).
+TEST_CASE("spellbar: a pet's GO starts the cooldown shown on its bar" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    SpellBar bar(db, fs);
+    ow::test::SessionFixture f;
+    auto& s = f.session();
+    constexpr std::uint32_t kHowl = 24604;
+    createPet(f);
+    f.deliver(ow::net::opcode::SMSG_PET_SPELLS, petBar(kHowl));
+
+    deliverGo(f, kPet, kHowl);
+    const auto events = s.spellEvents();
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].pet);
+    CHECK_FALSE(events[0].ours);
+    bar.update(s, nullptr, {});
+
+    REQUIRE(s.spells().petStartedCooldowns().contains(kHowl));
+    CHECK_FALSE(s.spells().startedCooldowns().contains(kHowl));
+    const auto [start, duration, enabled] = bar.petCooldownWindow(s, kHowl);
+    CHECK(duration == 40000);
+    CHECK(start <= duration);
+    CHECK(enabled);
+
+    // A refusal that is not NOT_READY leaves even a waiting entry alone; NOT_READY clears it (0x00807F10).
+    // Furious Howl has no category: its recovery is the entry to match (0x00807DA0).
+    s.startCooldown(kHowl, {.start = s.now(), .recovery = 40000, .onEvent = true});
+    deliverFailure(f, kHowl, ow::net::cast_result::ItemNotReady);
+    bar.update(s, nullptr, {});
+    CHECK(s.spells().startedCooldowns().contains(kHowl));
+    deliverFailure(f, kHowl, ow::net::cast_result::NotReady);
+    bar.update(s, nullptr, {});
+    CHECK_FALSE(s.spells().startedCooldowns().contains(kHowl));
+}
+
+// PetInfo_SendPetAction @ 0x005D4210 calls FUN_00805D70 @ 0x00805D70 on a spell press: Bite's 1.5 s global
+// cooldown shows on the pet bar before any SMSG_SPELL_GO arrives.
+TEST_CASE("spellbar: pressing a pet spell starts its global cooldown" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    SpellBar bar(db, fs);
+    ow::test::SessionFixture f;
+    auto& s = f.session();
+    constexpr std::uint32_t kBite = 17253;
+    createPet(f);
+    f.deliver(ow::net::opcode::SMSG_PET_SPELLS, petBar(kBite));
+
+    REQUIRE(bar.key(SDLK_1, false, true));
+    bar.update(s, nullptr, {});
+    const auto [start, duration, enabled] = bar.petCooldownWindow(s, kBite);
+    CHECK(duration == 1500);
+    CHECK(start <= duration);
+    CHECK(enabled);
+    CHECK(f.sent(ow::net::opcode::CMSG_PET_ACTION).size() == 1);
 }

@@ -197,6 +197,7 @@ public:
     [[nodiscard]] std::uint32_t action(std::size_t slot) const override;
     [[nodiscard]] ui::ActionState actionState(std::size_t slot) const override;
     [[nodiscard]] ui::SpellCooldown spellCooldown(std::uint32_t spellId) const override;
+    [[nodiscard]] ui::SpellCooldown petActionCooldown(std::size_t index) const override;
     [[nodiscard]] int actionPage() const override;
     [[nodiscard]] int bonusBarOffset() const override;
     [[nodiscard]] std::uint32_t autoRepeatSpell() const override;
@@ -282,11 +283,12 @@ private:
     std::vector<ui::ChatLineView> m_postedLines;        // postChatLine's, out with the next takeChatLines
     std::vector<net::ItemPushResult> m_waitingPushes;   // item pushes whose item's record has not come yet
     std::vector<ui::ItemPushEffects> m_itemPushEffects; // their effects, out with the next takeItemPushEffects
-    const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
-    const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
-    const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise
-    const db::Database* m_db = nullptr;                                        // null: none
-    mutable ui::ReputationState m_reputation;                                  // rebuilt when the standings change
+    const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr;      // null without the table
+    const db::DbcStore<db::schema::SpellItemEnchantment>* m_enchantments = nullptr; // an item's use-spell enchant
+    const db::DbcStore<db::schema::Languages>* m_languages = nullptr;               // likewise
+    const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;                    // likewise
+    const db::Database* m_db = nullptr;                                             // null: none
+    mutable ui::ReputationState m_reputation;                                       // rebuilt when the standings change
     mutable std::uint64_t m_reputationVersion = 0;
     mutable bool m_reputationLoaded = false;
     mutable bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents

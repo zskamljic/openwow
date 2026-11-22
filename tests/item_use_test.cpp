@@ -5,12 +5,19 @@
 
 #include "ow/app/spell_rules.hpp"
 #include "ow/core/bytes.hpp"
+#include "ow/db/dbc.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/db/dbc_store.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 
 #include <doctest/doctest.h>
+
+#include <cstring>
+#include <span>
+#include <vector>
 
 using namespace ow;
 using namespace ow::app;
@@ -29,6 +36,29 @@ constexpr std::uint32_t kBreadEntry = 4540, kStoneEntry = 6948, kTrinketEntry = 
 void putGuid(test::Fields& f, std::uint16_t field, std::uint64_t guid) {
     f[field] = static_cast<std::uint32_t>(guid);
     f[static_cast<std::uint16_t>(field + 1)] = static_cast<std::uint32_t>(guid >> 32);
+}
+
+// One SpellItemEnchantment row: DBCache reads Effect/EffectArg from the raw row after the ID, which is
+// +4/+0x28 in the DbcRecordView (docs/re/spell-rules.md "Cooldowns").
+std::vector<std::uint8_t> enchantDbc(std::uint32_t id, std::uint32_t effect, std::uint32_t spell) {
+    using S = db::schema::SpellItemEnchantment;
+    const db::DbcHeader hdr{
+        .magic = 0x43424457, // 'WDBC'
+        .recordCount = 1,
+        .fieldCount = S::kFieldCount,
+        .recordSize = S::kRecordSize,
+        .stringBlockSize = 1,
+    };
+    std::vector<std::uint8_t> buf(sizeof(hdr) + hdr.recordSize + hdr.stringBlockSize, 0);
+    std::memcpy(buf.data(), &hdr, sizeof(hdr));
+    const auto row = std::span{buf}.subspan(sizeof(hdr), hdr.recordSize);
+    const auto put = [&](std::uint32_t offset, std::uint32_t value) {
+        std::memcpy(row.subspan(offset, sizeof(value)).data(), &value, sizeof(value));
+    };
+    put(S::kId, id);
+    put(S::kEffect0, effect);
+    put(S::kEffectArg0, spell);
+    return buf;
 }
 
 // Ourselves with a bag in the first bag slot (19), a trinket worn (slot 12), bread in the bag's third slot and in
@@ -102,6 +132,32 @@ TEST_CASE("item use: the spell an item casts and the one a tome teaches") {
     CHECK(learnedSpell(tome) == 2538);
 
     CHECK(useSpell(net::ItemStats{}) == 0);
+}
+
+TEST_CASE("item use: an on-use enchantment when the ItemStats spells have no use") {
+    db::DbcStore<db::schema::SpellItemEnchantment> enchantments;
+    REQUIRE(enchantments.load(enchantDbc(2468, 7, 55678)).has_value());
+    // The enchant row's first effect must be type 7 (SPELL_EFFECT_SPELL) with a nonzero argument.
+    db::DbcStore<db::schema::SpellItemEnchantment> empty;
+    REQUIRE(empty.load(enchantDbc(2469, 7, 0)).has_value());
+
+    test::SessionFixture f;
+    f.createStill(kTrinket, net::ObjectTypeId::Item,
+                  {{uf::OBJECT_FIELD_ENTRY, kTrinketEntry}, {uf::ITEM_FIELD_ENCHANTMENT_1_1, 2468}});
+    const auto* object = f.session().objects().find(kTrinket);
+    REQUIRE(object != nullptr);
+
+    net::ItemStats item; // an equipment-only spell: Item_GetUseSpell falls through to the enchantment
+    item.spells[0] = {.id = 9417, .trigger = 1};
+    CHECK(useSpell(item) == 0);
+    CHECK(useSpell(item, nullptr, &enchantments) == 0);
+    CHECK(useSpell(item, object, nullptr) == 0);
+    CHECK(useSpell(item, object, &empty) == 0);
+    CHECK(useSpell(item, object, &enchantments) == 55678);
+
+    // The trigger-0 ItemStats spell still wins (0x00707C60 checks it before the enchantment).
+    item.spells[1] = {.id = 8690, .trigger = 0};
+    CHECK(useSpell(item, object, &enchantments) == 8690);
 }
 
 TEST_CASE("item use: a tome's LEARN_SPELL with EffectTriggerSpell 0 teaches what the item names") {

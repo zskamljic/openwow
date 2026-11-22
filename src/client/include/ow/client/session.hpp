@@ -713,6 +713,14 @@ public:
     void startCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) {
         m_spells.startCooldown(spellId, cooldown);
     }
+    // The same for our minion's cast, on the pet's cooldown list.
+    void startPetCooldown(std::uint32_t spellId, const StartedCooldown& cooldown) {
+        m_spells.startPetCooldown(spellId, cooldown);
+    }
+    // orig: 0x00807F10's NOT_READY case. Drops a cooldown still waiting on its event.
+    bool clearEventCooldown(std::uint32_t spellId, std::uint32_t item, std::uint32_t category) {
+        return m_spells.clearEventCooldown(spellId, item, category);
+    }
     // What happened to casts during the last update(), oldest first. Every reader of the frame sees
     // the same list (the HUD's cast bar and the visuals both need it); the next update() replaces it.
     const std::vector<SpellEvent>& spellEvents() const { return m_spellEvents; }
@@ -1007,6 +1015,9 @@ private:
     void onDeathReleaseLocation(const net::WorldPacket& p, std::uint32_t now);
     void onCorpseReclaimDelay(const net::WorldPacket& p, std::uint32_t now);
     void onCorpseQuery(const net::WorldPacket& p, std::uint32_t now);
+    // SMSG_SPELL_GO needs the caster's owner fields to tell our pet's cast from another unit's (0x0080FC4C).
+    void onSpellGo(const net::WorldPacket& p, std::uint32_t now);
+    [[nodiscard]] bool ourMinion(std::uint64_t guid) const;
     void onPreResurrect(const net::WorldPacket& p, std::uint32_t now);
     void onStartMirrorTimer(const net::WorldPacket& p, std::uint32_t now);
     void onPauseMirrorTimer(const net::WorldPacket& p, std::uint32_t now);

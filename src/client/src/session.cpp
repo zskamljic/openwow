@@ -390,7 +390,7 @@ void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
     handlers.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
     handlers.emplace(SMSG_ACTION_BUTTONS, &Session::onSpellPacket<net::parseActionButtons, &SpellState::actionButtons>);
     handlers.emplace(SMSG_SPELL_START, &Session::onSpellPacket<net::parseSpellStart, &SpellState::spellStart>);
-    handlers.emplace(SMSG_SPELL_GO, &Session::onSpellPacket<net::parseSpellGo, &SpellState::spellGo>);
+    handlers.emplace(SMSG_SPELL_GO, &Session::onSpellGo);
     handlers.emplace(SMSG_CAST_FAILED, &Session::onSpellPacket<net::parseCastFailed, &SpellState::castFailed>);
     for (const auto op : {SMSG_SPELL_FAILURE, SMSG_SPELL_FAILED_OTHER}) {
         handlers.emplace(op, &Session::onSpellPacket<net::parseSpellFailure, &SpellState::spellFailure>);
@@ -2512,8 +2512,33 @@ void Session::onSpellModifier(const net::WorldPacket& p, std::uint32_t) {
     log::debug("session: spell modifier bit {} op {} = {}{}", update->bit, update->op, update->value, pct ? "%" : "");
 }
 
+// orig: 0x0080FC4C. The caster's field array starts at UNIT_FIELD_CHARM, so +0x18/+0x1C are CHARMEDBY and
+// +0x20/+0x24 are SUMMONEDBY; the client falls through to SUMMONEDBY when CHARMEDBY is empty.
+bool Session::ourMinion(std::uint64_t guid) const {
+    if (guid == 0 || guid == playerGuid()) {
+        return false;
+    }
+    const auto* unit = m_objects.find(guid);
+    if (unit == nullptr) {
+        return false;
+    }
+    return unit->u64(net::uf::UNIT_FIELD_CHARMEDBY) == playerGuid() ||
+           unit->u64(net::uf::UNIT_FIELD_SUMMONEDBY) == playerGuid();
+}
+
+// orig: Spell_C_HandleSpellGo @ 0x0080E1B0, whose owner check at 0x0080FC4C puts a minion's cast on the pet's
+// cooldown list (index 1) instead of ours.
+void Session::onSpellGo(const net::WorldPacket& p, std::uint32_t now) {
+    auto go = net::parseSpellGo(p.payload);
+    if (!go) {
+        parseError(p, "spell go", go.error());
+        return;
+    }
+    m_spells.spellGo(*go, now, ourMinion(go->caster));
+}
+
 // orig: 0x005D6B90. A zero guid takes the bar away (the pet died, was dismissed or unsummoned).
-void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t) {
+void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t now) {
     auto spells = net::parsePetSpells(p.payload);
     if (!spells) {
         {
@@ -2521,6 +2546,9 @@ void Session::onPetSpells(const net::WorldPacket& p, std::uint32_t) {
         }
         return;
     }
+    // orig: 0x005D6B90 resets the pet's cooldown list before adding what the packet carries. It is the same list
+    // Spell_C_SpellCooldownLeft reads with its hardcoded index 1 (0x00809000).
+    m_spells.petSpells(spells->pet, spells->cooldowns, now);
     if (spells->pet == 0) {
         if (m_pet) {
             log::debug("session: our pet's bar is gone");

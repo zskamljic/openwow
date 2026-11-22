@@ -147,6 +147,28 @@ std::optional<std::size_t> slotOfKey(std::uint32_t key) {
     return std::nullopt;
 }
 
+// The NOT_READY case of 0x00807F10: 0x00807DA0 looks for an entry still waiting on its event, matched by
+// (spell, item, recovery) or by (category, category recovery); ITEM_NOT_READY has no such branch.
+void clearWaitingCooldown(client::Session& session, const client::SpellEvent& e, const SpellInfo* info) {
+    std::uint32_t item = 0;
+    std::uint32_t category = info != nullptr ? info->category : 0;
+    if (e.casterItem == e.caster) {
+        session.clearEventCooldown(e.spellId, item, category);
+        return;
+    }
+    if (const auto* object = session.objects().find(e.casterItem); object != nullptr) {
+        item = object->u32(net::uf::OBJECT_FIELD_ENTRY);
+    }
+    if (const auto* stats = item != 0 ? session.cachedItemStats(item) : nullptr; stats != nullptr) {
+        for (const auto& s : stats->spells) {
+            if (s.id == e.spellId && static_cast<std::int32_t>(s.category) > 0) {
+                category = s.category;
+            }
+        }
+    }
+    session.clearEventCooldown(e.spellId, item, category);
+}
+
 } // namespace
 
 namespace {
@@ -164,7 +186,8 @@ template <typename Schema> const db::DbcStore<Schema>* optionalTable(const db::D
 
 SpellBar::SpellBar(const db::Database& db, const vfs::FileSystem& fs)
     : m_book(db, fs), m_forms(optionalTable<db::schema::SpellShapeshiftForm>(db)),
-      m_items(optionalTable<db::schema::Item>(db)), m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
+      m_items(optionalTable<db::schema::Item>(db)), m_enchantments(optionalTable<db::schema::SpellItemEnchantment>(db)),
+      m_subClasses(optionalTable<db::schema::ItemSubClass>(db)),
       m_subClassMasks(optionalTable<db::schema::ItemSubClassMask>(db)),
       m_classes(optionalTable<db::schema::ChrClasses>(db)), m_vehicles(optionalTable<db::schema::Vehicle>(db)),
       m_itemDisplays(optionalTable<db::schema::ItemDisplayInfo>(db)) {}
@@ -309,6 +332,51 @@ void considerStarted(LongestCooldown& longest, const client::Session& session, c
     }
 }
 
+// The pet's list is walked the same way (0x00809000 -> 0x00807980), but only its own entries and its own GCD are
+// visible. An entry waiting on an event also clears the "ready" flag the Lua API returns.
+void considerPetCategory(LongestCooldown& longest, const client::Session& session, const Spellbook& book,
+                         const SpellInfo& info, std::uint32_t spellId, const UnitState& me) {
+    for (const auto& [other, c] : session.spells().petCooldowns()) {
+        if (other == spellId) {
+            continue;
+        }
+        const auto* o = book.find(other);
+        if (o != nullptr && o->category == info.category && o->categoryRecovery != 0) {
+            longest.consider(c.start, categoryRecovery(*o, me));
+        }
+    }
+}
+
+void considerPetStarted(LongestCooldown& longest, bool& enabled, const client::Session& session, const Spellbook& book,
+                        const SpellInfo* info, std::uint32_t spellId) {
+    const std::uint32_t category = info != nullptr ? info->category : 0;
+    constexpr std::uint32_t kCategoryMatchesAll = 2;
+    const std::uint32_t now = longest.now;
+    for (const auto& [other, c] : session.spells().petStartedCooldowns()) {
+        const auto start = c.onEvent ? now + 1 : c.start;
+        const auto at = [&](std::uint32_t duration) {
+            const auto gone = now - start;
+            if (static_cast<std::int32_t>(gone) < 0) { // waiting for the event
+                longest.report(duration + 1, 1, 1);
+            } else if (gone < duration) {
+                longest.report(duration - gone, duration - gone, duration);
+            }
+        };
+        const bool own = other == spellId && c.item == 0 && (c.recovery != 0 || c.onEvent);
+        const bool shared = c.categoryRecovery != 0 && c.category != 0 &&
+                            (c.category == category || (book.categoryFlags(c.category) & kCategoryMatchesAll) != 0);
+        if (c.onEvent && (own || shared)) {
+            enabled = false;
+        }
+        if (own) {
+            at(c.recovery);
+        }
+        if (shared) {
+            at(c.categoryRecovery);
+        }
+    }
+}
+
 } // namespace
 
 std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldown(const client::Session& session, std::uint32_t spellId,
@@ -361,7 +429,7 @@ void SpellBar::startCooldown(client::Session& session, const SpellInfo& info, co
             log::debug("spellbar: item {} is not in the item cache: no cooldown for spell {}", c.item, info.id);
             return;
         }
-        if (useSpell(*stats) != info.id) {
+        if (useSpell(*stats, object, m_enchantments) != info.id) {
             return;
         }
         const auto* const use =
@@ -390,6 +458,23 @@ void SpellBar::startCooldown(client::Session& session, const SpellInfo& info, co
     session.startCooldown(info.id, c);
 }
 
+// orig: the owner check at 0x0080FC4C sends the cooldown of a spell cast by our minion to the pet's list with
+// 0x00805B10's flag 1. Except for that list, this is the same entry as startCooldown's spell branch.
+void SpellBar::startPetCooldown(client::Session& session, const SpellInfo& info, const client::SpellEvent& go) {
+    client::StartedCooldown c{.start = go.at};
+    c.onEvent = (info.attributes[0] & kAttr0CooldownOnEvent) != 0;
+    const UnitState me = modifierCaster(session);
+    c.recovery = recovery(info, me);
+    c.category = info.category;
+    c.categoryRecovery = categoryRecovery(info, me);
+    if (c.recovery == 0 && c.categoryRecovery == 0 && !c.onEvent) {
+        return;
+    }
+    log::debug("spellbar: pet's {} cooldown {} ms, category {} {} ms{}", info.name, c.recovery, c.category,
+               c.categoryRecovery, c.onEvent ? ", from its event" : "");
+    session.startPetCooldown(info.id, c);
+}
+
 std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldownWindow(const client::Session& session, std::uint32_t spellId,
                                                                  std::uint32_t item) const {
     const std::uint32_t now = session.now();
@@ -398,6 +483,65 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldownWindow(const client::S
         return {0, 0};
     }
     return {now - (whole - left), whole};
+}
+
+// orig: the GCD part of FUN_00805D70 @ 0x00805D70 (and 0x00805E00). An ordinary casting-speed modifier scales the
+// modified 1500 ms of the global cooldown, rounded with the 0.5 float at 0x00AF523C and clamped to 1000..1500.
+// Melee/ranged damage-class spells and abilities (Attributes byte 0 & 0x12) keep the unscaled value.
+std::uint32_t SpellBar::petGlobalCooldown(const client::Session& session, const SpellInfo& info, const UnitState& me) {
+    const std::uint32_t base = globalCooldown(info, me);
+    constexpr std::uint32_t kGcdCategory = 0x85;
+    constexpr std::uint32_t kGcdMs = 1500;
+    constexpr std::uint32_t kAttrAbilityOrTrade = 0x12;
+    if (info.gcdCategory != kGcdCategory || info.gcd != kGcdMs || info.dmgClass == 2 || info.dmgClass == 3 ||
+        (info.attributes[0] & kAttrAbilityOrTrade) != 0) {
+        return base;
+    }
+    float speed = 1.0f;
+    if (const auto* pet = session.objects().find(session.spells().petGuid())) {
+        if (const float field = pet->f32(net::uf::UNIT_MOD_CAST_SPEED); field > 0.0f) {
+            speed = field;
+        }
+    }
+    const auto scaled = static_cast<std::int64_t>(std::nearbyint(static_cast<float>(base) * speed - 0.5f));
+    return static_cast<std::uint32_t>(std::clamp<std::int64_t>(scaled, 1000, kGcdMs));
+}
+
+std::tuple<std::uint32_t, std::uint32_t, bool> SpellBar::petCooldown(const client::Session& session,
+                                                                     std::uint32_t spellId, std::uint32_t now) const {
+    LongestCooldown longest{.now = now};
+    bool enabled = true;
+    const auto* info = m_book.find(spellId);
+    const UnitState me = modifierCaster(session);
+    if (const auto* c = session.spells().petCooldownOf(spellId)) {
+        std::uint32_t duration = c->duration;
+        if (duration == 0 && info != nullptr) {
+            duration = std::max(recovery(*info, me), categoryRecovery(*info, me));
+        }
+        longest.consider(c->start, duration);
+    }
+    if (info != nullptr && info->category != 0) {
+        considerPetCategory(longest, session, m_book, *info, spellId, me);
+    }
+    if (!session.spells().petStartedCooldowns().empty()) {
+        considerPetStarted(longest, enabled, session, m_book, info, spellId);
+    }
+    if (info != nullptr && info->gcd != 0) {
+        if (const auto it = m_petGcd.find(info->gcdCategory); it != m_petGcd.end()) {
+            longest.consider(it->second.start, it->second.duration);
+        }
+    }
+    return {longest.left, longest.whole, enabled};
+}
+
+std::tuple<std::uint32_t, std::uint32_t, bool> SpellBar::petCooldownWindow(const client::Session& session,
+                                                                           std::uint32_t spellId) const {
+    const std::uint32_t now = session.now();
+    const auto [left, whole, enabled] = petCooldown(session, spellId, now);
+    if (left == 0) {
+        return {0, 0, true};
+    }
+    return {now - (whole - left), whole, enabled};
 }
 
 const ui::SpellBook& SpellBar::spellBook(const client::Session& session) const {
@@ -1088,7 +1232,7 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
         log::info("spellbar: {} is a charter, which is not shown yet", stats->name);
         return;
     }
-    const auto spellId = useSpell(*stats);
+    const auto spellId = useSpell(*stats, item, m_enchantments);
     if (spellId == 0) {
         return;
     }
@@ -1124,7 +1268,8 @@ void SpellBar::useItem(client::Session& session, world::PlayerController* player
         log::debug("spellbar: {} would be equipped, which the bar does not do yet", stats->name);
         return;
     }
-    const auto spellId = useSpell(*stats);
+    const auto* object = session.objects().find(place->guid);
+    const auto spellId = useSpell(*stats, object, m_enchantments);
     if (spellId == 0) {
         // Opening a container (ITEM_FLAG_HAS_LOOT, CMSG_OPEN_ITEM), a charter, a wrapper: not done.
         log::debug("spellbar: {} has no spell to use (flags {:#x})", stats->name, stats->flags);
@@ -1150,6 +1295,18 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
         m_pressedSpell.reset();
     }
     if (const auto slot = std::exchange(m_petPressed, std::nullopt)) {
+        // orig: PetInfo_SendPetAction @ 0x005D4210 calls FUN_00805D70 @ 0x00805D70 for every spell action before
+        // either branch sends its packet: the pet's GCD starts with the press, not with the server's GO.
+        if (const auto& pet = session.pet();
+            pet && *slot < pet->actions.size() && net::isPetSpellAction(pet->actions[*slot])) {
+            const auto spellId = net::petActionId(pet->actions[*slot]);
+            if (const auto* info = m_book.find(spellId); info != nullptr && info->gcd != 0) {
+                m_petGcd[info->gcdCategory] = {
+                    .start = now,
+                    .duration = petGlobalCooldown(session, *info, modifierCaster(session)),
+                };
+            }
+        }
         // orig: CastPetAction -> 0x005D4210: the action goes to our target (an attack needs one; the server
         // refuses what it does not like with SMSG_PET_ACTION_FEEDBACK, which is not handled yet).
         if (!castPetSpell(session, player, *slot, target)) {
@@ -1195,12 +1352,44 @@ void SpellBar::runPressed(client::Session& session, world::PlayerController* pla
     m_pressed.reset();
 }
 
+// The pet's cast bar is not ours; only its cooldown goes on the pet's list (0x0080FC4C).
+void SpellBar::petEvent(client::Session& session, const client::SpellEvent& e, const SpellInfo* info) {
+    if (e.kind == client::SpellEvent::Kind::Go && info != nullptr) {
+        startPetCooldown(session, *info, e);
+    }
+}
+
+void SpellBar::failedEvent(client::Session& session, const client::SpellEvent& e, const SpellInfo* info) {
+    if (e.spellId == m_lastCast && info != nullptr && e.at - m_lastCastAt < kRefusalWindowMs) {
+        m_gcd.erase(info->gcdCategory);
+    }
+    if (e.result == net::cast_result::NotReady) {
+        clearWaitingCooldown(session, e, info);
+    }
+    error(info != nullptr ? refusal(e.result, *info) : m_book.castError(e.result), e.at);
+    refusedAutoRepeat(session, e.spellId, e.result); // orig: 0x00809AF0 -> Spell_C_CancelCast
+    m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("FAILED")};
+}
+
+void SpellBar::interruptedEvent(client::Session& session, const client::SpellEvent& e) {
+    // orig: Spell_C_HandleSpellFailure 0x00809C70: our cast stopped for want of ammunition (NEED_AMMO,
+    // NEED_AMMO_POUCH, NEED_EXOTIC_AMMO) stops the shooting.
+    if (e.caster == session.playerGuid() && e.result >= 0x34 && e.result <= 0x36) {
+        session.stopAutoRepeat(true);
+    }
+    m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("INTERRUPTED")};
+}
+
 void SpellBar::ownSpellEvents(client::Session& session) {
     for (const auto& e : session.spellEvents()) {
+        const auto* info = m_book.find(e.spellId);
+        if (e.pet) {
+            petEvent(session, e, info);
+            continue;
+        }
         if (!e.ours) {
             continue;
         }
-        const auto* info = m_book.find(e.spellId);
         switch (e.kind) {
         case client::SpellEvent::Kind::Start:
             log::debug("spellbar: casting {} ({} ms)", (info != nullptr) ? info->name : "?", e.castTime);
@@ -1212,22 +1401,8 @@ void SpellBar::ownSpellEvents(client::Session& session) {
                 startCooldown(session, *info, e);
             }
             break;
-        case client::SpellEvent::Kind::Failed:
-            if (e.spellId == m_lastCast && (info != nullptr) && e.at - m_lastCastAt < kRefusalWindowMs) {
-                m_gcd.erase(info->gcdCategory);
-            }
-            error(info != nullptr ? refusal(e.result, *info) : m_book.castError(e.result), e.at);
-            refusedAutoRepeat(session, e.spellId, e.result); // orig: 0x00809AF0 -> Spell_C_CancelCast
-            m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("FAILED")};
-            break;
-        case client::SpellEvent::Kind::Interrupted:
-            // orig: Spell_C_HandleSpellFailure 0x00809C70: our cast stopped for want of ammunition (NEED_AMMO,
-            // NEED_AMMO_POUCH, NEED_EXOTIC_AMMO) stops the shooting.
-            if (e.caster == session.playerGuid() && e.result >= 0x34 && e.result <= 0x36) {
-                session.stopAutoRepeat(true);
-            }
-            m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("INTERRUPTED")};
-            break;
+        case client::SpellEvent::Kind::Failed: failedEvent(session, e, info); break;
+        case client::SpellEvent::Kind::Interrupted: interruptedEvent(session, e); break;
         // The interim HUD's bar shows no channels; FrameXML's CastingBarFrame does, from the UI's events.
         case client::SpellEvent::Kind::ChannelStart:
         case client::SpellEvent::Kind::ChannelUpdate:
@@ -1547,6 +1722,51 @@ void SpellBar::drawTarget(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
     }
 }
 
+void SpellBar::drawPetSlot(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
+                           const net::PetSpells& pet, std::size_t slot, float x, float y, std::string_view key) const {
+    const ui::Rect r{
+        .x = x + (static_cast<float>(slot) * (kPetSlotSize + kSlotGap)),
+        .y = y,
+        .w = kPetSlotSize,
+        .h = kPetSlotSize,
+    };
+    const auto action = pet.actions[slot];
+    const auto id = net::petActionId(action);
+    const auto kind = net::petActionKind(action);
+    std::string_view iconPath;
+    bool active = false; // the mode or stay/follow the pet is in: outlined, as the client checks it
+    if (net::isPetSpellAction(action)) {
+        if (const auto* info = m_book.find(id)) {
+            iconPath = info->icon;
+        }
+    } else if (kind == net::pet_action::Command && id < kPetCommandIcons.size()) {
+        iconPath = kPetCommandIcons[id];
+        active = id < net::pet_action::kCommandAttack && id == pet.commandState();
+    } else if (kind == net::pet_action::Reaction && id < kPetModeIcons.size()) {
+        iconPath = kPetModeIcons[id];
+        active = id == pet.reactState();
+    }
+    draw.rect(r, action != 0 ? kSlot : kSlotEmpty);
+    if (const auto icon = iconPath.empty() ? 0 : icons.get(iconPath)) {
+        draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon);
+    }
+    if (net::isPetSpellAction(action)) {
+        // PetActionButton_OnUpdate shades the icon from the pet's cooldown list (the same sweep as our bar).
+        const auto [remaining, whole, enabled] = petCooldown(session, id, m_now);
+        (void)enabled;
+        if (remaining > 0 && whole > 0) {
+            const float f = static_cast<float>(remaining) / static_cast<float>(whole);
+            draw.rect({.x = r.x, .y = r.y + r.h * (1.0f - f), .w = r.w, .h = r.h * f}, kCooldownShade);
+            SecondsBuffer buf;
+            if (remaining >= 2000) {
+                draw.centred(font, r, seconds(remaining, buf), kText, 0.8f);
+            }
+        }
+    }
+    draw.border(r, active ? 2.0f : 1.0f, active ? palette::kGold : kBorder);
+    shadowed(draw, font, r.x + 2, r.y + 1, key, kKeyText, 0.5f);
+}
+
 void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& icons, const client::Session& session,
                           float x, float y) const {
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access) draw() calls drawPetBar only when session.pet() is set.
@@ -1555,34 +1775,7 @@ void SpellBar::drawPetBar(ui::Draw2d& draw, const ui::Font& font, IconCache& ico
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
     };
     for (std::size_t i = 0; i < net::kPetActionSlots; ++i) {
-        const ui::Rect r{
-            .x = x + (static_cast<float>(i) * (kPetSlotSize + kSlotGap)),
-            .y = y,
-            .w = kPetSlotSize,
-            .h = kPetSlotSize,
-        };
-        const auto action = pet.actions[i];
-        const auto id = net::petActionId(action);
-        const auto kind = net::petActionKind(action);
-        std::string_view iconPath;
-        bool active = false; // the mode or stay/follow the pet is in: outlined, as the client checks it
-        if (net::isPetSpellAction(action)) {
-            if (const auto* info = m_book.find(id)) {
-                iconPath = info->icon;
-            }
-        } else if (kind == net::pet_action::Command && id < kPetCommandIcons.size()) {
-            iconPath = kPetCommandIcons[id];
-            active = id < net::pet_action::kCommandAttack && id == pet.commandState();
-        } else if (kind == net::pet_action::Reaction && id < kPetModeIcons.size()) {
-            iconPath = kPetModeIcons[id];
-            active = id == pet.reactState();
-        }
-        draw.rect(r, action != 0 ? kSlot : kSlotEmpty);
-        if (const auto icon = iconPath.empty() ? 0 : icons.get(iconPath)) {
-            draw.image({.x = r.x + 1, .y = r.y + 1, .w = r.w - 2, .h = r.h - 2}, icon);
-        }
-        draw.border(r, active ? 2.0f : 1.0f, active ? palette::kGold : kBorder);
-        shadowed(draw, font, r.x + 2, r.y + 1, kKeys[i], kKeyText, 0.5f);
+        drawPetSlot(draw, font, icons, session, pet, i, x, y, kKeys[i]);
     }
 }
 

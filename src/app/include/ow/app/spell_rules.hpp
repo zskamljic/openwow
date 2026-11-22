@@ -260,9 +260,12 @@ std::optional<net::ItemPlace> findItem(const object::ObjectManager& objects, std
 // How many of `entry` the bags and the backpack hold (an item slot's count, GetActionCount).
 [[nodiscard]] std::uint32_t carriedCount(const object::ObjectManager& objects, std::uint64_t self, std::uint32_t entry);
 // An item's spell for using it: the first of its five with trigger 0 (ON_USE) - 0x00707C60, which falls back to an
-// enchantment's use spell (not done). And the spell a tome or recipe teaches: its spell with trigger 6
-// (LEARN_SPELL_ID; 0x00739650). 0 for none.
+// enchantment's use spell (0x00706EC0): the first of the item object's 12 update-field enchantments whose row has an
+// Effect of type 7 (SPELL_EFFECT_SPELL) with a nonzero argument. `item` may be null when there is no object yet.
+// And the spell a tome or recipe teaches: its spell with trigger 6 (LEARN_SPELL_ID; 0x00739650). 0 for none.
 [[nodiscard]] std::uint32_t useSpell(const net::ItemStats& item);
+[[nodiscard]] std::uint32_t useSpell(const net::ItemStats& item, const object::Object* object,
+                                     const db::DbcStore<db::schema::SpellItemEnchantment>* enchantments);
 [[nodiscard]] std::uint32_t learnedSpell(const net::ItemStats& item);
 
 // Whether `target` is a kind of unit `spell` takes. orig: the target half of 0x00809610.
