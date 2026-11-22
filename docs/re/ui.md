@@ -454,6 +454,20 @@ whole pixels:
   space.
 - Back in UI units: pixels / pixels per unit.
 
+**A FontString's effective scale (T-0478).** The client gives the GX font its height *times the FontString's
+effective scale* when it makes it: `CSimpleFontString_SetFont` (0x00483750) calls `GxuFont_Create(file, flags,
+height * +0x7C)`, where `+0x7C` is the region's own scale times every ancestor's (`Script_GetEffectiveScale`
+0x0049F790 reads the same +0x7C at the top). `GxuFont_HeightToPixels` (0x006C0B20) then rounds that by the
+screen's pixel height and `CGxFont_SetPixelSize` (0x006C22F0) caps it at 32. So at uiScale 0.9 a 10-unit
+font is rasterised at 14 pixels, not 16 — the drawn glyphs are ~11% smaller. Measurement does the mirror
+image: `CSimpleFontString_GetStringWidth` (0x00483E80) and `GetStringHeight` (0x00483FA0) call
+`GxuFontGetTextExtent` (0x004BDCD0) / `FUN_004BDD80` with height, spacing and shadow all multiplied by
+`+0x7C`, then divide the answer by `+0x7C` — the reported size is in the font's own, unscaled UI units at
+any scale. The edit-box prefix width (0x00482380) and the wrapping pass (0x00483A40) use the same rule.
+Our `ow::ui::fontPixelSize` and `FontMeasure::measure/layout` take `pixelsPerUnit * scale` for the raster;
+the drawing divides the screen wrap width by the scale first and `TextSizeFn` passes the scale through so
+`GetStringWidth/GetStringHeight` keep answering unscaled units. Glue screens (scale 1) are unchanged.
+
 **How it was checked.** The prototype formula against the original's GetWidth on 291 glue FontStrings left a
 constant 3 pixels. Grouped by font, it was 1 + round(shadow x in pixels): 1 with no shadow, 3 with a shadow
 of 1, 4 with 2. That is the shadow in the pen, plus the bearing's ceil. The few cases still 1 pixel off were
@@ -1313,7 +1327,7 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
   object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
-- Fonts are rasterised without the frame's effective scale (T-0478). CreateFontString/CreateTexture now take a
+- CreateFontString/CreateTexture now take a
   layer, a font object and a virtual region template (T-0480). ScrollFrame ranges, offsets and clipping exist
   (T-0479), but the range-changed handler fires from the Lua call rather than the later draw pass, and a host
   Minimap/Model painter inside a scroll child would not be clipped.

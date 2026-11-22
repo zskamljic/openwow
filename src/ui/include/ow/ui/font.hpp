@@ -69,6 +69,13 @@ struct TextPiece {
     char32_t codepoint; // a Glyph's
 };
 
+// The GX font's pixel height for `spec` on a screen with `pixelsPerUnit` pixels per UI unit: the
+// font height times that rate, rounded and capped at the glyph cache's 32 pixels. A FontString gives
+// the font its height times its effective scale (orig: 0x00483750 -> 0x004BE9C0 -> 0x006C0B20 /
+// 0x006C22F0, docs/re/ui.md "Fonts"), so callers pass `pixelsPerUnit * effectiveScale(region)` here
+// and to FontMeasure::measure/layout. T-0478.
+[[nodiscard]] int fontPixelSize(const FontSpec& spec, float pixelsPerUnit);
+
 // Measures text the way the client's font engine does: in whole pixels of a font rasterised at the
 // height in pixels, then back in UI units. Faces are read once through `reader` and kept.
 class FontMeasure {
@@ -82,10 +89,10 @@ public:
     FontMeasure(FontMeasure&&) = delete;
     FontMeasure& operator=(FontMeasure&&) = delete;
 
-    // The size of `text` (UTF-8, with the client's |c |r |n codes) in UI units, for a screen of
-    // `pixelsPerUnit` pixels per UI unit (its pixel height / its UI height), wrapped at spaces to
-    // `wrapWidth` UI units when that is above 0. Nullopt when the font cannot be read; an empty text
-    // is 0 x 0.
+    // The size of `text` (UTF-8, with the client's |c |r |n codes) in the caller's UI units, for a
+    // screen of `pixelsPerUnit` effective pixels per unit (screen pixels per unit times the region's
+    // effective scale), wrapped at spaces to `wrapWidth` UI units when that is above 0. Nullopt when
+    // the font cannot be read; an empty text is 0 x 0. T-0478.
     [[nodiscard]] std::optional<std::pair<float, float>> measure(const FontSpec& spec, std::string_view text,
                                                                  float pixelsPerUnit, float wrapWidth = 0.0f);
     // The same, glyph by glyph (into `out`, reused); false when the font cannot be read.

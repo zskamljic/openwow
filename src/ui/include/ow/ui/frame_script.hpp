@@ -265,12 +265,13 @@ public:
     /// A camera asked for before the model was there is chosen now (orig: 0x00960190).
     bool setModel(Frame& frame, std::string path) const;
 
-    /// The size of `text` in `font`, in UI units, wrapped to `wrapWidth` when that is above 0
-    /// (FontMeasure::measure for this screen), or nullopt when the font cannot be measured. A
-    /// FontString without a size takes its text's (T-0217); the host provides the fonts. Unset, text
-    /// has no size.
+    /// The size of `text` in `font`, in the caller's UI units, wrapped to `wrapWidth` when that is above
+    /// 0, or nullopt when the font cannot be measured. `scale` is the region's effective scale: the host
+    /// rasterises the font at that scale (orig: 0x00483750) and reports the width divided by it (orig:
+    /// 0x00483E80). A FontString without a size takes its text's (T-0217); the host provides the fonts.
+    /// Unset, text has no size. T-0478.
     using TextSizeFn = std::function<std::optional<std::pair<float, float>>(const FontSpec& font, std::string_view text,
-                                                                            float wrapWidth)>;
+                                                                            float wrapWidth, float scale)>;
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
     TextSizeFn textSize;
     /// The FontString's text size after its text or font changed (SetText, SetFont, the XML load).

@@ -307,6 +307,13 @@ FontMeasure::Face* FontMeasure::face(std::string_view file) {
     return m_faces.emplace(std::string(file), std::move(loaded)).first->second.get();
 }
 
+// The glyph cache's height cap (orig: CGxFont_SetPixelSize 0x006C22F0, font +0x24C).
+constexpr int kMaxFontPixels = 32;
+
+int fontPixelSize(const FontSpec& spec, float pixelsPerUnit) {
+    return std::min(static_cast<int>(std::lround(spec.height * pixelsPerUnit)), kMaxFontPixels);
+}
+
 // One line's width in pixels (orig: FUN_006C1430 over FUN_006C3D40 and FUN_006C09A0): the pen starts
 // at the shadow's x offset when it is positive (a FontString passes its shadow, 0x00483E80 +0x10C) plus
 // the outline's start (2 for NORMAL, 4 for THICK); every glyph but the last adds its advance (one more
@@ -351,10 +358,10 @@ void appendWord(std::vector<char32_t>& line, std::span<const TextPiece> word) {
 
 // The text's lines: its own line breaks, and with a width to keep to, breaks at the spaces before the
 // words that would not fit (the space itself goes); a word wider than the width stays whole on a line
-// of its own. The height in pixels is the font height on this screen, rounded (FUN_006C0B20) and at
-// most 32 (FUN_006C22F0: the original measures GlueFontNormalHuge, 22 UI units = 34 pixels at 1200
-// lines, at 32); lines are that far apart plus the spacing, rounded up (measured: spacing 1.5 is 3
-// pixels at 1200 lines, 2 is 4). The widest line is the width.
+// of its own. The height in pixels is the font height on this screen times the region's effective
+// scale, rounded (FUN_006C0B20) and at most 32 (FUN_006C22F0: the original measures GlueFontNormalHuge,
+// 22 UI units = 34 pixels at 1200 lines, at 32); lines are that far apart plus the spacing, rounded up
+// (measured: spacing 1.5 is 3 pixels at 1200 lines, 2 is 4). The widest line is the width. T-0478.
 std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec, std::string_view text,
                                                             float pixelsPerUnit, float wrapWidth) {
     TextLayout& laid = m_measured;
@@ -370,7 +377,6 @@ std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec
 
 bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixelsPerUnit, float wrapWidth,
                          TextLayout& out) {
-    constexpr int kMaxPixels = 32;
     out.glyphs.clear();
     out.lines.clear();
     out.height = 0;
@@ -378,7 +384,7 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
         return false;
     }
     Face* f = face(spec.file);
-    const int px = std::min(static_cast<int>(std::lround(spec.height * pixelsPerUnit)), kMaxPixels);
+    const int px = fontPixelSize(spec, pixelsPerUnit);
     if (f == nullptr || px <= 0) {
         return false;
     }

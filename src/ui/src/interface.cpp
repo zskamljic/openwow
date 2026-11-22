@@ -180,8 +180,11 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         environment.pixelHeight = static_cast<int>(*options.pixelHeight);
         environment.pixelWidth = static_cast<int>(*options.pixelHeight * options.screenWidth / options.screenHeight);
     }
-    m_script->textSize = [this](const FontSpec& font, std::string_view text, float wrapWidth) {
-        return m_fonts.measure(font, text, m_pixelsPerUnit, wrapWidth);
+    // A FontString's font is rasterised at its height times its effective scale (orig: 0x00483750);
+    // GetStringWidth/Height then report the size divided by that scale (0x00483E80/0x00483FA0). Passing
+    // `m_pixelsPerUnit * scale` makes FontMeasure do both, and keeps the caller's units unscaled. T-0478.
+    m_script->textSize = [this](const FontSpec& font, std::string_view text, float wrapWidth, float scale) {
+        return m_fonts.measure(font, text, m_pixelsPerUnit * scale, wrapWidth);
     };
     m_loader = std::make_unique<FrameXmlLoader>(m_reader, m_registry, *m_script, options.debugLevel);
     m_debugLevel = options.debugLevel;

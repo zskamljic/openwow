@@ -17,8 +17,14 @@ namespace ow::ui {
 
 namespace {
 
-// The client's glyph cache size cap (FUN_006C22F0, docs/re/ui.md "Fonts").
-constexpr int kMaxFontPixels = 32;
+// A FontString's font height is multiplied by its effective scale (region +0x7C, which
+// Script_GetEffectiveScale 0x0049F790 reads) before the GX font is made (orig: CSimpleFontString_SetFont
+// @ 0x00483750 (docs/re/ui.md), then 0x004BE9C0 -> 0x006C0B20). At glue scale 1 this is the existing
+// pixelsPerUnit. Keep a bad scale from dividing by zero; the client's SetScale refuses 0 (T-0478).
+float fontScale(const Region& region) {
+    const float scale = effectiveScale(region);
+    return scale > 0.0f ? scale : 1.0f;
+}
 
 // The top of the text block in its rectangle by justifyV (MIDDLE when it is neither TOP nor BOTTOM).
 float blockTop(const FontSpec& spec, const Rect& r, int height) {
@@ -50,10 +56,6 @@ int outlinePixels(FontOutline outline) {
     case FontOutline::None: break;
     }
     return 0;
-}
-
-int pixelSize(const FontSpec& spec, float pixelsPerUnit) {
-    return std::min(static_cast<int>(std::lround(spec.height * pixelsPerUnit)), kMaxFontPixels);
 }
 
 // A pixel rectangle cut to another; a zero or negative extent means nothing is left.
@@ -115,9 +117,9 @@ std::expected<void, std::string> GlueRenderer::clearFonts() {
 
 std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry& registry, float pixelsPerUnit) {
     std::set<std::tuple<std::string, int, int>> wanted; // file, pixel size, outline pixels
-    const auto want = [&](const FontSpec& spec) {
+    const auto want = [&](const FontSpec& spec, float scale) {
         if (!spec.file.empty() && spec.height > 0.0f) {
-            const int px = pixelSize(spec, pixelsPerUnit);
+            const int px = fontPixelSize(spec, pixelsPerUnit * scale);
             wanted.emplace(spec.file, px, 0);
             if (const int outline = outlinePixels(spec.outline); outline > 0) {
                 wanted.emplace(spec.file, px, outline);
@@ -127,7 +129,7 @@ std::expected<void, std::string> GlueRenderer::prepareFonts(const FrameRegistry&
     for (const auto& frame : registry.frames()) {
         for (const Region* region : frame->regions()) {
             if (region->type() == "FontString") {
-                want(region->font);
+                want(region->font, fontScale(*region));
             }
         }
     }
@@ -274,16 +276,18 @@ void GlueRenderer::drawItem(const DrawItem& item, const Rect& r, const std::arra
     }
 }
 
-bool GlueRenderer::LaidText::laidFrom(const Region& region, float perUnit, float wrap) const {
+bool GlueRenderer::LaidText::laidFrom(const Region& region, float perUnit, float wrap, float withScale) const {
     const FontSpec& spec = region.font;
     return text == region.text && file == spec.file && height == spec.height && spacing == spec.spacing &&
-           shadowX == spec.shadowX && outline == spec.outline && pixelsPerUnit == perUnit && wrapWidth == wrap;
+           shadowX == spec.shadowX && outline == spec.outline && pixelsPerUnit == perUnit && wrapWidth == wrap &&
+           scale == withScale;
 }
 
-const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float pixelsPerUnit, float wrap) {
+const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float pixelsPerUnit, float wrap,
+                                                    float withScale) {
     LaidText& laid = m_texts[&region];
     laid.drawn = m_drawCount;
-    if (!laid.laidFrom(region, pixelsPerUnit, wrap)) {
+    if (!laid.laidFrom(region, pixelsPerUnit, wrap, withScale)) {
         const FontSpec& spec = region.font;
         laid.text = region.text;
         laid.file = spec.file;
@@ -293,9 +297,13 @@ const GlueRenderer::LaidText* GlueRenderer::laidOut(const Region& region, float 
         laid.outline = spec.outline;
         laid.pixelsPerUnit = pixelsPerUnit;
         laid.wrapWidth = wrap;
+        laid.scale = withScale;
         laid.glyphs = nullptr;
         laid.outlined = nullptr;
-        if (m_fonts->layout(spec, region.text, pixelsPerUnit, wrap, laid.layout) && !laid.layout.lines.empty()) {
+        // The font's pixels are scaled, but `wrap` is a width in screen units: the layout turns its
+        // UI-unit limit back into the same screen pixels it did at scale 1.
+        if (m_fonts->layout(spec, region.text, pixelsPerUnit * withScale, wrap / withScale, laid.layout) &&
+            !laid.layout.lines.empty()) {
             laid.glyphs = font(spec, laid.layout.px, 0);
             const int outlinePx = outlinePixels(spec.outline);
             laid.outlined = outlinePx > 0 ? font(spec, laid.layout.px, outlinePx) : nullptr;
@@ -334,10 +342,11 @@ float GlueRenderer::editScrollPixels(const Frame& edit, const Region& shown, flo
     } else {
         prefix = prefix.substr(0, std::min(edit.edit.cursor, prefix.size()));
     }
-    // The caret's anchor offset is in the frame's own scale (layout.cpp), as is the resolved text rect;
-    // font measurement is in unscaled UI units, so bring it into the same pixels before comparing.
-    const float scaledPixelsPerUnit = pixelsPerUnit * effectiveScale(shown);
-    const auto size = m_fonts->measure(shown.font, prefix, pixelsPerUnit);
+    // The caret's anchor offset is in the frame's own scale (layout.cpp), as is the resolved text rect.
+    // The client measures the prefix at that effective scale (0x00482380 -> GxuFontGetTextExtent), so
+    // rasterise it there too before bringing the width back into screen pixels. T-0478.
+    const float scaledPixelsPerUnit = pixelsPerUnit * fontScale(shown);
+    const auto size = m_fonts->measure(shown.font, prefix, scaledPixelsPerUnit);
     if (!size) {
         return edit.edit.scrollPixels;
     }
@@ -381,6 +390,8 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r, const std::a
 void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit, const std::optional<Rect>& clip) {
     const Region& region = *item.region;
     const FontSpec& spec = region.font;
+    const float scale = fontScale(region);
+    const float fontPerUnit = pixelsPerUnit * scale; // the font's pixels per local UI unit (T-0478)
     const Frame* edit = region.parent();
     const bool editText = edit != nullptr && edit->type() == "EditBox" && edit->part("FontString") == &region;
     const float scroll = editText ? edit->edit.scrollPixels : 0.0f;
@@ -398,7 +409,7 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     // character screen's realm name has <Size x="1"/> and LEFT/RIGHT anchors, and stays on one line
     // across the box on the original (T-0469).
     const float wrap = std::max(0.0f, r.w / pixelsPerUnit);
-    const LaidText* laid = region.text.empty() ? nullptr : laidOut(region, pixelsPerUnit, wrap);
+    const LaidText* laid = region.text.empty() ? nullptr : laidOut(region, pixelsPerUnit, wrap, scale);
     if (laid == nullptr) {
         return;
     }
@@ -411,11 +422,11 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     const float top = std::floor(blockTop(spec, r, layout.height));
     const glm::vec4 color(glm::vec3(spec.color), spec.color.a * item.alpha);
     const glm::vec4 shadow(glm::vec3(spec.shadowColor), spec.shadowColor.a * item.alpha);
-    const glm::vec2 shadowOffset(spec.shadowX * pixelsPerUnit, -spec.shadowY * pixelsPerUnit);
+    const glm::vec2 shadowOffset(spec.shadowX * fontPerUnit, -spec.shadowY * fontPerUnit);
     const bool hasShadow = shadow.a > 0.0f && (shadowOffset.x != 0.0f || shadowOffset.y != 0.0f);
     // The pen positions count the shadow's x offset in (the measured width does), but the glyphs are drawn
     // from the outline's start; the shadow goes on top of that.
-    const int shadowPen = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * pixelsPerUnit)) : 0;
+    const int shadowPen = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * fontPerUnit)) : 0;
     // Measured on the original's login screen at 16 and 19 pixels: the baseline sits 0.85 of the pixel
     // height below the line's top (14 and 16 pixels), not at the face's ascender (16 and 19).
     const float ascent = std::round(0.85f * static_cast<float>(layout.px));

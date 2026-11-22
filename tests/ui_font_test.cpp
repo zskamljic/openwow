@@ -3,6 +3,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/ui/font.hpp"
+#include "ow/ui/interface.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
@@ -62,7 +63,7 @@ TEST_CASE("ui fonts: |4 picks the form by the number before it") {
 TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
     test::UiFixture ui;
     // A stand-in measurement: 2 units per character, the height for one line; nothing for no text.
-    ui.script->textSize = [](const ui::FontSpec& font, std::string_view text, float) {
+    ui.script->textSize = [](const ui::FontSpec& font, std::string_view text, float, float) {
         return std::optional(std::pair{static_cast<float>(text.size()) * 2.0f, text.empty() ? 0.0f : font.height});
     };
     ui.files["T.toc"] = "Fonts.xml\nFrames.xml\n";
@@ -117,6 +118,55 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
     CHECK(ui.global("R6") == "BaseFont|CENTER");
     CHECK(ui.global("R7") == "4|12"); // the button's text= and NormalFont reach its ButtonText
     CHECK(ui.global("R8").contains("Label:SetFontObject(): Couldn't find font named NoSuchFont"));
+}
+
+// A FontString gives the GX font its height times its effective scale before it is rasterised
+// (orig: CSimpleFontString_SetFont 0x00483750 -> GxuFont_Create 0x004BE9C0 -> HeightToPixels 0x006C0B20,
+// capped at 32 by 0x006C22F0). Scale 1 is the old behaviour; below it the glyphs shrink, above it grow.
+// T-0478.
+TEST_CASE("ui fonts: the raster size follows the region's effective scale") {
+    const ui::FontSpec spec{.file = "Fonts\\FRIZQT__.TTF", .height = 10.0f};
+    constexpr float kPpu = 1200.0f / 768.0f;            // 1.5625 screen pixels per UI unit at 1200 lines
+    CHECK(ui::fontPixelSize(spec, kPpu) == 16);         // scale 1: as before
+    CHECK(ui::fontPixelSize(spec, kPpu * 0.9f) == 14);  // uiScale 0.9: ~11% fewer pixels
+    CHECK(ui::fontPixelSize(spec, kPpu * 1.25f) == 20); // scale above 1 rounds up
+    const ui::FontSpec huge{.file = "Fonts\\FRIZQT__.TTF", .height = 22.0f};
+    CHECK(ui::fontPixelSize(huge, kPpu) == 32);        // the glyph cache's cap
+    CHECK(ui::fontPixelSize(huge, kPpu * 0.9f) == 31); // under the cap at 0.9
+}
+
+// The host's textSize callback measures at pixelsPerUnit * scale, so its UI-unit answer is the
+// client's GetStringWidth (0x00483E80): the scaled extent divided by the scale. The answer stays in
+// unscaled units while the underlying raster (and so the drawn glyphs) shrinks or grows. T-0478.
+TEST_CASE("ui fonts: textSize measures at the effective scale" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    auto created = ui::Interface::create(fs, {.screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200});
+    REQUIRE(created.has_value());
+    ui::Interface& iface = **created;
+    const ui::FontSpec spec{
+        .file = "Fonts\\FRIZQT__.TTF",
+        .height = 10.0f,
+        .outline = ui::FontOutline::Normal,
+        .shadowX = 1.0f,
+        .shadowY = -1.0f,
+    };
+    CHECK(iface.pixelsPerUnit() == doctest::Approx(1200.0f / 768.0f));
+    const auto& measure = iface.script().textSize;
+    REQUIRE(measure != nullptr);
+    const auto at1 = measure(spec, "High", 0.0f, 1.0f);
+    const auto at09 = measure(spec, "High", 0.0f, 0.9f);
+    const auto at125 = measure(spec, "High", 0.0f, 1.25f);
+    REQUIRE(at1.has_value());
+    REQUIRE(at09.has_value());
+    REQUIRE(at125.has_value());
+    // The reported width stays in the font's own (unscaled) units, close to scale 1 despite the different
+    // raster; the client divides by the scale for exactly this reason.
+    CHECK(at09->first == doctest::Approx(at1->first).epsilon(0.1f));
+    CHECK(at125->first == doctest::Approx(at1->first).epsilon(0.1f));
+    // In screen pixels the smaller raster really draws a narrower string at 0.9.
+    CHECK(at09->first * iface.pixelsPerUnit() * 0.9f < at1->first * iface.pixelsPerUnit());
+    CHECK(at125->first * iface.pixelsPerUnit() * 1.25f > at1->first * iface.pixelsPerUnit());
 }
 
 // The original's own answers at 1920x1200 (1228.8 x 768 UI units, 1200 / 768 pixels per unit) for

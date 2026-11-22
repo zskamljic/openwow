@@ -10,6 +10,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
+#include "ow/ui/layout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -827,14 +828,18 @@ int setTextHeight(lua_State* L) {
 // wraps it (measured, T-0333: a tooltip description wrapped to 230 answered 561).
 int getStringWidth(lua_State* L) {
     const Region& region = regionSelf(L);
-    const auto size = owner(L).textSize ? owner(L).textSize(region.font, region.text, 0.0f) : std::nullopt;
+    // The client measures at the FontString's effective scale and divides by it (0x00483E80), so the
+    // answer is in unscaled UI units whatever the parent's scale. T-0478.
+    const float scale = effectiveScale(region);
+    const auto size = owner(L).textSize ? owner(L).textSize(region.font, region.text, 0.0f, scale) : std::nullopt;
     lua_pushnumber(L, size ? size->first : 0.0f);
     return 1;
 }
 int getStringHeight(lua_State* L) {
     const Region& region = regionSelf(L);
+    const float scale = effectiveScale(region);
     const auto size =
-        owner(L).textSize ? owner(L).textSize(region.font, region.text, region.layout.width) : std::nullopt;
+        owner(L).textSize ? owner(L).textSize(region.font, region.text, region.layout.width, scale) : std::nullopt;
     lua_pushnumber(L, size ? size->second : 0.0f);
     return 1;
 }
@@ -1484,7 +1489,7 @@ std::pair<float, float> buttonTextSize(lua_State* L) {
     if (text == nullptr || !owner(L).textSize) {
         return {0.0f, 0.0f};
     }
-    return owner(L).textSize(text->font, text->text, 0.0f).value_or(std::pair{0.0f, 0.0f});
+    return owner(L).textSize(text->font, text->text, 0.0f, effectiveScale(*text)).value_or(std::pair{0.0f, 0.0f});
 }
 int getButtonTextWidth(lua_State* L) {
     lua_pushnumber(L, buttonTextSize(L).first);

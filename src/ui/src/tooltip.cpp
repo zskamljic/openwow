@@ -205,7 +205,8 @@ void FrameScript::layoutTooltip(Frame& tooltip) {
         return;
     }
     const auto measure = [this](const Region& region, float wrapWidth) {
-        const auto size = textSize ? textSize(region.font, region.text, wrapWidth) : std::nullopt;
+        const auto size =
+            textSize ? textSize(region.font, region.text, wrapWidth, effectiveScale(region)) : std::nullopt;
         return size ? size->first : 0.0f;
     };
     float width = unwrappedWidth(tip, tip.minWidth, measure);

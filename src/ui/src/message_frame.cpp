@@ -404,7 +404,7 @@ void FrameScript::layoutMessageLog(Frame& frame) {
     for (std::size_t i = log.scroll; rect && i < log.messages.size(); ++i) {
         auto& message = log.messages[log.messages.size() - 1 - i];
         if (message.measuredWidth != width) {
-            const auto size = textSize ? textSize(log.font, message.text, width) : std::nullopt;
+            const auto size = textSize ? textSize(log.font, message.text, width, effectiveScale(frame)) : std::nullopt;
             message.height = (size ? size->second : 0.0f) + log.font.spacing;
             message.measuredWidth = width;
         }

@@ -204,9 +204,8 @@ struct ChatUi : UiFixture {
         script->registerGameApi();
         script->environment().world = &world;
         // Every line 12 units high, wrapped at nothing: enough for the message frame's layout.
-        script->textSize = [](const ow::ui::FontSpec& /*font*/, std::string_view /*text*/, float /*wrap*/) {
-            return std::optional(std::pair{100.0f, 12.0f});
-        };
+        script->textSize = [](const ow::ui::FontSpec& /*font*/, std::string_view /*text*/, float /*wrap*/,
+                              float /*scale*/) { return std::optional(std::pair{100.0f, 12.0f}); };
         files["T.toc"] = "A.xml\n";
         files["A.xml"] = R"(<Ui>
   <Font name="TestFont" font="Fonts\ARIALN.TTF"><FontHeight><AbsValue val="14"/></FontHeight></Font>

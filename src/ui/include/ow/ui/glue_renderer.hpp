@@ -74,16 +74,19 @@ private:
         FontOutline outline = FontOutline::None;
         float pixelsPerUnit = 0.0f;
         float wrapWidth = 0.0f;
+        float scale = 1.0f; // the region's effective scale, which also picks the font's pixel size (T-0478)
         TextLayout layout;
         const Font* glyphs = nullptr;   // null: nothing to draw
         const Font* outlined = nullptr; // the outline's font, or null
         std::uint64_t drawn = 0;        // the last draw() that showed it
 
-        [[nodiscard]] bool laidFrom(const Region& region, float perUnit, float wrap) const;
+        [[nodiscard]] bool laidFrom(const Region& region, float perUnit, float wrap, float scale) const;
     };
 
-    // `region`'s text laid out for this screen in `wrap` UI units of width, or null when there is nothing to draw.
-    const LaidText* laidOut(const Region& region, float pixelsPerUnit, float wrap);
+    // `region`'s text laid out for this screen in `wrap` screen units of width and `scale` effective units
+    // per unit, or null when there is nothing to draw. The font is rasterised at `pixelsPerUnit * scale`
+    // (T-0478); `wrap` is divided by the scale before the layout counts pixels.
+    const LaidText* laidOut(const Region& region, float pixelsPerUnit, float wrap, float scale);
     // Resolve every edit box's visible text range before the draw loop: the caret is submitted before its
     // FontString, so it would otherwise slide using the previous frame's scroll (orig: 0x00966710).
     void resolveEditScroll(const DrawList& list, const Screen& screen, float pixelsPerUnit);

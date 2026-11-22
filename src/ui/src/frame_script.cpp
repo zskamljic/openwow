@@ -9,6 +9,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
 #include "ow/ui/frame_draw.hpp"
+#include "ow/ui/layout.hpp"
 
 #include "ow_lua.h"
 
@@ -315,7 +316,8 @@ bool FrameScript::setModel(Frame& frame, std::string path) const {
 // even with points on three sides (checked in the original, T-0114; orig: 0x00483F30, 0x00484080).
 // With a width of its own the text wraps to it.
 void FrameScript::updateTextSize(Region& region) const {
-    const auto size = textSize ? textSize(region.font, region.text, region.layout.width) : std::nullopt;
+    const auto size =
+        textSize ? textSize(region.font, region.text, region.layout.width, effectiveScale(region)) : std::nullopt;
     region.layout.textWidth = std::max(size ? size->first : 0.0f, 1.0f);
     region.layout.textHeight = std::max(size ? size->second : 0.0f, 1.0f);
 }
@@ -544,7 +546,8 @@ void FrameScript::updateEditLook(Frame& edit) const {
         }
         before = letters; // the shown text is one '*' a character
     }
-    const auto size = textSize && before > 0 ? textSize(shown->font, std::string_view(shown->text).substr(0, before), 0)
+    const auto size = textSize && before > 0 ? textSize(shown->font, std::string_view(shown->text).substr(0, before), 0,
+                                                        effectiveScale(*shown))
                                              : std::nullopt;
     cursor->setPoint(FramePoint::Left,
                      Anchor{.relativeTo = shown, .relativePoint = FramePoint::Left, .x = size ? size->first : 0.0f});
