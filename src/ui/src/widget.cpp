@@ -175,10 +175,17 @@ void FrameRegistry::insertHandler(Frame& frame, bool includeActiveWalk) {
         frame.linkSerial() > m_updateWalk.startSerial || frame.linkSerial() <= m_updateWalk.currentSerial) {
         return;
     }
-    insertBySerial(*m_updateWalk.snapshot, frame);
-    // New serials are greater than every snapshot serial, so insertion appends; keep the parallel vector
-    // aligned so the walker accepts this frame at its new place.
-    m_updateWalk.serials->push_back(frame.linkSerial());
+    auto& snapshot = *m_updateWalk.snapshot;
+    if (std::ranges::find(snapshot, &frame) != snapshot.end()) {
+        return; // its serial is already in this walk (the handler was cleared and set again)
+    }
+    // The frame joined its level earlier (it had no handler then), so its serial can sort before frames not
+    // yet visited: insert the serial at the same position or the walker's parallel array shifts.
+    const auto at = std::ranges::lower_bound(snapshot, frame.linkSerial(), {}, &Frame::linkSerial);
+    const auto index = static_cast<std::size_t>(at - snapshot.begin());
+    snapshot.insert(at, &frame);
+    m_updateWalk.serials->insert(m_updateWalk.serials->begin() + static_cast<std::ptrdiff_t>(index),
+                                 frame.linkSerial());
 }
 
 void FrameRegistry::removeHandler(const Frame& frame) {

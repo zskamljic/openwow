@@ -512,6 +512,28 @@ TEST_CASE("ui: OnUpdate re-links a hidden frame at the level's tail") {
     CHECK(errors(ui).empty());
 }
 
+// T-0401: a frame that joined its level earlier but had no handler gains one mid-walk. Its serial sorts
+// before frames not yet visited, so the snapshot and its parallel serial array must both insert there.
+TEST_CASE("ui: OnUpdate handler added mid-walk keeps the later frames in the walk") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="A"><Scripts><OnUpdate>
+    ORDER = ORDER .. "A"
+    if not ONCE then
+      ONCE = true
+      D:SetScript("OnUpdate", function() ORDER = ORDER .. "D" end)
+    end
+  </OnUpdate></Scripts></Frame>
+  <Frame name="D"/>
+  <Frame name="B"><Scripts><OnUpdate>ORDER = ORDER .. "B"</OnUpdate></Scripts></Frame>
+  <Frame name="C"><Scripts><OnUpdate>ORDER = ORDER .. "C"</OnUpdate></Scripts></Frame>
+</Ui>)");
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "ADBC");
+    CHECK(errors(ui).empty());
+}
+
 // orig: 0x00815400: the first letter decides, then "on"/"enabled".
 TEST_CASE("ui: XML booleans read as the client reads them") {
     const auto read = [](const char* text) {
