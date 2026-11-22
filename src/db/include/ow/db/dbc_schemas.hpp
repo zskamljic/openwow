@@ -2217,7 +2217,8 @@ struct SpellItemEnchantment {
     static constexpr std::uint32_t kRecordSize = 152;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kName = 56; ///< column 14: localised name (0x00751050's +0x38)
+    static constexpr std::uint32_t kName = 56;     ///< column 14: localised name (0x00751050's +0x38)
+    static constexpr std::uint32_t kGateByte = 64; ///< 0x00751050 drops a row with bit 2 of this byte set
 };
 
 /// SpellItemEnchantmentCondition.dbc — 49 records, 31 fields, 64 bytes/record.

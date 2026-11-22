@@ -1681,6 +1681,9 @@ void GameUi::fireWorldEvents() {
     // Combat log (T-0363): the session queues the enchantment packets; 0x0074FF20 appends an entry and 0x0074F910
     // fires the filtered event only when it passes, and the unfiltered one whenever a frame registered it.
     for (const auto& queued : m_world->takeEnchantmentLogs()) {
+        if (!acceptsEnchantmentLog(*m_world, queued.enchantSpell)) {
+            continue; // 0x00751050: no SpellItemEnchantment row, or its +0x40 bit 2 is set
+        }
         const auto entry = enchantmentLogEntry(*m_world, queued, m_world->seconds(queued.at));
         const bool visible = env.combatLog.passesFilter(entry);
         env.combatLog.append(entry);

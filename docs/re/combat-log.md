@@ -39,7 +39,8 @@ and u32 enchant spell. It drops the packet unless the spell has a `SpellItemEnch
 have bit 2. The type is `ENCHANT_REMOVED` when both halves of the caster GUID are zero, otherwise
 `ENCHANT_APPLIED`. Then it sets flag `0x1000` and the name from row `+0x38` (DBC column 14, byte offset 56),
 calls `FUN_00750210(itemEntry)` for flag `0x200`, and posts the entry. It never makes a chat line. We queue the
-parsed packet in `Session` for the app to turn into an entry; the DBC gate is applied where the name is read.
+parsed packet in `Session`; `ow::app::acceptsEnchantmentLog` drops it unless the same DBC row exists and its
+byte `+0x40` has bit 2 clear, as the gate above does.
 
 ## Lua payload
 

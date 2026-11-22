@@ -3,9 +3,13 @@
 /// from the item cache, the FLAG bits from 0x0074DCB0 and the 11-argument order from 0x0074E290.
 #include "ow/app/combat_log.hpp"
 
+#include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/net/query.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "test_env.hpp"
 
 #include <doctest/doctest.h>
 
@@ -21,7 +25,9 @@ struct World : ow::ui::GameWorld {
     std::uint64_t playerGuid = 1, targetGuid = 0, focusGuid = 0;
     std::map<std::uint64_t, std::string> names;
     std::map<std::uint32_t, ow::net::ItemStats> items;
+    const ow::db::Database* db = nullptr;
 
+    [[nodiscard]] const ow::db::Database* database() const override { return db; }
     [[nodiscard]] const ow::object::ObjectManager& objects() const override { return m_objects; }
     [[nodiscard]] std::uint64_t player() const override { return playerGuid; }
     [[nodiscard]] std::uint64_t target() const override { return targetGuid; }
@@ -108,4 +114,38 @@ TEST_CASE("combat log: no caster is ENCHANT_REMOVED with a nil source") {
     CHECK(std::get<double>(entry.args[4]) == 0.0);
     CHECK(std::get<std::string>(entry.args[6]) == "Target");
     CHECK(std::get<std::string>(entry.args[10]) == "UNKNOWNOBJECT");
+}
+
+TEST_CASE("combat log: 0x00751050 drops an id with no DBC row") {
+    const World world;
+    CHECK_FALSE(ow::app::acceptsEnchantmentLog(world, 5678)); // no DBC mounted
+}
+
+TEST_CASE("combat log: 0x00751050's DBC-row and +0x40 bit 2 gate" * doctest::skip(!ow::test::clientDir())) {
+    World world;
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(*ow::test::clientDir()) > 0);
+    const ow::db::Database db(fs);
+    world.db = &db;
+    const auto table = db.table<ow::db::schema::SpellItemEnchantment>();
+    REQUIRE(table.has_value());
+    std::uint32_t accepted = 0;
+    std::uint32_t rejected = 0;
+    for (std::uint32_t i = 0; i < table->get().file()->recordCount(); ++i) {
+        const auto row = table->get().file()->record(i);
+        if ((row.getUInt8(ow::db::schema::SpellItemEnchantment::kGateByte) & 2U) != 0) {
+            rejected = row.getUInt32(ow::db::schema::SpellItemEnchantment::kId);
+        } else if (accepted == 0) {
+            accepted = row.getUInt32(ow::db::schema::SpellItemEnchantment::kId);
+        }
+        if (accepted != 0 && rejected != 0) {
+            break;
+        }
+    }
+    REQUIRE(accepted != 0);
+    CHECK(ow::app::acceptsEnchantmentLog(world, accepted));
+    if (rejected != 0) {
+        CHECK_FALSE(ow::app::acceptsEnchantmentLog(world, rejected));
+    }
+    CHECK_FALSE(ow::app::acceptsEnchantmentLog(world, 0xFFFFFFFFU));
 }
