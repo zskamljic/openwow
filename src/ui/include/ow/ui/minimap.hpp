@@ -79,8 +79,8 @@ std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& 
 /// index different textures. The class blip's size is 0x00A11F90 (0.0375) of the map square's width (orig: ctor
 /// 0x0057DCA0).
 struct MinimapBlip {
-    glm::dvec2 world{};   ///< x north, y west, as the player's `MinimapView::position`
-    int icon = 0;         ///< atlas cell: PartyRaidBlips 0..31, POIIcons 0..195, ObjectIcons 2..15
+    glm::dvec2 world{};      ///< x north, y west, as the player's `MinimapView::position`
+    int icon = 0;            ///< PartyRaidBlips cell 0..31, POIIcons cell 0..195, tracked category 0..13
     float brightness = 1.0f; ///< the client dims tracked objects of source 1 to 0xB0/0xFF (0x00580380)
 };
 inline constexpr float kMinimapBlipSize = 0.0375f;

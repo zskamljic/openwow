@@ -39,8 +39,7 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
             .w = size,
             .h = size,
         };
-        draw.image(r, image, uv(blip.icon),
-                   {blip.brightness, blip.brightness, blip.brightness, alpha}, {});
+        draw.image(r, image, uv(blip.icon), {blip.brightness, blip.brightness, blip.brightness, alpha}, {});
     }
 }
 
@@ -108,7 +107,7 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
     if (!m_view || m_view->mapDirectory.empty()) {
         return;
     }
-    const MinimapView view = *m_view;
+    const MinimapView& view = *m_view; // no per-frame copy of the blip vectors
     const ui::ImageId maskImage = masks.get(mask);
     if (maskImage == 0) {
         return; // orig: 0x00581E80 draws nothing without its mask
@@ -150,8 +149,8 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
     }
 
     // Static POIs are the first blip pass of CGMinimapFrame_Draw (0x00581E80), before party blips.
-    drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius,
-              {view.position.x, view.position.y}, item.alpha, view.poiBlips, ui::minimapPoiBlipUv);
+    drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius, {view.position.x, view.position.y},
+              item.alpha, view.poiBlips, ui::minimapPoiBlipUv);
 
     // Party and raid members (orig: 0x0057FF70): class blips after the tiles and before the arrows.
     drawBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,

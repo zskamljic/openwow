@@ -60,7 +60,7 @@ when a component changes status.
 | Sky, light, fog (Light*.dbc, LightParams, skyboxes) | basic | zone lights plus day keyframes, sky gradient, sun disc; sun path approximated; `--time HH:MM`; glue background M2 point lights kept as the client's nearest four with fixed 0.7/0.03 attenuation (T-0470); docs/re/lighting.md |
 | Ground effects (detail doodads) | partial | client generator + RNG reimplemented, instanced draw (docs/re/detail-doodads.md); per-instance match not yet hook-verified |
 | Weather, shadows, projected textures | — | |
-| WDL far terrain, minimap | partial | WDL far terrain: none. Minimap: FrameXML's Minimap draws the outdoor terrain tiles (md5translate, the 2x2 ADT block, the round mask, the light's tint, zoom; T-0340) and the rotated player arrow (T-0424, docs/re/minimap.md); party and raid members now show their class blips (T-0425, first slice, docs/re/minimap.md); not yet the other blip sources (POIs, tracking, ring arrows, pings), indoor maps and rotateMinimap (T-0426) |
+| WDL far terrain, minimap | partial | WDL far terrain: none. Minimap: FrameXML's Minimap draws the outdoor terrain tiles (md5translate, the 2x2 ADT block, the round mask, the light's tint, zoom; T-0340) and the rotated player arrow (T-0424, docs/re/minimap.md); party and raid members show their class blips (T-0425), and POI/tracked-object blip draw paths and atlas rules are in (T-0492), but neither has a client data feed yet; still missing: vehicle icons, ring arrows, pings, tooltips, indoor maps and rotateMinimap (T-0426) |
 
 ## M4: UI engine
 

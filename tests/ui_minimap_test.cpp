@@ -178,9 +178,9 @@ TEST_CASE("minimap: static POIs use the POIIcons 14x14 grid of 18-pixel cells") 
     CHECK(last[2].y == doctest::Approx(235.0f / 256.0f));
     CHECK(ow::ui::minimapPoiBlipUv(0xC4)[0] == last[0]);
     CHECK(ow::ui::minimapPoiBlipUv(-1)[0] == first[0]);
-    // A static blip at the edge of the default view (66.667 yards east, radius 133.333) is 3/4 across the square.
-    const glm::vec2 at = ow::ui::minimapBlipPosition({0.0, 0.0}, {0.0, -ow::ui::minimapRadius(3)},
-                                                     ow::ui::minimapRadius(3));
+    // A static blip half way from the centre to the east edge (66.667 yards east at radius 133.333) is 3/4 across.
+    const glm::vec2 at =
+        ow::ui::minimapBlipPosition({0.0, 0.0}, {0.0, -0.5f * ow::ui::minimapRadius(3)}, ow::ui::minimapRadius(3));
     CHECK(at.x == doctest::Approx(0.75f));
     CHECK(at.y == doctest::Approx(0.5f));
 }
@@ -192,8 +192,9 @@ TEST_CASE("minimap: tracked blips use ObjectIcons cells 2..15") {
     CHECK(ow::ui::minimapTrackedBlipUv(13) == ow::ui::minimapBlipUv(15));
     CHECK(ow::ui::minimapTrackedBlipUv(-1) == ow::ui::minimapBlipUv(2));
     CHECK(ow::ui::minimapTrackedBlipUv(14) == ow::ui::minimapBlipUv(15));
-    // A blip 100 yards north of the player at a 100-yard zoom sits on the map's top edge.
-    const ow::ui::MinimapBlip north{.world = {100.0, 0.0}, .icon = 2};
+    // A blip 100 yards north of the player at a 100-yard zoom sits on the map's top edge; its icon is the category
+    // number (0), which the draw pass maps to ObjectIcons cell 2.
+    const ow::ui::MinimapBlip north{.world = {100.0, 0.0}, .icon = 0};
     const glm::vec2 at = ow::ui::minimapBlipPosition({0.0, 0.0}, north.world, 100.0f);
     CHECK(at == glm::vec2{0.5f, 0.0f});
     CHECK(ow::ui::minimapTrackedBlipUv(north.icon) == ow::ui::minimapBlipUv(2));
