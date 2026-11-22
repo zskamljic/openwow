@@ -201,6 +201,45 @@ TEST_CASE("m2: blending two poses") {
     CHECK(out[0][3].z == doctest::Approx(0.0f));
 }
 
+TEST_CASE("m2: unkeyed bones keep the parent's pose") {
+    using namespace ow::world;
+    M2Model m;
+    m.sequences.resize(1);
+    m.sequences[0].duration = 1000;
+
+    M2Bone root;
+    root.pivot = {3.0f, 4.0f, 5.0f}; // an unkeyed pivot cancels itself: the root stays in bind pose
+    M2Bone animated;
+    animated.rotation.interpolation = 1;
+    const float h = std::sqrt(0.5f);
+    animated.rotation.sequences = {{.times = {0, 1000}, .values = {M2Quat{0, 0, 0, 1}, M2Quat{0, 0, h, h}}}};
+    M2Bone child; // unkeyed, parented to the animated bone
+    child.parent = 1;
+    child.pivot = {7.0f, 8.0f, 9.0f};
+    M2Bone twisted; // unkeyed, but an override rotates it (T-0387)
+    twisted.parent = 1;
+    m.bones = {root, animated, child, twisted};
+
+    std::array<glm::mat4, 4> out{};
+    computeBoneMatrices(m, {.sequence = 0, .time = 1000, .global = 0}, out);
+    CHECK(out[0] == glm::mat4(1.0f));
+    CHECK(out[2] == out[1]);
+    CHECK(out[3] == out[1]);
+
+    const std::array<BoneRotation, 1> extra{
+        BoneRotation{
+            .bone = 3,
+            .rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0.0f, 0.0f, 1.0f)),
+        },
+    };
+    computeBoneMatrices(m, {.sequence = 0, .time = 1000, .global = 0}, out, nullptr, nullptr, extra);
+    CHECK(out[2] == out[1]); // the override only names bone 3
+    CHECK(out[3] != out[1]);
+    const glm::vec3 at = glm::vec3(out[3] * glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(at.x == doctest::Approx(-1.0f).epsilon(1e-5f)); // the parent's 90 degrees and the override's 90
+    CHECK(at.y == doctest::Approx(0.0f).epsilon(1e-5f));
+}
+
 TEST_CASE("m2: attachment points of HumanFemale" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

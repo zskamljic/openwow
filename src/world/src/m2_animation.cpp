@@ -73,6 +73,49 @@ template <typename T> bool keyed(const M2Track<T>& track, std::size_t sequence) 
 constexpr std::uint32_t kSphericalBillboard = 0x8;
 constexpr std::uint32_t kCylindricalBillboardZ = 0x40;
 
+// Does anything besides this sequence's own tracks move `bone`? A cross-fade's weight 0 has no effect;
+// an override is only relevant for the bone it names (T-0387).
+bool blendOrExtra(const AnimBlend* blend, std::span<const BoneRotation> extra, std::size_t bone) {
+    if (blend != nullptr && blend->weight > 0.0f) {
+        return true;
+    }
+    return std::ranges::any_of(extra, [bone](const BoneRotation& e) { return e.bone == bone; });
+}
+
+// T-0387: a bone with no keys in this sequence has an identity local matrix (the pivot translation
+// cancels itself), so its world matrix is its parent's. Avoid track sampling and the matrix chain:
+// about 46% of the bones visited at Undercity are like this. A blend with weight > 0, a billboard or
+// an override still needs the full path even when this sequence's own tracks are empty.
+bool unanimatedBone(const formats::M2Bone& b, const AnimTime& t, const AnimBlend* blend,
+                    std::span<const BoneRotation> extra, std::size_t i) {
+    if (keyed(b.translation, t.sequence) || keyed(b.rotation, t.sequence) || keyed(b.scale, t.sequence)) {
+        return false;
+    }
+    if (blendOrExtra(blend, extra, i)) {
+        return false;
+    }
+    return (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) == 0;
+}
+
+// The billboard's x axis faces the camera (z kept for cylindrical ones). The parent's rotation is
+// cancelled, so the orientation is in model space; its scale is kept.
+glm::mat4 billboardMatrix(const glm::mat4& parent, const glm::mat4& local, const glm::vec3& pivot,
+                          const glm::vec3& scale, const glm::mat3& cameraToModel, std::uint32_t flags) {
+    const glm::vec3 pivotModel = glm::vec3(parent * local * glm::vec4(0, 0, 0, 1));
+    glm::mat3 basis = cameraToModel;
+    if ((flags & kCylindricalBillboardZ) != 0) {
+        glm::vec3 x = basis[0];
+        x.z = 0.0f;
+        x = glm::length(x) > 1e-5f ? glm::normalize(x) : glm::vec3(1, 0, 0);
+        basis = glm::mat3(x, glm::vec3(-x.y, x.x, 0.0f), glm::vec3(0, 0, 1));
+    }
+    const glm::mat3 p(parent);
+    const glm::vec3 parentScale(glm::length(p[0]), glm::length(p[1]), glm::length(p[2]));
+    glm::mat4 m(basis * glm::mat3(glm::scale(glm::mat4(1.0f), parentScale * scale)));
+    m[3] = glm::vec4(pivotModel, 1.0f);
+    return glm::translate(m, -pivot);
+}
+
 } // namespace
 
 glm::vec3 sampleTrack(const M2Track<formats::M2Vec3>& track, const AnimTime& t, std::span<const std::uint32_t> loops,
@@ -113,6 +156,11 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
     const std::span<const std::uint32_t> loops = model.globalLoops;
     for (std::size_t i = 0; i < model.bones.size() && i < out.size(); ++i) {
         const auto& b = model.bones[i];
+        const bool parented = b.parent >= 0 && std::cmp_less(b.parent, i);
+        if (unanimatedBone(b, t, blend, extra, i)) {
+            out[i] = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);
+            continue;
+        }
         const glm::vec3 pivot = toGlm(b.pivot);
         glm::vec3 translation = sampleTrack(b.translation, t, loops, glm::vec3(0.0f));
         glm::quat rotation = sampleTrack(b.rotation, t, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
@@ -126,24 +174,9 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
         }
 
         glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot + translation);
-        const bool parented = b.parent >= 0 && std::cmp_less(b.parent, i);
         const glm::mat4 parent = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);
         if ((cameraToModel != nullptr) && (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) != 0) {
-            // Billboard: the bone's x axis faces the camera (z kept for cylindrical ones). The parent's
-            // rotation is cancelled, so the orientation is in model space; its scale is kept.
-            const glm::vec3 pivotModel = glm::vec3(parent * local * glm::vec4(0, 0, 0, 1));
-            glm::mat3 basis = *cameraToModel;
-            if ((b.flags & kCylindricalBillboardZ) != 0) {
-                glm::vec3 x = basis[0];
-                x.z = 0.0f;
-                x = glm::length(x) > 1e-5f ? glm::normalize(x) : glm::vec3(1, 0, 0);
-                basis = glm::mat3(x, glm::vec3(-x.y, x.x, 0.0f), glm::vec3(0, 0, 1));
-            }
-            const glm::mat3 p(parent);
-            const glm::vec3 parentScale(glm::length(p[0]), glm::length(p[1]), glm::length(p[2]));
-            glm::mat4 m(basis * glm::mat3(glm::scale(glm::mat4(1.0f), parentScale * scale)));
-            m[3] = glm::vec4(pivotModel, 1.0f);
-            out[i] = glm::translate(m, -pivot);
+            out[i] = billboardMatrix(parent, local, pivot, scale, *cameraToModel, b.flags);
             continue;
         }
         for (const auto& e : extra) {
