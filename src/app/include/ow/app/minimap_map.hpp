@@ -4,8 +4,8 @@
 // (ui::minimapBlock), through the minimap's mask, tinted by the world's light, drawn into the frame's rect where the
 // draw list puts it (after the frame's BACKGROUND layer; orig: CGMinimapFrame's draw 0x00581E80), then the player's
 // arrow, a centre-anchored texture turned with the facing (orig: 0x0057C6A0 / 0x00483120). Outdoors only: the
-// indoor WMO maps and the rest are not drawn yet; the blips drawn here are also hit-tested for tooltips
-// (orig: 0x0057C720, T-0494; docs/re/minimap.md).
+// indoor WMO maps and the remaining blip sources are not drawn yet; the blips drawn here are also hit-tested for
+// tooltips (orig: 0x0057C720, T-0494; docs/re/minimap.md).
 
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/minimap.hpp"
