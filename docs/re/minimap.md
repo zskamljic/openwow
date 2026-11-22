@@ -16,7 +16,7 @@ FrameXML's `Minimap` (Minimap.xml: 140x140, `minimapPlayerModel="Interface\Minim
 |---|---|---|
 | +0x00 | 0x0057DFD0 | destructor |
 | +0x5C | 0x0057BEA0 | PostLoadXML: the `minimapPlayerTexture` CVar (else `Interface\Minimap\MinimapArrow.tga`) must load ("Invalid minimapPlayerTexture in Minimap.xml"); the child `MinimapCompassTexture` -> this+0x2A8 (turned with the facing when `rotateMinimap`) |
-| +0x78 | 0x0057C6A0 | OnLayerUpdate: CSimpleFrame's, then the player's facing (object vtable +0x34) -> **0x0057BCC0** (this+0x2A4, then the arrow's UVs) |
+| +0x78 | 0x0057C6A0 | OnLayerUpdate: CSimpleFrame's, then the player's facing (object vtable +0x34) -> **0x0057BCC0** (this+0x2A4, then the arrow's UVs; with rotateMinimap it passes 0, T-0426) |
 | +0x7C | 0x0057C720 | the mouse over the minimap (blip tooltips) |
 | +0x84 | 0x005832C0 | OnFrameRender(batch, layer): CSimpleFrame's (0x00490840) for the layer, then **for layer 0 (BACKGROUND) only** queues the draw callback 0x005832A0 -> **0x00581E80** |
 | +0x94 | 0x0057D580 | 0x0048F620 then CSimpleFrame's 0x00490980 |
@@ -79,6 +79,41 @@ Nothing without the mask (0x00BEBA30), without a rect (frame +0x60 bit 0x100) or
    0,1,2, 2,1,3... as 4 indices). Indoors: the WMO group's map (0x00581740), not done here.
 6. Blips (DAT_00BF5FBC entries; POIIcons cells), party and raid members, the POI arrows (0x0057D860: corpse,
    guide, group arrows on the ring), tracked objects (0x0057FF70..0x00580EC0).
+
+### rotateMinimap (T-0426)
+
+The CVar at `0x00BD093C+0x30` is read by the draw, not only at world load. With it set, 0x00581E80 rotates the view
+about the camera position: translate by the camera, `Matrix_RotationAxisAngle((0,0,1), -facing)` (0x004C3460), and
+translate back. The same matrix (0x004C2300, a 4x4 point transform) is applied to the POI (0x00581E80), party
+(0x0057FF70) and tracked (0x00580380) blips before they are placed in the view; the tile quads are world geometry,
+so the matrix turns them too. 0x004C3290 writes m0=cos, m1=sin, m4=-sin, m5=cos, i.e. a standard z rotation -facing.
+With our square's world->view mapping x = -world.y, y = -world.x this is `(dx*cos(f) - dy*sin(f),
+dx*sin(f) + dy*cos(f))` in the y-down square (facing pi/2 takes the point above the centre to its right).
+
+The other passes handle it separately:
+
+- `CGMinimapFrame_SetPlayerFacing` **0x0057BCC0** stores facing at frame+0x2A4 and calls
+  `CSimpleTexture_RotateTexCoords` (0x00483120) with **0** instead of facing when rotateMinimap is set: the arrow's
+  UVs stop turning and the map turns under it.
+- **0x0057D5B0** turns the `MinimapCompassTexture` child at frame+0x2A8 by **-facing** about (0.5, 0.5), but only
+  when that texture's +0xCC flag bit 0x20 is set. Ours has no such child texture.
+- The party/raid ring arrows (0x00580AE0 / 0x00580B40) subtract facing from the member's bearing before computing
+  both the ring offset and the GroupArrow UVs, so the arrow still points at its member. This equals rotating the
+  original ring position by +facing: `minimapRingArrowPosition(a - f) == rotate(minimapRingArrowPosition(a), f)`.
+- A tile's mask coordinates are computed from the *unrotated* view position by 0x0057D5F0, so they travel with the
+  turned tile geometry.
+
+### Indoor WMO maps (start of a trace, T-0426)
+
+0x007F5BA0 branches on the indoors flag at 0x00D39434: indoors it uses `0x00A41E1C[0x00AF4E50]` as the tile size
+(150, 120, 90, 60, 40, 25 yards at 0x00A41E1C) while outdoors it uses 0x007F5930. The 252 tile slots start at
+0x00BEBB10 (stride 0xA4), +0x90 their texture, +0x94 flags (bit 1 loading, bit 2 loaded). **0x007F5070** formats
+`"%s_%03d_%02d_%02d.blp"` (string at 0x00AF4E60) from the map name and three integers, looks the name up via
+0x0055F4D0 (md5translate) and loads `Textures\Minimap\<value>` into +0x90; +0x98..+0xA4 keep the integers and
++0x70..+0x84 eight floats (the tile quad). **0x00581740** draws those slots, masking them with 0x00BEBA30; like the
+outdoor path it pushes a camera-centred rotation when rotateMinimap is set (0x004C3380). We do not feed the WMO
+map id/group or the world->local transform, so the indoor path stays unimplemented; the flag source was not traced
+to a client function in this slice.
 
 ### Outdoor tiles (0x007F5930, 0x007F5760, 0x007F5240)
 
@@ -217,7 +252,7 @@ hit is shown, and POIs/tracked blips have no names in our vectors yet. Hand-deri
 
 Feeding the POI/tracked blip vectors from the client's records and tracking arrays (the Lua tracking state), the
 vehicle icons (0x00580720), corpse/guide ring arrows (0x0057D860) and pings. The indoor WMO maps (0x00581740,
-the 252 other tile slots) and `rotateMinimap` (T-0426) are not drawn either. Ours loads a tile's texture
+the 252 other tile slots) and the `MinimapCompassTexture` are not drawn either. Ours loads a tile's texture
 synchronously when the block moves (IconCache-style), a brief hitch at a tile border. The mouse-over shows one
 name, not every simultaneously hovered blip, and has no tooltip lines for POIs or tracked objects.
 
@@ -252,3 +287,13 @@ same placement helper `minimapBlipPosition` and one Draw2d quad helper serve all
 draws POIIcons before the party blips, then ObjectIcons after them, then the arrow. `MinimapView::poiBlips` and
 `trackedBlips` carry the records (brightness 0xB0/0xFF for a tracked source-1 blip), but our client does not read
 the original's POI/tracking arrays yet, so both start empty: the draw rules are exercised by doctests, not live.
+
+### rotateMinimap (T-0426)
+
+`GameUi` reads the `rotateMinimap` CVar at paint time and passes it to `MinimapMap::paint`, which turns every tile
+quad about the map square's centre with `ow::ui::minimapRotatePoint` while keeping the tile's and mask's texture
+coordinates at their unrotated corner (orig: 0x0057D5F0). The blip and ring-arrow passes turn the same way; the ring
+pass uses `angle - facing` as the client's does (0x00580AE0), and the arrow's UV angle becomes 0 (0x0057BCC0).
+`Draw2d::maskedImage` gained a four-corner overload so a turned quad keeps its own mask coordinates. Doctests cover
+the rotation, its inverse and the ring-arrow identity; no live original-client comparison was made for this slice.
+Neither the compass texture nor indoor tile selection has a host data feed yet.

@@ -126,6 +126,16 @@ std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& 
     return count;
 }
 
+glm::vec2 minimapRotatePoint(glm::vec2 point, float facing) {
+    // 0x00581E80 multiplies the view by RotationAxisAngle((0,0,1), -facing) about the camera: in world x/y that
+    // is (x cos - y sin(-f), x sin(-f) + y cos); the square maps world x/y to (-y, -x), so the same turn is
+    // (dx cos(f) - dy sin(f), dx sin(f) + dy cos(f)) here.
+    const float c = std::cos(facing);
+    const float s = std::sin(facing);
+    const glm::vec2 d = point - 0.5f;
+    return {0.5f + c * d.x - s * d.y, 0.5f + s * d.x + c * d.y};
+}
+
 std::array<glm::vec2, 4> minimapArrowUv(float facing) {
     // 0x00483120: the offset from the texture's centre is (sin, -cos) rotated by `facing - pi/4`. WoW's
     // Texture:GetTexCoord order is UL, LL, UR, LR - Script_SetTexCoord's 8-argument usage string (0x0048E170)

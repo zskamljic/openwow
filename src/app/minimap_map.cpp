@@ -24,13 +24,19 @@ using BlipUv = std::array<glm::vec2, 4> (*)(int);
 // (0x00580380). All use the same 0x00BF7FC8 corner offsets, world-to-view mapping and quad path, with a different
 // atlas and UV table each.
 void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
-               const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips, BlipUv uv) {
+               const glm::dvec2& center, float alpha, float facing, bool rotate, std::span<const ui::MinimapBlip> blips,
+               BlipUv uv) {
     if (image == 0 || blips.empty()) {
         return;
     }
     const float size = width * ui::kMinimapBlipSize;
     for (const ui::MinimapBlip& blip : blips) {
-        const glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
+        glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
+        // The blip passes of 0x00581E80, 0x0057FF70 and 0x00580380 put the blip through the view matrix when
+        // rotateMinimap is set (0x004C2300 with the rotated camera).
+        if (rotate) {
+            at = ui::minimapRotatePoint(at, facing);
+        }
         if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
             continue; // outside this zoom's square
         }
@@ -46,7 +52,8 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
 
 // The party/raid class-blip pass (0x0057FF70): members beyond 0.8 radii get a ring arrow instead (T-0493).
 void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
-                    const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips) {
+                    const glm::dvec2& center, float alpha, float facing, bool rotate,
+                    std::span<const ui::MinimapBlip> blips) {
     if (image == 0 || blips.empty()) {
         return;
     }
@@ -56,7 +63,10 @@ void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels,
         if (glm::length(blip.world - center) > ui::kMinimapRingFrom * radius) {
             continue;
         }
-        const glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
+        glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
+        if (rotate) {
+            at = ui::minimapRotatePoint(at, facing);
+        }
         if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
             continue;
         }
@@ -74,7 +84,8 @@ void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels,
 // The party/raid group arrow pass of CGMinimapFrame_Draw (orig: 0x00580AE0 / 0x00580EC0): a member beyond
 // 0.8 radii gets an arrow on the fixed ring, turned toward the member, instead of its class blip.
 void drawGroupArrows(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
-                     const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips) {
+                     const glm::dvec2& center, float alpha, float facing, bool rotate,
+                     std::span<const ui::MinimapBlip> blips) {
     if (image == 0 || blips.empty()) {
         return;
     }
@@ -86,8 +97,12 @@ void drawGroupArrows(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels
             continue;
         }
         // 0x007F3F40's angle is Math_AngleTo(player, member) (orig: 0x004F5130), in the world's x/y plane.
-        const float angle =
-            angleTo({0.0f, 0.0f, 0.0f}, {static_cast<float>(delta.x), static_cast<float>(delta.y), 0.0f});
+        float angle = angleTo({0.0f, 0.0f, 0.0f}, {static_cast<float>(delta.x), static_cast<float>(delta.y), 0.0f});
+        // The ring pass at 0x00580AE0 subtracts the player's facing from this angle when rotateMinimap is set;
+        // its position and UVs both use the adjusted angle, so the arrow stays aimed at its member.
+        if (rotate) {
+            angle -= facing;
+        }
         const glm::vec2 at = ui::minimapRingArrowPosition(angle);
         const ui::Rect r{
             .x = pixels.x + width * at.x - size * 0.5f,
@@ -159,7 +174,7 @@ ui::ImageId MinimapMap::tile(std::string_view directory, int col, int row) {
 }
 
 void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
-                       std::string_view playerTexture, float facing, IconCache& masks) {
+                       std::string_view playerTexture, float facing, bool rotate, IconCache& masks) {
     if (!m_view || m_view->mapDirectory.empty()) {
         return;
     }
@@ -195,31 +210,44 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
         if (image == 0) {
             continue;
         }
-        const ui::Rect r{
-            .x = pixels.x + w * quad.min.x,
-            .y = bottom - w * (1.0f - quad.min.y),
-            .w = w * (quad.max.x - quad.min.x),
-            .h = w * (quad.max.y - quad.min.y),
+        // The four corners in y-down square fractions (UL, UR, LR, LL). 0x00581E80 turns the whole view by
+        // -facing before drawing the tiles, so with rotateMinimap the positions rotate but the tile and mask
+        // coordinates (computed at 0x0057D5F0 from the unrotated view) stay with their original corner.
+        const std::array<glm::vec2, 4> fraction{
+            glm::vec2{quad.min.x, quad.min.y},
+            glm::vec2{quad.max.x, quad.min.y},
+            glm::vec2{quad.max.x, quad.max.y},
+            glm::vec2{quad.min.x, quad.max.y},
         };
-        m_draw->maskedImage(r, image, quad.uvMin, quad.uvMax, maskImage, quad.min, quad.max, tint);
+        std::array<glm::vec2, 4> corners{};
+        std::array<glm::vec2, 4> uv{};
+        std::array<glm::vec2, 4> maskUv{};
+        for (std::size_t c = 0; c < fraction.size(); ++c) {
+            const glm::vec2 at = rotate ? ui::minimapRotatePoint(fraction.at(c), facing) : fraction.at(c);
+            corners.at(c) = {pixels.x + w * at.x, bottom - w * (1.0f - at.y)};
+            uv.at(c) = glm::mix(quad.uvMin, quad.uvMax, fraction.at(c));
+            maskUv.at(c) = fraction.at(c); // 0x0057D5F0: (p - (centre - r)) / 2r
+        }
+        m_draw->maskedImage(corners, image, uv, maskImage, maskUv, tint);
     }
 
     // Static POIs are the first blip pass of CGMinimapFrame_Draw (0x00581E80), before party blips.
     drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius, {view.position.x, view.position.y},
-              item.alpha, view.poiBlips, ui::minimapPoiBlipUv);
+              item.alpha, facing, rotate, view.poiBlips, ui::minimapPoiBlipUv);
 
     // Party and raid members (orig: 0x0057FF70): class blips after the tiles, skipping those on the ring.
     drawPartyBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
-                   {view.position.x, view.position.y}, item.alpha, view.blips);
+                   {view.position.x, view.position.y}, item.alpha, facing, rotate, view.blips);
 
     // Tracked objects (orig: 0x00580380 with source 0 and 1) follow the party blips and precede the arrows; the
     // client's source-1 records are 0xB0/0xFF (MinimapBlip::brightness).
     drawBlips(*m_draw, masks.get("Interface\\Minimap\\ObjectIcons"), pixels, w, radius,
-              {view.position.x, view.position.y}, item.alpha, view.trackedBlips, ui::minimapTrackedBlipUv);
+              {view.position.x, view.position.y}, item.alpha, facing, rotate, view.trackedBlips,
+              ui::minimapTrackedBlipUv);
 
     // Group arrows (orig: 0x00580AE0 / 0x00580EC0) draw last, for members beyond 0.8 radii.
     drawGroupArrows(*m_draw, masks.get("Interface\\Minimap\\Rotating-MinimapGroupArrow"), pixels, w, radius,
-                    {view.position.x, view.position.y}, item.alpha, view.blips);
+                    {view.position.x, view.position.y}, item.alpha, facing, rotate, view.blips);
 
     // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the
     // client turns its UVs with the player's facing and leaves the 40x40 quad where it is (0x0057BCC0 ->
@@ -234,7 +262,10 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
             .w = size,
             .h = size,
         };
-        m_draw->image(r, arrow, ui::minimapArrowUv(facing), {1.0f, 1.0f, 1.0f, item.alpha}, {});
+        // 0x0057BCC0 passes 0 to CSimpleTexture_RotateTexCoords when rotateMinimap is set: the map turns under
+        // the stationary arrow. The compass texture at frame+0x2A8 is turned by -facing (0x0057D5B0); ours has no
+        // such child texture yet.
+        m_draw->image(r, arrow, ui::minimapArrowUv(rotate ? 0.0f : facing), {1.0f, 1.0f, 1.0f, item.alpha}, {});
     }
 }
 

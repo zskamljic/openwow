@@ -1512,7 +1512,11 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk
         minimap.playerTexture = *texture;
     }
     m_renderer.setMinimapPainter([this, &minimap](const ui::DrawItem& item, const ui::Rect& pixels) {
-        m_minimap.paint(item, pixels, minimap.zoom, minimap.mask, minimap.playerTexture, m_minimap.facing(), m_images);
+        // rotateMinimap is read by the client at draw time (0x00BD093C+0x30), so a console toggle takes effect
+        // without reloading the world.
+        const bool rotate = m_ui->cvars().getBool("rotateMinimap").value_or(false);
+        m_minimap.paint(item, pixels, minimap.zoom, minimap.mask, minimap.playerTexture, m_minimap.facing(), rotate,
+                        m_images);
     });
     m_renderer.setModelPainter([this](const ui::DrawItem& item, const ui::Rect& pixels) {
         m_models.paint(*item.model, pixels, *m_draw, m_ui->script().environment().world);

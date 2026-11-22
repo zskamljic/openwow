@@ -186,6 +186,11 @@ public:
     // without either image.
     void maskedImage(Rect r, ImageId image, glm::vec2 uvMin, glm::vec2 uvMax, ImageId mask, glm::vec2 maskMin,
                      glm::vec2 maskMax, glm::vec4 tint);
+    // The same, with the four screen corners given explicitly (top left, top right, bottom right, bottom left)
+    // and a texture/mask coordinate for each. A rotated minimap tile keeps its mask coordinates unrotated
+    // (orig: Minimap_PlaceTileQuad @ 0x0057D5F0 computes them from the view before the view matrix turns).
+    void maskedImage(const std::array<glm::vec2, 4>& corners, ImageId image, const std::array<glm::vec2, 4>& uv,
+                     ImageId mask, const std::array<glm::vec2, 4>& maskUv, glm::vec4 tint);
     // One glyph of `font` with its pen at `x` on the baseline `baselineY` (pixels).
     void glyph(const Font& font, float x, float baselineY, char32_t c, glm::vec4 color);
 

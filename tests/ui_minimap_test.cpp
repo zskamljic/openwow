@@ -36,6 +36,29 @@ TEST_CASE("minimap: SetZoom's levels and the radius of each") {
     CHECK(ow::ui::minimapRadius(5) == doctest::Approx(66.667f));
 }
 
+TEST_CASE("minimap: rotateMinimap turns the map square by the facing") {
+    // 0x00581E80 multiplies the view by RotationAxisAngle((0,0,1), -facing) about the player; with the square's
+    // world->view mapping (-y, -x) that is the ordinary y-down turn (dx*cos - dy*sin, dx*sin + dy*cos). The
+    // centre (the player) stays put, and the point above it goes right at a quarter turn.
+    constexpr float kPi = std::numbers::pi_v<float>;
+    const glm::vec2 centre = ow::ui::minimapRotatePoint({0.5f, 0.5f}, 1.0f);
+    CHECK(centre.x == doctest::Approx(0.5f));
+    CHECK(centre.y == doctest::Approx(0.5f));
+    const glm::vec2 right = ow::ui::minimapRotatePoint({0.5f, 0.0f}, kPi * 0.5f);
+    CHECK(right.x == doctest::Approx(1.0f));
+    CHECK(right.y == doctest::Approx(0.5f));
+    const glm::vec2 back = ow::ui::minimapRotatePoint(right, -kPi * 0.5f);
+    CHECK(back.x == doctest::Approx(0.5f));
+    CHECK(back.y == doctest::Approx(0.0f));
+    // 0x00580AE0 subtracts facing from a ring arrow's bearing instead of rotating its position: the two ways
+    // agree, so the arrow keeps pointing at the same member on the turned map.
+    const float bearing = 2.0f;
+    const glm::vec2 fromRotation = ow::ui::minimapRotatePoint(ow::ui::minimapRingArrowPosition(bearing), 1.0f);
+    const glm::vec2 fromAngle = ow::ui::minimapRingArrowPosition(bearing - 1.0f);
+    CHECK(fromRotation.x == doctest::Approx(fromAngle.x));
+    CHECK(fromRotation.y == doctest::Approx(fromAngle.y));
+}
+
 TEST_CASE("minimap: the player arrow's UVs turn with the facing") {
     // Live 3.3.5a Texture:GetTexCoord() at facing 3.14 was UL (1.208232, 1.205980), LL (1.205980, -0.208232),
     // UR (-0.205980, 1.208232), LR (-0.208232, -0.205980): the 8 values are UL, LL, UR, LR (0x0048E170's

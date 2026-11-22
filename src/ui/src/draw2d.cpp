@@ -642,6 +642,25 @@ void Draw2d::image(Rect r, ImageId image, const std::array<glm::vec2, 4>& uv, gl
 
 void Draw2d::maskedImage(Rect r, ImageId image, glm::vec2 uvMin, glm::vec2 uvMax, ImageId mask, glm::vec2 maskMin,
                          glm::vec2 maskMax, glm::vec4 tint) {
+    const std::array<glm::vec2, 4> fractions{
+        glm::vec2{0.0f, 0.0f},
+        glm::vec2{1.0f, 0.0f},
+        glm::vec2{1.0f, 1.0f},
+        glm::vec2{0.0f, 1.0f},
+    };
+    std::array<glm::vec2, 4> uv{};
+    std::array<glm::vec2, 4> maskUv{};
+    std::array<glm::vec2, 4> corners{};
+    for (std::size_t i = 0; i < fractions.size(); ++i) {
+        uv.at(i) = glm::mix(uvMin, uvMax, fractions.at(i));
+        maskUv.at(i) = glm::mix(maskMin, maskMax, fractions.at(i));
+        corners.at(i) = {r.x + fractions.at(i).x * r.w, r.y + fractions.at(i).y * r.h};
+    }
+    maskedImage(corners, image, uv, mask, maskUv, tint);
+}
+
+void Draw2d::maskedImage(const std::array<glm::vec2, 4>& corners, ImageId image, const std::array<glm::vec2, 4>& uv,
+                         ImageId mask, const std::array<glm::vec2, 4>& maskUv, glm::vec4 tint) {
     if (image == 0 || image > m_images.size() || mask == 0 || mask > m_images.size()) {
         return;
     }
@@ -654,17 +673,8 @@ void Draw2d::maskedImage(Rect r, ImageId image, glm::vec2 uvMin, glm::vec2 uvMax
         return;
     }
     const std::uint32_t color = pack(tint);
-    const auto corner = [&](float fx, float fy) {
-        return Vertex{
-            .position = {r.x + fx * r.w, r.y + fy * r.h},
-            .uv = glm::mix(uvMin, uvMax, glm::vec2(fx, fy)),
-            .color = color,
-            .maskUv = glm::mix(maskMin, maskMax, glm::vec2(fx, fy)),
-        };
-    };
-    const std::array<Vertex, 4> corners{corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)};
     for (const std::size_t i : {0u, 1u, 2u, 0u, 2u, 3u}) {
-        m_vertices.push_back(corners.at(i));
+        m_vertices.push_back(Vertex{.position = corners.at(i), .uv = uv.at(i), .color = color, .maskUv = maskUv.at(i)});
     }
 }
 

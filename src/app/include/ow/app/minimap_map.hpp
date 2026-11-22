@@ -3,9 +3,9 @@
 // The Minimap frame's map (T-0340, docs/re/minimap.md): the terrain tiles of the 2x2 ADT block around the player
 // (ui::minimapBlock), through the minimap's mask, tinted by the world's light, drawn into the frame's rect where the
 // draw list puts it (after the frame's BACKGROUND layer; orig: CGMinimapFrame's draw 0x00581E80), then the player's
-// arrow, a centre-anchored texture turned with the facing (orig: 0x0057C6A0 / 0x00483120). Outdoors only: the
-// indoor WMO maps and the remaining blip sources are not drawn yet; the blips drawn here are also hit-tested for
-// tooltips (orig: 0x0057C720, T-0494; docs/re/minimap.md).
+// arrow, a centre-anchored texture turned with the facing (orig: 0x0057C6A0 / 0x00483120). rotateMinimap turns
+// the whole view (T-0426). Outdoors only: the indoor WMO maps and the remaining blip sources are not drawn yet;
+// the blips drawn here are also hit-tested for tooltips (orig: 0x0057C720, T-0494; docs/re/minimap.md).
 
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/minimap.hpp"
@@ -61,7 +61,7 @@ public:
     // Draws the map of `item` (a DrawItem::minimap) into `pixels`, at `zoom`, through `mask`, then the arrow from
     // `playerTexture` (both images from `masks`), turned with `facing`.
     void paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
-               std::string_view playerTexture, float facing, IconCache& masks);
+               std::string_view playerTexture, float facing, bool rotate, IconCache& masks);
 
 private:
     // One of the four tiles' textures (orig: the tile slots at 0x00BEBB10, +0x90): which tile it holds, and the

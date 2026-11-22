@@ -43,6 +43,11 @@ inline constexpr int kMinimapZoomLevels = 6;
 /// {14, 12, 10, 8, 6, 4} times half a chunk's 33.333 yards).
 [[nodiscard]] float minimapRadius(int zoom);
 
+/// A point of the map square (x right, y down, the centre at 0.5,0.5) turned with `rotateMinimap` (CVar at
+/// 0x00BD093C+0x30). The client rotates the view by -`facing` about the player in world coordinates
+/// (Matrix_RotationAxisAngle at 0x00581E80), which is +`facing` in these y-down square coordinates.
+[[nodiscard]] glm::vec2 minimapRotatePoint(glm::vec2 point, float facing);
+
 /// The player's arrow: the centre-anchored child texture of the Minimap frame (orig: ctor 0x0057DCA0 creates it,
 /// `GetWidth` 40, `GetPoint` offset 1.449 in the live 3.3.5a client). The frame's width is in UI pixels.
 inline constexpr float kMinimapArrowSize = 40.0f;
