@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -51,6 +52,69 @@ using CommandOf = std::function<std::optional<Command>(std::string_view word)>;
 enum class Test : std::uint8_t { False, True, Unknown };
 using ConditionTest = std::function<Test(std::string_view conditions)>;
 
+/// The condition functions of the table 0x00AD1560, indexed by the names at 0x00AD14D8. Aliases share an entry,
+/// as they do in the client (mod/modifier, btn/button, bar/actionbar, worn/equipped, form/stance).
+enum class Condition : std::uint8_t {
+    Always, ///< the empty name, table entry 0 (0x008C8DE0: always true)
+    Combat,
+    Exists,
+    Help,
+    Harm,
+    Party,
+    Raid,
+    Dead,
+    Flyable,
+    Indoors,
+    Outdoors,
+    Swimming,
+    Flying,
+    Mounted,
+    Stealth,
+    Group,
+    Stance,
+    Pet,
+    Modifier,
+    Button,
+    ActionBar,
+    BonusBar,
+    Equipped,
+    Channeling,
+    Spec,
+    VehicleUi,
+    UnitHasVehicleUi,
+    Cursor,
+};
+
+/// One condition of a group: an 0x18-byte record at +0x28 of 0x005EF5C0's object.
+struct ConditionTerm {
+    Condition condition = Condition::Always;
+    bool negated = false;                    ///< a leading "no" (record +0x14)
+    std::vector<std::string_view> arguments; ///< the text after ':', split at '/', each trimmed
+};
+
+/// A compiled "[...]" group: its conditions and the unit they all use. The client keeps the unit once per group
+/// (+0x18/+0x1C), from the last "target=..." or "@..." it sees; an empty unit resolves as "target" (emptyIsTarget=1).
+struct Conditions {
+    std::vector<ConditionTerm> terms;
+    std::string_view unit;
+};
+
+/// orig: 0x005F0BB0 and 0x005F0040, over the name table 0x00AD14D8. Nullopt for a name that is not in the table
+/// (the client shows GameError 0x23E). The returned views point into `text`.
+[[nodiscard]] std::optional<Conditions> compileConditions(std::string_view text);
+
+/// The value the client's condition function gives for `condition`, `unit` and its arguments; nullopt when ours
+/// cannot know it, which makes the group Unknown rather than a guess.
+using ConditionFacts = std::function<std::optional<bool>(Condition condition, std::string_view unit,
+                                                         std::span<const std::string_view> arguments)>;
+
+/// The leading digits of the first argument, as 0x005EEB00 reads it (no digits: 0).
+[[nodiscard]] int numericArgument(std::span<const std::string_view> arguments);
+
+/// orig: 0x005EF5C0. The facts behind a ConditionTest: AND over the terms, each flipped by its "no"; False and
+/// Unknown stop the test where the client's does. An empty group passes without asking the facts.
+[[nodiscard]] ConditionTest conditionTest(const ConditionFacts& facts);
+
 /// orig: 0x005F0DF0. The option `text` picks: options split at ';', each "[a] [b] value" or a bare value; the first
 /// whose groups have one that passes (or that has none) gives its value, trimmed. nullopt when none does - and when
 /// a test is Unknown (ours, for conditions not evaluated: what the client picks is not known).
@@ -62,7 +126,8 @@ struct Pick {
 
 /// The lookups 0x005650C0 makes.
 struct Lookups {
-    /// The empty conditions pass; any other is Unknown for now (T-0437: the conditions table).
+    /// The condition group's test (0x005EF5C0): an empty group passes, the rest according to the facts given to
+    /// conditionTest (T-0437).
     ConditionTest test;
     /// QueryCastSequence(text)'s first non-nil answer (the item, else the spell); nullopt when it fails or gives none.
     std::function<std::optional<std::string>(std::string_view sequence)> castSequence;
@@ -87,7 +152,7 @@ inline constexpr std::uint32_t kNoSpell = 0xFFFFFFFF;
 /// orig: 0x005650C0. The first kept line whose option applies (a line without '[' always does) names the target:
 /// an inventory slot ("13", "0 3" the backpack, "1 4" a bag) or an item or spell by name (an item only for
 /// /equip and /equipslot). Lines whose conditions pick nothing are passed over. The client also keeps the
-/// option's unit (+0x578): conditions are not evaluated, so there is none.
+/// option's unit (+0x578/+0x57C): T-0437's facts do not pass it through yet.
 [[nodiscard]] Target resolve(const Parsed& parsed, const Lookups& lookups);
 
 } // namespace ow::ui::macro

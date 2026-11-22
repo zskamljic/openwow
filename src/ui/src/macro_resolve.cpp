@@ -1,6 +1,7 @@
 #include "ow/ui/macro_resolve.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -143,7 +144,140 @@ std::string_view commandValue(Command command, std::string_view text, const Look
     }
 }
 
+/// The names at 0x00AD14D8, compared with SStrNCmp (0x0076E760): the case counts, unlike the slash commands.
+/// The empty name is entry 0, whose function 0x008C8DE0 always answers true - that is why "[ ]" passes.
+std::optional<Condition> conditionFor(std::string_view name) {
+    constexpr std::array<std::pair<std::string_view, Condition>, 33> kNames{
+        {
+            {"", Condition::Always},
+            {"combat", Condition::Combat},
+            {"exists", Condition::Exists},
+            {"help", Condition::Help},
+            {"harm", Condition::Harm},
+            {"party", Condition::Party},
+            {"raid", Condition::Raid},
+            {"dead", Condition::Dead},
+            {"flyable", Condition::Flyable},
+            {"indoors", Condition::Indoors},
+            {"outdoors", Condition::Outdoors},
+            {"swimming", Condition::Swimming},
+            {"flying", Condition::Flying},
+            {"mounted", Condition::Mounted},
+            {"stealth", Condition::Stealth},
+            {"group", Condition::Group},
+            {"stance", Condition::Stance},
+            {"form", Condition::Stance},
+            {"pet", Condition::Pet},
+            {"modifier", Condition::Modifier},
+            {"mod", Condition::Modifier},
+            {"button", Condition::Button},
+            {"btn", Condition::Button},
+            {"actionbar", Condition::ActionBar},
+            {"bar", Condition::ActionBar},
+            {"bonusbar", Condition::BonusBar},
+            {"equipped", Condition::Equipped},
+            {"worn", Condition::Equipped},
+            {"channeling", Condition::Channeling},
+            {"spec", Condition::Spec},
+            {"vehicleui", Condition::VehicleUi},
+            {"unithasvehicleui", Condition::UnitHasVehicleUi},
+            {"cursor", Condition::Cursor},
+        },
+    };
+    for (const auto& [text, condition] : kNames) {
+        if (text == name) {
+            return condition;
+        }
+    }
+    return std::nullopt;
+}
+
+/// The arguments 0x005F0040 stores after the ':' as an array of ranges split at '/', each trimmed of spaces.
+void argumentsOf(std::string_view text, std::vector<std::string_view>& arguments) {
+    while (true) {
+        const std::size_t slash = text.find('/');
+        arguments.push_back(trim(text.substr(0, slash)));
+        if (slash == std::string_view::npos) {
+            return;
+        }
+        text = text.substr(slash + 1);
+    }
+}
+
+/// orig: 0x005F0040. Appends one condition record; false for a name not in the table (GameError 0x23E).
+bool addCondition(Conditions& compiled, std::string_view token) {
+    ConditionTerm term;
+    if (token.size() >= 3 && token.starts_with("no")) { // SStrNCmp(_, "no", 2) needs a third byte
+        term.negated = true;
+        token = trim(token.substr(2));
+    }
+    const std::size_t colon = token.find(':');
+    if (colon != std::string_view::npos && colon + 1 < token.size()) {
+        argumentsOf(token.substr(colon + 1), term.arguments);
+    }
+    const auto condition = conditionFor(trim(token.substr(0, colon)));
+    if (!condition) {
+        return false;
+    }
+    term.condition = *condition;
+    compiled.terms.push_back(std::move(term));
+    return true;
+}
+
 } // namespace
+
+// orig: 0x005F0BB0 (the two passes) and 0x005F0040 (one 0x18-byte record).
+std::optional<Conditions> compileConditions(std::string_view text) {
+    Conditions compiled;
+    if (text.empty()) {
+        return compiled; // 0x005F0BB0 skips both passes for a zero-length group: no records at all
+    }
+    std::string_view rest = text;
+    while (true) {
+        const std::size_t comma = rest.find(',');
+        const std::string_view token = trim(rest.substr(0, comma));
+        // 0x005F0BB0 keeps the last "target="/"@" range for the whole group, before the "no" check in 0x005F0040.
+        if (token.starts_with("target=")) {
+            compiled.unit = trim(token.substr(7));
+        } else if (token.starts_with('@')) {
+            compiled.unit = trim(token.substr(1));
+        } else if (!addCondition(compiled, token)) {
+            return std::nullopt;
+        }
+        if (comma == std::string_view::npos) {
+            break;
+        }
+        rest = rest.substr(comma + 1);
+    }
+    return compiled;
+}
+
+int numericArgument(std::span<const std::string_view> arguments) {
+    return arguments.empty() ? 0 : number(arguments.front());
+}
+
+ConditionTest conditionTest(const ConditionFacts& facts) {
+    return [facts](std::string_view conditions) {
+        const std::optional<Conditions> compiled = compileConditions(conditions);
+        if (!compiled) {
+            return Test::Unknown;
+        }
+        for (const ConditionTerm& term : compiled->terms) {
+            if (term.condition == Condition::Always) {
+                continue; // the table's entry 0 (0x008C8DE0) always answers true
+            }
+            const std::optional<bool> value =
+                facts(term.condition, compiled->unit, std::span<const std::string_view>(term.arguments));
+            if (!value) {
+                return Test::Unknown;
+            }
+            if (*value == term.negated) {
+                return Test::False;
+            }
+        }
+        return Test::True;
+    };
+}
 
 // orig: 0x00565C40 (docs/re/action-bar.md "A macro's spell and item").
 Parsed parse(std::string_view body, const CommandOf& commandOf) {

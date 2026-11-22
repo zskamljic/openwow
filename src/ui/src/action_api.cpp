@@ -330,15 +330,40 @@ std::optional<std::string> queryCastSequence(lua_State* L, std::string_view sequ
     return step;
 }
 
+/// The "combat" condition (0x005EF710): the player's or its pet's UNIT_FIELD_FLAGS 0x80000. The client asks
+/// PetInfo_GetPetGuid; ours takes the player's charm else summon guid (as stat_api.cpp's petInfo does). An argument
+/// after ':' is the numeric value the function's result is compared with (0x005EEB00).
+std::optional<bool> combatFact(const GameWorld& world, std::span<const std::string_view> arguments) {
+    constexpr std::uint32_t kInCombat = net::unit_flag::InCombat;
+    const auto* self = world.objects().find(world.player());
+    if (self == nullptr) {
+        return false;
+    }
+    bool combat = (self->u32(uf::UNIT_FIELD_FLAGS) & kInCombat) != 0;
+    if (!combat) {
+        const std::uint64_t pet = self->u64(uf::UNIT_FIELD_CHARM);
+        const auto* petObject = world.objects().find(pet != 0 ? pet : self->u64(uf::UNIT_FIELD_SUMMON));
+        combat = petObject != nullptr && (petObject->u32(uf::UNIT_FIELD_FLAGS) & kInCombat) != 0;
+    }
+    if (arguments.empty()) {
+        return combat;
+    }
+    return (combat ? 1 : 0) == macro::numericArgument(arguments);
+}
+
 /// What a macro names (orig: 0x005650C0 over the lines 0x00565C40 keeps), worked out each time it is asked for: the
 /// client keeps the answer in the record and works it out again when the lines change, on its events (0x00566160,
 /// 0x00566660, 0x005AA5C0, 0x005AAB90) and, for a dynamic macro, each time the icon is asked for.
 macro::Target macroTarget(lua_State* L, const GameWorld& world, const MacroView& view) {
     const macro::Parsed parsed = macro::parse(view.body, [L](std::string_view word) { return macroCommand(L, word); });
+    // 0x005F0040/0x005EF5C0's table: only the facts we can read from the world are answered; every other condition
+    // stays Unknown until its source is implemented (T-0437).
+    const macro::ConditionFacts facts = [&world](macro::Condition condition, std::string_view,
+                                                 std::span<const std::string_view> arguments) -> std::optional<bool> {
+        return condition == macro::Condition::Combat ? combatFact(world, arguments) : std::nullopt;
+    };
     const macro::Lookups lookups{
-        // T-0437: the conditions (0x005EF5C0, the table 0x00AD1560) are not evaluated; only an empty group passes.
-        .test =
-            [](std::string_view conditions) { return conditions.empty() ? macro::Test::True : macro::Test::Unknown; },
+        .test = macro::conditionTest(facts),
         .castSequence = [L](std::string_view sequence) { return queryCastSequence(L, sequence); },
         .itemByName = [&world](std::string_view name) { return itemByName(world, name); },
         .spellByName = [&world](std::string_view name) { return bookSpellByName(world, name); },

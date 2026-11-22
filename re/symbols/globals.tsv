@@ -319,6 +319,8 @@ address	name	status	type	notes
 0x00AD1458	typeid_ENCOUNTER_UNIT	named	struct TypeDescriptor	RTTI type descriptor .?AUENCOUNTER_UNIT@@
 0x00AD1478	typeid_ENCOUNTER_TIMER	named	struct TypeDescriptor	RTTI type descriptor .?AUENCOUNTER_TIMER@@
 0x00AD1498	typeid_ENCOUNTER_OBJECTIVE	named	struct TypeDescriptor	RTTI type descriptor .?AUENCOUNTER_OBJECTIVE@@
+0x00AD14D8	g_macroConditionNames	named	const char*[33]	the macro condition names (T-0437), compared case-sensitively by 0x005F0040: "", combat, exists, help, harm, party, raid, dead, flyable, indoors, outdoors, swimming, flying, mounted, stealth, group, stance, form, pet, modifier, mod, button, btn, actionbar, bar, bonusbar, equipped, worn, channeling, spec, vehicleui, unithasvehicleui, cursor
+0x00AD1560	g_macroConditionFunctions	named	void*[33]	one function per name in 0x00AD14D8; aliases share an entry (mod/modifier, btn/button, bar/actionbar, worn/equipped, form/stance). Each takes (GUID, MacroCondition record+4) and returns an int compared with the numeric argument (T-0437)
 0x00AD15E4	typeid_MacroSubstring	named	class TypeDescriptor	RTTI type descriptor .?AVMacroSubstring@@
 0x00AD1604	typeid_MacroCondition	named	struct TypeDescriptor	RTTI type descriptor .?AUMacroCondition@@
 0x00AD1624	typeid_?AV?$TSExplicitList@UMacroConditions@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMacroConditions@@$0?CCCCCCCD@@@ (not demangled)

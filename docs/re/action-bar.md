@@ -155,7 +155,33 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   - **The option** (0x005F0DF0, also SecureCmdOptionParse's): options split at ';'; each is any number of
     `[conditions]` groups and its value (what follows the last ']'). The first group that passes (0x005EF5C0; the
     rest are not tested) or an option with no group picks that value, trimmed. An empty group passes. No ']' leaves
-    the value empty. Not modelled: the conditions (T-0437).
+    the value empty. A group's text (at most 1023 bytes) is looked up by `SStrHashUTF8I` in the cache
+    0x00C243A8/0x00C243B0 (0x00617C50); on a miss the entry's name is copied and 0x005F0BB0 compiles it. Ours keeps
+    the group as a view into the body and compiles it on each test; the cache is not modelled.
+  - **The conditions** (T-0437, static decompiles, no live comparison): 0x005F0BB0 makes two passes over the
+    group split at ',' (spaces trimmed at both ends of each part): one counts the conditions, the next fills
+    0x18-byte records at +0x28 and allocates their argument arrays. `target=<unit>` (7-byte prefix) and `@<unit>`
+    are not conditions: each sets the group's unit at +0x18/+0x1C (trimmed, last one wins). 0x005F0040 handles one
+    condition: a leading two-byte `no` (only when the part is at least 3 bytes long) sets +0x14, the name ends at
+    the first ':', and the arguments after it are split at '/' and trimmed into 8-byte ranges. The name table
+    0x00AD14D8 has 33 names, compared case-sensitively with `SStrNCmp`: `combat, exists, help, harm, party, raid,
+    dead, flyable, indoors, outdoors, swimming, flying, mounted, stealth, group, stance, form, pet, modifier, mod,
+    button, btn, actionbar, bar, bonusbar, equipped, worn, channeling, spec, vehicleui, unithasvehicleui, cursor`.
+    The empty name is entry 0, whose function 0x008C8DE0 always answers true (so `[ ]` passes); an unknown name
+    raises GameError 0x23E. Names sharing an entry in the function table 0x00AD1560: mod/modifier 0x005EF040,
+    btn/button 0x005EF0D0, bar/actionbar 0x005EF200, worn/equipped 0x005EFD70, form/stance 0x005EEFB0.
+  - **Testing a group** (0x005EF5C0): the group's unit (at most 31 bytes plus a NUL) is resolved with
+    `Script_ResolveUnitToken(unit, guid, emptyIsTarget=1)`; each record calls
+    `table[function](unitGuid, record+4)`, then +0x14 (`no`) inverts its answer. With an argument, 0x005EEB00
+    parses its leading digits and the function's value is compared with that number; without one, a nonzero value
+    passes. All records must pass (the loop stops at the first failure); zero records pass. The unit range is
+    returned for the action's +0x578/+0x57C.
+  - **Ours** (`macro::compileConditions`/`macro::conditionTest`): all names, aliases, units, arguments, negation
+    and the AND are implemented with doctests. Only the `combat` fact is answered, from the player's or its pet's
+    UNIT_FIELD_FLAGS 0x80000 (0x005EF710; the pet is our charm else summon guid); every other condition stays
+    Unknown and leaves the icon's question mark as before. Follow-ups: the remaining 32 table functions' facts,
+    `SecureCmdOptionParse`'s second Lua result (the unit, 0x00564AE0: `value, unit` or `nil`), and passing the
+    option's unit into Macro_Resolve's +0x578/+0x57C.
   - **The target** (0x005650C0; +0x568 item, +0x564 spell, +0x56C the spell is the pet's, +0x578/+0x57C the
     option's unit; returns whether they changed): the first kept line whose option picks something non-empty (a
     line without '[' always does) decides. /castrandom takes the first of its comma list; /castsequence asks the

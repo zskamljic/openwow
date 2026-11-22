@@ -142,3 +142,101 @@ TEST_CASE("macro: inventory slot numbers") {
     CHECK(target("/use 1 99999999999") == Target{.item = 0, .spell = kNoSpell});
     CHECK(target("/equipslot 13 99999999999") == Target{.item = 0, .spell = kNoSpell});
 }
+
+namespace {
+
+// The client's condition functions, as far as these tests need them: combat is on, the target does not exist.
+ConditionFacts facts() {
+    return [](Condition condition, std::string_view unit,
+              std::span<const std::string_view> arguments) -> std::optional<bool> {
+        if (condition == Condition::Combat) {
+            if (arguments.empty()) {
+                return true;
+            }
+            return numericArgument(arguments) == 1;
+        }
+        if (condition == Condition::Exists) {
+            return false;
+        }
+        if (condition == Condition::Help) {
+            return unit == "party1" ? std::optional<bool>(true) : std::nullopt;
+        }
+        return condition == Condition::Always ? std::optional<bool>(true) : std::nullopt;
+    };
+}
+
+} // namespace
+
+TEST_CASE("macro: the conditions a group compiles") {
+    const auto group = compileConditions("target=party1,nohelp:1/2,harm,@pet");
+    REQUIRE(group.has_value());
+    CHECK(group->unit == "pet"); // the last unit wins for every condition in the group
+    REQUIRE(group->terms.size() == 2);
+    CHECK(group->terms[0].condition == Condition::Help);
+    CHECK(group->terms[0].negated);
+    CHECK(group->terms[0].arguments == std::vector<std::string_view>{"1", "2"});
+    CHECK(group->terms[1].condition == Condition::Harm);
+    CHECK_FALSE(group->terms[1].negated);
+
+    CHECK(compileConditions("target=party1").has_value()); // a unit alone is a valid group
+    CHECK(compileConditions("combat").has_value());
+    CHECK(compileConditions("@party1").has_value());
+    CHECK_FALSE(compileConditions("nope").has_value());   // GameError 0x23E: no such name
+    CHECK_FALSE(compileConditions("Combat").has_value()); // SStrNCmp: the case counts
+    CHECK_FALSE(compileConditions("no").has_value());     // shorter than 3 bytes: the name "no", not a prefix
+    const auto empty = compileConditions("");
+    REQUIRE(empty.has_value());
+    CHECK(empty->terms.empty()); // 0x005F0BB0 skips a zero-length group entirely
+    const auto blank = compileConditions(" ");
+    REQUIRE(blank.has_value());
+    REQUIRE(blank->terms.size() == 1); // the empty name is table entry 0, whose function always answers true
+    CHECK(blank->terms[0].condition == Condition::Always);
+
+    const auto aliases = compileConditions("mod,btn,bar,worn,form");
+    REQUIRE(aliases.has_value());
+    CHECK(aliases->terms[0].condition == Condition::Modifier);
+    CHECK(aliases->terms[1].condition == Condition::Button);
+    CHECK(aliases->terms[2].condition == Condition::ActionBar);
+    CHECK(aliases->terms[3].condition == Condition::Equipped);
+    CHECK(aliases->terms[4].condition == Condition::Stance);
+}
+
+TEST_CASE("macro: the condition facts, negation and arguments") {
+    const ConditionTest test = conditionTest(facts());
+    CHECK(test("") == Test::True); // no conditions pass without asking any fact
+    CHECK(test("combat") == Test::True);
+    CHECK(test("nocombat") == Test::False); // the "no" prefix has no space requirement
+    CHECK(test("no combat") == Test::False);
+    CHECK(test("combat, exists") == Test::False);
+    CHECK(test("combat:1") == Test::True);
+    CHECK(test("combat:0") == Test::False); // the value is compared with the numeric argument
+    CHECK(test("nocombat:0") == Test::True);
+    CHECK(test("help") == Test::Unknown); // there is no unit: the fact cannot be answered
+    CHECK(test("@party1,help") == Test::True);
+    CHECK(test("@party1,nohelp") == Test::False);
+    CHECK(test("dead") == Test::Unknown);
+    CHECK(test("nope") == Test::Unknown);
+    CHECK(test(" combat , combat ") == Test::True);
+    CHECK(test("combat:") == Test::True); // no characters after ':': no argument (0x005F0040)
+    const ConditionTest none =
+        conditionTest([](Condition, std::string_view, std::span<const std::string_view>) -> std::optional<bool> {
+            return std::nullopt;
+        });
+    CHECK(none("") == Test::True);  // no conditions at all
+    CHECK(none(" ") == Test::True); // the empty name's table entry answers true without a fact
+    CHECK(none("combat") == Test::Unknown);
+    CHECK(numericArgument(std::vector<std::string_view>{"12/3"}) == 12);
+    CHECK(numericArgument(std::vector<std::string_view>{"x"}) == 0);
+    CHECK(numericArgument(std::vector<std::string_view>{}) == 0);
+}
+
+TEST_CASE("macro: options pick by their compiled conditions") {
+    const ConditionTest test = conditionTest(facts());
+    CHECK(selectOption("[combat] Fireball; Frostbolt", test).value == "Fireball");
+    CHECK(selectOption("[nocombat] Fireball; Frostbolt", test).value == "Frostbolt");
+    CHECK(selectOption("[combat][exists] Fireball; Frostbolt", test).value == "Fireball"); // later groups untested
+    CHECK(selectOption("[exists][combat] Fireball; Frostbolt", test).value == "Fireball");
+    CHECK(selectOption("[dead] Fireball; Frostbolt", test).unknown);
+    CHECK(selectOption("[exists] Fireball; [nocombat] Frostbolt", test).value == std::nullopt);
+    CHECK(selectOption("[combat] Fireball; [nocombat] Frostbolt", test).value == "Fireball");
+}
