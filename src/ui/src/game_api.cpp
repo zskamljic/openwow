@@ -545,6 +545,20 @@ int nils3(lua_State* L) {
     return 3;
 }
 
+// IsResting() (orig: 0x0060DD40): the active player's PLAYER_FLAGS bit 5 (0x20). The client pushes the
+// number 1 when it is set and one nil otherwise, never a boolean (PlayerFrame.lua's UpdateStatus only
+// tests truth); without the player it also pushes a single nil.
+int isResting(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const object::Object* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    if (self == nullptr || (self->u32(net::uf::PLAYER_FLAGS) & 0x20U) == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushnumber(L, 1.0);
+    return 1;
+}
+
 // GetNetStats() (orig: 0x00510AC0): bandwidth in, bandwidth out (the floats 0x006320d0 reads) and latency.
 // openwow has no bandwidth counters yet; all three are numbers so FrameXML's per-frame latency check works.
 int getNetStats(lua_State* L) {
@@ -1628,7 +1642,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetInstanceInfo", .func = getInstanceInfo},
     {.name = "UnitIsPVPFreeForAll", .func = unitIsPVPFreeForAll},
     {.name = "DungeonUsesTerrainMap", .func = returnNil}, // orig: 0x00544C40, no map shown
-    {.name = "IsResting", .func = returnNil},             // orig: 0x0060DD40, nil without the player
+    {.name = "IsResting", .func = isResting},
     // the eighth round: UnitPopup, PartyMemberFrame, PlayerFrame. nil without the unit, the group or the system:
     {.name = "CanComplainChat", .func = returnNil},               // orig: 0x00500C80
     {.name = "CanGrantLevel", .func = returnNil},                 // orig: 0x0051D230

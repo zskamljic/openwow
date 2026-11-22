@@ -998,6 +998,19 @@ MainMenuBarMicroButtons.xml's per-frame latency check. `GetRestState` (`0x0051B8
 `IsXPUserDisabled` (`0x00614140`) reads PLAYER_FLAGS bit 25 and answers a Lua boolean. `GetWeaponEnchantInfo`
 is in `docs/re/unit-auras.md`.
 
+**The resting icon (T-0346).** `Script_IsResting` (`0x0060DD40`) finds the active player (type `0x10`), reads the
+PLAYER_FLAGS word at the player block's `+0x1008 + 8` and pushes **the number 1** when bit 5 (`0x20`) is set, or
+**one nil** when it is clear (push-nil `0x0084E280`, push-number `0x0084E2A0`); it never pushes a boolean, and
+always leaves exactly one value. `FrameXML/PlayerFrame.lua`'s `PlayerFrame_UpdateStatus` (lines 432-470) uses it
+to show the "zzz" `PlayerRestIcon`/`PlayerRestGlow` before it considers the combat and hate-list states; it calls
+that function at `PLAYER_ENTERING_WORLD` and `PLAYER_UPDATE_RESTING`. The client's own flags callback
+`Player_OnFlagsChanged` (`0x006E0FD0`) fires event `0x18D` when the XOR with `0x20` changes; the event-name builder
+`FrameScript_InitGameEventNames` (`0x00608880`) maps `0x18D` to `"PLAYER_UPDATE_RESTING"` (string at `0x00C254E4`).
+We implement the Lua answer and doctest it; **firing that event on a live flag change is a follow-up**, so the icon
+updates when FrameXML otherwise refreshes but not yet from the change alone. `GetRestState` (`0x0051B8B0`) and its
+Exhaustion.dbc lookup were already in from T-0362. No two-client capture was made for this slice: the rule is static
+decompile + doctest only.
+
 `debuglocals` (`0x00819A60`) returns no value in the release client (its debug flag `0x00D3F79C` is off), but
 Blizzard_DebugTools.lua:432 formats its answer with `%s`; openwow therefore answers an empty string so a Lua
 error no longer makes the error handler fail. `<Animations>` creates real named objects, too: the original's
@@ -1141,8 +1154,10 @@ bars and SetRotatesTexture are not done.
 
 Auras (UnitAura/UnitBuff/UnitDebuff, `UNIT_AURA`; T-0345): [`unit-auras.md`](unit-auras.md).
 
-Not yet (filed): portraits (SetPortraitTexture), UnitSelectionColor (`0x00521BF0`), the resting icon (IsResting/GetRestState), the target's name cut with "..." instead of wrapped,
-predicted power, focus and the group tokens.
+Not yet (filed): portraits (SetPortraitTexture), UnitSelectionColor (`0x00521BF0`), the target's name cut with
+"..." instead of wrapped, predicted power, focus and the group tokens. T-0346 follow-ups: the
+`PLAYER_UPDATE_RESTING` event on a live PLAYER_FLAGS change, the PvP icon (`UnitIsPVP` is still nil), the combat
+swords (the `PLAYER_ENTER_COMBAT`/`PLAYER_REGEN_*` states) and locally regenerated power.
 
 ## Loot (T-0331)
 

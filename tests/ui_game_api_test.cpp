@@ -283,6 +283,7 @@ TEST_CASE("game API: the world-entry calls answer without a world") {
                   "tostring(a) .. tostring(b) .. tostring(c) .. tostring(d) .. tostring(e) .. tostring(f)") ==
           "nilnilnilnilnilnil");
     CHECK(ui.eval("local x = IsXPUserDisabled() out = tostring(x)") == "nil");
+    CHECK(ui.eval("out = select('#', IsResting()) .. '|' .. tostring(IsResting())") == "1|nil");
     CHECK(ui.eval("out = '[' .. debuglocals(3) .. ']'") == "[]");
 }
 
@@ -339,6 +340,27 @@ TEST_CASE("game API: GetPetActionCooldown asks for slots 1..9 on the pet's list"
     CHECK(world.petSlot == 8);
     CHECK(ask(10) == "0.0|0.0|0");
     CHECK(world.petSlot == 8);
+}
+
+// Script_IsResting 0x0060DD40 reads PLAYER_FLAGS bit 5 of the active player and pushes exactly one value:
+// the number 1 when resting, nil otherwise (FUN_0084E280 pushes nil, FUN_0084E2A0 pushes a number).
+TEST_CASE("ui game API: IsResting returns the client's 1 or nil") {
+    GameUi ui;
+    FakeWorld world;
+    ui.script->environment().world = &world;
+    const auto ask = [&] { return ui.eval("out = select('#', IsResting()) .. '|' .. tostring(IsResting())"); };
+
+    CHECK(ask() == "1|nil");
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_FLAGS, 0x10U); // ghost, not resting
+    CHECK(ask() == "1|nil");
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_FLAGS, 0x20U);
+    CHECK(ask() == "1|1");
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_FLAGS, 0x80000020U);
+    CHECK(ask() == "1|1"); // other bits, including XP disabled, do not matter
+    world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_FLAGS, 0U);
+    CHECK(ask() == "1|nil");
+    ui.script->environment().world = nullptr;
+    CHECK(ask() == "1|nil");
 }
 
 // The rest state the original returned for a rested character (the hook, 2026-11-20): 1, "Rested", 2. The
