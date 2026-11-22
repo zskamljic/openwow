@@ -1174,6 +1174,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_pendingControl.reset();
     m_seat.reset();
     m_boarding.reset();
+    m_vehicleTransitions.clear();
     m_serverTransport.reset(); // a transport of the old map is not on the new one; our create block names the new one
 }
 
@@ -2687,6 +2688,10 @@ void Session::finishServerSpline(const MoverState& state) {
     }
     const auto& spline = *m_selfSpline;
     m_moverState = state;
+    // orig: the 3→0 passenger state fires UNIT_EXITED_VEHICLE (0x24E) once the seat is gone.
+    if (m_seat) {
+        queueVehicleTransition(VehicleTransition::Exited, *m_seat);
+    }
     m_seat.reset(); // the spline off a vehicle seat (docs/re/vehicles.md); its acks still carried the seat
     const auto info = moverInfo(now());
     send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, spline));

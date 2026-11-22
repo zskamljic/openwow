@@ -283,6 +283,17 @@ public:
         std::uint32_t time = 0;
     };
     [[nodiscard]] const std::optional<VehicleSeat>& vehicleSeat() const { return m_seat; }
+    // The passenger-state transitions that fire the four vehicle events (FUN_00749FB0 0x00749FB0 and
+    // FUN_00749650 0x00749650; docs/re/vehicles.md), queued as packets change the seat and drained per frame.
+    enum class VehicleTransition : std::uint8_t { Entering, Entered, Exiting, Exited };
+    struct VehicleTransitionView {
+        VehicleTransition kind = VehicleTransition::Entering;
+        std::uint64_t vehicle = 0;
+        std::uint8_t seat = 0;
+    };
+    [[nodiscard]] std::vector<VehicleTransitionView> takeVehicleTransitions() {
+        return std::exchange(m_vehicleTransitions, {});
+    }
     // The Vehicle.dbc id a unit is (UPDATEFLAG_VEHICLE, SMSG_PLAYER_VEHICLE_DATA); 0 when none.
     [[nodiscard]] std::uint32_t vehicleIdOf(std::uint64_t guid) const;
     // VehicleExit (0x005FB660 -> 0x0074C7F0): leave the active mover. Driving the vehicle we sit on, with
@@ -1131,6 +1142,8 @@ private:
     // A transport spline on our player (SMSG_MONSTER_MOVE_TRANSPORT): seated at its end (finishBoarding).
     void startBoarding(const net::MonsterMove& move, std::uint32_t now);
     void finishBoarding(std::uint32_t now);
+    // Queues one of the four vehicle events at the seat/control state change (docs/re/vehicles.md).
+    void queueVehicleTransition(VehicleTransition kind, const VehicleSeat& seat);
     // The MovementInfo of a unit we control that is not the active mover (our seated player).
     [[nodiscard]] net::MovementInfo infoOf(std::uint64_t guid, std::uint32_t time);
     // The unit our packets move: the active mover, or our player before its create block.
@@ -1192,8 +1205,9 @@ private:
         VehicleSeat seat;
     };
     std::optional<Boarding> m_boarding;
-    std::optional<net::KnockBack> m_knockBack;       // SMSG_MOVE_KNOCK_BACK not yet taken by the app
-    std::optional<std::uint32_t> m_knockBackCounter; // its counter, until finishKnockBack acks it
+    std::vector<VehicleTransitionView> m_vehicleTransitions; // the enter/exit events the app drains per frame
+    std::optional<net::KnockBack> m_knockBack;               // SMSG_MOVE_KNOCK_BACK not yet taken by the app
+    std::optional<std::uint32_t> m_knockBackCounter;         // its counter, until finishKnockBack acks it
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;

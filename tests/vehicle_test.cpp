@@ -158,6 +158,40 @@ TEST_CASE("vehicles: the transport spline seats us; its end sends CMSG_MOVE_CHNG
     CHECK_FALSE(f.session().onServerSpline()); // nothing for the app to follow
 }
 
+TEST_CASE("vehicles: the seat transition queue keeps the captured enter and exit times") {
+    SessionFixture f;
+    // The 0 ms transport spline from the exit test above: the seat is taken on the next update.
+    const std::vector<std::uint8_t> move{
+        0x03, 0xeb, 0x03, 0xdb, 0x22, 0x76, 0x34, 0x6f, 0x50, 0xf1, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xc6, 0xbb, 0x00, 0x04, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+    f.deliver(op::SMSG_MONSTER_MOVE_TRANSPORT, move);
+    f.session().update();
+    REQUIRE(f.session().vehicleSeat());
+
+    // orig: the 0→1 and 1→3 passenger states signal ENTERING/ENTERED at the spline's start and end.
+    auto transitions = f.session().takeVehicleTransitions();
+    REQUIRE(transitions.size() == 2);
+    using Transition = client::Session::VehicleTransition;
+    CHECK(transitions[0].kind == Transition::Entering);
+    CHECK(transitions[0].vehicle == kVehicle);
+    CHECK(transitions[1].kind == Transition::Entered);
+    CHECK(transitions[1].vehicle == kVehicle);
+    CHECK(f.session().takeVehicleTransitions().empty());
+
+    // With the vehicle created and our controls on it, VehicleExit asks the server and signals EXITING now;
+    // EXITED waits for the seat clear.
+    enter(f);
+    f.setValues(SessionFixture::kSelf, farSight(0));
+    CHECK(f.session().activeMover() == SessionFixture::kSelf);
+    f.session().exitVehicle(kSeatFlags);
+    transitions = f.session().takeVehicleTransitions();
+    REQUIRE(transitions.size() == 1);
+    CHECK(transitions[0].kind == Transition::Exiting);
+}
+
 TEST_CASE("vehicles: VehicleExit while driving dismisses the vehicle; the server hands us back") {
     SessionFixture f;
     enter(f);

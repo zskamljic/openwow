@@ -2243,6 +2243,7 @@ struct SpellMechanic {
     static constexpr std::uint32_t kRecordSize = 72;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kState = 4; // FUN_005D62A0 selects a mechanic whose word here is 3
 };
 
 /// SpellMissile.dbc — 105 records, 15 fields, 60 bytes/record.
@@ -2702,6 +2703,9 @@ struct VehicleSeat {
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kFlags = 4;
     static constexpr std::uint32_t kAttachmentId = 8;
+    static constexpr std::uint32_t kSeatName = 0xA8;  // byte offset 0xA8, read by the enter-event formatter
+    static constexpr std::uint32_t kSkin = 0xB0;      // 0 "Natural", 1 "Mechanical" (Script_UnitVehicleSkin)
+    static constexpr std::uint32_t kEjectable = 0xB4; // byte offset 0xB4, bit 0x20 (UnitVehicleSeatInfo)
 };
 
 /// VehicleUIIndSeat.dbc — 19 records, 5 fields, 20 bytes/record.

@@ -116,6 +116,45 @@ Events the original fired entering: `UNIT_PET`, `PET_BAR_UPDATE`, `VEHICLE_ANGLE
 0.6 s later `UNIT_ENTERED_VEHICLE` (same arguments); leaving: `UNIT_EXITING_VEHICLE` player, `UNIT_EXITED_VEHICLE`
 player.
 
+### Lua state and event details (T-0460)
+
+Decompiled again into `/tmp/opencode/t0460-*.txt` (main checkout, 2026-11-22):
+
+| Function / address | What it reads | Exact rule |
+|---|---|---|
+| `Script_UnitVehicleSkin` `0x006137D0` | `Script_GetUnitVehicleSeatRecord` `0x00613600` | No seat record: **no return value**; seat byte offset `0xB0` (VehicleSeat.dbc field 44) indexes `PTR_s_Natural_00ad8660`: 0 "Natural" (`0x00A2A34C`), 1 "Mechanical" (`0x00A2A340`), otherwise the empty string at `0x009E14FF`. |
+| `Script_UnitInVehicleControlSeat` `0x00613700` | same seat | Boolean `*(seat + 4) & 0x800`; false without a seat. |
+| `Script_UnitControllingVehicle` `0x00613570` | unit +0xF60 passenger record state 3 and the unit's transport GUID against the GUID cached at unit +0x34 | Lua boolean (`FUN_0084E4D0` = `lua_pushboolean`), true only when both hold. The earlier note that this compares the descriptor at +0xD0 was wrong; it is the unit field at +0x34. |
+| `Script_UnitVehicleSeatCount` `0x00613830` | `FUN_0074C650` (the vehicle kit, walking nested vehicle GUIDs) and `FUN_00757470` | The number of **occupied** seats: the eight passenger-count words at kit +0x18..+0x34 that are >0, plus recursively for child vehicles (one seat is removed before recursing). 0 without a kit. |
+| `Script_UnitVehicleSeatInfo` `0x006138C0` | `FUN_007579E0(index - 1, ...)` | 5 answers only for an occupied one-based index: seat type "None" when flags &0x800 are clear, else "Root" for the vehicle itself and "Child" for a nested vehicle (`0x00AD6734/38/3C`); the occupant's display name; the empty string; `*(seat + 0xB4) & 0x20` and `*(seat + 4) >> 0x1A & 1` as booleans. |
+| `Script_GetBonusBarOffset` `0x005A7F20` / `ActionBar_UpdateBonusBarOffset` `0x005A83C0` | `DAT_00C1E59C` / `DAT_00C1E5A0` | Any bit in `DAT_00C1E5A0` makes the offset 5; bit 0 is set by `PetInfo_UpdateActionBar` `0x005D4AD0` for a vehicle bar (the pet-bar unit is the vehicle and its seat has an indicator), bit 1 by a shapeshift form with preset spells (`0x005ABAC0`). Changing it signals `UPDATE_BONUS_ACTIONBAR` (0xB4). |
+| `Script_IsPossessBarVisible` `0x005A8820` | `DAT_00C234E0`, the possess aura's spell record | False with no possess spell. `FUN_005D62A0` picks the first player aura whose Spell.dbc `Effect[0..2]` is 28 (`SPELL_EFFECT_APPLY_AURA`) with the mechanic record at `0x00AD4B58` having +4 == 3, or whose `EffectApplyAuraName[0..2]` is 2, 0x80, 6, or 0xEC while the player controls a vehicle. It is visible unless that spell's `EffectApplyAuraName[0..2]` includes 0xEC (`FUN_007FDE50` tests the three words at spell +0x17C = DBC byte offset 380). Stampy's aura is expected to contain 0xEC, so it shows the vehicle bar instead; a live check was not possible (see below). |
+
+`FUN_00749650` signals the enter/exit events in flag order: bit 1 `UNIT_ENTERING_VEHICLE` (0x24B), bit 2
+`UNIT_ENTERED_VEHICLE` (0x24C), bit 4 `UNIT_EXITING_VEHICLE` (0x24D), bit 8 `UNIT_EXITED_VEHICLE` (0x24E). The first
+two use `FUN_00748810`'s format `%s%b%s%s%b%d`: the passenger's unit tokens, seat flag `0x20000000` as a boolean,
+the skin, the name from seat record +0xA8 (empty in the capture), seat flag `0x800` as a boolean, and the passenger
+word +0x90 (0 in the capture). Flags 1/2 come from passenger-state transitions 0→1 and 1→3 in `FUN_00749FB0`,
+which is called by `FUN_0074AD70`; the latter also signals `VEHICLE_PASSENGERS_CHANGED` (0x24F). `FUN_00747F40`
+signals `VEHICLE_UPDATE` (0x290). The event-name table base is `0x00C24EB0`, so each name is `+4 * id`.
+
+Openwow's first slice (T-0460) implements the state-backed Lua functions, bonus bar 5, and these events in the
+captured order. The session queues ENTERING when the boarding spline starts, ENTERED when it ends, EXITING when the
+exit request goes out, and EXITED when the seat clears; the app expands ENTERED into PASSENGERS_CHANGED, then
+`ActionWatch`'s UPDATE_BONUS_ACTIONBAR (the offset has become 5 by then), then VEHICLE_UPDATE and ENTERED. The two
+phases around the action events keep that order; the exit's two unit events stay together. The known seat is only
+our player's, so `UnitVehicleSeatCount` answers 1 and `UnitVehicleSeatInfo(1)` describes that seat; other
+passengers are not tracked yet.
+
+Follow-ups outside this slice: the aim bar (`VEHICLE_ANGLE_SHOW`/`_UPDATE` values, preserved from T-0260), the vehicle
+power bar, `VehicleMenuBar` art, seat changes (`UnitSwitchToVehicleSeat`), changes to the player frame's vehicle art
+(FrameXML's `PlayerFrame_UpdateArt`), and occupant counts/seat info for passengers other than our player.
+
+Live note (2026-11-22): our own original Wow.exe was started under Wine (`OW_RUN_DIR=/tmp/opencode/t0460-wine-run`)
+with the hook and logged in as Owbot; `GetBonusBarOffset()` was 0 and `IsPossessBarVisible()` false outside a vehicle.
+`ConsoleExec(".npc add temp 28468")` and `SendChatMessage(".npc add temp 28468", "SAY")` did not produce a target on
+this account, so in-vehicle Lua was not re-checked; the 2026-11-17 capture remains the reference.
+
 ## The spell click
 
 `CGPlayer_C_InteractNpc` (`0x006DDBB0`) tries the spell click after every other NPC branch (UNIT_NPC_FLAGS

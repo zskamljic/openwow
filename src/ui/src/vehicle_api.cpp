@@ -16,7 +16,10 @@ namespace {
 
 // VehicleSeat.dbc flags the Lua functions test.
 constexpr std::uint32_t kSeatCanEnterOrExit = 0x02000000;
+constexpr std::uint32_t kSeatControlSeat = 0x00000800;
 constexpr std::uint32_t kSeatHasVehicleUi = 0x20000000;
+constexpr std::uint32_t kSeatCanSwitch = 1U << 0x1A;
+constexpr std::uint32_t kSeatEjectable = 0x20;
 
 std::optional<GameWorld::VehicleSeatState> seatOf(lua_State* L, const char* token) {
     const GameWorld* world = lua::worldOf(L);
@@ -68,6 +71,70 @@ int unitHasVehicleUi(lua_State* L) {
 // CanExitVehicle() (orig: 0x005FB9C0): 0x005FB560 with the seat flag 0x02000000.
 int canExitVehicle(lua_State* L) { return lua::pushFlag(L, canExit(L, kSeatCanEnterOrExit)); }
 
+// UnitVehicleSkin("unit") (orig: 0x006137D0): the seat's skin name. Without a seat record the function pushes
+// nothing at all, so Lua reads nil and `select('#', ...)` is 0.
+int unitVehicleSkin(lua_State* L) {
+    const char* token = lua::checkString(L, 1, R"(Usage: UnitVehicleSkin("unit"))");
+    const auto seat = seatOf(L, token);
+    if (!seat) {
+        return 0;
+    }
+    lua_pushstring(L, vehicleSkinName(seat->skin));
+    return 1;
+}
+
+// UnitInVehicleControlSeat("unit") (orig: 0x00613700): the seat flag 0x800 as a Lua boolean - 0x0084E4D0 is
+// lua_pushboolean (the same helper pushes UnitControllingVehicle's answer and IsPossessBarVisible's).
+int unitInVehicleControlSeat(lua_State* L) {
+    const char* token = lua::checkString(L, 1, R"(Usage: UnitInVehicleControlSeat("unit"))");
+    const auto seat = seatOf(L, token);
+    lua::pushBoolean(L, seat && (seat->seatFlags & kSeatControlSeat) != 0);
+    return 1;
+}
+
+// UnitControllingVehicle("unit") (orig: 0x00613570): true only for a unit at passenger state 3 whose transport is
+// the vehicle it controls (the client's unit +0x34). The seat's `controlling` bit is that comparison, in HudWorld.
+int unitControllingVehicle(lua_State* L) {
+    const char* token = lua::checkString(L, 1, R"(Usage: UnitControllingVehicle("unit"))");
+    const auto seat = seatOf(L, token);
+    lua::pushBoolean(L, seat && seat->seated && seat->controlling);
+    return 1;
+}
+
+// UnitVehicleSeatCount("unit") (orig: 0x00613830): the number of occupied seats. Only our player's seat is tracked,
+// so that is at most one; the other passengers' seats need the vehicle kit (FUN_00757470), a follow-up.
+int unitVehicleSeatCount(lua_State* L) {
+    const char* token = lua::checkString(L, 1, R"(Usage: UnitVehicleSeatCount("unit"))");
+    const auto seat = seatOf(L, token);
+    lua_pushnumber(L, seat && seat->seated ? 1.0 : 0.0);
+    return 1;
+}
+
+// UnitVehicleSeatInfo("unit", index) (orig: 0x006138C0): five answers for an occupied, one-based seat; no values
+// for any other index. FUN_00757550's control type is "None" without flag 0x800, "Root" for the vehicle itself
+// (there are no child vehicles in openwow). The last two answers are booleans: +0xB4 0x20 and +4 bit 26.
+int unitVehicleSeatInfo(lua_State* L) {
+    const char* token = lua::checkString(L, 1, R"(Usage: UnitVehicleSeatInfo("unit", index))");
+    lua::checkInt(L, 2, R"(Usage: UnitVehicleSeatInfo("unit", index))");
+    const auto seat = seatOf(L, token);
+    if (!seat || !seat->seated || lua_tointeger(L, 2) != 1) {
+        return 0;
+    }
+    lua_pushstring(L, (seat->seatFlags & kSeatControlSeat) != 0 ? "Root" : "None");
+    lua_pushstring(L, seat->name.c_str());
+    lua_pushstring(L, ""); // the server name, empty in the client's answer
+    lua::pushBoolean(L, (seat->seatFlags2 & kSeatEjectable) != 0);
+    lua::pushBoolean(L, (seat->seatFlags & kSeatCanSwitch) != 0);
+    return 5;
+}
+
+// IsPossessBarVisible() (orig: 0x005A8820): the vehicle ride's aura hides the possess bar, so this is the player's
+// possess-aura check (HudWorld::possessBarVisible) and not a function of the seat alone.
+int isPossessBarVisible(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    return world != nullptr && world->possessBarVisible() ? lua::returnTrue(L) : lua::returnFalse(L);
+}
+
 // VehicleExit() (orig: 0x005FB660): with an active mover, refused unless CanExitVehicle would say 1 (GameError 0x30,
 // ERR_SPELL_FAILED_S with SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW, whose text it shows), else the request 0x0074C7F0
 // (Session::exitVehicle).
@@ -89,6 +156,12 @@ constexpr auto kVehicleGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitInVehicle", .func = unitInVehicle},
     {.name = "UnitUsingVehicle", .func = unitUsingVehicle},
     {.name = "UnitHasVehicleUI", .func = unitHasVehicleUi},
+    {.name = "UnitVehicleSkin", .func = unitVehicleSkin},
+    {.name = "UnitInVehicleControlSeat", .func = unitInVehicleControlSeat},
+    {.name = "UnitControllingVehicle", .func = unitControllingVehicle},
+    {.name = "UnitVehicleSeatCount", .func = unitVehicleSeatCount},
+    {.name = "UnitVehicleSeatInfo", .func = unitVehicleSeatInfo},
+    {.name = "IsPossessBarVisible", .func = isPossessBarVisible},
     {.name = "CanExitVehicle", .func = canExitVehicle},
     {.name = "VehicleExit", .func = vehicleExit},
 });

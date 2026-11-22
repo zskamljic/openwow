@@ -223,8 +223,10 @@ public:
     void turnSpellOff(std::uint32_t spellId, int slot, bool tainted) override;
     void cancelShapeshiftForm(bool tainted) override;
     [[nodiscard]] std::optional<VehicleSeatState> vehicleSeat(std::uint64_t unit) const override;
+    [[nodiscard]] bool possessBarVisible() const override;
     [[nodiscard]] std::uint64_t activeMover() const override;
     void exitVehicle(std::uint32_t seatFlags) override;
+    [[nodiscard]] std::vector<VehicleEvent> takeVehicleEvents() override;
     [[nodiscard]] std::vector<ui::CompanionEvent> takeCompanionEvents() override;
     void useAction(std::size_t slot) override;
     void castSpell(std::uint32_t spellId) override;

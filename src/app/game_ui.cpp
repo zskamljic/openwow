@@ -873,30 +873,201 @@ bool HudWorld::spellOn(std::uint32_t spellId) const {
            app::spellOn(*info, std::views::values(*auras) | std::views::transform(&client::Aura::slot));
 }
 
-// orig: 0x00613600 (the seat a Lua function reads) - the unit's vehicle (vtable +0x40), its kit's seat by the unit's
-// seat byte (+0x7D2, 0x00756EC0), the VehicleSeat.dbc record. Ours knows only our player's seat (Session::vehicleSeat),
-// and takes "seated" as soon as the seat is ours (the client's passenger state 3 comes after the enter animation).
+namespace {
+
+// The VehicleSeat.dbc facts the vehicle Lua functions read (orig: Script_GetUnitVehicleSeatRecord 0x00613600):
+// the seat id from Vehicle.dbc by the vehicle's id and seat index, then the record's flags, second flags word and
+// skin. The session tracks only our player's seat, so this is all the client's seat record that openwow can know.
+struct SeatRecord {
+    std::uint32_t id = 0;
+    std::uint32_t flags = 0;
+    std::uint32_t flags2 = 0;
+    std::uint8_t skin = 0;
+};
+
+[[nodiscard]] SeatRecord seatRecord(const db::Database* db, std::uint32_t vehicleId, std::uint8_t index) {
+    SeatRecord out;
+    if (db == nullptr || vehicleId == 0) {
+        return out;
+    }
+    const auto vehicles = db->table<db::schema::Vehicle>();
+    const auto seats = db->table<db::schema::VehicleSeat>();
+    if (!vehicles || !seats || index >= db::schema::Vehicle::kSeats) {
+        return out;
+    }
+    const auto vehicle = vehicles->get().find(vehicleId);
+    if (!vehicle) {
+        return out;
+    }
+    const auto seatId = vehicle->getUInt32(db::schema::Vehicle::kSeatId + (4U * index));
+    const auto record = seats->get().find(seatId);
+    if (!record) {
+        return out;
+    }
+    out.id = seatId;
+    out.flags = record->getUInt32(db::schema::VehicleSeat::kFlags);
+    out.flags2 = record->getUInt32(db::schema::VehicleSeat::kEjectable);
+    out.skin = static_cast<std::uint8_t>(record->getUInt32(db::schema::VehicleSeat::kSkin));
+    return out;
+}
+
+// FUN_005D62A0's second choice: an Effect[0..2] of 28 (APPLY_AURA) with a SpellMechanic whose +4 is 3.
+[[nodiscard]] bool hasPossessMechanic(const db::DbcStore<db::schema::SpellMechanic>& mechanics,
+                                      const db::RecordView& spell) {
+    for (std::uint32_t i = 0; i < 3; ++i) {
+        if (spell.getUInt32(db::schema::Spell::kEffect0 + (4U * i)) != 28) {
+            continue;
+        }
+        const auto id = spell.getUInt32(db::schema::Spell::kEffectMechanic0 + (4U * i));
+        const auto mechanic = mechanics.find(id);
+        if (mechanic && mechanic->getUInt32(db::schema::SpellMechanic::kState) == 3) {
+            return true;
+        }
+    }
+    return false;
+}
+
+struct PossessSpell {
+    bool found = false;
+    bool ride = false; // apply aura 0xEC: this is the vehicle ride, which hides the possess bar
+};
+
+} // namespace
+
 std::uint64_t HudWorld::activeMover() const { return m_session->activeMover(); }
 
 void HudWorld::exitVehicle(std::uint32_t seatFlags) { m_session->exitVehicle(seatFlags); }
 
+// orig: 0x00613600 - the unit's vehicle (vtable +0x40), its kit's seat by the unit's seat byte (+0x7D2), the
+// VehicleSeat.dbc record. Ours knows only our player's seat; "seated" is true as soon as the seat is ours (the
+// client's passenger state 3 arrives with the enter animation).
 std::optional<ui::GameWorld::VehicleSeatState> HudWorld::vehicleSeat(std::uint64_t unit) const {
     const auto& seat = m_session->vehicleSeat();
-    if (unit != m_session->playerGuid() || !seat || m_db == nullptr) {
+    if (unit != m_session->playerGuid() || !seat) {
         return std::nullopt;
     }
-    VehicleSeatState state{.vehicle = seat->vehicle, .seatFlags = 0, .seated = true};
-    const auto vehicles = m_db->table<db::schema::Vehicle>();
-    const auto seats = m_db->table<db::schema::VehicleSeat>();
-    const auto vehicle = vehicles ? vehicles->get().find(m_session->vehicleIdOf(seat->vehicle)) : std::nullopt;
-    if (!vehicle || !seats || seat->seat >= db::schema::Vehicle::kSeats) {
-        return state;
-    }
-    const auto seatId = vehicle->getUInt32(db::schema::Vehicle::kSeatId + (4 * std::size_t{seat->seat}));
-    if (const auto record = seats->get().find(seatId)) {
-        state.seatFlags = record->getUInt32(db::schema::VehicleSeat::kFlags);
-    }
+    const auto vehicleId = m_session->vehicleIdOf(seat->vehicle);
+    const auto record = seatRecord(m_db, vehicleId, seat->seat);
+    VehicleSeatState state{
+        .vehicle = seat->vehicle,
+        .vehicleId = vehicleId,
+        .seatId = record.id,
+        .seatFlags = record.flags,
+        .seatFlags2 = record.flags2,
+        .skin = record.skin,
+        .name = std::string(playerName(unit)),
+        .seated = true,
+        .controlling = m_session->controls(seat->vehicle),
+    };
     return state;
+}
+
+// Script_IsPossessBarVisible 0x005A8820 over the possess spell FUN_005D62A0 0x005D62A0 picks: the first player
+// aura (skipping negative ones) whose Spell.dbc EffectApplyAuraName[0..2] is 2, 0x80, 6 or 0xEC while driving, or
+// whose Effect[0..2] is 28 with a SpellMechanic whose +4 is 3. The bar is hidden when that spell has 0xEC - the
+// vehicle ride's aura shows the vehicle bar (bonus bar 5) in its place.
+bool HudWorld::possessBarVisible() const {
+    if (m_db == nullptr) {
+        return false;
+    }
+    const auto* auras = m_session->spells().aurasOf(m_session->playerGuid());
+    const auto spells = m_db->table<db::schema::Spell>();
+    if (auras == nullptr || !spells) {
+        return false;
+    }
+    const auto mechanics = m_db->table<db::schema::SpellMechanic>();
+    const auto mover = m_session->activeMover();
+    const bool driving = mover != 0 && mover != m_session->playerGuid();
+    for (const auto& [slot, aura] : *auras) {
+        (void)slot;
+        if (aura.slot.spellId == 0 || (aura.slot.flags & net::aura_flag::Negative) != 0) {
+            continue;
+        }
+        const auto spell = spells->get().find(aura.slot.spellId);
+        if (!spell) {
+            continue;
+        }
+        PossessSpell match;
+        for (std::uint32_t i = 0; i < 3; ++i) {
+            const auto apply = spell->getUInt32(db::schema::Spell::kEffectApplyAuraName0 + (4U * i));
+            if (apply == 2 || apply == 0x80 || apply == 6) {
+                match.found = true;
+            } else if (apply == 0xEC && driving) {
+                match.found = true;
+                match.ride = true;
+            }
+        }
+        if (!match.found && mechanics && hasPossessMechanic(mechanics->get(), *spell)) {
+            match.found = true;
+        }
+        if (match.found) {
+            return !match.ride;
+        }
+    }
+    return false;
+}
+
+// The session's raw transitions, in packet order, become the client's events. FUN_00749FB0 0x00749FB0 signals
+// the four state changes and FUN_0074AD70 0x0074AD70 also signals VEHICLE_PASSENGERS_CHANGED; FUN_00747F40
+// 0x00747F40 signals VEHICLE_UPDATE. The 2026-11-17 capture put the latter two around the bonus-bar signal, so
+// each event says which side of ActionWatch's UPDATE_BONUS_ACTIONBAR the app fires it on. The seat is snapshotted
+// at the transition: EXITED arrives after the session has cleared m_seat.
+std::vector<ui::GameWorld::VehicleEvent> HudWorld::takeVehicleEvents() {
+    std::vector<VehicleEvent> events;
+    for (const auto& t : m_session->takeVehicleTransitions()) {
+        const auto record = seatRecord(m_db, m_session->vehicleIdOf(t.vehicle), t.seat);
+        const VehicleSeatState seat{
+            .vehicle = t.vehicle,
+            .seatFlags = record.flags,
+            .seatFlags2 = record.flags2,
+            .skin = record.skin,
+            .name = {},
+            .seated = true,
+        };
+        using Transition = client::Session::VehicleTransition;
+        using Phase = VehicleEvent::Phase;
+        switch (t.kind) {
+        case Transition::Entering:
+            events.push_back({
+                .kind = VehicleEvent::Kind::Entering,
+                .phase = Phase::BeforeActions,
+                .args = vehicleEventArgs(VehicleEvent::Kind::Entering, seat),
+            });
+            break;
+        case Transition::Entered:
+            events.push_back({
+                .kind = VehicleEvent::Kind::PassengersChanged,
+                .phase = Phase::BeforeActions,
+                .args = {},
+            });
+            events.push_back({
+                .kind = VehicleEvent::Kind::VehicleUpdate,
+                .phase = Phase::AfterActions,
+                .args = {},
+            });
+            events.push_back({
+                .kind = VehicleEvent::Kind::Entered,
+                .phase = Phase::AfterActions,
+                .args = vehicleEventArgs(VehicleEvent::Kind::Entered, seat),
+            });
+            break;
+        case Transition::Exiting:
+            events.push_back({
+                .kind = VehicleEvent::Kind::Exiting,
+                .phase = Phase::BeforeActions,
+                .args = vehicleEventArgs(VehicleEvent::Kind::Exiting, seat),
+            });
+            break;
+        case Transition::Exited:
+            events.push_back({
+                .kind = VehicleEvent::Kind::Exited,
+                .phase = Phase::BeforeActions,
+                .args = vehicleEventArgs(VehicleEvent::Kind::Exited, seat),
+            });
+            break;
+        }
+    }
+    return events;
 }
 
 // orig: 0x00802F80 and 0x0053DE60 -> 0x00726CE0, in SpellBar so the action bar's toggled spells use the same path.
@@ -1661,6 +1832,23 @@ template <typename Events> void fireAll(ui::FrameScript& script, const Events& e
     }
 }
 
+// Vehicles (T-0460): the 2026-11-17 capture fired ENTERING and PASSENGERS_CHANGED, then the action events'
+// UPDATE_BONUS_ACTIONBAR as the bar became 5, then VEHICLE_UPDATE and ENTERED. Fire the queue's two phases around
+// ActionWatch so the bonus-bar signal lands between them.
+void fireVehicleEvents(ui::FrameScript& script, ui::GameWorld& world, ui::ActionWatch& actions) {
+    const auto events = world.takeVehicleEvents();
+    const auto fire = [&script, &events](ui::GameWorld::VehicleEvent::Phase phase) {
+        for (const auto& e : events) {
+            if (e.phase == phase) {
+                script.fireEvent(ui::vehicleEventName(e.kind), std::span<const ui::EventArg>(e.args));
+            }
+        }
+    };
+    fire(ui::GameWorld::VehicleEvent::Phase::BeforeActions);
+    fireAll(script, actions.poll(world));
+    fire(ui::GameWorld::VehicleEvent::Phase::AfterActions);
+}
+
 // Companions (T-0435): the lists' events in the client's order; a learned one's line is the error table's kind 0 (a
 // SYSTEM line; ERR_LEARN_COMPANION_S's entry at 0x00AC8FC8 plays no sound).
 void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::ChatState& chat,
@@ -1812,7 +2000,7 @@ void GameUi::fireWorldEvents() {
         script.fireEvent(e.name, std::span(&e.unit, 1));
     }
     fireAll(script, m_inventoryEvents.poll(*m_world));
-    fireAll(script, m_actionEvents.poll(*m_world));
+    fireVehicleEvents(script, *m_world, m_actionEvents);
     fireAll(script, env.loot.sync(*m_world), true);
     fireGroupLootEvents(script, *m_world);
     const auto subject = [&script] { return ui::questTextSubject(script.environment()); };

@@ -411,8 +411,6 @@ int getRuneType(lua_State* L) {
     checkInt(L, 1, "Usage: Script_GetRuneType(slot)");
     return 0;
 }
-// IsPossessBarVisible (orig: 0x005A8820): false without a possessed unit or a vehicle bar (not done yet).
-
 // --- spells, skills, inventory, quests -----------------------------------------------------------
 
 // HasPetSpells() (orig: 0x0053DD30): nil, nil without pet spells.
@@ -1483,8 +1481,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitXP", .func = unitXP},
     {.name = "UnitXPMax", .func = unitXPMax},
     {.name = "UnitPVPRank", .func = unitPVPRank},
-    {.name = "UnitIsPossessed", .func = returnNil},       // orig: 0x0060D860
-    {.name = "IsPossessBarVisible", .func = returnFalse}, // orig: 0x005A8820
+    {.name = "UnitIsPossessed", .func = returnNil}, // orig: 0x0060D860
     {.name = "SetPortraitTexture", .func = setPortraitTexture},
     {.name = "GetCursorMoney", .func = returnZero}, // orig: 0x00515A50
     {.name = "DropCursorMoney", .func = accept},    // orig: 0x00522950, no coins on the cursor
@@ -1668,7 +1665,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetPVPDesired", .func = returnZero},                // orig: 0x0051BCA0, 0 without the player
     {.name = "GetPVPTimer", .func = returnZero},                  // orig: 0x0051BD00
     {.name = "GetPartyLeaderIndex", .func = getPartyLeaderIndex}, // orig: 0x0052C270
-    {.name = "UnitVehicleSkin", .func = emptyString},             // orig: 0x006137D0
     {.name = "GetDungeonDifficulty", .func = ones2},
     {.name = "GetRaidDifficulty", .func = ones2},
     {.name = "GetRaidRosterInfo", .func = getRaidRosterInfo},

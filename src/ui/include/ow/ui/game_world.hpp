@@ -42,6 +42,14 @@ using EventArg = std::variant<std::monostate, std::string, double, bool>;
 /// The nil event argument (event payloads whose client formatter pushed a null string).
 inline constexpr std::monostate kEventNil{};
 
+/// UnitVehicleSkin's answers: the two strings at 0x00AD8660, else the empty string at 0x009E14FF.
+[[nodiscard]] inline const char* vehicleSkinName(std::uint32_t skin) {
+    if (skin == 0) {
+        return "Natural";
+    }
+    return skin == 1 ? "Mechanical" : "";
+}
+
 /// SMSG_ENCHANTMENTLOG with the client clock at arrival, as the app's combat-log pump sees it (T-0363).
 struct EnchantmentLogView {
     std::uint64_t target = 0, caster = 0;
@@ -669,21 +677,48 @@ public:
     virtual void turnSpellOff(std::uint32_t /*spellId*/, int /*slot*/, bool /*tainted*/) {}
     /// Cancels the player's active shapeshift-form aura (orig: 0x0053DE60 -> 0x00726CE0), if there is one.
     virtual void cancelShapeshiftForm(bool /*tainted*/) {}
-    /// Vehicles (docs/re/vehicles.md). A unit's seat: the vehicle it rides, the seat's VehicleSeat.dbc flags and
-    /// whether it sits there yet (the passenger state 3 of unit +0xF60 that UnitInVehicle tests); nullopt for a unit
-    /// on no vehicle. Only our player's seat is known.
+    /// Vehicles (docs/re/vehicles.md). A unit's seat as Script_GetUnitVehicleSeatRecord 0x00613600 answers it:
+    /// nullopt when the unit has no seat record. Only our player's seat is known. The ids, flags and skin come from
+    /// Vehicle.dbc and VehicleSeat.dbc; `seated` and `controlling` come from the session.
     struct VehicleSeatState {
-        std::uint64_t vehicle = 0;
-        std::uint32_t seatFlags = 0;
-        bool seated = false;
+        std::uint64_t vehicle = 0;    ///< the vehicle's guid (the unit's transport)
+        std::uint32_t vehicleId = 0;  ///< Vehicle.dbc id, 0 when not known
+        std::uint32_t seatId = 0;     ///< VehicleSeat.dbc id of our seat, 0 when not known
+        std::uint32_t seatFlags = 0;  ///< VehicleSeat.dbc Flags (byte offset 4): 0x800 control, 0x20000000 vehicle UI
+        std::uint32_t seatFlags2 = 0; ///< VehicleSeat.dbc field at byte offset 0xB4: 0x20 ejectable
+        std::uint8_t skin = 0;        ///< VehicleSeat.dbc field at byte offset 0xB0: 0 Natural, 1 Mechanical
+        std::string name;             ///< the occupant's name, as UnitVehicleSeatInfo answers it
+        bool seated = false;          ///< passenger state 3, after the enter animation
+        bool controlling = false;     ///< we drive this vehicle (the unit's +0x34 matches its transport guid)
     };
     [[nodiscard]] virtual std::optional<VehicleSeatState> vehicleSeat(std::uint64_t /*unit*/) const {
         return std::nullopt;
     }
+    /// IsPossessBarVisible (orig: 0x005A8820): the player has a possess aura and it is not the vehicle ride aura.
+    [[nodiscard]] virtual bool possessBarVisible() const { return false; }
     /// The unit our controls move (Session::activeMover); 0 for none.
     [[nodiscard]] virtual std::uint64_t activeMover() const { return 0; }
     /// VehicleExit's request, the checks done (Session::exitVehicle).
     virtual void exitVehicle(std::uint32_t /*seatFlags*/) {}
+    /// A vehicle transition. The client's passenger state also signals VEHICLE_PASSENGERS_CHANGED (0x24F,
+    /// FUN_0074AD70) and VEHICLE_UPDATE (0x290, FUN_00747F40); UPDATE_BONUS_ACTIONBAR (0xB4) comes from the
+    /// offset change (ActionWatch). `BeforeActions`/`AfterActions` place the event on either side of that one,
+    /// matching the captured order: ENTERING, PASSENGERS_CHANGED, BONUS, UPDATE, ..., ENTERED.
+    struct VehicleEvent {
+        enum class Kind : std::uint8_t {
+            Entering,
+            Entered,
+            Exiting,
+            Exited,
+            PassengersChanged,
+            VehicleUpdate,
+        };
+        enum class Phase : std::uint8_t { BeforeActions, AfterActions };
+        Kind kind = Kind::Entering;
+        Phase phase = Phase::BeforeActions;
+        std::vector<EventArg> args;
+    };
+    [[nodiscard]] virtual std::vector<VehicleEvent> takeVehicleEvents() { return {}; }
     /// The events since the last call, in order.
     [[nodiscard]] virtual std::vector<CompanionEvent> takeCompanionEvents() { return {}; }
     /// UseAction: casts, uses or runs what the slot holds (with the client's refusals); CastSpell: a spell by id.
@@ -774,6 +809,39 @@ public:
         return false;
     }
 };
+
+/// The vehicle event names, as FrameScript_InitGameEventNames 0x00608880 names the ids (0x24B..0x24F, 0x290).
+[[nodiscard]] inline const char* vehicleEventName(GameWorld::VehicleEvent::Kind kind) {
+    using Kind = GameWorld::VehicleEvent::Kind;
+    switch (kind) {
+    case Kind::Entering: return "UNIT_ENTERING_VEHICLE";
+    case Kind::Entered: return "UNIT_ENTERED_VEHICLE";
+    case Kind::Exiting: return "UNIT_EXITING_VEHICLE";
+    case Kind::Exited: return "UNIT_EXITED_VEHICLE";
+    case Kind::PassengersChanged: return "VEHICLE_PASSENGERS_CHANGED";
+    case Kind::VehicleUpdate: return "VEHICLE_UPDATE";
+    }
+    return "";
+}
+
+/// The arguments of a vehicle event (orig: FUN_00748810 0x00748810's "%s%b%s%s%b%d" for ENTERING/ENTERED,
+/// Script_SignalUnitEvent in FUN_00749650 0x00749650 for EXITING/EXITED). PASSENGERS_CHANGED and VEHICLE_UPDATE
+/// are signalled with no arguments. `seat` is the seat at the transition, snapshotted before the session clears
+/// it on exit. The seat's +0xA8 name cache was empty in the capture.
+[[nodiscard]] inline std::vector<EventArg> vehicleEventArgs(GameWorld::VehicleEvent::Kind kind,
+                                                            const GameWorld::VehicleSeatState& seat) {
+    using Kind = GameWorld::VehicleEvent::Kind;
+    if (kind == Kind::Entering || kind == Kind::Entered) {
+        return {
+            "player", (seat.seatFlags & 0x20000000) != 0, vehicleSkinName(seat.skin),
+            "",       (seat.seatFlags & 0x800) != 0,      0.0,
+        };
+    }
+    if (kind == Kind::Exiting || kind == Kind::Exited) {
+        return {"player"};
+    }
+    return {};
+}
 
 /// What a unit token resolves to (orig: 0x0060ABF0). `valid` is false for text that is no token (nor a
 /// name); a valid token naming no unit has guid kNoUnit ("none", or "target" without one), as the

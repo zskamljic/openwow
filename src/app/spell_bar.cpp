@@ -1283,7 +1283,11 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
     const auto now = session.now();
     m_now = now;
     if (const auto* me = session.objects().find(session.playerGuid())) {
-        const auto bonus = bonusBarOffset(me->byte(net::uf::UNIT_FIELD_BYTES_2, 3), m_forms);
+        // orig: PetInfo_UpdateActionBar 0x005D4AD0 sets bit 0 of DAT_00C1E5A0 (the vehicle bar) while we sit on a
+        // vehicle; ActionBar_UpdateBonusBarOffset 0x005A83C0 then makes every bit make the offset 5. The client
+        // also asks for a seat indicator (VehicleUIIndSeat.dbc), which openwow does not load yet.
+        const auto bonus =
+            session.vehicleSeat() ? kPossessBar : bonusBarOffset(me->byte(net::uf::UNIT_FIELD_BYTES_2, 3), m_forms);
         if (bonus != m_bonusOffset) {
             log::debug("spellbar: bonus bar {} -> {}", m_bonusOffset, bonus);
         }

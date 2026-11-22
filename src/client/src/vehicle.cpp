@@ -210,6 +210,12 @@ void Session::startBoarding(const net::MonsterMove& move, std::uint32_t now) {
                 .time = 0,
             },
     };
+    // orig: the 0→1 passenger state fires UNIT_ENTERING_VEHICLE (0x24B) now, before the enter animation.
+    queueVehicleTransition(VehicleTransition::Entering, m_boarding->seat);
+}
+
+void Session::queueVehicleTransition(VehicleTransition kind, const VehicleSeat& seat) {
+    m_vehicleTransitions.push_back({.kind = kind, .vehicle = seat.vehicle, .seat = seat.seat});
 }
 
 void Session::finishBoarding(std::uint32_t now) {
@@ -228,6 +234,8 @@ void Session::finishBoarding(std::uint32_t now) {
     send(opcode::CMSG_MOVE_CHNG_TRANSPORT, net::buildMovePacket(me, info));
     send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(me, info, splineId));
     m_stats.moveSent += 2;
+    // orig: the 1→3 passenger state fires UNIT_ENTERED_VEHICLE (0x24C) once we are seated.
+    queueVehicleTransition(VehicleTransition::Entered, seat);
     log::debug("session: seated on {:#x} seat {}", seat.vehicle, seat.seat);
 }
 
@@ -271,6 +279,9 @@ void Session::exitVehicle(std::uint32_t seatFlags) {
     const bool driving = m_seat && m_seat->vehicle == mover;
     if (!driving) {
         send(opcode::CMSG_REQUEST_VEHICLE_EXIT, {});
+        if (m_seat) {
+            queueVehicleTransition(VehicleTransition::Exiting, *m_seat);
+        }
         return;
     }
     // orig 0x005D46F0: the pet bar's unit (the vehicle's SMSG_PET_SPELLS) must be the mover too, the mover must be
@@ -281,6 +292,9 @@ void Session::exitVehicle(std::uint32_t seatFlags) {
         return;
     }
     send(opcode::CMSG_DISMISS_CONTROLLED_VEHICLE, net::buildMovePacket(mover, moverInfo(now())));
+    if (m_seat) { // driving already implies a seat; keep the access checked for the analyser
+        queueVehicleTransition(VehicleTransition::Exiting, *m_seat);
+    }
 }
 
 void Session::spellClick(std::uint64_t guid) { send(opcode::CMSG_SPELLCLICK, net::buildGuid64(guid)); }
