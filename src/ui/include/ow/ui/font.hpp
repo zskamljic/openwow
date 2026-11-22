@@ -109,7 +109,8 @@ private:
 };
 
 // Splits `text` into glyphs and line breaks, dropping colour (|cAARRGGBB, |r) and link (|H...|h, |h)
-// codes; "||" is a literal bar and "|n" or "\n" a new line. Invalid UTF-8 bytes are skipped.
+// codes; "||" is a literal bar and "|n" or "\n" a new line. "|4a:b;" keeps a or b by the number
+// before it, as the client does (enUS: singular only at 1). Invalid UTF-8 bytes are skipped.
 void splitText(std::string_view text, std::vector<TextPiece>& out);
 
 // SetAlphaGradient's glyphs: splitText's glyphs of `text`, spaces included, line breaks and colour and link codes

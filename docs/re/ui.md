@@ -405,6 +405,27 @@ of 1, 4 with 2. That is the shadow in the pen, plus the bearing's ceil. The few 
 all strings with a kerning pair stronger than a pixel. Tests: `tests/ui_font_test.cpp`, which needs the
 client data for the measured strings.
 
+**The plural escape (T-0488).** `FUN_006BD5A0` (0x006BD5A0) only scans one UTF-8 character at a time and
+knows `|c`, `|r`, `|n`, `|H`, `|h`, `|T`, `|t` and `||`; the `|4` form is resolved before it, when text is set:
+`FUN_00483910` (0x00483910, from `Script_SetText` 0x0048D780 and `Script_SetFormattedText` 0x0048D800)
+calls `FUN_00482110` (0x00482110) with its flag. That pass accepts `|` followed by a digit (number by
+`FUN_0076F0D0`, 0x0076F0D0, an atoi) and dispatches `|1`..`|4` to 0x00481A00, 0x00481C80, 0x00481E90 and
+0x00481FC0. The `|4` rule, from `FUN_00481FC0` (0x00481FC0) and its selector `FUN_00817D10` (0x00817D10):
+- `|4` needs a non-digit after the `4`. `n` is the last run of ASCII digits *before* the bar; a sign is
+  not read, and non-digits only end the run, so `"-1 |4Second:Seconds;"` picks the singular (n = 1).
+- The 0-based form index comes from the locale `DAT_00D3F7A0` (set by `FUN_00817D00`, 0x00817D00):
+  locale 0 (enUS, ours) `n != 1`; locale 1 `1 < n`; locale 2 (three forms) `n % 100` in 11..14 -> 2,
+  else `n % 10 == 1` -> 0, 2..4 -> 1, 0 or 5..9 -> 2; any other locale -> 0.
+- The client skips that many `:` separators after `|4` (`;` or the end stops the search), drops leading
+  spaces, copies the chosen form up to the next `:`, `;` or end, and discards the rest of the escape
+  through `;`. A form that is missing copies nothing; without a `;` the copy still ends at the string's
+  end. The rewritten text is scanned again, so escapes inside a chosen form still apply.
+
+Our `ow::ui::splitText` applies that rule (enUS only: our UI environment is `"enUS"`) at layout and
+measurement time, including the glyph count behind `SetAlphaGradient`; locales 1, 2 and other, and the
+`|1`/`|2`/`|3` passes, are not implemented. The addresses above and the exact rule are from the
+`0x00481FC0` decompile and the `0x00817D10` decompile/disassembly recorded in the T-0488 session log.
+
 Not done: `|T` textures in text, `nonspacewrap`/`indented`, the vertical justification and the monochrome
 bitmap widths (no glue font uses them); kerning for THICK (unchecked); fonts other than FRIZQT__ (none were
 compared).

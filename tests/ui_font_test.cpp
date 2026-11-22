@@ -34,6 +34,31 @@ TEST_CASE("ui fonts: the display codes a measurement skips") {
     CHECK(glyphs("caf\xC3\xA9") == U"café");
 }
 
+// The client rewrites the plural escape before laying text out (0x00481FC0, selector 0x00817D10).
+// enUS picks the second form for every count but 1; only ASCII digits before the bar count, no sign.
+TEST_CASE("ui fonts: |4 picks the form by the number before it") {
+    CHECK(glyphs("18 |4Second:Seconds; until logout") == U"18 Seconds until logout");
+    CHECK(glyphs("1 |4Second:Seconds; until logout") == U"1 Second until logout");
+    CHECK(glyphs("0 |4Second:Seconds;") == U"0 Seconds");
+    CHECK(glyphs("2 |4Second:Seconds;") == U"2 Seconds");
+    CHECK(glyphs("-1 |4Second:Seconds;") == U"-1 Second");
+    CHECK(glyphs("-2 |4Second:Seconds;") == U"-2 Seconds");
+    CHECK(glyphs("5 apples |4Second:Seconds;") == U"5 apples Seconds");
+    CHECK(glyphs("2 |4Second:  Seconds;") == U"2 Seconds");        // spaces after the separator are dropped
+    CHECK(glyphs("1 |4|cffff0000Second:Seconds;") == U"1 Second"); // the form is split again
+
+    // Missing forms: the client copies from the separator (or the end) when the chosen form is absent.
+    CHECK(glyphs("1 |4Second;") == U"1 Second");
+    CHECK(glyphs("2 |4Second;") == U"2 ");
+    CHECK(glyphs("1 |4:Seconds;") == U"1 ");
+    CHECK(glyphs("2 |4:Seconds;") == U"2 Seconds");
+    CHECK(glyphs("1 |4Second") == U"1 Second");
+    CHECK(glyphs("2 |4Second") == U"2 ");
+    CHECK(glyphs("1 |4") == U"1 ");
+    CHECK(glyphs("2 |4") == U"2 ");
+    CHECK(glyphs("2 |45") == U"2 |45"); // a digit after the 4 makes it an ordinary pair of glyphs
+}
+
 TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
     test::UiFixture ui;
     // A stand-in measurement: 2 units per character, the height for one line; nothing for no text.

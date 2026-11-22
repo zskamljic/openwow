@@ -39,29 +39,84 @@ std::string outlineFlags(const FontSpec& spec) {
 
 namespace {
 
+// The number before a |4 escape and the form it selects (orig: Text_ResolvePluralForms 0x00481FC0,
+// plural form 0x00817D10; docs/re/ui.md "Fonts"). The client keeps the last run of ASCII digits it
+// saw, without a sign, and enUS (locale 0) uses the singular only for 1. The chosen form is copied
+// until ':' or ';', with its leading spaces dropped, and the escape ends at ';' (or the end).
+struct PluralForm {
+    std::string_view text;
+    std::size_t length = 0; // from the '|' through the ';'
+};
+PluralForm pluralForm(std::string_view text, std::size_t at) {
+    unsigned int count = 0; // the client's 32-bit accumulator wraps; avoid signed overflow here
+    bool inDigits = false;
+    for (std::size_t i = 0; i < at; ++i) {
+        if (text[i] >= '0' && text[i] <= '9') {
+            count = inDigits ? (count * 10u) + static_cast<unsigned int>(text[i] - '0')
+                             : static_cast<unsigned int>(text[i] - '0');
+            inDigits = true;
+        } else {
+            inDigits = false;
+        }
+    }
+    const int wanted = count == 1 ? 0 : 1;
+    std::size_t cursor = at + 2; // after "|4"
+    for (int form = 0; form < wanted; ++form) {
+        while (cursor < text.size() && text[cursor] != ':' && text[cursor] != ';') {
+            ++cursor;
+        }
+        if (cursor == text.size() || text[cursor] == ';') {
+            break; // no further form: the client copies from here
+        }
+        ++cursor;
+    }
+    while (cursor < text.size() && text[cursor] == ' ') {
+        ++cursor;
+    }
+    const std::size_t first = cursor;
+    while (cursor < text.size() && text[cursor] != ':' && text[cursor] != ';') {
+        ++cursor;
+    }
+    const std::string_view chosen = text.substr(first, cursor - first);
+    while (cursor < text.size() && text[cursor] != ';') {
+        ++cursor;
+    }
+    return {.text = chosen, .length = (cursor < text.size() ? cursor + 1 : cursor) - at};
+}
+
 // The client's escape code at text[at] (a '|' with something after it): how many bytes it takes and
-// what it shows, if anything (orig: FUN_006BD5A0). Zero bytes: not a code, the bar is a glyph.
+// what it shows, if anything (orig: FUN_006BD5A0; the |4 pass is 0x00481FC0). Zero bytes: not a code,
+// the bar is a glyph. A replacement is text to split again, for a plural form.
 struct EscapeCode {
     std::size_t length = 0;
+    std::string_view replacement;
     std::optional<TextPiece> piece;
 };
 EscapeCode escapeCode(std::string_view text, std::size_t at) {
     const char code = core::toLowerAscii(text[at + 1]);
     if (code == 'c') { // |cAARRGGBB
-        return {.length = std::min<std::size_t>(10, text.size() - at), .piece = std::nullopt};
+        return {.length = std::min<std::size_t>(10, text.size() - at), .replacement = {}, .piece = std::nullopt};
     }
     if (text[at + 1] == 'H') { // |H<link>|h opens a link: skip to its |h
         const auto end = text.find("|h", at + 2);
-        return {.length = end == std::string_view::npos ? 2 : end + 2 - at, .piece = std::nullopt};
+        return {.length = end == std::string_view::npos ? 2 : end + 2 - at, .replacement = {}, .piece = std::nullopt};
     }
     if (code == 'r' || code == 'h') { // |r ends a colour, |h closes a link's text
-        return {.length = 2, .piece = std::nullopt};
+        return {.length = 2, .replacement = {}, .piece = std::nullopt};
     }
     if (code == 'n') {
-        return {.length = 2, .piece = TextPiece{.kind = TextPiece::Kind::Newline, .codepoint = 0}};
+        return {.length = 2, .replacement = {}, .piece = TextPiece{.kind = TextPiece::Kind::Newline, .codepoint = 0}};
+    }
+    if (code == '4' && (at + 2 == text.size() || text[at + 2] < '0' || text[at + 2] > '9')) {
+        const PluralForm form = pluralForm(text, at);
+        return {.length = form.length, .replacement = form.text, .piece = std::nullopt};
     }
     if (code == '|') { // a literal bar
-        return {.length = 2, .piece = TextPiece{.kind = TextPiece::Kind::Glyph, .codepoint = char32_t{'|'}}};
+        return {
+            .length = 2,
+            .replacement = {},
+            .piece = TextPiece{.kind = TextPiece::Kind::Glyph, .codepoint = char32_t{'|'}},
+        };
     }
     return {};
 }
@@ -70,27 +125,48 @@ EscapeCode escapeCode(std::string_view text, std::size_t at) {
 
 void splitText(std::string_view text, std::vector<TextPiece>& out) {
     out.clear();
-    std::size_t at = 0;
-    while (at < text.size()) {
-        if (text[at] == '\n') {
-            out.push_back({.kind = TextPiece::Kind::Newline, .codepoint = 0});
-            ++at;
+    // A plural escape is replaced by its form, which is split like the rest of the text. The rest of
+    // the original text waits on `pending` (no allocation until a |4 is actually seen).
+    struct Span {
+        std::string_view text;
+        std::size_t at = 0;
+    };
+    std::vector<Span> pending;
+    Span current{.text = text};
+    while (true) {
+        if (current.at >= current.text.size()) {
+            if (pending.empty()) {
+                break;
+            }
+            current = pending.back();
+            pending.pop_back();
             continue;
         }
-        if (text[at] == '|' && at + 1 < text.size()) {
-            if (const EscapeCode code = escapeCode(text, at); code.length > 0) {
-                if (code.piece) {
+        const std::size_t at = current.at;
+        if (current.text[at] == '\n') {
+            out.push_back({.kind = TextPiece::Kind::Newline, .codepoint = 0});
+            ++current.at;
+            continue;
+        }
+        if (current.text[at] == '|' && at + 1 < current.text.size()) {
+            if (const EscapeCode code = escapeCode(current.text, at); code.length > 0) {
+                if (!code.replacement.empty()) {
+                    pending.push_back({.text = current.text, .at = at + code.length});
+                    current = {.text = code.replacement};
+                } else if (code.piece) {
                     out.push_back(*code.piece);
+                    current.at = at + code.length;
+                } else {
+                    current.at = at + code.length;
                 }
-                at += code.length;
                 continue;
             }
         }
-        const auto cp = core::decodeUtf8(text, at);
+        const auto cp = core::decodeUtf8(current.text, at);
         if (cp.value != core::kReplacementCharacter) {
             out.push_back({.kind = TextPiece::Kind::Glyph, .codepoint = cp.value});
         }
-        at += std::max<std::size_t>(cp.length, 1);
+        current.at = at + std::max<std::size_t>(cp.length, 1);
     }
 }
 
