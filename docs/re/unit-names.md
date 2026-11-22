@@ -98,6 +98,16 @@ Checked against the original (Northshire, Owshield about 19 yards ahead, 1920x12
 ## The name queries
 
 CGPlayer_C's post-init (`0x006E8280`) calls the unit's (`0x0073FCC0`) and then CGUnit_C_GetDisplayName, so a
-player's CMSG_NAME_QUERY goes out as its create block is handled (ours too), whether or not it is on screen. The
-original's capture also shows a CMSG_CREATURE_QUERY per creature in the same batch; where it sends that is not found
-yet (T-0378).
+player's CMSG_NAME_QUERY goes out as its create block is handled (ours too), whether or not it is on screen.
+
+Creatures are asked for in the constructor: `CGUnit_C` (`0x0073F660`, called by `ClntObjMgr_ConstructObject`
+`0x004D3FF0`) calls `CGUnit_C_ResolveDisplay` (`0x0072D940`), which reads the object fields at `unit+8`
+(guid, guid+2, `OBJECT_FIELD_TYPE`, `OBJECT_FIELD_ENTRY`). When the type field is 9 (`OBJECT|UNIT`, not the
+player's `0x19`), it gets the entry's record from the creature cache (`0x0067B6A0`) with the callback
+`0x0072CDE0` that stores the record at `unit+0x964`. The generic `DBCache_GetRecord` (`0x0067D0D0`) sends
+CMSG_CREATURE_QUERY on the first get for an entry and only registers callbacks on later gets, so the create
+batch carries one query per new entry, in block order, with that block's guid (T-0378). The Northshire capture
+has 13 queries for 13 distinct entries in the create frame; an owbot capture of 42 unit creates with 8 distinct
+entries has 8, each naming the guid of the first unit of its entry. Ours does the same in
+`Session::askForCreatedObject`; `tests/query_cache_test.cpp` covers the batch order and the dedup until an answer
+arrives.

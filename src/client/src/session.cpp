@@ -590,6 +590,15 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     if (object->type() == net::ObjectTypeId::Player) {
         (void)playerName(block.guid);
     }
+    // A unit asks for its creature record as it is made: CGUnit_C's constructor (0x0073F660) calls
+    // CGUnit_C_ResolveDisplay (0x0072D940), which gets the entry's record from the creature cache
+    // (0x0067B6A0) with the callback 0x0072CDE0 that stores it at unit +0x964 - when OBJECT_FIELD_TYPE
+    // is 9 (OBJECT|UNIT). The cache sends CMSG_CREATURE_QUERY for the first unit with an entry, and only
+    // registers callbacks for later units of that entry, so one query per entry in the create batch
+    // (T-0378). A player's OBJECT_FIELD_TYPE has the PLAYER bit, so it does not ask here.
+    if (object->u32(net::uf::OBJECT_FIELD_TYPE) == 9) {
+        (void)creatureName(object->u32(net::uf::OBJECT_FIELD_ENTRY), block.guid);
+    }
     // A transport asks for its data fields (TaxiPath id, speed, acceleration) to build its path.
     if (object->type() == net::ObjectTypeId::GameObject &&
         object->byte(net::uf::GAMEOBJECT_BYTES_1, 1) == net::uf::kGoTypeMoTransport) {

@@ -1,8 +1,11 @@
 #include "session_fixture.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/opcodes.hpp"
 #include "ow/net/query.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/net/update_object.hpp"
 
 #include <doctest/doctest.h>
 
@@ -10,6 +13,7 @@
 #include <cstdint>
 #include <iterator>
 #include <ranges>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -53,6 +57,67 @@ std::vector<std::uint8_t> petResponse() {
         packet.cstring("Bubbles");
     }
     return std::move(packet).data();
+}
+
+std::vector<std::uint8_t> creatureResponse(std::uint32_t entry, std::string_view name) {
+    ow::core::ByteWriter packet;
+    packet.put(entry).cstring(name).cstring("").cstring("").cstring("").cstring("").cstring("");
+    for (int i = 0; i < 4; ++i) {
+        packet.put(std::uint32_t{0});
+    }
+    return std::move(packet).data();
+}
+
+struct Created {
+    std::uint64_t guid;
+    std::uint32_t entry;
+    std::uint32_t typeFlags = 9; // OBJECT_FIELD_TYPE of a creature: OBJECT | UNIT
+    ow::net::ObjectTypeId type = ow::net::ObjectTypeId::Unit;
+};
+
+// One SMSG_UPDATE_OBJECT carrying all the create blocks, as on entering the world. Without movement:
+// the fields are all CGUnit_C's constructor looks at before asking the creature cache.
+void createBatch(ow::test::SessionFixture& f, const std::vector<Created>& created) {
+    ow::core::ByteWriter w;
+    w.put(static_cast<std::uint32_t>(created.size()));
+    for (const auto& c : created) {
+        w.put(static_cast<std::uint8_t>(ow::net::UpdateType::CreateObject));
+        ow::net::writePackedGuid(w, c.guid);
+        w.put(static_cast<std::uint8_t>(c.type));
+        w.put(std::uint16_t{0}); // no movement block
+        ow::test::Fields fields{
+            {ow::net::uf::OBJECT_FIELD_GUID, static_cast<std::uint32_t>(c.guid)},
+            {ow::net::uf::OBJECT_FIELD_GUID + 1, static_cast<std::uint32_t>(c.guid >> 32)},
+        };
+        if (c.typeFlags != 0) {
+            fields.emplace(ow::net::uf::OBJECT_FIELD_TYPE, c.typeFlags);
+        }
+        if (c.entry != 0) {
+            fields.emplace(ow::net::uf::OBJECT_FIELD_ENTRY, c.entry);
+        }
+        ow::test::writeValues(w, fields);
+    }
+    f.deliver(ow::net::opcode::SMSG_UPDATE_OBJECT, std::move(w).data());
+}
+
+struct CreatureQuery {
+    std::uint32_t entry;
+    std::uint64_t guid;
+};
+
+std::vector<CreatureQuery> creatureQueries(const ow::test::SessionFixture& f) {
+    std::vector<CreatureQuery> out;
+    for (const auto& bytes : f.sent(ow::net::opcode::CMSG_CREATURE_QUERY)) {
+        ow::core::ByteReader r(bytes);
+        const auto entry = r.get<std::uint32_t>();
+        const auto guid = r.get<std::uint64_t>();
+        if (!entry || !guid) {
+            REQUIRE_MESSAGE(false, "truncated CMSG_CREATURE_QUERY");
+            return {};
+        }
+        out.push_back({.entry = *entry, .guid = *guid});
+    }
+    return out;
 }
 
 } // namespace
@@ -145,4 +210,64 @@ TEST_CASE("client: Session caches and sends gameobject, guild and pet queries on
     fixture.deliver(net::opcode::SMSG_PET_NAME_QUERY_RESPONSE, petResponse());
     REQUIRE(session.petName(9001, 0) != nullptr);
     CHECK(session.petName(9001, 0)->name == "Bubbles");
+}
+
+TEST_CASE("client: creature queries leave with the create batch, in block order") {
+    using namespace ow;
+    test::SessionFixture f;
+    f.transport().clearSent();
+    constexpr std::uint64_t kWolf = 0xF130000000000111ull;
+    constexpr std::uint64_t kPlayer = 0x0000000000000112ull;
+    constexpr std::uint64_t kBear = 0xF130000000000113ull;
+    constexpr std::uint64_t kChest = 0xF040000000000114ull;
+    constexpr std::uint64_t kNoEntry = 0xF130000000000115ull;
+    constexpr std::uint64_t kBoar = 0xF130000000000116ull;
+
+    createBatch(f, {
+                       {.guid = kWolf, .entry = 0x17e},
+                       {.guid = kPlayer, .entry = 0x55, .typeFlags = 0x19, .type = net::ObjectTypeId::Player},
+                       {.guid = kBear, .entry = 0x1e5},
+                       {.guid = kChest, .entry = 0x77, .typeFlags = 0x5, .type = net::ObjectTypeId::GameObject},
+                       {.guid = kNoEntry, .entry = 0},
+                       {.guid = kBoar, .entry = 0x2d1},
+                   });
+    const auto queries = creatureQueries(f);
+    REQUIRE(queries.size() == 3);
+    CHECK(queries[0].entry == 0x17e);
+    CHECK(queries[0].guid == kWolf);
+    CHECK(queries[1].entry == 0x1e5);
+    CHECK(queries[1].guid == kBear);
+    CHECK(queries[2].entry == 0x2d1);
+    CHECK(queries[2].guid == kBoar);
+}
+
+TEST_CASE("client: one creature query per entry until its answer arrives") {
+    using namespace ow;
+    test::SessionFixture f;
+    auto& session = f.session();
+    f.transport().clearSent();
+    constexpr std::uint64_t kFirst = 0xF130000000000201ull;
+    constexpr std::uint64_t kSecond = 0xF130000000000202ull;
+    constexpr std::uint64_t kThird = 0xF130000000000203ull;
+
+    createBatch(f, {{.guid = kFirst, .entry = 0x2a1}, {.guid = kSecond, .entry = 0x2a1}});
+    auto queries = creatureQueries(f);
+    REQUIRE(queries.size() == 1);
+    CHECK(queries[0].guid == kFirst); // the cache's query names the guid of the first unit
+    CHECK(session.creatureQueryPending(0x2a1));
+
+    // A second batch with the same entry while the first answer is out only adds a waiter.
+    createBatch(f, {{.guid = kThird, .entry = 0x2a1}});
+    CHECK(creatureQueries(f).size() == 1);
+
+    f.deliver(net::opcode::SMSG_CREATURE_QUERY_RESPONSE, creatureResponse(0x2a1, "Marshal Marris"));
+    CHECK_FALSE(session.creatureQueryPending(0x2a1));
+    REQUIRE(session.creatureName(0x2a1, kFirst) != nullptr);
+    CHECK(session.creatureName(0x2a1, kFirst)->name == "Marshal Marris");
+
+    // Cached: a new creature of that entry asks nothing; a new entry still does.
+    createBatch(f, {{.guid = kFirst + 3, .entry = 0x2a1}, {.guid = kFirst + 4, .entry = 0x2a2}});
+    queries = creatureQueries(f);
+    REQUIRE(queries.size() == 2);
+    CHECK(queries[1].entry == 0x2a2);
 }
