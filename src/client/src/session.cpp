@@ -661,6 +661,15 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
             log::warn("session: the server put us at the map origin (re-login during a logout countdown? "
                       "docs/re/server-quirks.md)");
         }
+        // The transport block of a create block is in the transport's frame (orig: CGUnit_C_PostInit 0x0073FCC0 ->
+        // 0x006EA520 copies it into CMovement before setting its GUID). Keep it for the app: after a map change the
+        // new transport does not exist yet when the block arrives (T-0423).
+        m_serverTransport = m.transport;
+        if (m_serverTransport) {
+            log::debug("session: our create block puts us on transport {:#x} at ({:.2f}, {:.2f}, {:.2f})",
+                       m_serverTransport->guid, m_serverTransport->offset.x, m_serverTransport->offset.y,
+                       m_serverTransport->offset.z);
+        }
         if (!m_teleport || !m_teleport->newMap) {
             m_teleport =
                 Teleport{.mapId = m_mapId, .position = m.position, .orientation = m.orientation, .newMap = false};
@@ -1136,6 +1145,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_pendingControl.reset();
     m_seat.reset();
     m_boarding.reset();
+    m_serverTransport.reset(); // a transport of the old map is not on the new one; our create block names the new one
 }
 
 void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now) {

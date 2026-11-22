@@ -215,6 +215,60 @@ TEST_CASE("passenger: a transport no longer shown is left where we are") {
     CHECK(pc.position() == at);
 }
 
+TEST_CASE("passenger: the create block boards us at the server's local position after a map change") {
+    Harbour harbour;
+    harbour.dock = false;
+    harbour.ship.position = {500.0, -100.0, 10.0};
+    harbour.ship.rotation = glm::angleAxis(kPi / 2.0f, glm::vec3(0.0f, 0.0f, 1.0f));
+    harbour.ship.time = 42000;
+    const glm::vec3 local = glm::vec3(-2.0f, 3.0f, 8.5f);
+    const net::TransportInfo fromServer{
+        .guid = kShip,
+        .offset = {.x = local.x, .y = local.y, .z = local.z},
+        .orientation = 0.75f,
+        .time = 41000,
+        .seat = 0xFF,
+        .time2 = 40500,
+    };
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f); // the world position SMSG_NEW_WORLD put us at
+    Passenger passenger;
+    harbour.shipShown = false; // the create block arrives before the new map's transport
+    CHECK_FALSE(passenger.boardFromServer(fromServer, pc, harbour));
+    CHECK(passenger.transport() == 0);
+    CHECK(pc.position() == glm::dvec3(0.0, 0.0, 0.0));
+
+    harbour.shipShown = true;
+    REQUIRE(passenger.boardFromServer(fromServer, pc, harbour));
+    const auto expected = Passenger::toWorld(harbour.ship, local);
+    CHECK(pc.position().x == doctest::Approx(expected.x).epsilon(1e-4));
+    CHECK(pc.position().y == doctest::Approx(expected.y).epsilon(1e-4));
+    CHECK(pc.position().z == doctest::Approx(expected.z).epsilon(1e-4));
+    CHECK(pc.orientation() ==
+          doctest::Approx(Passenger::facingToWorld(harbour.ship, fromServer.orientation)).epsilon(1e-4));
+
+    const auto info = passenger.transportInfo();
+    REQUIRE(info);
+    CHECK(info->guid == kShip);
+    CHECK(info->offset.x == doctest::Approx(-2.0f));
+    CHECK(info->offset.y == doctest::Approx(3.0f));
+    CHECK(info->offset.z == doctest::Approx(8.5f));
+    CHECK(info->orientation == doctest::Approx(0.75f));
+    CHECK(info->time == 42000); // the transport's own time, as the place handler sets it
+    CHECK(info->seat == 0xFF);
+    REQUIRE(info->time2);
+    CHECK(*info->time2 == 40500);
+    passenger.sent();
+    CHECK_FALSE(passenger.transportInfo()->time2);
+
+    // The ship sails on: we stay at the same local point, which is now a different world position.
+    harbour.ship.position += glm::dvec3(0.0, 5.0, 0.0);
+    harbour.ship.time = 42016;
+    passenger.carry(pc, harbour);
+    CHECK(passenger.transport() == kShip);
+    CHECK(pc.position().y == doctest::Approx(expected.y + 5.0).epsilon(1e-4));
+    CHECK(passenger.transportInfo()->time == 42016);
+}
+
 TEST_CASE("movement sender: the transport block and OnTransport; facing judged on the transport") {
     using client::MovementSender;
     using client::MoverState;

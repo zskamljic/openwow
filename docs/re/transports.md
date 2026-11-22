@@ -194,6 +194,17 @@ that transport (0x0071355A) with the handler's `+0x3C`, which is its slot +0xA4 
 for an elevator `TransportAnimation_LocalTime`. The elevator's place (`0x00760720`, called from
 `Transport_Place`) also sweeps its passenger along its motion and drops them off it at a contact.
 
+### A create block on a transport, and a map change (T-0423)
+
+`SMSG_TRANSFER_PENDING`'s handler (`FUN_00401480`) reads the destination map and, when the transfer is by a
+transport, its GUID and an instance id; `FUN_0040AD50` looks that transport up, reads its TaxiPath id
+(`FUN_00746190(data, 0x23)`) and uses its nodes to pick the loading screen. `SMSG_NEW_WORLD` (`0x00403D10`) clears
+the world and gives the position on the new map; the server then creates us again with a MovementInfo whose
+OnTransport block is **local** to that map's transport. `CGUnit_C_PostInit` (`0x0073FCC0`) calls `FUN_006EA520`
+first: `FUN_009872C0` copies the create record's local position/facing (`+0x18..+0x24`) and seat (`+0x16`) into
+`CMovement` before `FUN_006EA1D0` sets its transport GUID. The time comes from the transport's own place handler
+each frame, not from the create block.
+
 openwow (`ow::app::Passenger`): `CollisionTriangle::owner` is a movable WMO's id (`World::addMovableWmo`; doodads of
 a moving WMO are not in the collision yet), `PlayerController::transportContact` reports what each move would hand
 `CMovement_UpdateTransport`, and `Passenger` keeps the GUID with the local position and facing. Our controller moves
@@ -201,7 +212,9 @@ in world space; each frame after the move `Passenger::afterMove` boards or leave
 the world one, and after `ObjectPresenter::sync` moved the transports `Passenger::carry` puts the controller back at
 the local position on the transport's new pose (our camera turns with us). With the transport turning only about z
 the world-space moves are the client's local-space moves. `MovementSender` adds the block and judges facing changes
-by the facing on the transport.
+by the facing on the transport. `Session` keeps our own create block's transport block until the new map's
+transport is shown (`Passenger::boardFromServer`, T-0423), since the create block arrives before the transport;
+boarding uses the server's local coordinates, not a conversion of the world position.
 
 **Checked in game (2026-11-13).** Owcastbar `.go xyz -3905.2 -585.8 12 0` onto the Menethil-Theramore ship (176231,
 TaxiPath 292, period 230246 ms) while it lay at the Menethil dock (its own time ~30-92 s): the fall landed on the deck
@@ -209,11 +222,19 @@ and boarded it (local (-0.55, 0.29, 8.88), facing 4.60); after a jump the server
 -0.55, 0.29, 8.88, 4.60"; we stayed on the deck (local z 8.879) as it left and sailed until the end of its map-0
 segment, where the server moved us to Kalimdor with it (SMSG_TRANSFER_PENDING) and we came back in the sea (T-0423).
 
+**Checked in game (2026-11-22, T-0423).** A crossing started at the ship's own time 38 s: the server sent
+SMSG_TRANSFER_PENDING/SMSG_NEW_WORLD at 79.211 s (map 1) and 190.659 s (map 0); our own create blocks after both
+reloads had the transport block `(-0.52, 0.28, 8.89)` facing 4.13, and `Passenger::boardFromServer` put us back on
+the deck before `afterMove` could drop us. `MSG_MOVE_SET_FACING` at 82.830 s and 196.531 s carries flag `0x200`,
+the ship's GUID `0x1fc0000000000004`, that local offset and seat `0xFF`; the final `.gps` at 220.656 s was
+`X -3904.637 Y -585.8032 Z 8.886864` (the ship had returned to the dock), not in the sea.
+
 ## Not done
 
 Riding: the swim and hover steps' UpdateTransport, an M2 transport's collision (Undercity's cars), a
 moving WMO's doodads in the collision, the elevator's passenger sweep (0x00760720), a knockback on a transport
-(0x006E9FF0's rotation), the move-event drops while 0x200 is set (0x006EF860), the map change with the ship, our
-teleport or worldport onto a transport (the server's MovementInfo; all T-0423), SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles (docs/re/vehicles.md), the
+(0x006E9FF0's rotation), the move-event drops while 0x200 is set (0x006EF860), a separate capture of a teleport
+or worldport onto a transport (the create-block path is shared with the checked map change; T-0423),
+SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles (docs/re/vehicles.md), the
 stop-driven elevator mode, the TransportPhysics rock, stoppable ships (data8), the path events, the 250 ms
 step back for passengers, which doodad set a gameobject WMO shows. See the tasks filed from T-0355.

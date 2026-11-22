@@ -224,6 +224,14 @@ public:
 
     // A teleport or map change waiting to be applied by the app.
     std::optional<Teleport> takeTeleport();
+    // The transport block our own create block carried (a new map, or a teleport onto a transport). The app cannot
+    // board until the new map's transport is shown, so this waits here (orig: ClntObjMgr_ReadCreateMovement's
+    // transport fields, applied by CMovement_SetTransportAndPosition 0x006ECF80; T-0423).
+    [[nodiscard]] std::optional<net::TransportInfo> takeServerTransport() {
+        return std::exchange(m_serverTransport, std::nullopt);
+    }
+    // Null until our create block named a transport; the app keeps the block until the transport is shown.
+    [[nodiscard]] const std::optional<net::TransportInfo>& serverTransport() const { return m_serverTransport; }
     // Sends MSG_MOVE_WORLDPORT_ACK after a Teleport with newMap has been loaded.
     void finishWorldPort();
 
@@ -1125,6 +1133,8 @@ private:
     // after a map change (docs/protocol/movement.md). Merged into every packet our mover sends.
     std::uint32_t m_moverFlags = 0;
     std::optional<Teleport> m_teleport;
+    // The transport block of our latest own create block (a map change, a teleport onto a ship, or login on one).
+    std::optional<net::TransportInfo> m_serverTransport;
     std::optional<std::uint32_t> m_selfSpline; // the id of the server spline moving us
     // The trajectory watermark's counter (0x00D3F4EC): our player's guid's low dword when the client creates our player
     // object (CGPlayer_C ctor 0x006E6B40 -> 0x007FE510), one more per trajectory cast.

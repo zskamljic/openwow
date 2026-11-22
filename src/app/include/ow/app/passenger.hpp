@@ -55,6 +55,11 @@ public:
     void carry(world::PlayerController& player, const Transports& transports);
     // A teleport or a map change: no transport (the server says where we are).
     void reset() { *this = Passenger{}; }
+    // Our own create block's transport (orig: CGUnit_C_PostInit 0x0073FCC0 -> 0x006EA520): board with the server's
+    // local position and facing instead of deriving them from the world position. False until the transport is shown
+    // (a map change creates us before it creates the ship); nothing changes then. T-0423.
+    [[nodiscard]] bool boardFromServer(const net::TransportInfo& t, world::PlayerController& player,
+                                       const Transports& transports);
 
     [[nodiscard]] std::uint64_t transport() const { return m_transport; }
     [[nodiscard]] const glm::vec3& local() const { return m_local; }

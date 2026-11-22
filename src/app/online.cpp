@@ -841,9 +841,14 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     const auto [swing1, swing2] = scene.swingAnimations();
     player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1,
                       swing2);
-    // Boarding or leaving a transport by where the move went (T-0358), before the move's packets go out.
     const PresentedTransports transports{objects, *world};
     auto& passenger = scene.passenger();
+    // Our create block can name a transport before the new map's transport is shown (T-0423). Board with the block's
+    // local position once it is, before afterMove can leave us by the ground under a world position from the old map.
+    if (session.serverTransport() && passenger.boardFromServer(*session.serverTransport(), *player, transports)) {
+        (void)session.takeServerTransport();
+    }
+    // Boarding or leaving a transport by where the move went (T-0358), before the move's packets go out.
     passenger.afterMove(*player, transports);
     const auto sentBefore = session.stats().moveSent;
     session.updateMover(moverState(*player, &passenger));

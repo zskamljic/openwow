@@ -71,6 +71,30 @@ void Passenger::setTransport(std::uint64_t guid, const world::PlayerController& 
     m_transport = guid;
 }
 
+bool Passenger::boardFromServer(const net::TransportInfo& t, world::PlayerController& player,
+                                const Transports& transports) {
+    if (t.guid == 0) {
+        return false;
+    }
+    const auto frame = transports.frameOf(t.guid);
+    if (!frame) {
+        return false; // the transport of a new map is created after us; keep the block for the next frame
+    }
+    // orig: FUN_009872C0 copies the create record's local position and facing into CMovement, then FUN_006EA1D0
+    // sets its transport GUID and seat. The transport time comes from its own place handler each frame, not here.
+    m_transport = t.guid;
+    m_local = {t.offset.x, t.offset.y, t.offset.z};
+    m_localFacing = t.orientation;
+    m_time = frame->time;
+    m_previousTime = t.time2.value_or(frame->time);
+    m_time2Pending = t.time2.has_value();
+    m_teleports = player.teleports(); // a new map builds a new player; afterMove must not drop this boarding
+    player.carry(toWorld(*frame, m_local), facingToWorld(*frame, m_localFacing));
+    log::info("passenger: create block boards transport {:#x} at ({:.2f}, {:.2f}, {:.2f}) facing {:.2f}", t.guid,
+              m_local.x, m_local.y, m_local.z, m_localFacing);
+    return true;
+}
+
 void Passenger::afterMove(world::PlayerController& player, const Transports& transports) {
     if (player.teleports() != m_teleports) {
         const auto teleports = player.teleports();
