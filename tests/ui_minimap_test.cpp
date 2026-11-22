@@ -156,3 +156,45 @@ TEST_CASE("minimap: a blip's square position follows the map's east/south axes")
     CHECK(east.x == doctest::Approx(0.75f));
     CHECK(east.y == doctest::Approx(0.5f));
 }
+
+TEST_CASE("minimap: static POIs use the POIIcons 14x14 grid of 18-pixel cells") {
+    // 0x005832F0: col = icon % 14, row = icon / 14, u0 = (col*18 + 1)/256 and u1 = (col+1)*18/256, with the same
+    // one-texel inset on v; the table is UL, UR, LL, LR and Draw2d wants UL, UR, LR, LL.
+    const auto first = ow::ui::minimapPoiBlipUv(0);
+    CHECK(first[0] == glm::vec2{1.0f / 256.0f, 18.0f / 256.0f});
+    CHECK(first[1] == glm::vec2{18.0f / 256.0f, 18.0f / 256.0f});
+    CHECK(first[2] == glm::vec2{18.0f / 256.0f, 1.0f / 256.0f});
+    CHECK(first[3] == glm::vec2{1.0f / 256.0f, 1.0f / 256.0f});
+    // Icon 14 is the first cell of the second row: v-high (2*18)/256, v-low (1*18 + 1)/256 = 19/256.
+    const auto nextRow = ow::ui::minimapPoiBlipUv(14);
+    CHECK(nextRow[0].x == doctest::Approx(1.0f / 256.0f));
+    CHECK(nextRow[0].y == doctest::Approx(36.0f / 256.0f));
+    CHECK(nextRow[2].y == doctest::Approx(19.0f / 256.0f));
+    // Icon 195 is the last cell of a 0xC4-cell atlas; 0x00581E80 refuses icons at or above 0xC4.
+    const auto last = ow::ui::minimapPoiBlipUv(195);
+    CHECK(last[0].x == doctest::Approx(235.0f / 256.0f));
+    CHECK(last[1].x == doctest::Approx(252.0f / 256.0f));
+    CHECK(last[0].y == doctest::Approx(252.0f / 256.0f));
+    CHECK(last[2].y == doctest::Approx(235.0f / 256.0f));
+    CHECK(ow::ui::minimapPoiBlipUv(0xC4)[0] == last[0]);
+    CHECK(ow::ui::minimapPoiBlipUv(-1)[0] == first[0]);
+    // A static blip at the edge of the default view (66.667 yards east, radius 133.333) is 3/4 across the square.
+    const glm::vec2 at = ow::ui::minimapBlipPosition({0.0, 0.0}, {0.0, -ow::ui::minimapRadius(3)},
+                                                     ow::ui::minimapRadius(3));
+    CHECK(at.x == doctest::Approx(0.75f));
+    CHECK(at.y == doctest::Approx(0.5f));
+}
+
+TEST_CASE("minimap: tracked blips use ObjectIcons cells 2..15") {
+    // 0x00580380 walks 14 arrays whose UVs start two cells into the 16-cell table at 0x00BF79C8.
+    CHECK(ow::ui::kMinimapTrackedCategories == 14);
+    CHECK(ow::ui::minimapTrackedBlipUv(0) == ow::ui::minimapBlipUv(2));
+    CHECK(ow::ui::minimapTrackedBlipUv(13) == ow::ui::minimapBlipUv(15));
+    CHECK(ow::ui::minimapTrackedBlipUv(-1) == ow::ui::minimapBlipUv(2));
+    CHECK(ow::ui::minimapTrackedBlipUv(14) == ow::ui::minimapBlipUv(15));
+    // A blip 100 yards north of the player at a 100-yard zoom sits on the map's top edge.
+    const ow::ui::MinimapBlip north{.world = {100.0, 0.0}, .icon = 2};
+    const glm::vec2 at = ow::ui::minimapBlipPosition({0.0, 0.0}, north.world, 100.0f);
+    CHECK(at == glm::vec2{0.5f, 0.0f});
+    CHECK(ow::ui::minimapTrackedBlipUv(north.icon) == ow::ui::minimapBlipUv(2));
+}

@@ -170,6 +170,28 @@ std::array<glm::vec2, 4> minimapBlipUv(int icon) {
     return {{glm::vec2{u, top}, glm::vec2{u + 0.125f, top}, glm::vec2{u + 0.125f, bottom}, glm::vec2{u, bottom}}};
 }
 
+// orig: Minimap_LoadTextures @ 0x005832F0 (docs/re/minimap.md): the POI table at 0x00BF6148. `col = icon % 14`,
+// `row = icon / 14`, 18-pixel cells in a texture whose width FUN_004B6610 reports as 256. The first u/v is inset by
+// one pixel, the second is the cell's far edge; the table is stored UL, UR, LL, LR, Draw2d wants UL, UR, LR, LL.
+std::array<glm::vec2, 4> minimapPoiBlipUv(int icon) {
+    constexpr float kCell = 18.0f;    // 0x00A120B0
+    constexpr float kTexture = 256.0f; // local_8 in 0x005832F0
+    const int cell = std::clamp(icon, 0, kMinimapPoiIcons - 1);
+    const int column = cell % kMinimapPoiColumns;
+    const int row = cell / kMinimapPoiColumns;
+    const float u0 = (static_cast<float>(column) * kCell + 1.0f) / kTexture;
+    const float u1 = static_cast<float>(column + 1) * kCell / kTexture;
+    const float v1 = static_cast<float>(row + 1) * kCell / kTexture;
+    const float v0 = (static_cast<float>(row) * kCell + 1.0f) / kTexture;
+    return {{glm::vec2{u0, v1}, glm::vec2{u1, v1}, glm::vec2{u1, v0}, glm::vec2{u0, v0}}};
+}
+
+// orig: CGMinimapFrame_DrawTrackedObjects @ 0x00580380 (docs/re/minimap.md): the i-th array's UVs come from
+// 0x00BF7A08 + i*0x20, i.e. ObjectIcons cell i + 2, whose grid is the one Minimap_LoadTextures builds at 0x005832F0.
+std::array<glm::vec2, 4> minimapTrackedBlipUv(int category) {
+    return minimapBlipUv(std::clamp(category, 0, kMinimapTrackedCategories - 1) + 2);
+}
+
 glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusYards) {
     // The view is the square of half-width `radiusYards` around the player; the map's texture coordinate x runs
     // east (world -y) and y runs south (world -x), as in `minimapBlock` (0x007F5930).

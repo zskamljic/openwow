@@ -127,12 +127,40 @@ lines starting `dir:` are skipped; otherwise the name up to the tab is the key (
 - The constructor **0x0057DCA0** sizes the class blips from 0x00A11F90 (0.0375) times 1.6667 * the DDC height; ours
   uses 0.0375 of the map square's width, so the blip keeps its size across frame sizes and zooms.
 
+### Static POIs (T-0492)
+
+In **0x00581E80**, after `FUN_007F3B70` takes the POI list (`count` 0x00D39228, records at 0x00D39614, pointer at
++8), the first blip pass copies one entry per record into the 0x40-byte draw array at 0x00BF5FC0: the icon at
+`record + 8 + icon*4` and the name-ish pointer at `record + 0x48`. Here `icon = clamp(FUN_00548D10(record+0x50) - 1,
+0, 8)`; the draw loop ignores an icon whose value is >= 0xC4. The record's world x/y are at +0x30/+0x34, and the
+quad uses the same 0x00BF7FC8 corners, 0x0057C660 view mapping and 0x0057FCB0/0x0057FEA0/0x0057FD50 path as the
+party blips, with the UV table 0x00BF6148 and `Interface\Minimap\POIIcons`. `FUN_0057FBD0` frees that array and clears
+the count 0x00BF5FBC.
+
+`Minimap_LoadTextures` **0x005832F0** builds that table as 0xC4 = 196 cells: `FUN_004C4E10(0xC4)` gives 14 columns,
+each cell 18 pixels (0x00A120B0 = 18.0f) in the texture whose width `FUN_004B6610` reports as 256. The UVs are
+`u0 = (col*18 + 1)/256`, `u1 = (col+1)*18/256`, `v-high = (row+1)*18/256`, `v-low = (row*18 + 1)/256` (a one-texel
+inset at the top and left), stored as UL, UR, LL, LR; Draw2d wants UL, UR, LR, LL.
+
+The records themselves live at 0x00D395F8 (count 0x00D39444), with x/y at +0x30/+0x34, the minimap flag at +0x40
+bit 2 and a quest-like selector at +0x50. `FUN_007F44A0`/`0x007F4810` filter them by the zoom radius and keep the
+three nearest; we do not read that list yet.
+
+### Tracked objects (T-0492)
+
+**0x00580380(frame, source)** draws `Interface\Minimap\ObjectIcons` for the 14 tracked-object arrays. Each
+descriptor at `0x00BF80BC + i*0x10` is a count followed by a pointer to 0x28-byte records; a record is drawn when
+its byte at +0x18 equals `source` (called twice, with 0 and 1), with x/y at +8/+0xC. Its quad is the party blip quad
+and its UVs come from `0x00BF7A08 + i*0x20`, i.e. ObjectIcons cell **i + 2** of the 16-cell table at 0x00BF79C8.
+The source-0 records are white; source-1 records are tinted 0xB0B0B0FF. **0x00580720** is a separate pass for the
+eight vehicle-icon arrays (0x00BEBA04.., rotated quads), not tracked objects.
+
 ## Not done yet
 
-Blips other than party/raid members - static POIs and ObjectIcons, tracked objects, the ring arrows, pings - and the
-mouse-over tooltips are T-0425 follow-ups; the indoor WMO maps (0x00581740, the 252 other tile slots) and
-`rotateMinimap` (T-0426). Ours loads a tile's texture synchronously when the block moves (IconCache-style), a brief
-hitch at a tile border.
+Feeding the two new blip vectors from the client's POI records and tracking arrays (the Lua tracking state), the
+vehicle icons (0x00580720), the ring arrows (0x0057D860) and pings, and the mouse-over tooltips. The indoor WMO maps
+(0x00581740, the 252 other tile slots) and `rotateMinimap` (T-0426) are not drawn either. Ours loads a tile's texture
+synchronously when the block moves (IconCache-style), a brief hitch at a tile border.
 
 ## Ours (T-0340)
 
@@ -157,3 +185,11 @@ centre (40 UI units, offset 1.449) after the tiles, tinted by the item's alpha. 
 the local player; the class byte comes from `UNIT_FIELD_BYTES_0` byte 1 (0x0017). `MinimapMap::paint` draws the
 cell UVs from `Interface\Minimap\PartyRaidBlips` after the tiles and before the arrow, clipped to the map square.
 Only outdoor positions are used: the client transforms indoor coordinates at 0x004C2300, which we do not do yet.
+
+### POI and tracked blips (T-0492, draw paths)
+
+`ow::ui::minimapPoiBlipUv` and `minimapTrackedBlipUv` hold the two atlas rules (tests/ui_minimap_test.cpp). Their
+same placement helper `minimapBlipPosition` and one Draw2d quad helper serve all three passes; `MinimapMap::paint`
+draws POIIcons before the party blips, then ObjectIcons after them, then the arrow. `MinimapView::poiBlips` and
+`trackedBlips` carry the records (brightness 0xB0/0xFF for a tracked source-1 blip), but our client does not read
+the original's POI/tracking arrays yet, so both start empty: the draw rules are exercised by doctests, not live.

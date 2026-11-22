@@ -41,6 +41,10 @@ struct MinimapView {
     glm::vec3 direct{0.0f};        // LightIntBand 0
     // Party/raid class blips, rebuilt each frame (T-0425); their positions are world coordinates.
     std::vector<ui::MinimapBlip> blips;
+    // Static POIs (0x00581E80) and tracked objects (0x00580380), in the original's draw order. Fed by the host;
+    // the client's POI/object-info arrays (0x00D395F8/0x00BF80BC) are not read yet (docs/re/minimap.md).
+    std::vector<ui::MinimapBlip> poiBlips;
+    std::vector<ui::MinimapBlip> trackedBlips;
 };
 
 class MinimapMap {

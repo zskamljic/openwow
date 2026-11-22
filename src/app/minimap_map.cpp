@@ -17,9 +17,13 @@ namespace ow::app {
 
 namespace {
 
-// The party/raid pass of CGMinimapFrame_Draw (0x0057FF70): class blips from the atlas 0x005832F0 builds.
-void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
-                    const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips) {
+using BlipUv = std::array<glm::vec2, 4> (*)(int);
+
+// The blip passes of CGMinimapFrame_Draw: POIs (0x00581E80), party/raid (0x0057FF70) and tracked objects
+// (0x00580380). All use the same 0x00BF7FC8 corner offsets, world-to-view mapping and quad path, with a different
+// atlas and UV table each.
+void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
+               const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips, BlipUv uv) {
     if (image == 0 || blips.empty()) {
         return;
     }
@@ -35,7 +39,8 @@ void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels,
             .w = size,
             .h = size,
         };
-        draw.image(r, image, ui::minimapBlipUv(blip.icon), {1.0f, 1.0f, 1.0f, alpha}, {});
+        draw.image(r, image, uv(blip.icon),
+                   {blip.brightness, blip.brightness, blip.brightness, alpha}, {});
     }
 }
 
@@ -144,9 +149,18 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
         m_draw->maskedImage(r, image, quad.uvMin, quad.uvMax, maskImage, quad.min, quad.max, tint);
     }
 
+    // Static POIs are the first blip pass of CGMinimapFrame_Draw (0x00581E80), before party blips.
+    drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius,
+              {view.position.x, view.position.y}, item.alpha, view.poiBlips, ui::minimapPoiBlipUv);
+
     // Party and raid members (orig: 0x0057FF70): class blips after the tiles and before the arrows.
-    drawPartyBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
-                   {view.position.x, view.position.y}, item.alpha, view.blips);
+    drawBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
+              {view.position.x, view.position.y}, item.alpha, view.blips, ui::minimapBlipUv);
+
+    // Tracked objects (orig: 0x00580380 with source 0 and 1) follow the party blips and precede the arrows; the
+    // client's source-1 records are 0xB0/0xFF (MinimapBlip::brightness).
+    drawBlips(*m_draw, masks.get("Interface\\Minimap\\ObjectIcons"), pixels, w, radius,
+              {view.position.x, view.position.y}, item.alpha, view.trackedBlips, ui::minimapTrackedBlipUv);
 
     // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the
     // client turns its UVs with the player's facing and leaves the 40x40 quad where it is (0x0057BCC0 ->
