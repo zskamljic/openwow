@@ -135,6 +135,28 @@ The four tiles are a 2x2 block of ADT tiles (533.333 yards) around the player:
   mask's `(p - (centre - r)) / 2r`, and its position in the frame `W * (u - (cu - r)) / 2r` across and
   `W - W * (v - (cv - r)) / 2r` up (`W` the frame's width times this+0x7C: the map is square, its height unused).
 
+### Tile loading is synchronous (T-0430)
+
+`CGMinimapFrame_Draw` 0x00581E80 calls `Minimap_PlaceTiles` 0x007F5BA0 (its only caller is the draw), which calls
+`Minimap_PlaceOutdoorBlock` 0x007F5930 (its only caller is 0x007F5BA0); when the 2x2 block changes, that calls
+`Minimap_LoadOutdoorTiles` 0x007F5760 (its only caller is 0x007F5930) **in the same draw**. 0x007F5760 builds the
+tile's texture name with `Minimap_TileTextureName`, sets the slot's flag value 2 (loading), calls the texture loader
+0x004B9760 with `Textures\Minimap\<md5translate value>`, stores the returned texture in the slot and sets flag
+value 4 (loaded), then releases its temporaries (0x0047C500) before returning. The loader itself resolves the file
+through MPQ lookups (0x004B6FA0/0x004B95B0) and returns the texture on the same call stack. No queue, worker,
+callback or deferred continuation appears in this path: **the client loads minimap tiles synchronously on the frame
+that changes the block**. Indoor tiles take the same synchronous route through `Minimap_LoadIndoorTile` 0x007F5070
+(the same 0x004B9760 call).
+
+Decompiled with `tools/ghidra.sh q 'decompile 0x007F5760' 'decompile 0x007F5930' 'decompile 0x007F5070'` (output
+`/tmp/opencode/t0430-ghidra-tiles.txt`; helper and caller queries in `/tmp/opencode/t0430-ghidra-helpers.txt` and
+`/tmp/opencode/t0430-ghidra-callers.txt`). This is static decompilation, not a live original-client comparison.
+
+Measured before any change (docs/perf.md, commit 5d23a19): a Goldshire -> Darnassus teleport and a walk across the
+ADT row boundary at x = -9066.667 produced **no frame over 33 ms from minimap tile loads**. The teleport's slow frames
+were in the server/map-transfer (873 ms), world-streaming (80-113 ms) and publish (103 ms) phases; its largest render
+phase was 20.1 ms. The edge walk's max was 29.90 ms. Following the task's gate, no worker/prefetch was added.
+
 ### md5translate (0x007F6540)
 
 `Textures\Minimap\md5translate.trs`, read at world load: lines (String_NextToken on "\r\n");
