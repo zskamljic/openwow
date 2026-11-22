@@ -109,9 +109,10 @@ inline constexpr float kMinimapBlipSize = 0.0375f;
 /// then ORs every hit into a bitmask and appends every name to one tooltip - there is no closest-blip choice.
 /// Ours tests one third of each drawn blip's square (the client's 0x00A11F94 hit size vs its 0x00A11F90 quad);
 /// the first hit stands in for the single line we show. `ringFrom` skips members drawn as ring arrows (0x007F3F40);
-/// 0 tests every blip.
+/// 0 tests every blip. With `rotate`, each position is turned by `facing` first, matching the drawn blip (T-0426).
 [[nodiscard]] std::optional<std::size_t> minimapBlipAt(glm::vec2 cursor, glm::dvec2 center, float radiusYards,
-                                                       std::span<const MinimapBlip> blips, float ringFrom = 0.0f);
+                                                       std::span<const MinimapBlip> blips, float ringFrom = 0.0f,
+                                                       float facing = 0.0f, bool rotate = false);
 
 /// The POIIcons atlas (orig: Minimap_LoadTextures @ 0x005832F0): 0xC4 = 14x14 cells of 18x18 pixels in the 256-pixel
 /// texture (0x00A120B0 is 18.0f; FUN_004C4E10 rounds 0xC4 up to 14 columns). The client insets a cell's top and left

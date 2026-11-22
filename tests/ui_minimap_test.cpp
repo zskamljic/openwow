@@ -59,6 +59,17 @@ TEST_CASE("minimap: rotateMinimap turns the map square by the facing") {
     CHECK(fromRotation.y == doctest::Approx(fromAngle.y));
 }
 
+TEST_CASE("minimap: hover follows blips moved by rotateMinimap") {
+    // T-0494's hit test must use the same view matrix as T-0493's draw pass: a blip drawn east of the player with
+    // no rotation moves below the player at a quarter turn, and the tooltip has to follow it.
+    const std::array<ow::ui::MinimapBlip, 1> blips{ow::ui::MinimapBlip{.world = {0.0, -50.0}, .name = "Owshield"}};
+    const glm::dvec2 player{0.0, 0.0};
+    constexpr float kQuarter = std::numbers::pi_v<float> * 0.5f;
+    CHECK(ow::ui::minimapBlipAt({0.75f, 0.5f}, player, 100.0f, blips) == 0);
+    CHECK_FALSE(ow::ui::minimapBlipAt({0.75f, 0.5f}, player, 100.0f, blips, 0.0f, kQuarter, true).has_value());
+    CHECK(ow::ui::minimapBlipAt({0.5f, 0.75f}, player, 100.0f, blips, 0.0f, kQuarter, true) == 0);
+}
+
 TEST_CASE("minimap: the player arrow's UVs turn with the facing") {
     // Live 3.3.5a Texture:GetTexCoord() at facing 3.14 was UL (1.208232, 1.205980), LL (1.205980, -0.208232),
     // UR (-0.205980, 1.208232), LR (-0.208232, -0.205980): the 8 values are UL, LL, UR, LR (0x0048E170's

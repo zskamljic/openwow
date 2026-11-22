@@ -1354,10 +1354,12 @@ void GameUi::updateMinimapTooltip() {
     const float width = rect ? rect->right - rect->left : 0.0f;
     const bool onMap = view != nullptr && rect && width > 0.0f && minimap->shown() && env.mouseX >= rect->left &&
                        env.mouseX < rect->right && env.mouseY >= rect->top - width && env.mouseY < rect->top;
+    // The tooltip follows the blips the draw pass placed; read the same CVar at update time (T-0426).
+    const bool rotate = iface.cvars().getBool("rotateMinimap").value_or(false);
     const auto hit = onMap && !view->blips.empty()
                          ? ui::minimapBlipAt({(env.mouseX - rect->left) / width, (rect->top - env.mouseY) / width},
                                              {view->position.x, view->position.y}, ui::minimapRadius(env.minimap.zoom),
-                                             view->blips, ui::kMinimapRingFrom)
+                                             view->blips, ui::kMinimapRingFrom, view->facing, rotate)
                          : std::nullopt;
     // An unowned tooltip (or one another frame owns) is none of this frame's business: the client's frame
     // leave/hide 0x0048F620 only clears the tooltip it owns.

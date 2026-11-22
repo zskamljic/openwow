@@ -294,6 +294,8 @@ the original's POI/tracking arrays yet, so both start empty: the draw rules are 
 quad about the map square's centre with `ow::ui::minimapRotatePoint` while keeping the tile's and mask's texture
 coordinates at their unrotated corner (orig: 0x0057D5F0). The blip and ring-arrow passes turn the same way; the ring
 pass uses `angle - facing` as the client's does (0x00580AE0), and the arrow's UV angle becomes 0 (0x0057BCC0).
+T-0494's mouse-over hit test applies the same turn, so the tooltip follows the blip that was drawn.
 `Draw2d::maskedImage` gained a four-corner overload so a turned quad keeps its own mask coordinates. Doctests cover
-the rotation, its inverse and the ring-arrow identity; no live original-client comparison was made for this slice.
+the rotation, its inverse, the ring-arrow identity and the rotated hover; no live original-client comparison was
+made for this slice.
 Neither the compass texture nor indoor tile selection has a host data feed yet.
