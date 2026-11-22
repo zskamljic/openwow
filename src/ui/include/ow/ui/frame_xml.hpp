@@ -43,6 +43,8 @@ public:
 private:
     Frame* createFrameFromLua(std::string_view type, std::string_view name, Frame* parent,
                               std::string_view inherits) override;
+    Region* createRegionFromLua(std::string_view type, std::string name, Frame& parent, DrawLayer layer,
+                                std::string_view inherits) override;
     bool runLua(std::string_view path, LoadLog& log);
     void loadTopLevel(const XmlNode& element, std::string_view path, LoadLog& log);
     void addVirtual(const XmlNode& element, LoadLog& log);

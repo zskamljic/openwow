@@ -851,6 +851,10 @@ the **number 1 or 0** (never nil).
 
 ### `0x00ac1550` (85 entries)
 
+`CreateTexture` (0x004a2010) and `CreateFontString` (0x004a2240) take `[name[, layer[, inherits]]]`: an
+unknown layer name leaves ARTWORK, and `inherits` is read only when it is a string (a FontString prefers a
+Font object). The full rules, errors and addresses are in `docs/re/ui.md`, "Regions from Lua" (T-0480).
+
 | Lua name | function |
 |---|---|
 | `GetTitleRegion` | `0x0049e5b0` |

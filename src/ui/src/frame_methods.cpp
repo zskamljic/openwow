@@ -1245,13 +1245,48 @@ int getNumRegions(lua_State* L) {
     return 1;
 }
 
-// CreateTexture / CreateFontString([name[, layer[, inherits]]]). Region templates are T-0114's.
+// CreateTexture / CreateFontString([name[, layer[, inherits]]]) (orig: Script_CreateTexture 0x004A2010,
+// Script_CreateFontString 0x004A2240; docs/re/ui.md). The layer is parsed by FrameXML_ParseDrawLayer
+// (0x00814F60) and defaults to ARTWORK; an unknown name leaves that default. Argument 4 counts only when
+// it is a string (lua_type 4): a FontString first tries a Font object (0x00496F70), then both try a
+// virtual region template (0x00812CE0), with the client's two Lua errors.
 int createRegion(lua_State* L, std::string_view type) {
     Frame& frame = frameSelf(L);
     FrameScript const& script = owner(L);
     const std::string name = (lua_isstring(L, 2) != 0) ? resolveParentName(lua_tostring(L, 2), &frame) : std::string{};
-    Region& region = script.registry().createRegion(type, name, frame);
-    script.push(region);
+    DrawLayer layer = DrawLayer::Artwork;
+    if (lua_isstring(L, 3) != 0) {
+        layer = parseDrawLayer(lua_tostring(L, 3)).value_or(layer);
+    }
+    const bool hasInherits = lua_type(L, 4) == LUA_TSTRING;
+    const std::string inherits = hasInherits ? lua_tostring(L, 4) : std::string{};
+    const FontObject* font = type == "FontString" && hasInherits ? script.registry().findFont(inherits) : nullptr;
+    const char* method = type == "Texture" ? "CreateTexture" : "CreateFontString";
+    if (hasInherits && font == nullptr) {
+        const Template* entry = script.registry().findTemplate(inherits);
+        if (entry == nullptr) {
+            return lua::raise(L, "{}:{}(): Couldn't find inherited node \"{}\"", displayName(frame), method, inherits);
+        }
+        if (entry->inUse) {
+            return lua::raise(L, "{}:{}(): Recursively inherited node \"{}\"", displayName(frame), method, inherits);
+        }
+    }
+    // The loader is the client's creation path for a templated region: it applies the template's font,
+    // look and layout, then the region's PostLoadXML. Plain regions and font objects do neither.
+    FrameFactory* factory = script.frameFactory();
+    Region* region = nullptr;
+    if (hasInherits && font == nullptr && factory != nullptr) {
+        region = factory->createRegionFromLua(type, name, frame, layer, inherits);
+    } else {
+        region = &script.registry().createRegion(type, name, frame);
+        region->layer = layer;
+        if (font != nullptr) {
+            region->font = font->spec;
+            region->fontObject = font->name();
+            script.updateTextSize(*region);
+        }
+    }
+    script.push(*region);
     return 1;
 }
 int createTexture(lua_State* L) { return createRegion(L, "Texture"); }

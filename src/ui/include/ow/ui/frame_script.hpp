@@ -45,11 +45,16 @@ class GameWorld;
 class LoadLog;
 struct StatTables;
 
-/// Makes frames for CreateFrame: the XML loader, which knows how to apply templates.
+/// Makes the objects Lua creates with CreateFrame/CreateTexture/CreateFontString: the XML loader, which
+/// knows how to apply templates (the client's own creation path for all three, T-0480).
 class FrameFactory {
 public:
     virtual Frame* createFrameFromLua(std::string_view type, std::string_view name, Frame* parent,
                                       std::string_view inherits) = 0;
+    /// A region from CreateTexture/CreateFontString with an XML template (never called for a plain
+    /// region, whose Create* does not run the region's PostLoadXML). `inherits` is non-empty.
+    virtual Region* createRegionFromLua(std::string_view type, std::string name, Frame& parent, DrawLayer layer,
+                                        std::string_view inherits) = 0;
 
 protected:
     FrameFactory() = default;

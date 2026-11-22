@@ -715,3 +715,100 @@ TEST_CASE("frame methods: SetAlphaGradient answers as the original's text object
     INFO(errors(ui));
     CHECK(errors(ui).find("Usage: GText:SetAlphaGradient(start, length)") != std::string::npos);
 }
+
+// T-0480: orig Script_CreateTexture 0x004A2010 / Script_CreateFontString 0x004A2240. The layer is the
+// third argument (FrameXML_ParseDrawLayer 0x00814F60, default ARTWORK); the fourth names either a Font
+// object (FontStrings only, 0x00496F70) or a virtual region template (0x00812CE0). A plain Create* does not
+// run PostLoadXML (0x004830E0/0x004836D0), but a templated one does.
+TEST_CASE("frame methods: CreateTexture/CreateFontString take a layer, a font and a template") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Font name="T0480Font" virtual="true" font="ARIALN.TTF">
+    <FontHeight><AbsValue val="23"/></FontHeight>
+    <Color r="1" g="0" b="0"/>
+  </Font>
+  <FontString name="T0480StringTemplate" virtual="true" inherits="T0480Font"/>
+  <Texture name="T0480TextureTemplate" virtual="true">
+    <Color r="0" g="1" b="0"/>
+  </Texture>
+  <Frame name="T0480Host"/>
+  <Script>
+    local f = T0480Host
+    local plain = f:CreateTexture()
+    local overlay = f:CreateTexture(nil, "overlay")
+    local unknownLayer = f:CreateTexture(nil, "NOPE")
+    local templated = f:CreateTexture(nil, "BACKGROUND", "T0480TextureTemplate")
+    local numericInherits = f:CreateTexture(nil, "HIGHLIGHT", 7)
+    local fontName = f:CreateFontString(nil, nil, "T0480Font")
+    local fontTemplate = f:CreateFontString(nil, "OVERLAY", "T0480StringTemplate")
+    local plainString = f:CreateFontString()
+    A = table.concat({plain:GetDrawLayer(), overlay:GetDrawLayer(), unknownLayer:GetDrawLayer(),
+                      templated:GetDrawLayer(), numericInherits:GetDrawLayer(),
+                      fontName:GetDrawLayer(), fontTemplate:GetDrawLayer(), plainString:GetDrawLayer()}, ",")
+    B1 = templated:GetTexture() or "nil"
+    B2 = fontName:GetFontObject():GetName()
+    B3 = fontTemplate:GetFontObject():GetName()
+    B4 = select(2, fontName:GetFont())
+    B5 = select(2, fontTemplate:GetFont())
+    local noFontObject = plainString:GetFontObject()
+    B6 = noFontObject and "set" or "nil"
+    C = table.concat({tostring(plain:GetNumPoints()), tostring(templated:GetNumPoints()),
+                      tostring(fontName:GetNumPoints()), tostring(fontTemplate:GetNumPoints())}, ",")
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    // Case-insensitive layer names; an unknown name leaves the client's default, and a non-string 4th
+    // argument is ignored (the client tests lua_type == LUA_TSTRING, not lua_isstring).
+    CHECK(ui.global("A") == "ARTWORK,OVERLAY,ARTWORK,BACKGROUND,HIGHLIGHT,ARTWORK,OVERLAY,ARTWORK");
+    CHECK(ui.global("B1") == "SolidTexture");
+    CHECK(ui.global("B2") == "T0480Font");
+    CHECK(ui.global("B3") == "T0480Font");
+    CHECK(ui.global("B4") == "23");
+    CHECK(ui.global("B5") == "23");
+    CHECK(ui.global("B6") == "nil");
+    // PostLoadXML anchors a templated region without points: SetAllPoints sets TOPLEFT + BOTTOMRIGHT
+    // (0x0048A3E0), a FontString one point; the plain Lua regions keep 0.
+    CHECK(ui.global("C") == "0,2,0,1");
+    CHECK(ui.vm.errors().empty());
+}
+
+// T-0480: the client's two errors from FrameXML_AcquireTemplate (0x00812CE0), prefixed with the frame's
+// name (its self object's vfunc +4, 0x004A81B0, falling back to "<unnamed>").
+TEST_CASE("frame methods: CreateFontString/CreateTexture reject missing and recursive templates") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <FontString name="T0480Loop" virtual="true"/>
+  <Frame name="T0480Errors"/>
+  <Script>
+    local f = T0480Errors
+    local ok, err = pcall(function() f:CreateFontString(nil, nil, "NoSuchTemplate") end)
+    A = tostring(ok) .. "|" .. tostring(err)
+    local ok2, err2 = pcall(function() f:CreateTexture(nil, nil, "NoSuchTemplate") end)
+    B = tostring(ok2) .. "|" .. tostring(err2)
+    local ok3, err3 = pcall(function() f:CreateFontString(nil, nil, "") end)
+    C = tostring(ok3) .. "|" .. tostring(err3)
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.global("A").contains("T0480Errors:CreateFontString(): Couldn't find inherited node \"NoSuchTemplate\""));
+    CHECK(ui.global("B").contains("T0480Errors:CreateTexture(): Couldn't find inherited node \"NoSuchTemplate\""));
+    CHECK(ui.global("C").contains("T0480Errors:CreateFontString(): Couldn't find inherited node \"\""));
+    CHECK(ui.vm.errors().empty()); // pcall caught them
+
+    // The recursion guard belongs to the template's lookup entry (inUse at +0x20).
+    ow::ui::Template* loop = ui.registry.findTemplate("T0480Loop");
+    REQUIRE(loop != nullptr);
+    loop->inUse = true;
+    REQUIRE(ui.vm.run(R"(
+local f = T0480Errors
+local ok, err = pcall(function() f:CreateFontString(nil, nil, "T0480Loop") end)
+D = tostring(ok) .. "|" .. tostring(err)
+local ok2, err2 = pcall(function() f:CreateTexture(nil, nil, "T0480Loop") end)
+E = tostring(ok2) .. "|" .. tostring(err2)
+)",
+                      "test"));
+    loop->inUse = false;
+    CHECK(ui.global("D").contains("T0480Errors:CreateFontString(): Recursively inherited node \"T0480Loop\""));
+    CHECK(ui.global("E").contains("T0480Errors:CreateTexture(): Recursively inherited node \"T0480Loop\""));
+    CHECK(ui.vm.errors().empty());
+}

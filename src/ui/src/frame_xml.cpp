@@ -74,6 +74,20 @@ template <typename Fn> bool withTemplate(FrameRegistry& registry, std::string_vi
     return true;
 }
 
+// CSimpleFont_LoadXML (0x00497070) sets the font object from `inherits`, including when the name is a
+// virtual FontString whose own inherits names the font (T-0480). The recursion guard is the template's.
+void inheritFontObject(FrameRegistry& registry, std::string_view name, std::string& out) {
+    if (out.empty() && !name.empty()) {
+        if (registry.findFont(name) != nullptr) {
+            out = name;
+        } else {
+            withTemplate(registry, name, [&](const XmlNode& base) {
+                forEachInherited(base, [&](std::string_view next) { inheritFontObject(registry, next, out); });
+            });
+        }
+    }
+}
+
 const std::string* nonEmpty(const std::string* value) { return value != nullptr && !value->empty() ? value : nullptr; }
 
 // A number attribute; absent or empty reads as 0.
@@ -162,6 +176,22 @@ Frame* FrameXmlLoader::createFrameFromLua(std::string_view type, std::string_vie
     }
     LoadLog ignored; // the client's CreateFrame reports to the Lua caller, not to a load log
     return createFrame(m_registry.keep(std::move(node)), parent, ignored);
+}
+
+// CreateTexture/CreateFontString with `inherits` (orig: Script_CreateTexture 0x004A2010,
+// Script_CreateFontString 0x004A2240): the same template and font application as their XML, followed by
+// PostLoadXML (0x004830E0/0x004836D0). A plain Create* never reaches this method and keeps its 0 points.
+Region* FrameXmlLoader::createRegionFromLua(std::string_view type, std::string name, Frame& parent, DrawLayer layer,
+                                            std::string_view inherits) {
+    XmlNode node;
+    node.name = std::string(type);
+    if (!name.empty()) {
+        node.attributes.emplace_back("name", std::move(name));
+    }
+    node.attributes.emplace_back("inherits", std::string(inherits));
+    LoadLog ignored;
+    const XmlNode& kept = m_registry.keep(std::move(node));
+    return &loadRegion(parent, kept, type, ignored, layer);
 }
 
 bool FrameXmlLoader::loadToc(std::string_view tocPath, LoadLog& log) {
@@ -988,11 +1018,7 @@ Region& FrameXmlLoader::loadRegion(Frame& frame, const XmlNode& node, std::strin
     forEachInherited(node, [&](std::string_view name) { withTemplate(m_registry, name, apply); });
     apply(node);
     if (fontString) {
-        forEachInherited(node, [&](std::string_view name) {
-            if (m_registry.findFont(name) != nullptr && region.fontObject.empty()) {
-                region.fontObject = name;
-            }
-        });
+        forEachInherited(node, [&](std::string_view name) { inheritFontObject(m_registry, name, region.fontObject); });
         loadFont(region.font, node, region.name(), log);
         m_script.updateTextSize(region);
     }

@@ -493,6 +493,29 @@ horizTile/vertTile. Details the original showed:
 - a button with `text=` and no `<ButtonText>` makes its FontString after its textures;
 - ModelFFX answers GetObjectType "Model".
 
+**Regions from Lua** (T-0480). `Script_CreateTexture` (0x004A2010) and `Script_CreateFontString` (0x004A2240)
+read the same optional arguments, `[name[, layer[, inherits]]]`:
+- arg 2 is a string (numbers coerce through 0x0084E0E0); a non-empty name goes through 0x0048B6C0, with
+  `$parent` resolved as for XML.
+- arg 3 goes through `lua_isstring` (numbers coerce) and then `FrameXML_ParseDrawLayer` (0x00814F60,
+  case-insensitive over BACKGROUND/BORDER/ARTWORK/OVERLAY/HIGHLIGHT). The local starts at 2 (ARTWORK),
+  and an unknown name leaves it: no error for a bad layer.
+- arg 4 counts only when `lua_type(4) == 4` (LUA_TSTRING strictly; `lua_isstring`'s numbers, tables and nil
+  are ignored). A FontString first asks FUN_00496F70(0) for a **Font object** of that name (case-insensitive
+  hash lookup, 0x0055F4D0) and applies it with SetFontObject (0x00485160). Otherwise both types call
+  `FrameXML_AcquireTemplate` (0x00812CE0) for a virtual Texture/FontString: an unknown name raises
+  `%s:CreateTexture(): Couldn't find inherited node "%s"` (or `CreateFontString`), and one already in use
+  raises `%s:CreateTexture(): Recursively inherited node "%s"`. `%s` is the frame's name from its self object's
+  vfunc +4 (the wrapper at 0x004A81B0, misnamed `Client_GetTimeManager` in the symbol DB), `<unnamed>` when empty.
+
+The object is constructed with RTTI 0x0095D110, initialised with the layer (0x00484470 / 0x00485240), and bound
+at 0x00819880. With a template, the template node is applied through its LoadXML (vfunc +4), released with
+0x00812D20 and the region's PostLoadXML runs (0x004830E0 for a Texture, 0x004836D0 for a FontString). Without
+one, PostLoadXML is **not** called, so a plain `CreateTexture()` has 0 points; with it, SetAllPoints sets
+TOPLEFT and BOTTOMRIGHT (0x0048A3E0) and an unanchored FontString gets one point from its `justifyH`.
+`CSimpleFont_LoadXML` (0x00497070) also takes a font object from an inherited virtual FontString's own
+`inherits`, so `GetFontObject()` names that font, not the template.
+
 **The order** (`ow::ui::DrawList`, frame_draw.hpp): visible frames by strata, then level, then the order they
 were made; in each, the layers bottom up, a layer's textures before its font strings (a button's text is its
 first region, yet shows over its textures), then region order. The HIGHLIGHT layer draws only for the frame
@@ -1235,8 +1258,8 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
   object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
-- CreateFontString/CreateTexture take no layer or template (T-0480); fonts are rasterised without the frame's
-  effective scale (T-0478); scroll frames neither scroll nor clip (T-0479).
+- Fonts are rasterised without the frame's effective scale (T-0478); scroll frames neither scroll nor clip
+  (T-0479). CreateFontString/CreateTexture now take a layer, a font object and a virtual region template (T-0480).
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
   `EnumerateFrames` does not see them - the client counts regions separately too.
 - The add-on checks (dependencies, `## Interface`, SavedVariables) and taint on templates (the
