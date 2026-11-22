@@ -107,7 +107,8 @@ struct PathPosition {
 
 // Server messages to our own mover that must be acknowledged (handler 0x00732450 ->
 // FUN_007307A0): packed GUID, u32 counter, then per opcode a MovementInfo (MSG_MOVE_TELEPORT_ACK),
-// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first), a knockback or nothing.
+// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first), a knockback or nothing (root,
+// hover, water walk and can-transition-between-swim-and-fly 0x33E/0x33F, T-0465).
 struct ForcedMove {
     std::uint64_t guid = 0;
     std::uint32_t counter = 0;
@@ -118,14 +119,17 @@ struct ForcedMove {
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,
                                                                      std::span<const std::uint8_t> payload);
 
-// The state SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK and
-// SMSG_MOVE_SET/UNSET_HOVER impose on *our* mover, and the ack opcode the server expects for it
-// (orig: Unit_HandleForcedMove 0x007307A0 -> 0x006EF060 / 0x006EED70 / 0x006EEEF0, which queue
-// the change; the ack goes out once it is applied). Empty for any other opcode.
+// The state SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK, SMSG_MOVE_SET/UNSET_HOVER and
+// SMSG_MOVE_SET/UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY impose on *our* mover, and the ack opcode the
+// server expects for it (orig: Unit_HandleForcedMove 0x007307A0 -> 0x006EF060 / 0x006EED70 / 0x006EEEF0 /
+// 0x006EF150, which queue the change; the ack goes out once it is applied). Empty for any other opcode.
+// The last pair is MovementFlags2 rather than MovementFlags: 0x33E/0x33F set/clear 0x4000 there.
 struct ForcedFlagChange {
     std::uint32_t set = 0;
     std::uint32_t clear = 0;
     std::uint32_t ackOpcode = 0;
+    std::uint16_t set2 = 0;
+    std::uint16_t clear2 = 0;
 };
 [[nodiscard]] std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t opcode);
 
@@ -137,8 +141,14 @@ struct ForcedFlagChange {
 
 // The opcodes the two above answer for, in opcode order (Session registers a handler for each).
 inline constexpr std::array kForcedFlagOpcodes{
-    opcode::SMSG_MOVE_WATER_WALK,  opcode::SMSG_MOVE_LAND_WALK,   opcode::SMSG_MOVE_SET_HOVER,
-    opcode::SMSG_MOVE_UNSET_HOVER, opcode::SMSG_MOVE_SET_CAN_FLY, opcode::SMSG_MOVE_UNSET_CAN_FLY,
+    opcode::SMSG_MOVE_WATER_WALK,
+    opcode::SMSG_MOVE_LAND_WALK,
+    opcode::SMSG_MOVE_SET_HOVER,
+    opcode::SMSG_MOVE_UNSET_HOVER,
+    opcode::SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY,
+    opcode::SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY,
+    opcode::SMSG_MOVE_SET_CAN_FLY,
+    opcode::SMSG_MOVE_UNSET_CAN_FLY,
 };
 inline constexpr std::array kSplineMoveStateOpcodes{
     opcode::SMSG_SPLINE_MOVE_UNROOT,          opcode::SMSG_SPLINE_MOVE_FEATHER_FALL,
@@ -212,9 +222,12 @@ void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildSpeedChangeAck(std::uint64_t guid, std::uint32_t counter,
                                                             const MovementInfo& movement, float speed);
 // CMSG_MOVE_SET_CAN_FLY_ACK (0x345), CMSG_MOVE_WATER_WALK_ACK (0x2D0), CMSG_MOVE_HOVER_ACK
-// (0x0F6): packed guid, u32 counter, MovementInfo, then a float that is 1.0 when the server is
-// setting the flag and 0.0 when it is clearing it (captures/2026-10-11-185601.owpk: the two set
-// acks end 00 00 80 3f, all 45 clear acks 00 00 00 00). AzerothCore reads it as a u32 `isApplied`.
+// (0x0F6) and CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK (0x340): packed guid, u32 counter,
+// MovementInfo, then a float that is 1.0 when the server is setting the flag and 0.0 when it is clearing
+// it (captures/2026-10-11-185601.owpk: the two can-fly set acks end 00 00 80 3f, all 45 clear acks
+// 00 00 00 00). 0x340 shares the layout statically: CGUnit_C_OnMoveEvent 0x007413F0 ->
+// CGUnit_C_BuildMovePacket 0x0071EF80, with 0x340 in the counter/MovementInfo/float opcode sets
+// 0x00990370 / 0x00990420 / 0x007151F0 (T-0465). AzerothCore reads the float as a u32 `isApplied`.
 [[nodiscard]] std::vector<std::uint8_t> buildMoveFlagAck(std::uint64_t guid, std::uint32_t counter,
                                                          const MovementInfo& movement, bool applied);
 

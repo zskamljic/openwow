@@ -161,9 +161,10 @@ and without the face-on rule, ours climbs the plinth and sticks there.
 **Differences from the client (deliberate or not yet RE'd):**
 - **Not loaded yet:** where the terrain tile isn't loaded, the player keeps its height. The client falls
   when its cache is empty, but it never runs before its tiles are in.
-- **Not implemented:** water walking (the query flag 0x10000, T-0464) and MovementFlags2 0x4000, which lets a flier
-  dive into water (T-0465). Other units' walkable limit (cos 80) and step height (2.0) are not used: openwow moves
-  only its own player with collision; the server places the rest.
+- **Not implemented:** water walking (the query flag 0x10000, T-0464) and the actual swim↔fly transition once a
+  flier is submerged (T-0465 only removes the liquid from the query; it does not swap the movement mode). Other
+  units' walkable limit (cos 80) and step height (2.0) are not used: openwow moves only its own player with
+  collision; the server places the rest.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
   and back along the view, a frustum pull-in, and a 1/9-yard margin.
 
@@ -213,9 +214,9 @@ openwow: `PlayerController::moveHovering` and `hoverGround`, `hover` and `hoverH
 Flying moves with the swim step, so it slides along what it meets. `CMovement_CollisionQueryFlags` (0x0075E3D0) adds
 two kinds of triangles to a flier's query:
 - **0x20000, the liquids' surfaces**, as the query returns them (facing up; the swim ceiling negates the same
-  triangles). A flier coming down on water stops on its surface and flies along it, as on the ground. The bit is left
-  out with MovementFlags2 0x4000 ("can transition between swim and fly": the move events 0x38/0x39 in 0x006ED0F0 set
-  and clear it, acked with 0x340; AzerothCore never sends SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY).
+  triangles). A flier coming down on water stops on its surface and flies along it, as on the ground. The decompiled
+  branch is exact (0x0075E3D0): for `flags & 0x2000000` (Flying) the function returns `base | 0x200` when
+  `flags2 & 0x4000` is set, and `base | 0x20200` otherwise. `base` is 0x100111 for a locally controlled unit.
 - **0x200, the flight bounds:** each ADT's MFBO chunk (found through MHDR: flags 0x1, the offset at 0x24, 0x007D6EF0),
   a ceiling and a floor of 3x3 heights in whole yards, the corners half a tile apart from the tile's high corner.
   `CMap_QueryFlightBounds` (0x007A4590) fans each plane into 8 triangles around the middle corner, the ceiling's facing
@@ -224,6 +225,25 @@ two kinds of triangles to a flier's query:
 
 openwow: `PlayerController::gatherFlightCollision`, `TerrainCollision::flightBoundTriangles`,
 `formats::AdtFile::flightBounds`. Our terrain liquid triangles face down, so the flier's gather turns them over.
+
+**The 0x4000 bit and its ack (T-0465, static RE).** `Unit_HandleForcedMove` (0x007307A0) reads a packed GUID and a
+u32 counter and dispatches 0x33E SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY to 0x006EF150(set=1) and 0x33F
+SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY to 0x006EF150(set=0); the packets have no other payload.
+0x006EF150 queues move event `0x39 - (set ? 1 : 0)`, i.e. 0x38 to set and 0x39 to clear, with the counter at event+0x4C
+and event+0x51 = 1. In `CGUnit_ApplyMoveEvent` (0x006ED0F0) case 0x38 does `flags2 |= 0x4000` (CMovement+0x48) and
+case 0x39 `flags2 &= ~0x4000`; both call `CGUnit_C_OnMoveEvent` (0x007413F0) at 0x006ED334 with ack opcode 0x340,
+the applied float 1.0f / 0.0f, and the counter. The ack layout is the same as the can-fly ack 0x345:
+packed GUID, u32 counter, MovementInfo, float applied. `CGUnit_C_SendMovePacket` (0x0071F0C0) and
+`CGUnit_C_BuildMovePacket` (0x0071EF80) put the counter for opcodes in 0x00990370, the MovementInfo for those in
+0x00990420, and the trailing float for those in 0x007151F0; 0x340 is in all three sets alongside 0x345. The
+MovementInfo the client writes already carries the new flags2 bit. `MovementInfo_PutForOpcode` (0x007164B0) has no
+0x340-specific fields (only opcode 199 writes just the time).
+
+openwow: `ow::net::forcedFlagChange` maps 0x33E/0x33F to flags2 0x4000 and CMSG 0x340; `Session::onForcedFlagChange`
+keeps it in `Session::m_moverFlags2` (and so in every subsequent MovementInfo), and `OnlineContext` copies it to
+`PlayerController::canTransitionSwimFly`, where `gatherFlightCollision` skips `m_liquidCollision`. AzerothCore never
+sends these opcodes, so the packets and the ack are checked by doctest against the decompiled rules, not against a
+client capture or a live server.
 
 **Checked against the original (2026-11-18, Owcastbar, packets compared):** with `.aura 11010` (Hover) on the Lake
 Everstill bridge both float at 72.64 over the 71.64 deck, keep it walking, send no jump; after `.gm fly on` over the

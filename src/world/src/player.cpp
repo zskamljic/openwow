@@ -1462,10 +1462,12 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
     }
 }
 
-// orig: CMovement_CollisionQueryFlags 0x0075E3D0: Flying adds 0x200, the flight bounds (TerrainCollision::
-// flightBoundTriangles), and 0x20000, the liquids' surfaces as they are (facing up), unless MovementFlags2 0x4000 (can
-// transition between swim and fly: the move events 0x38/0x39 in 0x006ED0F0, SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_
-// SWIM_AND_FLY; AzerothCore never sends it, and we don't handle it yet). So a flier stops on the water as on ground.
+// orig: CMovement_CollisionQueryFlags 0x0075E3D0: for Flying it returns base | 0x200 when MovementFlags2 0x4000
+// is set (only the MFBO flight bounds, TerrainCollision::flightBoundTriangles), otherwise base | 0x20200 - the
+// 0x20000 liquids' surfaces as they are (facing up) too. That bit comes from move event 0x38/0x39 in
+// CGUnit_ApplyMoveEvent 0x006ED0F0 (SMSG_MOVE_SET/UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY 0x33E/0x33F, acked with
+// 0x340); AzerothCore never sends those opcodes, so this is static RE, not a live comparison. Without the bit a
+// flier stops on the water as on ground.
 void PlayerController::gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi) {
     if (!m_flying) {
         return;
@@ -1473,7 +1475,7 @@ void PlayerController::gatherFlightCollision(const glm::vec3& lo, const glm::vec
     if (m_flightBounds) {
         m_flightBounds(m_position, lo, hi, m_triangles);
     }
-    if (m_liquidCollision) {
+    if (m_liquidCollision && !canTransitionSwimFly) {
         // The client's liquid triangles face up as the query gives them (the swim ceiling negates them); ours come in
         // either winding (gatherLiquidCeiling), so turn the down-facing ones over.
         const auto first = static_cast<std::ptrdiff_t>(m_triangles.size());

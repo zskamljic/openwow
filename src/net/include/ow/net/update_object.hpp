@@ -96,6 +96,9 @@ inline constexpr std::uint32_t FallingSlow = 0x20000000;
 inline constexpr std::uint32_t Hover = 0x40000000;
 inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;  // flags2
 inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
+// Can transition between swim and fly (SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY 0x33E, move event 0x38
+// in CGUnit_ApplyMoveEvent 0x006ED0F0): with it a flier's collision query drops the liquids (T-0465).
+inline constexpr std::uint16_t CanTransitionSwimAndFly2 = 0x4000;
 } // namespace movement_flag
 // NOLINTEND(readability-identifier-naming)
 

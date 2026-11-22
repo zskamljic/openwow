@@ -195,6 +195,24 @@ std::optional<ForcedFlagChange> forcedFlagChange(std::uint32_t op) {
         return ForcedFlagChange{.set = Hover, .clear = SplineElevation, .ackOpcode = opcode::CMSG_MOVE_HOVER_ACK};
     case opcode::SMSG_MOVE_UNSET_HOVER:
         return ForcedFlagChange{.set = 0, .clear = Hover, .ackOpcode = opcode::CMSG_MOVE_HOVER_ACK};
+    // orig 0x007307A0 -> 0x006EF150: packed guid, u32 counter, nothing else; set queues move event 0x38
+    // (CMovement+0x48 |= 0x4000), clear event 0x39 (&= ~0x4000), both acked with 0x340 and 1.0f / 0.0f.
+    case opcode::SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY:
+        return ForcedFlagChange{
+            .set = 0,
+            .clear = 0,
+            .ackOpcode = opcode::CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK,
+            .set2 = CanTransitionSwimAndFly2,
+            .clear2 = 0,
+        };
+    case opcode::SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY:
+        return ForcedFlagChange{
+            .set = 0,
+            .clear = 0,
+            .ackOpcode = opcode::CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK,
+            .set2 = 0,
+            .clear2 = CanTransitionSwimAndFly2,
+        };
     default: return std::nullopt;
     }
 }

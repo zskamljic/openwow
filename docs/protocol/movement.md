@@ -155,6 +155,14 @@ all 45 clear acks `00 00 00 00`):
 | `SMSG_MOVE_LAND_WALK` 0x0DF | clear WaterWalking | `0x006EED70` | the same ack, `f32 0.0` |
 | `SMSG_MOVE_SET_HOVER` 0x0F4 | set Hover (0x40000000), clear SplineElevation | `0x006EEEF0` | `CMSG_MOVE_HOVER_ACK` 0x0F6, same layout |
 | `SMSG_MOVE_UNSET_HOVER` 0x0F5 | clear Hover | `0x006EEEF0` | the same ack, `f32 0.0` |
+| `SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY` 0x33E | set flags2 0x4000 | `0x006EF150` (move event 0x38 in `0x006ED0F0`) | `CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK` 0x340, `packedGuid, u32 counter, MovementInfo, f32 1.0` |
+| `SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY` 0x33F | clear flags2 0x4000 | `0x006EF150` (move event 0x39 in `0x006ED0F0`) | the same ack, `f32 0.0` |
+
+The two flags2 packets (T-0465) are static RE only: `Unit_HandleForcedMove` 0x007307A0 → 0x006EF150 →
+`CGUnit_ApplyMoveEvent` 0x006ED0F0 → `CGUnit_C_OnMoveEvent` 0x007413F0, with 0x340 in the same counter,
+MovementInfo and trailing-float opcode sets as 0x345 (0x00990370 / 0x00990420 / 0x007151F0). AzerothCore never
+sends them, so there is no capture; the ack layout is checked by doctest against the decompiled rules. See also
+`docs/re/collision.md` for what flags2 0x4000 does to a flier's collision query.
 
 The CMovement setters (flags at `+0x44`, flags2 at `+0x48`): flying `0x00989890` / `0x0098C240`, water walk
 `0x009873F0`, hover `0x00987460`, feather fall `0x00987440`, root `0x0098C4F0` / `0x0098C550`, walk mode

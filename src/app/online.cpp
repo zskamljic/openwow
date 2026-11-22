@@ -824,6 +824,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         // No active mover (between losing a vehicle and getting our player back): nothing moves.
         player->rooted = session.moverRooted() || session.activeMover() == 0;
         player->canFly = session.moverCanFly();
+        player->canTransitionSwimFly = session.moverCanTransitionSwimFly();
         applyHover(session, *player);
     }
     return {};

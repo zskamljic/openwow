@@ -272,6 +272,10 @@ public:
     // SMSG_MOVE_SET_CAN_FLY: the jump key takes off and ascends instead of jumping. Taking it away in the air
     // ends the flight in a fall (the original acks SMSG_MOVE_UNSET_CAN_FLY with Falling, T-0203).
     bool canFly = false;
+    // SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY (MovementFlags2 0x4000): while set, a flier's collision
+    // query drops the liquids so it can dive into water (move event 0x38/0x39 in CGUnit_ApplyMoveEvent 0x006ED0F0;
+    // CGUnit_C CollisionQueryFlags 0x0075E3D0; T-0465). Cleared by 0x33F, not by taking off/landing.
+    bool canTransitionSwimFly = false;
     // SMSG_MOVE_SET_HOVER (MovementFlag Hover 0x40000000): on the ground we float `hoverHeight` above it
     // (UNIT_FIELD_HOVERHEIGHT; orig: CMovement +0xB4 is CGUnit_C +0x83C, which the field's callback 0x0071CA10
     // copies; the client's default is 1) and the jump key does nothing (CMovement_Jump 0x009883F0).

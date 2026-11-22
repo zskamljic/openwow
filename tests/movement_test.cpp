@@ -249,6 +249,78 @@ TEST_CASE("move: the forced state packets name one flag change and their own ack
     }
 }
 
+TEST_CASE("move: 0x33E/0x33F set and clear MovementFlags2 0x4000 (T-0465)") {
+    // Static RE only: Unit_HandleForcedMove 0x007307A0 reads the packed guid and u32 counter, then calls
+    // 0x006EF150(set) / 0x006EF150(clear), which queue move event 0x38 / 0x39. No other payload.
+    // AzerothCore never sends these opcodes, so there is no capture to compare against.
+    const std::vector<std::uint8_t> setBytes = {0x03, 0xea, 0x03, 0x2e, 0x00, 0x00, 0x00};
+    auto set = parseForcedMove(opcode::SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, setBytes);
+    REQUIRE(set.has_value());
+    CHECK(set->guid == 0x3EA);
+    CHECK(set->counter == 0x2E);
+    CHECK_FALSE(set->speed.has_value());
+    CHECK_FALSE(set->knockBack.has_value());
+    CHECK_FALSE(set->movement.has_value());
+    const auto setChange =
+        ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY));
+    CHECK(setChange.set == 0);
+    CHECK(setChange.clear == 0);
+    CHECK(setChange.set2 == movement_flag::CanTransitionSwimAndFly2);
+    CHECK(setChange.clear2 == 0);
+    CHECK(setChange.ackOpcode == opcode::CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK);
+
+    const std::vector<std::uint8_t> clearBytes = {0x03, 0xea, 0x03, 0x2f, 0x00, 0x00, 0x00};
+    auto clear = parseForcedMove(opcode::SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, clearBytes);
+    REQUIRE(clear.has_value());
+    CHECK(clear->guid == 0x3EA);
+    CHECK(clear->counter == 0x2F);
+    const auto clearChange =
+        ow::test::requireValue(forcedFlagChange(opcode::SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY));
+    CHECK(clearChange.set2 == 0);
+    CHECK(clearChange.clear2 == movement_flag::CanTransitionSwimAndFly2);
+    CHECK(clearChange.ackOpcode == opcode::CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK);
+}
+
+TEST_CASE("move: the 0x340 ack is the can-fly ack layout with flags2 set (T-0465)") {
+    // CGUnit_ApplyMoveEvent 0x006ED0F0 cases 0x38/0x39 hand opcode 0x340, the applied float 1.0f/0.0f and the
+    // counter to CGUnit_C_OnMoveEvent 0x007413F0 -> CGUnit_C_SendMovePacket 0x0071F0C0 ->
+    // CGUnit_C_BuildMovePacket 0x0071EF80. 0x340 is in that builder's counter (0x00990370), MovementInfo
+    // (0x00990420) and trailing-float (0x007151F0) opcode sets, exactly like 0x345.
+    // Bytes below are the captured can-fly ack in the neighbouring test with its flags2 word (bytes 11/12)
+    // set to 0x4000; the client writes the new flags2 into the ack before sending it.
+    const std::vector<std::uint8_t> ack = {
+        0x03, 0xea, 0x03, 0x1c, 0x00, 0x00, 0x00, // packed guid, counter
+        0x00, 0x00, 0x00, 0x01,                   // MovementFlags CanFly
+        0x00, 0x40,                               // MovementFlags2 0x4000
+        0x5c, 0x42, 0xa0, 0x02,                   // time
+        0xf6, 0x72, 0x15, 0xc6,                   // x
+        0x73, 0x78, 0x17, 0xc4,                   // y
+        0x7b, 0xc3, 0x69, 0x42,                   // z
+        0xd0, 0x0f, 0x49, 0x40,                   // orientation
+        0x00, 0x00, 0x00, 0x00,                   // fall time
+        0x00, 0x00, 0x80, 0x3f,                   // applied float 1.0
+    };
+    core::ByteReader r(ack);
+    CHECK(readPackedGuid(r) == 0x3EA);
+    CHECK(r.get<std::uint32_t>() == 0x1C);
+    const auto info = readMovementInfo(r);
+    CHECK(info.flags2 == movement_flag::CanTransitionSwimAndFly2);
+    CHECK(r.get<float>() == 1.0f);
+    CHECK(r.remaining() == 0);
+    CHECK(buildMoveFlagAck(0x3EA, 0x1C, info, true) == ack);
+
+    // Clearing it writes 0.0f and the mover's flags2 without the bit.
+    auto clearedInfo = info;
+    clearedInfo.flags2 = 0;
+    auto cleared = ack;
+    cleared[11] = cleared[12] = 0;
+    cleared[ack.size() - 4] = 0;
+    cleared[ack.size() - 3] = 0;
+    cleared[ack.size() - 2] = 0;
+    cleared[ack.size() - 1] = 0;
+    CHECK(buildMoveFlagAck(0x3EA, 0x1C, clearedInfo, false) == cleared);
+}
+
 TEST_CASE("move: buildMoveFlagAck reproduces the captured can-fly ack byte for byte") {
     // The client's answer to SMSG_MOVE_SET_CAN_FLY (captures/2026-10-11-185601.owpk, 1113.058 s):
     // packed guid, counter, the full MovementInfo, then a float - 1.0 when the state was applied,

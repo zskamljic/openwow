@@ -317,6 +317,11 @@ inline constexpr std::uint32_t MSG_SET_DUNGEON_DIFFICULTY = 0x329;
 inline constexpr std::uint32_t SMSG_CHAT_PLAYER_AMBIGUOUS = 0x32D;
 inline constexpr std::uint32_t SMSG_INSTANCE_DIFFICULTY = 0x33B;
 inline constexpr std::uint32_t SMSG_MOTD = 0x33D; // u32 count, cstring each (FUN_00551660)
+// 0x33E/0x33F: packed guid, u32 counter, nothing else; 0x340 answers with the mover's packed guid, counter,
+// MovementInfo and a float (1.0 applied / 0.0 cleared) - orig 0x007307A0 -> 0x006EF150 -> 0x006ED0F0 (T-0465).
+inline constexpr std::uint32_t SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY = 0x33E;
+inline constexpr std::uint32_t SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY = 0x33F;
+inline constexpr std::uint32_t CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK = 0x340;
 inline constexpr std::uint32_t MSG_MOVE_START_SWIM_CHEAT = 0x341;
 inline constexpr std::uint32_t MSG_MOVE_STOP_SWIM_CHEAT = 0x342;
 inline constexpr std::uint32_t SMSG_MOVE_SET_CAN_FLY = 0x343;

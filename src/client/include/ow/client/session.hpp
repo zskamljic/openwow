@@ -267,6 +267,11 @@ public:
     bool moverCanFly() const { return (m_moverFlags & net::movement_flag::CanFly) != 0; }
     bool moverWaterWalk() const { return (m_moverFlags & net::movement_flag::WaterWalking) != 0; }
     bool moverHover() const { return (m_moverFlags & net::movement_flag::Hover) != 0; }
+    // MovementFlags2 0x4000 (SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, T-0465).
+    std::uint16_t moverFlags2() const { return m_moverFlags2; }
+    bool moverCanTransitionSwimFly() const {
+        return (m_moverFlags2 & net::movement_flag::CanTransitionSwimAndFly2) != 0;
+    }
 
     // Vehicles and the active mover (docs/re/vehicles.md). The unit our controls move (the client's DAT_00CA1238):
     // our player, a vehicle we drive, or none (0). The state updateMover is handed is this unit's, the packets carry
@@ -1152,6 +1157,7 @@ private:
     [[nodiscard]] std::optional<net::TransportInfo> seatBlock() const;
     // The server's flags and speeds for a unit we move: the active mover's, else what it keeps while parked.
     std::uint32_t& serverFlagsOf(std::uint64_t guid);
+    std::uint16_t& serverFlags2Of(std::uint64_t guid);
     net::MoveSpeeds& speedsOf(std::uint64_t guid);
 
     std::chrono::milliseconds m_timeout;
@@ -1171,6 +1177,7 @@ private:
     // SMSG_FORCE_MOVE_[UN]ROOT, SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK and
     // SMSG_MOVE_SET/UNSET_HOVER set and clear them, and our own create block replaces the whole set
     // after a map change (docs/protocol/movement.md). Merged into every packet our mover sends.
+    // 0x33E/0x33F do the same to MovementFlags2 0x4000 in m_moverFlags2 (T-0465).
     std::uint32_t m_moverFlags = 0;
     std::optional<Teleport> m_teleport;
     // The transport block of our latest own create block (a map change, a teleport onto a ship, or login on one).

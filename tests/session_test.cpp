@@ -402,6 +402,51 @@ TEST_CASE("session: the server's movement states ride on our mover and are acked
     CHECK_FALSE(s.moverHover());
 }
 
+TEST_CASE("session: 0x33E/0x33F change our mover's flags2 and ack with 0x340 (T-0465)") {
+    SessionFixture f;
+    const auto& s = f.session();
+    CHECK_FALSE(s.moverCanTransitionSwimFly());
+    CHECK(s.moverFlags2() == 0);
+
+    ow::core::ByteWriter set;
+    ow::net::writePackedGuid(set, SessionFixture::kSelf);
+    set.put(std::uint32_t{0x31}); // packed guid + counter, no other payload
+    f.deliver(opcode::SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, std::move(set).data());
+    CHECK(s.moverCanTransitionSwimFly());
+    CHECK(s.moverFlags2() == ow::net::movement_flag::CanTransitionSwimAndFly2);
+    CHECK(s.moverFlags() == 0); // MovementFlags itself is untouched
+    auto acks = f.sent(opcode::CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK);
+    REQUIRE(acks.size() == 1);
+    {
+        ow::core::ByteReader a(acks[0]);
+        CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+        CHECK(a.get<std::uint32_t>() == 0x31);
+        const auto info = ow::net::readMovementInfo(a);
+        CHECK(info.flags2 == ow::net::movement_flag::CanTransitionSwimAndFly2);
+        CHECK(a.get<float>() == 1.0f); // applied
+        CHECK(a.remaining() == 0);
+    }
+
+    f.transport().clearSent();
+    ow::core::ByteWriter clear;
+    ow::net::writePackedGuid(clear, SessionFixture::kSelf);
+    clear.put(std::uint32_t{0x32});
+    f.deliver(opcode::SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, std::move(clear).data());
+    CHECK_FALSE(s.moverCanTransitionSwimFly());
+    CHECK(s.moverFlags2() == 0);
+    acks = f.sent(opcode::CMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY_ACK);
+    REQUIRE(acks.size() == 1);
+    {
+        ow::core::ByteReader a(acks[0]);
+        CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+        CHECK(a.get<std::uint32_t>() == 0x32);
+        const auto info = ow::net::readMovementInfo(a);
+        CHECK(info.flags2 == 0);
+        CHECK(a.get<float>() == 0.0f); // cleared
+        CHECK(a.remaining() == 0);
+    }
+}
+
 TEST_CASE("session: another unit's spline move states land on that object") {
     SessionFixture f;
     auto& s = f.session();

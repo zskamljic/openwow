@@ -1347,3 +1347,47 @@ TEST_CASE("player: a flier stops at the water's surface and under the flight cei
     CHECK(pc.flying());
     CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
 }
+
+TEST_CASE("player: MovementFlags2 0x4000 drops only the liquids from a flier's query (T-0465)") {
+    // orig: CMovement_CollisionQueryFlags 0x0075E3D0 returns base|0x20200 for a flier, but base|0x200 when
+    // MovementFlags2 0x4000 is set (move events 0x38/0x39, CGUnit_ApplyMoveEvent 0x006ED0F0). Our liquid surface
+    // is at z = 0 and the MFBO ceiling at z = 20; only the first may disappear.
+    TestWorld world;
+    world.floor(-30.0);
+    TestWorld water;
+    water.quad({-50, -50, 0}, {50, -50, 0}, {50, 50, 0}, {-50, 50, 0}, {0, 0, -1});
+    TestWorld ceiling;
+    ceiling.quad({-50, -50, 20}, {50, -50, 20}, {50, 50, 20}, {-50, 50, 20}, {0, 0, -1});
+    const auto liquid = water.collide();
+    const auto bounds = ceiling.collide();
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    pc.setLiquidCollisionFn([&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                                std::vector<CollisionTriangle>& out) { liquid(origin, lo, hi, out); });
+    pc.setFlightBoundsFn([&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                             std::vector<CollisionTriangle>& out) { bounds(origin, lo, hi, out); });
+    pc.canFly = true;
+    pc.canTransitionSwimFly = true; // SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY
+    PlayerInput up;
+    up.jump = true;
+    run(pc, up, world, 0.1f);
+    REQUIRE(pc.flying());
+
+    PlayerInput down;
+    down.sink = true;
+    run(pc, down, world, 2.0f);
+    INFO("z after diving through the liquid ", pc.position().z);
+    CHECK(pc.position().z < -0.5f);  // no liquid surface to stop on
+    CHECK(pc.position().z > -28.0f); // the floor is still there
+
+    // The flight bounds' ceiling is kept: the 0x200 bit does not depend on MovementFlags2.
+    run(pc, up, world, 6.0f);
+    INFO("z at the flight ceiling ", pc.position().z);
+    CHECK(pc.position().z < 20.0f - pc.shape().height);
+    CHECK(pc.position().z > 20.0f - pc.shape().height - 0.01f);
+
+    // Clearing the bit (SMSG_MOVE_UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY) restores the surface.
+    pc.canTransitionSwimFly = false;
+    run(pc, down, world, 8.0f);
+    CHECK(pc.flying());
+    CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
+}

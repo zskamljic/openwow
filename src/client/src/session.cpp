@@ -1242,8 +1242,9 @@ void Session::onKnockBack(const net::WorldPacket& p, std::uint32_t) {
 }
 
 void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now) {
-    // SMSG_MOVE_SET/UNSET_CAN_FLY, WATER_WALK/LAND_WALK, SET/UNSET_HOVER: packed guid, u32 counter,
-    // then the ack carries our MovementInfo and a float that says whether the state was applied.
+    // SMSG_MOVE_SET/UNSET_CAN_FLY, WATER_WALK/LAND_WALK, SET/UNSET_HOVER and
+    // SET/UNSET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY: packed guid, u32 counter, then the ack carries our
+    // MovementInfo and a float that says whether the state was applied (T-0465).
     const auto change = net::forcedFlagChange(p.opcode);
     auto forced = net::parseForcedMove(p.opcode, p.payload);
     if (!change) {
@@ -1256,10 +1257,16 @@ void Session::onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now) {
     }
     auto& flags = serverFlagsOf(forced->guid);
     flags = (flags & ~change->clear) | change->set;
-    log::debug("session: server set movement flags {:#x}, cleared {:#x} on {:#x}", change->set, change->clear,
-               forced->guid);
-    send(change->ackOpcode,
-         net::buildMoveFlagAck(forced->guid, forced->counter, infoOf(forced->guid, now), change->set != 0));
+    // 0x33E/0x33F change CMovement's flags2 word, which every packet of ours then carries (move event 0x38/0x39
+    // in CGUnit_ApplyMoveEvent 0x006ED0F0; T-0465).
+    auto& flags2 = serverFlags2Of(forced->guid);
+    flags2 = static_cast<std::uint16_t>((flags2 & ~change->clear2) | change->set2);
+    log::debug("session: server set movement flags {:#x}/{:#x}, cleared {:#x}/{:#x} on {:#x}", change->set,
+               change->set2, change->clear, change->clear2, forced->guid);
+    // The applied float is 1.0 for a set and 0.0 for a clear (move events 0x38/0x39): for 0x33E/0x33F the
+    // state lives in flags2, so neither `set` nor `clear` is populated (T-0465).
+    const bool applied = change->set != 0 || change->set2 != 0;
+    send(change->ackOpcode, net::buildMoveFlagAck(forced->guid, forced->counter, infoOf(forced->guid, now), applied));
 }
 
 void Session::onSplineMoveState(const net::WorldPacket& p, std::uint32_t) {
@@ -2708,6 +2715,10 @@ std::uint64_t Session::moverGuid() const {
 
 std::uint32_t& Session::serverFlagsOf(std::uint64_t guid) {
     return guid == moverGuid() ? m_moverFlags : m_parkedMovers[guid].flags;
+}
+
+std::uint16_t& Session::serverFlags2Of(std::uint64_t guid) {
+    return guid == moverGuid() ? m_moverFlags2 : m_parkedMovers[guid].flags2;
 }
 
 net::MoveSpeeds& Session::speedsOf(std::uint64_t guid) {
