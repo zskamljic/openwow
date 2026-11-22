@@ -837,4 +837,44 @@ int questRewardXp(const db::Database& db, std::int32_t questLevel, std::uint32_t
     return (xp + 25) / 50 * 50;
 }
 
+std::optional<QuestItemPushUpdate> questItemPushUpdate(GameWorld& world, const ItemPushEffects& push, QuestLog& log) {
+    if (!push.self) {
+        return std::nullopt; // 0x006D7DE0 starts by comparing the packet's guid with the active player's
+    }
+    for (const auto& entry : log.entries()) {
+        if (entry.header || log.isQuestFailed(static_cast<std::uint32_t>(entry.id))) {
+            continue;
+        }
+        const auto quest = static_cast<std::uint32_t>(entry.id);
+        const net::QuestRecord* record = log.record(world, quest); // 0x0067DE90; its answer retries via 0x006D7D70
+        if (record == nullptr) {
+            continue;
+        }
+        for (std::size_t i = 0; i < record->requiredItems.size(); ++i) {
+            if (record->requiredItems[i] != push.push.itemEntry) {
+                continue;
+            }
+            const std::uint32_t required = record->requiredItemCounts[i];
+            const std::int64_t before =
+                static_cast<std::int64_t>(push.push.countInInventory) - static_cast<std::int64_t>(push.push.count);
+            if (std::cmp_greater_equal(before, required)) {
+                break; // the player already had enough: no message, and no later required item either
+            }
+            const net::ItemStats* item = world.item(push.push.itemEntry);
+            // 0x00817D10 picks a plural name for counts above one; openwow's query keeps one name, the fallback.
+            const std::string name = item != nullptr ? item->name : std::string{};
+            QuestItemPushUpdate update;
+            update.quest = quest;
+            update.index = log.indexOf(quest);
+            update.line.origin = ChatLineView::Origin::ChatError;
+            update.line.notice = "ERR_QUEST_ADD_ITEM_SII"; // error 0x109: "%s: %d/%d"
+            update.line.noticeArgs = {name, number(std::min(push.push.countInInventory, required)), number(required)};
+            update.line.errorInChat = false; // error kind 2: UI_ERROR_MESSAGE
+            update.autoComplete = (record->flags & kFlagAutoComplete) != 0;
+            return update;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace ow::ui

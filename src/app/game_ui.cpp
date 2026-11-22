@@ -21,6 +21,7 @@
 #include "ow/ui/emotes.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/log_lines.hpp"
+#include "ow/ui/quest_log.hpp"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
@@ -1088,6 +1089,16 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
 
 std::span<const std::uint64_t> HudWorld::auraUpdates() const { return m_session->auraUpdates(); }
 
+std::vector<ui::ItemPushEffects> HudWorld::takeItemPushEffects() { return std::exchange(m_itemPushEffects, {}); }
+bool HudWorld::triggerTutorial(std::uint8_t index, bool showTutorials) {
+    return m_session->triggerTutorial(index, showTutorials);
+}
+void HudWorld::confirmTutorial(std::uint8_t index) { m_session->confirmTutorial(index); }
+bool HudWorld::tutorialSet(std::uint8_t index) const {
+    const auto& flags = m_session->loginState().tutorialFlags;
+    return (flags[index / 32] & (1U << (index % 32))) != 0;
+}
+
 std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
     std::vector<ui::ChatLineView> out = std::exchange(m_postedLines, {});
     for (auto& line : m_session->takeChatLines()) {
@@ -1182,6 +1193,9 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
     for (const auto& push : pushes) {
         if (auto lines = ui::itemPushLines(*this, push)) {
             std::ranges::move(*lines, std::back_inserter(out));
+            // The item's record is here, so the same pass can do what the client's 0x00523900 does with it:
+            // ITEM_PUSH, the tutorials, the sound (recorded only) and the quest objective notification.
+            m_itemPushEffects.push_back(ui::itemPushEffects(*this, push));
         } else if (m_session->itemQueryPending(push.itemEntry)) {
             m_waitingPushes.push_back(push);
         }
@@ -1611,6 +1625,36 @@ void fireGroupLootEvents(ui::FrameScript& script, ui::GameWorld& world) {
     }
 }
 
+// An item push's non-chat effects (orig: 0x00523900 and 0x006D7DE0 -> 0x006D7C30), in the client's order. The
+// showTutorials lookup is the one at 0x00530840: off sends CMSG_TUTORIAL instead of firing TUTORIAL_TRIGGER.
+// Sound (0x004D0090) has no backend in openwow; only its display id is kept in ItemPushEffects.
+void fireItemPushEffects(ui::FrameScript& script, ui::GameWorld& world, ui::QuestLog& questLog) {
+    const auto* cvars = script.environment().cvars;
+    const core::CVar* show = cvars != nullptr ? cvars->find("showTutorials") : nullptr;
+    const bool showTutorials = show == nullptr || show->getInt() != 0;
+    for (const auto& effects : world.takeItemPushEffects()) {
+        if (effects.self) {
+            script.fireEvent("ITEM_PUSH",
+                             std::array{ui::EventArg(static_cast<double>(effects.bag)), ui::EventArg(effects.icon)});
+        }
+        for (const std::uint8_t index : effects.tutorials) {
+            if (world.triggerTutorial(index, showTutorials)) {
+                script.fireEvent("TUTORIAL_TRIGGER", std::array{ui::EventArg(static_cast<double>(index) + 1.0)});
+                world.confirmTutorial(index); // 0x00530840 sets the bit after firing the event
+            }
+        }
+        // 0x006D7DE0 -> 0x006D7C30: one message and watch update for the first quest that needs the item.
+        if (const auto update = ui::questItemPushUpdate(world, effects, questLog)) {
+            world.postChatLine(update->line);
+            script.fireEvent("QUEST_WATCH_UPDATE", std::array{ui::EventArg(static_cast<double>(update->index + 1))});
+            // QuestFlags 0x10000 (0x006DF370): hand the completed quest in from the player's own guid.
+            if (update->autoComplete && update->index >= 0 && questLog.isComplete(world, update->index, false)) {
+                world.questGiverCompleteQuest(world.player(), update->quest);
+            }
+        }
+    }
+}
+
 } // namespace
 
 // NOLINTBEGIN(readability-function-cognitive-complexity) one branch per client world event, in dispatch order
@@ -1700,6 +1744,7 @@ void GameUi::fireWorldEvents() {
     for (const auto& line : m_world->takeChatLines()) {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
     }
+    fireItemPushEffects(script, *m_world, env.questLog);
     // Logout and quit (T-0476; orig: 0x006B08B0, 0x006B0900, 0x006B1840): events 0x103/0x104/0x105 and GameError
     // 0x19A (a UI error).
     for (const auto e : m_world->takeLogoutEvents()) {

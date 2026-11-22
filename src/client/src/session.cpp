@@ -1010,6 +1010,35 @@ void Session::onTutorialFlags(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     m_loginState.tutorialFlags = *flags;
+    m_tutorialFlagsReceived = !p.payload.empty();
+}
+
+// orig: 0x00530840 reads DAT_00BD1AE0 (the bit count the flags packet set) before touching a bit; no
+// flags packet yet means the client does nothing. With showTutorials on it calls TutorialPopup, fires
+// TUTORIAL_TRIGGER(index + 1) (0x175) and only then sets the bit (0x00530840); with it off it sets the bit
+// and sends CMSG_TUTORIAL (0x00530450), leaving no event to fire. openwow has no TutorialPopup frame.
+bool Session::triggerTutorial(std::uint8_t index, bool showTutorials) {
+    if (!m_tutorialFlagsReceived) {
+        return false;
+    }
+    const auto& word = m_loginState.tutorialFlags[index / 32];
+    const std::uint32_t bit = 1U << (index % 32);
+    if ((word & bit) != 0) {
+        return false;
+    }
+    if (!showTutorials) {
+        confirmTutorial(index);
+        core::ByteWriter w;
+        w.put(static_cast<std::uint32_t>(index));
+        send(opcode::CMSG_TUTORIAL, w.data());
+        return false;
+    }
+    return true;
+}
+
+void Session::confirmTutorial(std::uint8_t index) {
+    auto& word = m_loginState.tutorialFlags[index / 32];
+    word |= 1U << (index % 32);
 }
 
 void Session::onMotd(const net::WorldPacket& p, std::uint32_t now) {

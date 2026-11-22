@@ -146,6 +146,20 @@ private:
     std::array<std::array<std::uint32_t, 5>, kSlots> m_slots{}; ///< the slot fields as last seen
 };
 
+/// What an item push tells the quest log (orig: 0x006E2E90 case 0x166 -> 0x006D7DE0 -> 0x006D7C30). The client
+/// takes the first non-failed log quest that needs the item and has not got enough of it yet, and returns.
+struct QuestItemPushUpdate {
+    std::uint32_t quest = 0;   ///< the quest id, for a self-complete request
+    int index = -1;            ///< the 0-based row; QUEST_WATCH_UPDATE's argument is index + 1
+    ChatLineView line;         ///< ERR_QUEST_ADD_ITEM_SII, shown as UI_ERROR_MESSAGE
+    bool autoComplete = false; ///< QuestFlags 0x10000: hand the quest in once its slots say it is done
+};
+
+/// Find that quest and build its message. An unanswered questcache record is asked for (0x006D7D70 retries on
+/// the answer); `nullopt` then or when no quest needs the item. Never for another player's push.
+[[nodiscard]] std::optional<QuestItemPushUpdate> questItemPushUpdate(GameWorld& world, const ItemPushEffects& push,
+                                                                     QuestLog& log);
+
 /// A quest's experience before the rate (orig: 0x005E0420): QuestXP.dbc's row for the quest's level (the player's
 /// for -1), column `xpId`, scaled by the level gap - a tenth for each level the quest is below the player past five
 /// (two per level, never under one tenth) - and rounded to 5, 10, 25 or 50 by size. 0 without the row or column.

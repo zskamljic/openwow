@@ -172,6 +172,10 @@ public:
     [[nodiscard]] std::string_view creatureName(std::uint32_t entry) const override;
     [[nodiscard]] std::string_view gameObjectName(std::uint32_t entry) const override;
     void postChatLine(const ui::ChatLineView& line) override { m_postedLines.push_back(line); }
+    [[nodiscard]] std::vector<ui::ItemPushEffects> takeItemPushEffects() override;
+    bool triggerTutorial(std::uint8_t index, bool showTutorials) override;
+    void confirmTutorial(std::uint8_t index) override;
+    [[nodiscard]] bool tutorialSet(std::uint8_t index) const override;
     [[nodiscard]] std::int64_t unixTime() const override;
     [[nodiscard]] std::uint64_t questNpcUnit() const override { return m_questNpcUnit; }
     void setQuestNpcUnit(std::uint64_t guid) override { m_questNpcUnit = guid; }
@@ -272,10 +276,11 @@ private:
     mutable PlayerAuraLists m_auraLists;
     mutable std::uint64_t m_auraListsForGeneration = 0;
     mutable bool m_auraListsBuilt = false;
-    std::uint64_t m_npcUnit = 0;                      // g_npcGuid 0x00BD07A8
-    std::uint64_t m_questNpcUnit = 0;                 // the quest dialog's giver 0x00C0D648
-    std::vector<ui::ChatLineView> m_postedLines;      // postChatLine's, out with the next takeChatLines
-    std::vector<net::ItemPushResult> m_waitingPushes; // item pushes whose item's record has not come yet
+    std::uint64_t m_npcUnit = 0;                        // g_npcGuid 0x00BD07A8
+    std::uint64_t m_questNpcUnit = 0;                   // the quest dialog's giver 0x00C0D648
+    std::vector<ui::ChatLineView> m_postedLines;        // postChatLine's, out with the next takeChatLines
+    std::vector<net::ItemPushResult> m_waitingPushes;   // item pushes whose item's record has not come yet
+    std::vector<ui::ItemPushEffects> m_itemPushEffects; // their effects, out with the next takeItemPushEffects
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr; // null without the table
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;          // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;               // likewise

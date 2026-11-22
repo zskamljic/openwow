@@ -148,6 +148,17 @@ object's name - nothing while the name is not cached - then QUEST_WATCH_UPDATE(l
 kind 1: UI_INFO_MESSAGE. COMPLETE: the end text (OBJECTIVE_COMPLETE_S) or UNKNOWN_COMPLETE; FAILEDTIMER marks the row
 failed (`0x005E5840`), and both failures show ERR_QUEST_FAILED_S. Nothing for a failed quest.
 
+### An item push's objective (`0x006D7DE0` -> `0x006D7C30`)
+
+The packet handler's case 0x166 calls this after `GameUI_ItemPushResult`: for the active player only, it walks the
+25 log slots from `+0x28` at stride `0x14`, skips `QuestLog_IsQuestFailed` (`0x005DEE60`) and asks the questcache
+(`0x0067DE90`, answer callback `0x006D7D70`). A record's six required items at `+0x1C44` and counts at `+0x1C5C`
+are compared with the packet's entry; `countInInventory - count < required` gives game error 0x109
+(ERR_QUEST_ADD_ITEM_SII, "%s: %d/%d", kind 2 UI_ERROR_MESSAGE), QUEST_WATCH_UPDATE(`QuestLog_IndexOf + 1`), and,
+for QuestFlags 0x10000 with `QuestLog_IsComplete` true, CMSG_QUESTGIVER_COMPLETE_QUEST from the active player's
+guid. It returns at the first matching quest. openwow: `ui::questItemPushUpdate` and `GameUi::fireWorldEvents`;
+the item name uses the query's single name (the plural lookup `0x00817D10` has no equivalent).
+
 ## Checked live (2026-11-09, debug build, AzerothCore, Owcastbar)
 
 Deputy Willem's gossip lists "A Threat Within"; picking it closes the gossip and shows QUEST_DETAIL; AcceptQuest

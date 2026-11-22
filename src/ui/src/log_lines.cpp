@@ -258,6 +258,92 @@ std::optional<std::vector<ChatLineView>> itemPushLines(const GameWorld& world, c
     return std::vector<ChatLineView>{formatted(kLoot, std::move(key), std::move(args))};
 }
 
+// 0x00A2D288: the item inventory types for which 0x00523900 flags tutorial 0x17 (the first 23 entries are read).
+// The table's 24th word is 0x10000 and is never reached by the client's loop.
+constexpr std::array<std::uint32_t, 24> kTutorial17Types = {
+    0,      1,       2,       4,       8,      0x10,    0x20,     0x40,    0x80, 0x100,   0x200,   0xC00,
+    0x3000, 0x18000, 0x10000, 0x20000, 0x4000, 0x18000, 0x780000, 0x40000, 0x10, 0x18000, 0x18000, 0x10000,
+};
+
+namespace {
+
+// The tutorial indices 0x00523900 passes to 0x00530840, in the client's order. The 0x2B weapon arm runs even
+// when the push is for another player; everything else is behind the player check.
+std::vector<std::uint8_t> itemPushTutorials(const GameWorld& world, const net::ItemPushResult& push,
+                                            const net::ItemStats& item, bool self) {
+    std::vector<std::uint8_t> tutorials;
+    const bool weapon = item.itemClass == 2 && item.subClass == 0x13;
+    if (!self) {
+        if (weapon) {
+            tutorials.push_back(0x2B);
+        }
+        return tutorials;
+    }
+    tutorials.push_back(7);
+    const auto needsAnySpell = item.itemClass != 0 || (item.subClass != 4 && item.subClass != 5);
+    if (needsAnySpell) {
+        for (const auto& spell : item.spells) {
+            if (spell.id != 0 && spell.trigger == 0) {
+                tutorials.push_back(8);
+                break;
+            }
+        }
+    }
+    if (item.inventoryType < kTutorial17Types.size() && world.tutorialSet(0x37)) {
+        const auto mask = kTutorial17Types[item.inventoryType];
+        for (std::size_t bit = 0; bit < 23; ++bit) {
+            if ((mask & (1U << bit)) != 0) {
+                tutorials.push_back(0x17);
+                break;
+            }
+        }
+    }
+    if (item.itemClass == 1) {
+        tutorials.push_back(9);
+    }
+    if (push.bag == 0xFF && static_cast<std::uint32_t>(push.slot - 0x56) < 0x20) {
+        tutorials.push_back(0x31); // the keyring
+    }
+    if (push.itemEntry == 0x1B24) {
+        tutorials.push_back(0x1E);
+    }
+    // 0x00523900 also flags 10 and 11 for a consumable when *(player + 0xD0 + 0xC0) > 1. openwow has no
+    // equivalent of that field, so those two are not flagged (docs/protocol/logs.md). Its other 0x2B arm needs
+    // inventory type 0xF/0x1A and *(player + 0xD0 + 0x45) != 3, which has no equivalent either.
+    if (weapon) {
+        tutorials.push_back(0x2B);
+    }
+    return tutorials;
+}
+
+} // namespace
+
+ItemPushEffects itemPushEffects(const GameWorld& world, const net::ItemPushResult& push) {
+    ItemPushEffects effects;
+    effects.push = push;
+    const net::ItemStats* item = world.item(push.itemEntry);
+    if (item == nullptr) {
+        return effects; // the caller waits for the record, as the client's callback 0x00512B60 does
+    }
+    // The client's directory comes from a table filled at startup (0x00634910(3)); 0x009E4F88 is "\". The
+    // item display's icon is a bare name, so the conventional Interface\Icons prefix is used here.
+    effects.icon = "Interface\\Icons\\" + world.itemIcon(item->displayId);
+    const bool self = push.player == world.player() && world.objects().find(push.player) != nullptr;
+    effects.self = self;
+    effects.tutorials = itemPushTutorials(world, push, *item, self);
+    if (!self) {
+        return effects;
+    }
+    // The bag argument of ITEM_PUSH (0xF8): bag + 1, with bag 0xFF split into the keyring (-2) and backpack (0).
+    auto bag = static_cast<std::int32_t>(push.bag);
+    if (push.bag == 0xFF) {
+        bag = push.slot >= 0x56 && push.slot <= 0x75 ? -3 : -1;
+    }
+    effects.bag = bag + 1;
+    effects.soundDisplayId = item->displayId; // 0x004D0090(1, displayId); openwow has no audio backend
+    return effects;
+}
+
 namespace {
 
 // The texts by roll type for a choice without a number (2 greed, 3 disenchant; the rest pass) and for a rolled number

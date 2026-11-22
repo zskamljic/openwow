@@ -113,6 +113,7 @@ inline constexpr std::uint32_t CMSG_MOVE_HOVER_ACK = 0x0F6;
 inline constexpr std::uint32_t MSG_MOVE_HOVER = 0x0F7;
 inline constexpr std::uint32_t SMSG_TRIGGER_CINEMATIC = 0x0FA; // u32 CinematicSequences id
 inline constexpr std::uint32_t SMSG_TUTORIAL_FLAGS = 0x0FD;    // 32 bytes of tutorial bits
+inline constexpr std::uint32_t CMSG_TUTORIAL = 0x0FE;          // u32 tutorial index (0x00530450)
 // u32 stand state (CGPlayer_C_RequestStandState 0x006DCB40)
 inline constexpr std::uint32_t CMSG_STANDSTATECHANGE = 0x101;
 inline constexpr std::uint32_t SMSG_EMOTE = 0x103;

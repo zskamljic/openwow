@@ -151,6 +151,17 @@ count). They only show messages and fire QUEST_WATCH_UPDATE; the counts themselv
 PLAYER_QUEST_LOG fields (AzerothCore sends them in the next update). openwow: `net::parseQuestUpdate`,
 `client::Session::takeQuestUpdates`.
 
+An item push (`0x166`, docs/protocol/logs.md) also calls `0x006D7DE0(entry, count, countInInventory)` after
+`GameUI_ItemPushResult`. It walks the first 25 log slots, skips failed quests and asks the questcache (callback
+`0x006D7D70`) for each record. `0x006D7C30` matches `entry` against the record's six required items (+0x1C44) and
+their counts (+0x1C5C); when `countInInventory - count` is below the requirement it shows game error 0x109
+(`ERR_QUEST_ADD_ITEM_SII`, `%s: %d/%d`, kind 2 UI_ERROR_MESSAGE) with the item's name (a plural one from
+`0x00817D10` when the count needs it, falling back to the first name), fires QUEST_WATCH_UPDATE with the 1-based
+log index, and, when QuestFlags 0x10000 is set and `QuestLog_IsComplete` agrees, sends
+CMSG_QUESTGIVER_COMPLETE_QUEST with the player's own guid. It stops at the first matching quest. openwow:
+`ui::questItemPushUpdate` + `GameUi::fireWorldEvents`; the counts of the objective text itself still come from
+`world.itemCount(entry)` in `QuestLog`, not from this packet.
+
 ## The questcache
 
 CMSG_QUEST_QUERY (0x5C): u32 quest (the layout AzerothCore reads; the client's DBCache query was not decompiled).

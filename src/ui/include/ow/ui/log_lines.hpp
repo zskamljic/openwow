@@ -39,9 +39,15 @@ struct XpGainView {
 /// a party member's as LOOT_ITEM/CREATED_ITEM(_MULTIPLE) with their name, as CHAT_MSG_LOOT, when showInChat.
 /// nullopt while the item's record is not cached: the client asks for it and prints the line when it comes (the
 /// callback 0x00512B60); call again then. Empty for a player that is not there. ITEM_PUSH, the tutorials and the
-/// quest objective update (0x006D7DE0) that the handler also does are not done (T-0364).
+/// quest objective update are returned by `itemPushEffects` instead.
 [[nodiscard]] std::optional<std::vector<ChatLineView>> itemPushLines(const GameWorld& world,
                                                                      const net::ItemPushResult& push);
+
+/// The non-chat effects of an item received (orig: 0x00523900 -> 0x00530840 and 0x004D0090): ITEM_PUSH's bag
+/// number and icon path, the tutorial indices the client flags, and the display id of the item sound (which
+/// openwow does not play). Call only when `world.item(entry)` has the record — the client waits for it too.
+/// Tutorial 10 and 11 need `*(player + 0xD0 + 0xC0) > 1`, for which openwow has no state; they are omitted.
+[[nodiscard]] ItemPushEffects itemPushEffects(const GameWorld& world, const net::ItemPushResult& push);
 
 /// The CHAT_MSG_LOOT line of a roll (orig: 0x006FA840 for SMSG_LOOT_ROLL, 0x006FB700 for SMSG_LOOT_ROLL_WON, 0x006FB470
 /// for SMSG_LOOT_ALL_PASSED): the LOOT_ROLL_* text for whose roll (ours or another's), its type and whether it has a

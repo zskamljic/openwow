@@ -610,6 +610,13 @@ public:
     // CMSG_TRAINER_BUY_SPELL (0x00594DA0).
     void trainerBuySpell(std::uint64_t trainer, std::uint32_t spell);
     [[nodiscard]] const LoginState& loginState() const { return m_loginState; }
+    // orig: 0x00530840 / 0x00530450. With showTutorials off the client sets the bit and sends
+    // CMSG_TUTORIAL (0xFE, a u32 index), so this returns false. With it on it returns true so the caller
+    // can fire TUTORIAL_TRIGGER(index + 1) and then call confirmTutorial - the client sets the bit after
+    // the event, so the handler still sees it unset. Nothing happens before SMSG_TUTORIAL_FLAGS (the
+    // client's DAT_00BD1AE0 check); a u8 index always fits the 256-bit flag array.
+    bool triggerTutorial(std::uint8_t index, bool showTutorials);
+    void confirmTutorial(std::uint8_t index);
     // The cinematic the server asked us to play, cleared by the call: the client plays it at once, or
     // keeps it (0x00C9EAAC) until the world is up.
     std::optional<std::uint32_t> takeCinematic();
@@ -1198,6 +1205,7 @@ private:
     std::vector<net::ItemPushResult> m_itemPushes;
     WorldStateInfo m_worldState;
     LoginState m_loginState;
+    bool m_tutorialFlagsReceived = false; // DAT_00BD1AE0: no bit array yet, so no tutorial can be triggered
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;

@@ -294,6 +294,45 @@ TEST_CASE("quest log: a kill update shows its message and asks the watch to upda
     CHECK(ui.world.posted[0].noticeArgs == std::vector<std::string>{"Kobold Vermin", "4", "10"});
 }
 
+TEST_CASE("quest log: an item push's objective message, watch update and auto-complete flag") {
+    QuestUi ui;
+    ui.world.slot(3, 18); // the second row after the zone header
+    ui.sync();
+    ui.world.posted.clear();
+
+    ow::ui::ItemPushEffects push;
+    push.self = true;
+    push.push.itemEntry = 752;
+    push.push.count = 2;
+    push.push.countInInventory = 5;
+    const auto update = ow::ui::questItemPushUpdate(ui.world, push, ui.script->environment().questLog);
+    REQUIRE(update.has_value());
+    CHECK(update->quest == 18);
+    CHECK(update->index == 1); // the event the app fires uses this + 1: QUEST_WATCH_UPDATE(2)
+    CHECK(update->line.origin == ow::ui::ChatLineView::Origin::ChatError);
+    CHECK(update->line.notice == "ERR_QUEST_ADD_ITEM_SII");
+    CHECK(update->line.noticeArgs == std::vector<std::string>{"Red Burlap Bandana", "5", "12"});
+    CHECK_FALSE(update->line.errorInChat); // the error table's kind 2, UI_ERROR_MESSAGE
+    CHECK_FALSE(update->autoComplete);
+
+    // The client compares the packet's before/after counts, not the bag counter QuestLog reads each frame.
+    push.push.countInInventory = 15;
+    push.push.count = 3;
+    CHECK_FALSE(ow::ui::questItemPushUpdate(ui.world, push, ui.script->environment().questLog));
+    push.self = false;
+    push.push.countInInventory = 5;
+    push.push.count = 2;
+    CHECK_FALSE(ow::ui::questItemPushUpdate(ui.world, push, ui.script->environment().questLog));
+
+    ui.world.records[18].flags |= 0x10000;
+    ui.world.carried[752] = 12;
+    push.self = true;
+    const auto done = ow::ui::questItemPushUpdate(ui.world, push, ui.script->environment().questLog);
+    REQUIRE(done.has_value());
+    CHECK(done->autoComplete);
+    CHECK(ui.script->environment().questLog.isComplete(ui.world, done->index, false));
+}
+
 TEST_CASE("quest dialog: a reward choice is required; the completion's messages, then the dialog closes") {
     QuestUi ui;
     ow::net::QuestOfferReward o;

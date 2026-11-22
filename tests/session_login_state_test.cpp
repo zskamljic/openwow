@@ -215,6 +215,33 @@ TEST_CASE("session: login-time player state is kept") {
     CHECK_FALSE(session.takeCinematic().has_value());
 }
 
+TEST_CASE("session: a tutorial flags once, or goes out when tutorials are hidden") {
+    SessionFixture f;
+    auto& session = f.session();
+    // 0x00530840 does nothing until the flags packet has provided DAT_00BD1AE0.
+    CHECK_FALSE(session.triggerTutorial(7, true));
+
+    ow::core::ByteWriter flags;
+    for (int i = 0; i < 8; ++i) {
+        flags.put(std::uint32_t{0});
+    }
+    f.deliver(opcode::SMSG_TUTORIAL_FLAGS, std::move(flags).data());
+    CHECK(session.triggerTutorial(7, true)); // TUTORIAL_TRIGGER(8) is the app's half
+    // 0x00530840 fires the event before setting the bit, so a handler still sees it unset.
+    CHECK(session.loginState().tutorialFlags[0] == 0);
+    session.confirmTutorial(7);
+    CHECK_FALSE(session.triggerTutorial(7, true)); // the bit is now set
+    CHECK(f.sent(opcode::CMSG_TUTORIAL).empty());
+
+    // With showTutorials off, 0x00530450 sends the index as a u32 instead of firing the event.
+    CHECK_FALSE(session.triggerTutorial(8, false));
+    const auto sent = f.sent(opcode::CMSG_TUTORIAL);
+    REQUIRE(sent.size() == 1);
+    CHECK(sent[0] == std::vector<std::uint8_t>{8, 0, 0, 0});
+    CHECK_FALSE(session.triggerTutorial(8, true));
+    CHECK(f.sent(opcode::CMSG_TUTORIAL).size() == 1);
+}
+
 TEST_CASE("session: a malformed login-state packet is a parse error, not state") {
     SessionFixture f;
     auto& session = f.session();

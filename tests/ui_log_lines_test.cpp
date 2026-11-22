@@ -17,6 +17,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstdint>
 #include <format>
 #include <map>
@@ -42,6 +43,8 @@ struct LogWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, ow::net::ItemStats> items;
     const ow::db::Database* db = nullptr;
     std::uint64_t self = kPlayer;
+    std::map<std::uint32_t, std::string> icons{{0, "INV_Icon_Default"}};
+    std::array<std::uint32_t, 8> tutorialBits{};
 
     LogWorld() {
         add(kPlayer, ow::net::ObjectTypeId::Player);
@@ -82,6 +85,13 @@ struct LogWorld : ow::ui::GameWorld {
         return it != items.end() ? &it->second : nullptr;
     }
     const ow::db::Database* database() const override { return db; }
+    std::string itemIcon(std::uint32_t displayId) const override {
+        const auto it = icons.find(displayId);
+        return it != icons.end() ? it->second : std::string{};
+    }
+    bool tutorialSet(std::uint8_t index) const override {
+        return (tutorialBits[index / 32] & (1U << (index % 32))) != 0;
+    }
 };
 
 // A line as key(arg|arg|...), with its chat type.
@@ -198,6 +208,82 @@ TEST_CASE("log lines: an item push is a loot line once its record is in") {
     auto unknown = push(kPlayer, 0, 0, 1);
     unknown.itemEntry = 4306;
     CHECK(pushed(world, unknown) == "waits");
+}
+
+TEST_CASE("log lines: an item push's ITEM_PUSH bag, icon, sound and tutorial") {
+    const LogWorld world;
+    auto p = push(kPlayer, 0, 0, 1);
+    p.bag = 3;
+    p.slot = 7;
+    auto effects = ow::ui::itemPushEffects(world, p);
+    CHECK(effects.self);
+    CHECK(effects.bag == 4); // bag + 1
+    CHECK(effects.icon == "Interface\\Icons\\INV_Icon_Default");
+    CHECK(effects.soundDisplayId == 0);
+    CHECK(effects.tutorials == std::vector<std::uint8_t>{7});
+
+    // Bag 0xFF is the backpack, except for slots 0x56..0x75, which are the keyring (-2).
+    p.bag = 0xFF;
+    p.slot = 0x56;
+    effects = ow::ui::itemPushEffects(world, p);
+    CHECK(effects.bag == -2);
+    CHECK(effects.tutorials == (std::vector<std::uint8_t>{7, 0x31}));
+    p.slot = 0x55;
+    effects = ow::ui::itemPushEffects(world, p);
+    CHECK(effects.bag == 0);
+    CHECK(effects.tutorials == std::vector<std::uint8_t>{7});
+
+    // Without the item's record there is nothing to signal, just as for the chat line.
+    p.itemEntry = 999;
+    effects = ow::ui::itemPushEffects(world, p);
+    CHECK_FALSE(effects.self);
+    CHECK(effects.icon.empty());
+    CHECK(effects.tutorials.empty());
+}
+
+TEST_CASE("log lines: an item push's remaining tutorial conditions") {
+    LogWorld world;
+    auto p = push(kPlayer, 0, 0, 1);
+    auto& linen = world.items.at(kLinen);
+
+    linen.itemClass = 1;
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == (std::vector<std::uint8_t>{7, 9}));
+
+    // Consumables (class 0, subclass 4 or 5) never flag 8, even with an untriggered spell; others do.
+    linen.itemClass = 0;
+    linen.subClass = 4;
+    linen.spells[0].id = 99;
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == std::vector<std::uint8_t>{7});
+    linen.subClass = 6;
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == (std::vector<std::uint8_t>{7, 8}));
+    linen.itemClass = 1;
+    linen.spells[0].trigger = 1;
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == (std::vector<std::uint8_t>{7, 9}));
+    linen.itemClass = 0;
+    linen.spells[0] = {};
+
+    // 0x17 needs both the 0x37 tutorial bit and an inventory type whose DAT_00A2D288 mask has a bit set.
+    world.tutorialBits[0x37 / 32] = 1U << (0x37 % 32);
+    linen.inventoryType = 1; // mask 1: bit 0
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == (std::vector<std::uint8_t>{7, 0x17}));
+    linen.inventoryType = 0; // the only zero mask in the table
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == std::vector<std::uint8_t>{7});
+    world.tutorialBits = {};
+
+    // The item-entry check and the weapon's 0x2B arm; the latter applies to another player's push too.
+    world.items.emplace(0x1B24, linen);
+    p.itemEntry = 0x1B24;
+    CHECK(ow::ui::itemPushEffects(world, p).tutorials == (std::vector<std::uint8_t>{7, 0x1E}));
+    world.items.at(0x1B24).itemClass = 2;
+    world.items.at(0x1B24).subClass = 0x13;
+    auto effects = ow::ui::itemPushEffects(world, p);
+    CHECK(effects.tutorials == (std::vector<std::uint8_t>{7, 0x1E, 0x2B}));
+    p.player = kFriend;
+    effects = ow::ui::itemPushEffects(world, p);
+    CHECK_FALSE(effects.self);
+    CHECK(effects.bag == 0); // ITEM_PUSH is only signalled for the player
+    CHECK(effects.soundDisplayId == 0);
+    CHECK(effects.tutorials == std::vector<std::uint8_t>{0x2B});
 }
 
 TEST_CASE("log lines: a formatted line fires its chat type's event with the filled GlobalStrings text") {

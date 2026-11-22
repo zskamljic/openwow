@@ -12,6 +12,7 @@
 #include "ow/net/equipment_set.hpp"
 #include "ow/net/gossip.hpp"
 #include "ow/net/group.hpp"
+#include "ow/net/logs.hpp"
 #include "ow/net/loot.hpp"
 #include "ow/net/merchant.hpp"
 #include "ow/net/query.hpp"
@@ -271,6 +272,19 @@ struct ChatLineView {
     line.errorInChat = false;
     return line;
 }
+
+/// The non-chat effects of an item received (orig: GameUI_ItemPushResult 0x00523900): ITEM_PUSH's bag
+/// number and icon, the tutorial indices it asks to flag, and the display id whose item sound the client
+/// plays (0x004D0090) even when showInChat is off. openwow has no audio backend, so the sound is only
+/// recorded here; the rest is what GameUi fires once the item's cache record is in.
+struct ItemPushEffects {
+    net::ItemPushResult push;            ///< the packet, for the quest objective path (0x006E2E90 case 0x166)
+    bool self = false;                   ///< the pushed-to player is ours (the client's self branch)
+    std::int32_t bag = 0;                ///< ITEM_PUSH arg 1: bag + 1; backpack 0, keyring -2
+    std::string icon;                    ///< ITEM_PUSH arg 2: "<icon directory>\\<ItemDisplayInfo icon>"
+    std::uint32_t soundDisplayId = 0;    ///< ItemDisplayInfo id for the sound, not played
+    std::vector<std::uint8_t> tutorials; ///< 0x00530840 indices, in the order the client calls them
+};
 
 /// A macro as the action functions see it (orig: the macro record 0x006F6020: +0x20 name, +0x60 icon) and its place in
 /// the client's list (0x00BEAE20, built by 0x00566240): the account's macros at 0..35 and the character's at 36..71,
@@ -552,6 +566,15 @@ public:
     /// A line for the chat events the client makes itself (a game error: GameError_Show 0x005216F0); it comes back
     /// out of takeChatLines.
     virtual void postChatLine(const ChatLineView& /*line*/) {}
+    /// The non-chat effects of the item pushes since the last call, in packet order. A call takes them.
+    [[nodiscard]] virtual std::vector<ItemPushEffects> takeItemPushEffects() { return {}; }
+    /// orig: 0x00530840. Flags one tutorial: true when TUTORIAL_TRIGGER(index + 1) should be fired,
+    /// false when it was already set or CMSG_TUTORIAL went out instead (showTutorials off). The caller
+    /// must call confirmTutorial after the event: the client sets the bit only then.
+    virtual bool triggerTutorial(std::uint8_t /*index*/, bool /*showTutorials*/) { return false; }
+    virtual void confirmTutorial(std::uint8_t /*index*/) {}
+    /// Whether a tutorial bit is already set (0x005222B0, used by the tutorial 0x17 condition).
+    [[nodiscard]] virtual bool tutorialSet(std::uint8_t /*index*/) const { return false; }
     /// The server's time of day as the quest timers count it (the client's time(), seconds).
     [[nodiscard]] virtual std::int64_t unixTime() const { return 0; }
 

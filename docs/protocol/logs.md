@@ -77,9 +77,23 @@ tests in `tests/ui_log_lines_test.cpp`).
   LOOT_ITEM_CREATED_SELF if created, else LOOT_ITEM_SELF if not received from an NPC, else
   LOOT_ITEM_PUSHED_SELF, `_MULTIPLE` with the count for a count of 2 or more; the item link is
   `0x0061E360` (property, suffix factor). Another player's: only when looted or created, with show in chat,
-  LOOT_ITEM / CREATED_ITEM(_MULTIPLE) with their name first. Not done (T-0364): our ITEM_PUSH event (bag,
-  icon path), the tutorials (`0x00530840`), the pick-up sound (`0x004D0090`) and the quest objective update
-  (`0x006D7DE0`, the quest log's items).
+  LOOT_ITEM / CREATED_ITEM(_MULTIPLE) with their name first. With the record in, and only for the player, the
+  client also signals ITEM_PUSH (event 0xF8) with bag + 1 (bag 0xFF is the backpack, except slots 0x56..0x75,
+  the keyring, at -2) and the icon path `0x00634910(3)` + "\" + `0x0070A910(displayId)`, flags tutorials
+  `0x00530840` (7; 8 for an untriggered spell unless class 0's subclass is 4 or 5; 0x17 for the inventory-type
+  mask at `DAT_00A2D288` when tutorial 0x37 is set; 9 for class 1; 0x31 for the keyring; 0x1E for entry 0x1B24;
+  10/11 for a consumable when `*(player + 0xD0 + 0xC0) > 1`), plays the item's sound (`0x004D0090`, Item
+  DisplayInfo's `groupSoundIndex`), then asks the quest log about the item (`0x006D7DE0`). The 0x2B tutorial is
+  flagged for class 2/subclass 0x13 regardless of the player, or for inventory type 0xF/0x1A and
+  `*(player + 0xD0 + 0x45) != 3`.
+  openwow fires ITEM_PUSH, the tutorials and the quest update after the chat line (the client signals ITEM_PUSH
+  before it), uses the conventional `Interface\Icons\` prefix for the icon (the directory table is filled at
+  runtime), and omits tutorials 10/11 and the inventory-type arm of 0x2B because neither player byte exists.
+  The sound has no audio backend: only its display id is recorded in `ItemPushEffects`. A tutorial with
+  `showTutorials` off sets the bit and sends CMSG_TUTORIAL (0xFE, u32 index) instead of firing
+  TUTORIAL_TRIGGER(index + 1); both happen only after SMSG_TUTORIAL_FLAGS (the client's `DAT_00BD1AE0`).
+  The client shows a TutorialPopup before the event and sets the bit after it; openwow has no such frame, so
+  only the event fires, but the bit is still set afterwards.
 
 ## Seen live
 
