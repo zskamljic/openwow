@@ -87,6 +87,42 @@ constexpr std::uint32_t kReachTimeoutMs = 15000;
 
 // How often a shown unit's name text is built again (the client rebuilds it when marked dirty).
 constexpr std::uint32_t kNameRefreshMs = 500;
+
+// The client's CGUnit_C_GetNamePosition 0x0071FEF0 for the units openwow can draw. A mount's M2 attachment 0x1D
+// is read once per display (openwow draws no mount model); `drawn` is the M2 unit's attachment 0x12 this frame.
+glm::dvec3 namePointFor(const object::Object& o, std::uint32_t now, const ui::GameWorld* nameWorld,
+                        const vfs::FileSystem* fs, const db::Database* db,
+                        std::unordered_map<std::uint32_t, std::optional<ui::MountNamePoint>>& mountPoints,
+                        std::optional<glm::dvec3> drawn, bool self) {
+    std::optional<ui::MountNamePoint> mount;
+    if (object::isUnit(o) && fs != nullptr && db != nullptr) {
+        const std::uint32_t display = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID);
+        if (display != 0) {
+            const auto [it, inserted] = mountPoints.try_emplace(display);
+            if (inserted) {
+                it->second = ui::mountNamePoint(*fs, *db, display);
+            }
+            mount = it->second;
+        }
+    }
+    const auto pose = o.estimate(now);
+    const float scaleX = o.f32(uf::OBJECT_FIELD_SCALE_X);
+    ui::UnitNamePointInput input{
+        .position = glm::dvec3(pose.position.x, pose.position.y, pose.position.z),
+        .facing = pose.orientation,
+        .scale = scaleX > 0.0f ? scaleX : 1.0f,
+        .modelHeight = nameWorld != nullptr ? ui::unitModelHeight(*nameWorld, o) : 0.0,
+        .mountAttachment = mount ? std::optional(mount->local) : std::nullopt,
+        .mountScale = mount ? mount->scale : 1.0,
+        // Our own character's model is the player controller's, not a world unit: no attachment to read there.
+        .drawn = mount ? std::nullopt : drawn,
+    };
+    if (self && !mount && !input.drawn && input.modelHeight == 0.0) {
+        // No client data: keep the old estimate over our own head.
+        input.modelHeight = 2.2 / 1.25;
+    }
+    return ui::unitNamePoint(input);
+}
 // UNIT_FIELD_FLAGS 0x2000000: not selectable at all (clicks pass through it).
 constexpr std::uint32_t kNotSelectable = net::unit_flag::NotSelectable;
 
@@ -140,6 +176,7 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
         return std::unexpected(body.error());
     }
     hud->m_body = *body;
+    hud->m_nameFs = &fs;
     gx::Uploader uploader(device);
     if (auto built = hud->m_draw->build(uploader); !built) {
         return std::unexpected(built.error());
@@ -1897,6 +1934,7 @@ void Hud::drawUnitNames(client::Session& session, const world::World& world, con
         }
     }
     const auto now = session.now();
+    const db::Database* db = m_nameWorld != nullptr ? m_nameWorld->database() : nullptr;
     for (auto& [guid, entry] : m_names) {
         entry.seen = false;
     }
@@ -1904,18 +1942,10 @@ void Hud::drawUnitNames(client::Session& session, const world::World& world, con
         if (!ui::unitShowsName(*m_nameWorld, o, mask)) {
             return;
         }
-        std::optional<glm::dvec3> point;
-        if (o.guid() == session.playerGuid()) {
-            // Our own character has no world unit (the player controller draws it): over the server's position.
-            constexpr double kHeadHeight = 2.2;
-            const auto p = o.estimate(now).position;
-            point = glm::dvec3(p.x, p.y, p.z + kHeadHeight);
-        } else if (const auto unit = presenter.unitOf(o.guid()); unit != 0) {
-            point = world.unitNamePoint(unit);
-        }
-        if (!point) {
-            return;
-        }
+        const auto self = o.guid() == session.playerGuid();
+        const auto unit = self ? 0U : presenter.unitOf(o.guid());
+        const auto point = namePointFor(o, now, m_nameWorld, m_nameFs, db, m_mountPoints,
+                                        unit != 0 ? world.unitNamePoint(unit) : std::nullopt, self);
         auto& entry = m_names[o.guid()];
         entry.seen = true;
         if (entry.text.empty() || entry.mask != mask || static_cast<std::int32_t>(now - entry.refreshAt) >= 0) {
@@ -1930,8 +1960,8 @@ void Hud::drawUnitNames(client::Session& session, const world::World& world, con
         // that: its last line ends one block over the point. A line is the font's size, 0.2 yards here.
         const double lineYards = ui::kUnitNameLineYards * ui::unitNameScale(*m_nameWorld, o);
         const double block = lineYards * entry.lines;
-        const auto bottom = projectToScreen(camera, *point + glm::dvec3(0.0, 0.0, block), m_width, m_height);
-        const auto top = projectToScreen(camera, *point + glm::dvec3(0.0, 0.0, 2.0 * block), m_width, m_height);
+        const auto bottom = projectToScreen(camera, point + glm::dvec3(0.0, 0.0, block), m_width, m_height);
+        const auto top = projectToScreen(camera, point + glm::dvec3(0.0, 0.0, 2.0 * block), m_width, m_height);
         if (!bottom || !top || top->y >= bottom->y) {
             return;
         }

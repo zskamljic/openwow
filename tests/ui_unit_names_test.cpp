@@ -278,3 +278,47 @@ TEST_CASE("unit names: creature types from the client's tables" * doctest::skip(
     world.set(kFriend, uf::UNIT_FIELD_BYTES_2, 1U << 24U);
     CHECK(ow::ui::creatureType(world, world.unit(kFriend)) == 1);
 }
+
+TEST_CASE("unit names: the three name-point cases of 0x0071FEF0") {
+    using ow::ui::UnitNamePointInput;
+    UnitNamePointInput in{
+        .position = {10.0, 20.0, 30.0},
+        .facing = 0.0f,
+        .scale = 1.0,
+        .modelHeight = 2.0,
+    };
+    // Without a drawable model the client stands the name on 1.25 times the height estimate.
+    const auto fallback = ow::ui::unitNamePoint(in);
+    CHECK(fallback.x == doctest::Approx(10.0));
+    CHECK(fallback.y == doctest::Approx(20.0));
+    CHECK(fallback.z == doctest::Approx(32.5));
+
+    // A model's attachment point (0x12) wins over the estimate.
+    in.drawn = glm::dvec3{11.0, 21.0, 33.0};
+    const auto drawn = ow::ui::unitNamePoint(in);
+    CHECK(drawn == glm::dvec3(11.0, 21.0, 33.0));
+
+    // Mounted the client asks for attachment 0x1D instead; openwow turns its bind-pose local point by the
+    // unit's facing and scales it by both the unit and the mount display.
+    in.mountAttachment = glm::vec3{1.0f, 0.0f, 3.0f};
+    in.mountScale = 2.0;
+    in.facing = 1.57079632679f;
+    const auto mounted = ow::ui::unitNamePoint(in);
+    CHECK(mounted.x == doctest::Approx(10.0));
+    CHECK(mounted.y == doctest::Approx(22.0));
+    CHECK(mounted.z == doctest::Approx(36.0)); // not the drawn 33: the mount wins
+}
+
+TEST_CASE("unit names: mounted attachment from the client's mount model" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    // The Elekk's display in CreatureDisplayInfo.dbc; attachment 0x1D is its name point (0x0071FEF0).
+    const auto mount = ow::ui::mountNamePoint(fs, db, 17063);
+    REQUIRE(mount.has_value());
+    CHECK(mount->local.x == doctest::Approx(1.33094f));
+    CHECK(mount->local.y == doctest::Approx(0.0f));
+    CHECK(mount->local.z == doctest::Approx(3.08995f));
+    CHECK(mount->scale == doctest::Approx(1.0));
+    CHECK_FALSE(ow::ui::mountNamePoint(fs, db, 0).has_value());
+}

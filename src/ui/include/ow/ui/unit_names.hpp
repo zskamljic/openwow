@@ -6,12 +6,21 @@
 
 #include "ow/ui/game_world.hpp"
 
+#include <glm/glm.hpp>
+
 #include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+
+namespace ow::db {
+class Database;
+}
+namespace ow::vfs {
+class FileSystem;
+}
 
 namespace ow::ui {
 
@@ -67,6 +76,32 @@ inline constexpr std::uint32_t kDefaultMask =
 /// scale (its vtable +0x7C) is taken as OBJECT_FIELD_SCALE_X times CreatureDisplayInfo's scale.
 inline constexpr double kUnitNameLineYards = 0.2;
 [[nodiscard]] double unitNameScale(const GameWorld& world, const object::Object& unit);
+
+/// The model height the client uses when it has no model: OBJECT_FIELD_SCALE_X times CreatureDisplayInfo's scale
+/// times CreatureModelData's GeoBox height (CGUnit_C's +0xAC times +0x98, 0x007E5420). 0 without those rows.
+[[nodiscard]] double unitModelHeight(const GameWorld& world, const object::Object& unit);
+
+/// A mount's name point: M2 attachment 0x1D (0x0071FEF0 when +0x9C0 says mounted) in the model's own space, with
+/// CreatureDisplayInfo's model scale. nullopt when the display or its M2 is missing or has no such attachment.
+struct MountNamePoint {
+    glm::vec3 local{0.0f};
+    double scale = 1.0;
+};
+[[nodiscard]] std::optional<MountNamePoint> mountNamePoint(const vfs::FileSystem& fs, const db::Database& db,
+                                                           std::uint32_t displayId);
+
+/// The world point for a name, from the three cases of 0x0071FEF0: a mounted unit's attachment 0x1D first, a drawn
+/// model's attachment 0x12 next, and lastly the unit's position plus 1.25 times its model height without a model.
+struct UnitNamePointInput {
+    glm::dvec3 position{0.0};
+    float facing = 0.0f;
+    double scale = 1.0;
+    double modelHeight = 0.0;
+    std::optional<glm::vec3> mountAttachment = std::nullopt;
+    double mountScale = 1.0;
+    std::optional<glm::dvec3> drawn = std::nullopt;
+};
+[[nodiscard]] glm::dvec3 unitNamePoint(const UnitNamePointInput& input);
 
 /// The client's friend test `self` makes of `unit` (orig: 0x00729B30): not itself, neither charmed, and of the same
 /// faction group (or one template unknown) - then a unit `self` cannot attack.

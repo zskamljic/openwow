@@ -94,6 +94,19 @@ when mounted), without a model the position plus scale * (+0x98) * 1.25. The poi
 (lines x line) and the block written above that, so its last line ends one block over the point. There is no
 distance limit beyond the unit being drawn; the text shrinks with distance.
 
+`0x0071FEF0` in detail (T-0380): `0x00824F00(0, 0)` first requires a loaded model. Then `+0x9C0 > 0` and
+`+0xA30 & 0x10000000 == 0` (mounted) make it try attachment `0x1D` (`0x008273D0`, placed by `0x00831330`); it falls
+back to `0x12` when that attachment is absent. With no model it reads the unit's vtable +0x2C position (or
+`0x007446C0` for a transport) and adds `*(float*)(unit+0xAC) * *(float*)(unit+0x98) * 1.25` to z; `0x007E5420`
+reads that same product for the "above 4 yards" test (T-0235 saw it as the unit height). openwow computes it as
+`OBJECT_FIELD_SCALE_X * CreatureDisplayInfo scale * (CreatureModelData GeoBoxMaxZ - MinZ)`. It does not draw mounts,
+so it reads attachment `0x1D` from the mount display's M2 (RidingElekk, display 17063: local
+(1.33094, 0, 3.08995), geobox height 4.54715 - a height guess would put the name about 2.6 yards too high), turns
+it by the unit's facing and scales it by the unit and display scales. The mount's bind pose is used because no mount
+pose is kept. A model-less unit's name now falls back to position + 1.25 x model height instead of being dropped.
+Raid target icons (`0x007E5340`, `Interface\\TargetingFrame\\UI-RaidTargetingIcons`) are in the same code but openwow
+keeps no raid targets yet.
+
 Checked against the original (Northshire, Owshield about 19 yards ahead, 1920x1200): text width / body height
 0.45 (ours 0.456), the gap from the head to the text 0.24 of the body (ours 0.23), colour 6060FF both.
 

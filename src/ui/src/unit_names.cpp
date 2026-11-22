@@ -5,10 +5,12 @@
 
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/chat.hpp"
+#include "ow/vfs/filesystem.hpp"
 
 #include <array>
 #include <cmath>
@@ -230,28 +232,89 @@ std::uint32_t creatureType(const GameWorld& world, const object::Object& unit) {
     return type > 0 ? static_cast<std::uint32_t>(type) : 0;
 }
 
-// orig: 0x007E5420 for a unit (0x00717AD0: the model data from UNIT_FIELD_DISPLAYID, as 0x00717A20 finds it)
-double unitNameScale(const GameWorld& world, const object::Object& unit) {
-    constexpr double kTall = 4.0;
-    constexpr double kTallFactor = 0.25 * 1.5;
+// orig: 0x00717AD0 (from UNIT_FIELD_DISPLAYID) multiplied by the unit's vtable +0x7C; the no-model branch of
+// 0x007E5420 reads the same product from the unit's cached +0xAC and +0x98.
+double unitModelHeight(const GameWorld& world, const object::Object& unit) {
     const db::Database* db = world.database();
     const auto displays = db != nullptr ? db->table<schema::CreatureDisplayInfo>() : std::unexpected(std::string());
     const auto display = displays ? displays->get().find(unit.u32(uf::UNIT_FIELD_DISPLAYID)) : std::nullopt;
     if (!display) {
-        return 1.0;
+        return 0.0;
     }
     const auto models = db->table<schema::CreatureModelData>();
     const auto model =
         models ? models->get().find(display->getUInt32(schema::CreatureDisplayInfo::kModelId)) : std::nullopt;
     if (!model) {
-        return 1.0;
+        return 0.0;
     }
     const float displayScale = display->getFloat(schema::CreatureDisplayInfo::kCreatureModelScale);
     const double scale = static_cast<double>(unit.f32(uf::OBJECT_FIELD_SCALE_X)) *
                          (displayScale > 0.0f ? static_cast<double>(displayScale) : 1.0);
-    const double height = scale * static_cast<double>(model->getFloat(schema::CreatureModelData::kGeoBoxMaxZ) -
-                                                      model->getFloat(schema::CreatureModelData::kGeoBoxMinZ));
+    return scale * static_cast<double>(model->getFloat(schema::CreatureModelData::kGeoBoxMaxZ) -
+                                       model->getFloat(schema::CreatureModelData::kGeoBoxMinZ));
+}
+
+// orig: 0x007E5420 for a unit
+double unitNameScale(const GameWorld& world, const object::Object& unit) {
+    constexpr double kTall = 4.0;
+    constexpr double kTallFactor = 0.25 * 1.5;
+    const double height = unitModelHeight(world, unit);
     return height > kTall ? height * kTallFactor : 1.0;
+}
+
+// orig: the mounted branch of CGUnit_C_GetNamePosition 0x0071FEF0, whose 0x008273D0(0x1D) tests the model's
+// attachment lookup. openwow does not draw mounts, so read the same attachment from the mount's M2 once per display.
+std::optional<MountNamePoint> mountNamePoint(const vfs::FileSystem& fs, const db::Database& db,
+                                             std::uint32_t displayId) {
+    constexpr std::uint32_t kMountNameAttachment = 0x1D;
+    const auto displays = db.table<schema::CreatureDisplayInfo>();
+    const auto models = db.table<schema::CreatureModelData>();
+    if (!displays || !models) {
+        return std::nullopt;
+    }
+    const auto display = displays->get().find(displayId);
+    if (!display) {
+        return std::nullopt;
+    }
+    const auto model = models->get().find(display->getUInt32(schema::CreatureDisplayInfo::kModelId));
+    if (!model) {
+        return std::nullopt;
+    }
+    const auto bytes = fs.read(formats::m2Path(model->getString(schema::CreatureModelData::kModelName)));
+    if (!bytes) {
+        return std::nullopt;
+    }
+    const auto m2 = formats::parseM2(*bytes);
+    if (!m2) {
+        return std::nullopt;
+    }
+    const auto* attachment = m2->findAttachment(kMountNameAttachment);
+    if (attachment == nullptr) {
+        return std::nullopt;
+    }
+    const float scale = display->getFloat(schema::CreatureDisplayInfo::kCreatureModelScale);
+    return MountNamePoint{
+        .local = glm::vec3(attachment->position[0], attachment->position[1], attachment->position[2]),
+        .scale = scale > 0.0f ? static_cast<double>(scale) : 1.0,
+    };
+}
+
+glm::dvec3 unitNamePoint(const UnitNamePointInput& input) {
+    if (input.mountAttachment) {
+        // The client asks 0x00831330 for the attachment's posed point; our mount is not drawn, so its bind-pose
+        // local position is all we have. The unit's facing turns it into the world, both scales lift it.
+        const double scale = input.scale * input.mountScale;
+        const double c = std::cos(input.facing);
+        const double s = std::sin(input.facing);
+        const glm::vec3 at = *input.mountAttachment;
+        return input.position + glm::dvec3((static_cast<double>(at.x) * c - static_cast<double>(at.y) * s) * scale,
+                                           (static_cast<double>(at.x) * s + static_cast<double>(at.y) * c) * scale,
+                                           static_cast<double>(at.z) * scale);
+    }
+    if (input.drawn) {
+        return *input.drawn;
+    }
+    return input.position + glm::dvec3(0.0, 0.0, input.modelHeight * 1.25);
 }
 
 // orig: 0x00729B30
