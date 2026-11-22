@@ -212,3 +212,45 @@ TEST_CASE("minimap: tracked blips use ObjectIcons cells 2..15") {
     CHECK(at == glm::vec2{0.5f, 0.0f});
     CHECK(ow::ui::minimapTrackedBlipUv(north.icon) == cellUv(2));
 }
+
+TEST_CASE("minimap: group arrows sit on a fixed ring around the player") {
+    // 0x007F3F40 switches a member to its ring arrow past 0.8 radii (0x00A34C18). The ring's distance and the
+    // arrow quad come from the constructor's 0x00BEBA44 (0.055), 0x00BEBA48 (0.045) and blip 0x00BEBA58
+    // (0.0125), all scaled by g_ddcHeight/3; our units are class-blip widths.
+    CHECK(ow::ui::kMinimapRingFrom == doctest::Approx(0.8f));
+    CHECK(ow::ui::kMinimapRingArrowRadius ==
+          doctest::Approx(0.8f * 0.055f / 0.0125f * ow::ui::kMinimapBlipSize));
+    CHECK(ow::ui::kMinimapRingArrowSize == doctest::Approx(0.045f / 0.0125f * ow::ui::kMinimapBlipSize));
+    constexpr float pi = 3.14159265358979323846f;
+    // angle 0 is due north: across unchanged, up (smaller y) by the ring radius.
+    const glm::vec2 north = ow::ui::minimapRingArrowPosition(0.0f);
+    CHECK(north.x == doctest::Approx(0.5f));
+    CHECK(north.y == doctest::Approx(0.368f));
+    // pi/2 is due west (world y positive): x left, y unchanged; pi is due south.
+    const glm::vec2 west = ow::ui::minimapRingArrowPosition(pi * 0.5f);
+    CHECK(west.x == doctest::Approx(0.368f));
+    CHECK(west.y == doctest::Approx(0.5f));
+    const glm::vec2 south = ow::ui::minimapRingArrowPosition(pi);
+    CHECK(south.x == doctest::Approx(0.5f));
+    CHECK(south.y == doctest::Approx(0.632f));
+}
+
+TEST_CASE("minimap: group arrow UVs turn by the bearing minus 3pi/4") {
+    // 0x00580AE0 subtracts 0x00ACEC64 (2.3561945) before sin/cos, then writes four UV pairs in the quad's
+    // corner order (-,-), (+,-), (-,+), (+,+). Draw2d wants the third, fourth, second and first pair.
+    const auto north = ow::ui::minimapRingArrowUv(3.0f * 3.14159265358979323846f / 4.0f);
+    CHECK(north[0] == glm::vec2{1.5f, 0.5f});
+    CHECK(north[1] == glm::vec2{0.5f, 1.5f});
+    CHECK(north[2] == glm::vec2{-0.5f, 0.5f});
+    CHECK(north[3] == glm::vec2{0.5f, -0.5f});
+    // At bearing 0 the rotated corners are symmetric around 0.5, as the player arrow's UVs are.
+    const auto zero = ow::ui::minimapRingArrowUv(0.0f);
+    CHECK(zero[0].x == doctest::Approx(-0.20710678f).epsilon(1e-5));
+    CHECK(zero[0].y == doctest::Approx(-0.20710678f).epsilon(1e-5));
+    CHECK(zero[1].x == doctest::Approx(1.20710678f).epsilon(1e-5));
+    CHECK(zero[1].y == doctest::Approx(-0.20710678f).epsilon(1e-5));
+    CHECK(zero[2].x == doctest::Approx(1.20710678f).epsilon(1e-5));
+    CHECK(zero[2].y == doctest::Approx(1.20710678f).epsilon(1e-5));
+    CHECK(zero[3].x == doctest::Approx(-0.20710678f).epsilon(1e-5));
+    CHECK(zero[3].y == doctest::Approx(1.20710678f).epsilon(1e-5));
+}

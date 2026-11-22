@@ -1,6 +1,7 @@
 #include "ow/app/minimap_map.hpp"
 
 #include "ow/app/icons.hpp"
+#include "ow/app/targeting.hpp"
 #include "ow/core/bytes.hpp"
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -29,6 +30,10 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
     }
     const float size = width * ui::kMinimapBlipSize;
     for (const ui::MinimapBlip& blip : blips) {
+        // 0x007F3F40 sets the record's outside flag at 0.8 radii; 0x0057FF70 then skips its class blip.
+        if (glm::length(blip.world - center) > ui::kMinimapRingFrom * radius) {
+            continue;
+        }
         const glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
         if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
             continue; // outside this zoom's square
@@ -40,6 +45,33 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
             .h = size,
         };
         draw.image(r, image, uv(blip.icon), {blip.brightness, blip.brightness, blip.brightness, alpha}, {});
+    }
+}
+
+// The party/raid group arrow pass of CGMinimapFrame_Draw (orig: 0x00580AE0 / 0x00580EC0): a member beyond
+// 0.8 radii gets an arrow on the fixed ring, turned toward the member, instead of its class blip.
+void drawGroupArrows(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
+                     const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips) {
+    if (image == 0 || blips.empty()) {
+        return;
+    }
+    const float size = width * ui::kMinimapRingArrowSize;
+    for (const ui::MinimapBlip& blip : blips) {
+        const glm::dvec2 delta = blip.world - center;
+        const float distance = static_cast<float>(glm::length(delta));
+        if (distance <= ui::kMinimapRingFrom * radius) {
+            continue;
+        }
+        // 0x007F3F40's angle is Math_AngleTo(player, member) (orig: 0x004F5130), in the world's x/y plane.
+        const float angle = angleTo({0.0f, 0.0f, 0.0f}, {static_cast<float>(delta.x), static_cast<float>(delta.y), 0.0f});
+        const glm::vec2 at = ui::minimapRingArrowPosition(angle);
+        const ui::Rect r{
+            .x = pixels.x + width * at.x - size * 0.5f,
+            .y = pixels.y + width * at.y - size * 0.5f,
+            .w = size,
+            .h = size,
+        };
+        draw.image(r, image, ui::minimapRingArrowUv(angle), {1.0f, 1.0f, 1.0f, alpha}, {});
     }
 }
 
@@ -152,14 +184,18 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
     drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius, {view.position.x, view.position.y},
               item.alpha, view.poiBlips, ui::minimapPoiBlipUv);
 
-    // Party and raid members (orig: 0x0057FF70): class blips after the tiles and before the arrows.
-    drawBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
-              {view.position.x, view.position.y}, item.alpha, view.blips, ui::minimapBlipUv);
+    // Party and raid members (orig: 0x0057FF70): class blips after the tiles, skipping those on the ring.
+    drawPartyBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
+                   {view.position.x, view.position.y}, item.alpha, view.blips);
 
     // Tracked objects (orig: 0x00580380 with source 0 and 1) follow the party blips and precede the arrows; the
     // client's source-1 records are 0xB0/0xFF (MinimapBlip::brightness).
     drawBlips(*m_draw, masks.get("Interface\\Minimap\\ObjectIcons"), pixels, w, radius,
               {view.position.x, view.position.y}, item.alpha, view.trackedBlips, ui::minimapTrackedBlipUv);
+
+    // Group arrows (orig: 0x00580AE0 / 0x00580EC0) draw last, for members beyond 0.8 radii.
+    drawGroupArrows(*m_draw, masks.get("Interface\\Minimap\\Rotating-MinimapGroupArrow"), pixels, w, radius,
+                    {view.position.x, view.position.y}, item.alpha, view.blips);
 
     // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the
     // client turns its UVs with the player's facing and leaves the 40x40 quad where it is (0x0057BCC0 ->

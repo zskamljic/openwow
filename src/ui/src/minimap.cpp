@@ -207,4 +207,24 @@ glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusY
             0.5f + static_cast<float>(center.x - world.x) * scale};
 }
 
+glm::vec2 minimapRingArrowPosition(float angle) {
+    // orig: Minimap_DrawPartyRingArrows @ 0x00580AE0 (docs/re/minimap.md). The client's view has y up, so its
+    // `+cos` northward offset becomes a smaller y here. The ring is a fixed distance from the centre, not from
+    // the zoom's radius (0x00BEBA44 is set once by the constructor 0x0057DCA0).
+    return {0.5f - kMinimapRingArrowRadius * std::sin(angle),
+            0.5f - kMinimapRingArrowRadius * std::cos(angle)};
+}
+
+std::array<glm::vec2, 4> minimapRingArrowUv(float angle) {
+    // orig: Minimap_DrawPartyRingArrows @ 0x00580AE0 (docs/re/minimap.md). 0x00ACEC64 is 2.3561945 = 3pi/4.
+    // FUN_0057FD50 writes the client's four UV pairs in the quad-corner order (-,-), (+,-), (-,+), (+,+):
+    // (s+.5, .5-c), (.5-c, .5-s), (c+.5, s+.5), (.5-s, c+.5). Draw2d wants UL, UR, LR, LL, so the corners
+    // are reordered to the client's third, fourth, second and first pair.
+    const float turned = angle - 2.356194496154785f;
+    const float s = std::sin(turned);
+    const float c = std::cos(turned);
+    return {{glm::vec2{c + 0.5f, s + 0.5f}, glm::vec2{0.5f - s, c + 0.5f},
+             glm::vec2{0.5f - c, 0.5f - s}, glm::vec2{s + 0.5f, 0.5f - c}}};
+}
+
 } // namespace ow::ui

@@ -108,4 +108,22 @@ inline constexpr int kMinimapPoiColumns = 14;
 inline constexpr int kMinimapTrackedCategories = 14;
 [[nodiscard]] std::array<glm::vec2, 4> minimapTrackedBlipUv(int category);
 
+/// A party/raid member further than this fraction of the view's radius from the player gets a group arrow on
+/// the ring instead of its class blip (orig: 0x00A34C18, read by the record fill at 0x007F3F40, T-0493).
+inline constexpr float kMinimapRingFrom = 0.8f;
+/// The ring arrow's centre and size in fractions of the map square. The client places it at
+/// `0.8 * 0x00BEBA44` from the square's centre and builds a quad from the corners at 0x00BF8028, half
+/// `0x00BEBA48` wide (orig: 0x00580AE0 and the ctor 0x0057DCA0). Both are expressed here in class-blip
+/// sizes (0x00BEBA58), so they keep the same ratio to our 0.0375-wide blip.
+inline constexpr float kMinimapRingArrowRadius = 0.132f; // 0.8 * 0.055 / 0.0125 * kMinimapBlipSize
+inline constexpr float kMinimapRingArrowSize = 0.135f;   // 0.045 / 0.0125 * kMinimapBlipSize
+
+/// Where a group arrow sits for a bearing from the player (orig: 0x00580AE0's ring-quad centre,
+/// `-0.8 * 0x00BEBA44 * sin(angle)` across and `+... * cos(angle)` up, docs/re/minimap.md).
+/// `angle` is Math_AngleTo's bearing (0x004F5130), and y is down as in the rest of the map square.
+[[nodiscard]] glm::vec2 minimapRingArrowPosition(float angle);
+/// The group arrow's four UVs in Draw2d's order (UL, UR, LR, LL), turned by `angle - 3pi/4`
+/// (orig: the rotated UV table at 0x00580AE0 with 0x00ACEC64, docs/re/minimap.md).
+[[nodiscard]] std::array<glm::vec2, 4> minimapRingArrowUv(float angle);
+
 } // namespace ow::ui
