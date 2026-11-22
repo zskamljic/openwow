@@ -118,6 +118,19 @@ TEST_CASE("vehicles: a control update before the unit waits for its creation") {
     CHECK(f.session().controls(kVehicle));
 }
 
+// orig: CMovement_Jump @ 0x009883F0 (docs/re/vehicles.md): the flag2 the server set on the vehicle's create block
+// becomes the mover's when the far sight switch makes it active, and refuses the jump key (T-0462).
+TEST_CASE("vehicles: a vehicle's MovementFlags2 NoJumping 0x2 refuses the jump (T-0462)") {
+    SessionFixture f;
+    f.create(kVehicle, net::ObjectTypeId::Unit, {{net::uf::UNIT_FIELD_HEALTH, 100}}, 0, 0, mf::NoJumping2);
+    CHECK_FALSE(f.session().moverNoJumping()); // still on foot
+    f.deliver(op::SMSG_CLIENT_CONTROL_UPDATE, clientControl(kVehicle, true));
+    f.setValues(SessionFixture::kSelf, farSight(kVehicle));
+    REQUIRE(f.session().activeMover() == kVehicle);
+    CHECK(f.session().moverFlags2() == mf::NoJumping2);
+    CHECK(f.session().moverNoJumping());
+}
+
 TEST_CASE("vehicles: the root for our seated player leaves the vehicle we drive free") {
     SessionFixture f;
     enter(f);

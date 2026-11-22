@@ -827,6 +827,7 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
         player->canTransitionSwimFly = session.moverCanTransitionSwimFly();
         player->waterWalking = session.moverWaterWalk(); // SMSG_MOVE_WATER_WALK / LAND_WALK, T-0464
         player->moverFlags2 = session.moverFlags2();     // its bit 0x200 is the water-walking pitch gate's alternative
+        player->noJumping = session.moverNoJumping();    // CMovement_Jump 0x009883F0 (T-0462)
         applyHover(session, *player);
     }
     return {};

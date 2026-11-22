@@ -94,6 +94,7 @@ inline constexpr std::uint32_t WaterWalking = 0x10000000;
 inline constexpr std::uint32_t FallingSlow = 0x20000000;
 // Hovering (SMSG_MOVE_SET_HOVER / SMSG_SPLINE_MOVE_SET_HOVER).
 inline constexpr std::uint32_t Hover = 0x40000000;
+inline constexpr std::uint16_t NoJumping2 = 0x0002;            // flags2: CMovement_Jump 0x009883F0 refuses the key
 inline constexpr std::uint16_t AlwaysAllowPitching2 = 0x0020;  // flags2
 inline constexpr std::uint16_t InterpolatedMovement2 = 0x0400; // flags2
 // Can transition between swim and fly (SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY 0x33E, move event 0x38

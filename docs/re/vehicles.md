@@ -239,10 +239,64 @@ animation (`0x10000`), animated scale (`0x1000`), the seat-flag-`1` state gate f
 kits and the GUID cleanup path, exact `0x200` hide semantics, passenger seat state from create blocks (only movement
 is retained here), and live visual verification.
 
+## No jumping (T-0462)
+
+Decompiled into `/tmp/opencode/t0462-*.txt` (main checkout, 2026-11-22); no Ghidra text went into `src/`.
+
+`CMovement_Jump` `0x009883F0` is the client's single jump request: the key (param 1, `Script_JumpOrAscendStart`
+`0x005FBF80` -> `CGUnit_C_Jump` `0x0072EB80` -> `CGUnit_QueueJump` -> move event), and the queued swim jump-out
+share it. Its movement flags are at `CMovement +0x44` (a u32) and its **MovementFlags2 at `+0x48` (a u16)** —
+`CMovement_FillMovementInfo` `0x00987140` copies that word straight into the outgoing MovementInfo (at `+5*4`), and
+`CMovement_IgnoresLiquid` `0x006E9AD0` reads the same word for flag `0x4`.
+
+The exact rule, after the state gates (Hover `0x40000000` unless Swimming `0x200000`, the transport at `+0xBC`
+with flags `+0x20`, and the root/transport mask `0x2001800` in `+0x44`):
+
+- `flags2 & 0x4` with `CMovement_IgnoresLiquid() != 0` -> refuse.
+- **`flags2 & 0x2` (NoJumping) -> refuse** (`if ((flags2 & 2) == 0)` is the only path to the jump). Otherwise
+  `CMovement_StartJump` `0x00988370` runs with `-7.955547` (`0x00AA33DC`) or the swim speed `-9.096748`
+  (`0x00AA33E0`), sets Falling `0x1000` in `+0x44`, clears the pitch bits unless flags2 `0x20`, and stores the
+  speed at `+0xB8`.
+
+A refusal sets none of that: no Falling flag, no jump block and no `MSG_MOVE_JUMP` — this is the "a jump key sent
+nothing" from the 2026-11-17 Stampy capture, where the vehicle's create block carried flags2 `0x0002`. The `NoJumping`
+bit is the server's, not a fixed table entry: it travels in the create block / `SMSG_MOVE_SET_*_FLAGS2` and is kept
+per mover by `Session::m_moverFlags2` (`setActiveMover`, `moverNoJumping()`).
+
+Openwow's slice: `net::movement_flag::NoJumping2` (`0x0002`), `PlayerController::noJumping` gating the key's jump
+in `PlayerController::update` (the same point the client refuses before StartJump), and `applyServer` copying
+`Session::moverNoJumping()` into it. Doctests cover the refusal, walking being unaffected, clearing the flag on exit,
+and a vehicle create block with flags2 `0x2` reaching the accessor. Static RE + doctests only; no live comparison
+was run for this slice.
+
+Slice limits (explicit follow-ups, not part of this change): the queued **swim jump-out** is a separate call site in
+our `PlayerController` (`swimJump` from `updateSwim`/`moveSwimming`); the client's `CMovement_Jump` would refuse it
+with the same flag, but a swimming vehicle was not observed, so it is left as-is. The other 0x2-adjacent gate
+(`flags2 & 0x4` through `CMovement_IgnoresLiquid`) is likewise only documented here.
+
 ## Not done
 
 The vehicle UI (the events above, `UnitVehicleSkin`, the vehicle action bar from `SMSG_PET_SPELLS` and
-`GetBonusBarOffset` 5, the aim and power bars), the vehicle's flags2 `NoJumping` (the client's check not found),
-other units' full passenger state (create blocks, nested vehicles), the controller's shape for the vehicle, a vehicle
-mount (our player as the vehicle, `SMSG_PLAYER_VEHICLE_DATA` is only kept), seat changes, a knockback for a vehicle
-we drive, and the placement follow-ups listed above.
+`GetBonusBarOffset` 5, the aim and power bars), other units' full passenger state (create blocks, nested vehicles),
+the controller's shape for the vehicle, a vehicle mount (our player as the vehicle, `SMSG_PLAYER_VEHICLE_DATA` is
+only kept), seat changes, a knockback for a vehicle we drive, and the placement follow-ups listed above.
+
+### Follow-ups from T-0462 (needs its own evidence / RE)
+
+Each item below is a distinct leftover from the ticket; none is implemented here:
+
+- **Enter heartbeat / fall land**: the original sent `MSG_MOVE_HEARTBEAT` (falling) and `MSG_MOVE_FALL_LAND` for the
+  vehicle as it became the mover. Need the client's call site (a move event on the mover switch?) before adding
+  packets; ours currently sends none.
+- **Exit spline**: ours sends an extra `MSG_MOVE_STOP` from `finishServerSpline`; the original's stream has none.
+- **`CMSG_STANDSTATECHANGE` 0** after the unroot, which ours omits.
+- **Transport time 4** in the seat block (ours sends the spline's milliseconds); what the client counts is unknown.
+- **Controller collision shape** for the vehicle's model.
+- **Click-to-move stop on `SetActiveMover`**: `0x00729010` stops the old mover's click-to-move (ours only stops it in
+  the HUD while our player is the mover).
+- **Vehicle knockback `0x0072D1B0`**.
+- **Seat changes**: `CMSG_CHANGE_SEATS_ON_CONTROLLED_VEHICLE`, `CMSG_REQUEST_VEHICLE_SWITCH_SEAT`.
+- **Vehicle mount**: our player as the vehicle (`SMSG_PLAYER_VEHICLE_DATA`, `Vehicle.dbc` flag `0x400` in
+  `SetActiveMover`).
+- The accept criterion's Stampy stream comparison (enter, drive with a jump key, leave) needs the original client
+  run and observed live. It was **not** run for this slice: static decompiles + doctests only.

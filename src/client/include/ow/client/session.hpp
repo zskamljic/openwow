@@ -272,6 +272,9 @@ public:
     bool moverCanTransitionSwimFly() const {
         return (m_moverFlags2 & net::movement_flag::CanTransitionSwimAndFly2) != 0;
     }
+    // MovementFlags2 0x2 (NoJumping), carried by a vehicle the server set it on (T-0462): the client's
+    // CMovement_Jump 0x009883F0 refuses the jump key's jump with it.
+    bool moverNoJumping() const { return (m_moverFlags2 & net::movement_flag::NoJumping2) != 0; }
 
     // Vehicles and the active mover (docs/re/vehicles.md). The unit our controls move (the client's DAT_00CA1238):
     // our player, a vehicle we drive, or none (0). The state updateMover is handed is this unit's, the packets carry

@@ -312,6 +312,9 @@ public:
     // copies; the client's default is 1) and the jump key does nothing (CMovement_Jump 0x009883F0).
     bool hover = false;
     float hoverHeight = 1.0f;
+    // MovementFlags2 0x2 (NoJumping) on the active mover, e.g. a vehicle: the client's CMovement_Jump 0x009883F0
+    // refuses the jump key's jump with it, so no Falling flag, jump block or MSG_MOVE_JUMP is sent (T-0462).
+    bool noJumping = false;
     // NOLINTEND(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
 
     // Dead (our own UNIT_FIELD_HEALTH reached 0): we lie where we fell and no input moves us. The

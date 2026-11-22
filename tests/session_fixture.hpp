@@ -150,16 +150,16 @@ public:
 
     // SMSG_UPDATE_OBJECT creating a living object (a player or a unit) at the fixture's position.
     void create(std::uint64_t guid, net::ObjectTypeId type, const Fields& fields, std::uint16_t extraFlags = 0,
-                std::uint32_t movementFlags = 0) {
+                std::uint32_t movementFlags = 0, std::uint16_t flags2 = 0) {
         core::ByteWriter w;
         w.put(std::uint32_t{1});
         w.put(static_cast<std::uint8_t>(net::UpdateType::CreateObject2));
         net::writePackedGuid(w, guid);
         w.put(static_cast<std::uint8_t>(type));
         w.put(static_cast<std::uint16_t>(net::update_flag::Living | extraFlags));
-        w.put(movementFlags).put(std::uint16_t{0}).put(std::uint32_t{1}); // movement flags, flags2, time
-        w.put(kX).put(kY).put(kZ).put(0.0f);                              // position, orientation
-        w.put(std::uint32_t{0});                                          // fall time
+        w.put(movementFlags).put(flags2).put(std::uint32_t{1}); // movement flags, flags2, time
+        w.put(kX).put(kY).put(kZ).put(0.0f);                    // position, orientation
+        w.put(std::uint32_t{0});                                // fall time
         for (int i = 0; i < 9; ++i) {
             w.put(7.0f); // speeds
         }

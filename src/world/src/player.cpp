@@ -329,7 +329,9 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     m_stateTime += dt;
     // While swimming the key ascends instead (Script_JumpOrAscendStart 0x005FBF80: no jump while swimming or flying);
     // hovering it does nothing (CMovement_Jump 0x009883F0 refuses the key's jump with Hover unless swimming).
-    if (!m_flying && !swimming() && !m_airborne && !hover && in.jump) {
+    // orig: CMovement_Jump @ 0x009883F0 (docs/re/vehicles.md): a mover with MovementFlags2 0x2 (a vehicle) refuses
+    // the key's jump outright (the flag2 & 2 == 0 gate before CMovement_StartJump).
+    if (!m_flying && !swimming() && !m_airborne && !hover && !noJumping && in.jump) {
         m_airborne = m_jumped = true;
         m_verticalSpeed = kJumpVelocity;
         m_stateTime = 0.0f;

@@ -231,6 +231,41 @@ TEST_CASE("player: jumping and falling") {
     CHECK(faller.position().z == doctest::Approx(0.0).epsilon(0.01));
 }
 
+// CMovement_Jump 0x009883F0 (docs/re/vehicles.md): MovementFlags2 0x2 (a vehicle's NoJumping) returns 0 before
+// CMovement_StartJump, so the jump key sends no Falling flag, jump block or MSG_MOVE_JUMP (T-0462).
+TEST_CASE("player: MovementFlags2 NoJumping 0x2 refuses the jump key (T-0462)") {
+    TestWorld flat;
+    flat.floor(0.0);
+    const auto collide = flat.collide();
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    pc.noJumping = true;
+    PlayerInput in;
+    in.jump = true;
+    pc.update(1.0f / 60.0f, in, collide);
+    CHECK_FALSE(pc.airborne());
+    CHECK_FALSE(pc.moveState().jumped);
+    CHECK(pc.animation() != anim::kJumpStart);
+    CHECK(pc.position().z == doctest::Approx(0.0).epsilon(0.01));
+
+    // Walking is still allowed: only the jump is refused.
+    in.jump = false;
+    in.forward = true;
+    for (int i = 0; i < 12; ++i) {
+        pc.update(1.0f / 60.0f, in, collide);
+    }
+    CHECK(pc.position().x > 0.0f);
+    CHECK_FALSE(pc.airborne());
+
+    // Clearing the flag (leaving the vehicle) lets the same key jump again.
+    pc.noJumping = false;
+    in.forward = false;
+    in.jump = true;
+    pc.update(1.0f / 60.0f, in, collide);
+    CHECK(pc.airborne());
+    CHECK(pc.moveState().jumped);
+    CHECK(pc.animation() == anim::kJumpStart);
+}
+
 // The original's rules in the air (docs/protocol/movement.md "In the air", captures 2026-10-21): the take-off's
 // direction and speed carry on whatever the keys do, turning only turns the facing, and a standing jump's
 // first key starts moving at once at walk speed.
