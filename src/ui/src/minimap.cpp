@@ -211,8 +211,7 @@ glm::vec2 minimapRingArrowPosition(float angle) {
     // orig: Minimap_DrawPartyRingArrows @ 0x00580AE0 (docs/re/minimap.md). The client's view has y up, so its
     // `+cos` northward offset becomes a smaller y here. The ring is a fixed distance from the centre, not from
     // the zoom's radius (0x00BEBA44 is set once by the constructor 0x0057DCA0).
-    return {0.5f - kMinimapRingArrowRadius * std::sin(angle),
-            0.5f - kMinimapRingArrowRadius * std::cos(angle)};
+    return {0.5f - kMinimapRingArrowRadius * std::sin(angle), 0.5f - kMinimapRingArrowRadius * std::cos(angle)};
 }
 
 std::array<glm::vec2, 4> minimapRingArrowUv(float angle) {
@@ -223,8 +222,14 @@ std::array<glm::vec2, 4> minimapRingArrowUv(float angle) {
     const float turned = angle - 2.356194496154785f;
     const float s = std::sin(turned);
     const float c = std::cos(turned);
-    return {{glm::vec2{c + 0.5f, s + 0.5f}, glm::vec2{0.5f - s, c + 0.5f},
-             glm::vec2{0.5f - c, 0.5f - s}, glm::vec2{s + 0.5f, 0.5f - c}}};
+    return {
+        {
+            glm::vec2{c + 0.5f, s + 0.5f},
+            glm::vec2{0.5f - s, c + 0.5f},
+            glm::vec2{0.5f - c, 0.5f - s},
+            glm::vec2{s + 0.5f, 0.5f - c},
+        },
+    };
 }
 
 } // namespace ow::ui

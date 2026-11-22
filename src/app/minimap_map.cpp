@@ -58,12 +58,13 @@ void drawGroupArrows(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels
     const float size = width * ui::kMinimapRingArrowSize;
     for (const ui::MinimapBlip& blip : blips) {
         const glm::dvec2 delta = blip.world - center;
-        const float distance = static_cast<float>(glm::length(delta));
+        const auto distance = static_cast<float>(glm::length(delta));
         if (distance <= ui::kMinimapRingFrom * radius) {
             continue;
         }
         // 0x007F3F40's angle is Math_AngleTo(player, member) (orig: 0x004F5130), in the world's x/y plane.
-        const float angle = angleTo({0.0f, 0.0f, 0.0f}, {static_cast<float>(delta.x), static_cast<float>(delta.y), 0.0f});
+        const float angle =
+            angleTo({0.0f, 0.0f, 0.0f}, {static_cast<float>(delta.x), static_cast<float>(delta.y), 0.0f});
         const glm::vec2 at = ui::minimapRingArrowPosition(angle);
         const ui::Rect r{
             .x = pixels.x + width * at.x - size * 0.5f,

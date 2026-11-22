@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <numbers>
+
 using ow::ui::MinimapBlock;
 using ow::ui::MinimapQuad;
 using ow::ui::MinimapTextures;
@@ -218,19 +220,18 @@ TEST_CASE("minimap: group arrows sit on a fixed ring around the player") {
     // arrow quad come from the constructor's 0x00BEBA44 (0.055), 0x00BEBA48 (0.045) and blip 0x00BEBA58
     // (0.0125), all scaled by g_ddcHeight/3; our units are class-blip widths.
     CHECK(ow::ui::kMinimapRingFrom == doctest::Approx(0.8f));
-    CHECK(ow::ui::kMinimapRingArrowRadius ==
-          doctest::Approx(0.8f * 0.055f / 0.0125f * ow::ui::kMinimapBlipSize));
+    CHECK(ow::ui::kMinimapRingArrowRadius == doctest::Approx(0.8f * 0.055f / 0.0125f * ow::ui::kMinimapBlipSize));
     CHECK(ow::ui::kMinimapRingArrowSize == doctest::Approx(0.045f / 0.0125f * ow::ui::kMinimapBlipSize));
-    constexpr float pi = 3.14159265358979323846f;
+    constexpr float kPi = std::numbers::pi_v<float>;
     // angle 0 is due north: across unchanged, up (smaller y) by the ring radius.
     const glm::vec2 north = ow::ui::minimapRingArrowPosition(0.0f);
     CHECK(north.x == doctest::Approx(0.5f));
     CHECK(north.y == doctest::Approx(0.368f));
     // pi/2 is due west (world y positive): x left, y unchanged; pi is due south.
-    const glm::vec2 west = ow::ui::minimapRingArrowPosition(pi * 0.5f);
+    const glm::vec2 west = ow::ui::minimapRingArrowPosition(kPi * 0.5f);
     CHECK(west.x == doctest::Approx(0.368f));
     CHECK(west.y == doctest::Approx(0.5f));
-    const glm::vec2 south = ow::ui::minimapRingArrowPosition(pi);
+    const glm::vec2 south = ow::ui::minimapRingArrowPosition(kPi);
     CHECK(south.x == doctest::Approx(0.5f));
     CHECK(south.y == doctest::Approx(0.632f));
 }
@@ -238,7 +239,7 @@ TEST_CASE("minimap: group arrows sit on a fixed ring around the player") {
 TEST_CASE("minimap: group arrow UVs turn by the bearing minus 3pi/4") {
     // 0x00580AE0 subtracts 0x00ACEC64 (2.3561945) before sin/cos, then writes four UV pairs in the quad's
     // corner order (-,-), (+,-), (-,+), (+,+). Draw2d wants the third, fourth, second and first pair.
-    const auto north = ow::ui::minimapRingArrowUv(3.0f * 3.14159265358979323846f / 4.0f);
+    const auto north = ow::ui::minimapRingArrowUv(3.0f * std::numbers::pi_v<float> / 4.0f);
     CHECK(north[0] == glm::vec2{1.5f, 0.5f});
     CHECK(north[1] == glm::vec2{0.5f, 1.5f});
     CHECK(north[2] == glm::vec2{-0.5f, 0.5f});

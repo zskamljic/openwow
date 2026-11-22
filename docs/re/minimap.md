@@ -157,12 +157,37 @@ unlike the party atlas's 8x4 grid (v step 0.25 from 0x009E8CE4); both are built 
 are white; source-1 records are tinted 0xB0B0B0FF. **0x00580720** is a separate pass for the
 eight vehicle-icon arrays (0x00BEBA04.., rotated quads), not tracked objects.
 
+### Party/raid ring arrows (T-0493)
+
+- `Minimap_FillPartyRaidRecord` **0x007F3F40** fills each 0x50-byte member record: `+0x38` outside flag, `+0x3C`
+  inside flag, `+0x40/+0x44` the member's x/y, `+0x48` `Math_AngleTo(player, member)` (0x004F5130) and `+0x4C`
+  the icon. It sets the outside flag when `dist / radius > 0.8` (0x00A34C18). `CGMinimapFrame_Draw` then skips the
+  class blip when `+0x3C` is clear (0x00582E93) and draws the ring arrow when `+0x38` is set (0x00580B40 for the
+  8 party records at 0x00BF8208, 0x00580EC0 for the 40 raid records at 0x00BF8398, both stride 0x50).
+- Both arrow passes use the GroupArrow texture at 0x00BEBA20 (`Interface\Minimap\Rotating-MinimapGroupArrow`,
+  string at 0x00A120B3). Their centre is `scale * (camera * 0.5 + ringOffset)`, where `ringOffset` is
+  `(-0.8 * R * sin(angle), +0.8 * R * cos(angle))` with `R = 0x00BEBA44 = (g_ddcHeight/3) * 0.055`
+  (0x00A11F84 = -0.8, 0x00A11C4C = 0.8). The party function reads the camera through vtable `+0x28` twice
+  (0x00580B83), while the raid (0x00580F34) and POI (0x0057D9B3) passes use `+0x28`/`+0x2C`; we do not model the
+  absolute camera term, only the offset relative to the map square, which is already centred on the player.
+- The quad corners at 0x00BF8028 are four triples `(-h,-h,0)`, `(h,-h,0)`, `(-h,h,0)`, `(h,h,0)` with
+  `h = 0x00BEBA48 = (g_ddcHeight/3) * 0.045/2`; `h` is also half the arrow's 0x00A11F8C (0.045) size. Relative to the
+  class blip's 0x00A11F94 (0.0125) size this makes the ring radius 0.132 and the arrow 0.135 of our map square.
+- UVs use `a = angle - 0x00ACEC64` (2.3561945 = 3pi/4), with `s=sin(a)`, `c=cos(a)`. The client writes four pairs in
+  quad-corner order `(-,-)`, `(+,-)`, `(-,+)`, `(+,+)`: `(s+.5,.5-c)`, `(.5-c,.5-s)`, `(c+.5,s+.5)`,
+  `(.5-s,c+.5)`. Draw2d's UL,UR,LR,LL order is the client's third, fourth, second and first pair. `0x0057D860`
+  (corpse/guide POI arrows, records at 0x00BF8090 stride 0x4C, type at `+0x48`: 2 corpse, -2 rotating arrow, else
+  guide) uses the same ring and UV arithmetic; it remains unimplemented.
+- Ours: `minimapRingArrowPosition` and `minimapRingArrowUv` in `ow::ui::minimap`, exercised by hand-derived doctests.
+  `MinimapMap::paint` draws the group texture after the class blips. Geometry/UVs are binary-derived only: no live
+  original-client comparison was made for this slice.
+
 ## Not done yet
 
-Feeding the two new blip vectors from the client's POI records and tracking arrays (the Lua tracking state), the
-vehicle icons (0x00580720), the ring arrows (0x0057D860) and pings, and the mouse-over tooltips. The indoor WMO maps
-(0x00581740, the 252 other tile slots) and `rotateMinimap` (T-0426) are not drawn either. Ours loads a tile's texture
-synchronously when the block moves (IconCache-style), a brief hitch at a tile border.
+Feeding the POI/tracked blip vectors from the client's records and tracking arrays (the Lua tracking state), the
+vehicle icons (0x00580720), corpse/guide ring arrows (0x0057D860) and pings, and the mouse-over tooltips. The indoor
+WMO maps (0x00581740, the 252 other tile slots) and `rotateMinimap` (T-0426) are not drawn either. Ours loads a tile's
+texture synchronously when the block moves (IconCache-style), a brief hitch at a tile border.
 
 ## Ours (T-0340)
 
