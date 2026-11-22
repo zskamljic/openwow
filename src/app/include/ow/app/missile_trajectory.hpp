@@ -7,7 +7,8 @@
 // speed start at the middle of the row's ranges (or the vehicle's aim angle and power), get the row's random spread
 // and a jitter of +-0.01, the source +-0.1 across and +-0.01 up; the missile then flies 0.1 s steps from the source
 // along the facing under the row's gravity until World_Intersect stops it or the row's duration (at most 200 steps)
-// runs out. The destination is where it stopped.
+// runs out. The destination is where it stopped. With a $AIM transform, the direction is turned by it before the
+// flight (T-0463).
 
 #include "ow/core/function_ref.hpp"
 
@@ -44,6 +45,13 @@ struct TrajectoryCaster {
     float vehiclePitchMin = 0.0f, vehiclePitchMax = 0.0f; // Vehicle.dbc +0x10/+0x14
     float aimAngle = 0.0f;                                // the unit's aim angle (+0x7AC; VehicleAimGetAngle)
     float aimPower = 0.0f;                                // VehicleAimGetNormPower (0x00C24958)
+    // The client turns the direction by the combined unit/muzzle matrix only when its movement flags do not have
+    // 0x2200000 (swimming/flying) and its loaded model has +0x10 flag 0x8000. We cannot read either from the world
+    // yet, so callers must set this gate themselves; unset leaves the direction as before (T-0260).
+    bool aimOrientation = false;
+    // The combined matrix the client builds at 0x006F1D20: unit+0xF4 * (model+0x28)+0xC4. A nullopt means no such
+    // model transform was supplied. The solve uses its rotation only; its translation is ignored.
+    std::optional<glm::mat4> aimTransform = std::nullopt;
 };
 
 struct Trajectory {
@@ -60,6 +68,11 @@ using Uniform01 = core::FunctionRef<float()>;
 
 [[nodiscard]] Trajectory solveTrajectory(const SpellMissile& missile, const TrajectoryCaster& caster, SegmentHit hit,
                                          Uniform01 random);
+
+// orig: the $AIM turn in Spell_C_SolveTrajectory @ 0x006FCD60 (the matrix from 0x006F1D20, its columns scaled by
+// 0x004C1BF0, right-multiplied by Rz(-facing) through 0x004C3380, then applied by 0x0057C2E0). Returns nullopt when
+// the client skips the turn: the raw matrix has [2][2] >= 1.
+[[nodiscard]] std::optional<glm::vec3> aimDirection(glm::vec3 direction, const glm::mat4& transform, float facing);
 
 // SpellVisual's MissileAttachment (+0x40) as the M2 attachment id it names (orig: the table at 0x00ADAA20 read by
 // 0x0071A7F0/0x0071A860; index 13, a mount's, is not done: nullopt), or nullopt for -1 and out of range.

@@ -23,6 +23,25 @@ SpellMissile trajTest() {
     return m;
 }
 
+glm::mat4 rotationX(float a) {
+    const float c = std::cos(a);
+    const float s = std::sin(a);
+    return {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, c, s, 0.0f}, {0.0f, -s, c, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
+}
+
+glm::mat4 rotationZ(float a) {
+    const float c = std::cos(a);
+    const float s = std::sin(a);
+    return {{c, s, 0.0f, 0.0f}, {-s, c, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
+}
+
+// Takes +x towards +z, so it lifts the direction Rz(-facing) gives for a caster facing +y (0x004C3380).
+glm::mat4 rotationYUp(float a) {
+    const float c = std::cos(a);
+    const float s = std::sin(a);
+    return {{c, 0.0f, s, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {-s, 0.0f, c, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
+}
+
 // The ground: the plane z = `height`.
 struct Plane {
     float height = 0.0f;
@@ -94,6 +113,60 @@ TEST_CASE("missile trajectory: the spread and jitter ranges") {
     CHECK(low.speed == doctest::Approx(35.0f - 0.01f));
     CHECK(low.source.x == doctest::Approx(-0.1f));
     CHECK(low.source.z == doctest::Approx(-0.01f));
+}
+
+TEST_CASE("missile trajectory: the $AIM transform turns the direction and the pitch") {
+    constexpr float kHalfPi = std::numbers::pi_v<float> / 2;
+    constexpr float kTilt = std::numbers::pi_v<float> / 6;
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    // A tilt about x takes +y towards +z; asin of the turned z is the packet's new pitch (0x0088D9B0).
+    const auto tilted = aimDirection(up, rotationX(kTilt), 0.0f);
+    REQUIRE(tilted.has_value());
+    CHECK(tilted->x == doctest::Approx(0.0f));
+    CHECK(tilted->y == doctest::Approx(std::cos(kTilt)));
+    CHECK(tilted->z == doctest::Approx(std::sin(kTilt)));
+
+    // The client right-multiplies Rz(-facing) first: a world +y direction at facing +pi/2 becomes +x, which a
+    // rotation about y then lifts towards +z (0x004C3290/0x004C1F00).
+    const auto withFacing = aimDirection(up, rotationYUp(kTilt), kHalfPi);
+    REQUIRE(withFacing.has_value());
+    CHECK(withFacing->x == doctest::Approx(std::cos(kTilt)));
+    CHECK(withFacing->y == doctest::Approx(0.0f));
+    CHECK(withFacing->z == doctest::Approx(std::sin(kTilt)));
+
+    // Raw [2][2] >= 1 skips the turn: a pure yaw's bottom corner is exactly 1, and a scaled transform exceeds it.
+    CHECK_FALSE(aimDirection(up, rotationZ(kHalfPi), 0.0f).has_value());
+    CHECK_FALSE(aimDirection(up, glm::mat4(2.0f), 0.0f).has_value());
+}
+
+TEST_CASE("missile trajectory: the solve uses the $AIM turn only when the caller opens the gate") {
+    auto m = trajTest();
+    m.pitchMin = 0.0f;
+    m.pitchMax = 0.0f;
+    m.speedMin = 10.0f;
+    m.speedMax = 10.0f;
+    m.maxDuration = 1.0f;
+    constexpr float kTilt = std::numbers::pi_v<float> / 6;
+    TrajectoryCaster caster;
+    caster.source = {0.0f, 0.0f, 1.0f};
+    caster.facing = std::numbers::pi_v<float> / 2;
+    caster.aimTransform = rotationYUp(kTilt);
+    const auto half = [] { return 0.5f; };
+    // 10 steps of 0.1 s at gravity*0.01 = 19.29*0.01 lose (0.5 * 19.29 * 0.01 * 10*10) in z.
+    constexpr float kDrop = 9.645f;
+
+    const auto plain = solveTrajectory(m, caster, Plane{-1000.0f}, half);
+    CHECK(plain.pitch == doctest::Approx(0.0f));
+    CHECK(plain.dest.x == doctest::Approx(0.0f));
+    CHECK(plain.dest.y == doctest::Approx(10.0f));
+    CHECK(plain.dest.z == doctest::Approx(1.0f - kDrop));
+
+    caster.aimOrientation = true;
+    const auto aimed = solveTrajectory(m, caster, Plane{-1000.0f}, half);
+    CHECK(aimed.pitch == doctest::Approx(kTilt));
+    CHECK(aimed.dest.x == doctest::Approx(10.0f * std::cos(kTilt)));
+    CHECK(aimed.dest.y == doctest::Approx(0.0f));
+    CHECK(aimed.dest.z == doctest::Approx(1.0f + 10.0f * std::sin(kTilt) - kDrop));
 }
 
 TEST_CASE("missile trajectory: SpellVisual's attachment index to the M2 attachment") {

@@ -35,9 +35,30 @@ SpellMissile readSpellMissile(const db::RecordView& row) {
     };
 }
 
-// orig: 0x006FCD60 with its last argument 0 (the aim's call: the random spread, no list of points). Not done: an $AIM
-// event's orientation turning the direction (a unit with movement flags 0x2200000 clear and model flag 0x8000:
-// 0x006F1D20, 0x0057C2E0) and the collision-radius sweep, which only the call with that argument set makes.
+// orig: the $AIM turn in 0x006FCD60. 0x006F1D20 builds `transform` as unit+0xF4 * (model+0x28)+0xC4; the solve
+// skips it unless the unit's movement flags lack 0x2200000 and its loaded model has +0x10 flag 0x8000 (the caller's
+// `aimOrientation`), then scales the three columns by 1/length(column 0) (0x004C1BF0), drops the translation,
+// right-multiplies Rz(-facing) (0x004C3380) and applies the upper 3x3 to the direction (0x0057C2E0). The raw [2][2]
+// >= 1 guard is the client's: those transforms leave the direction alone.
+std::optional<glm::vec3> aimDirection(glm::vec3 direction, const glm::mat4& transform, float facing) {
+    if (transform[2][2] >= 1.0f) {
+        return std::nullopt;
+    }
+    const float scale = 1.0f / std::sqrt(glm::dot(glm::vec3(transform[0]), glm::vec3(transform[0])));
+    glm::mat3 rotation(transform);
+    rotation[0] *= scale;
+    rotation[1] *= scale;
+    rotation[2] *= scale;
+    // 0x004C3290's rotation by -facing, as columns (the client's matrix is column-major).
+    const float c = std::cos(facing);
+    const float s = std::sin(facing);
+    const glm::mat3 unrotate(glm::vec3(c, -s, 0.0f), glm::vec3(s, c, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+    return rotation * unrotate * direction;
+}
+
+// orig: 0x006FCD60 with its last argument 0 (the aim's call: the random spread, no list of points). With a supplied
+// $AIM matrix the direction is turned by it first (T-0463, below); the gate and the matrix come from the caller. Not
+// done: the collision-radius sweep, which only the call with that argument set makes.
 Trajectory solveTrajectory(const SpellMissile& m, const TrajectoryCaster& caster, SegmentHit hit, Uniform01 random) {
     constexpr std::uint32_t kAimAngle = 0x10;
     constexpr std::uint32_t kAimLimits = 0x40;
@@ -66,9 +87,16 @@ Trajectory solveTrajectory(const SpellMissile& m, const TrajectoryCaster& caster
     out.source.y += random() * 0.2f - 0.1f;
     out.source.z += random() * 0.02f - 0.01f;
 
-    const float stepLength = out.speed * kStep;
-    glm::vec3 velocity(std::cos(facing) * std::cos(out.pitch) * stepLength,
-                       std::sin(facing) * std::cos(out.pitch) * stepLength, std::sin(out.pitch) * stepLength);
+    glm::vec3 direction(std::cos(facing) * std::cos(out.pitch), std::sin(facing) * std::cos(out.pitch),
+                        std::sin(out.pitch));
+    if (caster.aimOrientation && caster.aimTransform) {
+        if (const auto aimed = aimDirection(direction, *caster.aimTransform, facing)) {
+            direction = *aimed;
+            // 0x0088D9B0 is asin: the packet's pitch follows the turned direction, not the row's aim angle.
+            out.pitch = std::asin(direction.z);
+        }
+    }
+    glm::vec3 velocity = direction * (out.speed * kStep);
     const float fall = m.gravity * kGravityScale;
     velocity.z -= fall * 0.5f;
     const int steps = m.maxDuration > kNoDuration

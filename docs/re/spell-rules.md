@@ -435,9 +435,9 @@ possessed far sight (the vehicle we drive) or the spell has AttributesEx4 0x20; 
 
 **The aim.** 0x00809F80 runs the solve (0x006FCD60) and stores into the cast: Targets |= 0x60, the source (+0x58), the
 destination (+0x64), pitch (+0x124), speed (+0x128); a failed solve is "Could not compute missile trajectory" (0x20).
-It refuses with 0x69 while the caster's +0xF6C and +0xF70 are both set (+0xF68/+0xF6C get the spell and the time
-after every trajectory cast, 0x006FBE30; who sets +0xF70 is not traced). For an instant spell whose visual has a
-missile and a precast kit with an animation it plays the kit first, keeps the cast at 0x00D3F4E8 and sends it later.
+It refuses with 0x69 while the caster's +0xF6C and +0xF70 are both set (see "The 0x69 window" below). For an instant
+spell whose visual has a missile and a precast kit with an animation it plays the kit first, keeps the cast at
+0x00D3F4E8 and sends it later (see "The precast pass" below).
 
 **The solve** (0x006FCD60; `ow::app::solveTrajectory`). Row fields: +8/+0xC pitch min/max, +0x10/+0x14 speed min/max,
 +0x18/+0x1C facing spread, +0x20/+0x24 pitch spread, +0x28/+0x2C speed spread, +0x30 gravity, +0x34 duration, +0x38
@@ -447,7 +447,8 @@ collision radius.
   0x40. Speed: the middle, or with flag 0x800 `min + (max - min) * power` (0x005F96E0: 0x00C24958,
   VehicleAimSetNormPower). Both start at 0: the original in the Antipersonnel Cannon (27894) said
   `VehicleAimGetAngle()` 0 and `VehicleAimGetNormPower()` 0 on entering.
-- The source: the model's `$AIM` event (with a model flag 0x8000 we have not identified), else 0x0071A720: the events
+- The source: the model's `$AIM` event (with the model's +0x10 flag 0x8000, identified below), else 0x0071A720: the
+  events
   `$CSL`, `$CSR`, `$CST` (M2 header 0x100, 36 bytes each), a passenger's seat point, the position; then 0x00720BF0:
   the visual's MissileAttachment (+0x40, an index into 0x00ADAA20: 3 -> 21 SpellLeftHand, 6 -> 23, ...) at its
   MissileCastOffset (+0x68, y negated) when the model has it, or without an attachment but with an offset, attachment
@@ -459,9 +460,43 @@ collision radius.
   200)`, 200 for a duration under 1e-4.
 - First World_Intersect (flags 0x100111) from the model's collision-box middle to the source: a hit lands it at the
   source with time 0. Then segment by segment; the first hit is the destination, time `(steps used + t) * 0.1`; none
-  in all steps: the last end. Not done: an `$AIM` event's orientation turning the direction (0x006F1D20) and the
-  collision-radius sweep, which only the solve's other callers ask for (its last argument set: no spread; the
-  original solves that way every frame while we sit in an aiming vehicle, for its aim display).
+  in all steps: the last end. Not done: the collision-radius sweep, which only the solve's other callers ask for
+  (its last argument set: no spread; the original solves that way every frame while we sit in an aiming vehicle,
+  for its aim display). The `$AIM` turn is described below.
+
+**$AIM's orientation (T-0463).** Between the facing/pitch spread and the flight, 0x006FCD60 turns the direction when
+`(unit+0xD8 object +0x44 & 0x2200000) == 0` (not swimming/flying), the unit's model (vtable +0xd4) is loaded and has
+`+0x10` flag 0x8000. That flag is not an unknown any more: 0x0072DF00 sets it on a vehicle's model when the unit's
+combat state has flag 0x2000000 and it copies the same combined matrix into the model's local matrix +0xB4;
+`CM2Model_SetLocalTransform` (0x008251D0) sets it too. 0x006F1D20 builds the matrix as
+`unit+0xF4 * (model+0x28)+0xC4` (after animating the bones through 0x00830DC0); the solve skips the turn when its raw
+`[2][2] >= 1`. Otherwise it scales all three matrix columns by `1/sqrt(column0·column0)` (0x004C1BF0), zeroes the
+translation, right-multiplies `Rz(-facing)` (0x004C3380, 0x004C1F00) and applies the upper 3x3 to the direction
+`(cos p cos f, sin p cos f, sin p)` (0x0057C2E0). The packet's pitch becomes `asin(turned.z)` (0x0088D9B0); the
+turned direction then flies under gravity as above. Ours: `ow::app::aimDirection`, applied by `solveTrajectory` when
+the caller sets `TrajectoryCaster::aimOrientation` and supplies the combined matrix. Our M2 renderer does not expose
+that matrix yet (which bone `(model+0x28)+0xC4` is, is not established), so the app leaves both unset: the rule is
+unit-tested, not observed live against the original.
+
+**The 0x69 window (T-0463).** `FUN_006FBEB0` refuses a trajectory cast when the caster's +0xF6C and +0xF70 are both
+non-zero. On a successful send, 0x0080B479..0x0080B480 calls `FUN_006FBE30(caster, cast+0x20, OsGetAsyncTimeMs())`:
++0xF68 holds the `SpellRec*`, +0xF6C the send time. `Spell_C_HandleSpellStart` (0x00806700, at 0x008069A8..0x008069BD)
+calls `FUN_006FBE50(caster, cast+0x20, localTime(packet castTime), packet castTime)` for a matching spell, which sets
++0xF70 and +0xF74. `FUN_006FBE80(caster, spell)` clears the four fields when the spell matches; it is reached from
+`Spell_C_SignalCastEnd` (0x007FECC0 -> 0x007FEC00) and from the vehicle aim-display solve 0x006FD6B0. So 0x69
+means "a trajectory cast was sent, its SPELL_START has arrived and its cast has not ended". Our `SpellState` has no
+send/start timestamps for these casts, so the app still relies on its cooldown and SPELL_IN_PROGRESS checks.
+
+**The precast pass (T-0463).** In 0x00809F80 an instant cast with `caster+0x298` and `cast+0x139` clear, a non-null
+SpellVisual with +0x1c set, and a precast kit (the visual's +8, looked up in the 0x00AD4A4C..0x00AD4A48 range through
+the table at 0x00AD4A5C) whose `kit+8 >= 0` and does not equal `caster+0x3E9`, takes the first pass unless visual byte
++0x34 has bit 4. It fills the trajectory's targets with zeroes and speed 1, calls `FUN_00800DD0` to play the kit
+(through `CGUnit_C_PlaySpellVisualKit`), stores the cast in `DAT_00D3F4E8` and returns 0 without solving or sending. A
+kit with `kit+8 < 1` or the visual's bit 4 goes straight to the solve instead. Each unit update, `FUN_0072DF00`
+checks `FUN_006FBED0` (the 0x69 window plus the cast's arm byte) and calls `FUN_0080DE60`: while `DAT_00D3F4E8` is set
+and its caster is still the active mover, it re-enters `Spell_C_CastSpell` (0x0080CCE0) with that held cast and clears
+the global. `Spell_C_CancelCast` (0x00808200) and `Spell_C_SendCastSpell` (0x0080AC90) also clear it. Our app has no
+kit-completion callback and sends at once; this pass needs that before it can be copied.
 
 **The packet.** After the targets: float pitch, float speed, then Unit_WriteMovementForSpell (0x0071F060): u8 1, u32
 0xB7 (MSG_MOVE_STOP), the mover's packed guid and MovementInfo; u8 0 when 0x0071EF20 says no (the mover not active, or
@@ -485,5 +520,6 @@ apart (the original's own source moves 0.6 yards as the model animates).
 
 ## Not done yet
 
-Using an item (tomes, T-0194). The trajectory's leftovers above (the precast pass, refusal 0x69, `$AIM`'s
-orientation, the vehicle's aim angle and power as the UI sets them: T-0460).
+Using an item (tomes, T-0194). The trajectory's remaining leftovers above (the precast pass, refusal 0x69, a
+passenger's seat point, and `$AIM`'s model matrix plus its live hook comparison; the pure turn was implemented in
+T-0463), plus the vehicle's aim angle and power as the UI sets them (T-0460).
