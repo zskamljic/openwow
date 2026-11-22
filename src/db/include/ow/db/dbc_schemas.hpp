@@ -2703,6 +2703,24 @@ struct VehicleSeat {
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kFlags = 4;
     static constexpr std::uint32_t kAttachmentId = 8;
+    static constexpr std::uint32_t kAttachmentOffsetX = 0xC;
+    static constexpr std::uint32_t kAttachmentOffsetY = 0x10;
+    static constexpr std::uint32_t kAttachmentOffsetZ = 0x14;
+    // Passenger and vehicle animation columns (FUN_00747B20 0x00747B20, FUN_00748560 0x00748560,
+    // FUN_007485B0 0x007485B0). Byte offsets, not field indices.
+    static constexpr std::uint32_t kEnterAnimStart = 0x34;
+    static constexpr std::uint32_t kEnterAnimLoop = 0x38;
+    static constexpr std::uint32_t kRideAnimStart = 0x3C;
+    static constexpr std::uint32_t kRideAnimLoop = 0x40;
+    static constexpr std::uint32_t kRideUpperAnimStart = 0x44;
+    static constexpr std::uint32_t kRideUpperAnimLoop = 0x48;
+    static constexpr std::uint32_t kExitAnimStart = 0x68;
+    static constexpr std::uint32_t kExitAnimLoop = 0x6C;
+    static constexpr std::uint32_t kExitAnimEnd = 0x70;
+    static constexpr std::uint32_t kPassengerYaw = 0x74;
+    static constexpr std::uint32_t kPassengerPitch = 0x78;
+    static constexpr std::uint32_t kPassengerRoll = 0x7C;
+    static constexpr std::uint32_t kPassengerAttachmentId = 0x80;
     static constexpr std::uint32_t kSeatName = 0xA8;  // byte offset 0xA8, read by the enter-event formatter
     static constexpr std::uint32_t kSkin = 0xB0;      // 0 "Natural", 1 "Mechanical" (Script_UnitVehicleSkin)
     static constexpr std::uint32_t kEjectable = 0xB4; // byte offset 0xB4, bit 0x20 (UnitVehicleSeatInfo)

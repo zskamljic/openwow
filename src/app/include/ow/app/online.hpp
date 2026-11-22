@@ -24,6 +24,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 
 #include <glm/gtc/quaternion.hpp>
@@ -138,6 +139,11 @@ private:
         std::optional<std::pair<glm::dvec3, glm::quat>> transportPose; // type 15: its last pose on our map
         std::uint32_t transportOwnTime = 0;  // transportPose: the time TransportFrame::time says
         std::optional<TransportFrame> frame; // a transport's movable WMO, as last placed
+        // T-0461: the seat this unit was last attached to; the ids make a look change reattach.
+        std::optional<std::pair<std::uint64_t, std::uint8_t>> vehicleSeatKey;
+        std::uint32_t vehicleSeatPassenger = 0;
+        std::uint32_t vehicleSeatParent = 0;
+        std::uint16_t vehicleSeatAnimation = 0xFFFF;
     };
     void fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world, std::uint32_t now);
     struct Pose {
@@ -161,6 +167,8 @@ private:
     static void placeWmo(Shown& shown, const Pose& pose, world::World& world);
     static void placeModel(const object::Object& o, Shown& shown, const Pose& pose, world::World& world,
                            std::uint32_t now);
+    // T-0461: a unit whose movement named a vehicle hangs on that vehicle's drawn unit.
+    void placeVehicleSeat(const object::Object& o, Shown& shown, world::World& world);
     void forgetUnseen(world::World& world);
     Pose gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const;
     // A transport gameobject (types 11 and 15): `pose` (its own position and rotation) moved to where the client

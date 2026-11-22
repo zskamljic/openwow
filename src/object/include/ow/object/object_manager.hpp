@@ -45,6 +45,13 @@ public:
     [[nodiscard]] const net::Vec3& position() const { return m_position; }
     [[nodiscard]] float orientation() const { return m_orientation; }
     [[nodiscard]] const std::optional<net::MovementInfo>& movement() const { return m_movement; }
+    // The vehicle and seat a unit was last moved on (SMSG_MONSTER_MOVE_TRANSPORT, or a MovementInfo
+    // transport block). Cleared by any later movement off a transport, like the client's passenger record.
+    struct VehicleSeatState {
+        std::uint64_t vehicle = 0;
+        std::uint8_t seat = 0;
+    };
+    [[nodiscard]] const std::optional<VehicleSeatState>& vehicleSeat() const { return m_vehicleSeat; }
     // Gameobjects: the full rotation from the create block (UPDATEFLAG_ROTATION), if it had one.
     [[nodiscard]] const std::optional<net::Quaternion>& rotation() const { return m_rotation; }
     // Transports (types 11 and 15): the time base from UPDATEFLAG_TRANSPORT (GO+0x200, transport time - local receive
@@ -97,6 +104,7 @@ private:
     net::Vec3 m_position;
     float m_orientation = 0;
     std::optional<net::MovementInfo> m_movement;
+    std::optional<VehicleSeatState> m_vehicleSeat;
     std::optional<net::Quaternion> m_rotation;
     std::uint32_t m_movementTime = 0; // our clock when m_movement arrived
     net::MoveSpeeds m_speeds = net::kDefaultMoveSpeeds;

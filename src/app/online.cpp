@@ -2,6 +2,7 @@
 #include "ow/app/scene.hpp"
 #include "ow/app/screen_effect.hpp"
 #include "ow/app/spellbook.hpp"
+#include "ow/app/vehicle_seats.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -368,6 +369,10 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
         .transportPose = std::nullopt,
         .transportOwnTime = 0,
         .frame = std::nullopt,
+        .vehicleSeatKey = std::nullopt,
+        .vehicleSeatPassenger = 0,
+        .vehicleSeatParent = 0,
+        .vehicleSeatAnimation = 0xFFFF,
     };
     // A WMO (a transport's) is placed by sync() once its first pose is known.
     if (shown.look.kind != Look::Kind::None && shown.look.kind != Look::Kind::Wmo) {
@@ -445,6 +450,54 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     }
     if (shown.unit != 0) {
         placeModel(o, shown, pose, world, now);
+    }
+    if (isUnit) {
+        placeVehicleSeat(o, shown, world);
+    }
+}
+
+void ObjectPresenter::placeVehicleSeat(const object::Object& o, Shown& shown, world::World& world) {
+    // The parent may not be shown yet (created after the passenger), so keep the seat and try again on
+    // the next sync.
+    const auto& seat = o.vehicleSeat();
+    std::uint32_t parent = 0;
+    std::optional<VehicleSeatVisual> visual;
+    std::optional<std::pair<std::uint64_t, std::uint8_t>> key;
+    if (seat && seat->vehicle != 0 && seat->vehicle != o.guid()) {
+        parent = unitOf(seat->vehicle);
+        if (parent != 0 && m_session != nullptr) {
+            visual = vehicleSeatVisual(*m_db, m_session->vehicleIdOf(seat->vehicle), seat->seat);
+            if (visual) {
+                key = std::pair{seat->vehicle, seat->seat};
+            }
+        }
+    }
+    if (!visual) {
+        if (shown.vehicleSeatPassenger != 0 || shown.vehicleSeatKey) {
+            world.clearUnitVehicleSeat(shown.vehicleSeatPassenger != 0 ? shown.vehicleSeatPassenger : shown.unit);
+        }
+        shown.vehicleSeatKey.reset();
+        shown.vehicleSeatPassenger = 0;
+        shown.vehicleSeatParent = 0;
+        shown.vehicleSeatAnimation = 0xFFFF;
+        return;
+    }
+    const bool changed =
+        shown.vehicleSeatPassenger != shown.unit || shown.vehicleSeatParent != parent || shown.vehicleSeatKey != key;
+    if (changed) {
+        world.setUnitVehicleSeat(parent, shown.unit, visual->pose);
+        shown.vehicleSeatPassenger = shown.unit;
+        shown.vehicleSeatParent = parent;
+        if (key) {
+            shown.vehicleSeatKey.emplace(*key);
+        } else {
+            shown.vehicleSeatKey.reset();
+        }
+        shown.vehicleSeatAnimation = 0xFFFF;
+    }
+    if (visual->rideAnimation && *visual->rideAnimation != shown.vehicleSeatAnimation) {
+        world.setUnitAnimation(shown.unit, *visual->rideAnimation, true);
+        shown.vehicleSeatAnimation = *visual->rideAnimation;
     }
 }
 
@@ -802,6 +855,31 @@ private:
 
 } // namespace
 
+namespace {
+
+std::optional<Scene::PlayerVehicleSeat> ownVehicleSeat(const client::Session& session, const ObjectPresenter& objects,
+                                                       const Scene& scene) {
+    const auto& seat = session.vehicleSeat();
+    if (!seat || seat->vehicle == 0) {
+        return std::nullopt;
+    }
+    const auto vehicleUnit = objects.unitOf(seat->vehicle);
+    if (vehicleUnit == 0) {
+        return std::nullopt;
+    }
+    const auto visual = scene.vehicleSeatVisual(session.vehicleIdOf(seat->vehicle), seat->seat);
+    if (!visual) {
+        return std::nullopt;
+    }
+    return Scene::PlayerVehicleSeat{
+        .vehicleUnit = vehicleUnit,
+        .pose = visual->pose,
+        .animation = visual->rideAnimation,
+    };
+}
+
+} // namespace
+
 void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book) {
     namespace uf = net::uf;
     auto* player = scene.player();
@@ -863,6 +941,9 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     }
     // The transports moved: so do we, with ours.
     passenger.carry(*player, transports);
+    // T-0461: once the vehicle has a world unit, hang our own model on the seat the server put us in.
+    // The session only knows our seat, so other passengers are attached by ObjectPresenter::syncObject.
+    scene.setPlayerVehicleSeat(ownVehicleSeat(session, objects, scene));
     scene.placePlayerUnit();
     objects.fadeUnits(session, *world, scene.playerUnit());
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,

@@ -8,10 +8,12 @@
 #include "ow/app/options.hpp"
 #include "ow/app/passenger.hpp"
 #include "ow/app/screen_effect.hpp"
+#include "ow/app/vehicle_seats.hpp"
 #include "ow/core/random.hpp"
 #include "ow/gx/glow.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/player.hpp"
+#include "ow/world/vehicle_seat.hpp"
 
 #include <glm/glm.hpp>
 
@@ -63,7 +65,18 @@ public:
     // vehicles.md); 0 until the first, and again after load().
     [[nodiscard]] std::uint64_t controlledUnit() const { return m_controlledUnit; }
     void setControlledUnit(std::uint64_t guid) { m_controlledUnit = guid; }
-    // Draws our unit where the controller is now (after Passenger::carry moved it with a transport).
+    // The vehicle seat our own unit should hang on this frame (T-0461); nullopt when not seated.
+    struct PlayerVehicleSeat {
+        std::uint32_t vehicleUnit = 0;
+        world::VehicleSeatPose pose;
+        std::optional<std::uint16_t> animation; // the ride animation chosen from VehicleSeat.dbc
+    };
+    void setPlayerVehicleSeat(std::optional<PlayerVehicleSeat> seat) { m_playerVehicleSeat = seat; }
+    // The Vehicle.dbc/VehicleSeat.dbc row for a vehicle and seat index (T-0461); empty when absent.
+    [[nodiscard]] std::optional<VehicleSeatVisual> vehicleSeatVisual(std::uint32_t vehicleId,
+                                                                     std::uint8_t seatIndex) const;
+    // Draws our unit where the controller is now (after Passenger::carry moved it with a transport),
+    // then attaches it to the vehicle seat the app published, if any.
     void placePlayerUnit();
     // The unit we are drawn as (the player's), so the app can change how it looks - dead, ghost.
     [[nodiscard]] std::uint32_t playerUnit() const { return m_playerUnit; }
@@ -121,6 +134,8 @@ private:
     std::uint64_t m_controlledUnit = 0;
     glm::dvec3 m_loggedCamera{0.0};
     std::uint32_t m_playerUnit = 0;
+    std::optional<PlayerVehicleSeat> m_playerVehicleSeat;
+    std::uint16_t m_playerSeatAnimation = 0xFFFF;
     Look m_builtLook;
     // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5
     // yards in front of the camera), and whether the ground snap is still pending.

@@ -17,6 +17,7 @@
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/spell_shadow.hpp"
 #include "ow/world/textures.hpp"
+#include "ow/world/vehicle_seat.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -204,6 +205,10 @@ public:
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation, float scale = 1.0f);
     void removeUnit(std::uint32_t id);
+    // Sits an existing unit on a vehicle's posed seat attachment (T-0461); false when either unit is
+    // unknown. The passenger is drawn from the parent's bones each frame until clearUnitVehicleSeat.
+    bool setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, const VehicleSeatPose& seat);
+    void clearUnitVehicleSeat(std::uint32_t passenger);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
@@ -220,6 +225,8 @@ public:
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
     // Where the client writes the unit's name this frame (M2Renderer::unitNamePoint); nullopt when not drawn.
     std::optional<glm::dvec3> unitNamePoint(std::uint32_t id) const;
+    // An arbitrary M2 attachment point on a unit (M2Renderer::unitAttachmentPoint).
+    std::optional<glm::dvec3> unitAttachmentPoint(std::uint32_t id, std::uint32_t attachmentId) const;
     // A point on a unit's model and the unit whose pose is kept for it (M2Renderer::unitPoint, setTrackedUnit).
     std::optional<glm::dvec3> unitPoint(std::uint32_t id, const UnitPoint& point) const;
     void setTrackedUnit(std::uint32_t id);

@@ -178,10 +178,71 @@ vehicle as the caster: `CMSG_PET_CAST_SPELL` (`0x005D4210` -> `Spell_C_CastSpell
 aimed by the vehicle's aim angle and power (docs/re/spell-rules.md "The missile trajectory"). Checked on the
 Antipersonnel Cannon (`.npc add temp 27894`, `pet(1)`: Rocket Blast) against the original.
 
+## Passenger placement on a seat (T-0461)
+
+Decompiled into `/tmp/opencode/t0461-*.txt` (main checkout, 2026-11-22); no Ghidra text went into `src/`. The client
+keeps a passenger record at unit `+0xF60` (`+0x3D8` is the dword-indexed form). `FUN_0071FD80` `0x0071FD80` calls
+`FUN_0074A7F0` `0x0074A7F0` and sets model flag `0x8000`; with that flag `FUN_007446C0` `0x007446C0` takes the model
+transform (`model+0x124` through `model+0x28+0xC4`, `FUN_004C21B0` `0x004C21B0`) instead of the unit's vtable
+position (`+0x2C`). The record's fields used below are flags `+0x10`, state `+0x14`, vehicle GUIDs `+0x20/+0x24`
+and `+0x28/+0x2C`, seat `+0x30`, animation times `+0x34/+0x38`, blend `+0x48`, seat record `+0x54`, matrix
+`+0x84..+0xAC`, scale `+0xBC`, arc/timing `+0xC4/+0xC8`, and seat offset `+0xCC/+0xD0/+0xD4`.
+
+`FUN_0074A7F0` uses flag bit `1` for passenger states 2/5, state 3 for the seated-vehicle path, and blends world and
+seat positions in the transitional states. `FUN_007493B0` `0x007493B0` and `FUN_00749E40` `0x00749E40` use the seat
+path only with a loaded model and seat record; they map `VehicleSeat.dbc +8` through the 22 dwords at
+`DAT_00A2D3F0` to the **M2 attachment id** on the vehicle model (not a bone index): `[0x14, 0x22, 0x13, 0x15,
+0x16, 0x11, 0x17, 0x18, 0x19, 0x0F, 0x10, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0]`.
+An id `>= 0x16` maps to `-1` and has no vehicle attachment pose.
+
+`FUN_00748400` `0x00748400` reads the passenger attachment id at seat `+0x80` (an earlier note that it read `+8` was
+wrong). `FUN_008273D0` `0x008273D0` checks validity and `FUN_00827460` `0x00827460` returns its bind position: on
+success the passenger flags get `0x20|0x40` and the record stores `-attachment.position` at `+0xCC/+0xD0/+0xD4`;
+otherwise `0x40` is cleared, `0x20` set, and the offset zeroed. `FUN_007488F0` `0x007488F0` clears the matrix and
+that offset on detach.
+
+`FUN_007490F0` `0x007490F0` builds the parent-local placement: `C44Matrix_RotateZ` `0x004C3380` with
+`passengerFacing - vehicleFacing - seat+0x74`, then right-multiplies `FUN_004C3300` `0x004C3300` with seat `+0x7C`
+(roll; builds Rx at `0x004C31B0`) and `FUN_004C3340` `0x004C3340` with `+0x78` (pitch; builds Ry at `0x004C3220`).
+Right multiplication is `0x004C1F00`/`0x00407F80`; scaling is `0x004C1BF0`. With both passenger flags it transforms
+the negated passenger attachment offset through that matrix, then adds the seat's own `+0xC/+0x10/+0x14` offset
+scaled by the vehicle scale; the result is the passenger matrix translation at `+0x30/+0x34/+0x38`. The app slice
+uses `-seatYaw` because the parent's drawn transform already contains the vehicle's facing.
+
+`VehicleSeat.dbc` byte offsets used here (wowdev `DB/VehicleSeat`, checked against the decompiles): flags `+4`,
+vehicle attachment id `+8`, offset `+0xC/+0x10/+0x14`, enter animations `+0x34/+0x38`, ride `+0x3C/+0x40`,
+upper-body ride `+0x44/+0x48`, exit `+0x68/+0x6C/+0x70`, passenger yaw/pitch/roll `+0x74/+0x78/+0x7C`, and
+passenger attachment id `+0x80`. Seat flag `0x200` is `VEHICLE_SEAT_FLAG_HIDE_PASSENGER`.
+
+Animation selection: `FUN_00747B20` `0x00747B20` chooses the enter/ride/exit columns by passenger state,
+`FUN_00748560` `0x00748560` and `FUN_007485B0` `0x007485B0` gate them from `CGUnit_C_ChooseAnimation` `0x00724500`,
+and `FUN_0074B9C0` `0x0074B9C0` plays the result with `CGUnit_C_PlayAnimation(animation, 1)`. Exit columns need seat
+flag `0x8000`, and `0x8` can add to that requirement, never replace it. Seat flag `0x10000` makes `FUN_00748620`
+`0x00748620` copy the vehicle model's animation and key bones `0..0x22` to the passenger (animation ids via
+`FUN_008266B0`/`0x00832AB0`); this slice does not implement that mirror.
+
+`FUN_007489C0` `0x007489C0` records the vehicle GUIDs and seat on the state-3 transition; `FUN_00748230`
+`0x00748230` clears passenger flag `0x200`, removes a vehicle/child GUID pair from kit `+0x60` via
+`FUN_00756D70` `0x00756D70`, and calls `FUN_00747990` `0x00747990` when passenger `+0x60` is non-null. The exact
+render-hide behaviour of seat flag `0x200` beyond that clear/remove path was not established; openwow skips drawing
+the passenger and its name point but keeps the attachment.
+
+Openwow's slice implements the seated ride path: `world::VehicleSeatPose` and the pure bone/offset/rotation/animation
+rules in `src/world/include/ow/world/vehicle_seat.hpp`; `M2Renderer::attachExistingUnit`, `detachUnit`, the extra seat
+branch in `placeChildren`, and the attachment-point query beside `unitNamePoint`; `World` wrappers; `Object`'s vehicle
+GUID/seat from `SMSG_MONSTER_MOVE_TRANSPORT` and movement transport blocks; the `Vehicle.dbc`/`VehicleSeat.dbc` reader
+in `src/app/vehicle_seats.cpp`; and self/other-unit wiring in `Scene::placePlayerUnit` and
+`ObjectPresenter::syncObject`.
+
+Slice limits (deliberate follow-ups): transitional enter/exit blending (`+0x48`, `+0xC4/+0xC8`), mirrored vehicle
+animation (`0x10000`), animated scale (`0x1000`), the seat-flag-`1` state gate for non-ride phases, nested vehicle
+kits and the GUID cleanup path, exact `0x200` hide semantics, passenger seat state from create blocks (only movement
+is retained here), and live visual verification.
+
 ## Not done
 
 The vehicle UI (the events above, `UnitVehicleSkin`, the vehicle action bar from `SMSG_PET_SPELLS` and
-`GetBonusBarOffset` 5, the aim and power bars), our player drawn on the seat's attachment point with the seat's
-animations, the vehicle's flags2 `NoJumping` (the client's check not found), other units' passengers
-(`SMSG_MONSTER_MOVE_TRANSPORT` for them), the controller's shape for the vehicle, a vehicle mount (our player as the
-vehicle, `SMSG_PLAYER_VEHICLE_DATA` is only kept), seat changes, a knockback for a vehicle we drive.
+`GetBonusBarOffset` 5, the aim and power bars), the vehicle's flags2 `NoJumping` (the client's check not found),
+other units' full passenger state (create blocks, nested vehicles), the controller's shape for the vehicle, a vehicle
+mount (our player as the vehicle, `SMSG_PLAYER_VEHICLE_DATA` is only kept), seat changes, a knockback for a vehicle
+we drive, and the placement follow-ups listed above.

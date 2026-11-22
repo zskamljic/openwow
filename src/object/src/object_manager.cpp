@@ -81,6 +81,12 @@ void Object::applyMovement(const net::MovementBlock& block, std::uint32_t now) {
 
 void Object::applyMovement(const net::MovementInfo& movement, std::uint32_t now) {
     m_movement = movement;
+    m_vehicleSeat = movement.transport && movement.transport->guid != 0
+                        ? std::optional<VehicleSeatState>{VehicleSeatState{
+                              .vehicle = movement.transport->guid,
+                              .seat = movement.transport->seat,
+                          }}
+                        : std::nullopt;
     m_movementTime = now;
     m_position = movement.position;
     m_orientation = movement.orientation;
@@ -101,6 +107,11 @@ void Object::applySplineMoveState(std::uint32_t opcode) {
 
 void Object::applyMonsterMove(const net::MonsterMove& move, std::uint32_t now) {
     m_position = move.start;
+    m_vehicleSeat = move.transport && *move.transport != 0 ? std::optional<VehicleSeatState>{VehicleSeatState{
+                                                                 .vehicle = *move.transport,
+                                                                 .seat = move.seat,
+                                                             }}
+                                                           : std::nullopt;
     m_movementTime = now;
     if (m_movement) {
         m_movement->position = move.start;

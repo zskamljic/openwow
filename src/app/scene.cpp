@@ -1,4 +1,5 @@
 #include "ow/app/scene.hpp"
+#include "ow/app/vehicle_seats.hpp"
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/gx/renderer.hpp"
@@ -22,6 +23,8 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
     m_player.reset();
     m_passenger.reset();
     m_controlledUnit = 0;
+    m_playerVehicleSeat.reset();
+    m_playerSeatAnimation = 0xFFFF;
     m_previewUnit = 0;
     m_settleUnit = false;
     if (!m_randomTable) {
@@ -232,6 +235,10 @@ void Scene::replacePlayerUnit(std::uint32_t unit, float scale, const world::Unit
     placePlayerUnit();
 }
 
+std::optional<VehicleSeatVisual> Scene::vehicleSeatVisual(std::uint32_t vehicleId, std::uint8_t seatIndex) const {
+    return app::vehicleSeatVisual(m_db, vehicleId, seatIndex);
+}
+
 void Scene::placePlayerUnit() {
     if (!m_world || !m_player) {
         return;
@@ -239,6 +246,17 @@ void Scene::placePlayerUnit() {
     const auto& model = m_player->modelPose(); // the yaw lags the facing, the spine and head keep to it
     m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
     m_world->setUnitKeyBoneTwist(m_playerUnit, model.spineTwist, model.headTwist);
+    if (m_playerVehicleSeat && m_playerVehicleSeat->vehicleUnit != 0) {
+        m_world->setUnitVehicleSeat(m_playerVehicleSeat->vehicleUnit, m_playerUnit, m_playerVehicleSeat->pose);
+        const auto animation = m_playerVehicleSeat->animation;
+        if (animation && *animation != m_playerSeatAnimation) {
+            m_world->setUnitAnimation(m_playerUnit, *animation, true);
+            m_playerSeatAnimation = *animation;
+        }
+    } else {
+        m_world->clearUnitVehicleSeat(m_playerUnit);
+        m_playerSeatAnimation = 0xFFFF;
+    }
 }
 
 void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camera& camera, float aspect) {

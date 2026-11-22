@@ -731,6 +731,10 @@ void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const
 }
 
 void World::removeUnit(std::uint32_t id) { m_m2s->removeUnit(id); }
+bool World::setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, const VehicleSeatPose& seat) {
+    return m_m2s->attachExistingUnit(vehicle, passenger, seat);
+}
+void World::clearUnitVehicleSeat(std::uint32_t passenger) { m_m2s->detachUnit(passenger); }
 
 bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop, float rate) {
     return m_m2s->setUnitAnimation(id, animationId, loop, rate);
@@ -766,6 +770,9 @@ std::optional<LightState> World::lightParams(std::uint32_t paramsId, float dayTi
 }
 
 std::optional<glm::dvec3> World::unitNamePoint(std::uint32_t id) const { return m_m2s->unitNamePoint(id); }
+std::optional<glm::dvec3> World::unitAttachmentPoint(std::uint32_t id, std::uint32_t attachmentId) const {
+    return m_m2s->unitAttachmentPoint(id, attachmentId);
+}
 std::optional<glm::dvec3> World::unitPoint(std::uint32_t id, const UnitPoint& point) const {
     return m_m2s->unitPoint(id, point);
 }

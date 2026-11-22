@@ -8,12 +8,15 @@
 #include "ow/net/opcodes.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/net/update_object.hpp"
+#include "ow/object/object_manager.hpp"
+#include "ow/world/vehicle_seat.hpp"
 #include "session_fixture.hpp"
 
 #include <doctest/doctest.h>
 
 #include <chrono>
 #include <cstdint>
+#include <numbers>
 #include <thread>
 #include <vector>
 
@@ -250,4 +253,83 @@ TEST_CASE("vehicles: as a passenger VehicleExit asks the server") {
     f.transport().clearSent();
     f.session().exitVehicle(kSeatFlags); // our player is the mover, not on the vehicle: the request
     CHECK(f.sent(op::CMSG_REQUEST_VEHICLE_EXIT).size() == 1);
+}
+
+TEST_CASE("vehicles: seat attachment ids use the client's 22-entry bone table") {
+    using world::vehicleSeatAttachmentId;
+    CHECK(vehicleSeatAttachmentId(0) == std::optional<std::uint32_t>{0x14});
+    CHECK(vehicleSeatAttachmentId(1) == std::optional<std::uint32_t>{0x22});
+    CHECK(vehicleSeatAttachmentId(10) == std::optional<std::uint32_t>{0x10});
+    CHECK(vehicleSeatAttachmentId(20) == std::optional<std::uint32_t>{0x2E});
+    CHECK(vehicleSeatAttachmentId(21) == std::optional<std::uint32_t>{0});
+    CHECK(vehicleSeatAttachmentId(22) == std::nullopt);
+    CHECK(vehicleSeatAttachmentId(0xFFFFFFFF) == std::nullopt);
+}
+
+TEST_CASE("vehicles: seat rotation applies pitch and roll then relative yaw") {
+    world::VehicleSeatPose pose;
+    pose.yaw = std::numbers::pi_v<float> / 2.0f;
+    const glm::vec3 x = glm::vec3(world::vehicleSeatRotation(pose) * glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(x.x == doctest::Approx(0.0f).epsilon(1e-5f));
+    CHECK(x.y == doctest::Approx(-1.0f).epsilon(1e-5f));
+    CHECK(x.z == doctest::Approx(0.0f).epsilon(1e-5f));
+
+    pose.yaw = 0.0f;
+    pose.pitch = std::numbers::pi_v<float> / 2.0f;
+    const glm::vec3 forward = glm::vec3(world::vehicleSeatRotation(pose) * glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(forward.z == doctest::Approx(-1.0f).epsilon(1e-5f));
+}
+
+TEST_CASE("vehicles: a passenger attachment aligns to the seat by its negated bind position") {
+    world::VehicleSeatPose pose;
+    pose.offset = glm::vec3(10.0f, 20.0f, 30.0f);
+    CHECK(world::vehicleSeatOffset(pose, std::nullopt) == pose.offset);
+    CHECK(world::vehicleSeatOffset(pose, glm::vec3(1.0f, 2.0f, 3.0f)) == glm::vec3(9.0f, 18.0f, 27.0f));
+}
+
+TEST_CASE("vehicles: seat flags decide which animation column a passenger plays") {
+    const world::VehicleSeatAnimations animations{
+        .enterStart = 10,
+        .enterLoop = 11,
+        .rideStart = 12,
+        .rideLoop = 13,
+        .rideUpperStart = 14,
+        .rideUpperLoop = 15,
+        .exitStart = 16,
+        .exitLoop = 17,
+        .exitEnd = 18,
+    };
+    using world::VehicleSeatPhase;
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Enter, 0, 0, animations) == std::nullopt);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Enter, world::kSeatFlagLowerEnterAnim, 0, animations) == 10);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Enter, world::kSeatFlagLowerEnterAnim,
+                                      world::kPassengerFlagUseLoopAnim, animations) == 11);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Ride, world::kSeatFlagLowerRideAnim, 0, animations) == 12);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Ride, world::kSeatFlagLowerRideAnim,
+                                      world::kPassengerFlagUseLoopAnim, animations) == 13);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Exit, world::kSeatFlagExitOnVoluntaryExit, 0, animations) ==
+          std::nullopt);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Exit, world::kSeatFlagHasVehicleRideAnim, 0, animations) == 16);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Exit,
+                                      world::kSeatFlagHasVehicleRideAnim | world::kSeatFlagExitOnVoluntaryExit,
+                                      world::kPassengerFlagUseLoopAnim, animations) == 17);
+    CHECK(world::vehicleSeatUpperAnimation(world::kSeatFlagUpperRideAnim, 0, animations) == 14);
+    CHECK(world::vehicleSeatUpperAnimation(world::kSeatFlagUpperRideAnim, world::kPassengerFlagUseUpperLoopAnim,
+                                           animations) == 15);
+    CHECK(world::vehicleSeatAnimation(VehicleSeatPhase::Ride, 0, 0, animations) == std::nullopt);
+}
+
+TEST_CASE("vehicles: other units keep the vehicle and seat from their movement") {
+    object::Object passenger(0x1234, net::ObjectTypeId::Unit);
+    net::MonsterMove move;
+    move.transport = kVehicle;
+    move.seat = 3;
+    passenger.applyMonsterMove(move, 1000);
+    REQUIRE(passenger.vehicleSeat().has_value());
+    CHECK(passenger.vehicleSeat()->vehicle == kVehicle);
+    CHECK(passenger.vehicleSeat()->seat == 3);
+
+    const net::MovementInfo grounded;
+    passenger.applyMovement(grounded, 2000);
+    CHECK_FALSE(passenger.vehicleSeat().has_value());
 }

@@ -860,14 +860,47 @@ UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const s
     if (id == 0) {
         return 0;
     }
-    m_attached.emplace(id, Attached{.parent = parent, .attachmentId = attachmentId});
+    m_attached.emplace(id, Attached{
+                               .parent = parent,
+                               .attachmentId = attachmentId,
+                               .seat = std::nullopt,
+                               .hidePassenger = false,
+                           });
     m_children[parent].push_back(id);
     return id;
 }
 
-// orig: the client hangs item models on M2 attachment points (CCharacterComponent -> FUN_004EAA70).
-// The child's model space is the attachment's frame: the parent's bone transform at the attachment
-// position, in the parent's world transform. Uses the parent's bones from m_boneScratch.
+void M2Renderer::detachUnit(UnitId child) {
+    const auto it = m_attached.find(child);
+    if (it == m_attached.end()) {
+        return;
+    }
+    if (m_children.contains(it->second.parent)) {
+        std::erase(m_children.at(it->second.parent), child);
+    }
+    m_attached.erase(it);
+}
+
+bool M2Renderer::attachExistingUnit(UnitId parent, UnitId child, const VehicleSeatPose& seat) {
+    if (parent == child || !m_units.contains(parent) || !m_units.contains(child)) {
+        return false;
+    }
+    detachUnit(child);
+    const auto attachment = vehicleSeatAttachmentId(seat.vehicleAttachmentId);
+    m_attached.emplace(child, Attached{
+                                  .parent = parent,
+                                  .attachmentId = attachment.value_or(0xFFFFFFFF),
+                                  .seat = seat,
+                                  .hidePassenger = (seat.flags & kSeatFlagHidePassenger) != 0,
+                              });
+    m_children[parent].push_back(child);
+    return true;
+}
+
+// orig: the client hangs item models on M2 attachment points (CCharacterComponent -> FUN_004EAA70),
+// and seats a passenger on the vehicle's attachment bone after mapping VehicleSeat +8 through
+// DAT_00A2D3F0 (FUN_007493B0 0x007493B0). The child's model space is that bone's frame, rotated by
+// the seat's yaw/pitch/roll (FUN_007490F0 0x007490F0). Uses the parent's bones from m_boneScratch.
 void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
     const auto it = m_children.find(parent);
     if (it == m_children.end()) {
@@ -875,17 +908,42 @@ void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
     }
     for (const auto child : it->second) {
         auto& attached = m_attached.at(child);
-        const auto* point = parentInst.model->anim.findAttachment(attached.attachmentId);
         auto const c = m_units.find(child);
-        if ((point == nullptr) || c == m_units.end() || point->bone >= m_boneScratch.size()) {
+        if (c == m_units.end()) {
             continue;
         }
-        const glm::mat4& bone = m_boneScratch[point->bone];
-        const glm::vec3 at =
-            glm::vec3(bone * glm::vec4(point->position[0], point->position[1], point->position[2], 1.0f));
+        const auto* point = parentInst.model->anim.findAttachment(attached.attachmentId);
+        if (!attached.seat && (point == nullptr || point->bone >= m_boneScratch.size())) {
+            continue;
+        }
+        glm::mat4 basis(1.0f);
+        if (point != nullptr && point->bone < m_boneScratch.size()) {
+            basis = m_boneScratch[point->bone];
+        }
+        glm::vec3 local(0.0f);
+        if (attached.seat) {
+            std::optional<glm::vec3> passengerPosition;
+            if (attached.seat->passengerAttachmentId) {
+                // 0x00748400 reads the passenger model's attachment bind position and stores its
+                // negation in the passenger record; it never transforms that position by a bone.
+                const auto* passenger = c->second.model->anim.findAttachment(*attached.seat->passengerAttachmentId);
+                if (passenger != nullptr) {
+                    passengerPosition =
+                        glm::vec3(passenger->position[0], passenger->position[1], passenger->position[2]);
+                }
+            }
+            local = vehicleSeatOffset(*attached.seat, passengerPosition);
+        } else {
+            local = glm::vec3(point->position[0], point->position[1], point->position[2]);
+        }
+        const glm::vec3 at = glm::vec3(basis * glm::vec4(local, 1.0f));
         auto& inst = c->second;
         inst.position = parentInst.position + glm::dvec3(parentInst.rotationScale * at);
-        inst.rotationScale = parentInst.rotationScale * glm::mat3(bone);
+        glm::mat3 rotation = parentInst.rotationScale * glm::mat3(basis);
+        if (attached.seat) {
+            rotation = rotation * glm::mat3(vehicleSeatRotation(*attached.seat));
+        }
+        inst.rotationScale = rotation;
         const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
         inst.centre = inst.position + glm::dvec3(inst.rotationScale * centre);
         inst.radius = std::max(0.5, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5);
@@ -957,6 +1015,21 @@ std::optional<glm::dvec3> M2Renderer::unitCollisionCentre(UnitId id) const {
 std::optional<glm::dvec3> M2Renderer::unitNamePoint(UnitId id) const {
     const auto it = m_units.find(id);
     return it != m_units.end() ? it->second.namePoint : std::nullopt;
+}
+
+std::optional<glm::dvec3> M2Renderer::unitAttachmentPoint(UnitId id, std::uint32_t attachmentId) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) {
+        return std::nullopt;
+    }
+    const auto* point = it->second.model->anim.findAttachment(attachmentId);
+    if (point == nullptr) {
+        return std::nullopt;
+    }
+    const bool posed = id == m_tracked && point->bone < m_trackedBones.size();
+    const glm::mat4 bone = posed ? m_trackedBones[point->bone] : glm::mat4(1.0f);
+    const glm::vec3 at = bone * glm::vec4(point->position[0], point->position[1], point->position[2], 1.0f);
+    return it->second.position + glm::dvec3(it->second.rotationScale * at);
 }
 
 M2Renderer::Keys M2Renderer::ensureSequence(Model& model, std::size_t sequence) {
@@ -1278,6 +1351,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     // visit, which is when its children are placed.
     for (auto& [id, inst] : m_units) {
         inst.namePoint.reset();
+        // A hidden passenger keeps its attachment and pose (the client just stops drawing it).
         if (m_attached.contains(id)) {
             continue;
         }
@@ -1294,6 +1368,9 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         inst.namePoint = attachmentPoint(inst, kNameAttachment, posed);
     }
     for (const auto& [id, attached] : m_attached) {
+        if (attached.hidePassenger) {
+            continue;
+        }
         if (attached.placedFrame == m_frameId) {
             visit(m_units.at(id), m_units.at(attached.parent).position);
         }

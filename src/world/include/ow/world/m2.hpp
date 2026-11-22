@@ -17,6 +17,7 @@
 #include "ow/world/sphere_grid.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/unit_animator.hpp"
+#include "ow/world/vehicle_seat.hpp"
 #include "ow/world/world.hpp"
 
 #include <glm/glm.hpp>
@@ -140,6 +141,13 @@ public:
     // no such point or the model fails to load. Remove it with removeUnit (or with its parent).
     UnitId attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,
                       std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader);
+    // Hangs an existing unit on its parent's vehicle seat (T-0461). The child keeps its own look,
+    // animation and identity: only its placement comes from the parent's posed attachment bone. A
+    // false return means either unit is unknown; replacing a seat detaches from the old parent first.
+    // The client's seat flag 0x200 stops drawing the passenger, but keeps the attachment.
+    bool attachExistingUnit(UnitId parent, UnitId child, const VehicleSeatPose& seat);
+    // Leaves a unit where it stands but removes the parent attachment (an empty seat, or dismount).
+    void detachUnit(UnitId child);
     // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
     // cross-fading from the current one over the new sequence's blend time. Loads its .anim file on
     // first use. Falls back to Stand if the model lacks it (returns false). Repeating the current
@@ -178,6 +186,9 @@ public:
     // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,
     // posed): set by prepare() for a unit it drew whose model has the point; nullopt otherwise.
     std::optional<glm::dvec3> unitNamePoint(UnitId id) const;
+    // A model attachment point beside unitNamePoint: posed from the tracked unit's last frame, else in
+    // the bind pose (the same rule as unitPoint). Nullopt when the model has no such attachment.
+    std::optional<glm::dvec3> unitAttachmentPoint(UnitId id, std::uint32_t attachmentId) const;
     // A point on a unit's model, posed as it was drawn last frame when it is the tracked unit (setTrackedUnit), else
     // in the bind pose; nullopt when the model has no such point (orig: 0x008317E0 for an event, 0x00746BD0 for an
     // attachment with an offset).
@@ -296,7 +307,9 @@ private:
     struct Attached {
         UnitId parent{};
         std::uint32_t attachmentId{};
-        std::uint64_t placedFrame = 0; // the frame its transform was last set from the parent's bones
+        std::optional<VehicleSeatPose> seat; // set for a passenger, unset for an item model
+        bool hidePassenger = false;          // VehicleSeat.dbc flag 0x200
+        std::uint64_t placedFrame = 0;       // the frame its transform was last set from the parent's bones
     };
     std::unordered_map<UnitId, Attached> m_attached;            // child -> where it hangs
     std::unordered_map<UnitId, std::vector<UnitId>> m_children; // parent -> children
