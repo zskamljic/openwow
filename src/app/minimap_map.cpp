@@ -30,10 +30,6 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
     }
     const float size = width * ui::kMinimapBlipSize;
     for (const ui::MinimapBlip& blip : blips) {
-        // 0x007F3F40 sets the record's outside flag at 0.8 radii; 0x0057FF70 then skips its class blip.
-        if (glm::length(blip.world - center) > ui::kMinimapRingFrom * radius) {
-            continue;
-        }
         const glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
         if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
             continue; // outside this zoom's square
@@ -45,6 +41,33 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
             .h = size,
         };
         draw.image(r, image, uv(blip.icon), {blip.brightness, blip.brightness, blip.brightness, alpha}, {});
+    }
+}
+
+// The party/raid class-blip pass (0x0057FF70): members beyond 0.8 radii get a ring arrow instead (T-0493).
+void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
+                    const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips) {
+    if (image == 0 || blips.empty()) {
+        return;
+    }
+    const float size = width * ui::kMinimapBlipSize;
+    for (const ui::MinimapBlip& blip : blips) {
+        // 0x007F3F40 sets the record's outside flag at 0.8 radii; 0x0057FF70 then skips its class blip.
+        if (glm::length(blip.world - center) > ui::kMinimapRingFrom * radius) {
+            continue;
+        }
+        const glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
+        if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
+            continue;
+        }
+        const ui::Rect r{
+            .x = pixels.x + width * at.x - size * 0.5f,
+            .y = pixels.y + width * at.y - size * 0.5f,
+            .w = size,
+            .h = size,
+        };
+        draw.image(r, image, ui::minimapBlipUv(blip.icon), {blip.brightness, blip.brightness, blip.brightness, alpha},
+                   {});
     }
 }
 
