@@ -10,9 +10,36 @@
 #include "ow/world/textures.hpp"
 
 #include <algorithm>
+#include <span>
 #include <string>
 
 namespace ow::app {
+
+namespace {
+
+// The party/raid pass of CGMinimapFrame_Draw (0x0057FF70): class blips from the atlas 0x005832F0 builds.
+void drawPartyBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, float width, float radius,
+                    const glm::dvec2& center, float alpha, std::span<const ui::MinimapBlip> blips) {
+    if (image == 0 || blips.empty()) {
+        return;
+    }
+    const float size = width * ui::kMinimapBlipSize;
+    for (const ui::MinimapBlip& blip : blips) {
+        const glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
+        if (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f) {
+            continue; // outside this zoom's square
+        }
+        const ui::Rect r{
+            .x = pixels.x + width * at.x - size * 0.5f,
+            .y = pixels.y + width * at.y - size * 0.5f,
+            .w = size,
+            .h = size,
+        };
+        draw.image(r, image, ui::minimapBlipUv(blip.icon), {1.0f, 1.0f, 1.0f, alpha}, {});
+    }
+}
+
+} // namespace
 
 MinimapMap::MinimapMap(const gx::Device& device, const vfs::FileSystem& fs, ui::Draw2d& draw)
     : m_device(&device), m_fs(&fs), m_draw(&draw) {
@@ -84,7 +111,8 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
     for (Slot& slot : m_slots) {
         slot.wanted = false;
     }
-    const ui::MinimapBlock block = ui::minimapBlock(view.position.x, view.position.y, ui::minimapRadius(zoom));
+    const float radius = ui::minimapRadius(zoom);
+    const ui::MinimapBlock block = ui::minimapBlock(view.position.x, view.position.y, radius);
     std::array<ui::MinimapQuad, 4> quads{};
     const std::size_t count = ui::minimapQuads(block, quads);
     // Mark the tiles still shown before loading any, so that a new tile never takes the slot of one still in view.
@@ -115,6 +143,10 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
         };
         m_draw->maskedImage(r, image, quad.uvMin, quad.uvMax, maskImage, quad.min, quad.max, tint);
     }
+
+    // Party and raid members (orig: 0x0057FF70): class blips after the tiles and before the arrows.
+    drawPartyBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
+                   {view.position.x, view.position.y}, item.alpha, view.blips);
 
     // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the
     // client turns its UVs with the player's facing and leaves the 40x40 quad where it is (0x0057BCC0 ->

@@ -33,6 +33,7 @@
 #include "ow/db/database.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/net/account_data.hpp"
+#include "ow/net/update_fields.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/world.hpp"
 
@@ -472,6 +473,27 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
     return {};
 }
 
+// The party blips on this frame's minimap (T-0425): online members with a known unit object, excluding ourselves
+// (the player's arrow is already drawn). Kept out of `render` so its frame path stays simple.
+std::vector<ow::ui::MinimapBlip> partyMinimapBlips(const ow::client::Session& session) {
+    std::vector<ow::ui::MinimapBlip> blips;
+    const std::uint64_t self = session.playerGuid();
+    for (const ow::net::PartyMember& member : session.partyMembers()) {
+        if (!member.online() || member.guid == self) {
+            continue;
+        }
+        const auto* object = session.objects().find(member.guid);
+        if (object == nullptr || object->type() != ow::net::ObjectTypeId::Unit) {
+            continue;
+        }
+        blips.push_back(ow::ui::MinimapBlip{
+            .world = {object->position().x, object->position().y},
+            .icon = ow::ui::minimapPartyBlipIcon(object->byte(ow::net::uf::UNIT_FIELD_BYTES_0, 1)),
+        });
+    }
+    return blips;
+}
+
 // What the HUD draws over the world: the session's objects as the presenter shows them.
 struct HudView {
     ow::app::Hud* hud = nullptr;
@@ -503,7 +525,12 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                         .facing = player->orientation(),
                         .ambient = light.color(ow::world::LightColor::Ambient),
                         .direct = light.color(ow::world::LightColor::Direct),
+                        .blips = {},
                     };
+                    // Party blips (T-0425): online members' unit objects, without the local player's arrow.
+                    if (hud.session != nullptr) {
+                        view->blips = partyMinimapBlips(*hud.session);
+                    }
                 }
                 hud.frames->setMinimapView(view);
                 hud.frames->draw(frame);

@@ -120,3 +120,40 @@ TEST_CASE("minimap: the tiles' colour from the light, in the client's byte steps
     // direct 0: luminance 0, +0x60 = 96: 0 + (255 * 96 >> 8) = 95; 255 + ((95 - 255) * 192 >> 8) = 255 - 120 = 135.
     CHECK(down.r * 255.0f == doctest::Approx(135.0f));
 }
+
+TEST_CASE("minimap: party blips use the class atlas cell and the self sentinel") {
+    // 0x0057FF70: the record's +0x1C is class - 1; the party array's -1 sentinel becomes cell 15.
+    CHECK(ow::ui::minimapPartyBlipIcon(1) == 0);
+    CHECK(ow::ui::minimapPartyBlipIcon(11) == 10);
+    CHECK(ow::ui::minimapPartyBlipIcon(0) == 0); // a bad class id must not index before the table
+    CHECK(ow::ui::minimapPartyBlipIcon(99) == 31);
+    CHECK(ow::ui::minimapPartyBlipIcon(4, true) == 15);
+    CHECK(ow::ui::kMinimapBlipSize == doctest::Approx(0.0375f)); // 0x00A11F90, 0x0057DCA0
+}
+
+TEST_CASE("minimap: PartyRaidBlips cells are an 8x4 grid with v upward") {
+    // 0x005832F0: u = (cell & 7) / 8 and the cell's top v = (cell / 8 + 1) / 4.
+    const auto first = ow::ui::minimapBlipUv(0);
+    CHECK(first[0] == glm::vec2{0.0f, 0.25f});
+    CHECK(first[1] == glm::vec2{0.125f, 0.25f});
+    CHECK(first[2] == glm::vec2{0.125f, 0.0f});
+    CHECK(first[3] == glm::vec2{0.0f, 0.0f});
+    const auto self = ow::ui::minimapBlipUv(15); // cell 15: column 7, row 1
+    CHECK(self[0] == glm::vec2{0.875f, 0.5f});
+    CHECK(self[2] == glm::vec2{1.0f, 0.25f});
+    const auto last = ow::ui::minimapBlipUv(31); // bounded, like every cell read from a blip record
+    CHECK(last[0] == glm::vec2{0.875f, 1.0f});
+    CHECK(last[3] == glm::vec2{0.875f, 0.75f});
+    CHECK(ow::ui::minimapBlipUv(32)[0] == last[0]);
+}
+
+TEST_CASE("minimap: a blip's square position follows the map's east/south axes") {
+    const glm::dvec2 player{0.0, 0.0};
+    CHECK(ow::ui::minimapBlipPosition(player, {0.0, -100.0}, 100.0f) == glm::vec2{1.0f, 0.5f});
+    CHECK(ow::ui::minimapBlipPosition(player, {100.0, 0.0}, 100.0f) == glm::vec2{0.5f, 0.0f});
+    CHECK(ow::ui::minimapBlipPosition(player, {-100.0, 0.0}, 100.0f) == glm::vec2{0.5f, 1.0f});
+    // Half way out along the east axis: the centre plus a quarter of the square's width.
+    const glm::vec2 east = ow::ui::minimapBlipPosition(player, {0.0, -50.0}, 100.0f);
+    CHECK(east.x == doctest::Approx(0.75f));
+    CHECK(east.y == doctest::Approx(0.5f));
+}

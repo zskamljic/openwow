@@ -106,11 +106,29 @@ The four tiles are a 2x2 block of ADT tiles (533.333 yards) around the player:
 lines starting `dir:` are skipped; otherwise the name up to the tab is the key (hashed, case-insensitively
 0x0076F640) and the part after the tab (at most 0x28 bytes) the file under `Textures\Minimap`.
 
+### Party and raid blips (T-0425, first slice)
+
+- `CGMinimapFrame_DrawPartyRaidBlips` **0x0057FF70** walks two arrays at 0x00BF809C / 0x00BF80AC (count at the
+  address, blip pointer at +4). Each record is 0x28 bytes; x/y at +8/+0xC (indoor coordinates are transformed through
+  0x004C2300 first) and the icon cell at +0x1C. It builds a world-space quad from the four corner offsets at
+  0x00BF7FC8 (+/- a half blip size, scaled by frame+0x7C), then appends that cell's eight UV floats.
+- In the party array, icon `-1` indexes cell **15**; other records use `icon - 1`. The original trusts the record;
+  ours clamps the cell to 0..31 so bad update data cannot read outside the atlas.
+- `Minimap_LoadTextures` **0x005832F0** fills the 32-cell table at 0x00BF7BC8 as 8 columns x 4 rows: `u = (i & 7)/8`
+  and the top `v = (i / 8 + 1)/4`, i.e. v increases upward. The cell quad is UL, UR, LL, LR in the table order;
+  `MinimapMap` reorders it for Draw2d's UL, UR, LR, LL.
+- `0x0057C660` turns a blip's world x/y into the view's coordinates: half the square, minus `(other y - player y)` for
+  x and plus `(other x - player x)` for y, scaled by 1/zoom. This is the same east/south mapping as the tile block
+  (`minimapBlock`), so ours uses `0.5 + (player.y - blip.y)/(2r)` and `0.5 + (player.x - blip.x)/(2r)`.
+- The constructor **0x0057DCA0** sizes the class blips from 0x00A11F90 (0.0375) times 1.6667 * the DDC height; ours
+  uses 0.0375 of the map square's width, so the blip keeps its size across frame sizes and zooms.
+
 ## Not done yet
 
-Blips, party members, POI arrows, tracking, pings and the mouse-over tooltips (T-0425); the indoor WMO maps
-(0x00581740, the 252 other tile slots) and `rotateMinimap` (T-0426). Ours loads a tile's texture synchronously
-when the block moves (IconCache-style), a brief hitch at a tile border.
+Blips other than party/raid members - static POIs and ObjectIcons, tracked objects, the ring arrows, pings - and the
+mouse-over tooltips are T-0425 follow-ups; the indoor WMO maps (0x00581740, the 252 other tile slots) and
+`rotateMinimap` (T-0426). Ours loads a tile's texture synchronously when the block moves (IconCache-style), a brief
+hitch at a tile border.
 
 ## Ours (T-0340)
 
@@ -127,3 +145,11 @@ player's orientation from `PlayerController::orientation()` and `MinimapMap::pai
 centre (40 UI units, offset 1.449) after the tiles, tinted by the item's alpha. `GameUi` reads the
 `minimapPlayerTexture` CVar and keeps the client's default when it is unset. Compared at 1920x1200 in Redridge
 (Owtwo, facing 3.14, zoom 3): the down arrow sits over the map centre in both clients. Captures stay outside git.
+
+### Party blips (T-0425, first slice)
+
+`ow::ui::minimapBlipIcon`, `minimapBlipUv` and `minimapBlipPosition` hold the atlas/placement arithmetic
+(tests/ui_minimap_test.cpp). `main.cpp` fills `MinimapView::blips` from the session's online party members, skipping
+the local player; the class byte comes from `UNIT_FIELD_BYTES_0` byte 1 (0x0017). `MinimapMap::paint` draws the
+cell UVs from `Interface\Minimap\PartyRaidBlips` after the tiles and before the arrow, clipped to the map square.
+Only outdoor positions are used: the client transforms indoor coordinates at 0x004C2300, which we do not do yet.

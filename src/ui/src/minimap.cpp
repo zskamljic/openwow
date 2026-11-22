@@ -153,4 +153,32 @@ glm::vec4 minimapTint(glm::vec3 ambient, glm::vec3 direct, float alpha) {
             std::clamp(alpha, 0.0f, 1.0f)};
 }
 
+int minimapPartyBlipIcon(int classId, bool self) {
+    // 0x0057FF70: the record's icon index is `class - 1`; in the party array a -1 sentinel becomes cell 15.
+    // The original indexes its table directly; we bound the cell so bad update data cannot read past it.
+    if (self) {
+        return 15;
+    }
+    return std::clamp(classId - 1, 0, 31);
+}
+
+std::array<glm::vec2, 4> minimapBlipUv(int icon) {
+    // 0x005832F0: `u = (icon & 7) * 1/8`, `v = (icon / 8 + 1) * 1/4` at the cell's top-left, with v going up.
+    const int cell = std::clamp(icon, 0, 31);
+    const int column = cell % 8;
+    const int row = cell / 8;
+    const float u = static_cast<float>(column) * 0.125f;
+    const float top = static_cast<float>(row + 1) * 0.25f;
+    const float bottom = static_cast<float>(row) * 0.25f;
+    return {{glm::vec2{u, top}, glm::vec2{u + 0.125f, top}, glm::vec2{u + 0.125f, bottom}, glm::vec2{u, bottom}}};
+}
+
+glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusYards) {
+    // The view is the square of half-width `radiusYards` around the player; the map's texture coordinate x runs
+    // east (world -y) and y runs south (world -x), as in `minimapBlock` (0x007F5930).
+    const float scale = 1.0f / (2.0f * std::max(radiusYards, 1.0f));
+    return {0.5f + static_cast<float>(center.y - world.y) * scale,
+            0.5f + static_cast<float>(center.x - world.x) * scale};
+}
+
 } // namespace ow::ui

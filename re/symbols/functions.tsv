@@ -1668,6 +1668,7 @@ address	name	status	signature	reimpl	notes
 0x0057BF50	Script_GetZoomLevels	named	void __cdecl(void* L)		Lua registration entry "GetZoomLevels"; table 0x00acebb8
 0x0057BF90	Script_GetZoom	named	void __cdecl(void* L)		Lua registration entry "GetZoom"; table 0x00acebb8
 0x0057BFD0	Script_SetZoom	named	void __cdecl(void* L)		Lua registration entry "SetZoom"; table 0x00acebb8
+0x0057C660	Minimap_BlipViewPosition	understood	void __cdecl(float* out, float playerX, float playerY, int zoom, float blipX, float blipY, float scale)	ow::ui::minimapBlipPosition	half the view minus (blip y - player y) / zoom for x, plus (blip x - player x) / zoom for y; the east/south mapping of minimapBlock. docs/re/minimap.md
 0x0057C6A0	CGMinimapFrame_OnLayerUpdate	understood	void __thiscall(void* this)		CSimpleFrame's, then the active player's facing from object vtable +0x34 -> 0x0057BCC0 (the camera's facing without an object). docs/re/minimap.md "The player arrow" (T-0424)
 0x0057D5F0	Minimap_PlaceTileQuad	understood	void __thiscall(void* tile, ...)	ow::ui::minimapQuads	a tile slot's clipped quad: positions, tile uv (p - quarter min) * 2, mask uv (p - (c - r)) / 2r. docs/re/minimap.md
 0x0057DCA0	CGMinimapFrame_ctor	named	void* __thiscall(void* this, void* parent)		vtable 0x00A11DD8; blip quad sizes 0x00BEBA44..; first frame at 0x00BEBA88. docs/re/minimap.md. A CSimpleTexture child at +0x2A0 is the player arrow (T-0424).
@@ -1682,6 +1683,7 @@ address	name	status	signature	reimpl	notes
 0x0057F1B0	Script_GetTrackingInfo	named	void __cdecl(void* L)		Lua registration entry "GetTrackingInfo"; table 0x00acebb8
 0x0057F380	Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00acebb8
 0x0057F4F0	Script_GetTrackingTexture	named	void __cdecl(void* L)		Lua registration entry "GetTrackingTexture"; table 0x00acebb8
+0x0057FF70	CGMinimapFrame_DrawPartyRaidBlips	understood	void __thiscall(void* frame, void* view)	ow::app::MinimapMap::paint	draws the two 0x28-byte blip arrays at 0x00BF809C/0x00BF80AC; icon +0x1C -> PartyRaidBlips cell (party -1 -> 15), UVs 0x00BF7BC8. T-0425 first slice. docs/re/minimap.md
 0x00581E80	CGMinimapFrame_Draw	understood	void __fastcall(void* frame)	ow::app::MinimapMap::paint	layer-0 render callback: view, tiles 0x007F5BA0, tint, 4 tile quads, WMO map, blips, arrows. T-0340 reimplements the outdoor tiles only. docs/re/minimap.md
 0x005832C0	CGMinimapFrame_OnFrameRender	understood	void __thiscall(void* this, void* batch, int layer)	ow::ui::DrawList::addFrame	vtable +0x84: CSimpleFrame's for the layer, then for layer 0 queues 0x005832A0 -> 0x00581E80. docs/re/minimap.md
 0x005832F0	Minimap_LoadTextures	named	void __cdecl()		Textures\MinimapMask -> 0x00BEBA30, POIIcons, ObjectIcons, PartyRaidBlips, vehicle icons, rotating arrows; POI cell uvs. docs/re/minimap.md

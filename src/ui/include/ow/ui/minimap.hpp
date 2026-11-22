@@ -75,4 +75,22 @@ std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& 
 /// `alpha` is the frame's.
 [[nodiscard]] glm::vec4 minimapTint(glm::vec3 ambient, glm::vec3 direct, float alpha);
 
+/// One party/raid member's blip: the member's world position and its cell in `Interface\Minimap\PartyRaidBlips`.
+/// The class blip's size is 0x00A11F90 (0.0375) of the map square's width (orig: ctor 0x0057DCA0).
+struct MinimapBlip {
+    glm::dvec2 world{}; ///< x north, y west, as the player's `MinimapView::position`
+    int icon = 0;       ///< PartyRaidBlips cell, 0..31
+};
+inline constexpr float kMinimapBlipSize = 0.0375f;
+
+/// The class blip's cell: class id - 1 in the party array, with the party self sentinel -1 mapped to cell 15
+/// (orig: CGMinimapFrame_DrawPartyRaidBlips @ 0x0057FF70, docs/re/minimap.md).
+[[nodiscard]] int minimapPartyBlipIcon(int classId, bool self = false);
+/// The four UVs of a PartyRaidBlips cell in Draw2d's order (UL, UR, LR, LL). The client builds 32 cells in an
+/// 8x4 grid, with v increasing upward (orig: Minimap_LoadTextures @ 0x005832F0, table 0x00BF7BC8).
+[[nodiscard]] std::array<glm::vec2, 4> minimapBlipUv(int icon);
+/// Where a blip falls in the map square: x right as the world's y goes west, y down as its x goes north
+/// (orig: the blip quad's corner offsets at 0x00BF7FC8 and 0x0057C660, docs/re/minimap.md).
+[[nodiscard]] glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusYards);
+
 } // namespace ow::ui

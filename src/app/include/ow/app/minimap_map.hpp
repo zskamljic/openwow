@@ -13,6 +13,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -37,6 +39,8 @@ struct MinimapView {
     float facing = 0.0f;           // the player's facing, radians; turns the arrow (orig: this+0x2A4)
     glm::vec3 ambient{0.0f};       // LightIntBand 1
     glm::vec3 direct{0.0f};        // LightIntBand 0
+    // Party/raid class blips, rebuilt each frame (T-0425); their positions are world coordinates.
+    std::vector<ui::MinimapBlip> blips;
 };
 
 class MinimapMap {
@@ -46,7 +50,7 @@ public:
     MinimapMap(const gx::Device& device, const vfs::FileSystem& fs, ui::Draw2d& draw);
 
     // This frame's view, before the UI is drawn; nullopt draws no map (no player yet).
-    void setView(std::optional<MinimapView> view) { m_view = view; }
+    void setView(std::optional<MinimapView> view) { m_view = std::move(view); }
     [[nodiscard]] float facing() const { return m_view ? m_view->facing : 0.0f; }
     // Draws the map of `item` (a DrawItem::minimap) into `pixels`, at `zoom`, through `mask`, then the arrow from
     // `playerTexture` (both images from `masks`), turned with `facing`.
