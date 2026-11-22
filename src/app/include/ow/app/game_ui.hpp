@@ -79,7 +79,7 @@ public:
     [[nodiscard]] std::uint64_t mouseover() const override;
     [[nodiscard]] std::string_view name(const object::Object& unit) const override;
     [[nodiscard]] int reaction(const object::Object& unit, const object::Object& other) const override;
-    // Our CanAttack (Hud::canAttack) when the player asks; another unit's is not modelled and answers false.
+    // CGUnit_C::CanAttack from either side (0x00729740): the unit asking need not be the player.
     [[nodiscard]] bool canAttack(const object::Object& unit, const object::Object& other) const override;
     [[nodiscard]] const net::CreatureName* creature(const object::Object& unit) const override;
     [[nodiscard]] const net::GuildInfo* guild(std::uint32_t id) const override;

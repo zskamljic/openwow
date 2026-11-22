@@ -168,7 +168,9 @@ int HudWorld::reaction(const object::Object& unit, const object::Object& other) 
     return m_hud->reaction(unit, other, *m_session);
 }
 bool HudWorld::canAttack(const object::Object& unit, const object::Object& other) const {
-    return unit.guid() == m_session->playerGuid() && m_hud->canAttack(other, *m_session);
+    // CGUnit_C::CanAttack is asked from either side: name colours ask whether the other unit can
+    // attack us (0x00521BF0), and UnitCanAttack passes both tokens through unchanged (0x0060D730).
+    return ow::app::canAttack(m_hud->factions(), unit, other, *m_session);
 }
 const net::CreatureName* HudWorld::creature(const object::Object& unit) const {
     if (unit.type() != net::ObjectTypeId::Unit) {

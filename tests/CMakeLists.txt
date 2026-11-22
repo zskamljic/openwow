@@ -19,6 +19,7 @@ add_executable(ow_tests
     blp_test.cpp
     bytes_test.cpp
     camera_test.cpp
+    can_attack_test.cpp
     capture_test.cpp
     character_test.cpp
     chat_test.cpp

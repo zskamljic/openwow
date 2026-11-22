@@ -52,8 +52,13 @@ mover (the player, or its vehicle):
   player is **not friendly** to it (`IsFriendlyTo` `0x00514050`: reaction ≥ 4) — neutral units can be attacked;
 - player vs player: PvP (`BYTES_2` byte 1 `0x1`), FFA (`0x4`) and duel/group rules.
 
-openwow implements the NPC rule and, for other players, "hostile and PvP-flagged"; duels, groups and FFA areas
-are not modelled (no group or duel state exists yet).
+openwow's `app::canAttack` (T-0379) asks the same question from either unit, so name colours and
+`UnitCanAttack` work when the *other* unit is the attacker. In the client's order it rejects target
+`NoAttack` flags and both immunity pairs, then: neither unit player-controlled ⇒ hostile from either
+side; one player-controlled ⇒ sanctuary and `!IsFriendlyTo`; both ⇒ friendly refusal, the shared duel
+arbiter/team, FFA (`0x4`), the duel flag (`0x2`) and sanctuary (`0x8`). The self's `PLAYER_FLAGS`
+bit 19 (`0x80000`) and a ghost target (`0x10`) also refuse. Group/arena walks and the +0xf5c
+vehicle restriction are still unmodelled (the state is not kept yet).
 
 Note on the unit descriptors in these functions: `obj+0xD0` points at update field **6** (the first unit
 field), so `+0xD4` is `UNIT_FIELD_FLAGS` (0x3B), `+0xC4` `UNIT_FIELD_FACTIONTEMPLATE`, `+0x124`
@@ -83,9 +88,10 @@ client's table at `0x00C23494`. `0x005D06A0` scans that table; `0x0071F770` and 
 `0x007251C0` use it when a reaction involves the local player. This path feeds HUD nameplate colours and the
 attackability check. T-0466 adds the reputation part: `Factions::reactionFromPlayer` returns unfriendly while at
 war and friendly otherwise for a faction with a reputation index, and `Factions::reactionToPlayer` returns the
-viewer faction's rank through `Session::reputationRank`; both still let a forced reaction win. Duel/group/FFA
-rules and the other unit-to-unit paths remain unimplemented. The packet layouts and state are in
-[login-state.md](../protocol/login-state.md).
+viewer faction's rank through `Session::reputationRank`; both still let a forced reaction win. T-0379 adds the
+two-player branch of `CGUnit_C::UnitReaction`: opposing sides of one duel are hostile, one side or the same
+team friendly, and two FFA units hostile. The group/arena walks and the +0xf5c vehicle restriction remain
+unimplemented. The packet layouts and state are in [login-state.md](../protocol/login-state.md).
 
 ## Unit names
 

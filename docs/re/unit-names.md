@@ -81,7 +81,9 @@ through:
 | ... both PvP-flagged, no FFA, not a sanctuary (`0x00BEA570` 4) | by reaction, as an NPC |
 | ... otherwise | 6060FF |
 
-openwow has no groups yet, so the party and list colours are not drawn.
+openwow has no groups yet, so the party and list colours are not drawn. Since T-0379 both `canAttack`
+questions use `CGUnit_C::CanAttack` (0x00729740) from the unit named in the call, not just from the
+player, so an enemy attacking us now turns its name red even when we are not the attacker.
 
 ## Place and size (`0x007E5640`)
 

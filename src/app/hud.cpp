@@ -85,13 +85,8 @@ constexpr double kAskSwingRange = 6.0, kInReachForRefusal = 5.0;
 // How long we keep after one target before deciding we cannot get at it (or that it will not let us).
 constexpr std::uint32_t kReachTimeoutMs = 15000;
 
-// UNIT_FIELD_FLAGS that make a unit no target for Tab (orig: 0x00729740).
-constexpr std::uint32_t kNoAttackFlags = net::unit_flag::NoAttack;
-constexpr std::uint32_t kUnitFlagPlayerControlled = net::unit_flag::PlayerControlled;
 // How often a shown unit's name text is built again (the client rebuilds it when marked dirty).
 constexpr std::uint32_t kNameRefreshMs = 500;
-// UNIT_FIELD_BYTES_2 byte 1.
-constexpr std::uint8_t kPvpFlag = 0x1, kSanctuary = 0x8;
 // UNIT_FIELD_FLAGS 0x2000000: not selectable at all (clicks pass through it).
 constexpr std::uint32_t kNotSelectable = net::unit_flag::NotSelectable;
 
@@ -371,34 +366,15 @@ std::uint64_t Hud::objectAt(float x, float y, const client::Session& session, co
     return best;
 }
 
-// The candidates: living units we can attack (the client's CanAttack, without duels and the finer
-// PvP rules), measured from where we stand and face.
+// The HUD's shortcut for "we may attack this": the client's CanAttack from the player's side (orig:
+// 0x00729740, now shared with every unit via canAttack(factions, unit, target, session)). The dead
+// check stays here: Tab's filter, not CanAttack, drops dead units (docs/re/targeting.md).
 bool Hud::canAttack(const object::Object& o, const client::Session& session) const {
     const auto* self = session.objects().find(session.playerGuid());
-    if ((self == nullptr) || o.guid() == self->guid()) {
+    if ((self == nullptr) || o.guid() == self->guid() || !isUnit(o) || isDead(o)) {
         return false;
     }
-    if (!isUnit(o) || isDead(o)) {
-        return false;
-    }
-    if ((o.u32(uf::UNIT_FIELD_FLAGS) & kNoAttackFlags) != 0u) {
-        return false;
-    }
-    if ((o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kSanctuary) != 0) {
-        return false;
-    }
-    // Not friendly (or better): CGUnit_C::IsFriendlyTo is UnitReaction(other) >= 4, so a neutral
-    // unit is still attackable, exactly as in the client (orig: 0x00514050).
-    if (m_factions.reactionFromPlayer(self->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), o.u32(uf::UNIT_FIELD_FACTIONTEMPLATE),
-                                      session) >= kReactionFriendly) {
-        return false;
-    }
-    // Another player (or a pet) only when it is flagged for PvP.
-    if (((o.u32(uf::UNIT_FIELD_FLAGS) & kUnitFlagPlayerControlled) != 0u) &&
-        ((o.byte(uf::UNIT_FIELD_BYTES_2, 1) & kPvpFlag) == 0)) {
-        return false;
-    }
-    return true;
+    return app::canAttack(m_factions, *self, o, session);
 }
 
 // The attackable unit nearest to us, for --attack-after. The client's own pick would also need the
@@ -1803,18 +1779,7 @@ int Hud::reaction(const object::Object& unit, const object::Object& other, const
         }
         subject = creator;
     }
-    if (subject->guid() == other.guid()) {
-        return kReactionFriendly;
-    }
-    if (subject->guid() == session.playerGuid()) {
-        return reactionOf(other, session);
-    }
-    const std::uint32_t viewerTemplate = subject->u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
-    const std::uint32_t otherTemplate = other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
-    if (other.guid() == session.playerGuid()) {
-        return m_factions.reactionToPlayer(viewerTemplate, otherTemplate, session);
-    }
-    return m_factions.reaction(viewerTemplate, otherTemplate);
+    return unitReaction(m_factions, *subject, other, session);
 }
 
 std::string_view Hud::nameOf(const object::Object& o, client::Session& session) {

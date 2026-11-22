@@ -202,7 +202,8 @@ public:
     [[nodiscard]] const std::optional<net::Vec3>& selfPosition() const { return m_selfPosition; }
     [[nodiscard]] std::uint64_t attackTarget() const { return m_attacking; }
     [[nodiscard]] std::uint64_t mouseOver() const { return m_mouseOver; }
-    // True when we may swing at `o`: the client's CanAttack, without duels and the finer PvP rules.
+    // True when we may swing at `o`: the client's CanAttack (0x00729740) from our side, plus Tab's
+    // living-unit filter. The full two-unit rule is app::canAttack.
     bool canAttack(const object::Object& o, const client::Session& session) const;
     // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
     int reactionOf(const object::Object& o, const client::Session& session) const;

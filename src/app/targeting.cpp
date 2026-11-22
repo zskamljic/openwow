@@ -3,6 +3,9 @@
 #include "ow/client/session.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/net/unit_flags.hpp"
+#include "ow/net/update_fields.hpp"
+#include "ow/object/unit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -172,6 +175,195 @@ void Factions::setForcedReactions(std::span<const net::ForcedReaction> reactions
     for (const auto& r : reactions) {
         m_forced[r.faction] = r.reaction;
     }
+}
+
+// --- CanAttack ---------------------------------------------------------------------------------
+
+namespace {
+
+using object::Object;
+namespace uf = net::uf;
+
+// UNIT_FIELD_BYTES_2 byte 1 (orig: 0x00729740 / 0x007293D0; docs/re/click-to-move.md).
+constexpr std::uint8_t kPvpFlagged = 0x1;
+constexpr std::uint8_t kDuelFlagged = 0x2;
+constexpr std::uint8_t kFreeForAll = 0x4;
+constexpr std::uint8_t kSanctuary = 0x8;
+// PLAYER_FLAGS, from +0x1008 + 8 in the client: the ghost bit and the bit 19 that stops an attack.
+constexpr std::uint32_t kPlayerFlagGhost = 0x10;
+constexpr std::uint32_t kPlayerFlagCannotAttack = 0x080000;
+
+[[nodiscard]] bool isPlayer(const Object& o) { return o.type() == net::ObjectTypeId::Player; }
+[[nodiscard]] bool playerControlled(const Object& o) {
+    return (o.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::PlayerControlled) != 0;
+}
+[[nodiscard]] std::uint8_t pvpFlags(const Object& o) { return o.byte(uf::UNIT_FIELD_BYTES_2, 1); }
+
+// The player behind a unit (orig: CGUnit_C_GetControllingPlayer 0x00718B70): the unit if it is a
+// player, else the player behind CHARMEDBY (or CREATEDBY when that is 0), one step further at most.
+[[nodiscard]] const Object* controllingPlayer(const client::Session& session, const Object& unit) {
+    const auto owner = [&session](const Object& u) {
+        const std::uint64_t guid = u.u64(uf::UNIT_FIELD_CHARMEDBY);
+        return session.objects().find(guid != 0 ? guid : u.u64(uf::UNIT_FIELD_CREATEDBY));
+    };
+    const Object* first = &unit;
+    if (unit.u64(uf::UNIT_FIELD_CHARMEDBY) != 0 || unit.u64(uf::UNIT_FIELD_CREATEDBY) != 0) {
+        first = owner(unit);
+    }
+    if (first == nullptr || !object::isUnit(*first)) {
+        return nullptr;
+    }
+    if (isPlayer(*first)) {
+        return first;
+    }
+    const Object* second = owner(*first);
+    return second != nullptr && isPlayer(*second) ? second : nullptr;
+}
+
+// The client's early refusals (0x00729740), before any reaction is asked. obj+0x1008 is the player
+// block: +8 is PLAYER_FLAGS. Bit 19 on the attacker and a ghost target refuse every attack, unless
+// the attacker is an elite creature (creature-cache type flag 0x2, +0x964 + 0xC); no creature record
+// reaches openwow, so the ghost refusal always applies. ImmuneToPc/ImmuneToNpc are chosen by the
+// *other* side's control. The +0xf5c vehicle/type-flag-0x20000000 refusal is not modelled: that
+// state is not kept.
+[[nodiscard]] bool flagsAllowAttack(const Object& unit, const Object& target) {
+    namespace flag = net::unit_flag;
+    if (isPlayer(unit) && (unit.u32(uf::PLAYER_FLAGS) & kPlayerFlagCannotAttack) != 0) {
+        return false;
+    }
+    if (isPlayer(target) && (target.u32(uf::PLAYER_FLAGS) & kPlayerFlagGhost) != 0) {
+        return false;
+    }
+    const std::uint32_t selfFlags = unit.u32(uf::UNIT_FIELD_FLAGS);
+    const std::uint32_t targetFlags = target.u32(uf::UNIT_FIELD_FLAGS);
+    if ((targetFlags & flag::NoAttack) != 0) {
+        return false;
+    }
+    const bool selfControlled = (selfFlags & flag::PlayerControlled) != 0;
+    const bool targetControlled = (targetFlags & flag::PlayerControlled) != 0;
+    if ((targetFlags & flag::ImmuneToPc) != 0 && selfControlled) {
+        return false;
+    }
+    if ((targetFlags & flag::ImmuneToNpc) != 0 && !selfControlled) {
+        return false;
+    }
+    if ((selfFlags & flag::ImmuneToPc) != 0 && targetControlled) {
+        return false;
+    }
+    return (selfFlags & flag::ImmuneToNpc) == 0 || targetControlled;
+}
+
+// Neither side player-controlled: 0x00729740 asks IsHostileTo (0x00514080, reaction < 2) on both.
+[[nodiscard]] bool hostileFromEitherSide(const Factions& factions, const Object& unit, const Object& target,
+                                         const client::Session& session) {
+    const auto hostileTo = [&](const Object& viewer, const Object& subject) {
+        return unitReaction(factions, viewer, subject, session) < 2;
+    };
+    return hostileTo(unit, target) || hostileTo(target, unit);
+}
+
+// Exactly one side player-controlled: a sanctuary target is refused; otherwise a neutral reaction
+// is still attackable (only IsFriendlyTo, reaction >= 4, refuses).
+[[nodiscard]] bool canAttackMixed(const Factions& factions, const Object& unit, const Object& target,
+                                  const client::Session& session, bool selfControlled) {
+    const std::uint8_t selfPvp = pvpFlags(unit);
+    if (selfControlled && (pvpFlags(target) & kSanctuary) != 0) {
+        return false;
+    }
+    if (!selfControlled || (selfPvp & kSanctuary) == 0) {
+        return unitReaction(factions, unit, target, session) < kReactionFriendly;
+    }
+    return false;
+}
+
+// Both sides player-controlled (players or charmed players): friendly, then the duel/PvP rules.
+[[nodiscard]] bool canAttackPlayerVsPlayer(const Factions& factions, const Object& unit, const Object& target,
+                                           const client::Session& session) {
+    if (unitReaction(factions, unit, target, session) >= kReactionFriendly) {
+        return false;
+    }
+    const Object* ours = controllingPlayer(session, unit);
+    const Object* theirs = controllingPlayer(session, target);
+    if (ours == nullptr || theirs == nullptr) {
+        return (pvpFlags(unit) & kSanctuary) == 0 && (pvpFlags(target) & kSanctuary) == 0;
+    }
+    // Duelling the same arbiter on the same team is always allowed, even without a PvP flag.
+    const std::uint32_t ourTeam = ours->u32(uf::PLAYER_DUEL_TEAM);
+    const std::uint32_t theirTeam = theirs->u32(uf::PLAYER_DUEL_TEAM);
+    if (ourTeam != 0 && theirTeam != 0 && ours->u64(uf::PLAYER_DUEL_ARBITER) == theirs->u64(uf::PLAYER_DUEL_ARBITER) &&
+        ourTeam == theirTeam) {
+        return true;
+    }
+    const std::uint8_t selfPvp = pvpFlags(unit);
+    const std::uint8_t targetPvp = pvpFlags(target);
+    if ((targetPvp & kPvpFlagged) == 0) {
+        // Free-for-all only works against another free-for-all unit; two unflagged players need a
+        // duel flag to get as far as the sanctuary test.
+        if ((selfPvp & kFreeForAll) != 0 && (targetPvp & kFreeForAll) != 0) {
+            return true;
+        }
+        if ((selfPvp & kDuelFlagged) == 0 && (targetPvp & kDuelFlagged) == 0) {
+            return false;
+        }
+    }
+    return (selfPvp & kSanctuary) == 0 && (targetPvp & kSanctuary) == 0;
+}
+
+} // namespace
+
+int unitReaction(const Factions& factions, const Object& unit, const Object& other, const client::Session& session) {
+    if (unit.guid() == other.guid()) {
+        return kReactionFriendly;
+    }
+    // CGUnit_C::UnitReaction's player branch (0x007251C0): two sides of one duel are hostile to each
+    // other and friendly to their own team; two free-for-all units are hostile as well. The group
+    // and arena checks in that branch need party/raid state openwow does not keep yet.
+    if (playerControlled(unit) && playerControlled(other)) {
+        const Object* ours = controllingPlayer(session, unit);
+        const Object* theirs = controllingPlayer(session, other);
+        if (ours != nullptr && theirs != nullptr) {
+            if (ours->guid() == theirs->guid()) {
+                return kReactionFriendly;
+            }
+            const std::uint32_t ourTeam = ours->u32(uf::PLAYER_DUEL_TEAM);
+            const std::uint32_t theirTeam = theirs->u32(uf::PLAYER_DUEL_TEAM);
+            if (ourTeam != 0 && theirTeam != 0 &&
+                ours->u64(uf::PLAYER_DUEL_ARBITER) == theirs->u64(uf::PLAYER_DUEL_ARBITER)) {
+                return ourTeam == theirTeam ? kReactionFriendly : kReactionHostile;
+            }
+        }
+        if ((pvpFlags(unit) & kFreeForAll) != 0 && (pvpFlags(other) & kFreeForAll) != 0) {
+            return kReactionHostile;
+        }
+    }
+    const std::uint32_t viewer = unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
+    const std::uint32_t subject = other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
+    if (unit.guid() == session.playerGuid()) {
+        return factions.reactionFromPlayer(viewer, subject, session);
+    }
+    if (other.guid() == session.playerGuid()) {
+        return factions.reactionToPlayer(viewer, subject, session);
+    }
+    return factions.reaction(viewer, subject);
+}
+
+// orig: CGUnit_C::CanAttack 0x00729740. The client's order matters: flags that forbid an attack at
+// all are refused before the PvP rules, and IsFriendlyTo (reaction >= 4) refuses only in the
+// player-controlled branches while a neutral reaction is still attackable between NPCs.
+bool canAttack(const Factions& factions, const Object& unit, const Object& target, const client::Session& session) {
+    namespace flag = net::unit_flag;
+    if (!object::isUnit(unit) || !object::isUnit(target) || !flagsAllowAttack(unit, target)) {
+        return false;
+    }
+    const bool selfControlled = (unit.u32(uf::UNIT_FIELD_FLAGS) & flag::PlayerControlled) != 0;
+    const bool targetControlled = (target.u32(uf::UNIT_FIELD_FLAGS) & flag::PlayerControlled) != 0;
+    if (!selfControlled && !targetControlled) {
+        return hostileFromEitherSide(factions, unit, target, session);
+    }
+    if (!selfControlled || !targetControlled) {
+        return canAttackMixed(factions, unit, target, session, selfControlled);
+    }
+    return canAttackPlayerVsPlayer(factions, unit, target, session);
 }
 
 // --- Tab ---------------------------------------------------------------------------------------

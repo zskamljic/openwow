@@ -27,6 +27,9 @@ class Session;
 namespace ow::db {
 class Database;
 }
+namespace ow::object {
+class Object;
+}
 
 namespace ow::app {
 
@@ -94,6 +97,18 @@ private:
 // (Session::setReputationBaseLookup); nullopt when no row has that index. orig: 0x005D2BC0.
 [[nodiscard]] std::optional<std::int32_t> reputationBase(const db::Database& db, std::uint32_t index, std::uint8_t race,
                                                          std::uint8_t cls);
+
+// How `unit` reacts to `other` (orig: CGUnit_C::UnitReaction 0x007251C0): from the viewer's side, so
+// the local player's standings and forced reactions apply only when it is one of the two. Used by
+// CanAttack, which asks IsFriendlyTo/IsHostileTo (0x00514050 / 0x00514080) on either side.
+[[nodiscard]] int unitReaction(const Factions& factions, const object::Object& unit, const object::Object& other,
+                               const client::Session& session);
+
+// CanAttack for any pair of units (orig: CGUnit_C::CanAttack 0x00729740). The session supplies the
+// local player's reaction state and the object manager for controllers; `factions` is the HUD's
+// current template/forced-reaction table. Replaces the old "only the player can attack" shortcut.
+[[nodiscard]] bool canAttack(const Factions& factions, const object::Object& unit, const object::Object& target,
+                             const client::Session& session);
 
 // --- Tab ---------------------------------------------------------------------------------------
 
