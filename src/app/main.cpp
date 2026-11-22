@@ -526,6 +526,8 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                         .ambient = light.color(ow::world::LightColor::Ambient),
                         .direct = light.color(ow::world::LightColor::Direct),
                         .blips = {},
+                        .poiBlips = {},
+                        .trackedBlips = {},
                     };
                     // Party blips (T-0425): online members' unit objects, without the local player's arrow.
                     if (hud.session != nullptr) {

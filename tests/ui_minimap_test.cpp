@@ -186,16 +186,29 @@ TEST_CASE("minimap: static POIs use the POIIcons 14x14 grid of 18-pixel cells") 
 }
 
 TEST_CASE("minimap: tracked blips use ObjectIcons cells 2..15") {
-    // 0x00580380 walks 14 arrays whose UVs start two cells into the 16-cell table at 0x00BF79C8.
+    // 0x00580380 walks 14 arrays whose UVs start two cells into the 16-cell table at 0x00BF79C8. That table is an
+    // 8x2 grid (u step 0.125, v step 0.5), unlike the party atlas's 8x4 grid: cell 2 is u 0.25..0.375, v 0..0.5.
     CHECK(ow::ui::kMinimapTrackedCategories == 14);
-    CHECK(ow::ui::minimapTrackedBlipUv(0) == ow::ui::minimapBlipUv(2));
-    CHECK(ow::ui::minimapTrackedBlipUv(13) == ow::ui::minimapBlipUv(15));
-    CHECK(ow::ui::minimapTrackedBlipUv(-1) == ow::ui::minimapBlipUv(2));
-    CHECK(ow::ui::minimapTrackedBlipUv(14) == ow::ui::minimapBlipUv(15));
+    const auto cellUv = [](int cell) {
+        const float u = static_cast<float>(cell & 7) * 0.125f;
+        const float top = static_cast<float>((cell >> 3) + 1) * 0.5f;
+        const float bottom = static_cast<float>(cell >> 3) * 0.5f;
+        return std::array<glm::vec2, 4>{
+            glm::vec2{u, top},
+            glm::vec2{u + 0.125f, top},
+            glm::vec2{u + 0.125f, bottom},
+            glm::vec2{u, bottom},
+        };
+    };
+    CHECK(ow::ui::minimapTrackedBlipUv(0) == cellUv(2));
+    CHECK(ow::ui::minimapTrackedBlipUv(6) == cellUv(8)); // the second atlas row starts at cell 8
+    CHECK(ow::ui::minimapTrackedBlipUv(13) == cellUv(15));
+    CHECK(ow::ui::minimapTrackedBlipUv(-1) == cellUv(2));
+    CHECK(ow::ui::minimapTrackedBlipUv(14) == cellUv(15));
     // A blip 100 yards north of the player at a 100-yard zoom sits on the map's top edge; its icon is the category
     // number (0), which the draw pass maps to ObjectIcons cell 2.
     const ow::ui::MinimapBlip north{.world = {100.0, 0.0}, .icon = 0};
     const glm::vec2 at = ow::ui::minimapBlipPosition({0.0, 0.0}, north.world, 100.0f);
     CHECK(at == glm::vec2{0.5f, 0.0f});
-    CHECK(ow::ui::minimapTrackedBlipUv(north.icon) == ow::ui::minimapBlipUv(2));
+    CHECK(ow::ui::minimapTrackedBlipUv(north.icon) == cellUv(2));
 }

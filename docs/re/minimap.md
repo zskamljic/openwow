@@ -152,7 +152,9 @@ three nearest; we do not read that list yet.
 descriptor at `0x00BF80BC + i*0x10` is a count followed by a pointer to 0x28-byte records; a record is drawn when
 its byte at +0x18 equals `source` (called twice, with 0 and 1), with x/y at +8/+0xC. Its quad is the party blip quad
 and its UVs come from `0x00BF7A08 + i*0x20`, i.e. ObjectIcons cell **i + 2** of the 16-cell table at 0x00BF79C8.
-The source-0 records are white; source-1 records are tinted 0xB0B0B0FF. **0x00580720** is a separate pass for the
+That table is an **8x2** grid (`u = (cell & 7) * 0.125` from 0x009E8CB8, `v = (cell >> 3) * 0.5` from 0x009E2EC4),
+unlike the party atlas's 8x4 grid (v step 0.25 from 0x009E8CE4); both are built by 0x005832F0. The source-0 records
+are white; source-1 records are tinted 0xB0B0B0FF. **0x00580720** is a separate pass for the
 eight vehicle-icon arrays (0x00BEBA04.., rotated quads), not tracked objects.
 
 ## Not done yet

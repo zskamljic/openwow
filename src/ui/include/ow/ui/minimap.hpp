@@ -103,7 +103,8 @@ inline constexpr int kMinimapPoiColumns = 14;
 [[nodiscard]] std::array<glm::vec2, 4> minimapPoiBlipUv(int icon);
 
 /// A tracked-object atlas cell. The 14 arrays of 0x00580380 use the ObjectIcons cells 2..15 (the table starts at
-/// 0x00BF7A08, two 0x20-byte cells into the 16-cell table at 0x00BF79C8, docs/re/minimap.md).
+/// 0x00BF7A08, two 0x20-byte cells into the 16-cell table at 0x00BF79C8). That atlas is an 8x2 grid (u step 0.125,
+/// v step 0.5), unlike the party atlas's 8x4 grid (v step 0.25); both are built by Minimap_LoadTextures @ 0x005832F0.
 inline constexpr int kMinimapTrackedCategories = 14;
 [[nodiscard]] std::array<glm::vec2, 4> minimapTrackedBlipUv(int category);
 

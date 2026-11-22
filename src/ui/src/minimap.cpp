@@ -187,9 +187,16 @@ std::array<glm::vec2, 4> minimapPoiBlipUv(int icon) {
 }
 
 // orig: CGMinimapFrame_DrawTrackedBlips @ 0x00580380 (docs/re/minimap.md): the i-th array's UVs come from
-// 0x00BF7A08 + i*0x20, i.e. ObjectIcons cell i + 2, whose grid is the one Minimap_LoadTextures builds at 0x005832F0.
+// 0x00BF7A08 + i*0x20, i.e. ObjectIcons cell i + 2. Minimap_LoadTextures @ 0x005832F0 builds that 16-cell table
+// (0x00BF79C8) as 8 columns (0x009E8CB8 = 0.125) by 2 rows (0x009E2EC4 = 0.5) — NOT the party atlas's 8x4 grid.
 std::array<glm::vec2, 4> minimapTrackedBlipUv(int category) {
-    return minimapBlipUv(std::clamp(category, 0, kMinimapTrackedCategories - 1) + 2);
+    constexpr float kU = 0.125f; // 0x009E8CB8
+    constexpr float kV = 0.5f;   // 0x009E2EC4
+    const int cell = std::clamp(category, 0, kMinimapTrackedCategories - 1) + 2;
+    const float u = static_cast<float>(cell & 7) * kU;
+    const float top = static_cast<float>((cell >> 3) + 1) * kV;
+    const float bottom = static_cast<float>(cell >> 3) * kV;
+    return {{glm::vec2{u, top}, glm::vec2{u + kU, top}, glm::vec2{u + kU, bottom}, glm::vec2{u, bottom}}};
 }
 
 glm::vec2 minimapBlipPosition(glm::dvec2 center, glm::dvec2 world, float radiusYards) {
