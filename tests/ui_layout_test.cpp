@@ -219,6 +219,48 @@ TEST_CASE("ui layout: a scroll frame pins its child's top left") {
     CHECK(child->point(FramePoint::TopLeft).has_value());
 }
 
+// 0x0096B4C0: range = max(0, child - frame) / frame scale. 0x0096B1C0: the child's TOPLEFT moves to
+// (-horizontal, +vertical), so a positive vertical offset lifts its overhang into view. The C++ setter's
+// 2^-20 dead zone (0x009F1224) and its lack of clamping are pinned too.
+TEST_CASE("ui layout: scroll ranges and offsets from the child rect") {
+    UiFixture ui;
+    ui.files["UI\\T.toc"] = "T.xml\n";
+    ui.files["UI\\T.xml"] = R"(<Ui>
+  <ScrollFrame name="S">
+    <Size x="100" y="50"/>
+    <Anchors><Anchor point="TOPLEFT"/></Anchors>
+    <ScrollChild><Frame name="SChild"><Size x="140" y="70"/></Frame></ScrollChild>
+  </ScrollFrame>
+  <Script>
+    local hr, vr = S:GetHorizontalScrollRange(), S:GetVerticalScrollRange()
+    S:UpdateScrollChildRect()
+    RANGE = string.format("%.2f %.2f", hr, vr) .. " " ..
+            string.format("%.2f %.2f", S:GetHorizontalScrollRange(), S:GetVerticalScrollRange())
+    S:SetVerticalScroll(5)
+    S:SetHorizontalScroll(10)
+    SCROLL = string.format("%.2f %.2f", S:GetHorizontalScroll(), S:GetVerticalScroll())
+    local p, rel, rp, x, y = SChild:GetPoint(1)
+    POINT = p .. " " .. rel:GetName() .. " " .. rp .. " " .. string.format("%.2f %.2f", x, y)
+    S:SetVerticalScroll(5.0000001)
+    TINY = S:GetVerticalScroll()
+    S:SetVerticalScroll(1000)
+    FAR = S:GetVerticalScroll()
+  </Script>
+</Ui>)";
+    ui.load("UI\\T.toc", 0);
+
+    CHECK(ui.global("RANGE") == "40.00 20.00 40.00 20.00");
+    CHECK(ui.global("SCROLL") == "10.00 5.00");
+    CHECK(ui.global("POINT") == "TOPLEFT S TOPLEFT -10.00 5.00");
+    CHECK(ui.global("TINY") == "5");
+    CHECK(ui.global("FAR") == "1000");
+
+    const auto* child = ui.registry.findFrame("SChild");
+    REQUIRE(child != nullptr);
+    CHECK(child->parent() == ui.registry.findFrame("S"));
+    CHECK(child->pointCount() == 1); // ClearAllPoints before the offset is applied (0x0048A510)
+}
+
 TEST_CASE("ui layout: each object knows who is anchored to it, and a destroyed region takes those anchors along") {
     UiFixture ui;
     auto& holder = ui.registry.createFrame("Frame", "Holder", nullptr);

@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -43,6 +44,10 @@ struct DrawItem {
     std::array<glm::vec2, 4> uv{};
     glm::vec3 tint{1.0f};
     bool additive = false;
+    /// A ScrollFrame clips its child to its own rectangle, clamped to the viewport, while the child
+    /// renders (orig: the scissor at 0x0096B610, installed by 0x0096B9A0). Screen units, y up;
+    /// unset when the region is not inside a scroll child. An empty clip means nothing is shown.
+    std::optional<UiRect> clip;
 };
 
 /// The shaded part of a cooldown (orig: CGCooldown, black at alpha 0xA0 times the frame's, 0x005EC790): the time
@@ -94,8 +99,8 @@ private:
     void addFrame(Frame& frame, const LayoutPass& layout, const Frame* highlighted);
     // addFrame()'s parts: the regions of one draw layer, textures or text; a Cooldown's sweep.
     void addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
-                    float alpha);
-    void addCooldown(const Frame& frame, const LayoutPass& layout, float alpha);
+                    float alpha, const std::optional<UiRect>& clip);
+    void addCooldown(const Frame& frame, const LayoutPass& layout, float alpha, const std::optional<UiRect>& clip);
 
     std::vector<DrawItem> m_items;
     std::vector<std::pair<Frame*, std::size_t>> m_frames; // the visible ones and their creation index

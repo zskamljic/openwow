@@ -233,4 +233,57 @@ std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& scree
     return LayoutPass(screen).rect(object);
 }
 
+std::optional<UiRect> intersect(const UiRect& a, const UiRect& b) {
+    const UiRect result{
+        .left = std::max(a.left, b.left),
+        .bottom = std::max(a.bottom, b.bottom),
+        .right = std::min(a.right, b.right),
+        .top = std::min(a.top, b.top),
+    };
+    if (result.right <= result.left || result.top <= result.bottom) {
+        return std::nullopt;
+    }
+    return result;
+}
+
+bool updateScrollChildRect(Frame& frame, const Screen& screen) {
+    auto& scroll = frame.scrollFrame;
+    const float oldX = scroll.horizontalRange;
+    const float oldY = scroll.verticalRange;
+    scroll.rangeDirty = false;
+    if (frame.scrollChild == nullptr) {
+        return false; // 0x0096B4C0 returns without touching the ranges when it has no child
+    }
+    const LayoutPass layout(screen);
+    const auto frameRect = layout.screenRect(frame);
+    const auto childRect = layout.screenRect(*frame.scrollChild);
+    if (!frameRect.has_value() || !childRect.has_value()) {
+        return false;
+    }
+    const float scale = effectiveScale(frame); // CSimpleScrollFrame +0x7C
+    if (scale <= 0.0f) {
+        return false;
+    }
+    // CLayoutFrame::GetRect answers {bottom, left, top, right} (0x00489230); the client subtracts
+    // the frame's width/height (from its own GetRect, 0x0096B5A0) and divides by the frame's scale.
+    scroll.horizontalRange =
+        std::max(0.0f, (childRect->right - childRect->left) - (frameRect->right - frameRect->left)) / scale;
+    scroll.verticalRange =
+        std::max(0.0f, (childRect->top - childRect->bottom) - (frameRect->top - frameRect->bottom)) / scale;
+    return scroll.horizontalRange != oldX || scroll.verticalRange != oldY;
+}
+
+void positionScrollChild(Frame& frame) {
+    if (frame.scrollChild == nullptr) {
+        return;
+    }
+    // The child's TOPLEFT is set on the scroll frame's TOPLEFT at (-h, +v). Both 0x0096B3A0 (initial
+    // placement) and 0x0096B1C0 (later offsets) call ClearAllPoints first (0x0048A510) and pass the
+    // scroll frame as the relative explicitly, so a scroll child never keeps other anchors.
+    frame.scrollChild->clearPoints();
+    frame.scrollChild->setPoint(
+        TopLeft,
+        Anchor{.relativeTo = &frame, .x = -frame.scrollFrame.horizontalOffset, .y = frame.scrollFrame.verticalOffset});
+}
+
 } // namespace ow::ui

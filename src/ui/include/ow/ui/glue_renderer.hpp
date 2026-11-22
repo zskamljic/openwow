@@ -11,10 +11,12 @@
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -85,14 +87,18 @@ private:
     // Resolve every edit box's visible text range before the draw loop: the caret is submitted before its
     // FontString, so it would otherwise slide using the previous frame's scroll (orig: 0x00966710).
     void resolveEditScroll(const DrawList& list, const Screen& screen, float pixelsPerUnit);
+    // Submits one item after its rectangle and texture coordinates have been cut to any scroll clip.
+    void drawItem(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv, bool text,
+                  float pixelsPerUnit, const std::optional<Rect>& clip);
     // Draws a texture, sliding an edit box's caret with its text and clipping it to the resolved text range.
-    void drawTextureOrCaret(const DrawItem& item, const Rect& r);
-    void drawTexture(const DrawItem& item, const Rect& r);
+    // `uv` is in Draw2d's corner order (UL, UR, LR, LL), already cut to a scroll frame's clip if any.
+    void drawTextureOrCaret(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv);
+    void drawTexture(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv);
     // How far an edit box's text is scrolled left to keep its cursor inside `width` pixels (orig:
     // CSimpleEditBox's 0x009649d0, called from its text layout 0x00966710). Zero when the font is unmeasurable.
     [[nodiscard]] float editScrollPixels(const Frame& edit, const Region& shown, float pixelsPerUnit,
                                          float width) const;
-    void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit);
+    void drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit, const std::optional<Rect>& clip);
     // A FontString's SetAlphaGradient over one line (Region::gradientStart/Length): `first` is the line's first
     // glyph as gradientGlyphCount counts them, `alpha` the text colour's alpha byte the fade starts from.
     struct GlyphGradient {
@@ -101,10 +107,11 @@ private:
         int alpha = 255;
         int first = 0;
     };
-    // Glyphs outside [clipLeft, clipRight] are not submitted: the client draws a FontString's text inside its
-    // rectangle (CSimpleEditBox's visible range, 0x00966710).
+    // Glyphs whose quad falls outside `clip` are not submitted: the client draws a FontString's text inside
+    // its rectangle (CSimpleEditBox's visible range, 0x00966710) and clips a scroll child to its scroll
+    // frame (0x0096B610). An unset clip draws them all.
     void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint,
-                    const GlyphGradient& gradient, float clipLeft, float clipRight);
+                    const GlyphGradient& gradient, const std::optional<Rect>& clip);
     // The font rasterised for `spec` at `px`, or its outline (`outline` pixels; 0: the glyphs).
     [[nodiscard]] const Font* font(const FontSpec& spec, int px, int outline) const;
 

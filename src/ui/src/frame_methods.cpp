@@ -18,6 +18,7 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace ow::ui {
@@ -2012,14 +2013,39 @@ constexpr std::array kSliderMethods{
 
 // --- scroll frames, models, message frames -----------------------------------------------------
 
-// SetScrollChild(frame) and GetScrollChild() (orig: 0x00972410: the child's table, else nil).
+// SetScrollChild(frame) and GetScrollChild() (orig: 0x00972210 / 0x00972410: the child's table, else
+// nil). The internal helper 0x0096B3A0 clears the old child's parent, parents the new one and pins
+// its TOPLEFT with the current offsets (0x0096B1C0) before marking the ranges dirty.
 int setScrollChild(lua_State* L) {
     Frame& frame = frameSelf(L);
+    if (lua_isnoneornil(L, 2)) {
+        if (frame.scrollChild != nullptr) {
+            std::ignore = frame.scrollChild->reparent(nullptr);
+        }
+        frame.scrollChild = nullptr;
+        frame.scrollFrame.rangeDirty = true;
+        return 0;
+    }
     auto* child = dynamic_cast<Frame*>(FrameScript::toObject(L, 2));
     if (child == nullptr) {
         return lua::raise(L, "Usage: {}:SetScrollChild(frame)", displayName(frame));
     }
+    for (const Frame* at = &frame; at != nullptr; at = at->parent()) {
+        if (at == child) {
+            return lua::raise(L, "%s:SetScrollChild(): Would create a loop adding child %s", displayName(frame),
+                              displayName(*child));
+        }
+    }
+    if (frame.scrollChild == child) {
+        return 0;
+    }
+    if (frame.scrollChild != nullptr) {
+        std::ignore = frame.scrollChild->reparent(nullptr);
+    }
     frame.scrollChild = child;
+    std::ignore = child->reparent(&frame);
+    positionScrollChild(frame);
+    frame.scrollFrame.rangeDirty = true;
     return 0;
 }
 int getScrollChild(lua_State* L) {
@@ -2028,6 +2054,83 @@ int getScrollChild(lua_State* L) {
         return returnNil(L);
     }
     owner(L).push(*frame.scrollChild);
+    return 1;
+}
+
+// The offsets and ranges (orig: the Lua table at 0x00B2CE90). The client keeps them in rect units
+// (+0x2AC/+0x2B0 and +0x2A4/+0x2A8) and only converts on the way in and out through DDC; ours are
+// kept in the UI units the getters answer (docs/re/ui.md "Layout"). The setters ignore a change
+// smaller than the original's 0x009F1224 = 2^-20 (0x0096B440 / 0x0096B480); like the client they do
+// not clamp to the range - the slider's SetValue does that.
+constexpr float kScrollEpsilon = 0x1p-20f;
+
+int setHorizontalScroll(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:SetHorizontalScroll(offset)", displayName(frame));
+    }
+    const auto offset = static_cast<float>(luaL_checknumber(L, 2));
+    if (std::abs(offset - frame.scrollFrame.horizontalOffset) < kScrollEpsilon) {
+        return 0;
+    }
+    frame.scrollFrame.horizontalOffset = offset;
+    positionScrollChild(frame);
+    lua_pushnumber(L, offset);
+    owner(L).run(frame, "OnHorizontalScroll", 1);
+    return 0;
+}
+int setVerticalScroll(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:SetVerticalScroll(offset)", displayName(frame));
+    }
+    const auto offset = static_cast<float>(luaL_checknumber(L, 2));
+    if (std::abs(offset - frame.scrollFrame.verticalOffset) < kScrollEpsilon) {
+        return 0;
+    }
+    frame.scrollFrame.verticalOffset = offset;
+    positionScrollChild(frame);
+    lua_pushnumber(L, offset);
+    owner(L).run(frame, "OnVerticalScroll", 1);
+    return 0;
+}
+int getHorizontalScroll(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).scrollFrame.horizontalOffset);
+    return 1;
+}
+int getVerticalScroll(lua_State* L) {
+    lua_pushnumber(L, frameSelf(L).scrollFrame.verticalOffset);
+    return 1;
+}
+
+// UpdateScrollChildRect (0x009727B0) only sets the flag at +0x29C; the range is worked out on the
+// frame's next layer update (0x0096B5A0). We consume it here too, so a script asking straight after
+// the call sees the same answer the following draw would give it.
+int scriptUpdateScrollChildRect(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.scrollFrame.rangeDirty = true;
+    if (!updateScrollChildRect(frame, screenOf(L))) {
+        return 0;
+    }
+    lua_pushnumber(L, frame.scrollFrame.horizontalRange);
+    lua_pushnumber(L, frame.scrollFrame.verticalRange);
+    owner(L).run(frame, "OnScrollRangeChanged", 2);
+    return 0;
+}
+int getHorizontalScrollRange(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (frame.scrollFrame.rangeDirty) {
+        updateScrollChildRect(frame, screenOf(L));
+    }
+    lua_pushnumber(L, frame.scrollFrame.horizontalRange);
+    return 1;
+}
+int getVerticalScrollRange(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (frame.scrollFrame.rangeDirty) {
+        updateScrollChildRect(frame, screenOf(L));
+    }
+    lua_pushnumber(L, frame.scrollFrame.verticalRange);
     return 1;
 }
 
@@ -2078,13 +2181,13 @@ constexpr auto kCooldownMethods = std::to_array<luaL_Reg>({
 constexpr std::array<luaL_Reg, 9> kScrollFrameMethods{
     luaL_Reg{.name = "SetScrollChild", .func = setScrollChild},
     luaL_Reg{.name = "GetScrollChild", .func = getScrollChild},
-    luaL_Reg{.name = "SetVerticalScroll", .func = accept},
-    luaL_Reg{.name = "SetHorizontalScroll", .func = accept},
-    luaL_Reg{.name = "GetVerticalScroll", .func = returnZero},
-    luaL_Reg{.name = "GetHorizontalScroll", .func = returnZero},
-    luaL_Reg{.name = "GetVerticalScrollRange", .func = returnZero},
-    luaL_Reg{.name = "GetHorizontalScrollRange", .func = returnZero},
-    luaL_Reg{.name = "UpdateScrollChildRect", .func = accept},
+    luaL_Reg{.name = "SetVerticalScroll", .func = setVerticalScroll},
+    luaL_Reg{.name = "SetHorizontalScroll", .func = setHorizontalScroll},
+    luaL_Reg{.name = "GetVerticalScroll", .func = getVerticalScroll},
+    luaL_Reg{.name = "GetHorizontalScroll", .func = getHorizontalScroll},
+    luaL_Reg{.name = "GetVerticalScrollRange", .func = getVerticalScrollRange},
+    luaL_Reg{.name = "GetHorizontalScrollRange", .func = getHorizontalScrollRange},
+    luaL_Reg{.name = "UpdateScrollChildRect", .func = scriptUpdateScrollChildRect},
 };
 // Model frames (orig: CSimpleModel's methods, table 0x00B2CB10). The host draws the scene from Frame::model.
 

@@ -505,8 +505,10 @@ void FrameXmlLoader::loadScrollChild(Frame& frame, const XmlNode& node, LoadLog&
     } else if (Frame* child = createFrame(scrollChild->children.front(), &frame, log)) {
         frame.scrollChild = child;
         // The scroll frame pins its child's top left to its own (the original's GetPoint(1) is
-        // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114).
-        child->setPoint(FramePoint::TopLeft, Anchor{});
+        // "TOPLEFT", the scroll frame, "TOPLEFT", 0, 0; T-0114), and asks for a range on the next
+        // layer update (0x0096B3A0 sets +0x29C = 1).
+        positionScrollChild(frame);
+        frame.scrollFrame.rangeDirty = true;
     }
 }
 

@@ -11,6 +11,7 @@
 
 namespace ow::ui {
 
+class Frame;
 class ScriptObject;
 
 // The nine anchor points, in the client's order (its point slots and the lists at 0x009EA83C..).
@@ -106,6 +107,8 @@ public:
     [[nodiscard]] std::optional<UiRect> rect(const ScriptObject& object) const;
     // The same in screen units (scale 1).
     [[nodiscard]] std::optional<UiRect> screenRect(const ScriptObject& object) const;
+    // The screen the rectangles above are measured in (the client's DDC viewport).
+    [[nodiscard]] const Screen& screen() const noexcept { return m_screen; }
 
 private:
     Screen m_screen;
@@ -114,5 +117,21 @@ private:
 
 // LayoutPass(screen).rect(object).
 [[nodiscard]] std::optional<UiRect> layoutRect(const ScriptObject& object, const Screen& screen);
+
+// The part of `a` inside `b`, or nullopt when they do not overlap (a zero-width or zero-height
+// intersection counts as none). Rectangles are in screen units, y up.
+[[nodiscard]] std::optional<UiRect> intersect(const UiRect& a, const UiRect& b);
+
+// A ScrollFrame's range calculation (orig: CSimpleScrollFrame's OnLayerUpdate 0x0096B5A0 ->
+// 0x0096B4C0): max(0, child width - frame width) and the same for height, divided by the frame's
+// scale, in UI units. Consumes the dirty flag UpdateScrollChildRect (0x009727B0) sets; does nothing
+// without a child or while either rectangle is unresolved. Returns whether either range changed
+// (orig: the comparison against 0x009F1224 and OnScrollRangeChanged at 0x0096AFD0).
+bool updateScrollChildRect(Frame& frame, const Screen& screen);
+
+// Places the scroll child's TOPLEFT on the frame's TOPLEFT at (-horizontal, +vertical)
+// (orig: CSimpleScrollFrame's owner repositioning 0x0096B1C0, called by 0x0096B440/0x0096B480 and
+// 0x0096B3A0). The offsets are in UI units, as SetHorizontal/VerticalScroll answer them.
+void positionScrollChild(Frame& frame);
 
 } // namespace ow::ui

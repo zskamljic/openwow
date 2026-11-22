@@ -203,6 +203,66 @@ TEST_CASE("ui draw: the draw order is strata, level, creation, then layer with t
           std::vector<std::string>{"LowArt", "LowText", "LowOver", "LowGlow", "ChildBack", "HighBack"});
 }
 
+// The client's scissor for a scroll child is its scroll frame's rectangle clamped to the viewport
+// (0x0096B610), not the child's rectangle. GlueRenderer drops an empty clip and cuts textured quads
+// to a partial one, so a region hanging past the frame still carries the frame's full scissor.
+TEST_CASE("ui draw: a scroll child carries the scissor its textures are cut to") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <ScrollFrame name="S">
+    <Size x="100" y="50"/>
+    <Anchors><Anchor point="TOPLEFT"/></Anchors>
+    <ScrollChild>
+      <Frame name="SChild">
+        <Size x="140" y="70"/>
+        <Layers><Layer>
+          <Texture name="Inside"><Size x="140" y="35"/><Anchors><Anchor point="TOPLEFT"/></Anchors><Color r="1"/></Texture>
+          <Texture name="Cut"><Size x="140" y="35"/><Anchors><Anchor point="TOPLEFT" y="-30"/></Anchors><Color r="1"/></Texture>
+          <Texture name="Outside"><Size x="140" y="35"/><Anchors><Anchor point="TOPLEFT" y="-65"/></Anchors><Color r="1"/></Texture>
+        </Layer></Layers>
+      </Frame>
+    </ScrollChild>
+  </ScrollFrame>
+  <ScrollFrame name="Off">
+    <Size x="100" y="50"/>
+    <Anchors><Anchor point="TOPLEFT" y="800"/></Anchors>
+    <ScrollChild>
+      <Frame name="OffChild">
+        <Size x="140" y="70"/>
+        <Layers><Layer>
+          <Texture name="OffTex"><Size x="140" y="35"/><Anchors><Anchor point="TOPLEFT"/></Anchors><Color r="1"/></Texture>
+        </Layer></Layers>
+      </Frame>
+    </ScrollChild>
+  </ScrollFrame>
+</Ui>)");
+    INFO(errors(ui));
+    ui::DrawList list;
+    list.collect(ui.registry, {.width = 1024.0f, .height = 768.0f});
+    const auto named = [&](std::string_view name) -> const ui::DrawItem& {
+        const auto it = std::ranges::find_if(list.items(), [&](const ui::DrawItem& item) {
+            return item.region != nullptr && item.region->name() == name;
+        });
+        REQUIRE(it != list.items().end());
+        return *it;
+    };
+    // S is 0..100 by 718..768; its child hangs past it at every edge except the top, and two of
+    // the three textures hang past its bottom. None of that changes the scissor.
+    for (const std::string_view name : {"Inside", "Cut", "Outside"}) {
+        const auto& item = named(name);
+        REQUIRE(item.clip.has_value());
+        CHECK(item.clip->left == doctest::Approx(0.0f));
+        CHECK(item.clip->right == doctest::Approx(100.0f));
+        CHECK(item.clip->bottom == doctest::Approx(718.0f));
+        CHECK(item.clip->top == doctest::Approx(768.0f));
+    }
+    // Off lies past the viewport's top edge: its child gets an empty clip, so no quad is submitted.
+    const auto& off = named("OffTex");
+    REQUIRE(off.clip.has_value());
+    CHECK(off.clip->right <= off.clip->left);
+    CHECK(off.clip->top <= off.clip->bottom);
+}
+
 TEST_CASE("ui draw: a region's look as the original keeps it") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>

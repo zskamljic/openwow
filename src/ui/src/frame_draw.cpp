@@ -36,11 +36,64 @@ bool cutBar(const Frame& frame, Region& bar, UiRect& rect) {
     return true;
 }
 
+// The scissor the client sets around a scroll child's frame render callback (0x0096B610): its
+// scroll frame's rectangle clamped to the viewport. The decompiled helper reads GetRect of `this`
+// (0x0048F890), intersects it with the viewport (0x00408070, 0x0047BFF0/0x0047C020), then calls
+// the child's render callback; the child's own rectangle is not part of the scissor. Descendants
+// inherit it, nested scroll frames intersect their clips. An empty overlap is returned as an empty
+// rect so the caller drops the item rather than treating it as unclipped.
+std::optional<UiRect> scrollClip(const Frame& frame, const LayoutPass& layout) {
+    const UiRect viewport{.left = 0.0f, .bottom = 0.0f, .right = layout.screen().width, .top = layout.screen().height};
+    std::optional<UiRect> result;
+    for (const Frame* parent = frame.parent(); parent != nullptr; parent = parent->parent()) {
+        const Frame* child = parent->scrollChild;
+        if (child == nullptr) {
+            continue;
+        }
+        bool inside = false;
+        for (const Frame* at = &frame; at != nullptr; at = at->parent()) {
+            if (at == child) {
+                inside = true;
+                break;
+            }
+        }
+        if (!inside) {
+            continue;
+        }
+        const auto outer = layout.screenRect(*parent);
+        if (!outer.has_value()) {
+            continue;
+        }
+        const auto both = intersect(*outer, viewport);
+        if (!both.has_value()) {
+            return UiRect{};
+        }
+        if (result.has_value()) {
+            const auto cut = intersect(*result, *both);
+            if (!cut.has_value()) {
+                return UiRect{};
+            }
+            result = cut;
+        } else {
+            result = both;
+        }
+    }
+    return result;
+}
+
 } // namespace
 
 void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Frame* highlighted) {
     m_items.clear();
     m_frames.clear();
+    // The client works out a dirty scroll range in its frame render pass (0x0096B5A0), before any
+    // region of the frame is drawn. Do the same here so a resized child has its new range by the
+    // time the draw list is built.
+    for (const auto& owned : registry.frames()) {
+        if (owned->scrollFrame.rangeDirty) {
+            updateScrollChildRect(*owned, screen);
+        }
+    }
     // The frames to draw, by strata, level and then the order they were made (the registry's).
     const auto all = registry.frames();
     for (std::size_t i = 0; i < all.size(); ++i) {
@@ -165,7 +218,7 @@ std::array<glm::vec2, 4> cooldownEdge(float elapsed, float scale) {
 }
 
 void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
-                          float alpha) {
+                          float alpha, const std::optional<UiRect>& clip) {
     for (const Region* region : frame.regions()) {
         const bool wanted = std::to_underlying(region->layer) == layer && region->shown() && region->alpha() > 0.0f &&
                             (region->type() == "FontString") == text;
@@ -176,7 +229,7 @@ void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::siz
             if (region == bar && !cutBar(frame, *bar, *rect)) {
                 continue;
             }
-            m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha()});
+            m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha(), .clip = clip});
         }
     }
 }
@@ -184,7 +237,8 @@ void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::siz
 // A Cooldown's sweep, its finishing star and its edge, over its regions (it has none of its own in FrameXML), from
 // what its step saw (orig: CGCooldown's OnFrameRender 0x005EBD20: the sweep and the star in the ARTWORK layer,
 // the edge in OVERLAY; the client's colours 0x005EC790 leave only the star in its second, only the others before).
-void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float alpha) {
+void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float alpha,
+                           const std::optional<UiRect>& clip) {
     const auto& c = frame.cooldown;
     // On the screen as the frame's regions are, through its effective scale (T-0427).
     const auto rect = layout.screenRect(frame);
@@ -200,6 +254,7 @@ void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float a
             .uv = star.uv,
             .tint = {0x50 / 255.0f, 0xA0 / 255.0f, 1.0f},
             .additive = true,
+            .clip = clip,
         });
         return;
     }
@@ -208,7 +263,8 @@ void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float a
     }
     const float elapsed = static_cast<float>(c.elapsedMs) / static_cast<float>(c.durationMs);
     const CooldownSweep sweep = cooldownSweep(elapsed, c.reverse, alpha);
-    m_items.push_back({.rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to});
+    m_items.push_back(
+        {.rect = *rect, .alpha = sweep.alpha, .sweepFrom = sweep.from, .sweepTo = sweep.to, .clip = clip});
     if (c.drawEdge) {
         // Blend mode 0 (DISABLE) in the client; drawn blended as every DISABLE texture is (docs/re/ui.md).
         m_items.push_back({
@@ -216,6 +272,7 @@ void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float a
             .alpha = alpha,
             .texture = "interface\\cooldown\\edge.blp",
             .uv = cooldownEdge(elapsed, effectiveScale(frame)),
+            .clip = clip,
         });
     }
 }
@@ -225,6 +282,7 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
     if (alpha <= 0.0f) {
         return;
     }
+    const auto clip = scrollClip(frame, layout);
     if (frame.backdrop) {
         if (const auto rect = layout.rect(frame)) {
             updateBackdropCoords(frame, rect->right - rect->left, rect->top - rect->bottom);
@@ -237,25 +295,25 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
             continue;
         }
         for (const bool text : {false, true}) {
-            addRegions(frame, layout, layer, text, bar, alpha);
+            addRegions(frame, layout, layer, text, bar, alpha, clip);
         }
         // The minimap's map goes after its BACKGROUND regions (orig: CGMinimapFrame's OnFrameRender 0x005832C0 queues
         // the draw 0x00581E80 for layer 0 only, after CSimpleFrame's for the layer).
         if (layer == std::to_underlying(DrawLayer::Background) && frame.type() == "Minimap") {
             if (const auto rect = layout.screenRect(frame)) {
-                m_items.push_back({.region = nullptr, .minimap = &frame, .rect = *rect, .alpha = alpha});
+                m_items.push_back({.region = nullptr, .minimap = &frame, .rect = *rect, .alpha = alpha, .clip = clip});
             }
         }
         // A PlayerModel's unit goes there too (the frames that show one, CharacterModelFrame and DressUpModel, have
         // no regions of their own; their buttons are child frames, drawn after).
         if (layer == std::to_underlying(DrawLayer::Background) && frame.model.unit != 0) {
             if (const auto rect = layout.screenRect(frame)) {
-                m_items.push_back({.region = nullptr, .model = &frame, .rect = *rect, .alpha = alpha});
+                m_items.push_back({.region = nullptr, .model = &frame, .rect = *rect, .alpha = alpha, .clip = clip});
             }
         }
     }
     if (frame.cooldown.set) {
-        addCooldown(frame, layout, alpha);
+        addCooldown(frame, layout, alpha, clip);
     }
 }
 

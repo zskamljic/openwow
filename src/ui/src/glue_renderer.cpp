@@ -56,6 +56,55 @@ int pixelSize(const FontSpec& spec, float pixelsPerUnit) {
     return std::min(static_cast<int>(std::lround(spec.height * pixelsPerUnit)), kMaxFontPixels);
 }
 
+// A pixel rectangle cut to another; a zero or negative extent means nothing is left.
+Rect cutRect(const Rect& r, const Rect& clip) {
+    const float x = std::max(r.x, clip.x);
+    const float y = std::max(r.y, clip.y);
+    return {
+        .x = x,
+        .y = y,
+        .w = std::min(r.x + r.w, clip.x + clip.w) - x,
+        .h = std::min(r.y + r.h, clip.y + clip.h) - y,
+    };
+}
+
+// The region's texture coordinates in Draw2d's corner order: UL, UR, LR, LL. Region::texCoord is
+// stored UL, LL, UR, LR (the client's SetTexCoord argument order, docs/re/ui.md).
+std::array<glm::vec2, 4> regionUv(const Region& region) {
+    const auto& tc = region.texCoord;
+    return {glm::vec2{tc[0], tc[1]}, glm::vec2{tc[4], tc[5]}, glm::vec2{tc[6], tc[7]}, glm::vec2{tc[2], tc[3]}};
+}
+
+struct ClippedTexture {
+    Rect rect;
+    std::array<glm::vec2, 4> uv;
+};
+
+// The overlap of two clips, as an empty rect when they do not overlap.
+Rect overlap(const Rect& a, const Rect& b) {
+    const Rect cut = cutRect(a, b);
+    return cut.w > 0.0f && cut.h > 0.0f ? cut : Rect{};
+}
+
+// Cuts a textured quad to a scissor rectangle without moving the texture under it: the uv of the
+// visible corners is interpolated from the original quad, as the client's scissor keeps the pixels
+// the shader would have written. Null when nothing is left.
+std::optional<ClippedTexture> cutTextured(const Rect& r, const Rect& clip, const std::array<glm::vec2, 4>& uv) {
+    if (r.w <= 0.0f || r.h <= 0.0f) {
+        return std::nullopt;
+    }
+    const Rect cut = cutRect(r, clip);
+    if (cut.w <= 0.0f || cut.h <= 0.0f) {
+        return std::nullopt;
+    }
+    const float u0 = (cut.x - r.x) / r.w;
+    const float u1 = (cut.x + cut.w - r.x) / r.w;
+    const float v0 = (cut.y - r.y) / r.h;
+    const float v1 = (cut.y + cut.h - r.y) / r.h;
+    const auto at = [&](float u, float v) { return glm::mix(glm::mix(uv[0], uv[1], u), glm::mix(uv[3], uv[2], u), v); };
+    return ClippedTexture{.rect = cut, .uv = {at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)}};
+}
+
 } // namespace
 
 std::expected<void, std::string> GlueRenderer::clearFonts() {
@@ -152,37 +201,76 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
             .h = (item.rect.top - item.rect.bottom) * pixelsPerUnit,
         };
     };
+    // A scroll child's clip is in screen units, y up: the same conversion as the item's rectangle.
+    const auto clipOf = [&](const std::optional<UiRect>& clip) -> std::optional<Rect> {
+        if (!clip.has_value()) {
+            return std::nullopt;
+        }
+        const UiRect& c = *clip;
+        if (c.right <= c.left || c.top <= c.bottom) {
+            return Rect{};
+        }
+        return Rect{
+            .x = c.left * pixelsPerUnit,
+            .y = (screen.height - c.top) * pixelsPerUnit,
+            .w = (c.right - c.left) * pixelsPerUnit,
+            .h = (c.top - c.bottom) * pixelsPerUnit,
+        };
+    };
     // DrawList adds a frame's textures before its FontStrings, so the caret would otherwise slide using the
     // previous frame's scroll. Resolve every edit box's visible text first (orig: 0x00966710's layout pass).
     resolveEditScroll(list, screen, pixelsPerUnit);
     for (const DrawItem& item : list.items()) {
-        const Rect r = rectOf(item);
-        if (item.minimap != nullptr) {
-            if (m_minimap) {
-                m_minimap(item, r);
-            }
-        } else if (item.model != nullptr) {
-            if (m_model) {
-                m_model(item, r);
-            }
-        } else if (item.region == nullptr && !item.texture.empty()) {
-            if (const ImageId image = m_images ? m_images(item.texture) : 0; image != 0) {
-                m_draw->image(r, image, item.uv, {item.tint, item.alpha}, {.additive = item.additive});
-            }
-        } else if (item.region == nullptr) {
-            std::array<glm::vec2, 7> fan{};
-            const std::size_t n = sweepFan(r.x, r.y, r.w, r.h, item.sweepFrom, item.sweepTo, fan);
-            m_draw->fan(std::span(fan.data(), n), {0.0f, 0.0f, 0.0f, item.alpha});
-        } else if (item.region->type() == "FontString") {
-            drawText(item, r, pixelsPerUnit);
-        } else {
-            drawTextureOrCaret(item, r);
+        const auto clip = clipOf(item.clip);
+        if (clip.has_value() && (clip->w <= 0.0f || clip->h <= 0.0f)) {
+            continue; // wholly outside the scroll frame
         }
+        Rect r = rectOf(item);
+        const bool text = item.region != nullptr && item.region->type() == "FontString";
+        std::array<glm::vec2, 4> uv = item.uv;
+        if (item.region != nullptr && !text) {
+            uv = regionUv(*item.region);
+        }
+        if (clip.has_value() && !text) {
+            // A FontString keeps its full rectangle for wrapping and justification; only its glyphs are cut.
+            const auto cut = cutTextured(r, *clip, uv);
+            if (!cut.has_value()) {
+                continue;
+            }
+            r = cut->rect;
+            uv = cut->uv;
+        }
+        drawItem(item, r, uv, text, pixelsPerUnit, clip);
     }
     // Forget the font strings no longer shown (hidden, or gone and their address maybe reused), now and
     // then rather than every frame.
     if (m_texts.size() > (2 * list.items().size()) + 64) {
         std::erase_if(m_texts, [&](const auto& entry) { return entry.second.drawn != m_drawCount; });
+    }
+}
+
+void GlueRenderer::drawItem(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv, bool text,
+                            float pixelsPerUnit, const std::optional<Rect>& clip) {
+    if (item.minimap != nullptr) {
+        if (m_minimap) {
+            m_minimap(item, r);
+        }
+    } else if (item.model != nullptr) {
+        if (m_model) {
+            m_model(item, r);
+        }
+    } else if (item.region == nullptr && !item.texture.empty()) {
+        if (const ImageId image = m_images ? m_images(item.texture) : 0; image != 0) {
+            m_draw->image(r, image, uv, {item.tint, item.alpha}, {.additive = item.additive});
+        }
+    } else if (item.region == nullptr) {
+        std::array<glm::vec2, 7> fan{};
+        const std::size_t n = sweepFan(r.x, r.y, r.w, r.h, item.sweepFrom, item.sweepTo, fan);
+        m_draw->fan(std::span(fan.data(), n), {0.0f, 0.0f, 0.0f, item.alpha});
+    } else if (text) {
+        drawText(item, r, pixelsPerUnit, clip);
+    } else {
+        drawTextureOrCaret(item, r, uv);
     }
 }
 
@@ -256,7 +344,7 @@ float GlueRenderer::editScrollPixels(const Frame& edit, const Region& shown, flo
     return editScrollFromWidths(size->first * scaledPixelsPerUnit, width, edit.edit.scrollPixels, scaledPixelsPerUnit);
 }
 
-void GlueRenderer::drawTextureOrCaret(const DrawItem& item, const Rect& r) {
+void GlueRenderer::drawTextureOrCaret(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv) {
     // An edit box's caret is anchored to the text's unscrolled width; slide it with the text so it stays where
     // the visible characters end (orig: CSimpleEditBox's cursor, 0x00967670).
     Rect drawn = r;
@@ -266,10 +354,10 @@ void GlueRenderer::drawTextureOrCaret(const DrawItem& item, const Rect& r) {
             return;
         }
     }
-    drawTexture(item, drawn);
+    drawTexture(item, drawn, uv);
 }
 
-void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
+void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv) {
     const Region& region = *item.region;
     const glm::vec3 tint(region.vertexColor);
     ImageId image = 0;
@@ -282,13 +370,7 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
             return;
         }
     }
-    const auto& tc = region.texCoord; // UL, LL, UR, LR
-    const std::array<glm::vec2, 4> uv{
-        glm::vec2{tc[0], tc[1]},
-        glm::vec2{tc[4], tc[5]},
-        glm::vec2{tc[6], tc[7]},
-        glm::vec2{tc[2], tc[3]},
-    };
+    const auto& tc = region.texCoord;
     const bool outside = std::ranges::any_of(tc, [](float c) { return c < 0.0f || c > 1.0f; });
     m_draw->image(
         r, image, uv, color,
@@ -296,16 +378,22 @@ void GlueRenderer::drawTexture(const DrawItem& item, const Rect& r) {
 }
 
 // The text inside its rectangle by its justification, line by line, the shadow first.
-void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit) {
+void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPerUnit, const std::optional<Rect>& clip) {
     const Region& region = *item.region;
     const FontSpec& spec = region.font;
     const Frame* edit = region.parent();
     const bool editText = edit != nullptr && edit->type() == "EditBox" && edit->part("FontString") == &region;
     const float scroll = editText ? edit->edit.scrollPixels : 0.0f;
-    // Only edit boxes clip: other FontStrings are sized to their text and the client's layout is still being
-    // filled in for some of them (T-0469's realm name has a Size of 1 and LEFT/RIGHT anchors).
-    const float clipLeft = editText ? r.x : std::numeric_limits<float>::lowest();
-    const float clipRight = editText ? r.x + r.w : std::numeric_limits<float>::max();
+    // Edit boxes clip horizontally to their own rectangle (T-0388); a scroll frame's child clips to the
+    // scroll frame too, in both directions (0x0096B610). Other FontStrings are sized to their text and the
+    // client's layout is still being filled in for some of them (T-0469's realm name has a Size of 1 and
+    // LEFT/RIGHT anchors), so they are not clipped on their own.
+    std::optional<Rect> glyphClip = clip;
+    if (editText) {
+        constexpr float kFar = 1e9f;
+        const Rect editClip{.x = r.x, .y = -kFar, .w = r.w, .h = 2.0f * kFar};
+        glyphClip = clip.has_value() ? overlap(*clip, editClip) : editClip;
+    }
     // The client wraps to the width the anchors resolve to, not the FontString's own size field: the
     // character screen's realm name has <Size x="1"/> and LEFT/RIGHT anchors, and stays on one line
     // across the box on the original (T-0469).
@@ -344,18 +432,18 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
                             top + static_cast<float>(i * layout.lineStep) + ascent};
         const auto placed = all.subspan(line.first, line.count);
         if (hasShadow) {
-            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient, clipLeft, clipRight);
+            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient, glyphClip);
         }
         if (outline != nullptr) {
-            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient, clipLeft, clipRight);
+            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient, glyphClip);
         }
-        drawGlyphs(glyphs, placed, pen, color, gradient, clipLeft, clipRight);
+        drawGlyphs(glyphs, placed, pen, color, gradient, glyphClip);
         gradient.first += static_cast<int>(placed.size());
     }
 }
 
 void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen,
-                              glm::vec4 tint, const GlyphGradient& gradient, float clipLeft, float clipRight) {
+                              glm::vec4 tint, const GlyphGradient& gradient, const std::optional<Rect>& clip) {
     int index = gradient.first;
     for (const auto& g : placed) {
         glm::vec4 faded = tint;
@@ -367,9 +455,13 @@ void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Gl
         if (faded.a > 0.0f) {
             const float x = pen.x + static_cast<float>(g.x);
             const Font::Glyph* face = glyphs.glyph(g.codepoint);
-            const float left = x + (face != nullptr ? face->x : 0.0f);
-            if (face != nullptr && (left < clipLeft || left + face->w > clipRight)) {
-                continue;
+            if (face != nullptr && clip.has_value()) {
+                const float left = x + face->x;
+                const float top = pen.y + face->y;
+                if (left < clip->x || left + face->w > clip->x + clip->w || top < clip->y ||
+                    top + face->h > clip->y + clip->h) {
+                    continue;
+                }
             }
             m_draw->glyph(glyphs, x, pen.y, g.codepoint, faded);
         }

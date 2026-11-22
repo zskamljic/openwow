@@ -424,7 +424,19 @@ public:
         std::vector<Region*> lines;    ///< the FontStrings showing the messages, the bottom one first (the registry
                                        ///< owns them; orig: +0x324, count +0x320)
     } messageLog;
-    Frame* scrollChild = nullptr;       ///< ScrollFrame: <ScrollChild>, SetScrollChild (non-owning)
+    Frame* scrollChild = nullptr; ///< ScrollFrame: <ScrollChild>, SetScrollChild (non-owning)
+    /// A ScrollFrame's own state (orig: CSimpleScrollFrame; child +0x2A0, ranges +0x2A4/+0x2A8, offsets
+    /// +0x2AC/+0x2B0, dirty flag +0x29C). Ranges and offsets are in UI units, as the Lua getters answer them
+    /// (the client divides its screen units by 0x009E300C = 1024 and the frame scale +0x7C).
+    struct ScrollFrame {
+        float horizontalRange = 0.0f;
+        float verticalRange = 0.0f;
+        float horizontalOffset = 0.0f;
+        float verticalOffset = 0.0f;
+        bool rangeDirty = true; ///< UpdateScrollChildRect (0x009727B0) sets this; the layer update consumes it
+    };
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) script state, like messageLog
+    ScrollFrame scrollFrame;
     std::array<float, 4> clampInsets{}; ///< SetClampRectInsets: left, right, top, bottom
     bool ignoreDepth = false;           ///< IgnoreDepth: stereo depth (not drawn)
     float depth = 0.0f;                 ///< SetDepth

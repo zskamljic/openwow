@@ -175,7 +175,9 @@ Base `CScriptObject` @ `0x00816830`: `OnEvent(self, event, ...)`; `Frame` @ `0x0
 `OnEnable`, `OnDisable`. Then `Button` @ `0x0096F200` (`PreClick`/`OnClick`/`PostClick(button, down)`,
 `OnDoubleClick(button)`, in three vtables), `EditBox` @ `0x009628F0`, `Slider` @ `0x0096BCA0` and
 `StatusBar` @ `0x00961630` (`OnValueChanged(value)`, `OnMinMaxChanged(min, max)`), `ScrollFrame`
-@ `0x0096B0B0`, `ColorSelect` @ `0x0096DC50`, `SimpleHTML`/`MessageFrame` @ `0x00978610` (hyperlinks),
+@ `0x0096B0B0` (`OnHorizontalScroll(offset)`, `OnVerticalScroll(offset)`,
+`OnScrollRangeChanged(xRange, yRange)`; below), `ColorSelect` @ `0x0096DC50`,
+`SimpleHTML`/`MessageFrame` @ `0x00978610` (hyperlinks),
 `ScrollingMessageFrame` @ `0x00969040` (+ `OnMessageScrollChanged`), `GameTooltip` @ `0x0061A280`,
 `MovieFrame` @ `0x0095DB80`, the model family @ `0x0095F420` (`OnUpdateModel`, `OnAnimFinished`, five
 vtables), animation groups @ `0x00497800` and animations @ `0x00497500`.
@@ -326,7 +328,8 @@ one pass per call (T-0225).
 - Once a region is loaded, a **Texture without points fills its frame** (0x004830E0) and a **FontString
   without points sits on its frame's LEFT, RIGHT or CENTER** by `justifyH` (0x004836D0). Lua's
   CreateTexture does not do this (checked live: 0 points).
-- A scroll frame pins its scroll child's TOPLEFT to its own (the original's `GetPoint(1)`).
+- A scroll frame pins its scroll child's TOPLEFT to its own (the original's `GetPoint(1)`; the range,
+  offset and clipping rules are in "ScrollFrame scrolling" below).
 
 Coordinates are stored as `x / (g_ac0cbc * 1024) * g_ac0cb4` (0x0047BFE0, 0x0047C070) and converted back
 by the getters, without rounding: that is all the 514.4001s in the original's answers are.
@@ -358,6 +361,58 @@ script waits for the snippet's end marker since T-0218, before which long output
 - 3 depend on the machine: AccountLoginRealmName (the original's install has a realmName), the master
   volume's "21%" (set from Sound_MasterVolume, which our CVars lack) and DropDownList1, last filled with the
   original machine's four sound output drivers.
+
+## ScrollFrame scrolling (T-0479)
+
+Static RE only (no original-client run in this session). `CSimpleScrollFrame` keeps its state on the
+frame at `+0x20`: scroll child `+0x2A0`, horizontal and vertical ranges `+0x2A4` / `+0x2A8`, offsets
+`+0x2AC` / `+0x2B0`, a range-dirty flag `+0x29C`, frame scale `+0x7C`, and the handlers
+`OnHorizontalScroll` `+0x2B4`, `OnVerticalScroll` `+0x2BC`, `OnScrollRangeChanged` `+0x2C4`. Its Lua
+method table is `0x00B2CE90` and its script-object handlers are registered at `0x0096B0B0`.
+
+**The range.** `Script_UpdateScrollChildRect` (`0x009727B0`) only sets `+0x29C = 1`. The work happens
+in the frame's layer update `0x0096B5A0`: when the flag is set and `FUN_00489230` (GetRect, the
+`{bottom, left, top, right}` at layout `+0x44..+0x50`) succeeds, it calls `FUN_0096B4C0` with the
+frame's width and height in screen units. That helper calls the child's GetRect (vtable slot `+0x64`)
+and stores, in rect units:
+
+```
+horizontalRange = max(0, childWidth  - frameWidth ) / frameScale
+verticalRange   = max(0, childHeight - frameHeight) / frameScale
+```
+
+It calls the range-changed handler when either answer differs from the old one by at least the
+`2^-20` at `0x009F1224` (`FUN_0096AFD0` converts both through DDC before invoking it). Our
+`updateScrollChildRect` works in UI units directly, so the DDC round trip (getters
+`0x009726F0`/`0x00972750`, setters `0x00972490`/`0x00972560`) is implicit. An XML `<ScrollChild>`
+sets the flag when it is loaded (`0x0096B961`); the draw collect consumes it as the layer update
+does, and the Lua getters also consume it after `UpdateScrollChildRect` so a script sees the new
+answer in the same tick.
+
+**The offsets.** `SetScrollChild` (`0x00972210` -> `0x0096B3A0`) reparents the child, calls
+ClearAllPoints (`0x0048A510`) and pins its TOPLEFT to the scroll frame's TOPLEFT with offsets
+`(-horizontal, +vertical)`, then marks the ranges dirty. Every offset change (`0x0096B440`,
+`0x0096B480` -> `0x0096B1C0`) repeats that ClearAllPoints/SetPoint pair and fires the matching
+handler. Positive vertical scroll lifts the child; positive horizontal scroll shifts it left. The
+setters ignore a change smaller than `2^-20` but **do not clamp** to the range - clamping is the
+slider's `SetValue`. `GetHorizontalScroll`/`GetVerticalScroll` (`0x00972630`/`0x00972690`) read the
+offsets back through DDC.
+
+**The clip.** `FUN_0096B9A0` registers a frame-render callback `FUN_0096B610`. It reads the scroll
+frame's own rectangle (`FUN_0048F890` reads the cached layout rect at `+0xE4..+0xF0`, the same source
+as `FUN_00489230`), intersects it with the viewport (`FUN_00408070` reads the DDC rect, and
+`FUN_0047BFF0`/`FUN_0047C020` convert between rect and screen units), and sets that scissor for the
+duration of the child's render callback (restoring the old one afterwards). The child is not
+measured for this: its rectangle may hang outside the scroll frame, and the scissor stays the
+scroll frame's. Our `DrawItem::clip` carries the viewport-clamped rectangle in screen units:
+`GlueRenderer` drops an item with an empty clip, cuts textured quads to a partial one without moving
+the texture beneath the visible pixels, and drops glyphs whose quads fall outside it. FontStrings
+keep their full rectangle for wrapping and justification.
+
+**Not covered here:** the range-changed callback is fired from our `UpdateScrollChildRect` call
+rather than from the later draw pass, and the host's Minimap/Model painters are not clipped (no
+scroll frame in the shipped GlueXML uses one). The ranges and clipping are covered by doctests;
+they have **not** been compared against a running original client for this ticket.
 
 ## Fonts (T-0217)
 
@@ -1258,8 +1313,10 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
   object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
-- Fonts are rasterised without the frame's effective scale (T-0478); scroll frames neither scroll nor clip
-  (T-0479). CreateFontString/CreateTexture now take a layer, a font object and a virtual region template (T-0480).
+- Fonts are rasterised without the frame's effective scale (T-0478). CreateFontString/CreateTexture now take a
+  layer, a font object and a virtual region template (T-0480). ScrollFrame ranges, offsets and clipping exist
+  (T-0479), but the range-changed handler fires from the Lua call rather than the later draw pass, and a host
+  Minimap/Model painter inside a scroll child would not be clipped.
 - Regions created by a handler are real frames' regions (`Widget::regions()`), not frames, so
   `EnumerateFrames` does not see them - the client counts regions separately too.
 - The add-on checks (dependencies, `## Interface`, SavedVariables) and taint on templates (the
