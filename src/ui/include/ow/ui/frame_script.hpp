@@ -429,6 +429,11 @@ private:
     std::vector<Frame*> m_messageFrames;
     /// fireEvent's snapshots of the frames to call, one slice per nested event (see fireEvent).
     std::vector<Frame*> m_dispatch;
+    /// One strata level's frames, copied before its walk so a Show/SetFrameLevel mid-handler cannot shuffle
+    /// the frames still to come (T-0401); reused, so a steady update does not allocate. The parallel serials
+    /// identify a frame unlinked or re-linked by a handler (0x00493E90): the old node is not called.
+    std::vector<Frame*> m_updateSnapshot;
+    std::vector<std::uint64_t> m_updateSerials;
 };
 
 /// IsObjectType: a frame is also a "Frame" (a CheckButton also a "Button", the model types a "Model"),

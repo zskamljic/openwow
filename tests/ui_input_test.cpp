@@ -99,7 +99,7 @@ TEST_CASE("ui input: the frame under the mouse is the top mouse frame, inside it
 
     // A frame hidden under a still mouse is left when the input next updates, not by motion.
     input.mouseMove(10, 10);
-    frame(ui, "Low").setShown(false);
+    frame(ui, "Low").setShownAndLink(false);
     input.update(0.0f);
     CHECK(ui.global("LOG") == "+lowtrue,-lowtrue,+high,-high,+lowtrue,-lowfalse,");
     CHECK(errors(ui).empty());
@@ -426,8 +426,9 @@ TEST_CASE("ui: OnUpdate runs once a frame on the visible frames") {
     CHECK(errors(ui).empty());
 }
 
-// T-0399: only the frames with a handler are visited, still in the order they were made, and a handler that
-// sets, clears or creates handlers mid-update sees the same result the old scan of every frame gave.
+// T-0399: only the frames with a handler are visited, and a handler that sets, clears or creates handlers
+// mid-update sees a stable list. Here every frame joined its level in creation order (T-0401), so that is
+// also the walk order.
 TEST_CASE("ui: OnUpdate order is the order frames were made, whoever sets a handler when") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -456,6 +457,58 @@ TEST_CASE("ui: OnUpdate order is the order frames were made, whoever sets a hand
     ui.script->update(0.1f);
     CHECK(ui.global("ORDER") == "ADE");
     CHECK(ui.script->registry().updating().size() == 3);
+    CHECK(errors(ui).empty());
+}
+
+// T-0401: the client's CSimpleTop_OnLayerUpdate (0x00495320) visits the 9 strata bottom up, each level from
+// 0 up, and each level's frames in the order they joined it (0x00494A10). A frame shown while a level's walk
+// runs is appended to a side list and spliced on afterwards (0x00495DE0, list at level+0xC): a join to this
+// level waits for the next update, while a join to a level not reached yet is visited this update.
+TEST_CASE("ui: OnUpdate walks strata, levels and join order, including mid-walk joins") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="A" frameStrata="MEDIUM" frameLevel="0"><Scripts><OnUpdate>
+    ORDER = ORDER .. "A"
+    if not ONCE then
+      ONCE = true
+      Same:Show()
+      NextLevel:Show()
+      NextStrata:Show()
+    end
+  </OnUpdate></Scripts></Frame>
+  <Frame name="Mid" frameStrata="MEDIUM" frameLevel="1"><Scripts><OnUpdate>ORDER = ORDER .. "M"</OnUpdate></Scripts></Frame>
+  <Frame name="Same" hidden="true"><Scripts><OnUpdate>ORDER = ORDER .. "S"</OnUpdate></Scripts></Frame>
+  <Frame name="NextLevel" hidden="true" frameLevel="1"><Scripts><OnUpdate>ORDER = ORDER .. "L"</OnUpdate></Scripts></Frame>
+  <Frame name="NextStrata" hidden="true" frameStrata="HIGH"><Scripts><OnUpdate>ORDER = ORDER .. "H"</OnUpdate></Scripts></Frame>
+</Ui>)");
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "AMLH"); // Same joined the walked level's side list: next frame
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "ASMLH"); // Same now at the tail of Medium/0
+    CHECK(errors(ui).empty());
+}
+
+// T-0401: hide unlinks from the level's list and Show re-adds at its tail (orig: 0x00491830 -> 0x00493F30,
+// 0x004918F0 -> 0x004960D0 -> 0x00495DE0). The frame still in the current walk is called from the saved
+// next link (level+0x18), but the re-linked one is not visited twice until the next update.
+TEST_CASE("ui: OnUpdate re-links a hidden frame at the level's tail") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="A"><Scripts><OnUpdate>
+    ORDER = ORDER .. "A"
+    if not ONCE then ONCE = true; B:Hide(); B:Show() end
+  </OnUpdate></Scripts></Frame>
+  <Frame name="B"><Scripts><OnUpdate>ORDER = ORDER .. "B"</OnUpdate></Scripts></Frame>
+  <Frame name="C"><Scripts><OnUpdate>ORDER = ORDER .. "C"</OnUpdate></Scripts></Frame>
+</Ui>)");
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "AC"); // B's old node was unlinked: the saved next skips it this walk
+    REQUIRE(ui.vm.run("ORDER = ''", "test"));
+    ui.script->update(0.1f);
+    CHECK(ui.global("ORDER") == "ACB");
     CHECK(errors(ui).empty());
 }
 

@@ -774,13 +774,18 @@ box in the text's row band.
   and "enabled" are true. GlueXML writes `password="1"`.
 - **OnUpdate(elapsed)** runs once a frame on every visible frame that has one (`FrameScript::update`); the login
   screen's fade to the character screen (GlueFrameFadeUpdate) needs it.
-  openwow visits the frames with a handler (FrameRegistry::updating) in the order they were made. **The
-  original's order is another** (T-0399): CSimpleTop's update (0x00495320) walks the 9 strata (top+0xCE4) and, in
-  each, every level node (0x11C bytes, 0x00495BD0), whose frame list (link at frame+0x294) 0x00494A10 walks
-  calling vtable+0x78 (CSimpleFrame 0x00490770: OnUpdate at frame+0x144 with `elapsed`, then +0x28/+0x2C on itself and
-  the objects in its list at +0x214). A frame joins its level's list at the tail (0x006DED60) when it becomes visible or changes strata
-  or level (0x00495DE0, from 0x004960D0); frames that join during the walk wait on a side list spliced on after
-  it. Every frame on a level list is visited, handler or not; the unlink on hide is not read yet.
+  **The client's order** (T-0401, read from the binary; not compared live): CSimpleTop's update (0x00495320)
+  drains the deferred events at top+0xCD8, then walks the 9 strata at top+0xCE4 from the bottom, each level node
+  (0x11C bytes, 0x00495BD0) from 0 up to `[strata+8]-1`, and each level's frame list (link frame+0x298, back link
+  +0x294) from the head at level+0x14 through 0x00494A10, calling vtable+0x78 (CSimpleFrame 0x00490770: OnUpdate
+  at frame+0x144 with `elapsed`, then +0x28/+0x2C on itself and the objects in its list at +0x214).
+  Before each call the next node is saved at level+0x18, so a handler that unlinks that node skips it; 0x00493E90
+  fixes the saved pointer when the current or next frame is unlinked. A frame (re)joins at the tail (0x006DED60)
+  when shown (0x004918F0 -> 0x004960D0 -> 0x00495DE0) or when its strata/level changes (0x00491020/0x004910A0:
+  unlink through 0x00493F30 first); hide clears the shown flag before unlinking (0x00491830). A frame linked
+  during a walk goes to the side list at level+0xC, spliced on the main tail after it (0x00494A10).
+  openwow keeps T-0399's optimisation and visits only frames with a handler, in the same strata/level/join order:
+  FrameRegistry assigns a link serial on each (re)link and snapshots one level's handler list before walking it.
 
 **The login** (`DefaultServerLogin`, Script_DefaultServerLogin 0x004DC260: two strings or `Usage:
 DefaultServerLogin("accountName", "password")`). The client's login start (0x004D8A30) does nothing while a login

@@ -110,9 +110,43 @@ void ScriptObject::clearPoints() {
     }
 }
 
+namespace {
+
+// The client grows its level-node array to the frame's level (orig: 0x00495DE0); ours grows this vector.
+std::vector<Frame*>& levelList(FrameRegistry::UpdateLevels& levels, FrameStrata strata, int level) {
+    auto& byLevel = levels.at(std::to_underlying(strata));
+    const auto index = static_cast<std::size_t>(std::max(level, 0));
+    if (byLevel.size() <= index) {
+        byLevel.resize(index + 1);
+    }
+    return byLevel[index];
+}
+
+void insertBySerial(std::vector<Frame*>& list, Frame& frame) {
+    if (std::ranges::find(list, &frame) != list.end()) {
+        return;
+    }
+    const auto it = std::ranges::lower_bound(list, frame.linkSerial(), {}, &Frame::linkSerial);
+    list.insert(it, &frame);
+}
+
+void eraseFrame(std::vector<Frame*>& list, const Frame& frame) {
+    std::erase_if(list, [&](Frame* candidate) { return candidate == &frame; });
+}
+
+} // namespace
+
+void Frame::setShownAndLink(bool shown) noexcept {
+    ScriptObject::setShown(shown);
+    if (m_registry != nullptr) {
+        m_registry->updateFrameLink(*this);
+    }
+}
+
 Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame* parent) {
     auto& frame = *m_frames.emplace_back(std::make_unique<Frame>(std::string(type), std::move(name), parent));
     frame.m_order = m_frames.size() - 1;
+    frame.m_registry = this;
     if (frame.type() == "Cooldown") {
         m_cooldowns.push_back(&frame);
     }
@@ -120,19 +154,120 @@ Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame
         parent->addChild(frame);
     }
     inheritStacking(frame, parent);
+    // A new frame is shown unless the XML loader's `hidden` says otherwise; give it its join serial now
+    // (the client's CreateFrame registers and adds it at the level's tail: 0x004960D0).
+    updateFrameLink(frame);
     if (!frame.name().empty()) {
         m_named[frame.name()] = &frame;
     }
     return frame;
 }
 
-void FrameRegistry::setUpdating(Frame& frame, bool has) {
+void FrameRegistry::insertHandler(Frame& frame, bool includeActiveWalk) {
+    insertBySerial(levelList(m_updateLevels, frame.strata, frame.level), frame);
+    // A frame already linked when this level's walk began takes its original place in the snapshot when it
+    // gains a handler mid-walk. One linked *during* the walk has a newer serial and waits for the next one
+    // (the client's side list at level+0xC, spliced after the walk: 0x00494A10).
+    if (!includeActiveWalk || !m_updateWalk.active || m_updateWalk.snapshot == nullptr) {
+        return;
+    }
+    if (frame.strata != m_updateWalk.strata || frame.level != m_updateWalk.level ||
+        frame.linkSerial() > m_updateWalk.startSerial || frame.linkSerial() <= m_updateWalk.currentSerial) {
+        return;
+    }
+    insertBySerial(*m_updateWalk.snapshot, frame);
+    // New serials are greater than every snapshot serial, so insertion appends; keep the parallel vector
+    // aligned so the walker accepts this frame at its new place.
+    m_updateWalk.serials->push_back(frame.linkSerial());
+}
+
+void FrameRegistry::removeHandler(const Frame& frame) {
+    if (frame.m_linkSerial == 0) {
+        return;
+    }
+    auto& byLevel = m_updateLevels.at(std::to_underlying(frame.m_linkedStrata));
+    const auto index = static_cast<std::size_t>(frame.m_linkedLevel);
+    if (index < byLevel.size()) {
+        eraseFrame(byLevel[index], frame);
+    }
+}
+
+void FrameRegistry::updateFrameLink(Frame& frame) {
+    if (!frame.visible()) {
+        if (frame.m_linkSerial != 0) {
+            removeHandler(frame);
+            frame.m_linkSerial = 0;
+        }
+        return;
+    }
+    if (frame.m_linkSerial != 0 && frame.m_linkedStrata == frame.strata && frame.m_linkedLevel == frame.level) {
+        return;
+    }
+    if (frame.m_linkSerial != 0) {
+        removeHandler(frame);
+    }
+    frame.m_linkSerial = ++m_linkSerial;
+    frame.m_linkedStrata = frame.strata;
+    frame.m_linkedLevel = frame.level;
+    if (frame.m_onUpdateRef != 0) {
+        insertHandler(frame, false);
+    }
+}
+
+void FrameRegistry::prepareUpdateLists() {
+    if (m_updateListsReady) {
+        return;
+    }
+    for (const auto& owned : m_frames) {
+        updateFrameLink(*owned);
+    }
+    m_updateListsReady = true;
+}
+
+void FrameRegistry::beginUpdateWalk(std::size_t strata, std::size_t level, std::vector<Frame*>& snapshot,
+                                    std::vector<std::uint64_t>& serials) {
+    m_updateWalk.snapshot = &snapshot;
+    m_updateWalk.serials = &serials;
+    m_updateWalk.strata = static_cast<FrameStrata>(strata);
+    m_updateWalk.level = static_cast<int>(level);
+    m_updateWalk.startSerial = m_linkSerial;
+    m_updateWalk.currentSerial = 0;
+    m_updateWalk.active = true;
+    snapshot.clear();
+    serials.clear();
+    if (strata < m_updateLevels.size() && level < m_updateLevels[strata].size()) {
+        snapshot = m_updateLevels[strata][level];
+        serials.reserve(snapshot.size());
+        for (const Frame* frame : snapshot) {
+            serials.push_back(frame->linkSerial());
+        }
+    }
+}
+
+void FrameRegistry::setUpdateWalkPosition(std::uint64_t serial) noexcept { m_updateWalk.currentSerial = serial; }
+
+void FrameRegistry::endUpdateWalk() noexcept {
+    m_updateWalk.active = false;
+    m_updateWalk.snapshot = nullptr;
+    m_updateWalk.serials = nullptr;
+}
+
+void FrameRegistry::setUpdating(Frame& frame, int ref) {
+    frame.m_onUpdateRef = ref;
     const auto it = std::ranges::lower_bound(m_updating, frame.order(), {}, &Frame::order);
     const bool listed = it != m_updating.end() && *it == &frame;
-    if (has && !listed) {
+    if (ref != 0 && !listed) {
         m_updating.insert(it, &frame);
-    } else if (!has && listed) {
+    } else if (ref == 0 && listed) {
         m_updating.erase(it);
+    }
+    if (frame.m_linkSerial == 0) {
+        return;
+    }
+    if (ref == 0) {
+        removeHandler(frame);
+    } else {
+        insertHandler(frame, true);
     }
 }
 
@@ -203,6 +338,11 @@ void Frame::setStrata(FrameStrata to) {
         return;
     }
     strata = to;
+    // The client unlinks from the old strata before the change and adds at the tail of the new one
+    // (orig: 0x00491020 -> 0x00493F30 -> 0x004960D0, T-0401).
+    if (m_registry != nullptr) {
+        m_registry->updateFrameLink(*this);
+    }
     for (Frame* child : m_children) {
         child->setStrata(to);
     }
@@ -216,6 +356,10 @@ void Frame::setLevel(int to, bool children) {
     }
     const int delta = std::min(to - level, 128);
     level += delta;
+    // Same unlink/tail re-add as a strata change (orig: 0x004910A0, T-0401).
+    if (m_registry != nullptr) {
+        m_registry->updateFrameLink(*this);
+    }
     if (!children) {
         return;
     }

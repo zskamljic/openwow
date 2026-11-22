@@ -42,6 +42,7 @@ inline constexpr std::array<std::string_view, 8> kGameFrameTypes{
 };
 
 class Frame;
+class FrameRegistry;
 
 /// The strata frames draw in, bottom first (orig: the table at 0x00A43F38; WORLD is the game's world
 /// frame and cannot be set by name).
@@ -228,6 +229,10 @@ public:
     [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
     /// Its index in FrameRegistry::frames(): the order frames were made.
     [[nodiscard]] std::size_t order() const noexcept { return m_order; }
+    /// The OnUpdate ref cached by FrameRegistry::setUpdating (0 = none, T-0399).
+    [[nodiscard]] int onUpdateRef() const noexcept { return m_onUpdateRef; }
+    /// When the frame last joined a strata level's list (0 = not linked, T-0401).
+    [[nodiscard]] std::uint64_t linkSerial() const noexcept { return m_linkSerial; }
 
     /// RegisterEvent, in registration order; changed only through FrameScript, which keeps its event index in step.
     [[nodiscard]] const std::vector<std::string>& events() const noexcept { return m_events; }
@@ -442,6 +447,10 @@ public:
     float depth = 0.0f;                 ///< SetDepth
     // NOLINTEND(*-non-private-member-variables-in-classes)
 
+    /// Show/Hide on a frame (the Lua method goes through FrameScript::setShown, which fires the scripts).
+    /// Keeps the frame's place in the strata level's update list in step with its visibility (T-0401).
+    /// Named differently from ScriptObject::setShown, which only changes the flag.
+    void setShownAndLink(bool shown) noexcept;
     /// SetFrameStrata: this frame and every child (orig: 0x00491020).
     void setStrata(FrameStrata to);
     /// SetFrameLevel (orig: 0x004910A0): below 0 is 0 and a rise is at most 128 at a time; with
@@ -460,8 +469,16 @@ private:
     std::vector<Region*> m_regions;
     std::vector<std::pair<std::string, int>> m_scripts;
     std::size_t m_order = 0;
+    // T-0401: the frame's place in the level list CSimpleTop's update walks. `m_linkSerial` is 0 while
+    // hidden; each (re)link (show, SetFrameStrata, SetFrameLevel) takes a new one, as the client's tail
+    // append (orig: 0x00495DE0 -> 0x006DED60).
+    FrameRegistry* m_registry = nullptr;
+    std::uint64_t m_linkSerial = 0;
+    FrameStrata m_linkedStrata = FrameStrata::Medium;
+    int m_linkedLevel = 0;
+    int m_onUpdateRef = 0; ///< cached OnUpdate ref, so update never scans the script list (T-0399)
 
-    friend class FrameRegistry; // sets m_order
+    friend class FrameRegistry; // sets m_order and the update-list state
 };
 
 // The frame an object is, or null: a downcast checked by isFrame (the UI objects carry no RTTI use).
@@ -486,10 +503,27 @@ public:
     Frame& createFrame(std::string_view type, std::string name, Frame* parent);
     [[nodiscard]] Frame* findFrame(std::string_view name) const;
     [[nodiscard]] std::span<const std::unique_ptr<Frame>> frames() const noexcept { return m_frames; }
-    /// The frames with an OnUpdate handler, in the order they were made (Frame::order()), so the once-a-frame
-    /// update visits only those (T-0399). FrameScript::setHandler keeps it.
+    /// The frames with an OnUpdate handler, in the order they were made (Frame::order()). T-0401 keeps it
+    /// for script bookkeeping; the update itself walks the strata/level lists below.
     [[nodiscard]] std::span<Frame* const> updating() const noexcept { return m_updating; }
-    void setUpdating(Frame& frame, bool has);
+    /// `ref` is the OnUpdate Lua ref, 0 when the handler was cleared; cached on the frame and mirrored into
+    /// its level's list. FrameScript::setHandler keeps it.
+    void setUpdating(Frame& frame, int ref);
+    /// The frames with a cached OnUpdate ref, by strata and level, in the order they joined that level. This
+    /// is the client's CSimpleTop walk (orig: 0x00495320 -> 0x00494A10; T-0401). Vectors grow with the level.
+    using UpdateLevels = std::array<std::vector<std::vector<Frame*>>, 9>;
+    [[nodiscard]] const UpdateLevels& updateLevels() const noexcept { return m_updateLevels; }
+    /// Assigns join serials from the initial state once; later changes maintain the lists where they happen.
+    void prepareUpdateLists();
+    /// Re-evaluates a frame's visibility and strata/level after a Show/Hide/SetFrameStrata/SetFrameLevel.
+    void updateFrameLink(Frame& frame);
+    /// Snapshot one level before walking it. A frame linked while the walk runs goes to the list's tail and
+    /// waits for the next update; a handler set on an already-linked frame later in the level joins this walk.
+    /// The parallel serials let the walker skip a frame unlinked or re-linked mid-walk (0x00493E90).
+    void beginUpdateWalk(std::size_t strata, std::size_t level, std::vector<Frame*>& snapshot,
+                         std::vector<std::uint64_t>& serials);
+    void setUpdateWalkPosition(std::uint64_t serial) noexcept;
+    void endUpdateWalk() noexcept;
     /// The Cooldown frames, in the order they were made: FrameScript::update steps the shown ones each frame.
     [[nodiscard]] std::span<Frame* const> cooldowns() const noexcept { return m_cooldowns; }
 
@@ -518,10 +552,24 @@ private:
     template <typename T>
     using NameMap = std::unordered_map<std::string, T, core::CaseInsensitiveHash, core::CaseInsensitiveEqual>;
 
+    void insertHandler(Frame& frame, bool includeActiveWalk);
+    void removeHandler(const Frame& frame);
+
     std::vector<std::string_view> m_types;
     std::vector<std::unique_ptr<Frame>> m_frames;
     std::vector<Frame*> m_updating;  ///< sorted by Frame::order; non-owning (frames live as long as the registry)
     std::vector<Frame*> m_cooldowns; ///< sorted by Frame::order; non-owning
+    UpdateLevels m_updateLevels;     ///< by strata/level; non-owning, sorted by Frame::linkSerial()
+    std::uint64_t m_linkSerial = 0;
+    bool m_updateListsReady = false;
+    struct UpdateWalk {
+        std::vector<Frame*>* snapshot = nullptr;
+        std::vector<std::uint64_t>* serials = nullptr;
+        FrameStrata strata = FrameStrata::World;
+        int level = 0;
+        std::uint64_t startSerial = 0, currentSerial = 0;
+        bool active = false;
+    } m_updateWalk;
     std::vector<std::unique_ptr<Region>> m_regions;
     std::vector<std::unique_ptr<ScriptObject>> m_animations;
     std::vector<std::unique_ptr<FontObject>> m_fonts;

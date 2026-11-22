@@ -77,6 +77,9 @@ int getParent(lua_State* L) {
 // NOLINTBEGIN(misc-no-recursion) one level per frame-tree level, bounded by luaL_checkstack (Lua's stack limit)
 void visibilityChanged(FrameScript& script, Frame& frame, bool nowVisible) {
     lua_State* L = script.state();
+    // A child's own shown flag did not change when its parent did; link/unlink it here as the client's
+    // OnFrameShow/OnFrameHide recursion does (orig: 0x004902D0/0x00490300, T-0401).
+    script.registry().updateFrameLink(frame);
     script.run(frame, nowVisible ? "OnShow" : "OnHide");
     const std::size_t count = frame.children().size();
     luaL_checkstack(L, 1, "frame tree too deep");
@@ -2503,7 +2506,7 @@ struct TypeMethods {
 
 void FrameScript::setShown(Frame& frame, bool shown) {
     const bool wasVisible = frame.visible();
-    frame.setShown(shown);
+    frame.setShownAndLink(shown);
     if (frame.visible() != wasVisible) {
         visibilityChanged(*this, frame, !wasVisible);
     }

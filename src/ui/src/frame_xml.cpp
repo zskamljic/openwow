@@ -769,7 +769,12 @@ void FrameXmlLoader::loadAttributes(ScriptObject& object, const XmlNode& node) {
         m_script.setParentKey(object, *key);
     }
     if (const auto* hidden = node.attribute("hidden")) {
-        object.setShown(!xmlTrue(hidden));
+        // A frame's override keeps its strata level's update list in step (T-0401).
+        if (Frame* frame = asFrame(&object)) {
+            frame->setShownAndLink(!xmlTrue(hidden));
+        } else {
+            object.setShown(!xmlTrue(hidden));
+        }
     }
 }
 

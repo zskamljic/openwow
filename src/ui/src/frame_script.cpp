@@ -400,24 +400,27 @@ std::string FrameScript::globalText(std::string_view name) const {
 }
 
 void FrameScript::update(float elapsed) {
-    // Only the frames with a handler, in the order they were made; a handler may set or clear another
-    // frame's, or create frames (which wait for the next frame), so each step looks up the first frame
-    // made after the last one visited instead of holding a position in the list.
-    // The original's order is another: per strata, per level, in the order frames joined the level
-    // (orig: CSimpleTop 0x00495320, 0x00494a10; docs/re/ui.md "Frame scripts").
-    const std::size_t count = m_registry.frames().size();
-    std::size_t next = 0;
-    for (;;) {
-        const auto list = m_registry.updating();
-        const auto it = std::ranges::lower_bound(list, next, {}, &Frame::order);
-        if (it == list.end() || (*it)->order() >= count) {
-            break;
-        }
-        Frame& frame = **it;
-        next = frame.order() + 1;
-        if (frame.visible()) {
-            lua_pushnumber(state(), elapsed);
-            run(frame, "OnUpdate", 1);
+    // The client walks the 9 strata from the bottom, each level from 0 up, and each level's frames in the
+    // order they joined it (orig: CSimpleTop 0x00495320 -> CFrameStrataLevel 0x00494A10; docs/re/ui.md
+    // "Frame scripts"). Only frames with an OnUpdate handler are visited (T-0399): their ref is cached, so
+    // neither the script list nor the ancestors' visibility is scanned here.
+    m_registry.prepareUpdateLists();
+    const auto& levels = m_registry.updateLevels();
+    for (std::size_t strata = 0; strata < levels.size(); ++strata) {
+        for (std::size_t level = 0; level < levels[strata].size(); ++level) {
+            m_registry.beginUpdateWalk(strata, level, m_updateSnapshot, m_updateSerials);
+            for (std::size_t i = 0; i < m_updateSnapshot.size(); ++i) {
+                Frame& frame = *m_updateSnapshot[i];
+                m_registry.setUpdateWalkPosition(frame.linkSerial());
+                // Hide or a strata/level change unlinks the old node (0x00493E90): the next pointer saved
+                // before the callback skips it, and the re-linked frame goes to the side list at level+0xC.
+                if (frame.linkSerial() != m_updateSerials[i] || frame.onUpdateRef() == 0) {
+                    continue;
+                }
+                lua_pushnumber(state(), elapsed);
+                run(frame, "OnUpdate", 1);
+            }
+            m_registry.endUpdateWalk();
         }
     }
     stepCooldowns();
@@ -626,7 +629,7 @@ void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) con
     const int old = frame.script(script);
     frame.setScript(script, ref);
     if (core::iequals(script, "OnUpdate")) {
-        m_registry.setUpdating(frame, ref != 0);
+        m_registry.setUpdating(frame, ref);
     }
     if (old != 0 && old != ref) {
         luaL_unref(state(), LUA_REGISTRYINDEX, old);
