@@ -16,9 +16,11 @@
 #include "ow/object/skills.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/stat_api.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -55,6 +57,8 @@ struct StatTables {
     int armorIndex = -1;            ///< the Resistances.dbc row with flag 1 (orig: 0x00AD2F90, set by 0x00634AE0)
     std::uint32_t defenseSpell = 0; ///< the Defense skill's spell (orig: 0x00C9D33C, 0x006E0340)
     std::vector<std::uint32_t> dualWieldSpells; ///< spells whose first effect is DUAL_WIELD (40)
+    /// The weapon skill's spell by Item.dbc subclass (orig: 0x00C9EB50, filled by 0x006E0340).
+    std::array<std::uint32_t, 32> weaponSpells{};
     const db::Database* from = nullptr;
 
     /// The value at `column` of row `row` (orig: 0x007F6990 -> 0x007F69B0, or 0x007F69E0 for the two-field
@@ -133,12 +137,14 @@ void loadArmorIndex(const db::Database& db, StatTables& out) {
 }
 
 /// Spell.dbc from its last row down (0x006E0340): the first passive (Attributes 0x40) spell whose first effect is
-/// DEFENSE (26) is the Defense skill's. Player_AddSpell (0x006E7B00) keeps the last spell learned whose first effect
+/// DEFENSE (26) is the Defense skill's; a passive spell for class 2 with a single subclass bit is that subclass's
+/// weapon-skill spell (0x00C9EB50). Player_AddSpell (0x006E7B00) keeps the last spell learned whose first effect
 /// is DUAL_WIELD (40) in 0x00C9EAC8 and Player_RemoveSpell clears it; here: any of them known.
 void loadSkillSpells(const db::Database& db, StatTables& out) {
     constexpr std::uint32_t kPassive = 0x40;
     constexpr std::uint32_t kEffectDefense = 26;
     constexpr std::uint32_t kEffectDualWield = 40;
+    constexpr std::uint32_t kWeaponClass = 2;
     const auto spells = db.table<schema::Spell>();
     const auto* file = spells ? spells->get().file() : nullptr;
     if (file == nullptr) {
@@ -147,12 +153,26 @@ void loadSkillSpells(const db::Database& db, StatTables& out) {
     for (std::uint32_t i = file->recordCount(); i-- > 0;) {
         const auto row = file->record(i);
         const std::uint32_t effect = row.getUInt32(schema::Spell::kEffect0);
-        if (out.defenseSpell == 0 && effect == kEffectDefense &&
-            (row.getUInt32(schema::Spell::kAttributes) & kPassive) != 0) {
-            out.defenseSpell = row.getUInt32(schema::Spell::kId);
-        }
         if (effect == kEffectDualWield) {
             out.dualWieldSpells.push_back(row.getUInt32(schema::Spell::kId));
+        }
+        if ((row.getUInt32(schema::Spell::kAttributes) & kPassive) == 0) {
+            continue;
+        }
+        if (out.defenseSpell == 0 && effect == kEffectDefense) {
+            out.defenseSpell = row.getUInt32(schema::Spell::kId);
+        }
+        if (row.getUInt32(schema::Spell::kEquippedItemClass) != kWeaponClass) {
+            continue;
+        }
+        const std::uint32_t mask = row.getUInt32(schema::Spell::kEquippedItemSubClassMask);
+        if (mask == 0 || (mask & (mask - 1)) != 0) {
+            continue;
+        }
+        const auto subclass = static_cast<std::size_t>(std::countr_zero(mask));
+        // 0x006E0340 bounds the index by ItemSubClass.dbc's highest weapon subclass + 1 (0x00C9EB4C).
+        if (subclass < out.weaponSpells.size() && subclass < file->recordCount()) {
+            out.weaponSpells[subclass] = row.getUInt32(schema::Spell::kId);
         }
     }
 }
@@ -239,8 +259,9 @@ int rounded(double value) { return static_cast<int>(std::lrint(value)); }
 void pushNumber(lua_State* L, double value) { lua_pushnumber(L, value); }
 
 /// A rating's bonus (orig: 0x006DE410): the rating over gtCombatRatings for the level, times the class's
-/// gtOCTClassCombatRatingScalar; 0 when either is 0 or without the tables.
-double ratingBonus(lua_State* L, const object::Object& player, int rating) {
+/// gtOCTClassCombatRatingScalar; 0 when either is 0 or without the tables. The stat functions the client calls this
+/// from only ever pass the active player; the weapon skills call it on the unit they were asked about.
+double ratingBonus(lua_State* L, const object::Object& player, int rating, bool activeOnly = true) {
     const StatTables* tables = tablesOf(L);
     if (tables == nullptr) {
         return 0.0;
@@ -250,13 +271,15 @@ double ratingBonus(lua_State* L, const object::Object& player, int rating) {
     if (perPoint == 0.0f || scalar == 0.0f) {
         return 0.0;
     }
-    const auto value = static_cast<double>(playerI32(L, player, uf::PLAYER_FIELD_COMBAT_RATING_1 + rating));
-    return (value / perPoint) * scalar;
+    const int value = activeOnly
+                          ? playerI32(L, player, static_cast<std::uint16_t>(uf::PLAYER_FIELD_COMBAT_RATING_1 + rating))
+                          : i32(player, static_cast<std::uint16_t>(uf::PLAYER_FIELD_COMBAT_RATING_1 + rating));
+    return (static_cast<double>(value) / perPoint) * scalar;
 }
 
 /// The whole points of a rating the skill functions add: the bonus as a float, less 0.5, rounded.
-int ratingPoints(lua_State* L, const object::Object& player, int rating) {
-    return rounded(static_cast<double>(static_cast<float>(ratingBonus(L, player, rating))) - 0.5);
+int ratingPoints(lua_State* L, const object::Object& player, int rating, bool activeOnly = true) {
+    return rounded(static_cast<double>(static_cast<float>(ratingBonus(L, player, rating, activeOnly))) - 0.5);
 }
 
 /// The resistance fields of one school (orig: 0x004F54D0): base (the total less the buffs), the total and
@@ -314,10 +337,57 @@ std::optional<db::RecordView> itemRow(lua_State* L, const object::Object& item) 
     return items ? items->get().find(item.u32(uf::OBJECT_FIELD_ENTRY)) : std::nullopt;
 }
 
+constexpr int kSlotMainHand = 15;
 constexpr int kSlotOffHand = 16;
 constexpr int kSlotRanged = 17;
 constexpr std::uint32_t kItemClassWeapon = 2;
 constexpr std::uint32_t kSubclassWand = 19;
+/// Combat rating indices (0x006E0C30, 0x006E0D30): weapon skill, its main/off-hand and ranged variants.
+constexpr int kRatingWeaponSkill = 0;
+constexpr int kRatingMainHandSkill = 20;
+constexpr int kRatingOffHandSkill = 21;
+constexpr int kRatingRangedSkill = 22;
+
+/// The weapon-skill spell of the item in `slot` (orig: vtable +0x12C, 0x006E04D0: the class and subclass bytes of
+/// the item cache's visible item, 0x006337C0 when there is none). A non-weapon has no spell; ratings still apply.
+std::uint32_t weaponSpell(lua_State* L, const object::Object& player, int slot) {
+    const StatTables* tables = tablesOf(L);
+    if (tables == nullptr) {
+        return 0;
+    }
+    // An empty slot uses 0x006337C0's unarmed subclass; an item of another class has no weapon spell at all.
+    std::size_t subclass = 0;
+    const auto* item = inventoryItem(L, player, slot);
+    const auto row = item != nullptr ? itemRow(L, *item) : std::nullopt;
+    if (item != nullptr) {
+        subclass = row && row->getUInt32(schema::Item::kClass) == kItemClassWeapon
+                       ? row->getUInt32(schema::Item::kSubclass)
+                       : tables->weaponSpells.size();
+    }
+    return subclass < tables->weaponSpells.size() ? tables->weaponSpells[subclass] : 0;
+}
+
+/// The skill's value and modifier for one weapon slot (orig: 0x006DC230 -> 0x006E0C30 / 0x006E0D30): the spell of
+/// the equipped weapon gives the skill line (0x00812410), its slot's value and temporary bonus (only the active
+/// player's), plus the whole points of the common and hand-specific weapon-skill ratings. `clamp` is the both-hands
+/// script's guard (0x00610450), which the ranged script does not have.
+WeaponSkill weaponSkill(lua_State* L, const object::Object& player, int slot, int handRating, bool clamp) {
+    const auto* world = lua::worldOf(L);
+    const std::uint32_t spell = weaponSpell(L, player, slot);
+    const std::uint32_t skill = world != nullptr ? world->spellSkillLine(spell) : 0;
+    const auto slotIndex = skill != 0 ? object::skillSlot(player, skill) : std::nullopt;
+    int value = 0;
+    int temporary = 0;
+    if (slotIndex) {
+        value = object::skillValue(player, *slotIndex);
+        if (isActivePlayer(L, player)) {
+            const auto bonus = player.u32(static_cast<std::uint16_t>(object::skillField(*slotIndex) + 2));
+            temporary = static_cast<std::int16_t>(bonus & 0xFFFF);
+        }
+    }
+    return weaponSkillValues(value, temporary, ratingPoints(L, player, kRatingWeaponSkill, false),
+                             ratingPoints(L, player, handRating, false), clamp);
+}
 
 // --- the unit functions -----------------------------------------------------------------------------------------
 
@@ -392,6 +462,44 @@ int unitResistance(lua_State* L) {
     pushNumber(L, bonus);
     pushNumber(L, malus);
     return 4;
+}
+
+// UnitAttackBothHands("unit") (orig: 0x00610450): for the active player or a unit it summoned, the client asks its
+// vtable +0x144 twice (hand 0 and 1): the player's 0x006E0C30 reads the weapon's skill and the whole points of
+// ratings 0 and 20/21; another unit's 0x00734FA0 answers level * 5, 0. Each hand is pushed as modifier, base, and
+// a negative sum is clamped by raising the base. 0 four times for any other unit or none.
+int unitAttackBothHands(lua_State* L) {
+    const auto* unit = unitArg(L, "Usage: UnitAttackBothHands(\"unit\")");
+    const GameWorld* world = lua::worldOf(L);
+    if (unit == nullptr || world == nullptr ||
+        (!isActivePlayer(L, *unit) && unit->u64(uf::UNIT_FIELD_SUMMONEDBY) != world->player())) {
+        pushZeros(L, 4);
+        return 4;
+    }
+    const bool self = isActivePlayer(L, *unit);
+    for (int hand = 0; hand < 2; ++hand) {
+        const WeaponSkill skill = self ? weaponSkill(L, *unit, kSlotMainHand + hand,
+                                                     hand == 0 ? kRatingMainHandSkill : kRatingOffHandSkill, true)
+                                       : WeaponSkill{.base = level(*unit) * 5, .modifier = 0};
+        pushNumber(L, skill.modifier);
+        pushNumber(L, skill.base);
+    }
+    return 4;
+}
+
+// UnitRangedAttack("unit") (orig: 0x006107D0 -> 0x0071B740 -> 0x006E0D30): for a player only, the ranged weapon's
+// skill and the whole points of ratings 0 and 22, as base, modifier; 0, 0 for any other unit or none. The client
+// does not clamp the modifier here.
+int unitRangedAttack(lua_State* L) {
+    const auto* unit = unitArg(L, "Usage: UnitRangedAttack(\"unit\")");
+    if (unit == nullptr || !isPlayer(*unit)) {
+        pushZeros(L, 2);
+        return 2;
+    }
+    const WeaponSkill skill = weaponSkill(L, *unit, kSlotRanged, kRatingRangedSkill, false);
+    pushNumber(L, skill.base);
+    pushNumber(L, skill.modifier);
+    return 2;
 }
 
 // UnitAttackSpeed("unit") (orig: 0x00610A00): the main hand's attack time in seconds, and the off hand's for a
@@ -873,6 +981,8 @@ constexpr auto kStatGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitStat", .func = unitStat},
     {.name = "UnitArmor", .func = unitArmor},
     {.name = "UnitResistance", .func = unitResistance},
+    {.name = "UnitAttackBothHands", .func = unitAttackBothHands},
+    {.name = "UnitRangedAttack", .func = unitRangedAttack},
     {.name = "UnitAttackSpeed", .func = unitAttackSpeed},
     {.name = "UnitAttackPower", .func = unitAttackPower},
     {.name = "UnitRangedAttackPower", .func = unitRangedAttackPower},

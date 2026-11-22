@@ -1703,7 +1703,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetMapContinents", .func = accept},
     {.name = "GetMapZones", .func = accept},
     {.name = "GetNumTitles", .func = getNumTitles},
-    {.name = "UnitRangedAttack", .func = zeros2},
     {.name = "GetCorpseMapPosition", .func = zeros2},
     {.name = "GetDeathReleasePosition", .func = zeros2},
     {.name = "GetCursorPosition", .func = zeros2}, // the mouse position is not handed to Lua yet

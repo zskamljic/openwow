@@ -8,6 +8,7 @@
 #include "ow/db/database.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/stat_api.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
@@ -31,6 +32,7 @@ std::uint32_t bits(float f) { return std::bit_cast<std::uint32_t>(f); }
 struct FakeWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
     const ow::db::Database* db = nullptr;
+    std::uint32_t weaponSkillLine = 0; // what SkillLineAbility_Find would answer for a weapon's spell
 
     FakeWorld() {
         add(kPlayer, ow::net::ObjectTypeId::Player);
@@ -64,6 +66,7 @@ struct FakeWorld : ow::ui::GameWorld {
     bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
     const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
     const ow::db::Database* database() const override { return db; }
+    std::uint32_t spellSkillLine(std::uint32_t) const override { return weaponSkillLine; }
 };
 
 struct StatUi : UiFixture {
@@ -124,6 +127,46 @@ TEST_CASE("stats: the unit functions read the unit's fields") {
     w.set(kPlayer, uf::PLAYER_CHARACTER_POINTS1 + 1, 2);
     CHECK(ui.eval("out = table.concat({UnitCharacterPoints('player')}, ',')") == "3,2");
     CHECK(ui.eval("out = table.concat({UnitCharacterPoints('target')}, ',')") == "0,0");
+}
+
+TEST_CASE("stats: weapon skill values add the skill, temporary bonus and rating points") {
+    using ow::ui::weaponSkillValues;
+    // The whole points of ratings 0 + 20/21/22 are added to the skill's temporary bonus, not to its base.
+    const auto ranged = weaponSkillValues(300, 5, 20, 22, false);
+    CHECK(ranged.base == 300);
+    CHECK(ranged.modifier == 47);
+    const auto both = weaponSkillValues(300, 5, 20, 21, true);
+    CHECK(both.base == 300);
+    CHECK(both.modifier == 46);
+    // Only UnitAttackBothHands raises the base when the sum is negative (0x00610450).
+    const auto clamped = weaponSkillValues(-10, 5, 0, 0, true);
+    CHECK(clamped.base == -5);
+    CHECK(clamped.modifier == 5);
+    const auto unclamped = weaponSkillValues(-10, 5, 0, 0, false);
+    CHECK(unclamped.base == -10);
+    CHECK(unclamped.modifier == 5);
+}
+
+TEST_CASE("stats: UnitAttackBothHands and UnitRangedAttack read the skill slot") {
+    StatUi ui;
+    auto& w = ui.world;
+    // Skill 162 with a value of 290, a permanent bonus of 10 and a temporary bonus of 5: 300 + 5.
+    w.weaponSkillLine = 162;
+    w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1, 162);
+    w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1 + 1, 290);
+    w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1 + 2, (10u << 16) | 5u);
+    // The modifiers come before the bases, once per hand (0x00610450); the ranged one is base, modifier.
+    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('player')}, ',')") == "5,300,5,300");
+    CHECK(ui.eval("out = table.concat({UnitRangedAttack('player')}, ',')") == "300,5");
+    // An unrelated unit has no weapon skill; a unit we summoned answers level * 5 in the both-hands vtable,
+    // but UnitRangedAttack requires a player.
+    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('target')}, ',')") == "0,0,0,0");
+    CHECK(ui.eval("out = table.concat({UnitRangedAttack('target')}, ',')") == "0,0");
+    w.setGuid(kWolf, uf::UNIT_FIELD_SUMMONEDBY, kPlayer);
+    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('target')}, ',')") == "0,60,0,60");
+    CHECK(ui.eval("out = table.concat({UnitRangedAttack('target')}, ',')") == "0,0");
+    CHECK(ui.eval("UnitAttackBothHands()").find("Usage: UnitAttackBothHands") != std::string::npos);
+    CHECK(ui.eval("UnitRangedAttack()").find("Usage: UnitRangedAttack") != std::string::npos);
 }
 
 TEST_CASE("stats: the player functions read the active player's fields") {
