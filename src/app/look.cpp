@@ -55,10 +55,14 @@ world::Equipment LookResolver::equipmentForItems(std::span<const std::uint32_t> 
         if (const net::ItemStats* stats = (items != nullptr) ? (*items)(entry) : nullptr) {
             equipment.displayIds[slot] = stats->displayId;
             equipment.inventoryTypes[slot] = static_cast<std::uint8_t>(stats->inventoryType);
+            equipment.itemClasses[slot] = static_cast<std::uint8_t>(stats->itemClass);
+            equipment.itemSubclasses[slot] = static_cast<std::uint8_t>(stats->subClass);
         } else if (const auto row = (m_items != nullptr) ? m_items->find(entry) : std::nullopt) {
             equipment.displayIds[slot] = row->getUInt32(db::schema::Item::kDisplayInfoId);
             equipment.inventoryTypes[slot] =
                 static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kInventoryType));
+            equipment.itemClasses[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kClass));
+            equipment.itemSubclasses[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kSubclass));
         }
     }
     return equipment;
@@ -91,6 +95,8 @@ void applyDressItems(Look& look, std::span<const std::optional<std::uint32_t>> i
         }
         look.equipment.displayIds[slot] = equipment.displayIds[slot];
         look.equipment.inventoryTypes[slot] = equipment.inventoryTypes[slot];
+        look.equipment.itemClasses[slot] = equipment.itemClasses[slot];
+        look.equipment.itemSubclasses[slot] = equipment.itemSubclasses[slot];
         look.itemEntries[slot] = *entry;
     }
 }
@@ -103,6 +109,8 @@ void LookResolver::keepAppliedItems(Look& look, const Look& applied) {
         if (look.itemEntries[slot] == applied.itemEntries[slot]) {
             look.equipment.displayIds[slot] = applied.equipment.displayIds[slot];
             look.equipment.inventoryTypes[slot] = applied.equipment.inventoryTypes[slot];
+            look.equipment.itemClasses[slot] = applied.equipment.itemClasses[slot];
+            look.equipment.itemSubclasses[slot] = applied.equipment.itemSubclasses[slot];
         }
     }
 }

@@ -729,6 +729,7 @@ void Session::objectGone(std::uint64_t guid) {
     m_spells.forget(guid); // casts and channels, and the auras the app's AuraFades follows
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(guid);
+    m_attackHands.erase(guid); // the last swung hand lives on the unit too (T-0459)
     m_threatState.lists.erase(guid);
     // The quest-giver and taxi-node status live on the unit, as does its looter list (+0xC40/+0xC48).
     m_questGiverStatus.erase(guid);
@@ -1197,6 +1198,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_lootLists.clear();
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
+    m_attackHands.clear();
     m_threatState.lists.clear();
     m_mirrorTimers = {}; // our player object goes too, and with it the timers (see objectGone)
     m_vehicleIds.clear();
@@ -1383,6 +1385,7 @@ void Session::onAttackStart(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     m_attacks[start->attacker] = start->target;
+    m_attackHands.erase(start->attacker); // the first hand is not known until the first state update
     log::debug("session: {:#x} attacks {:#x}", start->attacker, start->target);
 }
 
@@ -1486,6 +1489,7 @@ void Session::onAttackStop(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     m_attacks.erase(stop->attacker);
+    m_attackHands.erase(stop->attacker);
     log::debug("session: {:#x} stops attacking {:#x}", stop->attacker, stop->target);
 }
 
@@ -1500,6 +1504,8 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now
     // The swing tells us who is swinging, so the animation follows even without an attack start
     // (an ongoing fight where the start went past while the object was out of range).
     m_attacks.insert_or_assign(swing->attacker, swing->target);
+    // The client's melee animator picks a different animation for the off hand on hitInfo & 0x4.
+    m_attackHands.insert_or_assign(swing->attacker, static_cast<std::uint8_t>(swing->hit(net::hit_flag::Offhand)));
     if (swing->miss() && swing->damage == 0) {
         return; // a refused swing is not an event to draw
     }

@@ -837,6 +837,12 @@ public:
     // frees it with the same vtable destructor in both cases (0x004D7610 / 0x004D7230, docs/protocol/update-object.md),
     // so both paths drop the same per-guid state here. Also removes the object itself.
     void objectGone(std::uint64_t guid);
+    // Which hand `attacker` last swung with, from SMSG_ATTACKERSTATEUPDATE's hitInfo & 0x4
+    // (FUN_00755130, T-0459); empty until that unit has reported a swing.
+    std::optional<bool> attackOffhand(std::uint64_t attacker) const {
+        const auto it = m_attackHands.find(attacker);
+        return it == m_attackHands.end() ? std::nullopt : std::optional<bool>{it->second != 0};
+    }
 
     struct ThreatList {
         std::uint64_t highest = 0;
@@ -1244,6 +1250,9 @@ private:
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.
     AttackTargets m_attacks;
+    // attacker -> the hand of its last reported swing (hitInfo & 0x4), for the swing animation.
+    std::flat_map<std::uint64_t, std::uint8_t>
+        m_attackHands; // 0 main hand, 1 off hand (flat_map's vector<bool> has proxy refs)
     ThreatState m_threatState;
     std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;

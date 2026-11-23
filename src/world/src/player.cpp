@@ -1,11 +1,69 @@
 #include "ow/world/player.hpp"
 
+#include "ow/world/equipment.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 
 namespace ow::world {
+
+namespace {
+
+// Item.dbc's class 2 is "Weapon"; the subclasses below are ItemSubClass.dbc's weapon rows
+// (verified with `owtool dbc dump ItemSubClass`). The byte values and the animation ids are
+// FUN_00755130's switch cases (docs/protocol/combat.md, T-0459).
+constexpr std::uint8_t kWeaponClass = 2;
+constexpr std::array<std::uint8_t, 5> kOneHandSubclasses{0, 4, 7, 11, 14}; // axe, mace, sword, exotic, misc
+constexpr std::array<std::uint8_t, 4> kTwoHandSubclasses{1, 5, 8, 12};     // axe, mace, sword, exotic
+constexpr std::array<std::uint8_t, 4> kLongReachSubclasses{6, 10, 17, 20}; // polearm, staff, spear, fishing pole
+constexpr std::uint8_t kPierceSubclass = 15;                               // dagger
+
+template <class T, std::size_t N> bool contains(const std::array<T, N>& values, T value) {
+    return std::find(values.begin(), values.end(), value) != values.end();
+}
+
+std::uint16_t available(std::initializer_list<std::uint16_t> candidates,
+                        core::FunctionRef<bool(std::uint16_t)> hasAnimation) {
+    for (const auto id : candidates) {
+        if (hasAnimation(id)) {
+            return id;
+        }
+    }
+    return 0; // no swing sequence in this model at all
+}
+
+} // namespace
+
+std::pair<std::uint16_t, std::uint16_t> meleeSwingAnimations(const Equipment& equipment,
+                                                             core::FunctionRef<bool(std::uint16_t)> hasAnimation) {
+    using EquipmentSlot::MainHand;
+    using EquipmentSlot::OffHand;
+
+    std::uint16_t main = anim::kAttackUnarmed;
+    if (equipment.itemClass(MainHand) == kWeaponClass) {
+        const auto sub = equipment.itemSubclass(MainHand);
+        if (contains(kOneHandSubclasses, sub)) {
+            main = anim::kAttack1;
+        } else if (contains(kTwoHandSubclasses, sub)) {
+            // The original tests the off-hand *item* (vtable +0x12C(1)), not its type: a two-hander
+            // is swung one-handed while anything occupies the other hand.
+            main = equipment.itemClass(OffHand) != 0 ? anim::kAttack1 : anim::kAttack2;
+        } else if (contains(kLongReachSubclasses, sub)) {
+            main = anim::kAttack2HL;
+        } else if (sub == kPierceSubclass) {
+            main = anim::kAttackPierce;
+        }
+    }
+    std::uint16_t off = anim::kAttackUnarmedOff;
+    if (equipment.itemClass(OffHand) == kWeaponClass) {
+        off = equipment.itemSubclass(OffHand) == kPierceSubclass ? anim::kAttackOffPierce : anim::kAttackOff;
+    }
+    return {available({main, anim::kAttack1, anim::kAttackUnarmed}, hasAnimation),
+            available({off, anim::kAttackOff, anim::kAttackUnarmedOff}, hasAnimation)};
+}
 
 PlayerController::PlayerController(glm::dvec3 position, float orientation)
     : m_position(position), m_orientation(orientation), m_cameraYaw(orientation) {}
@@ -148,13 +206,26 @@ std::optional<StandAnimation> StandAnimator::update(std::uint8_t state, bool idl
     return m_transition ? m_transition : standAnimation(state, state);
 }
 
-void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1, std::uint16_t swing2) {
-    if (attacking == m_combat && attacking && swing1 == m_swingNext && swing2 == m_swingAnim) {
+void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t mainSwing,
+                                 std::uint16_t offSwing, std::optional<bool> offhand) {
+    const std::array<std::uint16_t, 2> pair{mainSwing, offSwing};
+    const bool changed = attacking != m_combat || pair != m_swingPair;
+    m_combat = attacking;
+    m_swingPair = pair;
+    // A state update arrives for each swing; it changes only the hand, never the clock. Requeueing
+    // on every frame would make us swing every frame, so leave the timer alone unless the fight or
+    // the weapon (and hence the animations) changed.
+    m_swingHand = offhand;
+    if (!changed) {
+        if (attacking) {
+            m_swingNext = m_swingPair[m_swingHand.value_or(m_swingFallbackOffhand) ? 1 : 0];
+        }
         return;
     }
-    m_combat = attacking;
-    m_swingNext = swing1; // the first swing played is swing1
-    m_swingAnim = swing2;
+    const bool firstOffhand = offhand.value_or(false);
+    m_swingNext = m_swingPair[firstOffhand ? 1 : 0]; // the first swing played is this hand's
+    m_swingAnim = m_swingPair[firstOffhand ? 0 : 1];
+    m_swingFallbackOffhand = firstOffhand;
     if (!attacking) {
         m_nextSwing = m_swingHold = 0.0f;
         return;
@@ -598,7 +669,10 @@ void PlayerController::updateCombat(float dt) {
     if (m_nextSwing <= 0.0f) { // a new swing starts now
         m_nextSwing += m_swingInterval;
         m_swingHold = std::clamp(m_swingInterval * 0.5f, 0.3f, 1.0f);
-        std::swap(m_swingAnim, m_swingNext); // whichever of the two is next plays now
+        const bool offhand = m_swingHand.value_or(m_swingFallbackOffhand);
+        m_swingAnim = m_swingPair[offhand ? 1 : 0];
+        m_swingFallbackOffhand = !offhand; // alternate only when no packet has named a hand
+        m_swingNext = m_swingPair[m_swingHand.value_or(m_swingFallbackOffhand) ? 1 : 0];
     }
     if (m_swingHold > 0.0f) {
         m_animation = m_swingAnim;

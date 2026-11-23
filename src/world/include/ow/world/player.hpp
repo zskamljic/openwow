@@ -5,16 +5,19 @@
 // (MovementInfo speeds as sent by the server for a fresh character). The collision follows the
 // client's CMovement (docs/re/collision.md).
 
+#include "ow/core/function_ref.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/unit_motion.hpp"
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace ow::world {
@@ -57,13 +60,13 @@ inline constexpr std::uint16_t kStand = 0, kDeath = 1, kWalk = 4, kRun = 5, kWal
                                kShuffleRight = 12, kJumpStart = 37, kJump = 38, kJumpEnd = 39, kFall = 40;
 // AnimationData.dbc row 143 "Sprint": moving faster than 11 yards a second (moveAnimation).
 inline constexpr std::uint16_t kSprint = 143;
-// The melee swings of the common animation set, played in turn while we are attacking; the client
-// alternates them per swing as well. The ids are AnimationData.dbc's (verified with
-// `owtool dbc dump AnimationData`: row 17 is "Attack1H", row 18 "Attack2H"; 16 is "AttackUnarmed",
-// 19 "Attack2HL", 46 "AttackBow"). Which one a unit uses depends on its weapon - the client reads
-// that from the equipped item, which we don't yet (T-0459) - so
-// meleeSwingAnimations() picks the best one the model actually carries.
-inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18;
+// The melee swings of the common animation set, played while we are attacking. The ids are
+// AnimationData.dbc's (`owtool dbc dump AnimationData`: 16 AttackUnarmed, 17 Attack1H, 18 Attack2H,
+// 19 Attack2HL, 46 AttackBow, 85 Attack1HPierce, 87 AttackOff, 88 AttackOffPierce, 117 AttackUnarmedOff).
+// The client picks by the equipped weapon's class and subclass (FUN_00755130, T-0459);
+// meleeSwingAnimations() implements that choice, UnitAnimator::swingAnimations() the model-only fallback.
+inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18, kAttack2HL = 19, kAttackPierce = 85,
+                               kAttackOff = 87, kAttackOffPierce = 88, kAttackUnarmedOff = 117;
 // Swimming (AnimationData.dbc rows 41..45, `owtool dbc dump AnimationData`): idle at the surface,
 // moving forward, strafing left/right and backwards.
 inline constexpr std::uint16_t kSwimIdle = 41, kSwim = 42, kSwimLeft = 43, kSwimRight = 44, kSwimBackwards = 45;
@@ -73,6 +76,17 @@ inline constexpr std::uint16_t kSitGroundDown = 96, kSitGround = 97, kSitGroundU
                                kSleepUp = 101, kSitChairLow = 102, kSitChairMed = 103, kSitChairHigh = 104,
                                kKneelStart = 114, kKneelLoop = 115, kKneelEnd = 116;
 } // namespace anim
+
+struct Equipment;
+
+// The melee swings a player with `equipment` plays, by the client's weapon rules: {main hand, off hand}.
+// `hasAnimation` asks the model whether it carries an AnimationData.dbc sequence; when the weapon's
+// own swing is missing, the next one in the client's order (one-handed, unarmed) is used so the unit
+// keeps swinging instead of standing still. orig: FUN_00755130 (called from NetClient_HandleCombat
+// 0x00756800 on SMSG_ATTACKERSTATEUPDATE; visible items from 0x006E04D0, item class/subclass from
+// 0x00758D30/0x00758D80; the off hand is hitInfo & 0x4), docs/protocol/combat.md (T-0459).
+[[nodiscard]] std::pair<std::uint16_t, std::uint16_t>
+meleeSwingAnimations(const Equipment& equipment, core::FunctionRef<bool(std::uint16_t)> hasAnimation);
 
 // UNIT_FIELD_BYTES_1 byte 0, the unit's stand state (the server's UnitStandStateType). Dead (7) is
 // drawn from the health instead, and Submerged (9) has no animation of its own.
@@ -247,12 +261,12 @@ public:
     void faceToward(float angle);
 
     // Melee: the server has us attacking something (SMSG_ATTACKSTART) or not. While it is, the
-    // controller plays the two attack swings on its own clock, one every `intervalMs`
-    // (UNIT_FIELD_BASEATTACKTIME, ms), as the client does - the swings are not in the packets.
-    // `swing1`/`swing2` are the animations to alternate (the caller's pick for our weapon); the
-    // defaults are the one-handed pair.
-    void setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t swing1 = anim::kAttack1,
-                   std::uint16_t swing2 = anim::kAttack2);
+    // controller plays a swing on its own clock every `intervalMs` (UNIT_FIELD_BASEATTACKTIME, ms),
+    // as the client does - the animations are not in the packets. `mainSwing`/`offSwing` come from
+    // meleeSwingAnimations() (the defaults are the one-handed pair); `offhand`, when known from a
+    // state update's hitInfo & 0x4, says which one the last reported swing used (T-0459).
+    void setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t mainSwing = anim::kAttack1,
+                   std::uint16_t offSwing = anim::kAttack2, std::optional<bool> offhand = std::nullopt);
     // Where the unit we are attacking is (empty when we are not attacking one). While it is set the
     // controller faces it and walks towards it while it is further away than the melee reach, which
     // is what the client does when you attack something across a field: the server refuses the
@@ -379,10 +393,12 @@ public:
         }
         return m_animation != anim::kJumpStart && m_animation != anim::kJumpEnd && !isAttackSwing(m_animation);
     }
-    // Any of the common set's melee swings (they are one-shots, and only the two we are playing
-    // can be current - a caller that passes a different pair still gets them treated as swings).
+    // Any of the weapon swings the client's chooser can play (0x00755130): one-shots, so the controller
+    // holds their last frame until the next swing instead of cutting back to the stand animation.
     static constexpr bool isAttackSwing(std::uint16_t animation) {
-        return animation == anim::kAttackUnarmed || animation == anim::kAttack1 || animation == anim::kAttack2;
+        return animation == anim::kAttackUnarmed || animation == anim::kAttack1 || animation == anim::kAttack2 ||
+               animation == anim::kAttack2HL || animation == anim::kAttackPierce || animation == anim::kAttackOff ||
+               animation == anim::kAttackOffPierce || animation == anim::kAttackUnarmedOff;
     }
     // The next swing this controller will play, in seconds from now (0 when it is not fighting).
     [[nodiscard]] float nextSwingIn() const { return m_nextSwing; }
@@ -527,12 +543,16 @@ private:
     std::optional<StandAnimation> m_standAnimation;
     MoveState m_move;
     // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
-    // seconds. `m_nextSwing` counts down to the next one; the two animations the caller picked
-    // (`m_swingNext`, `m_swingAnim`) alternate, the one in `m_swingAnim` being the one playing.
-    // `m_combatTarget` is where the attacked unit is; we walk towards it while it is out of reach.
+    // seconds. `m_nextSwing` counts down to the next one; `m_swingAnim` is the animation playing
+    // and `m_swingNext` the one queued. The pair is {main hand, off hand}; a reported hitInfo picks
+    // the hand, otherwise the two alternate. `m_combatTarget` is where the attacked unit is; we walk
+    // towards it while it is out of reach.
     bool m_combat = false;
     float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
+    std::array<std::uint16_t, 2> m_swingPair{anim::kAttack1, anim::kAttack2};
     std::uint16_t m_swingNext = anim::kAttack1, m_swingAnim = anim::kAttack2;
+    std::optional<bool> m_swingHand;     // the hand of the last reported swing, if any
+    bool m_swingFallbackOffhand = false; // the next hand when no swing has been reported yet
     std::optional<glm::dvec3> m_combatTarget;
     std::uint32_t m_teleports = 0; // teleports()
     // How close we have to be before a swing is worth sending: the server refuses beyond the

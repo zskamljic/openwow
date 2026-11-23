@@ -64,7 +64,7 @@ template <typename Shown> void logStandState(std::uint64_t guid, const Shown& sh
 } // namespace
 
 ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& shown, const world::World& world,
-                                                std::uint32_t now, bool attacking) const {
+                                                std::uint32_t now, bool attacking, std::optional<bool> offhand) const {
     namespace uf = net::uf;
     const auto e = o.estimate(now);
     Pose pose;
@@ -104,7 +104,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
             // A spell's animation (the precast loop, the cast one-shot); moving and swinging win.
             pose.animation = spell->first;
             pose.loop = spell->second;
-        } else if (swing(pose, o, shown, now, attacking)) {
+        } else if (swing(pose, o, shown, now, attacking, offhand)) {
             // the swing animation is one-shot and keeps the last frame until the next one
         } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk); e.moving && moving) {
             pose.animation = *moving; // by its flags (the client's choice, as for our player)
@@ -133,11 +133,13 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     return pose;
 }
 
-// A unit that is swinging at something plays its two attack animations on its own clock, one per
-// attack time (UNIT_FIELD_BASEATTACKTIME, ms), as the client does: the packets never carry them.
-// A swing plays for at most half the interval and at least kMinSwingMs, so the unit stands in
-// between instead of jittering.
-bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking) {
+// A unit that is swinging at something plays its attack animations on its own clock, one per attack
+// time (UNIT_FIELD_BASEATTACKTIME, ms), as the client does: the packets never carry them. Which of
+// the pair it plays is hitInfo & 0x4 of its last state update; before the first one, the hands
+// alternate. A swing plays for at most half the interval and at least kMinSwingMs, so the unit
+// stands in between instead of jittering.
+bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking,
+                            std::optional<bool> offhand) {
     namespace uf = net::uf;
     constexpr std::uint32_t kMinAttackMs = 500;
     constexpr std::uint32_t kMaxAttackMs = 10000;
@@ -151,8 +153,8 @@ bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, s
     }
     if (now >= shown.nextSwing) {
         const auto attackMs = std::clamp(o.u32(uf::UNIT_FIELD_BASEATTACKTIME), kMinAttackMs, kMaxAttackMs);
-        // The two animations the model carries, in turn; {0, 0} when it has neither.
-        shown.swing = shown.swing == shown.swingAnim[0] ? shown.swingAnim[1] : shown.swingAnim[0];
+        const bool swingOffhand = offhand.value_or(shown.swing == shown.swingAnim[0]);
+        shown.swing = shown.swingAnim[swingOffhand ? 1 : 0]; // {0, 0} when the model has no swing
         shown.nextSwing = now + attackMs;
         shown.swingEnd = now + std::max(attackMs / 2, kMinSwingMs);
     }
@@ -401,13 +403,15 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
 
     objects.forEach([&](const object::Object& o) {
         if (o.guid() != self) {
-            syncObject(o, world, now, attacks.contains(o.guid()));
+            const auto offhand = (session != nullptr) ? session->attackOffhand(o.guid()) : std::nullopt;
+            syncObject(o, world, now, attacks.contains(o.guid()), offhand);
         }
     });
     forgetUnseen(world);
 }
 
-void ObjectPresenter::syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked) {
+void ObjectPresenter::syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked,
+                                 std::optional<bool> offhand) {
     const bool isUnit = object::isUnit(o);
     const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
     const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
@@ -441,7 +445,7 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
         pose.animation = world::anim::kDeath;
         pose.loop = false;
     } else {
-        pose = isUnit ? unitPose(o, shown, world, now, attacked) : gameObjectPose(o, shown, now);
+        pose = isUnit ? unitPose(o, shown, world, now, attacked, offhand) : gameObjectPose(o, shown, now);
     }
 
     if (shown.look.kind == Look::Kind::Wmo) {
@@ -555,6 +559,18 @@ std::optional<ObjectPresenter::SelfModel> ObjectPresenter::syncSelf(const object
     return SelfModel{.unit = *unit, .scale = m_self.scale, .collision = m_self.collision};
 }
 
+std::pair<std::uint16_t, std::uint16_t> ObjectPresenter::playerSwingAnimations(const object::Object& self,
+                                                                               const world::World& world,
+                                                                               std::uint32_t unit,
+                                                                               client::Session& session) const {
+    if (self.type() != net::ObjectTypeId::Player) {
+        return world.unitSwingAnimations(unit);
+    }
+    const auto item = [&session](std::uint32_t entry) { return session.itemStats(entry); };
+    const auto look = m_looks.of(self, item);
+    return world.unitSwingAnimations(unit, &look.equipment);
+}
+
 // The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
 bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
     if (shown.ticket == 0) {
@@ -567,9 +583,9 @@ bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
     shown.ticket = 0;
     shown.unit = *unit;
     if (shown.unit != 0) {
-        // Which attack animations this model can swing with (World, T-0459 will make this depend on
-        // the weapon instead).
-        const auto [a, b] = world.unitSwingAnimations(shown.unit);
+        // A player's weapon chooses the swings (0x00755130); a creature only has its model's.
+        const auto* equipment = shown.look.kind == Look::Kind::Character ? &shown.look.equipment : nullptr;
+        const auto [a, b] = world.unitSwingAnimations(shown.unit, equipment);
         shown.swingAnim = {a, b};
     }
     return true;
@@ -920,12 +936,15 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     if (!session.ghost() && session.dead()) {
         player->setCombat(false, 0);
     }
-    // Our own swings: the server says whether it has us attacking, and the swing interval and
-    // animations are ours (the model has them, and no packet ever carries an animation). The
-    // controller closes the distance to whatever we are attacking (it gets that from the HUD).
-    const auto [swing1, swing2] = scene.swingAnimations();
-    player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, swing1,
-                      swing2);
+    // Our own swings: the server says whether it has us attacking and which hand last reported a
+    // hit; the interval is ours, and the animations come from our visible weapon (T-0459). No packet
+    // carries an animation. The controller closes the distance to whatever we are attacking (the
+    // HUD gives it that).
+    const auto [mainSwing, offSwing] = (self != nullptr)
+                                           ? objects.playerSwingAnimations(*self, *world, scene.playerUnit(), session)
+                                           : scene.swingAnimations();
+    player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, mainSwing,
+                      offSwing, session.attackOffhand(session.playerGuid()));
     const PresentedTransports transports{objects, *world};
     auto& passenger = scene.passenger();
     // Our create block can name a transport before the new map's transport is shown (T-0423). Board with the block's

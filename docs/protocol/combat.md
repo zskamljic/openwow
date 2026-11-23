@@ -177,11 +177,21 @@ No packet carries an animation, so both sides animate a swinging unit from its o
 - the attack start zeroes the attacker's timer and every `SMSG_ATTACKERSTATEUPDATE` re-zeros it,
   so the unit swings when the server's next hit is due;
 - the cadence is `UNIT_FIELD_BASEATTACKTIME` (ms; 2000 for a fresh character);
-- the animation is the pair the unit's **model** carries, from AnimationData.dbc: 16 AttackUnarmed,
-  17 Attack1H, 18 Attack2H, 19 Attack2HL, 46 AttackBow. The client picks by the equipped weapon,
-  which we don't do yet (T-0459), so `M2Renderer::unitSwingAnimations`
-  takes the best one the model has - 2H, else 1H, else unarmed. Kobold.m2, for instance, has
-  Attack1H but no Attack2H, and playing 18 there would have fallen back to standing still.
+- the animation follows the **equipped weapon** (`FUN_00755130` 0x00755130, called by the
+  SMSG_ATTACKERSTATEUPDATE handler `NetClient_HandleCombat` 0x00756800). It reads the visible-item
+  struct through the unit vtable's +0x12C (`Player_GetVisibleItem` 0x006E04D0): byte 0 is the item
+  class, byte 1 the subclass (`VisibleItem_Class` 0x00758D30, `VisibleItem_Subclass` 0x00758D80,
+  which prefer the item-cache record's +4/+8 and fall back to Item.dbc's). For the main hand
+  (hitInfo & 0x4 clear), an empty hand or a non-weapon plays 16 AttackUnarmed; item class 2 plays
+  17 Attack1H for subclasses 0/4/7/11/14, 18 Attack2H for 1/5/8/12 while the other hand is empty
+  (17 if anything is in it), 19 Attack2HL for 6/10/17/20, and 85 Attack1HPierce for 15 (dagger).
+  hitInfo & 0x4 selects the off hand: no weapon plays 117 AttackUnarmedOff, a dagger 88
+  AttackOffPierce, another weapon 87 AttackOff. The client skips the animation when hitInfo has
+  0x40000 or the state's meleeSpellId (+0x5C) is nonzero; we track the hand but not those two yet.
+- `M2Renderer::unitSwingAnimations(id, equipment)` and `world::meleeSwingAnimations` implement that
+  choice, with the model's closest available swing as a fallback (Kobold.m2 has Attack1H but no
+  Attack2H, so playing 18 there would have fallen back to standing still). Creatures, which have no
+  visible items, keep the old model-only pick: 2H, else 1H, else unarmed (46 AttackBow is ranged).
 
 ## SMSG_CANCEL_COMBAT
 
@@ -201,7 +211,8 @@ step 1's attack stop; we have no on-next-swing or auto-repeat spells yet.
 
 ## Not done
 
-- Sheathing and ranged attacks are T-0076; the swing by the weapon and the off-hand swing (`hitInfo & 0x4`) T-0459.
+- Sheathing and ranged attacks are T-0076; the client also suppresses a melee animation for
+  hitInfo & 0x40000 and for a nonzero meleeSpellId, which our swing clock does not track yet.
 - Spells are T-0126; they use `meleeSpellId` and much more of this packet.
 - Our own death is T-0075: the HUD already says "Dead", but the character keeps playing.
 - Nothing here has been compared against the **original client** running against the same server yet

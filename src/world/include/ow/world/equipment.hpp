@@ -51,12 +51,18 @@ inline constexpr std::size_t kEquipmentSlots = 19;
 struct Equipment {
     std::array<std::uint32_t, kEquipmentSlots> displayIds{};
     std::array<std::uint8_t, kEquipmentSlots> inventoryTypes{}; // 14 = shield (off hand)
+    // The item's class and subclass (Item.dbc +4/+8, the item cache record's +4/+8): the client reads
+    // these as bytes through its visible-item struct (0x00758D30/0x00758D80) when it chooses a melee
+    // swing animation (0x00755130). 0 means the slot has no item record (T-0459).
+    std::array<std::uint8_t, kEquipmentSlots> itemClasses{}, itemSubclasses{};
     // The four bag slots (19..22); the last whose display has a model hangs on the back as the quiver or ammo
     // pouch (the character screen's, orig: 0x004E3CD0 -> 0x004F2640 component slot 11). Empty in the world.
     std::array<std::uint32_t, 4> bagDisplayIds{};
 
     [[nodiscard]] std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
     [[nodiscard]] std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
+    [[nodiscard]] std::uint8_t itemClass(EquipmentSlot s) const { return itemClasses[std::to_underlying(s)]; }
+    [[nodiscard]] std::uint8_t itemSubclass(EquipmentSlot s) const { return itemSubclasses[std::to_underlying(s)]; }
 
     bool operator==(const Equipment&) const = default;
 };

@@ -69,12 +69,13 @@ public:
     [[nodiscard]] Look of(const object::Object& o) const { return lookOf(o, nullptr); }
     [[nodiscard]] Look of(const object::Object& o, ItemLookup items) const { return lookOf(o, &items); }
 
-    // A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries, whose display ids and inventory
-    // types (a shield hangs on its own attachment point) come from the item cache's record, else from Item.dbc's row
-    // (orig: 0x00758E50 display id, 0x00758DD0 inventory type: DBCache<ItemStats> 0x0067CA30, which asks the server
-    // for a missing record, then the Item.dbc row). An item in neither stays undrawn until the look is read again
-    // after the answer came (the client's query callback, 0x005EEB70, does nothing; the slot is applied again on the
-    // next change of its field, 0x006E1E10).
+    // A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries, whose display ids, inventory
+    // types (a shield hangs on its own attachment point), item class and subclass come from the item cache's record,
+    // else from Item.dbc's row (orig: 0x00758E50 display id, 0x00758DD0 inventory type, 0x00758D30 class,
+    // 0x00758D80 subclass: DBCache<ItemStats> 0x0067CA30, which asks the server for a missing record, then the
+    // Item.dbc row). An item in neither stays undrawn until the look is read again after the answer came (the
+    // client's query callback, 0x005EEB70, does nothing; the slot is applied again on the next change of its field,
+    // 0x006E1E10). The class and subclass are what chooses a melee swing animation (T-0459).
     [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o, ItemLookup* items = nullptr) const;
     // The same display ids and inventory types from item entries in equipment-slot order (a DressUpModel's
     // overridden slots); 0 leaves the slot empty.

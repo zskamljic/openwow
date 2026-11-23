@@ -1,4 +1,5 @@
 #include "ow/formats/m2.hpp"
+#include "ow/world/equipment.hpp"
 #include "ow/world/player.hpp"
 #include "ow/world/unit_animator.hpp"
 
@@ -150,6 +151,55 @@ TEST_CASE("unit animator: swing animations with single attack or none") {
     const M2Model mNone;
     const UnitAnimator aNone(mNone);
     CHECK(aNone.swingAnimations() == std::pair<std::uint16_t, std::uint16_t>{0, 0});
+}
+
+namespace {
+
+constexpr std::uint8_t kWeapon = 2; // Item.dbc class 2 (Weapon)
+
+Equipment weapon(EquipmentSlot slot, std::uint8_t subclass) {
+    Equipment equipment;
+    equipment.itemClasses[std::to_underlying(slot)] = kWeapon;
+    equipment.itemSubclasses[std::to_underlying(slot)] = subclass;
+    return equipment;
+}
+
+constexpr auto kAllAnimations = [](std::uint16_t) { return true; };
+
+} // namespace
+
+TEST_CASE("melee swings: the weapon chooses the animation, not the model") {
+    // FUN_00755130: a two-hander (subclass 1, 5, 8 or 12) is swung two-handed only while the other
+    // hand is empty; a dagger (15) uses Attack1HPierce; bare hands use AttackUnarmed.
+    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 1), kAllAnimations) ==
+          std::pair{anim::kAttack2, anim::kAttackUnarmedOff});
+
+    Equipment twoHandAndOffhand = weapon(EquipmentSlot::MainHand, 8);
+    twoHandAndOffhand.itemClasses[std::to_underlying(EquipmentSlot::OffHand)] = 4; // e.g. an off-hand item
+    CHECK(meleeSwingAnimations(twoHandAndOffhand, kAllAnimations) ==
+          std::pair{anim::kAttack1, anim::kAttackUnarmedOff});
+
+    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 15), kAllAnimations) ==
+          std::pair{anim::kAttackPierce, anim::kAttackUnarmedOff});
+    CHECK(meleeSwingAnimations(Equipment{}, kAllAnimations) ==
+          std::pair{anim::kAttackUnarmed, anim::kAttackUnarmedOff});
+}
+
+TEST_CASE("melee swings: off-hand weapons and the model fallback") {
+    Equipment dual = weapon(EquipmentSlot::MainHand, 7);
+    dual.itemClasses[std::to_underlying(EquipmentSlot::OffHand)] = kWeapon;
+    dual.itemSubclasses[std::to_underlying(EquipmentSlot::OffHand)] = 15;
+    CHECK(meleeSwingAnimations(dual, kAllAnimations) == std::pair{anim::kAttack1, anim::kAttackOffPierce});
+
+    const Equipment offhandAxe = weapon(EquipmentSlot::OffHand, 0);
+    CHECK(meleeSwingAnimations(offhandAxe, kAllAnimations) == std::pair{anim::kAttackUnarmed, anim::kAttackOff});
+
+    // The original asks the model to play the id even when it is missing; our renderer keeps swinging
+    // by falling back to the closest common one (Kobold.m2 has Attack1H but no Attack2H).
+    constexpr auto kOneHandOnly = [](std::uint16_t id) { return id == anim::kAttack1; };
+    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 10), kOneHandOnly) == std::pair{anim::kAttack1, 0});
+    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 15), kOneHandOnly) == std::pair{anim::kAttack1, 0});
+    CHECK(meleeSwingAnimations(Equipment{}, [](std::uint16_t) { return false; }) == std::pair{0, 0});
 }
 
 TEST_CASE("unit animator: pending async key loading deferred") {

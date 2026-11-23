@@ -11,6 +11,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/equipment.hpp"
 #include "ow/world/lighting.hpp"
 #include "ow/world/liquid_grid.hpp"
 #include "ow/world/model_prep.hpp"
@@ -220,8 +221,10 @@ public:
     bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.
     bool unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const;
-    // The two attack animations to alternate for this unit (M2Renderer::unitSwingAnimations).
-    std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(std::uint32_t id) const;
+    // The melee swing animations for this unit. With a player's `equipment`, the client's weapon rules
+    // ({main hand, off hand}, T-0459); without one, the model-only fallback (M2Renderer::unitSwingAnimations).
+    std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(std::uint32_t id,
+                                                                const Equipment* equipment = nullptr) const;
     // Draws the unit as a spirit (M2Renderer::setUnitGhost).
     void setUnitGhost(std::uint32_t id, bool ghost);
     // The unit's spine and head twist (M2Renderer::setUnitKeyBoneTwist).

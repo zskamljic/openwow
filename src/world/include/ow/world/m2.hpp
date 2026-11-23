@@ -189,11 +189,11 @@ public:
     void setUnitKeyBoneTwist(UnitId id, float spine, float head);
     // Whether the unit's model has this key bone (M2 key bone lookup; orig: 0x008264B0).
     bool unitHasKeyBone(UnitId id, std::uint32_t keyBone) const;
-    // The two attack animations to alternate for this unit: the two-handed swing if its model has
-    // one, else the one-handed, else unarmed; {0, 0} when it has none of them (Kobold.m2 has
-    // Attack1H, not Attack2H). The client picks by the equipped weapon, which we don't do yet
-    // (T-0459), so this is what the model itself says.
-    std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(UnitId id) const;
+    // The melee swings for a unit: {main hand, off hand}. With a player's `equipment`, they follow the
+    // client's weapon rules (0x00755130, T-0459); without it (creatures), the model-only fallback:
+    // the two-handed swing if its model has one, else the one-handed, else unarmed; {0, 0} when it
+    // has none of them (Kobold.m2 has Attack1H, not Attack2H).
+    std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(UnitId id, const Equipment* equipment = nullptr) const;
     std::optional<UnitBounds> unitBounds(UnitId id) const;
     // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,
     // posed): set by prepare() for a unit it drew whose model has the point; nullopt otherwise.

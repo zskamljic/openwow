@@ -1201,10 +1201,14 @@ bool M2Renderer::unitHasAnimation(UnitId id, std::uint16_t animationId) const {
     return it->second.animator.hasAnimation(animationId);
 }
 
-std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId id) const {
+std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId id, const Equipment* equipment) const {
     const auto it = m_units.find(id);
     if (it == m_units.end()) {
         return {0, 0};
+    }
+    if (equipment != nullptr) {
+        const auto has = [this, id](std::uint16_t animation) { return unitHasAnimation(id, animation); };
+        return meleeSwingAnimations(*equipment, has);
     }
     return it->second.animator.swingAnimations();
 }

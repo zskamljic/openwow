@@ -32,7 +32,8 @@ public:
     explicit UnitAnimator(const formats::M2Model& model) : m_model(&model) {}
 
     [[nodiscard]] bool hasAnimation(std::uint16_t animationId) const;
-    // The melee swing pair: two-handed, one-handed, unarmed, whichever the model has.
+    // The model-only melee swing fallback: two-handed, one-handed, unarmed, whichever the model has.
+    // A player's weapon chooses its swings through meleeSwingAnimations() instead (T-0459).
     [[nodiscard]] std::pair<std::uint16_t, std::uint16_t> swingAnimations() const;
 
     // Requests an animation. If already playing this animation, updates loop and rate without resetting

@@ -661,6 +661,27 @@ TEST_CASE("player: attacking alternates the two swings at the server's attack ti
     CHECK(pc.animation() == anim::kStand);
 }
 
+TEST_CASE("player: a reported off-hand swing plays that weapon's animation without resetting the clock") {
+    TestWorld ground;
+    ground.floor(5.0);
+    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
+    const PlayerInput idle{};
+
+    pc.setCombat(true, 2000, anim::kAttack1, anim::kAttackOffPierce, std::optional<bool>{false});
+    run(pc, idle, ground, 0.05f);
+    CHECK(pc.animation() == anim::kAttack1);
+    run(pc, idle, ground, 1.05f);
+    CHECK(pc.animation() == anim::kStand); // back on our feet before the next swing
+
+    // The server reports an off-hand hit (hitInfo & 0x4). Every frame passes this to setCombat; it
+    // must not restart the swing timer.
+    pc.setCombat(true, 2000, anim::kAttack1, anim::kAttackOffPierce, std::optional<bool>{true});
+    run(pc, idle, ground, 0.05f);
+    CHECK(pc.animation() == anim::kStand);
+    run(pc, idle, ground, 0.95f);
+    CHECK(pc.animation() == anim::kAttackOffPierce);
+}
+
 TEST_CASE("player: walking while attacking moves, and the swing only wins the animation while it plays") {
     TestWorld ground;
     ground.floor(5.0);

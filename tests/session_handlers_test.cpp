@@ -194,6 +194,14 @@ TEST_CASE("session: a swing lands as a combat event; a refused swing only notes 
     CHECK_FALSE(events[0].crit);   // a field on CombatEvent (the parser's crit() is the swing's)
     CHECK(events[0].spellId == 0); // a melee swing
     CHECK(s.takeCombatEvents().empty());
+    CHECK(s.attackOffhand(kWolf) == std::optional<bool>{false}); // hitInfo & 0x4 is clear
+
+    // The next report is the off hand's (0x00755130 picks AttackOff/AttackOffPierce for it, T-0459).
+    const auto offhand =
+        StateUpdateBuilder(ow::net::hit_flag::Offhand, kWolf, SessionFixture::kSelf).damage(3).tail(1).done();
+    f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE, offhand);
+    CHECK(s.attackOffhand(kWolf) == std::optional<bool>{true});
+    (void)s.takeCombatEvents();
 
     // A refused swing (a miss with no damage) is not an event to draw, but the attacker stays.
     const auto miss =

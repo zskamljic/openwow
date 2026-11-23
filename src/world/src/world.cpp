@@ -820,8 +820,8 @@ void World::setUnitKeyBoneTwist(std::uint32_t id, float spine, float head) {
     m_m2s->setUnitKeyBoneTwist(id, spine, head);
 }
 
-std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id) const {
-    return m_m2s->unitSwingAnimations(id);
+std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id, const Equipment* equipment) const {
+    return m_m2s->unitSwingAnimations(id, equipment);
 }
 
 std::optional<UnitBounds> World::unitBounds(std::uint32_t id) const { return m_m2s->unitBounds(id); }

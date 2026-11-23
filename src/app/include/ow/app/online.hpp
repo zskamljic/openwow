@@ -73,6 +73,12 @@ public:
         world::UnitShape collision;
     };
     std::optional<SelfModel> syncSelf(const object::Object& self, world::World& world, const Look& built);
+    // {main hand, off hand} for our own unit, from its visible items (the item cache through `session`,
+    // else Item.dbc) and the weapon rules of 0x00755130. Creatures keep the model-only fallback (T-0459).
+    [[nodiscard]] std::pair<std::uint16_t, std::uint16_t> playerSwingAnimations(const object::Object& self,
+                                                                                const world::World& world,
+                                                                                std::uint32_t unit,
+                                                                                client::Session& session) const;
     // SMSG_EMOTE (T-0301): each unit the client would let emote (emoteAnimation) plays the emote's animation once,
     // while it stands; moving, a swing or a spell's animation ends it. Ours goes to the controller through
     // selfEmote. Call after sync, so the units are there.
@@ -126,8 +132,8 @@ private:
         std::uint32_t transitionEnd = 0;          // gameobjects: when the open/close one-shot ends (our clock)
         std::uint32_t nextSwing = 0;              // units: when this unit's next attack animation starts
         std::uint32_t swingEnd = 0;               // ... and when the one that started plays out
-        std::uint16_t swing = 0;                  // ... and which of the two it is
-        std::array<std::uint16_t, 2> swingAnim{}; // the pair the model carries, alternating
+        std::uint16_t swing = 0;                  // ... and which one it is
+        std::array<std::uint16_t, 2> swingAnim{}; // {main hand, off hand} from the equipment (T-0459)
         std::optional<std::uint16_t> emote;       // units: the emote's one-shot (startEmotes)
         bool seen = false;
         world::StandAnimator stand;   // units: sitting, sleeping, kneeling (T-0166)
@@ -154,15 +160,18 @@ private:
         bool loop = true;
         float spineTwist = 0.0f, headTwist = 0.0f; // units: World::setUnitKeyBoneTwist
     };
-    Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now,
-                  bool attacking) const;
-    // The attack animation a swinging unit plays this frame; false when it is between swings.
-    static bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking);
+    Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now, bool attacking,
+                  std::optional<bool> offhand) const;
+    // The attack animation a swinging unit plays this frame; false when it is between swings. `offhand`
+    // is hitInfo & 0x4 from its last state update, or nullopt before one (then the hands alternate).
+    static bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking,
+                      std::optional<bool> offhand);
     // The object's look changed (or it is new): drops what was drawn and asks for the new look's model.
     static void relook(const object::Object& o, Shown& shown, Look look, world::World& world);
     // sync()'s parts: one object; its model once the worker loaded it (false: not yet); a transport's WMO; a
     // unit's or game object's model placed and animated; the ones no longer there removed.
-    void syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked);
+    void syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked,
+                    std::optional<bool> offhand);
     static bool takeLoadedModel(Shown& shown, world::World& world);
     static void placeWmo(Shown& shown, const Pose& pose, world::World& world);
     static void placeModel(const object::Object& o, Shown& shown, const Pose& pose, world::World& world,
