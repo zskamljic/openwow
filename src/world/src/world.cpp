@@ -993,9 +993,13 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     // WMO doodads are map entities too (vtable 0x00A40318): each links its own ray from its position +1.5 and
     // takes the interior group's light below it (0x007C1C40/0x007C1150), not the tile's zone light. ADT doodads
     // stay with the scene light.
+    std::size_t linked = 0;
     for (auto& d : wmos.doodads) {
         d.mapLight = entityLightAt(doodadLinkStart(d.position), 1760.0);
+        linked += d.mapLight.has_value() ? 1U : 0U;
     }
+    log::debug("world: tile {}_{}: {} of {} WMO doodads linked to an interior group", tx, ty, linked,
+               wmos.doodads.size());
     m_m2s->addInstances(wmos.doodads, uploader);
     m_m2s->addPlacements(adt.doodads, uploader);
     lap(2);
