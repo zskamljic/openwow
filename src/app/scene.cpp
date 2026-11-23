@@ -245,6 +245,9 @@ void Scene::placePlayerUnit() {
     }
     const auto& model = m_player->modelPose(); // the yaw lags the facing, the spine and head keep to it
     m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
+    // orig: the player's model gets the same interior colour as a linked map entity (the original's olight trace
+    // at the Workshop Door shows the player lit blue just like the door) (T-0471).
+    m_world->linkMapEntity(m_playerUnit);
     m_world->setUnitKeyBoneTwist(m_playerUnit, model.spineTwist, model.headTwist);
     if (m_playerVehicleSeat && m_playerVehicleSeat->vehicleUnit != 0) {
         m_world->setUnitVehicleSeat(m_playerVehicleSeat->vehicleUnit, m_playerUnit, m_playerVehicleSeat->pose);

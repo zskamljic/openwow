@@ -355,3 +355,14 @@ diffuse (0.235, 0.259, 0.753) against the client's (0.110, 0.125, 0.369), (0.196
 the zone light (before T-0471) ours is bright orange. The client's model gets more light than the entity's: the
 M2 scene adds lights per model (0x0081E400: the scene's light list +0x20 and the lights of a 64 x 64 grid around
 the model, +0x24), probably the depot lamps' M2 point lights, which openwow does not draw. Not yet confirmed.
+
+**2026-11-23, same-camera comparison.** The two screenshots must use the camera the original reports through
+`GetCVar("cameraSavedDistance")` / `cameraSavedPitch` (5.55 / +5 degrees here); ours takes
+`--camera-distance 5.55 --camera-pitch -5`. With that alignment the earlier "gold door" was **our player and its
+attached gear in the middle of the frame**, not the door: the original's `olight` trace shows the player at the
+door lit with the same blue interior colour, but our local player (Scene's unit 1) and other server units were not
+linked at all. `ObjectPresenter::placeModel` now links every unit, `Scene::placePlayerUnit` links the local player,
+and `M2Renderer::setUnitMapLight` gives attached items the parent's light. The centre crop (600..680, 390..500)
+went from RGB (157, 123, 74) gold to (45, 43, 91) blue against the original's (30, 30, 64); the whole scene is
+still brighter than the original (walls ~34 vs ~9), which is separate from this ticket. The M2 scene-light slice
+adds no lights at this spot in either client (both nearest-four lists were empty), so it does not explain the door.

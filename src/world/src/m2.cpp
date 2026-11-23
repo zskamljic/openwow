@@ -1145,8 +1145,16 @@ void M2Renderer::setUnitTint(UnitId id, const glm::vec4& tint) {
 }
 
 void M2Renderer::setUnitMapLight(UnitId id, std::optional<ModelLight> light) {
-    if (const auto it = m_units.find(id); it != m_units.end()) {
-        it->second.mapLight = light;
+    std::vector<UnitId> pending{id};
+    while (!pending.empty()) {
+        const UnitId unit = pending.back();
+        pending.pop_back();
+        if (const auto it = m_units.find(unit); it != m_units.end()) {
+            it->second.mapLight = light;
+        }
+        if (const auto children = m_children.find(unit); children != m_children.end()) {
+            pending.insert(pending.end(), children->second.begin(), children->second.end());
+        }
     }
 }
 
