@@ -988,7 +988,7 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
 
     lap(0);
     // The renderers skip placements that are already there (listed by a neighbouring tile).
-    const auto wmos = m_wmos->addPlacements(adt.wmos, uploader);
+    auto wmos = m_wmos->addPlacements(adt.wmos, uploader);
     lap(1);
     // WMO doodads are map entities too (vtable 0x00A40318): each links its own ray from its position +1.5 and
     // takes the interior group's light below it (0x007C1C40/0x007C1150), not the tile's zone light. ADT doodads
