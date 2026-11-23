@@ -104,6 +104,32 @@ tools/server.sh testing off                       # Warden and playerbots back o
   `tools/server.sh status` and the "In flight" table in `.agentwork/HANDOFF.md`; while you test, note
   "server in use" there. If the world server dies, look at `journalctl -k | grep -i oom` before anything else.
 
+### Transmogrification and the death knight gear vendor (T-0525)
+
+Added at the user's request (2026-11-23); the AzerothCore build and restart are the user's.
+- **mod-transmog** (upstream azerothcore/mod-transmog, cloned into `modules/`), config
+  `build/install/etc/modules/transmog.conf`: the collection system is on, **per account** (the user's choice): every
+  weapon or armour piece a character of the account stores, creates, buys or equips from the install on is collected;
+  `RetroActiveAppearances = 0`, so quest rewards nobody took are not added. The NPC (entry 190010, "Warpweaver") stands
+  4 yards in front of a banker in Stormwind, Ironforge, Darnassus, the Exodar, Orgrimmar, Undercity, Thunder Bluff,
+  Silvermoon, Shattrath (both banks) and Dalaran (both banks).
+- **Quartermaster Vexilla** (entry 190100, "Death Knight Gear") in Acherus over the Eastern Plaguelands, by Fester
+  (2406.2, -5566.8, 420.7): the DK starting outfit (CharStartOutfit.dbc, class 6) and the weapons and armour the
+  starting chain rewards. A death knight reaches that Acherus (map 0) only after the chain; before, the Ebon Hold is
+  map 609.
+- The spawns and the vendor: `data/sql/custom/db_world/transmog_npcs_and_dk_gear_vendor.sql` (guids 5400001-5400021),
+  applied by the worldserver's updater at start like the other custom files there.
+- "Any model ever owned": besides the defaults, `AllowPoor = 1` and `AllowCommon = 1` (grey and white items too: the
+  starting gear is), and `AllowMixedArmorTypes`, `AllowMixedOffhandArmorTypes` and `AllowMixedWeaponTypes = 1` (any
+  armour type; weapons "modern": one-handed for one-handed, two-handed for two-handed; handedness and fishing poles
+  stay off). The module's options are read again with `.transmog reload` (GM 3), not `.reload config`.
+- A transmog costs money (the module's price from the item's sell price, about 1 gold at level 10): with too little
+  the Warpweaver says "You don't have enough money."
+- Checked 2026-11-24 in the original (Owcastbar, owtest): items equipped were collected for the account
+  (`acore_characters.custom_unlocked_appearances`); at the Stormwind Warpweaver, Feet listed the Soft Fur-lined Shoes
+  for the Apprentice's Boots, and picking it said "Item successfully transmogrified."; Quartermaster Vexilla in
+  map 0 Acherus sells her 33 items. Note `.additem` adds nothing when the bags are full.
+
 ## Native client (openwow)
 
 What a run does on its own - logging in, pressing keys, waiting, taking screenshots, quitting - is a Lua test script
