@@ -1,12 +1,16 @@
 #include "test_env.hpp"
 
 #include "ow/db/database.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/lighting.hpp"
+#include "ow/world/m2_animation.hpp"
+#include "ow/world/m2_lighting.hpp"
 
 #include <doctest/doctest.h>
 
 #include <array>
+#include <vector>
 
 using namespace ow::world;
 
@@ -172,4 +176,100 @@ TEST_CASE("lighting: a light params slot takes the default light's params" * doc
     const auto usual = lights->evaluate(0, northshire, 0.5f);
     CHECK(none.color(LightColor::Direct).g == doctest::Approx(usual.color(LightColor::Direct).g));
     CHECK(none.fogEnd == doctest::Approx(usual.fogEnd));
+}
+
+TEST_CASE("lighting: M2 point lights and nearest-four keep the client's order") {
+    const auto key = []<typename T>(T value, std::uint32_t time = 0) {
+        ow::formats::M2Track<T> track;
+        track.sequences.push_back({std::vector<std::uint32_t>{time}, std::vector<T>{value}});
+        return track;
+    };
+    using ow::formats::M2Vec3;
+
+    ow::formats::M2Model model;
+    model.lights.resize(5);
+    auto& directional = model.lights[0];
+    directional.type = 0;
+    directional.visible = key(std::uint8_t{1});
+    directional.diffuseColor = key(M2Vec3{1.0f, 1.0f, 1.0f});
+    directional.diffuseIntensity = key(10.0f);
+    auto& hidden = model.lights[1];
+    hidden.type = 1;
+    hidden.visible = key(std::uint8_t{0});
+    hidden.diffuseColor = key(M2Vec3{1.0f, 0.0f, 0.0f});
+    hidden.diffuseIntensity = key(10.0f);
+    auto& plain = model.lights[2];
+    plain.type = 1;
+    plain.position = M2Vec3{1.0f, 0.0f, 0.0f};
+    plain.visible = key(std::uint8_t{1});
+    plain.diffuseColor = key(M2Vec3{1.0f, 0.0f, 0.0f});
+    plain.diffuseIntensity = key(2.0f);
+    auto& attached = model.lights[3];
+    attached.type = 1;
+    attached.bone = 1;
+    attached.position = M2Vec3{0.0f, 1.0f, 0.0f};
+    attached.visible = key(std::uint8_t{1});
+    attached.diffuseColor = key(M2Vec3{1.0f, 0.0f, 0.0f});
+    attached.diffuseIntensity = key(1.0f);
+    auto& untracked = model.lights[4]; // no visibility track: the client keeps it enabled
+    untracked.type = 1;
+    untracked.position = M2Vec3{3.0f, 0.0f, 0.0f};
+
+    std::vector<glm::mat4> bones(2, glm::mat4(1.0f));
+    bones[1][3] = glm::vec4(0.0f, 0.0f, 5.0f, 1.0f);
+    const AnimTime t;
+    std::vector<GxPointLight> sampled;
+    sampleM2PointLights(model, t, bones, 2.0f, sampled);
+    REQUIRE(sampled.size() == 3); // directional and hidden records dropped
+    CHECK(sampled[0].position == glm::vec3(2.0f, 0.0f, 0.0f));
+    CHECK(sampled[0].color == glm::vec3(2.0f, 0.0f, 0.0f));
+    CHECK(sampled[1].position == glm::vec3(0.0f, 2.0f, 10.0f));
+    CHECK(sampled[2].position == glm::vec3(6.0f, 0.0f, 0.0f));
+    CHECK(sampled[2].color == glm::vec3(0.0f));
+
+    const auto near = nearestPointLights(sampled, glm::vec3(0.0f));
+    REQUIRE(near.count == 3);
+    CHECK(near.lights[0].position == sampled[0].position);
+    CHECK(near.lights[1].position == sampled[2].position);
+    CHECK(near.lights[2].position == sampled[1].position);
+
+    // Distances 0, 1, 1, 4, 4, 1: a tie for the farthest is rejected (d2 < worst), but the final d2=1 shifts past
+    // both earlier d2=1 entries (0x00834FE1 FCOM / 0x00834FF0 TEST AH,0x41 / 0x00834FF2 JZ only break on d2 > prev).
+    const std::vector<GxPointLight> candidates{
+        GxPointLight{.position = {0, 0, 0}, .color = {1, 0, 0}},
+        GxPointLight{.position = {1, 0, 0}, .color = {0, 1, 0}},
+        GxPointLight{.position = {-1, 0, 0}, .color = {0, 0, 1}},
+        GxPointLight{.position = {2, 0, 0}, .color = {1, 1, 1}},
+        GxPointLight{.position = {-2, 0, 0}, .color = {0, 1, 1}},
+        GxPointLight{.position = {1, 0, 0}, .color = {1, 1, 0}},
+    };
+    const auto four = nearestPointLights(candidates, glm::vec3(0.0f));
+    REQUIRE(four.count == 4);
+    CHECK(four.lights[0].color == glm::vec3(1, 0, 0));
+    CHECK(four.lights[1].color == glm::vec3(1, 1, 0));
+    CHECK(four.lights[2].color == glm::vec3(0, 0, 1));
+    CHECK(four.lights[3].color == glm::vec3(0, 1, 0));
+}
+
+TEST_CASE("lighting: real M2 light records" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto bytes = fs.read(R"(Interface\GLUES\MODELS\UI_NightElf\UI_NightElf.m2)");
+    REQUIRE(bytes.has_value());
+    const auto m2 = ow::formats::parseM2(*bytes);
+    REQUIRE(m2.has_value());
+    REQUIRE(m2->lights.size() == 4); // three point lights and one ambient-only directional light
+
+    const AnimTime t;
+    std::vector<glm::mat4> bones(m2->bones.size(), glm::mat4(1.0f));
+    computeBoneMatrices(*m2, t, bones);
+    std::vector<GxPointLight> sampled;
+    sampleM2PointLights(*m2, t, bones, 1.0f, sampled);
+    REQUIRE(sampled.size() == 3); // type 1 and visible, in file order
+    // File values from the client's M2Light tracks: diffuse colour x intensity.
+    CHECK(sampled[0].color.r == doctest::Approx(4.180392f).epsilon(1e-4f));
+    CHECK(sampled[0].color.g == doctest::Approx(7.545098f).epsilon(1e-4f));
+    CHECK(sampled[1].color.b == doctest::Approx(2.5f).epsilon(1e-4f));
+    CHECK(sampled[2].color.g == doctest::Approx(0.612157f).epsilon(1e-4f));
+    CHECK(nearestPointLights(sampled, glm::vec3(0.0f)).count == 3);
 }

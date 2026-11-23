@@ -185,8 +185,46 @@ Glue_ModelLightingCallback (0x004E3A20) only clears/adds the **frame's** light s
 remain. `UI_NightElf.m2` has three point lights (diffuse intensities 13.0, 2.5 and 0.7) and one ambient-only
 directional light, so replacing all of them with the frame's weak RaceLights made that screen far too dark.
 openwow: `world::GxPointLight`, `World::setScenePointLights`, the `pointLights()` term in `scene.glsl` (M2
-fragments only), and `GlueModelScene::samplePointLights`. `UI_Human.m2` has no point lights, so its screen is
-unchanged.
+fragments only), and `world::sampleM2PointLights` (used by `GlueModelScene`). `UI_Human.m2` has no point lights,
+so its screen is unchanged.
+
+### M2 scene lights (T-0485)
+
+The model's lights are registered with the **scene's** light manager, not just blended into one model's own
+shading. Each loaded `CM2Model` keeps one runtime `CGxLight` per M2Light record: records live in the shared model
+at `+0x108` (0x9C stride, docs/formats/m2.md), runtime lights at the instance's `+0x1D0` (0xD4 stride).
+`CM2Model_AnimateBones` (`0x0082F0F0`) samples the record's tracks into that light — static position `+0x04`,
+ambient colour `+0x10`, ambient intensity `+0x24`, diffuse colour `+0x38`, diffuse intensity `+0x4C`, visibility
+`+0x88` — and the visibility byte drives light `+0x60`. The attenuation tracks at `+0x60/+0x74` are **parsed but
+not read** by this path, so the `CGxLight_Init` (`0x00834A40`) defaults 0.7/0.03 stay (same values T-0470 found
+for glue models).
+
+`FUN_00828A00` (`0x00828A00`, from `CM2Scene_Prepare`) builds each runtime light's owner, position and direction:
+type 1 gets the record's local position transformed by bone `record+0x2` (bone stride 0x40) and the scene matrix,
+then `CGxLight_SetPosition` (`0x00835690`) stores it at light `+0xC..+0x14`; type 0 gets `CGxLight_SetDirection`.
+`FUN_008356F0` (`0x008356F0`) toggles light `+0x60` and links it through `+0x64/+0x68`. On enable,
+`FUN_00834C70` (`0x00834C70`) puts point lights in a lazily allocated 0x4000-byte 64x64 pointer grid at manager
+`+0x24`, cell `floor(y*0.05) & 63, floor(x*0.05) & 63` (`0x00AF59D4` = 0.05), and directionals in the list at
+`+0x20`.
+
+`FUN_00831AF0` (`0x00831AF0`, called by `CM2Scene_Prepare` `0x00821A20`) initialises a `CGxLightSet` at scene `+0`
+with the **model instance's** transformed position and radius 0, then calls `FUN_0081E400` (`0x0081E400`). That
+function walks the manager's linked list and the grid cells spanning the set position ± radius (cell size 0.05,
+half-cell 0.5, indices masked to 64 and wrapping), calls `CGxLightSet_AddLight` (`0x00834F60`) for each usable
+light, and unlinks lights owned by another manager. AddLight skips a light whose `+0x60` is clear; point lights
+are kept by squared distance from the set position in `+0x84` pointers / `+0x94..+0xA0` distances / `+0xA4` count:
+a full list replaces its farthest only on a strict `d2 < worst` (0x00834FBC `FCOM [ECX+0xA0]`), but insertion shifts
+while the previous distance is `>= d2` (0x00834FE1 `FCOM [EDX+ECX+0x90]`, 0x00834FF0 `TEST AH,0x41`, 0x00834FF2
+`JZ` breaks only on `d2 > prev`), so a later equally close light moves ahead of earlier ties.
+`FUN_008353D0` (`0x008353D0`) installs that list as up to four D3D point lights with zero ambient/specular,
+diffuse `+0x3C..+0x44` and the fixed attenuation constants.
+
+openwow: `ow::world::sampleM2PointLights` and `ow::world::nearestPointLights` (`src/world/src/m2_lighting.cpp`)
+now hold those rules and are used by `GlueModelScene` and `World::draw`. Extracting the latter exposed and fixed
+a bug in the old world seam: when fewer than four lights were present, the insertion loop shifted but wrote the
+new light to its original slot, so a nearer light could not displace a farther one. Still open: collecting lights
+from *all* nearby scene models (only one model's records reach the helper today), grid/cell culling, and a live
+side-by-side check of the Workshop Door and the Lion's Pride Inn chairs with T-0471 applied.
 
 ## Light params slots (T-0407)
 

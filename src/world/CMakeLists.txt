@@ -12,6 +12,7 @@ add_library(ow_world STATIC
     src/liquid_grid.cpp
     src/m2.cpp
     src/m2_animation.cpp
+    src/m2_lighting.cpp
     src/model_prep.cpp
     src/particles.cpp
     src/player.cpp

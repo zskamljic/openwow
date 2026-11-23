@@ -15,6 +15,7 @@
 #include "ow/world/lighting.hpp"
 #include "ow/world/liquid.hpp"
 #include "ow/world/m2.hpp"
+#include "ow/world/m2_lighting.hpp"
 #include "ow/world/sky.hpp"
 #include "ow/world/terrain.hpp"
 #include "ow/world/wmo.hpp"
@@ -1031,38 +1032,6 @@ void applyFogOverride(LightState& light, const std::optional<FogOverride>& fog, 
     light.fogStart = light.fogEnd * fog->startScalar;
 }
 
-// The client's CGxLightSet keeps the nearest four point lights (0x00834F60). No allocation: the
-// glue screens have at most a handful, and the 3.3.5 shader has room for four.
-std::size_t nearestPointLights(const std::vector<GxPointLight>& lights, const Camera& camera,
-                               std::array<const GxPointLight*, 4>& out) {
-    std::array<float, 4> distanceSq{};
-    std::size_t count = 0;
-    for (const auto& light : lights) {
-        const glm::vec3 delta = light.position - glm::vec3(camera.position);
-        const float d2 = glm::dot(delta, delta);
-        std::size_t slot = count < out.size() ? count++ : out.size();
-        if (slot == out.size()) {
-            std::size_t worst = 0;
-            for (std::size_t i = 1; i < out.size(); ++i) {
-                if (distanceSq[i] > distanceSq[worst]) {
-                    worst = i;
-                }
-            }
-            if (d2 >= distanceSq[worst]) {
-                continue;
-            }
-            slot = worst;
-        }
-        for (std::size_t i = slot; i > 0 && distanceSq[i - 1] > d2; --i) {
-            out[i] = out[i - 1];
-            distanceSq[i] = distanceSq[i - 1];
-        }
-        out[slot] = &light;
-        distanceSq[slot] = d2;
-    }
-    return count;
-}
-
 } // namespace
 
 void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
@@ -1140,11 +1109,10 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         u.unitDirectColor.at(slot) = glm::vec4(unitLight.direct, 0);
         u.unitAmbientColor.at(slot) = glm::vec4(unitLight.ambient, 0);
     }
-    std::array<const GxPointLight*, 4> nearest{};
-    const std::size_t pointCount = nearestPointLights(m_scenePointLights, camera, nearest);
-    u.pointLightCount.x = static_cast<int>(pointCount);
-    for (std::size_t i = 0; i < pointCount; ++i) {
-        const GxPointLight& point = *nearest[i];
+    const NearestPointLights nearest = nearestPointLights(m_scenePointLights, glm::vec3(camera.position));
+    u.pointLightCount.x = static_cast<int>(nearest.count);
+    for (std::size_t i = 0; i < nearest.count; ++i) {
+        const GxPointLight& point = nearest.lights[i];
         u.pointLightPosition.at(i) = glm::vec4(point.position - glm::vec3(camera.position), 0);
         u.pointLightColor.at(i) = glm::vec4(point.color, 0);
     }
