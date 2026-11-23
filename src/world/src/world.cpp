@@ -770,19 +770,24 @@ void World::linkMapEntity(std::uint32_t id) {
     // orig: 0x007C28F0: the terrain wins when it is met first (higher) along the ray.
     const auto terrain = terrainHeight(start.x, start.y);
     if (wmo && wmo->indoors && wmo->z >= start.z - kDepth && (!terrain || *terrain > start.z || wmo->z >= *terrain)) {
-        const ModelLight outdoor{.towards = m_drawnLight.lightDirection,
-                                 .direct = m_drawnLight.color(LightColor::Direct),
-                                 .ambient = m_drawnLight.color(LightColor::Ambient)};
+        const ModelLight outdoor{
+            .towards = m_drawnLight.lightDirection,
+            .direct = m_drawnLight.color(LightColor::Direct),
+            .ambient = m_drawnLight.color(LightColor::Ambient),
+        };
         light = interiorEntityLight(wmo->color, outdoor);
     }
+    const double linkZ = wmo ? wmo->z : 0.0;
+    const std::uint32_t linkColor = wmo ? wmo->color.bgra : 0;
     log::debug("world: unit {} at ({:.1f}, {:.1f}, {:.1f}) links to {}", id, start.x, start.y, start.z,
-               light ? std::format("an interior WMO group at z {:.2f}: colour {:08X}, ambient ({:.3f}, {:.3f}, {:.3f}), "
-                                   "direct ({:.3f}, {:.3f}, {:.3f})",
-                                   wmo->z, wmo->color.bgra, light->ambient.r, light->ambient.g, light->ambient.b,
-                                   light->direct.r, light->direct.g, light->direct.b)
-                     : std::format("the outside (WMO {}, terrain {})",
-                                   wmo ? std::format("z {:.2f}{}", wmo->z, wmo->indoors ? " indoors" : "") : "none",
-                                   terrain ? std::format("{:.2f}", *terrain) : "none"));
+               light
+                   ? std::format("an interior WMO group at z {:.2f}: colour {:08X}, ambient ({:.3f}, {:.3f}, {:.3f}), "
+                                 "direct ({:.3f}, {:.3f}, {:.3f})",
+                                 linkZ, linkColor, light->ambient.r, light->ambient.g, light->ambient.b,
+                                 light->direct.r, light->direct.g, light->direct.b)
+                   : std::format("the outside (WMO {}, terrain {})",
+                                 wmo ? std::format("z {:.2f}{}", wmo->z, wmo->indoors ? " indoors" : "") : "none",
+                                 terrain ? std::format("{:.2f}", *terrain) : "none"));
     m_m2s->setUnitMapLight(id, light);
 }
 
@@ -1112,6 +1117,25 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
                               ? std::min(kCameraRay, static_cast<float>(camera.position.z - *ground))
                               : kCameraRay;
     const auto location = m_wmos->cull(camera, viewProj, maxDrop);
+    // Inside a WMO with no way out in view the original draws no terrain, sky or outdoor doodads.
+    const bool outdoor = !location.interior || location.outdoorVisible;
+    if (outdoor != m_outdoor) {
+        log::debug("world: camera {} at ({:.1f}, {:.1f}, {:.1f})",
+                   outdoor ? "sees outdoors" : "is indoors, outdoors hidden", camera.position.x, camera.position.y,
+                   camera.position.z);
+        m_outdoor = outdoor;
+    }
+    // Prepare before the light uniforms: an M2's own lights reach the scene's light manager when it is prepared
+    // (CM2Scene_Prepare 0x00821A20 -> FUN_00828A00/FUN_00831AF0), at this frame's animation time and pose.
+    const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
+        return m_wmos->doodadVisible(static_cast<std::uint32_t>(owner), modd);
+    };
+    m_m2s->prepare(frame, camera, outdoor, &wmoDoodads);
+    m_worldPointLights.clear();
+    m_m2s->collectPointLights(m_worldPointLights);
+    m_lightCandidates.clear();
+    m_lightCandidates.insert(m_lightCandidates.end(), m_scenePointLights.begin(), m_scenePointLights.end());
+    m_lightCandidates.insert(m_lightCandidates.end(), m_worldPointLights.begin(), m_worldPointLights.end());
     applyFogOverride(light, m_fogOverride, camera.farPlane);
     // Inside a WMO with fogs of its own, they take over from the outdoor fog by how far in we are
     // (orig: 0x007F16F0 lerps the day/night fog toward 0x007A1150's; docs/formats/wmo.md#fog).
@@ -1158,22 +1182,14 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
         u.unitDirectColor.at(slot) = glm::vec4(unitLight.direct, 0);
         u.unitAmbientColor.at(slot) = glm::vec4(unitLight.ambient, 0);
     }
-    const NearestPointLights nearest = nearestPointLights(m_scenePointLights, glm::vec3(camera.position));
+    const NearestPointLights nearest = nearestPointLights(m_lightCandidates, glm::vec3(camera.position));
     u.pointLightCount.x = static_cast<int>(nearest.count);
     for (std::size_t i = 0; i < nearest.count; ++i) {
         const GxPointLight& point = nearest.lights[i];
         u.pointLightPosition.at(i) = glm::vec4(point.position - glm::vec3(camera.position), 0);
         u.pointLightColor.at(i) = glm::vec4(point.color, 0);
     }
-    // Inside a WMO with no way out in view the original draws no terrain, sky or outdoor doodads; whatever the WMO
-    // doesn't cover shows the fog colour.
-    const bool outdoor = !location.interior || location.outdoorVisible;
-    if (outdoor != m_outdoor) {
-        log::debug("world: camera {} at ({:.1f}, {:.1f}, {:.1f})",
-                   outdoor ? "sees outdoors" : "is indoors, outdoors hidden", camera.position.x, camera.position.y,
-                   camera.position.z);
-        m_outdoor = outdoor;
-    }
+    // Whatever an interior WMO doesn't cover shows the fog colour, not the sky.
     if (!outdoor) {
         for (auto& sky : u.sky) {
             sky = u.fogColor;
@@ -1196,10 +1212,6 @@ void World::drawScene(const gx::FrameContext& frame, const Camera& camera, const
         m_terrain->draw(frame, camera);
     }
     m_wmos->draw(frame, camera, false);
-    const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
-        return m_wmos->doodadVisible(static_cast<std::uint32_t>(owner), modd);
-    };
-    m_m2s->prepare(frame, camera, outdoor, &wmoDoodads);
     m_m2s->draw(frame, camera, false);
     // The ground circle: on the terrain and the WMOs right after the opaque models, on the water after the
     // transparent ones (orig: 0x004F8A40 after CM2Scene_Draw passes 0 and 2, both while 0x004F66C0's state is below 2).

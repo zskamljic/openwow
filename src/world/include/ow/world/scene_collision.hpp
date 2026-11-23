@@ -12,8 +12,8 @@
 #include "ow/formats/adt.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/formats/wmo.hpp"
-#include "ow/world/lighting.hpp"
 #include "ow/world/collision.hpp"
+#include "ow/world/lighting.hpp"
 
 #include <glm/glm.hpp>
 
@@ -66,8 +66,8 @@ struct WmoCollision {
     std::vector<std::array<float, 3>> portalVertices;
     std::vector<formats::WmoFog> fogs;
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f}; // of every group's vertices
-    std::uint32_t ambientColor = 0;             // MOHD (BGRA)
-    std::uint16_t rootFlags = 0;                // MOHD
+    std::uint32_t ambientColor = 0;              // MOHD (BGRA)
+    std::uint16_t rootFlags = 0;                 // MOHD
 
     WmoCollision() = default;
     // Sizes groupSlot and takes the portal references from the root.

@@ -226,6 +226,19 @@ new light to its original slot, so a nearer light could not displace a farther o
 from *all* nearby scene models (only one model's records reach the helper today), grid/cell culling, and a live
 side-by-side check of the Workshop Door and the Lion's Pride Inn chairs with T-0471 applied.
 
+T-0471 wires up the in-world half. The client registers a loaded model's lights with the scene manager from
+CM2Scene_Prepare (`0x00821A20` -> `FUN_00828A00` `0x00828A00`, then `FUN_00831AF0` `0x00831AF0`), so
+`M2Renderer::prepare` captures each *visible* instance's current AnimTime and posed bones while they are fresh;
+`M2Renderer::collectPointLights` runs in `World::draw` before the nearest-four selection, samples those records with
+`sampleM2PointLights` (passing scale 1, since the instance's `rotationScale` already carries its scale) and places
+them with `position + rotationScale * local`, the same transform a light gets from the scene matrix in
+`FUN_00828A00`. A playing unit or billboard's pose is read from the scratch while fresh; a shared doodad pose is
+kept in the model (as particles already do), since the scratch is overwritten by later models. The glue path's `World::setScenePointLights` stays as it was; its lights come first in the candidate
+list. Only visible, loaded models with type-1 records contribute, and type/visibility/attenuation stay exactly with
+T-0485's helper. Still open: the manager's 0.05 grid, owner filtering and per-model light set of `FUN_0081E400` (we
+use one global nearest-four set for `scene.glsl` instead), per-instance sequence cross-fades for the light tracks,
+and a live Workshop Door / Lion's Pride Inn chair comparison.
+
 ## Light params slots (T-0407)
 
 Each Light row has 8 LightParams ids (slot 0 clear weather, 1 underwater, 2/3 storm above/under water, 4 death,

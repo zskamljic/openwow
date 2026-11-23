@@ -9,6 +9,7 @@
 #include "ow/gx/pipelines.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/m2_animation.hpp"
+#include "ow/world/m2_lighting.hpp"
 #include "ow/world/player.hpp" // anim:: the AnimationData.dbc ids
 #include "ow/world/wmo.hpp"
 
@@ -107,6 +108,16 @@ bool keepsZFill(const glm::mat3& rotationScale, glm::vec3 size) {
     return longest >= kZFillMinSide;
 }
 
+void placePointLights(std::span<const GxPointLight> lights, const glm::dvec3& position, const glm::mat3& rotationScale,
+                      std::vector<GxPointLight>& out) {
+    for (const auto& light : lights) {
+        out.push_back({
+            .position = glm::vec3(position + glm::dvec3(rotationScale * light.position)),
+            .color = light.color,
+        });
+    }
+}
+
 // orig: 0x0081EF30. The client's other keys (its textures and render state) only group draws; the client's sort
 // is not stable, ours ends on the batch index. Non-finite sort keys (NaN/inf from malformed file data) would make
 // plain float comparisons inconsistent and std::sort undefined. CM2Scene_Prepare 0x00821A20 computes keys from the
@@ -191,6 +202,7 @@ struct M2Renderer::Model {
 
     M2Collision collision;          // what units run into
     formats::M2Model anim;          // animation data (vertices dropped)
+    bool hasPointLights = false;    // any type-1 M2Light record (the others cannot reach the point-light list)
     std::string path;               // .m2 path (re-read to load .anim files)
     std::vector<Keys> sequenceKeys; // per data sequence
     std::size_t sequence = 0;       // Stand's data sequence
@@ -278,6 +290,7 @@ struct M2Renderer::Model {
         m2.collisionPositions = {};
         m2.vertices = {};
         sortByModel = (m2.globalFlags & 0x10u) != 0;
+        hasPointLights = std::ranges::any_of(m2.lights, [](const auto& light) { return light.type == 1; });
         anim = std::move(m2);
         sortPointsOf({}, bindSortPoints);
         updateState(timeAt(0));
@@ -852,7 +865,11 @@ void M2Renderer::removeUnit(UnitId id) {
 // The particle system forgets an instance 600 frames after its last update (kForgetAfterFrames), well
 // inside the grace period, so no particle state points at a model freed here.
 // A freed model's textures go idle with it.
-void M2Renderer::collect() { collectIdleModels(*this, "m2"); }
+void M2Renderer::collect() {
+    m_lightSources.clear();
+    m_lightBones.clear();
+    collectIdleModels(*this, "m2");
+}
 
 UnitId M2Renderer::attachUnit(UnitId parent, std::uint32_t attachmentId, const std::string& path,
                               std::shared_ptr<const ModelAppearance> appearance, gx::Uploader& uploader) {
@@ -1304,13 +1321,52 @@ std::int32_t M2Renderer::bonesFor(const gx::FrameContext& frame, const Instance&
     if (m.poseFrame != m_frameId) {
         m.boneOffset = writeBones(frame, m, nullptr);
         m.poseFrame = m_frameId;
-        if (!m.anim.particleEmitters.empty() && m.boneOffset >= 0) {
+        // A shared pose stays in m.pose: m_boneScratch is overwritten by the next model with bones. Particles
+        // sample it for emitters bound to bones, and lights sample it for lights bound to bones.
+        if ((!m.anim.particleEmitters.empty() || m.hasPointLights) && m.boneOffset >= 0) {
             m.pose.assign(m_boneScratch.begin(), m_boneScratch.end());
         }
         m.sortPointsOf(m.boneOffset >= 0 ? std::span<const glm::mat4>(m_boneScratch) : std::span<const glm::mat4>{},
                        m.poseSortPoints);
     }
     return m.boneOffset;
+}
+
+void M2Renderer::capturePointLightSource(const Instance& inst, std::int32_t boneOffset, std::uint64_t globalMs) {
+    const Model& m = *inst.model;
+    if (!m.hasPointLights) {
+        return;
+    }
+    // A playing unit or a billboard just wrote its pose into m_boneScratch; a doodad's shared pose is kept in
+    // m.pose because later instances overwrite the scratch (bonesFor keeps it there for particles too).
+    const bool perInstance = inst.animator.isPlaying() || m.billboards;
+    const auto& bones = perInstance ? m_boneScratch : m.pose;
+    const bool posed = boneOffset >= 0 && bones.size() >= m.anim.bones.size() && !m.anim.bones.empty();
+    const std::size_t firstBone = m_lightBones.size();
+    if (posed) {
+        m_lightBones.insert(m_lightBones.end(), bones.begin(),
+                            bones.begin() + static_cast<std::ptrdiff_t>(m.anim.bones.size()));
+    }
+    m_lightSources.push_back({
+        .model = &m,
+        .position = inst.position,
+        .rotationScale = inst.rotationScale,
+        .time = inst.animator.isPlaying() ? inst.animator.animTime(globalMs) : m.timeAt(globalMs),
+        .boneOffset = firstBone,
+        .boneCount = posed ? m.anim.bones.size() : 0,
+    });
+}
+
+void M2Renderer::updateVisibleState(const Instance& inst, std::int32_t boneOffset, const Camera& camera,
+                                    std::uint64_t globalMs, double dtMs) {
+    Model& m = *inst.model;
+    if (m_particles && !m.anim.particleEmitters.empty()) {
+        updateParticles(inst, boneOffset, camera, globalMs, static_cast<float>(dtMs / 1000.0));
+    }
+    if (m.animatedBatches && m.stateFrame != m_frameId) {
+        m.updateState(m.timeAt(globalMs));
+        m.stateFrame = m_frameId;
+    }
 }
 
 // Whether an instance is drawn this frame: outdoors when it is an ADT doodad, its WMO group when it is a WMO's, near
@@ -1336,6 +1392,8 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     m_boneCursor = 0;
     m_visible.clear();
     m_blended.clear();
+    m_lightSources.clear();
+    m_lightBones.clear();
     const auto globalMs = static_cast<std::uint64_t>(frame.time * 1000.0);
     // Billboards face the camera: towards the camera, its left and its up, in world space.
     const glm::vec3 forward = camera.forward();
@@ -1351,18 +1409,12 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         if (!shown(inst, camera, doodadDistance, outdoor, wmoDoodads)) {
             return;
         }
-        Model& m = *inst.model;
         const std::int32_t offset = bonesFor(frame, inst, cameraBasis);
-        if (m_particles && !m.anim.particleEmitters.empty()) {
-            updateParticles(inst, offset, camera, globalMs, static_cast<float>(dtMs / 1000.0));
-        }
-        if (m.animatedBatches && m.stateFrame != m_frameId) {
-            m.updateState(m.timeAt(globalMs));
-            m.stateFrame = m_frameId;
-        }
+        updateVisibleState(inst, offset, camera, globalMs, dtMs);
         const std::int32_t light = inst.mapLight ? writeLight(frame, *inst.mapLight) : -1;
         collectBlended(inst, offset, light, camera, origin);
         m_visible.push_back({.instance = &inst, .boneOffset = offset, .lightOffset = light});
+        capturePointLightSource(inst, offset, globalMs);
     };
     advanceUnitAnimations(dtMs);
     for (const auto& inst : m_instances) {
@@ -1399,6 +1451,17 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     sortBlended();
     if (m_particles) {
         m_particles->prepare(frame, camera);
+    }
+}
+
+void M2Renderer::collectPointLights(std::vector<GxPointLight>& out) const {
+    for (const auto& source : m_lightSources) {
+        // sampleM2PointLights clears its output, so a separate scratch keeps what earlier instances added.
+        sampleM2PointLights(source.model->anim, source.time,
+                            std::span<const glm::mat4>(m_lightBones).subspan(source.boneOffset, source.boneCount), 1.0f,
+                            m_lightScratch);
+        // The instance's rotationScale already includes its scale, so the helper's own scale stays 1.
+        detail::placePointLights(m_lightScratch, source.position, source.rotationScale, out);
     }
 }
 

@@ -29,8 +29,7 @@ struct Seen {
 };
 std::unordered_map<const void*, Seen> s_seen; // main thread only (the render loop)
 
-template <typename T>
-T at(const void* p, std::size_t offset) {
+template <typename T> T at(const void* p, std::size_t offset) {
     T v{};
     std::memcpy(&v, static_cast<const std::uint8_t*>(p) + offset, sizeof v);
     return v;
@@ -57,9 +56,9 @@ void __fastcall light(void* self, void* edx, void* model) {
     log::print("elight {} at ({:.2f} {:.2f} {:.2f}) flags={:#x} f7c={:#x} ambient={:08X} diffuse={:08X} scale={:.3f} "
                "set+0x54=({:.3f} {:.3f} {:.3f}) set[0..20]={:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} "
                "{:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f} {:.3f}",
-               self, now.x, now.y, now.z, now.flags, now.flags7c, now.ambient, now.diffuse, now.scale, set[21],
-               set[22], set[23], set[0], set[1], set[2], set[3], set[4], set[5], set[6], set[7], set[8], set[9],
-               set[10], set[11], set[12], set[13], set[14], set[15], set[16], set[17], set[18], set[19], set[20]);
+               self, now.x, now.y, now.z, now.flags, now.flags7c, now.ambient, now.diffuse, now.scale, set[21], set[22],
+               set[23], set[0], set[1], set[2], set[3], set[4], set[5], set[6], set[7], set[8], set[9], set[10],
+               set[11], set[12], set[13], set[14], set[15], set[16], set[17], set[18], set[19], set[20]);
 }
 
 // The object entities' lighting (vtable 0x00A3FD90 slot 1, 0x007C1730): every CGObject_C's model goes through it

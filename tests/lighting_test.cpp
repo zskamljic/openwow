@@ -4,10 +4,13 @@
 #include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/lighting.hpp"
+#include "ow/world/m2.hpp"
 #include "ow/world/m2_animation.hpp"
 #include "ow/world/m2_lighting.hpp"
 
 #include <doctest/doctest.h>
+
+#include <glm/gtc/quaternion.hpp>
 
 #include <array>
 #include <vector>
@@ -249,6 +252,52 @@ TEST_CASE("lighting: M2 point lights and nearest-four keep the client's order") 
     CHECK(four.lights[1].color == glm::vec3(1, 1, 0));
     CHECK(four.lights[2].color == glm::vec3(0, 0, 1));
     CHECK(four.lights[3].color == glm::vec3(0, 1, 0));
+}
+
+TEST_CASE("lighting: in-world M2 lights follow the instance transform") {
+    const auto key = []<typename T>(T value) {
+        ow::formats::M2Track<T> track;
+        track.sequences.push_back({std::vector<std::uint32_t>{0}, std::vector<T>{value}});
+        return track;
+    };
+    using ow::formats::M2Vec3;
+
+    ow::formats::M2Model model;
+    model.lights.resize(2);
+    auto& point = model.lights[0];
+    point.type = 1;
+    point.position = M2Vec3{1.0f, 0.0f, 0.0f};
+    point.diffuseColor = key(M2Vec3{0.2f, 0.4f, 0.6f});
+    point.diffuseIntensity = key(3.0f);
+    // No visibility track: the client leaves such a record enabled (M2Light +0x88).
+    auto& directional = model.lights[1];
+    directional.type = 0;
+    directional.diffuseColor = key(M2Vec3{1.0f, 1.0f, 1.0f});
+    directional.diffuseIntensity = key(100.0f);
+
+    std::vector<GxPointLight> sampled;
+    const AnimTime t;
+    const std::vector<glm::mat4> noBones;
+    sampleM2PointLights(model, t, noBones, 1.0f, sampled);
+    REQUIRE(sampled.size() == 1); // the directional record cannot reach the point-light list
+    CHECK(sampled[0].position == glm::vec3(1.0f, 0.0f, 0.0f));
+    CHECK(sampled[0].color.r == doctest::Approx(0.6f));
+    CHECK(sampled[0].color.g == doctest::Approx(1.2f));
+    CHECK(sampled[0].color.b == doctest::Approx(1.8f));
+
+    // +90 degrees about z maps +x to +y; the matrix includes the instance's scale of 2.
+    const glm::mat3 turnAndScale =
+        glm::mat3_cast(glm::angleAxis(glm::radians(90.0f), glm::vec3(0.0f, 0.0f, 1.0f))) * 2.0f;
+    std::vector<GxPointLight> placed;
+    detail::placePointLights(sampled, glm::dvec3(10.0f, 20.0f, 30.0f), turnAndScale, placed);
+    REQUIRE(placed.size() == 1);
+    CHECK(placed[0].position == glm::vec3(10.0f, 22.0f, 30.0f));
+    CHECK(placed[0].color == sampled[0].color);
+
+    // A second instance's lights append: the renderer feeds every visible M2 into the same light set.
+    detail::placePointLights(sampled, glm::dvec3(-5.0f, 0.0f, 0.0f), glm::mat3(1.0f), placed);
+    REQUIRE(placed.size() == 2);
+    CHECK(placed[1].position == glm::vec3(-4.0f, 0.0f, 0.0f));
 }
 
 TEST_CASE("lighting: real M2 light records" * doctest::skip(!ow::test::clientDir())) {

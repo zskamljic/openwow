@@ -382,7 +382,10 @@ glm::vec3 rgbOf(std::uint32_t bgra) {
 
 // A light colour as the client's DayNight keeps it, one byte per channel (BGRA, alpha 0).
 std::uint32_t bgraOf(const glm::vec3& rgb) {
-    const auto byte = [](float v) { return static_cast<std::uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    // The client truncates v * 255 + 0.5 (ties up), not round-to-even.
+    const auto byte = [](float v) {
+        return static_cast<std::uint32_t>(std::floor(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f));
+    };
     return byte(rgb.b) | (byte(rgb.g) << 8) | (byte(rgb.r) << 16);
 }
 
@@ -449,7 +452,12 @@ EntityColor wmoColorAt(const WmoTriangleColors& triangle, const glm::vec3& point
         wc = 0;
     }
     if (wa < 0) {
-        const int k = (wa * wb) / (wc + wb);
+        // wb and wc are non-negative here and wa = 256 - wb - wc, so their sum is above 256, never zero.
+        const int sum = wc + wb;
+        if (sum == 0) {
+            return EntityColor{.bgra = triangle.colors[0], .blendOutdoor = (triangle.faceFlags & 0x01) != 0};
+        }
+        const int k = (wa * wb) / sum;
         wc += wa - k;
         wb += k;
         wa = 0;

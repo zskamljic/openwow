@@ -373,7 +373,9 @@ private:
     bool m_specular = true;           // the client's `specular` CVar (setSpecular)
     bool m_skyVisible = true;
     std::optional<LightState> m_sceneLight;                              // setSceneLight
-    std::vector<GxPointLight> m_scenePointLights;                        // setScenePointLights
+    std::vector<GxPointLight> m_scenePointLights;                        // setScenePointLights (the glue path)
+    std::vector<GxPointLight> m_worldPointLights;                        // this frame's in-world M2 lights
+    std::vector<GxPointLight> m_lightCandidates;                         // both sets, for nearestPointLights
     LightState m_drawnLight;                                             // drawnLight
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride

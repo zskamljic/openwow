@@ -90,6 +90,11 @@ float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags,
 bool drawsBefore(const BlendedKey& a, const BlendedKey& b);
 // Whether a doodad placed with `rotationScale` keeps its model's zfill bit (orig: CMapEntity_ModelBounds 0x007BDB10).
 bool keepsZFill(const glm::mat3& rotationScale, glm::vec3 size);
+// Places model-space M2 point lights with an instance's world transform (rotation and scale in one matrix), appending
+// them to `out`. orig: CM2Model_RegisterLights @ 0x00828A00 (bone and scene matrix) and
+// CM2Model_PrepareLights @ 0x00831AF0 (the light set is positioned at the instance).
+void placePointLights(std::span<const GxPointLight> lights, const glm::dvec3& position, const glm::mat3& rotationScale,
+                      std::vector<GxPointLight>& out);
 
 } // namespace detail
 
@@ -206,6 +211,12 @@ public:
     // `wmoDoodads`: which WMO doodads show (their groups were drawn); null shows them all.
     void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true,
                  const WmoDoodadFilter* wmoDoodads = nullptr);
+    // Appends the point lights of this frame's visible, loaded M2 instances to `out`: each model's type-1
+    // M2Light records sampled at that instance's current animation time and posed bones, then placed with its
+    // world transform. `out` is not cleared (the glue path's lights may already be there). orig: the scene light
+    // manager's nearest-four gather (FUN_0081E400 @ 0x0081E400, CGxLightSet_AddLight @ 0x00834F60), but all
+    // visible instances contribute here rather than one light set per model (docs/re/lighting.md "M2 scene lights").
+    void collectPointLights(std::vector<GxPointLight>& out) const;
     // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive) of the
     // instances prepare() selected.
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
@@ -245,6 +256,11 @@ private:
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
+    // Keeps a visible M2's current light pose while bonesFor's matrices are still current (M2 light sources).
+    void capturePointLightSource(const Instance& inst, std::int32_t boneOffset, std::uint64_t globalMs);
+    // A visible instance's per-frame particles and animated colour/transparency/texture state.
+    void updateVisibleState(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
+                            double dtMs);
     static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
                       const WmoDoodadFilter* wmoDoodads);
     struct Visible {
@@ -342,6 +358,19 @@ private:
     std::vector<Blended> m_blended;       // this frame's blended batches, back to front
     std::vector<glm::vec4> m_sortScratch; // an animated instance's sort points
     std::vector<glm::mat4> m_boneScratch;
+    // This frame's M2 light sources, captured while their posed bones are still current in prepare(). The
+    // matrices are kept flat so repeating a model costs one copy, not a new vector, and the scratch below is reused.
+    struct LightSource {
+        const Model* model;
+        glm::dvec3 position;
+        glm::mat3 rotationScale;
+        AnimTime time;
+        std::size_t boneOffset;
+        std::size_t boneCount;
+    };
+    std::vector<LightSource> m_lightSources;
+    std::vector<glm::mat4> m_lightBones;
+    mutable std::vector<GxPointLight> m_lightScratch;
     // After a unit's visit: its bones from m_boneScratch when it is the tracked one (posed), else nothing kept.
     void keepTrackedPose(UnitId id, bool posed);
     UnitId m_tracked = 0;                  // setTrackedUnit

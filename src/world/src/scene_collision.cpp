@@ -300,8 +300,8 @@ std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placem
     formats::WmoGroup::FaceBelow hit;
     for (const auto& g : wmo.groups) {
         const auto& b = g.bounds;
-        if ((g.flags & formats::wmoGroupFlag::kLinkSkip) != 0 || q.x < b[0] || q.y < b[1] || q.x > b[3] ||
-            q.y > b[4] || q.z < b[2]) {
+        if ((g.flags & formats::wmoGroupFlag::kLinkSkip) != 0 || q.x < b[0] || q.y < b[1] || q.x > b[3] || q.y > b[4] ||
+            q.z < b[2]) {
             continue;
         }
         if (const auto below = g.faceBelow({q.x, q.y, std::min(q.z, b[5])}, kSkipFaces);
@@ -314,9 +314,9 @@ std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placem
         return std::nullopt;
     }
     const glm::vec3 point(q.x, q.y, hit.z);
-    WmoEntityLink link{.z = (at.position + glm::dvec3(at.rotation * point)).z,
-                       .indoors = (best->flags & formats::wmoGroupFlag::kOutside) == 0,
-                       .color = {}};
+    WmoEntityLink link;
+    link.z = (at.position + glm::dvec3(at.rotation * point)).z;
+    link.indoors = (best->flags & formats::wmoGroupFlag::kOutside) == 0;
     if (!link.indoors) {
         return link;
     }
