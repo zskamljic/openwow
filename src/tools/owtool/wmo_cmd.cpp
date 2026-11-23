@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <format>
 #include <map>
 #include <print>
@@ -143,8 +144,14 @@ bool parsePoint(const std::vector<std::string>& args, Vec& p, float& radius) {
 
 int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     const bool near = !args.empty() && args[0] == "near";
-    if (args.size() < 2 || (args[0] != "groups" && !near) || (near && args.size() < 5)) {
-        std::println(stderr, "usage: owtool wmo (groups <root.wmo> | near <root.wmo> X Y Z [R])");
+    const bool mats = !args.empty() && args[0] == "materials";
+    const bool batches = !args.empty() && args[0] == "batches";
+    const bool colors = !args.empty() && args[0] == "colors";
+    if (args.size() < 2 || (args[0] != "groups" && !near && !mats && !batches && !colors) ||
+        (near && args.size() < 5) || (batches && args.size() < 3) || (colors && args.size() < 4)) {
+        std::println(stderr,
+                     "usage: owtool wmo (groups <root.wmo> | near <root.wmo> X Y Z [R] | materials <root.wmo> | "
+                     "batches <root.wmo> <mat> | colors <root.wmo> <group> <mat>)");
         return 2;
     }
     const std::string& rootPath = args[1];
@@ -157,6 +164,109 @@ int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::stri
     if (!root) {
         std::println(stderr, "{}: {}", rootPath, root.error());
         return 1;
+    }
+    if (mats) {
+        const auto raw = fs.read(rootPath);
+        std::vector<std::array<std::uint32_t, 16>> rawMats;
+        if (raw) {
+            const auto* b = raw->data();
+            const auto sz = raw->size();
+            for (std::size_t o = 12; o + 8 <= sz;) {
+                const std::uint32_t magic = std::uint32_t(b[o]) | (std::uint32_t(b[o+1])<<8) | (std::uint32_t(b[o+2])<<16) | (std::uint32_t(b[o+3])<<24);
+                const std::uint32_t csz = std::uint32_t(b[o+4]) | (std::uint32_t(b[o+5])<<8) | (std::uint32_t(b[o+6])<<16) | (std::uint32_t(b[o+7])<<24);
+                if (magic == 0x544D4F4Du) { // 'TMOM' on disk
+                    for (std::size_t m = o + 8; m + 64 <= o + 8 + csz && m + 64 <= sz; m += 64) {
+                        std::array<std::uint32_t, 16> v{};
+                        for (int k=0;k<16;++k) { std::memcpy(&v[k], b+m+k*4, 4); }
+                        rawMats.push_back(v);
+                    }
+                }
+                o += 8 + static_cast<std::size_t>(csz);
+                if (csz == 0) break;
+            }
+        }
+        for (std::size_t i = 0; i < root->materials.size(); ++i) {
+            const auto& m = root->materials[i];
+            std::println("mat {} flags {:#x} shader {} blend {} c1 {:#010x} c2 {:#010x} t1 {} t2 {}", i, m.flags,
+                         m.shader, m.blendMode, m.color1, m.color2, m.texture1, m.texture2);
+            if (i < rawMats.size()) {
+                const auto& v = rawMats[i];
+                std::print("  raw");
+                for (int k=0;k<16;++k) std::print(" [{}]={:#x}", k, v[k]);
+                std::println("");
+            }
+        }
+        return 0;
+    }
+    if (batches) {
+        const auto mat = ow::core::parseNumber<std::size_t>(args[2]);
+        if (!mat) {
+            std::println(stderr, "not a number: {}", args[2]);
+            return 2;
+        }
+        for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
+            const auto bytes = fs.read(groupPath(rootPath, gi));
+            if (!bytes) {
+                continue;
+            }
+            const auto g = fmt::parseWmoGroup(*bytes);
+            if (!g) {
+                continue;
+            }
+            for (std::size_t bi = 0; bi < g->batches.size(); ++bi) {
+                const auto& b = g->batches[bi];
+                if (b.material != *mat) {
+                    continue;
+                }
+                std::println("g{} flags {:#x} batch {} start {} count {} minV {} maxV {}", gi, g->flags, bi,
+                             b.startIndex, b.indexCount, b.minVertex, b.maxVertex);
+            }
+        }
+        return 0;
+    }
+    if (colors) {
+        const auto gi = ow::core::parseNumber<std::uint32_t>(args[2]);
+        const auto mat = ow::core::parseNumber<std::size_t>(args[3]);
+        if (!gi || !mat) {
+            std::println(stderr, "bad args");
+            return 2;
+        }
+        const auto bytes = fs.read(groupPath(rootPath, *gi));
+        if (!bytes) {
+            std::println(stderr, "cannot read group");
+            return 1;
+        }
+        const auto g = fmt::parseWmoGroup(*bytes);
+        if (!g) {
+            std::println(stderr, "{}", g.error());
+            return 1;
+        }
+        std::uint64_t sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
+        for (const auto& b : g->batches) {
+            if (b.material != *mat) {
+                continue;
+            }
+            const std::size_t end = std::min<std::size_t>(b.startIndex + b.indexCount, g->indices.size());
+            for (std::size_t i = b.startIndex; i < end; ++i) {
+                const auto vi = g->indices[i];
+                if (vi >= g->colors.size()) {
+                    continue;
+                }
+                const auto c = g->colors[vi];
+                sb += c & 0xFF;
+                sg += (c >> 8) & 0xFF;
+                sr += (c >> 16) & 0xFF;
+                sa += (c >> 24) & 0xFF;
+                ++n;
+            }
+        }
+        if (n == 0) {
+            std::println("no samples");
+        } else {
+            std::println("samples {} avg rgba {:.1f} {:.1f} {:.1f} {:.1f}", n, sr / double(n), sg / double(n),
+                         sb / double(n), sa / double(n));
+        }
+        return 0;
     }
     Vec p{};
     float radius = 3.0f;
