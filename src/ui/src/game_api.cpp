@@ -18,6 +18,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/combat_log.hpp"
 #include "ow/ui/game_world.hpp"
@@ -536,7 +537,7 @@ int isXPUserDisabled(lua_State* L) {
     if (self == nullptr) {
         return 0;
     }
-    lua::pushBoolean(L, (self->u32(net::uf::PLAYER_FLAGS) & 0x02000000U) != 0);
+    lua::pushBoolean(L, (self->u32(net::uf::PLAYER_FLAGS) & net::player_flag::NoXpGain) != 0);
     return 1;
 }
 
@@ -551,7 +552,7 @@ int nils3(lua_State* L) {
 int isResting(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
     const object::Object* self = world != nullptr ? world->objects().find(world->player()) : nullptr;
-    if (self == nullptr || (self->u32(net::uf::PLAYER_FLAGS) & 0x20U) == 0) {
+    if (self == nullptr || (self->u32(net::uf::PLAYER_FLAGS) & net::player_flag::Resting) == 0) {
         lua_pushnil(L);
         return 1;
     }

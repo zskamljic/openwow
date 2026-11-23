@@ -1,7 +1,7 @@
 #pragma once
 
-// UNIT_FIELD_FLAGS / UNIT_FIELD_FLAGS_2 bits (next to update_fields.hpp). AzerothCore names where the codebase
-// already uses them; addresses noted where known from RE/comments. Use these instead of local literals.
+// UNIT_FIELD_FLAGS / UNIT_FIELD_FLAGS_2 / PLAYER_FLAGS bits (next to update_fields.hpp). AzerothCore names where the
+// codebase already uses them; addresses noted where known from RE/comments. Use these instead of local literals.
 
 #include <cstdint>
 
@@ -48,4 +48,19 @@ inline constexpr std::uint32_t DisarmOffhand = 0x00000200;      // 0x200
 inline constexpr std::uint32_t DisarmRanged = 0x00000400;       // 0x400
 
 } // namespace ow::net::unit_flag2
+
+namespace ow::net::player_flag {
+
+// PLAYER_FLAGS (the client's player block +0x1008, +8). AzerothCore's PLAYER_FLAGS_* names.
+inline constexpr std::uint32_t Afk = 0x00000002;
+inline constexpr std::uint32_t Dnd = 0x00000004;
+inline constexpr std::uint32_t Gm = 0x00000008;
+inline constexpr std::uint32_t Ghost = 0x00000010;   // 0x0060F580, 0x006E0FD0
+inline constexpr std::uint32_t Resting = 0x00000020; // IsResting 0x0060DD40
+inline constexpr std::uint32_t PvP = 0x00000200;     // the tooltip's PVP_ENABLED line
+inline constexpr std::uint32_t Developer = 0x00008000;
+inline constexpr std::uint32_t CannotAttack = 0x00080000; // bit 19, CGUnit_C::CanAttack 0x00729740
+inline constexpr std::uint32_t NoXpGain = 0x02000000;     // IsXPUserDisabled 0x00614140
+
+} // namespace ow::net::player_flag
 // NOLINTEND(readability-identifier-naming) T-0440 consolidated unit flag names mirror AzerothCore/client identifiers

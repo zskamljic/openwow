@@ -352,7 +352,7 @@ int unitIsCharmed(lua_State* L) {
 
 /// A player's ghost: PLAYER_FLAGS 0x10 (orig: the type test and +0x1008 +8 bit 4 in 0x0060F580).
 bool isGhost(const object::Object& unit) {
-    return unit.type() == net::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & 0x10) != 0;
+    return unit.type() == net::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
 }
 
 // UnitIsGhost("unit") (orig: 0x0060F580).

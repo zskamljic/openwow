@@ -7,6 +7,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/chat.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 
@@ -28,9 +29,8 @@ namespace {
 
 constexpr auto kXpGain = static_cast<std::uint8_t>(net::ChatType::CombatXpGain);
 constexpr auto kLoot = static_cast<std::uint8_t>(net::ChatType::Loot);
-constexpr std::uint32_t kPlayerFlagNoXpGain = 0x02000000; // PLAYER_FLAGS bit 25, tested by 0x006E2E90 case 0x1F8
-constexpr std::uint8_t kRecruitAFriendState = 6;          // 0x0050B300 takes Exhaustion row 6 for a RaF kill
-constexpr float kRecruitAFriendQuestShare = 0.6666667f;   // 0x009FC830
+constexpr std::uint8_t kRecruitAFriendState = 6;        // 0x0050B300 takes Exhaustion row 6 for a RaF kill
+constexpr float kRecruitAFriendQuestShare = 0.6666667f; // 0x009FC830
 
 // The rest states' line keys (orig: 0x00AC7FB4, by rest state; 0 has none, 3 an empty string).
 constexpr std::array<std::string_view, 7> kExhaustionKeys = {
@@ -208,7 +208,7 @@ std::vector<ChatLineView> explorationLines(const GameWorld& world, std::uint32_t
         if (self == nullptr) {
             return out;
         }
-        if ((self->u32(uf::PLAYER_FLAGS) & kPlayerFlagNoXpGain) == 0) {
+        if ((self->u32(uf::PLAYER_FLAGS) & net::player_flag::NoXpGain) == 0) {
             ChatLineView gained; // error 0x14E: kind 0, a SYSTEM line
             gained.origin = ChatLineView::Origin::ChatError;
             gained.notice = "ERR_ZONE_EXPLORED_XP";

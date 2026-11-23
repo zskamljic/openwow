@@ -27,7 +27,6 @@ namespace uf = net::uf;
 namespace {
 
 // PLAYER_FLAGS 0x10: a ghost (the server's PLAYER_FLAGS_GHOST); 0x006E0FD0 runs 0x006DF710 when it toggles.
-constexpr std::uint32_t kPlayerFlagGhost = 0x10;
 // UNIT_FIELD_FLAGS bits 0x80 and 0x100, whose change 0x0073C330 treats as a reaction change.
 constexpr std::uint32_t kUnitFlagsReaction = net::unit_flag::ReactionChange;
 // The first field of each of the 25 quest log slots (5 fields each): 0x006DF370 is registered on it.
@@ -117,7 +116,7 @@ Session::QuestGiverTriggers Session::questGiverTriggers(const net::UpdateBlock& 
             add(QuestGiverTrigger::Refresh);
         } else if (!self) {
             continue;
-        } else if (index == uf::PLAYER_FLAGS && ((value ^ old) & kPlayerFlagGhost) != 0) {
+        } else if (index == uf::PLAYER_FLAGS && ((value ^ old) & net::player_flag::Ghost) != 0) {
             add(QuestGiverTrigger::GhostToggled);
         } else if (queryField(index)) {
             add(QuestGiverTrigger::Query);

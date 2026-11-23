@@ -9,6 +9,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
@@ -742,7 +743,7 @@ std::vector<Line> unitLines(const FrameScript& script, const GameWorld& world, c
         kind = creatureKind(script, world, *creature);
     }
     lines.push_back({.left = unitLevelLine(script, unitLevelText(world, unit, player), kind)});
-    if (player && (unit.u32(uf::PLAYER_FLAGS) & 0x200) != 0) {
+    if (player && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::PvP) != 0) {
         lines.push_back({.left = script.globalText("PVP_ENABLED")});
     }
     // A dead unit's looters from SMSG_LOOT_LIST (unit +0xC40, +0xC48): "Master Looter: name", "Looter: name", each

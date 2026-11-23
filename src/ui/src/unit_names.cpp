@@ -28,7 +28,6 @@ namespace schema = db::schema;
 
 constexpr std::uint8_t kStandFlagCreep = 0x2;            // UNIT_FIELD_BYTES_1 byte 2
 constexpr std::uint8_t kPvpFlagged = 0x1, kFfaPvp = 0x8; // UNIT_FIELD_BYTES_2 byte 1
-constexpr std::uint32_t kPlayerFlagAfk = 0x2, kPlayerFlagDnd = 0x4, kPlayerFlagGm = 0x8, kPlayerFlagDev = 0x8000;
 constexpr std::uint32_t kTypeCritter = 8, kTypeTotem = 11, kTypeNonCombatPet = 12, kTypeBeast = 1;
 constexpr std::uint32_t kEffectSummon = 28; // Spell.dbc effect SUMMON
 constexpr std::uint8_t kGenderFemale = 1;
@@ -195,16 +194,16 @@ std::string playerPrefixes(const object::Object& unit, const UnitNameStrings& st
     const std::uint32_t flags = unit.u32(uf::PLAYER_FLAGS);
     std::string text;
     // 0x006DC8D0 also shows <AFK> on us while the client's own AFK flag (0x00BCEFEC) is up; openwow keeps none.
-    if (has(flags, kPlayerFlagAfk)) {
+    if (has(flags, net::player_flag::Afk)) {
         text += strings("CHAT_FLAG_AFK");
     }
-    if (has(flags, kPlayerFlagDnd)) {
+    if (has(flags, net::player_flag::Dnd)) {
         text += strings("CHAT_FLAG_DND");
     }
-    if (has(flags, kPlayerFlagGm) && !has(flags, kPlayerFlagDev)) {
+    if (has(flags, net::player_flag::Gm) && !has(flags, net::player_flag::Developer)) {
         text += strings("CHAT_FLAG_GM");
     }
-    if (has(flags, kPlayerFlagDev)) {
+    if (has(flags, net::player_flag::Developer)) {
         text += "<Dev>";
     }
     return text;

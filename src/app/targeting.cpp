@@ -189,9 +189,6 @@ constexpr std::uint8_t kPvpFlagged = 0x1;
 constexpr std::uint8_t kDuelFlagged = 0x2;
 constexpr std::uint8_t kFreeForAll = 0x4;
 constexpr std::uint8_t kSanctuary = 0x8;
-// PLAYER_FLAGS, from +0x1008 + 8 in the client: the ghost bit and the bit 19 that stops an attack.
-constexpr std::uint32_t kPlayerFlagGhost = 0x10;
-constexpr std::uint32_t kPlayerFlagCannotAttack = 0x080000;
 
 [[nodiscard]] bool isPlayer(const Object& o) { return o.type() == net::ObjectTypeId::Player; }
 [[nodiscard]] bool playerControlled(const Object& o) {
@@ -228,10 +225,10 @@ constexpr std::uint32_t kPlayerFlagCannotAttack = 0x080000;
 // state is not kept.
 [[nodiscard]] bool flagsAllowAttack(const Object& unit, const Object& target) {
     namespace flag = net::unit_flag;
-    if (isPlayer(unit) && (unit.u32(uf::PLAYER_FLAGS) & kPlayerFlagCannotAttack) != 0) {
+    if (isPlayer(unit) && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::CannotAttack) != 0) {
         return false;
     }
-    if (isPlayer(target) && (target.u32(uf::PLAYER_FLAGS) & kPlayerFlagGhost) != 0) {
+    if (isPlayer(target) && (target.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0) {
         return false;
     }
     const std::uint32_t selfFlags = unit.u32(uf::UNIT_FIELD_FLAGS);

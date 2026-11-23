@@ -110,6 +110,8 @@ RULES = [
          rx(r"ObjectTypeId::Unit\s*\|\|[^;]*ObjectTypeId::Player|ObjectTypeId::Player\s*\|\|[^;]*ObjectTypeId::Unit"),
          "a unit or a player: use ow::object::isUnit (object/unit.hpp) (see T-0482)", dirs=("src",),
          exempt=("src/object/include/ow/object/unit.hpp",)),
+    Rule("player-flag-literal", rx(r"PLAYER_FLAGS\)\s*&\s*0x"),
+         "a PLAYER_FLAGS bit by its number: use net::player_flag (ow/net/unit_flags.hpp, see T-0495)", dirs=("src",)),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")

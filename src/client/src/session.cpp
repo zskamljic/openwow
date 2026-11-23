@@ -9,6 +9,7 @@
 #include "ow/net/chat.hpp"
 #include "ow/net/movement.hpp"
 #include "ow/net/stand_state.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp" // net::uf:: the update field ids
 #include "ow/net/update_object.hpp"
 #include "ow/object/quest_giver.hpp"
@@ -2159,9 +2160,8 @@ bool Session::dead() const {
 // same field - its own update handler compares PLAYER_FLAGS against 0x10 before it allows a release
 // or a resurrect.
 bool Session::ghost() const {
-    constexpr std::uint32_t kGhostFlag = 0x10;
     const auto* self = m_objects.find(playerGuid());
-    return (self != nullptr) && (self->u32(net::uf::PLAYER_FLAGS) & kGhostFlag) != 0;
+    return (self != nullptr) && (self->u32(net::uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
 }
 
 void Session::checkLifeState(std::uint32_t now) {
