@@ -137,9 +137,17 @@ int unitName(lua_State* L) {
     if (guid == 0 || guid == kNoUnit) {
         return pushNils2(L);
     }
+    // orig: 0x0060E740: a unit we have answers its own name; one out of sight, its party (or raid, battleground)
+    // record's (0x00513CB0, the name SMSG_GROUP_LIST sent), else the player name cache (0x0067D770, which asks the
+    // server and answers "Unknown" until then). Not done: a pet's guid goes to the pet name cache (0x0067EA30).
+    const GameWorld* world = lua::worldOf(L);
     std::string_view name;
     if (const auto* unit = unitOf(L, token)) {
-        name = lua::worldOf(L)->name(*unit);
+        name = world->name(*unit);
+    } else {
+        const auto party = world->partyMembers();
+        const auto member = std::ranges::find(party, guid, &net::PartyMember::guid);
+        name = member != party.end() ? std::string_view(member->name) : world->playerName(guid);
     }
     if (name.empty()) {
         lua_getglobal(L, "UNKNOWNOBJECT"); // the client's localised global string (0x00819D40)
@@ -152,6 +160,31 @@ int unitName(lua_State* L) {
     }
     lua_pushnil(L);
     return 2;
+}
+
+// UnitInRange("unit") (orig: 0x00612F10): 1 when the unit is one we have, ourselves or a member of our group
+// (Unit_IsSelfOrGroupMember), and within 40 yards (0x00A0FF3C) of the unit our controls move; nil otherwise.
+int unitInRange(lua_State* L) {
+    constexpr double kRange = 40.0;
+    const char* token = lua::checkString(L, 1, "Usage: UnitInRange(\"unit\")");
+    const GameWorld* world = lua::worldOf(L);
+    const auto* unit = world != nullptr ? unitOf(L, token) : nullptr;
+    if (unit == nullptr) {
+        return lua::pushFlag(L, false);
+    }
+    const auto party = world->partyMembers();
+    const bool group =
+        unit->guid() == world->player() || std::ranges::contains(party, unit->guid(), &net::PartyMember::guid);
+    const auto mover = world->activeMover() != 0 ? world->activeMover() : world->player();
+    const auto* from = group ? world->objects().find(mover) : nullptr;
+    if (from == nullptr) {
+        return lua::pushFlag(L, false);
+    }
+    const auto a = unit->position();
+    const auto b = from->position();
+    const double d =
+        std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y), static_cast<double>(a.z - b.z));
+    return lua::pushFlag(L, d < kRange);
 }
 
 // UnitHealth("unit") (orig: 0x0060EB60): the health (the predicted value with predictedHealth on, which is the
@@ -692,6 +725,7 @@ constexpr auto kUnitGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitExists", .func = unitExists},
     {.name = "UnitGUID", .func = unitGuid},
     {.name = "UnitName", .func = unitName},
+    {.name = "UnitInRange", .func = unitInRange},
     {.name = "UnitHealth", .func = unitHealth},
     {.name = "UnitHealthMax", .func = unitHealthMax},
     {.name = "UnitPower", .func = unitPower},

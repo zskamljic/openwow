@@ -884,6 +884,7 @@ address	name	status	signature	reimpl	notes
 0x00513700	GameUI_AutoLootThisClick	understood	bool __cdecl(void)	ow::app::Hud::rightClickLoot	autoLootDefault (0x00BD0914+0x30) flipped while IsModifiedClick("AUTOLOOTTOGGLE"); read by CGUnit_C_OnRightClick and the corpse/GO right-clicks (T-0331)
 0x00513740	Item_LockByGuid	understood	void __cdecl(uint64 item)		sets item +0x394 bit 0 (0x00706FE0: ITEM_LOCK_CHANGED 0x96, ITEM_LOCKED 0x27B) and refreshes the action slots (0x005AA470); not kept in ours (T-0368)
 0x00513770	Item_UnlockByGuid	understood	void __cdecl(uint64 item)		clears item +0x394 bit 0 (0x00707020: ITEM_LOCK_CHANGED 0x96, ITEM_UNLOCKED 0x27C); not kept in ours (T-0368)
+0x00513CB0	Group_FindMemberRecord	understood	void* __cdecl(uint64* guid)	ow::ui unit_api.cpp unitName	the party record (0x0052BF80), else 0x00572850, else 0x00549860; +8 the name (T-0513)
 0x00513EA0	MirrorTimer_StopAll	understood	void __cdecl(void)	ow::client::Session::onNewWorld	Fires MIRROR_TIMER_STOP (0x162) for types 0..2 and clears the slots at 0x00BD0B80 (type := 3). Called from 0x006E6020 when the object is the active player (docs/protocol/mirror-timer.md)
 0x00514050	CGUnit_C::IsFriendlyTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) >= 4, or flag 0x4000000 of this+0x964 +0xC. Used by CanAttack 0x00729740
 0x00514080	CGUnit_C::IsHostileTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) <= 1 (CALL 0x007251C0, SETLE)
@@ -2904,7 +2905,7 @@ address	name	status	signature	reimpl	notes
 0x0060E4E0	Script_GetArmorPenetration	reimpl	void __cdecl(void* L)	ow::ui getArmorPenetration (stat_api.cpp)	Lua registration entry "GetArmorPenetration"; table 0x00ad21d8; matched the original on 3 characters; min(bonus(24),100) (T-0348, docs/re/paperdoll.md)
 0x0060E560	Script_GetAttackPowerForStat	reimpl	void __cdecl(void* L)	ow::ui getAttackPowerForStat (stat_api.cpp)	Lua registration entry "GetAttackPowerForStat"; table 0x00ad21d8; matched the original on 3 characters; 0x006D7070 (T-0348, docs/re/paperdoll.md)
 0x0060E630	Script_UnitGUID	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitGUID"; table 0x00ad21d8
-0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8
+0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8; no object: the group record name (0x00513CB0), else the name cache 0x0067D770 (pets 0x0067EA30, not done) (T-0513)
 0x0060E9A0	Script_UnitPVPName	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "UnitPVPName"; table 0x00ad21d8
 0x0060EA60	Script_UnitXP	named	void __cdecl(void* L)		Lua registration entry "UnitXP"; table 0x00ad21d8
 0x0060EAE0	Script_UnitXPMax	named	void __cdecl(void* L)		Lua registration entry "UnitXPMax"; table 0x00ad21d8
@@ -2980,7 +2981,7 @@ address	name	status	signature	reimpl	notes
 0x00612CB0	Script_GetExpertisePercent	reimpl	void __cdecl(void* L)	ow::ui getExpertisePercent (stat_api.cpp)	Lua registration entry "GetExpertisePercent"; table 0x00ad21d8; matched the original on 3 characters; * 0.25 (T-0348, docs/re/paperdoll.md)
 0x00612D50	Script_ReportPlayerIsPVPAFK	named	void __cdecl(void* L)		Lua registration entry "ReportPlayerIsPVPAFK"; table 0x00ad21d8
 0x00612E20	Script_PlayerIsPVPInactive	named	void __cdecl(void* L)		Lua registration entry "PlayerIsPVPInactive"; table 0x00ad21d8
-0x00612F10	Script_UnitInRange	named	void __cdecl(void* L)		Lua registration entry "UnitInRange"; table 0x00ad21d8
+0x00612F10	Script_UnitInRange	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp unitInRange	Lua registration entry "UnitInRange"; table 0x00ad21d8; 1 for a unit we have that is us or a group member, within 40 yd (0x00A0FF3C) of the active mover (T-0513)
 0x00613020	Script_GetRuneCooldown	named	void __cdecl(void* L)		Lua registration entry "GetRuneCooldown"; table 0x00ad21d8
 0x00613140	Script_GetRuneCount	named	void __cdecl(void* L)		Lua registration entry "GetRuneCount"; table 0x00ad21d8
 0x006131E0	Script_GetRuneType	named	void __cdecl(void* L)		Lua registration entry "GetRuneType"; table 0x00ad21d8

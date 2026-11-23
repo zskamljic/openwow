@@ -225,6 +225,37 @@ TEST_CASE("a party member's name resolves without an object (0x0060A630)") {
     CHECK(ui.eval("out = tostring(UnitInParty('Owgrpb')) .. '/' .. tostring(UnitInParty('party1'))") == "1/1");
 }
 
+TEST_CASE("a unit out of sight: its name from the group list or the name cache, UnitInRange (T-0513)") {
+    constexpr std::uint64_t kMate = 0x0000000000000042ull;
+    constexpr std::uint64_t kNear = 0x0000000000000043ull;
+    constexpr std::uint64_t kStranger = 0x0000000000000044ull;
+    UnitUi ui;
+    auto& w = ui.world;
+    w.party[0] = {.name = "Owshield", .guid = kMate, .status = 1};
+    w.party[1] = {.name = "Owplain", .guid = kNear, .status = 1};
+    w.playerNames[kStranger] = "Faraway";
+    // orig: 0x0060E740 asks the group record (0x00513CB0) when the object is not there, then the name cache.
+    CHECK(ui.eval("out = UnitName('party1')") == "Owshield");
+    w.targetGuid = kStranger;
+    CHECK(ui.eval("out = UnitName('target')") == "Faraway");
+    // UnitInRange (0x00612F10): only a group member we have, within 40 yards of our mover; else nil.
+    CHECK(ui.eval("out = tostring(UnitInRange('party1'))") == "nil"); // not in sight
+    const auto place = [&](std::uint64_t guid, float x) {
+        ow::net::UpdateBlock create;
+        create.type = ow::net::UpdateType::CreateObject2;
+        create.guid = guid;
+        create.objectType = ow::net::ObjectTypeId::Player;
+        create.movement = ow::net::MovementBlock{};
+        create.movement->position = ow::net::Vec3{.x = x, .y = 0.0f, .z = 0.0f};
+        w.manager.apply(create);
+    };
+    place(kPlayer, 0.0f);
+    place(kNear, 39.0f);
+    place(kMate, 41.0f);
+    CHECK(ui.eval("out = tostring(UnitInRange('party2')) .. '/' .. tostring(UnitInRange('party1'))") == "1/nil");
+    CHECK(ui.eval("out = tostring(UnitInRange('player'))") == "1");
+}
+
 TEST_CASE("unit functions answer from the objects") {
     UnitUi ui;
     ui.world.targetGuid = kWolf;
