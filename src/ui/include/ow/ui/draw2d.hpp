@@ -81,9 +81,10 @@ private:
 // without a GPU.
 class GlyphAtlas {
 public:
-    // Texels a side: the glue screens' font sizes with their full character maps, and an outline font for each
-    // outlined one (T-0246, T-0389).
-    static constexpr std::uint32_t kSize = 2048;
+    // Texels a side: the UI's font sizes with their full character maps, and an outline font for each outlined one
+    // (T-0246, T-0389). FontStrings are rasterised at their effective scale (T-0478), so the sizes grow with the
+    // screen: FrameXML used 57.6% of 2048x2048 at 720 lines and needs about 1.6 times that at 1200 (T-0500).
+    static constexpr std::uint32_t kSize = 4096;
 
     GlyphAtlas();
     // How a font is rasterised.
@@ -101,7 +102,7 @@ public:
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize, FontOptions options);
     [[nodiscard]] std::span<const std::uint8_t> pixels() const { return m_pixels; }
     // Texels reached by the shelf packer (including the padding and the unused rest of the last shelf):
-    // 4 MiB minus this is what is still free.
+    // kSize x kSize minus this is what is still free.
     [[nodiscard]] std::size_t usedTexels() const { return (static_cast<std::size_t>(m_penY) * kSize) + m_penX; }
     // The texel solid rects sample, in uv.
     [[nodiscard]] static glm::vec2 solidUv() { return glm::vec2(0.5f / static_cast<float>(kSize)); }
@@ -137,7 +138,7 @@ public:
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize);
     std::expected<Font, std::string> addFont(std::span<const std::byte> ttf, float pixelSize,
                                              GlyphAtlas::FontOptions options);
-    // How much of the 2048x2048 glyph atlas the fonts added so far occupy (T-0389).
+    // How much of the kSize x kSize glyph atlas the fonts added so far occupy (T-0389).
     [[nodiscard]] std::size_t glyphTexelsUsed() const { return m_glyphs.usedTexels(); }
     // Uploads the atlas: call once, after the last addFont(). Until then nothing is drawn.
     std::expected<void, std::string> build(gx::Uploader& uploader);
