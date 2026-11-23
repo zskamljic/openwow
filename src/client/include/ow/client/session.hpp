@@ -833,6 +833,10 @@ public:
     }
     // Every unit that is attacking something, and what: read by the presenter to animate swings.
     const AttackTargets& attacks() const { return m_attacks; }
+    // The object left the world, either through SMSG_DESTROY_OBJECT or an OUT_OF_RANGE_OBJECTS block. The client
+    // frees it with the same vtable destructor in both cases (0x004D7610 / 0x004D7230, docs/protocol/update-object.md),
+    // so both paths drop the same per-guid state here. Also removes the object itself.
+    void objectGone(std::uint64_t guid);
 
     struct ThreatList {
         std::uint64_t highest = 0;

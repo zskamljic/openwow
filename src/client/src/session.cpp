@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace ow::client {
 
@@ -54,6 +55,15 @@ auto cachedQuery(Cache& cache, Key key, Send send) -> const Cache::mapped_type::
         send();
     }
     return it->second && it->second->found ? &*it->second : nullptr;
+}
+
+// The client's out-of-range reader frees each object with the same destructor as SMSG_DESTROY_OBJECT
+// (ClntObjMgr_ReadOutOfRangeBlock 0x004D7230 / the 0x0AA handler 0x004D7610, docs/protocol/update-object.md),
+// so its Session state goes with it too - not just the object.
+void outOfRangeGone(Session& session, const net::UpdateBlock& block) {
+    for (const auto guid : block.guids) {
+        session.objectGone(guid);
+    }
 }
 
 template <class Cache, class Packet, class Parser, class Key, class Report>
@@ -624,6 +634,10 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
         return;
     }
     for (const auto& b : *blocks) {
+        if (b.type == net::UpdateType::OutOfRange) {
+            outOfRangeGone(*this, b);
+            continue;
+        }
         // The field callbacks run as each block is applied, so a later block sees what an earlier one did.
         const auto triggers = questGiverTriggers(b);
         m_objects.apply(b, now);
@@ -710,6 +724,30 @@ void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t now) {
     }
 }
 
+void Session::objectGone(std::uint64_t guid) {
+    m_objects.destroy(guid);
+    m_spells.forget(guid); // casts and channels, and the auras the app's AuraFades follows
+    // The client keeps a unit's attack target on the unit itself, so it goes with the object.
+    m_attacks.erase(guid);
+    m_threatState.lists.erase(guid);
+    // The quest-giver and taxi-node status live on the unit, as does its looter list (+0xC40/+0xC48).
+    m_questGiverStatus.erase(guid);
+    m_taxiNodeStatus.erase(guid);
+    m_lootLists.erase(guid);
+    m_vehicleIds.erase(guid);
+    m_parkedMovers.erase(guid);
+    // The control bit is on the unit too (0x0071C930, docs/re/vehicles.md): a guid that comes back must not
+    // still look controlled. The mover is left alone here; applyControl owns that transition.
+    m_controlled.erase(guid);
+    // An aura update for this guid in the same batch must not resurrect the app's per-unit visuals after the
+    // object presenter has forgotten it (SpellState::forget drops the queued update too).
+    std::erase(m_auraUpdates, guid);
+    // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
+    if (guid == playerGuid()) {
+        m_mirrorTimers = {};
+    }
+}
+
 void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     auto destroyed = net::parseDestroyObject(p.payload);
     if (!destroyed) {
@@ -721,23 +759,9 @@ void Session::onDestroyObject(const net::WorldPacket& p, std::uint32_t) {
     // One of our items going: its destructor (0x0070AFC0) asks the givers again when a quest needs it.
     const auto* gone = m_objects.find(destroyed->guid);
     const std::uint32_t ownEntry = gone != nullptr && ownItem(*gone) ? gone->u32(net::uf::OBJECT_FIELD_ENTRY) : 0;
-    m_objects.destroy(destroyed->guid);
+    objectGone(destroyed->guid);
     if (ownEntry != 0) {
         questItemChanged(ownEntry);
-    }
-    m_spells.forget(destroyed->guid);
-    // The client keeps a unit's attack target on the unit itself, so it goes with the object.
-    m_attacks.erase(destroyed->guid);
-    m_threatState.lists.erase(destroyed->guid);
-    // The quest-giver status lives on the unit, so it goes with it.
-    m_questGiverStatus.erase(destroyed->guid);
-    m_taxiNodeStatus.erase(destroyed->guid);
-    m_lootLists.erase(destroyed->guid); // unit +0xC40/+0xC48 go with the unit
-    m_vehicleIds.erase(destroyed->guid);
-    m_parkedMovers.erase(destroyed->guid);
-    // Our own player going away stops every mirror timer (0x006E6020 -> MirrorTimer_StopAll 0x00513EA0).
-    if (destroyed->guid == playerGuid()) {
-        m_mirrorTimers = {};
     }
 }
 
@@ -1164,13 +1188,21 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_teleport = tp;
     // World_LoadPending (0x00403B70) passes on every roll not answered yet (0x006FAFD0).
     passAllLootRolls();
+    // The whole old map goes, so every object on it takes its Session state with it as a destroy would.
+    std::vector<std::uint64_t> oldObjects;
+    m_objects.forEach([&](const object::Object& o) { oldObjects.push_back(o.guid()); });
+    for (const auto guid : oldObjects) {
+        objectGone(guid);
+    }
     m_lootLists.clear();
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
     m_threatState.lists.clear();
-    m_mirrorTimers = {}; // our player object goes too, and with it the timers (see onDestroyObject)
+    m_mirrorTimers = {}; // our player object goes too, and with it the timers (see objectGone)
     m_vehicleIds.clear();
     m_parkedMovers.clear();
+    m_controlled.clear(); // a pending control update may name a guid we never created
+    m_auraUpdates.clear();
     m_pendingControl.reset();
     m_seat.reset();
     m_boarding.reset();

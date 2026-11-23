@@ -202,7 +202,8 @@ public:
             update.value;
     }
     [[nodiscard]] const SpellModifiers& modifiers() const { return m_modifiers; }
-    // The unit is gone (SMSG_DESTROY_OBJECT): its cast and auras with it.
+    // The unit is gone (SMSG_DESTROY_OBJECT or an out-of-range block): its cast, auras and queued aura updates
+    // go with it.
     void forget(std::uint64_t guid);
 
     // Our own cast request: the counter the server's answers will echo (1..255, as the client wraps it).

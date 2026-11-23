@@ -143,6 +143,18 @@ bytes, so a wrong layout is an error rather than a position that is quietly wron
 MovementInfo (an earlier version of this file said it was): it is a spline with its own layout,
 see [movement.md](movement.md).
 
+### Out of range frees the object like a destroy (T-0483)
+
+`NetClient_HandleUpdateObject` (0x004D73A0) reads the block count, peeks at the first block's type and calls
+`ClntObjMgr_ReadOutOfRangeBlock` (0x004D7230) when it is 4; that is why `ClntObjMgr_ReadUpdateBlocks`
+(0x004D7050) has no case 4. Both the out-of-range reader and the 0x0AA handler (0x004D7610) then look each guid
+up with `FUN_004D4BB0` and run the same removal sequence: vtable +0x10 destructor (argument 0 out of range,
+1 destroyed), `FUN_007433D0` (the current-unit check) and `FUN_00743420`, the vtable +4 callback, then
+`FUN_004D6FC0`. The out-of-range path also does battlefield cleanup (`FUN_0054ABF0` when
+`g_activeBattlefieldInstanceType == 4`) and reads the guid list a second time; the destroy path additionally
+calls `FUN_00729220` for a died item with an owner. The shared destructor is why `Session::objectGone` drops
+the same state for both: an object that leaves through `UPDATE_OBJECT` is really gone, not hidden.
+
 ## Packed rotation (UPDATEFLAG_ROTATION, gameobjects)
 
 A unit quaternion in 64 bits with `w` implied: **x** in bits 42..63 (22-bit signed, / 2^21), **y** in bits

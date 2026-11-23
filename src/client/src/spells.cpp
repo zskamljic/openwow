@@ -415,6 +415,9 @@ void SpellState::forget(std::uint64_t guid) {
     if (m_auras.erase(guid) != 0) {
         ++m_auraGeneration;
     }
+    // The app's AuraFades reads the updates this frame after the object presenter has forgotten a removed
+    // object: a queued update for a gone guid would put its per-unit fade state back.
+    std::erase(m_auraUpdates, guid);
 }
 
 std::uint8_t SpellState::nextCastCount() {

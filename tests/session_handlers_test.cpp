@@ -18,6 +18,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -582,6 +583,62 @@ TEST_CASE("session: SMSG_AURA_UPDATE_ALL replaces the unit's whole aura list") {
     REQUIRE(auras->contains(5));
     CHECK(auras->at(5).slot.spellId == 57);
     CHECK(auras->at(5).slot.caster == SessionFixture::kSelf); // read from the guid this time
+}
+
+TEST_CASE("session: an out-of-range unit loses the state a destroyed unit loses") {
+    SessionFixture f;
+    auto& s = f.session();
+    const auto populate = [&] {
+        f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+        ow::core::ByteWriter attack;
+        attack.put(kWolf).put(SessionFixture::kSelf); // the wolf is attacking us
+        f.deliver(opcode::SMSG_ATTACKSTART, std::move(attack).data());
+        ow::core::ByteWriter aura;
+        ow::net::writePackedGuid(aura, kWolf);
+        aura.put(std::uint8_t{3}).put(std::uint32_t{133});
+        aura.put(std::uint8_t{ow::net::aura_flag::Negative | ow::net::aura_flag::NotCaster})
+            .put(std::uint8_t{80})
+            .put(std::uint8_t{0});
+        f.deliver(opcode::SMSG_AURA_UPDATE, std::move(aura).data());
+        ow::core::ByteWriter control;
+        ow::net::writePackedGuid(control, kWolf);
+        control.put(std::uint8_t{1});
+        f.deliver(opcode::SMSG_CLIENT_CONTROL_UPDATE, std::move(control).data());
+        REQUIRE(s.objects().find(kWolf) != nullptr);
+        REQUIRE(s.attackTargetOf(kWolf) == SessionFixture::kSelf);
+        REQUIRE(s.spells().aurasOf(kWolf) != nullptr);
+        REQUIRE(s.controls(kWolf));
+    };
+    const auto gone = [&] {
+        CHECK(s.objects().find(kWolf) == nullptr);
+        CHECK(s.attackTargetOf(kWolf) == 0);
+        CHECK(s.spells().aurasOf(kWolf) == nullptr);
+        CHECK_FALSE(s.controls(kWolf)); // the control bit is on the unit (0x0071C930)
+        // The app's AuraFades must not be recreated from an update queued before the unit left.
+        CHECK(std::ranges::find(s.auraUpdates(), kWolf) == s.auraUpdates().end());
+    };
+
+    populate();
+    // UPDATE_OBJECT with an OUT_OF_RANGE_OBJECTS block (update type 4, one packed guid).
+    ow::core::ByteWriter outOfRange;
+    outOfRange.put(std::uint32_t{1}).put(static_cast<std::uint8_t>(ow::net::UpdateType::OutOfRange));
+    outOfRange.put(std::uint32_t{1});
+    ow::net::writePackedGuid(outOfRange, kWolf);
+    f.deliver(opcode::SMSG_UPDATE_OBJECT, std::move(outOfRange).data());
+    gone();
+
+    // The same guid walking back in starts empty.
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_HEALTH, 50}});
+    CHECK(s.attackTargetOf(kWolf) == 0);
+    CHECK(s.spells().aurasOf(kWolf) == nullptr);
+    CHECK_FALSE(s.controls(kWolf));
+
+    // SMSG_DESTROY_OBJECT leaves the same state behind in neither path.
+    populate();
+    ow::core::ByteWriter destroy;
+    destroy.put(kWolf).put(std::uint8_t{0});
+    f.deliver(opcode::SMSG_DESTROY_OBJECT, std::move(destroy).data());
+    gone();
 }
 
 TEST_CASE("session: SMSG_SPELLNONMELEEDAMAGELOG and SMSG_PERIODICAURALOG are combat events") {
