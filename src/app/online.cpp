@@ -650,8 +650,35 @@ void ObjectPresenter::forgetUnseen(world::World& world) {
     });
 }
 
-void ObjectPresenter::fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world,
-                               std::uint32_t now) {
+namespace {
+
+// CGUnit_C's vtable +0xE4 (0x00716650), which CGObject_C_PostInit (0x00744A50) asks whether a new unit fades in:
+// not with UNIT_FLAG2 0x20 (instantly appear), UNIT_FLAG 0x2 or UNIT_FIELD_BYTES_1 byte 2 bit 0x2; one carried by a
+// vehicle or a player (0x0074B8B0's guid test) only when that carrier is a unit we have. The client then also reads
+// the seat's VehicleSeat.dbc field +8 and the vehicle's own running fade (+0xC4); openwow fades such a passenger in.
+bool fadesIn(const object::Object& o, const object::ObjectManager& objects) {
+    namespace uf = net::uf;
+    if ((o.u32(uf::UNIT_FIELD_FLAGS_2) & 0x20) != 0 ||
+        (o.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::NonAttackable) != 0 ||
+        (o.byte(uf::UNIT_FIELD_BYTES_1, 2) & 0x2) != 0) {
+        return false;
+    }
+    const auto& seat = o.vehicleSeat();
+    const std::uint64_t carrier = seat ? seat->vehicle : 0;
+    const auto high = static_cast<std::uint32_t>(carrier >> 32);
+    const bool vehicleOrPlayer =
+        (high & 0xF0F00000U) == 0xF0500000U || ((high & 0xF0000000U) == 0 && (carrier & 0xF07FFFFFFFFFFFFFULL) != 0);
+    if (!vehicleOrPlayer) {
+        return true;
+    }
+    const auto* by = objects.find(carrier);
+    return by != nullptr && object::isUnit(*by);
+}
+
+} // namespace
+
+void ObjectPresenter::fadeUnit(const object::Object& o, const object::ObjectManager& objects, std::uint32_t unit,
+                               Tint& tint, world::World& world, std::uint32_t now) {
     namespace uf = net::uf;
     if (const auto displayId = o.u32(uf::UNIT_FIELD_DISPLAYID); m_fades.newDisplay(o.guid(), displayId)) {
         float opacity = 1.0f; // orig: 0x00715B50: CreatureDisplayInfo's alpha / 255, 1 without a record
@@ -662,7 +689,7 @@ void ObjectPresenter::fadeUnit(const object::Object& o, std::uint32_t unit, Tint
                           (1.0f / 255.0f);
             }
         }
-        m_fades.display(o.guid(), displayId, opacity, now);
+        m_fades.display(o.guid(), displayId, opacity, now, fadesIn(o, objects));
     }
     const float alpha = m_fades.alpha(o.guid(), now);
     if (unit == 0 || (unit == tint.unit && alpha == tint.alpha)) {
@@ -672,7 +699,8 @@ void ObjectPresenter::fadeUnit(const object::Object& o, std::uint32_t unit, Tint
     tint = Tint{.unit = unit, .alpha = alpha};
 }
 
-void ObjectPresenter::fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit) {
+void ObjectPresenter::fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit,
+                                std::uint8_t cameraFade) {
     namespace uf = net::uf;
     const auto now = session.now();
     const auto* self = session.objects().find(session.playerGuid());
@@ -681,14 +709,24 @@ void ObjectPresenter::fadeUnits(const client::Session& session, world::World& wo
         m_fades.auraUpdate(guid, session.spells().aurasOf(guid), m_catalog, vision, now);
     }
     if (self != nullptr) {
-        fadeUnit(*self, playerUnit, m_selfTint, world, now);
+        // 0x004F8660: the camera's fade goes to the unit it looks at, which is us; in a vehicle (a unit carrying us,
+        // not a ship) the client asks the vehicle first (0x0074C650 / 0x00748040), which openwow leaves out: no fade.
+        const auto& seat = self->vehicleSeat();
+        const auto* carrier = seat ? session.objects().find(seat->vehicle) : nullptr;
+        const std::uint8_t fade = carrier != nullptr && object::isUnit(*carrier) ? std::uint8_t{255} : cameraFade;
+        if (fade != m_selfCameraFade) {
+            log::debug("objects: the camera fades us to {}", fade);
+            m_selfCameraFade = fade;
+        }
+        m_fades.setCameraFade(self->guid(), fade);
+        fadeUnit(*self, session.objects(), playerUnit, m_selfTint, world, now);
     }
     for (auto& [guid, shown] : m_shown) {
         if (shown.unit == 0) {
             continue;
         }
         if (const auto* o = session.objects().find(guid); o != nullptr && object::isUnit(*o)) {
-            fadeUnit(*o, shown.unit, shown.tint, world, now);
+            fadeUnit(*o, session.objects(), shown.unit, shown.tint, world, now);
         }
     }
 }
@@ -971,7 +1009,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // The session only knows our seat, so other passengers are attached by ObjectPresenter::syncObject.
     scene.setPlayerVehicleSeat(ownVehicleSeat(session, objects, scene));
     scene.placePlayerUnit();
-    objects.fadeUnits(session, *world, scene.playerUnit());
+    objects.fadeUnits(session, *world, scene.playerUnit(), player->cameraFade());
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.
     const auto me = session.playerGuid();

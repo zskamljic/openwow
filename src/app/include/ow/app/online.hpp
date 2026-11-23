@@ -91,7 +91,9 @@ public:
     SpellVisuals& spells() { return m_spells; }
     // Each unit's model alpha (AuraFades: the display's opacity and its auras' state kits), ours included. Call after
     // sync, so the units are there.
-    void fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit);
+    // `cameraFade`: the camera's fade of our own unit (world::PlayerController::cameraFade, T-0420).
+    void fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit,
+                   std::uint8_t cameraFade = 255);
     std::size_t count() const { return m_shown.size(); }
     // A transport gameobject drawn as a movable WMO, as sync last placed it: the frame its passengers live in (the
     // client's GO+0x1A8 matrix, Transport_GetMatrix 0x0074B430) and its own time, which our movement packets carry
@@ -151,7 +153,8 @@ private:
         std::uint32_t vehicleSeatParent = 0;
         std::uint16_t vehicleSeatAnimation = 0xFFFF;
     };
-    void fadeUnit(const object::Object& o, std::uint32_t unit, Tint& tint, world::World& world, std::uint32_t now);
+    void fadeUnit(const object::Object& o, const object::ObjectManager& objects, std::uint32_t unit, Tint& tint,
+                  world::World& world, std::uint32_t now);
     struct Pose {
         glm::dvec3 position{};
         glm::quat rotation{};
@@ -204,6 +207,7 @@ private:
     SpellVisuals m_spells;
     AuraFades m_fades;
     Tint m_selfTint;
+    std::uint8_t m_selfCameraFade = 255;              // the last camera fade of our unit, for the log
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
     std::optional<SelfEmote> m_selfEmote;
     // syncSelf's: the look our unit has (or is loading), from which update fields, and the model being loaded.

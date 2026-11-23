@@ -205,6 +205,24 @@ at the surface, so the two did not stand at the same height (fixed by the client
 at 54.561). A GM `.summon` of an offline character
 writes the summoner's exact position into it, which is how both stood on the same spot submerged.
 
+## The fade as it closes in (T-0420)
+
+At the end of `Camera_Update` (`0x00606F90`) the camera fades the unit it looks at: d = the distance after collision
+minus the near clip (`+0x38`, 0.2). From `0x00A1E308` (1.8315) on it is 255; at or under `0x00A1E344` (1/360) it is
+0; between, `0x008CA080`'s cosine blend `(1 - cos(t·pi)) / 2 × 255` of t = (d - end) / (start - end), rounded to
+even. While the distance is under the pivot height (`+0x128`) and the pitch (`+0x120`, positive looks down) is under
+`0x00A1EA7C` (-68 degrees: looking up from below), the start is divided by ((-pi/2 - pitch) × `0x00A1EA78` (-2.6043))²
+unless that factor is under 2^-22. In the barber shop (`0x00BD19B8`) the start is a third. `0x004F8660` passes the
+byte to `CGUnit_C_SetCameraFadeAlpha` (`0x00737390`), which keeps it at `+0xCB` (and passes it to a vehicle's
+passengers); the M2 alpha is `+0xCB` × the fade byte / 65025 (`0x0071AC30`). Left out by openwow: the barber shop, a
+vehicle's start and end from its model bounds and the vehicle checks of `0x004F8660`, and the timed fade of a view
+change (camera flag 0x40000000 with 0x8000 or the sign bit, over `+0x274` ms).
+
+Checked (Owcastbar in Goldshire, 1920x1200): the original zoomed to 1.4994 yards (camera +0x118; pitch 0.1745,
+pivot 1.8643) and ours at its 1.5-yard minimum (fade byte 205, logged at -v as "the camera fades us to") show the robe
+equally see-through (`.re-cache/T-0420/cmp-crop.png`). openwow: `world::cameraProximityFade` (player.cpp),
+`PlayerController::cameraFade`, `AuraFades::setCameraFade`. The script function `wheel(n)` zooms ours.
+
 ## openwow
 
 `PlayerController::camera` (`src/world/src/player.cpp`) does steps 1 to 4 with the client's constants:

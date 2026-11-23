@@ -10,6 +10,7 @@ namespace ow::app {
 
 namespace {
 constexpr std::int32_t kDefaultFadeMs = 1000; // orig: 0x0071ABE0, a node without a fade of its own
+constexpr std::int32_t kFadeInMs = 1000;      // orig: CGObject_C_PostInit 0x00744A50, when vtable +0xE4 says so
 } // namespace
 
 void ObjectFade::fadeTo(float alpha, std::int32_t ms, std::uint32_t now) {
@@ -117,7 +118,7 @@ void AuraFades::auraUpdate(std::uint64_t unit, const std::flat_map<std::uint8_t,
     }
 }
 
-void AuraFades::display(std::uint64_t unit, std::uint32_t displayId, float opacity, std::uint32_t now) {
+void AuraFades::display(std::uint64_t unit, std::uint32_t displayId, float opacity, std::uint32_t now, bool fadeIn) {
     auto& u = m_units[unit];
     if (u.shown && u.displayId == displayId) {
         return;
@@ -125,23 +126,27 @@ void AuraFades::display(std::uint64_t unit, std::uint32_t displayId, float opaci
     u.displayId = displayId;
     u.opacity = opacity;
     if (!u.shown) {
-        // Not modelled: the fade in of a new object (CGObject_C_PostInit 0x00744A50).
+        // orig: CGObject_C_PostInit 0x00744A50: FadeAlpha(vtable +0xE8 (the display's opacity), 1000 ms or 0) from
+        // the constructor's 0. An aura's node that came first (ours, not the client's order) is kept in the product.
         u.shown = true;
         const double alpha = static_cast<double>(opacity) * (u.nodes.empty() ? 1.0 : u.nodes.front().alpha);
-        u.fade.fadeTo(static_cast<float>(alpha), 0, now);
+        u.fade.fadeTo(static_cast<float>(alpha), fadeIn ? kFadeInMs : 0, now);
         return;
     }
     refade(u, now);
 }
+
+void AuraFades::setCameraFade(std::uint64_t unit, std::uint8_t alpha) { m_units[unit].camera = alpha; }
 
 float AuraFades::alpha(std::uint64_t unit, std::uint32_t now) {
     const auto it = m_units.find(unit);
     if (it == m_units.end()) {
         return 1.0f;
     }
-    // orig: 0x0071AC30: M2 alpha (+0x178) = the camera's fade byte (+0xCB, 0x00737390; not modelled: 255) times
-    // this one, / 65025.
-    return static_cast<float>(it->second.fade.step(now)) / 255.0f;
+    // orig: 0x0071AC30: M2 alpha (+0x178) = the camera's fade byte (+0xCB, 0x00737390) times this one, times the
+    // float 1/65025 (0x00A34C10).
+    const auto fade = it->second.fade.step(now);
+    return static_cast<float>(it->second.camera) * static_cast<float>(fade) * (1.0f / 65025.0f);
 }
 
 } // namespace ow::app

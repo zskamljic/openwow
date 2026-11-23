@@ -181,6 +181,12 @@ enum class SwimState : std::uint8_t {
     Under,   // swimming, below the surface
 };
 
+// Camera_Update's fade of the unit the camera looks at (orig: 0x00606F90 -> 0x004F8660 ->
+// CGUnit_C_SetCameraFadeAlpha 0x00737390; docs/re/camera.md "The fade as it closes in"): from the camera's distance
+// after collision less its near clip, 255 from 1.8315 yards on, 0 within 1/360, a cosine blend between. Looking up
+// from under the pivot height (pitch past 68 degrees) stretches the start. `pitch` is ours (positive looks up).
+[[nodiscard]] std::uint8_t cameraProximityFade(float distance, float pitch, float pivotHeight);
+
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per session; members grouped by what they do
 class PlayerController {
 public:
@@ -419,6 +425,8 @@ public:
     [[nodiscard]] float cameraPitch() const noexcept { return m_cameraPitch; }
     // The window's width / height: the shape of the camera's frustum test (T-0214).
     void setCameraAspect(float aspect) { m_cameraAspect = aspect; }
+    // The fade the last camera() gives the unit it looks at (0..255; 255: far enough), see cameraProximityFade().
+    [[nodiscard]] std::uint8_t cameraFade() const noexcept { return m_cameraFade; }
 
 private:
     // moveOnGround()'s cut of a rising sub-move at the step height while climbing (`z` where it starts); nothing
@@ -436,6 +444,7 @@ private:
     float m_runSpeed = kRunSpeed, m_walkSpeed = kWalkSpeed, m_backwardSpeed = kBackwardSpeed, m_turnRate = kTurnRate;
     float m_eyeHeight = 1.8f;
     float m_cameraDistance = 6.0f;
+    std::uint8_t m_cameraFade = 255;
     // The steps of update().
     void steer(float dt, const PlayerInput& in);
     [[nodiscard]] glm::vec2 groundVelocity(float fwd, float side, bool walk) const;

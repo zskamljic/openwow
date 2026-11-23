@@ -108,6 +108,11 @@ int luaHover(lua_State* L) {
     return 0;
 }
 
+int luaWheel(lua_State* L) {
+    actions(L).calls.emplace_back(TestScript::Wheel{static_cast<float>(luaL_checknumber(L, 1))});
+    return 0;
+}
+
 // The calls taking one string: key, type, ui, say, yell, interact.
 template <class Call> int luaText(lua_State* L) {
     const char* text = luaL_checkstring(L, 1);
@@ -246,13 +251,14 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using P = TestScript::Press;
-    const std::array<std::pair<const char*, lua_CFunction>, 32> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 33> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
             {"click", luaClick},
             {"right_click", luaRightClick},
             {"hover", luaHover},
+            {"wheel", luaWheel},
             {"key", luaText<TestScript::Key>},
             {"type", luaText<TestScript::Type>},
             {"ui", luaText<TestScript::Ui>},

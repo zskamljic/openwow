@@ -29,7 +29,8 @@ public:
 private:
     std::uint32_t m_start = 0;
     std::int32_t m_duration = 0; // 0: not fading
-    std::uint8_t m_current = 255, m_from = 255, m_target = 255;
+    // As the object's constructor (0x00745E60) leaves them: transparent, so a new object fades in.
+    std::uint8_t m_current = 0, m_from = 0, m_target = 0;
 };
 
 class AuraFades {
@@ -40,8 +41,11 @@ public:
     void auraUpdate(std::uint64_t unit, const std::flat_map<std::uint8_t, client::Aura>* auras, VisualCatalog& catalog,
                     std::uint8_t auraVision, std::uint32_t now);
     // The unit's display (UNIT_FIELD_DISPLAYID) and its CreatureDisplayInfo opacity, 0..1. A unit seen the first time
-    // takes its alpha at once; a new display fades to it (orig: 0x0073E410 -> 0x0071ABE0).
-    void display(std::uint64_t unit, std::uint32_t displayId, float opacity, std::uint32_t now);
+    // fades in from nothing over a second, or takes its alpha at once without `fadeIn` (CGObject_C_PostInit
+    // 0x00744A50, fadesIn()); a new display fades to it (orig: 0x0073E410 -> 0x0071ABE0).
+    void display(std::uint64_t unit, std::uint32_t displayId, float opacity, std::uint32_t now, bool fadeIn = true);
+    // The camera's fade of the unit it looks at (orig: CGUnit_C_SetCameraFadeAlpha 0x00737390, +0xCB), 0..255.
+    void setCameraFade(std::uint64_t unit, std::uint8_t alpha);
     // Whether display() would change anything (so the opacity is looked up only then).
     [[nodiscard]] bool newDisplay(std::uint64_t unit, std::uint32_t displayId) const {
         const auto it = m_units.find(unit);
@@ -65,6 +69,7 @@ private:
         bool shown = false; // display() has run
         float opacity = 1.0f;
         ObjectFade fade;
+        std::uint8_t camera = 255; // +0xCB
     };
     static void drop(Unit& u, std::uint32_t spellId);
     static void refade(Unit& u, std::uint32_t now);

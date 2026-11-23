@@ -102,9 +102,20 @@ auras, faded to (`ow::app::AuraFades`; an invisible player at half alpha: spell 
 
 openwow diffs each aura update against the slot handles instead of reading the packet's two passes, so an aura the
 vision test held back is tried again on any later update of the unit (the client retries it only when its slot is in
-an update). Not done: the camera-proximity fade (+0xCB stays 255), a new object's fade in (`CGObject_C_PostInit`),
-SpellVisual[1], a kit held back by `0x0072AF60` (kit flag 1), a kit with flag 0x400 (the alpha goes to the model at
+an update). The camera-proximity fade and a new unit's fade in are T-0420's (below). Not done: SpellVisual[1], a kit held back by `0x0072AF60` (kit flag 1), a kit with flag 0x400 (the alpha goes to the model at
 `CGUnit_C+0xB4`), SpellPriority between two auras in one slot, and the state kits' other effects. The tint goes
 through `World::setUnitTint` (its children too); drawn as one layer by the zfill depth prepass (docs/re/m2-scene.md, T-0468). Checked on Owshield with `.aura
 44856` in Elwynn (T-0419, 2026-11-18): torso against the road beside it 44/23 in the original, 60/30 in ours
 (red; the same ratio). Ours is about 25% brighter overall with or without the aura: scene lighting, not the unit.
+
+**A new unit fades in** (T-0420): the constructor (`0x00745E60`) leaves the fade byte 0 and `+0xCB` 255;
+`CGObject_C_PostInit` (`0x00744A50`) then fades to the display's opacity (vtable +0xE8) over 1000 ms when vtable
++0xE4 says so, else at once. For units that is `0x00716650`: no fade with UNIT_FIELD_FLAGS_2 0x20 (instantly appear),
+UNIT_FIELD_FLAGS 0x2 or UNIT_FIELD_BYTES_1 byte 2 bit 0x2; a unit carried by a vehicle or a player (`0x0074B8B0`: the
+movement's transport guid is of type 0xF050 or a player) fades only when that carrier is a unit we have (and then the
+seat's VehicleSeat +8 sign and the carrier's own running fade `+0xC4` decide, which openwow does not read: it fades
+in). A unit that leaves and comes back fades in again. openwow: `AuraFades::display(..., fadeIn)` with
+`fadesIn()` (online.cpp). Not compared live (the second-long fade is hard to catch in a capture); doctests.
+
+**The camera's fade** (`+0xCB`, `CGUnit_C_SetCameraFadeAlpha` `0x00737390`): docs/re/camera.md "The fade as it
+closes in".

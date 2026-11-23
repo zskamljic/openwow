@@ -70,6 +70,9 @@ public:
     struct Hover {
         glm::vec2 at;
     };
+    struct Wheel {
+        float steps; // positive: away from the user (zooms in), as SDL's wheel y
+    };
     struct Key {
         std::string name;
     };
@@ -108,8 +111,8 @@ public:
         std::uint32_t action;
     };
     enum class Press : std::uint8_t { Tab, Attack, Loot, Release, Sit };
-    using Action = std::variant<Click, RightClick, Hover, Key, Type, Ui, Say, Yell, Whisper, Interact, InteractGuid,
-                                Cast, Slot, Pet, SetAction, Press>;
+    using Action = std::variant<Click, RightClick, Hover, Wheel, Key, Type, Ui, Say, Yell, Whisper, Interact,
+                                InteractGuid, Cast, Slot, Pet, SetAction, Press>;
 
     // What the script asked for since the last step.
     struct Actions {

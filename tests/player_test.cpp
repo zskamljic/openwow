@@ -1493,3 +1493,17 @@ TEST_CASE("player: water walking makes flag-4 liquid surfaces walkable ground (T
     run(pc, kNoKeys, world, 1.0f);
     CHECK(pc.position().z == doctest::Approx(-10.0f).epsilon(0.1));
 }
+
+// T-0420: Camera_Update's fade of the unit it looks at (0x00606F90 -> 0x004F8660). Expected bytes from the formula
+// evaluated separately (float32 steps, the x87 cosine blend, round to even): 1.8315 yards past the 0.2 near clip is
+// the start, 1/360 the end; looking up past 68 degrees from under the pivot height divides the start by
+// ((pi/2 - pitch) x 2.6043)^2.
+TEST_CASE("camera: the fade as the camera closes in on the unit") {
+    using ow::world::cameraProximityFade;
+    CHECK(cameraProximityFade(2.1f, 0.0f, 1.7f) == 255);
+    CHECK(cameraProximityFade(0.2f, 0.0f, 1.7f) == 0);
+    CHECK(cameraProximityFade(1.1f, 0.0f, 1.7f) == 124);
+    CHECK(cameraProximityFade(0.5f, 0.0f, 1.7f) == 16);
+    CHECK(cameraProximityFade(1.0f, 1.4f, 1.7463f) == 5); // steep: the start is 9.26 yards
+    CHECK(cameraProximityFade(1.0f, 1.4f, 0.5f) == 102);  // above the pivot height: no stretch
+}

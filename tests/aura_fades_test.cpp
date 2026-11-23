@@ -55,6 +55,8 @@ constexpr std::uint64_t kUnit = 0x3EC;
 
 TEST_CASE("aura fades: the object fade byte") {
     ObjectFade f;
+    CHECK(f.step(0) == 0); // the constructor's (0x00745E60)
+    f.fadeTo(1.0f, 0, 0);
     CHECK(f.step(0) == 255);
     f.fadeTo(0.5f, 1000, 100); // round(0.5 * 255) = 128, linear from 255 over 1000 ms
     CHECK(f.step(100) == 255);
@@ -73,7 +75,7 @@ TEST_CASE("aura fades: a state kit's alpha, newest first, gone with its aura") {
     catalog.addAlphaSpell(44856, 0.5f); // kit 3450's: alpha 0.5, no fade of its own (1000 ms)
     catalog.addAlphaSpell(100, 0.2f, 200);
     AuraFades fades;
-    fades.display(kUnit, 49, 1.0f, 0);
+    fades.display(kUnit, 49, 1.0f, 0, false);
     CHECK(fades.alpha(kUnit, 0) == doctest::Approx(1.0f));
 
     Slots slots;
@@ -106,9 +108,9 @@ TEST_CASE("aura fades: the display's opacity") {
     catalog.addAlphaSpell(44856, 0.5f);
     AuraFades fades;
     CHECK(fades.alpha(kUnit, 0) == doctest::Approx(1.0f)); // never seen
-    // Seen the first time: its opacity at once (CreatureDisplayInfo alpha 153 = 0.6).
+    // Seen the first time without the fade in: its opacity at once (CreatureDisplayInfo alpha 153 = 0.6).
     CHECK(fades.newDisplay(kUnit, 7));
-    fades.display(kUnit, 7, 153.0f * (1.0f / 255.0f), 0);
+    fades.display(kUnit, 7, 153.0f * (1.0f / 255.0f), 0, false);
     CHECK_FALSE(fades.newDisplay(kUnit, 7));
     CHECK(fades.alpha(kUnit, 0) == doctest::Approx(153.0f / 255.0f));
     // The opacity times the kit's alpha: float(0.6 * 0.5) * 255 = 76.5000030, stored as a float 76.5 (0x00744037
@@ -129,7 +131,7 @@ TEST_CASE("aura fades: what plays no alpha") {
     catalog.addAlphaSpell(3, 0.0f);
     catalog.visuals[4] = SpellVisualData{}; // no state kit
     AuraFades fades;
-    fades.display(kUnit, 49, 1.0f, 0);
+    fades.display(kUnit, 49, 1.0f, 0, false);
     Slots slots;
     put(slots, 0, 1);
     put(slots, 1, 2);
@@ -162,4 +164,27 @@ TEST_CASE("aura fades: the invisibility kit from the DBCs" * doctest::skip(!ow::
     REQUIRE(kit->unitAlpha.has_value());
     CHECK(kit->unitAlpha->alpha == doctest::Approx(0.5f));
     CHECK(kit->unitAlpha->fadeMs == 0);
+}
+
+// T-0420: CGObject_C_PostInit (0x00744A50) fades a new object in from the constructor's 0 over 1000 ms; the camera's
+// byte (CGUnit_C_SetCameraFadeAlpha 0x00737390, +0xCB) multiplies the fade byte (0x0071AC30: x 1/65025).
+TEST_CASE("aura fades: a new unit fades in, and the camera's byte scales it") {
+    AuraFades fades;
+    fades.display(kUnit, 49, 1.0f, 1000);
+    CHECK(fades.alpha(kUnit, 1000) == doctest::Approx(0.0f));
+    CHECK(fades.alpha(kUnit, 1500) == doctest::Approx(127.0f / 255.0f)); // 0 + 255 * 500 / 1000, toward 0
+    CHECK(fades.alpha(kUnit, 2000) == doctest::Approx(1.0f));
+    // A display at 0.6: from 0 to round(0.6 * 255) = 153.
+    fades.display(kUnit + 1, 7, 153.0f * (1.0f / 255.0f), 0);
+    CHECK(fades.alpha(kUnit + 1, 250) == doctest::Approx(38.0f / 255.0f)); // 153 * 250 / 1000
+    CHECK(fades.alpha(kUnit + 1, 1000) == doctest::Approx(153.0f / 255.0f));
+    // Leaving and coming back fades in again.
+    fades.forget(kUnit);
+    fades.display(kUnit, 49, 1.0f, 5000);
+    CHECK(fades.alpha(kUnit, 5000) == doctest::Approx(0.0f));
+
+    fades.setCameraFade(kUnit, 128);
+    CHECK(fades.alpha(kUnit, 6000) == doctest::Approx(128.0f * 255.0f / 65025.0f));
+    fades.setCameraFade(kUnit, 0);
+    CHECK(fades.alpha(kUnit, 6000) == doctest::Approx(0.0f));
 }

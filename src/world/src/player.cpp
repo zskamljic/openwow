@@ -885,6 +885,37 @@ void PlayerController::setCameraPitch(float pitch) {
     m_cameraPitchTarget.reset();
 }
 
+// orig: Camera_Update @ 0x00606F90 (the fade part, before 0x004F8660). The barber shop's third of the start
+// (0x00BD19B8), a vehicle's start and end from its model's bounds, and the timed fade of a view change (flag
+// 0x40000000) are not done: openwow has no barber shop, and the vehicle and view-change paths are left out.
+std::uint8_t cameraProximityFade(float distance, float pitch, float pivotHeight) {
+    constexpr float kFadeStart = 0x1.d4dd32p+0f;  // 0x00A1E308 (1.8315)
+    constexpr float kFadeEnd = 0x1.6c16c2p-9f;    // 0x00A1E344 (1/360)
+    constexpr float kSteepPitch = -0x1.2fd3bp+0f; // 0x00A1EA7C (-68 degrees, the client's sign: positive looks down)
+    constexpr float kSteepScale = -0x1.4d5b7p+1f; // 0x00A1EA78 (-2.6043)
+    constexpr float kQuarterTurn = -std::numbers::pi_v<float> / 2.0f; // 0x009F1FF4
+    const float clientPitch = -pitch;
+    float start = kFadeStart;
+    if (distance < pivotHeight && clientPitch < kSteepPitch) {
+        const float steep = (kQuarterTurn - clientPitch) * kSteepScale;
+        if (kAngleEpsilon <= std::abs(steep)) {
+            start = start / (steep * steep);
+        }
+    }
+    const float d = distance - kCameraNearClip;
+    if (!(d < start)) {
+        return 255;
+    }
+    if (d <= kFadeEnd) {
+        return 0;
+    }
+    // 0x008CA080: a + (b - a) * (1 - cos(t * pi)) / 2 in x87 precision, then rounded to nearest even.
+    const float t = (d - kFadeEnd) / (start - kFadeEnd); // passed on as a float
+    const long double blend =
+        (1.0L - std::cos(static_cast<long double>(t) * std::numbers::pi_v<float>)) * 0.5L * 255.0L;
+    return static_cast<std::uint8_t>(std::clamp(std::llrint(blend), 0LL, 255LL));
+}
+
 // orig: the camera's collision @ 0x00605D60 (docs/re/camera.md). First a ray up from kCameraMinHeight to
 // the pivot lowers the pivot under a low ceiling; then the camera is pulled in along the view: a ray,
 // then the frustum test, then 1/9 yard more if either moved it. Water stops all three, from either side,
@@ -942,6 +973,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
         }
         distance = pulledIn(m_cameraDistance, distance, kCameraMargin, 0.0f);
     }
+    m_cameraFade = cameraProximityFade(distance, m_cameraPitch, pivot);
     glm::vec3 eye = from + back * distance;
     if (distance > 0.0f && !m_waterTriangles.empty()) {
         eye = offWater(eye, from, back, distance);

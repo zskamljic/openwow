@@ -223,6 +223,14 @@ bool deliverWorldInput(const Script::Action& call, ow::app::Hud& hud, ow::app::G
         hud.rightClickAt(r->at.x, r->at.y);
     } else if (const auto* h = std::get_if<Script::Hover>(&call)) { // T-0259
         hud.hoverAt(h->at.x, h->at.y);
+    } else if (const auto* w = std::get_if<Script::Wheel>(&call)) { // T-0420: through the event queue, as a wheel
+        SDL_Event e{};
+        e.type = SDL_EVENT_MOUSE_WHEEL;
+        e.wheel.y = w->steps;
+        SDL_GetMouseState(&e.wheel.mouse_x, &e.wheel.mouse_y); // where hover() left the pointer
+        if (!SDL_PushEvent(&e)) {
+            ow::log::warn("script wheel(): {}", SDL_GetError());
+        }
     } else if (const auto* k = std::get_if<Script::Key>(&call)) { // T-0328: the frames and the bindings
         if (frames == nullptr || !frames->pressKey(k->name)) {
             ow::log::info("script key({}): nothing took it", k->name);

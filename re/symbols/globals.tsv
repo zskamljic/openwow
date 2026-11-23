@@ -27,13 +27,17 @@ address	name	status	type	notes
 0x00A12098	kOneThird	understood	float	1/3: the special effect fade, k = 1 - t/3 (0x007E9670, T-0411); CGUnit_C_UpdateSwimState: the swimmer jumps out under 1/3 yard above the swim-start depth (T-0318)
 0x00A12FD0	g_questGreyLevelDiff	understood	int[20]	levels under ours a quest turns grey, by our level / 5: 4,4,5,5,6,6,7,7,8... (0x0058ABA0) (T-0334)
 0x00A1C4A0	kQuestGreenRange	understood	int[20]	GetQuestGreenRange by level/5 (0x005E2860) (T-0327)
+0x00A1E308	kCameraFadeStart	understood	float	1.8315: the camera fades its target below this distance past the near clip (Camera_Update, T-0420)
 0x00A1E310	kCameraMaxFov	understood	float	3.1241393: CCamera_GetFov's upper clamp
 0x00A1E324	kCameraMinHeight	understood	float	5/6: the camera pivot never drops below this above the target (Camera_Collide)
+0x00A1E344	kCameraFadeEnd	understood	float	1/360: at or under this distance past the near clip the target is invisible (Camera_Update, T-0420)
 0x00A1E34C	kCameraTooClose	understood	float	0.001: Camera_FrustumPullIn's bound for distance - near (below it the distance becomes 0) and for a zero view
 0x00A1E354	kCameraMargin	understood	float	1/9: how far the camera keeps from a hit, up and along the view (Camera_Collide)
 0x00A1E8D4	kSunAngleScale	understood	float	0.32 - multiplies the interpolated light band value to get the sun angle in radians (T-0411) the value is 0x3EA2F983 = 1/pi; FFX_PolarCoords 0x007E8380 scales acos by it
 0x00A1EA24	kCameraWaterLift	understood	float	2/9: the water margin of the camera: a unit is at the surface while depth <= height - this (Camera_WaterState), the pivot stays this far over the water (Camera_Collide, flag 0x100000) and the camera this far from the water line (Camera_KeepOffWaterLine). Was kCameraFlyingPivotLift (guess)
 0x00A1EA74	kCameraFrustumScale	understood	float	1.75: the near-plane quad is tested at 1.0 and this scale (Camera_FrustumPullIn)
+0x00A1EA78	kCameraFadeSteepScale	understood	float	-2.6043: the steep-pitch stretch of the fade start (Camera_Update, T-0420)
+0x00A1EA7C	kCameraFadeSteepPitch	understood	float	-68 degrees (client sign): below it, looking up, the fade start stretches (Camera_Update, T-0420)
 0x00A2E868	kWmoFogPortalRange	understood	float	25: portals farther than this do not count for the WMO fog depth (0x007D77C0)
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
@@ -744,6 +748,7 @@ address	name	status	type	notes
 0x00BD1970	g_partyLootMaster	named	uint64	Master looter guid (lo at +0, hi at +4), set by 0x0052BD90. T-0467
 0x00BD1988	g_partyHeaderBytes	named	uint8[3]	Our own subgroup, member flags and role from the SMSG_GROUP_LIST header (0x006D8Dxx), also cleared by 0x0052D6E0. T-0467
 0x00BD1998	g_partyOldMemberCount	understood	uint8	Count of members in the previous group list, set by 0x0052BD60; 0x0052D410 refreshes our player once per new member while this is 0. T-0467 docs/protocol/group.md
+0x00BD19B8	g_barberShopOpen	named	uint8_t	cleared by 0x0052E9F0 (BARBER_SHOP_CLOSE); a third of the camera fade start while set (T-0420)
 0x00BE5D68	g_spellStealMask	named	uint32_t	dispel-type bits the player can steal (SpellBook_AddSpell; UnitAura isStealable 0x0053D680) (T-0345)
 0x00BE5D6C	g_skinSpells	understood	uint32_t[4]	the known spell whose first effect is SKINNING (0x5F), by EffectMiscValue 0..3 (skinning, herbs, mining, engineering); written by SpellBook_AddSpell, zeroed by 0x0053FAD0 and SpellBook_Clear; read by 0x0053BCE0 (T-0369)
 0x00BE5D7C	g_skinPlayerSpell	named	uint32_t	the known spell whose first effect is 0x74 (Remove Insignia 22027): what 0x0053BCE0 gives for a player or a corpse (T-0369)
