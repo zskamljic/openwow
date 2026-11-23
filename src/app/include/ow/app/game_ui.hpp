@@ -193,6 +193,7 @@ public:
     [[nodiscard]] const net::ItemStats* cachedItem(std::uint32_t entry) const override;
     // Spells and action bars (T-0328): the HUD's SpellBar (its checks, cooldowns and spellbook) and the session.
     [[nodiscard]] double seconds(std::uint32_t clockMs) const override;
+    [[nodiscard]] double combatLogTime(std::uint32_t clockMs) const override;
     [[nodiscard]] std::optional<ui::SpellView> spell(std::uint32_t id) const override;
     [[nodiscard]] const ui::SpellBook* spellBook() const override;
     [[nodiscard]] ui::ShapeshiftFormState shapeshiftFormState(std::size_t index) const override;
@@ -234,6 +235,12 @@ public:
     void castSpell(std::uint32_t spellId) override;
     bool stopCasting() override;
     bool stopTargeting() override;
+    [[nodiscard]] bool hasAuraSpell(std::uint64_t unit, std::uint32_t spellId) const override;
+    [[nodiscard]] bool spellTargeting() const override;
+    [[nodiscard]] bool spellCanTargetItem() const override;
+    void spellTargetItem(std::uint64_t item) override;
+    void replaceEnchant() override;
+    [[nodiscard]] std::optional<std::pair<std::string, std::string>> takeReplaceEnchant() override;
     bool clearTarget() override;
     void clearTargetGuid(std::uint64_t guid) override;
     void followUnit(std::string_view text, std::optional<std::uint64_t> token) override;
@@ -292,7 +299,10 @@ private:
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;               // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;                    // likewise
     const db::Database* m_db = nullptr;                                             // null: none
-    mutable ui::ReputationState m_reputation;                                       // rebuilt when the standings change
+    // The combat log's clock base (orig: 0x007538A0 keeps time() at 0x00CA138C and the client clock at 0x00CA1388).
+    double m_combatLogEpoch = 0.0;
+    std::uint32_t m_combatLogClock = 0;
+    mutable ui::ReputationState m_reputation; // rebuilt when the standings change
     mutable std::uint64_t m_reputationVersion = 0;
     mutable bool m_reputationLoaded = false;
     mutable bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents

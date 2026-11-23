@@ -62,7 +62,9 @@ struct Fixture : UiFixture {
 
 TEST_CASE("combat log: guids, event names and the enchantment types") {
     using namespace ow::ui;
-    CHECK(combatLogGuid(0x123456789ABCDEF0ULL) == "0x123456789abcdef0");
+    // Upper case: 0x0074D0D0 adds 0x37 to a digit over 9, and the original's COMBAT_LOG_EVENT_UNFILTERED for Owdk
+    // reads "0x000000000000042E" (T-0522).
+    CHECK(combatLogGuid(0x123456789ABCDEF0ULL) == "0x123456789ABCDEF0");
     CHECK(combatLogGuid(3) == "0x0000000000000003");
     CHECK(parseCombatLogGuid("0x123456789abcdef0") == 0x123456789ABCDEF0ULL);
     CHECK(parseCombatLogGuid("123456789ABCDEF0") == 0x123456789ABCDEF0ULL);

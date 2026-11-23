@@ -664,7 +664,7 @@ UnitState SpellBar::self(const client::Session& session, const world::PlayerCont
 std::optional<PlaceState> SpellBar::placeState(const client::Session& session, const world::PlayerController* player,
                                                const std::optional<glm::vec3>& place) {
     const auto* info = m_targeting ? m_book.find(*m_targeting) : nullptr;
-    if (info == nullptr) {
+    if (info == nullptr || !info->wantsLocation()) {
         return std::nullopt;
     }
     return app::placeState(*info, self(session, player), place);
@@ -673,7 +673,7 @@ std::optional<PlaceState> SpellBar::placeState(const client::Session& session, c
 std::optional<PlaceCircle> SpellBar::placeCircle(const client::Session& session, const world::PlayerController* player,
                                                  PlaceState state) {
     const auto* info = m_targeting ? m_book.find(*m_targeting) : nullptr;
-    if (info == nullptr) {
+    if (info == nullptr || !info->wantsLocation()) {
         return std::nullopt;
     }
     return app::placeCircle(*info, self(session, player), state);
@@ -876,11 +876,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);
         return;
     }
-    // A ground spell waits for a place (castAt); the cursor shows it (the HUD).
-    if (info->wantsLocation()) {
-        log::debug("spellbar: {} waits for a place", info->name);
-        m_targeting = spellId;
-        m_targetingItem = item;
+    if (waitForTarget(*info, item)) {
         return;
     }
 
@@ -890,6 +886,26 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         targets.unit = to->self ? session.playerGuid() : target.guid;
     }
     send(session, player, *info, me, targets, item);
+}
+
+// An item spell waits for an item (targetItem): no unit settles its pending mask (0x0080BC80 takes item bits only from
+// an item). Not done: a HELD_ITEM_ONLY spell (Attributes 0x200) cast by a player takes the wielded weapon that fits
+// instead (0x0080C790's loop over the effects of 0x36, inventory slots 15 and 16). A ground spell waits for a place
+// (castAt); the cursor shows it (the HUD).
+bool SpellBar::waitForTarget(const SpellInfo& info, const std::optional<ItemCast>& item) {
+    if (info.wantsItem()) {
+        if ((info.attributes[0] & kAttr0HeldItemOnly) != 0) {
+            log::info("spellbar: {} takes the wielded weapon, which is not done yet", info.name);
+        }
+        log::debug("spellbar: {} waits for an item", info.name);
+    } else if (info.wantsLocation()) {
+        log::debug("spellbar: {} waits for a place", info.name);
+    } else {
+        return false;
+    }
+    m_targeting = info.id;
+    m_targetingItem = item;
+    return true;
 }
 
 // A cast in progress (SPELL_IN_PROGRESS), then the cooldown (orig: Spell_C_CheckCast @ 0x00739650: NOT_READY, or
@@ -1168,6 +1184,11 @@ void SpellBar::refusedAutoRepeat(client::Session& session, std::uint32_t spellId
 
 // orig: Spell_C_TargetLocation @ 0x0080C340 (placeTargets).
 void SpellBar::castAt(client::Session& session, world::PlayerController* player, const glm::dvec3& place) {
+    // orig: 0x00527360 hands a world point only to a spell that wants one (0x007FD750: mask & 0x60).
+    if (const auto* waiting = m_targeting ? m_book.find(*m_targeting) : nullptr;
+        waiting != nullptr && !waiting->wantsLocation()) {
+        return;
+    }
     const auto spellId = std::exchange(m_targeting, std::nullopt);
     const auto item = std::exchange(m_targetingItem, std::nullopt);
     const auto* info = spellId.has_value() ? m_book.find(*spellId) : nullptr;
@@ -1250,6 +1271,95 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
          ItemCast{.place = place, .flags = stats->flags, .learns = learnedSpell(*stats), .entry = entry});
 }
 
+bool SpellBar::targetingItem() const {
+    const auto* info = m_targeting ? m_book.find(*m_targeting) : nullptr;
+    return info != nullptr && info->wantsItem();
+}
+
+// orig: 0x005210D0 (docs/re/spell-rules.md "Item targets"): an item that is not there, or a spell that no longer
+// waits for one, does nothing; each enchanting effect checks the item (refuseEnchantTarget); then
+// Spell_C_ApplyPendingTarget (0x0080BC80) puts the item in the targets (flag 0x10) and sends the cast. A click
+// ReplaceEnchant confirms skips the checks. Not checked: the effects 127 and 158 (the item's prospecting and milling
+// flags, its skill and stack count) and a use-spell enchantment on an item that has a use spell (0xAA).
+void SpellBar::targetItem(client::Session& session, world::PlayerController* player, std::uint64_t guid,
+                          bool confirmed) {
+    const auto* item = session.objects().find(guid);
+    const auto* info = m_targeting.has_value() ? m_book.find(*m_targeting) : nullptr;
+    if (info != nullptr && !info->wantsItem()) {
+        info = nullptr; // the waiting spell takes no item (0x005210D0 is reached only through SpellCanTargetItem)
+    }
+    // orig: ObjectManager_FindByGuid(guid, 2): an item or a container.
+    if (item == nullptr || (item->type() != net::ObjectTypeId::Item && item->type() != net::ObjectTypeId::Container) ||
+        info == nullptr) {
+        return;
+    }
+    if (!confirmed) {
+        for (std::size_t i = 0; i < info->effect.size(); ++i) {
+            if (refuseEnchantTarget(session, *info, i, *item, session.now())) {
+                return;
+            }
+        }
+    }
+    m_targeting.reset();
+    const auto through = std::exchange(m_targetingItem, std::nullopt);
+    net::SpellTargets targets;
+    targets.mask = net::target_flag::Item;
+    targets.item = guid;
+    log::debug("spellbar: {} on item {:#x}", info->name, guid);
+    send(session, player, *info, self(session, player), targets, through);
+}
+
+// 0x005210D0's checks for the effects ENCHANT_ITEM (53), ENCHANT_ITEM_TEMPORARY (54) and ENCHANT_HELD_ITEM (156): a
+// charter (ItemStats flag 0x2000) is ignored; an item whose Item.dbc class, subclass or inventory type the spell's
+// EquippedItem fields leave out cancels the cast with BAD_TARGETS (0xC); one that already has an enchantment in the
+// slot the effect fills (permanent for 53, temporary else) asks REPLACE_ENCHANT with both names and keeps the cast
+// waiting. Not done: an SpellItemEnchantmentCondition row of the effect's EffectItemType that lets the item pass
+// anyway; BIND_ENCHANT (an enchantment of flag 1 binds a wearable item that is not soulbound); a soulbound item
+// another player may still trade (END_BOUND_TRADEABLE "itemenchant"); an item within its refund time (END_REFUND,
+// +0x3D4).
+bool SpellBar::refuseEnchantTarget(client::Session& session, const SpellInfo& info, std::size_t index,
+                                   const object::Object& item, std::uint32_t now) {
+    constexpr std::uint32_t kEnchantItem = 53;
+    constexpr std::uint32_t kEnchantTemporary = 54;
+    constexpr std::uint32_t kEnchantHeld = 156;
+    constexpr std::uint32_t kCharter = 0x2000;
+    const auto effect = info.effect.at(index);
+    if (effect != kEnchantItem && effect != kEnchantTemporary && effect != kEnchantHeld) {
+        return false;
+    }
+    const std::uint32_t entry = item.u32(net::uf::OBJECT_FIELD_ENTRY);
+    if (const auto* stats = session.cachedItemStats(entry); stats != nullptr && (stats->flags & kCharter) != 0) {
+        return true;
+    }
+    const auto row = m_items != nullptr ? m_items->find(entry) : std::nullopt;
+    const std::uint32_t cls = row ? row->getUInt32(db::schema::Item::kClass) : 0;
+    const std::uint32_t sub = row ? row->getUInt32(db::schema::Item::kSubclass) : 0;
+    const std::uint32_t inventoryType = row ? row->getUInt32(db::schema::Item::kInventoryType) : 0;
+    const auto bit = [](std::uint32_t n) { return n < 32 ? 1u << n : 0u; };
+    const bool wrongClass = info.equippedItemSubClassMask != 0 && (std::cmp_not_equal(info.equippedItemClass, cls) ||
+                                                                   (info.equippedItemSubClassMask & bit(sub)) == 0);
+    const bool wrongSlot =
+        info.equippedItemInventoryTypeMask != 0 && (info.equippedItemInventoryTypeMask & bit(inventoryType)) == 0;
+    if (wrongClass || wrongSlot) {
+        error(m_book.castError(net::cast_result::BadTargets), now);
+        stopTargeting();
+        return true;
+    }
+    const auto field =
+        effect == kEnchantItem ? net::uf::ITEM_FIELD_ENCHANTMENT_1_1 : net::uf::ITEM_FIELD_ENCHANTMENT_2_1;
+    const auto enchantName = [&](std::uint32_t id) -> std::optional<std::string> {
+        const auto r = id != 0 && m_enchantments != nullptr ? m_enchantments->find(id) : std::nullopt;
+        return r ? std::optional(std::string(r->getLocString(db::schema::SpellItemEnchantment::kName))) : std::nullopt;
+    };
+    const auto replacement = enchantName(static_cast<std::uint32_t>(info.miscValue.at(index)));
+    if (const auto current = enchantName(item.u32(field)); current && replacement) {
+        m_enchantItem = item.guid();
+        m_replaceEnchant = ReplaceEnchant{.current = *current, .replacement = *replacement};
+        return true;
+    }
+    return false;
+}
+
 void SpellBar::useItem(client::Session& session, world::PlayerController* player, std::uint32_t entry,
                        const Target& target) {
     const auto* stats = session.itemStats(entry);
@@ -1319,6 +1429,9 @@ void SpellBar::update(client::Session& session, world::PlayerController* player,
     }
     if (const auto item = std::exchange(m_pressedItem, std::nullopt)) {
         useItemAt(session, player, item->place, item->refusal, target);
+    }
+    if (const auto click = std::exchange(m_pressedItemTarget, std::nullopt)) {
+        targetItem(session, player, click->guid, click->confirmed);
     }
     runPressed(session, player, target);
     ownSpellEvents(session);

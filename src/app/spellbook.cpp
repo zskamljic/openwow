@@ -20,6 +20,18 @@ namespace schema = db::schema;
 constexpr std::uint32_t kAttrPassive = 0x40; // SPELL_ATTR0_PASSIVE: never on a bar, never cast
 constexpr std::uint32_t kEffectAttack = 78;  // SPELL_EFFECT_ATTACK
 
+// The weapon or armour it needs worn (EquippedItem*), and its spell family.
+void readEquippedAndFamily(const db::RecordView& row, SpellInfo& info) {
+    using S = schema::Spell;
+    info.equippedItemClass = static_cast<std::int32_t>(row.getUInt32(S::kEquippedItemClass));
+    info.equippedItemSubClassMask = row.getUInt32(S::kEquippedItemSubClassMask);
+    info.equippedItemInventoryTypeMask = row.getUInt32(S::kEquippedItemInventoryTypeMask);
+    info.spellFamily = row.getUInt32(S::kSpellFamilyName);
+    for (std::size_t i = 0; i < info.spellFamilyFlags.size(); ++i) {
+        info.spellFamilyFlags[i] = row.getUInt32(S::kSpellFamilyFlags0 + 4 * static_cast<std::uint32_t>(i));
+    }
+}
+
 SpellTarget targetOf(std::uint32_t implicitTarget) {
     switch (implicitTarget) {
     case 6: return SpellTarget::Enemy;
@@ -225,12 +237,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         const auto category = row->getUInt32(S::kTotemCategory0 + 4 * static_cast<std::uint32_t>(i));
         info.toolCategories[i] = toolCategory(category).value_or(ToolCategory{.id = category});
     }
-    info.equippedItemClass = static_cast<std::int32_t>(row->getUInt32(S::kEquippedItemClass));
-    info.equippedItemSubClassMask = row->getUInt32(S::kEquippedItemSubClassMask);
-    info.spellFamily = row->getUInt32(S::kSpellFamilyName);
-    for (std::size_t i = 0; i < info.spellFamilyFlags.size(); ++i) {
-        info.spellFamilyFlags[i] = row->getUInt32(S::kSpellFamilyFlags0 + 4 * static_cast<std::uint32_t>(i));
-    }
+    readEquippedAndFamily(*row, info);
     info.targetCreatureType = row->getUInt32(S::kTargetCreatureType);
     info.casterAuraState = row->getUInt32(S::kCasterAuraState);
     info.targetAuraState = row->getUInt32(S::kTargetAuraState);

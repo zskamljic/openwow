@@ -106,6 +106,22 @@ int clearTarget(lua_State* L) {
     return 1;
 }
 
+// SpellIsTargeting() (orig: 0x007FDCD0): 1 while a cast waits for its target (g_spellPendingCast), else nil.
+int spellIsTargeting(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushFlag(L, world != nullptr && world->spellTargeting());
+    return 1;
+}
+
+// ReplaceEnchant() (orig: 0x005167A0): the item REPLACE_ENCHANT asked about goes to the waiting spell
+// (Spell_C_ApplyPendingTarget 0x0080BC80, without 0x005210D0's checks); nothing when it is gone or nothing waits.
+int replaceEnchant(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->replaceEnchant();
+    }
+    return 0;
+}
+
 // SpellStopTargeting() (orig: Script_SpellStopTargeting @ 0x00809E30): a cast waiting for its target is dropped
 // (0x00806200); 1 when there was one, else nil.
 int spellStopTargeting(lua_State* L) {
@@ -169,6 +185,8 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "ClearTarget", .func = clearTarget},
     {.name = "FollowUnit", .func = followUnit},
     {.name = "SpellStopTargeting", .func = spellStopTargeting},
+    {.name = "SpellIsTargeting", .func = spellIsTargeting},
+    {.name = "ReplaceEnchant", .func = replaceEnchant},
 });
 
 } // namespace

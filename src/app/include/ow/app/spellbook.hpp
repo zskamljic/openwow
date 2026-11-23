@@ -45,6 +45,7 @@ constexpr std::uint32_t kSummonSlotCompanion = 5; // SummonProperties' slot of a
 constexpr std::uint32_t kAttr0Ranged = 0x00000002;
 constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x00000030; // either bit
 constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404;         // either of the two on-next-swing bits
+constexpr std::uint32_t kAttr0HeldItemOnly = 0x00000200;        // 0x0080C790: an item spell takes the wielded weapon
 constexpr std::uint32_t kAttr0NotShapeshift = 0x00010000;
 constexpr std::uint32_t kAttr0OnlyStealthed = 0x00020000;
 constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
@@ -120,6 +121,10 @@ struct SpellInfo {
         const bool solved = implicitTargetA[0] == kTargetTrajectory && missile && missile->trajectory();
         return (targets & (solved ? 0x20u : 0x60u)) != 0;
     }
+    // An item spell (a weapon oil, an enchanting recipe): its Targets ask for an item or a trade slot's item
+    // (0x4010), which no unit settles, so the cast waits for a click on an item (orig: Spell_C_ResolveTargets
+    // 0x0080C790; SpellCanTargetItem 0x007FDD10 tests the same bits).
+    [[nodiscard]] bool wantsItem() const { return (targets & 0x4010u) != 0; }
     // SpellMissile.dbc (Spell.dbc byte 908): a row of flag 1 makes the cast carry a missile trajectory
     // (missile_trajectory.hpp). The visual's MissileAttachment (SpellVisual +0x40, -1 for none) and
     // MissileCastOffset (+0x68) move where the missile leaves the caster (0x00720BF0).
@@ -158,6 +163,7 @@ struct SpellInfo {
     std::array<std::uint32_t, 8> reagents{}, reagentCounts{}; // item ids and how many of each are used up
     std::int32_t equippedItemClass = -1;                      // -1: no weapon or armour needed
     std::uint32_t equippedItemSubClassMask = 0;               // bit subclass
+    std::uint32_t equippedItemInventoryTypeMask = 0;          // bit inventory type, 0: any
     std::uint32_t spellFamily = 0;                            // SpellFamilyName (3 mage, 8 rogue, ...)
     std::array<std::uint32_t, 3> spellFamilyFlags{};
 };

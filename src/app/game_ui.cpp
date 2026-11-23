@@ -127,7 +127,11 @@ void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::Chat
 } // namespace
 
 HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
-    : m_session(&session), m_hud(&hud), m_db(db) {
+    : m_session(&session), m_hud(&hud), m_db(db),
+      m_combatLogEpoch(static_cast<double>(
+          std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+              .count())),
+      m_combatLogClock(session.now()) {
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::SpellItemEnchantment>()) {
             m_enchantments = &table->get();
@@ -707,6 +711,12 @@ double HudWorld::seconds(std::uint32_t clockMs) const {
     return now - behind / 1000.0;
 }
 
+// orig: 0x0074E290: whole Unix seconds when the combat log started (here: when the world UI is made) plus the
+// client clock's milliseconds since (unsigned, as the client's wrap-around fix-up).
+double HudWorld::combatLogTime(std::uint32_t clockMs) const {
+    return m_combatLogEpoch + static_cast<double>(clockMs - m_combatLogClock) / 1000.0;
+}
+
 std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
     const SpellInfo* info = m_hud->spellBar().book().find(id);
     if (info == nullptr) {
@@ -1115,6 +1125,18 @@ void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot)
 void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }
 bool HudWorld::stopCasting() { return SpellBar::cancel(*m_session); }
 bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
+bool HudWorld::spellTargeting() const { return m_hud->spellBar().targeting(); }
+bool HudWorld::spellCanTargetItem() const { return m_hud->spellBar().targetingItem(); }
+void HudWorld::spellTargetItem(std::uint64_t item) { m_hud->spellBar().pressItemTarget(item, false); }
+void HudWorld::replaceEnchant() {
+    if (const auto item = m_hud->spellBar().enchantItem(); item != 0) {
+        m_hud->spellBar().pressItemTarget(item, true);
+    }
+}
+std::optional<std::pair<std::string, std::string>> HudWorld::takeReplaceEnchant() {
+    auto r = m_hud->spellBar().takeReplaceEnchant();
+    return r ? std::optional(std::pair(std::move(r->current), std::move(r->replacement))) : std::nullopt;
+}
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
 void HudWorld::clearTargetGuid(std::uint64_t guid) { (void)m_hud->clearTarget(*m_session, guid); }
 void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> token) {
@@ -1190,6 +1212,12 @@ std::span<const ui::CastEvent> HudWorld::castEvents() const {
 // UnitAura's answer (orig: 0x006147C0, the branch for a unit that is in the world). Not done: the other branch, a
 // group member out of sight, answered from SMSG_PARTY_MEMBER_STATS (0x00513C30/0x00513CB0) - there is no group yet.
 // orig: 0x00566AC0's walk over the unit's aura slots (CGUnit_C_AuraSpellAt, the slot flags through 0x00565510).
+bool HudWorld::hasAuraSpell(std::uint64_t unit, std::uint32_t spellId) const {
+    const auto* slots = m_session->spells().aurasOf(unit);
+    return slots != nullptr &&
+           std::ranges::any_of(*slots, [&](const auto& entry) { return entry.second.slot.spellId == spellId; });
+}
+
 bool HudWorld::hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) const {
     const auto* slots = m_session->spells().aurasOf(unit);
     return slots != nullptr && std::ranges::any_of(*slots, [&](const auto& entry) {
@@ -1966,7 +1994,7 @@ void GameUi::fireWorldEvents() {
         if (!acceptsEnchantmentLog(*m_world, queued.enchantSpell)) {
             continue; // 0x00751050: no SpellItemEnchantment row, or its +0x40 bit 2 is set
         }
-        const auto entry = enchantmentLogEntry(*m_world, queued, m_world->seconds(queued.at));
+        const auto entry = enchantmentLogEntry(*m_world, queued, m_world->combatLogTime(queued.at));
         const bool visible = env.combatLog.passesFilter(entry);
         env.combatLog.append(entry);
         if (visible) {
@@ -2058,6 +2086,11 @@ void GameUi::fireWorldEvents() {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
     }
     fireItemPushEffects(script, *m_world, env.questLog);
+    // An item spell's click on an enchanted item (orig: 0x005210D0 signals 0x18A with both names).
+    if (auto replace = m_world->takeReplaceEnchant()) {
+        script.fireEvent("REPLACE_ENCHANT",
+                         std::array{ui::EventArg(std::move(replace->first)), ui::EventArg(std::move(replace->second))});
+    }
     // Logout and quit (T-0476; orig: 0x006B08B0, 0x006B0900, 0x006B1840): events 0x103/0x104/0x105 and GameError
     // 0x19A (a UI error).
     for (const auto e : m_world->takeLogoutEvents()) {

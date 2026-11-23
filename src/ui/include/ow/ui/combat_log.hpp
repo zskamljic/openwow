@@ -80,7 +80,7 @@ inline constexpr std::uint8_t kEnchantRemoved = 0x20;
 
 [[nodiscard]] std::string_view combatLogEventName(std::uint8_t type);
 
-/// 0x%016llx, lowercase, as 0x0074D0D0 builds it.
+/// "0x" and 16 upper-case hex digits, as 0x0074D0D0 builds it (a digit over 9 is digit + 0x37: 'A'..'F').
 [[nodiscard]] std::string combatLogGuid(std::uint64_t guid);
 /// The reverse, for a GUID argument of CombatLogAddFilter; nullopt when the text is not 16 hex digits.
 [[nodiscard]] std::optional<std::uint64_t> parseCombatLogGuid(std::string_view text);

@@ -534,6 +534,15 @@ int getTrackingTexture(lua_State* L) {
     lua_pushstring(L, R"(Interface\Minimap\Tracking\None)");
     return 1;
 }
+// IsBattlefieldArena() (orig: 0x0054BAE0): 1 when the battlefield the battlemaster offers (0x00BEA53C, a
+// BattlemasterList row) is of type 4, an arena; nil without one. No battlemaster list is kept yet: nil.
+// GetBattlefieldInfo() (orig: 0x0054D770): that battlefield's name, description, ... (six values); nothing
+// without one, as here.
+int returnNothing(lua_State* /*L*/) { return 0; }
+// SetLFGComment("comment") (orig: 0x00553F50 -> 0x005539A0): the comment is kept (0x00ACD89C) and, while in the LFG
+// system, sent as CMSG_SET_LFG_COMMENT (0x366, at most three in a row within a time window); outside it only marked
+// to send later. We are never in it yet, so nothing is sent; the comment is not kept, as nothing reads it back.
+int setLFGComment(lua_State* /*L*/) { return 0; }
 // IsActiveBattlefieldArena() (orig: 0x00549AD0): nil, nil outside an arena.
 int nils2(lua_State* L) {
     pushNils(L, 2);
@@ -705,6 +714,37 @@ int unitIsPartyLeader(lua_State* L) {
                                 ? resolveUnit(*world, lua::checkString(L, 1, R"(Usage: UnitIsPartyLeader("unit"))"))
                                 : UnitToken{};
     return lua::pushFlag(L, token.valid && world != nullptr && token.guid != 0 && token.guid == world->partyLeader());
+}
+// UnitHasLFGDeserter("unit") / UnitHasLFGRandomCooldown("unit") (orig: 0x00555840, 0x00555760): whether the unit has
+// Dungeon Deserter (spell 71041) / Dungeon Cooldown (71328) among its auras (0x007282A0); a party member we do not
+// see answers from the party's aura list (0x00513C30), which is not kept yet: false. A token that names nobody
+// answers nothing.
+int unitHasLFGAura(lua_State* L, std::uint32_t spellId, const char* usage) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, "{}", usage);
+    }
+    const GameWorld* world = lua::worldOf(L);
+    const std::uint64_t guid = world != nullptr ? resolveUnit(*world, lua_tostring(L, 1)).guid : 0;
+    if (guid == 0) {
+        return 0;
+    }
+    if (world->objects().find(guid) != nullptr) {
+        lua::pushBoolean(L, world->hasAuraSpell(guid, spellId));
+        return 1;
+    }
+    if (partyMemberOf(*world, guid) != nullptr) {
+        lua::pushBoolean(L, false);
+        return 1;
+    }
+    return 0;
+}
+int unitHasLFGDeserter(lua_State* L) {
+    constexpr std::uint32_t kDungeonDeserter = 71041;
+    return unitHasLFGAura(L, kDungeonDeserter, R"(Usage: UnitHasLFGDeserter("unit"))");
+}
+int unitHasLFGRandomCooldown(lua_State* L) {
+    constexpr std::uint32_t kDungeonCooldown = 71328;
+    return unitHasLFGAura(L, kDungeonCooldown, R"(Usage: UnitHasLFGRandomCooldown("unit"))");
 }
 // UnitGroupRolesAssigned("unit") (orig: 0x0060C810, 0x0052C860): tank, healer, damage from the role mask.
 int unitGroupRolesAssigned(lua_State* L) {
@@ -1555,6 +1595,11 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetBattlefieldStatus", .func = getBattlefieldStatus},
     {.name = "GetWorldPVPQueueStatus", .func = getWorldPVPQueueStatus},
     {.name = "IsActiveBattlefieldArena", .func = nils2},
+    {.name = "IsBattlefieldArena", .func = returnNil},
+    {.name = "GetBattlefieldInfo", .func = returnNothing},
+    {.name = "UnitHasLFGDeserter", .func = unitHasLFGDeserter},
+    {.name = "UnitHasLFGRandomCooldown", .func = unitHasLFGRandomCooldown},
+    {.name = "SetLFGComment", .func = setLFGComment},
     {.name = "GetNumBattlegroundTypes", .func = returnZero}, // orig: 0x0054C870
     // reputation (T-0466)
     {.name = "GetNumFactions", .func = getNumFactions},

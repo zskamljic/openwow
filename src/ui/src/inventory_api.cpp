@@ -617,10 +617,14 @@ bool repairClick(lua_State* L, const object::Object& item) {
     return true;
 }
 
+/// What an empty cursor's click on an item does to a spell waiting for its target: PickupContainerItem drops it
+/// (0x005D7FF0 -> 0x00809A60), PickupInventoryItem gives it the item when it takes one (0x005E85D0 -> 0x005210D0).
+enum class WaitingSpell : std::uint8_t { Drop, TargetItem };
+
 /// A click on a slot with the cursor (orig: PickupContainerItem 0x005D7FF0, PickupInventoryItem 0x005EA5F0): an
-/// empty cursor takes the slot's item (or repairs it, with the repair cursor), a full one is put down there. The
-/// bank's slots need an open bank (none yet).
-void pickup(lua_State* L, std::optional<ItemPlace> place) {
+/// empty cursor takes the slot's item (or repairs it, with the repair cursor; a waiting spell first, `waiting`), a
+/// full one is put down there. The bank's slots need an open bank (none yet).
+void pickup(lua_State* L, std::optional<ItemPlace> place, WaitingSpell waiting) {
     if (!place || lua::worldOf(L) == nullptr) {
         return;
     }
@@ -634,7 +638,15 @@ void pickup(lua_State* L, std::optional<ItemPlace> place) {
         drop(L, *place);
         return;
     }
-    if (const auto* item = itemAt(*lua::worldOf(L), *place); item != nullptr) {
+    GameWorld* world = lua::worldOf(L);
+    if (const auto* item = itemAt(*world, *place); item != nullptr) {
+        if (waiting == WaitingSpell::TargetItem && world->spellCanTargetItem()) {
+            world->spellTargetItem(item->guid());
+            return;
+        }
+        if (waiting == WaitingSpell::Drop && world->spellTargeting()) {
+            world->stopTargeting();
+        }
         if (repairClick(L, *item)) {
             return;
         }
@@ -644,13 +656,13 @@ void pickup(lua_State* L, std::optional<ItemPlace> place) {
 }
 
 int pickupContainerItem(lua_State* L) {
-    pickup(L, containerArgs(L, "Usage: PickupContainerItem(index, slot)"));
+    pickup(L, containerArgs(L, "Usage: PickupContainerItem(index, slot)"), WaitingSpell::Drop);
     return 0;
 }
 int pickupInventoryItem(lua_State* L) {
     const int slot = lua::roundedArg(L, 1, "Usage: PickupInventoryItem(slot)") - 1;
     if (slot >= 0 && slot < invslot::kCount) {
-        pickup(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
+        pickup(L, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)}, WaitingSpell::TargetItem);
     }
     return 0;
 }
@@ -760,12 +772,12 @@ void emptyCursor(lua_State* L) {
     lua::fireEvent(L, "CURSOR_UPDATE");
 }
 
-// UseContainerItem(bag, slot[, target]) (orig: 0x005D8650): the cursor is emptied; with the repair cursor the item is
-// repaired; with a vendor open it is sold (CMSG_SELL_ITEM, the whole stack; the client also locks it until the
+// UseContainerItem(bag, slot[, target]) (orig: 0x005D8650): the cursor is emptied; a spell waiting for its target
+// gets the item when it takes one (0x005210D0), else it is dropped first (0x00809A60); with the repair cursor the item
+// is repaired; with a vendor open it is sold (CMSG_SELL_ITEM, the whole stack; the client also locks it until the
 // answer); an item Item.dbc gives an inventory type, unless its record starts a quest, is put on (0x006DFEE0); the
-// rest is used (Item_Use 0x00708C20). Not done: the spell waiting for an item target (0x007FD620), the bank, the
-// mail, trade, auction and guild bank windows, the event 0x268 for an item of class 16 (a glyph), and `target`
-// (the item's spell goes to the current target).
+// rest is used (Item_Use 0x00708C20). Not done: the bank, the mail, trade, auction and guild bank windows, the event
+// 0x268 for an item of class 16 (a glyph), and `target` (the item's spell goes to the current target).
 int useContainerItem(lua_State* L) {
     const auto place = containerArgs(L, "Usage: UseContainerItem(index, slot[, target])");
     GameWorld* world = lua::worldOf(L);
@@ -774,7 +786,17 @@ int useContainerItem(lua_State* L) {
     }
     emptyCursor(L);
     const Held h = held(L, place);
-    if (h.item == nullptr || repairClick(L, *h.item)) {
+    if (h.item == nullptr) {
+        return 0;
+    }
+    if (world->spellTargeting() && !world->spellCanTargetItem()) {
+        world->stopTargeting();
+    }
+    if (world->spellCanTargetItem()) {
+        world->spellTargetItem(h.item->guid());
+        return 0;
+    }
+    if (repairClick(L, *h.item)) {
         return 0;
     }
     if (const std::uint64_t vendor = owner(L).environment().merchant.vendor(); vendor != 0) {
@@ -1098,10 +1120,11 @@ int hasKey(lua_State* L) {
     return 1;
 }
 
-// SpellCanTargetItem() (orig: 0x007FDD10): a cast waits for an item (g_spellPendingCast with target bits 0x4010).
-// Our casts never wait for an item yet (the targeting cursor takes places and units): nil.
+// SpellCanTargetItem() (orig: 0x007FDD10): 1 while a cast waits for an item (g_spellPendingCast with target bits
+// 0x4010), else nil.
 int spellCanTargetItem(lua_State* L) {
-    lua_pushnil(L);
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushFlag(L, world != nullptr && world->spellCanTargetItem());
     return 1;
 }
 

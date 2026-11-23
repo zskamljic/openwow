@@ -45,13 +45,15 @@ byte `+0x40` has bit 2 clear, as the gate above does.
 ## Lua payload
 
 `FUN_0074E290` pushes the base eight arguments and then the ones named by the flag bits at `+0x54`, in flag
-order. `0x0074D0D0` formats GUIDs as `0x%016llx`. The flag order puts the enchant name before the item id:
+order. `0x0074D0D0` formats GUIDs as `0x` and 16 upper-case hex digits (a digit over 9 is digit + 0x37; the original
+printed Owdk as `0x000000000000042E`, T-0522). The flags go out signed (`0x0084E2D0`): a missing source's
+`COMBATLOG_OBJECT_NONE` reads `-2147483648`. The flag order puts the enchant name before the item id:
 
 | # | argument | note |
 |---|---|---|
-| 1 | timestamp | the client clock at arrival (we use `GameWorld::seconds`) |
+| 1 | timestamp | Unix seconds: `(entry +8 - 0x00CA1388) * 0.001 + 0x00CA138C`, `time()` and the client clock kept at the combat log's start (`0x007538A0`); ours `GameWorld::combatLogTime` from the world UI's start |
 | 2 | event name | `ENCHANT_APPLIED` or `ENCHANT_REMOVED` |
-| 3, 4, 5 | source GUID, name, flags | name is nil when the client found none |
+| 3, 4, 5 | source GUID, name, flags | entry `+0x18`, `+0x20` (with `+0x24` a realm: `"%s-%s"`), `+0x28`; name is nil when the client found none; an `ENCHANT_REMOVED` has none: `0x0000000000000000`, nil, `-2147483648` |
 | 6, 7, 8 | destination GUID, name, flags | |
 | 9 | enchant name | flag `0x1000`; `SpellItemEnchantment` column 14 |
 | 10 | item id | flag `0x200` |

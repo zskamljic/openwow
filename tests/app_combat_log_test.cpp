@@ -111,7 +111,8 @@ TEST_CASE("combat log: no caster is ENCHANT_REMOVED with a nil source") {
     CHECK(entry.type == ow::ui::kEnchantRemoved);
     REQUIRE(entry.args.size() == 11);
     CHECK(std::holds_alternative<std::monostate>(entry.args[3]));
-    CHECK(std::get<double>(entry.args[4]) == 0.0);
+    // COMBATLOG_OBJECT_NONE as a signed int: the original's ENCHANT_REMOVED for Owdk's sword had -2147483648 (T-0522).
+    CHECK(std::get<double>(entry.args[4]) == -2147483648.0);
     CHECK(std::get<std::string>(entry.args[6]) == "Target");
     CHECK(std::get<std::string>(entry.args[10]) == "UNKNOWNOBJECT");
 }

@@ -120,6 +120,15 @@ struct BagWorld : ow::ui::GameWorld {
     void useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) override {
         sent.push_back(std::format("use {:#x} {}/{}", item, bag, slot));
     }
+    // A spell waiting for its target (the item spell of T-0522 when `wantsItem`).
+    bool waiting = false, wantsItem = false;
+    bool spellTargeting() const override { return waiting; }
+    bool spellCanTargetItem() const override { return waiting && wantsItem; }
+    void spellTargetItem(std::uint64_t item) override { sent.push_back(std::format("target item {:#x}", item)); }
+    bool stopTargeting() override {
+        sent.emplace_back("stop targeting");
+        return std::exchange(waiting, false);
+    }
     std::map<std::uint32_t, ow::ui::SpellCooldown> cooldowns;
     ow::ui::SpellCooldown itemCooldown(std::uint32_t entry) const override {
         const auto it = cooldowns.find(entry);
@@ -253,6 +262,31 @@ TEST_CASE("bags: using an item, and its cooldown") {
     CHECK(ui.eval(worn) == "5 30 1");
     ui.world.cache[25].spells[0].charges = -1;
     CHECK(ui.eval(worn) == "0 0 0");
+}
+
+TEST_CASE("bags: a spell waiting for an item takes the clicked one (0x005210D0)") {
+    BagUi ui;
+    CHECK(ui.eval("out = tostring(SpellIsTargeting()) .. ' ' .. tostring(SpellCanTargetItem())") == "nil nil");
+    ui.world.waiting = true;
+    ui.world.wantsItem = true;
+    CHECK(ui.eval("out = tostring(SpellIsTargeting()) .. ' ' .. tostring(SpellCanTargetItem())") == "1 1");
+    // UseContainerItem (0x005D8650) and PickupInventoryItem (0x005E85D0) give it the item instead of using or taking
+    // it; the cursor stays empty.
+    CHECK(ui.eval("UseContainerItem(0, 4) out = tostring(CursorHasItem())") == "nil");
+    CHECK(ui.world.sent.back() == "target item 0x4000000000000102");
+    CHECK(ui.eval("PickupInventoryItem(16) out = tostring(CursorHasItem())") == "nil");
+    CHECK(ui.world.sent.back() == "target item 0x4000000000000101");
+    // A spell that waits for something else is dropped (0x00809A60) and the item is used as usual.
+    ui.world.wantsItem = false;
+    CHECK(ui.eval("UseContainerItem(0, 4) out = ''") == "");
+    REQUIRE(ui.world.sent.size() >= 2);
+    CHECK(ui.world.sent[ui.world.sent.size() - 2] == "stop targeting");
+    CHECK(ui.world.sent.back() == "use 0x4000000000000102 255/26");
+    // PickupContainerItem drops any waiting spell, then takes the item (0x005D7FF0).
+    ui.world.waiting = true;
+    ui.world.wantsItem = true;
+    CHECK(ui.eval("PickupContainerItem(0, 4) out = tostring(CursorHasItem())") == "1");
+    CHECK(ui.world.sent.back() == "stop targeting");
 }
 
 TEST_CASE("bags: a bind-on-equip item asks before it is put on") {

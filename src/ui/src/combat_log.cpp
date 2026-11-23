@@ -44,7 +44,7 @@ std::string_view combatLogEventName(std::uint8_t type) {
 std::string combatLogGuid(std::uint64_t guid) {
     std::string out = "0x";
     constexpr std::array<char, 16> kDigits{
-        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
     };
     for (int shift = 60; shift >= 0; shift -= 4) {
         out.push_back(kDigits[(guid >> shift) & 0xFULL]);

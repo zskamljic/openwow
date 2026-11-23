@@ -106,8 +106,24 @@ public:
     static bool cancel(client::Session& session);
 
     // The targeting cursor (orig: 0x0080C790 holds the cast at 0x00D3F4E4, Spell_C_TargetLocation
-    // @ 0x0080C340 completes it): a ground spell that passed its checks waits for a place.
+    // @ 0x0080C340 completes it): a ground spell that passed its checks waits for a place, an item spell
+    // (SpellInfo::wantsItem) for an item.
     [[nodiscard]] bool targeting() const { return m_targeting.has_value(); }
+    // SpellCanTargetItem (orig: 0x007FD620 && 0x007FD760): the waiting spell takes an item.
+    [[nodiscard]] bool targetingItem() const;
+    // A click on the item `item` while targetingItem() (orig: 0x005210D0 from UseContainerItem and
+    // PickupInventoryItem; ReplaceEnchant 0x005167A0 with `confirmed`, which goes straight to
+    // Spell_C_ApplyPendingTarget): handled at the next update().
+    void pressItemTarget(std::uint64_t item, bool confirmed) {
+        m_pressedItemTarget = PressedItemTarget{.guid = item, .confirmed = confirmed};
+    }
+    // ReplaceEnchant(): the item REPLACE_ENCHANT asked about (orig: 0x00BD08D8), 0 when none.
+    [[nodiscard]] std::uint64_t enchantItem() const { return m_enchantItem; }
+    // REPLACE_ENCHANT's arguments since the last call: the item's enchantment and the new one (orig: event 0x18A).
+    struct ReplaceEnchant {
+        std::string current, replacement;
+    };
+    std::optional<ReplaceEnchant> takeReplaceEnchant() { return std::exchange(m_replaceEnchant, std::nullopt); }
     // How the waiting ground spell grades `place` (the world point under the mouse), for the cursor; nullopt when
     // no spell waits.
     std::optional<PlaceState> placeState(const client::Session& session, const world::PlayerController* player,
@@ -230,6 +246,13 @@ private:
     // An item used where it lies (orig: Item_Use 0x00708C20, from UseContainerItem and UseInventoryItem).
     void useItemAt(client::Session& session, world::PlayerController* player, const net::ItemPlace& place,
                    std::string_view refusal, const Target& target);
+    // cast()'s end for a spell that waits for an item or a place (m_targeting); true when it waits.
+    bool waitForTarget(const SpellInfo& info, const std::optional<ItemCast>& item);
+    // pressItemTarget()'s click (orig: 0x005210D0): the item checks, then the cast sent with the item as its target.
+    void targetItem(client::Session& session, world::PlayerController* player, std::uint64_t guid, bool confirmed);
+    // 0x005210D0's checks for an enchanting effect `index` on `item`; true: the click is refused or waits.
+    bool refuseEnchantTarget(client::Session& session, const SpellInfo& info, std::size_t index,
+                             const object::Object& item, std::uint32_t now);
     // update()'s parts: the slot pressed this frame (turn to the target first when asked), our own spell events.
     void runPressed(client::Session& session, world::PlayerController* player, const Target& target);
     void ownSpellEvents(client::Session& session);
@@ -297,10 +320,17 @@ private:
         net::ItemPlace place;
         std::string refusal;
     };
-    std::optional<PressedItem> m_pressedItem;    // pressItem()
-    std::optional<std::uint32_t> m_macroPressed; // a macro slot's macro id, for takeMacro()
-    std::optional<std::uint32_t> m_targeting;    // a ground spell waiting for castAt()
-    std::optional<ItemCast> m_targetingItem;     // ... and the item it is cast through, if any
+    std::optional<PressedItem> m_pressedItem; // pressItem()
+    struct PressedItemTarget {
+        std::uint64_t guid = 0;
+        bool confirmed = false;
+    };
+    std::optional<PressedItemTarget> m_pressedItemTarget; // pressItemTarget()
+    std::uint64_t m_enchantItem = 0;                      // enchantItem()
+    std::optional<ReplaceEnchant> m_replaceEnchant;       // takeReplaceEnchant()
+    std::optional<std::uint32_t> m_macroPressed;          // a macro slot's macro id, for takeMacro()
+    std::optional<std::uint32_t> m_targeting;             // a ground spell waiting for castAt()
+    std::optional<ItemCast> m_targetingItem;              // ... and the item it is cast through, if any
     // The page (1..6) and our form's bonus bar (GetBonusBarOffset), from the last update().
     const db::DbcStore<db::schema::SpellShapeshiftForm>* m_forms = nullptr;
     // For the item checks and their messages (checkItems, itemRefusal), and an item's on-use enchantment.

@@ -326,6 +326,46 @@ CMSG_CAST_SPELL with `DestLocation`, then SPELL_START, SPELL_GO with the destina
 The hotspot is the top left for every cursor: `Cursor_Apply` (0x006162C0) copies the 32x32 image and calls the
 device's +0x12C with (0, 0). A trajectory spell takes no click: below.
 
+## Item targets (T-0522)
+
+A spell whose `Targets` has an item bit (`0x10` item, `0x4000` a trade slot's item) keeps them in the pending mask
+(0x0080C790): no unit settles them, so the cast waits like a ground spell. `SpellIsTargeting` (0x007FDCD0) answers 1
+for any waiting cast, `SpellCanTargetItem` (0x007FDD10, 0x007FD760) only while the mask has `0x4010`. A
+HELD_ITEM_ONLY spell (Attributes `0x200`) cast by a player instead takes the wielded weapon (inventory slots 15,
+16) that fits the effect of 54 (not done: logged).
+
+The click: FrameXML's `ContainerFrameItemButton_OnClick` calls `UseContainerItem` when `SpellCanTargetItem()`;
+`PaperDollItemSlotButton_OnClick` calls `PickupInventoryItem`.
+- `UseContainerItem` (0x005D8650): after the cursor is emptied, a waiting cast without item bits is dropped
+  (0x00809A60: 0x00806200 with reason 0x1B); a waiting one gets the item (0x005210D0); only then the repair, sell
+  and use paths.
+- `PickupInventoryItem` -> 0x005E85D0: with an empty cursor and item bits, the worn item goes to 0x005210D0.
+- `PickupContainerItem` (0x005D7FF0): with an empty cursor, a waiting cast is dropped before the item is taken.
+
+**0x005210D0** (`Spell_C_TargetItem`), for each effect of 53 (ENCHANT_ITEM), 54 (ENCHANT_ITEM_TEMPORARY) or 156
+(ENCHANT_HELD_ITEM): a charter (ItemStats flag `0x2000`) does nothing; an item whose Item.dbc class and subclass the
+spell's `EquippedItemClass`/`EquippedItemSubClassMask` leave out, or whose inventory type
+`EquippedItemInventoryTypeMask` leaves out, cancels the cast with BAD_TARGETS (0xC) unless a
+SpellItemEnchantmentCondition row lets it; an enchantment of flag 1 on a wearable, not soulbound item asks
+`BIND_ENCHANT` (0x189); an item still within its refund time (+0x3D4, two hours) asks `END_REFUND` (0x28C); a soulbound item another may still trade asks `END_BOUND_TRADEABLE` (0x28D, "itemenchant"); an item that
+already has an enchantment in the slot the effect fills (`ITEM_FIELD_ENCHANTMENT_1_1` for 53, `_2_1` otherwise:
+the item fields at +0xD4, +0x40 + 0xC per slot) asks `REPLACE_ENCHANT` (0x18A) with the current and the new
+enchantment's names, keeping the item at 0x00BD08D8. Effects 127 and 158 need ItemStats flags `0x40000`
+(prospecting, else 0x11) and `0x20000000` (milling, else 0x10), the item's skill (0x96) and stack count (0x37).
+Then `Spell_C_ApplyPendingTarget` (0x0080BC80) with the item: an item object settles `0x4010` (cast +0x38, flag
+`0x10`) and the cast is sent once the mask is empty. `ReplaceEnchant` (0x005167A0) and `BindEnchant` call
+0x0080BC80 on the kept item directly.
+
+Verified (T-0522): Owdk, Worn Shortsword already oiled, Minor Wizard Oil (spell 25117: Targets `0x10`, effect 54):
+`UseContainerItem` on the oil, then `SpellIsTargeting()`/`SpellCanTargetItem()` 1/1, `PickupInventoryItem(16)`
+fires `REPLACE_ENCHANT("Minor Wizard Oil", "Minor Wizard Oil")` (the original's popup "Do you want to replace ...");
+`ReplaceEnchant()` casts it (3 s), and the combat log's `ENCHANT_REMOVED` and `ENCHANT_APPLIED` entries match the
+original's field for field. The original also logs `SPELL_CAST_START` first (ours has no spell entries yet).
+
+openwow: `SpellInfo::wantsItem`; `SpellBar::targetItem`/`refuseEnchantTarget`; the Lua side in inventory_api.cpp
+and movement_api.cpp. Not done: BIND_ENCHANT, END_REFUND, END_BOUND_TRADEABLE, the condition rows, effects 127/158, the 0xAA
+use-spell check, HELD_ITEM_ONLY, and `SpellTargetItem`.
+
 ## The ground circle (T-0259)
 
 While a ground spell waits for a place, 0x004F66C0 keeps the point under the mouse at 0x00B74380, the circle's

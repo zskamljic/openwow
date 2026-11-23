@@ -139,7 +139,8 @@ ui::CombatLogEntry enchantmentLogEntry(const ui::GameWorld& world, const ui::Enc
     const auto dest = log.target;
     const std::string sourceName = nameFor(world, source);
     const std::string destName = nameFor(world, dest);
-    const std::uint32_t sourceFlags = applied ? combatLogFlags(world, source) : 0;
+    // A removal has no caster: its flags are COMBATLOG_OBJECT_NONE (combatLogFlags of 0), as the original shows.
+    const std::uint32_t sourceFlags = combatLogFlags(world, source);
     const std::uint32_t destFlags = combatLogFlags(world, dest);
 
     ui::CombatLogEntry entry;
@@ -154,10 +155,11 @@ ui::CombatLogEntry enchantmentLogEntry(const ui::GameWorld& world, const ui::Enc
     entry.args.emplace_back(entry.event);
     entry.args.emplace_back(ui::combatLogGuid(source));
     entry.args.emplace_back(sourceName.empty() ? ui::kEventNil : ui::EventArg(sourceName));
-    entry.args.emplace_back(static_cast<double>(sourceFlags));
+    // 0x0074E290 pushes the flags as a signed int (0x0084E2D0): COMBATLOG_OBJECT_NONE is -2147483648.
+    entry.args.emplace_back(static_cast<double>(static_cast<std::int32_t>(sourceFlags)));
     entry.args.emplace_back(ui::combatLogGuid(dest));
     entry.args.emplace_back(destName.empty() ? ui::kEventNil : ui::EventArg(destName));
-    entry.args.emplace_back(static_cast<double>(destFlags));
+    entry.args.emplace_back(static_cast<double>(static_cast<std::int32_t>(destFlags)));
     // 0x0074E290 pushes flag 0x1000 (the enchant name) before 0x200 (item id, item name).
     entry.args.emplace_back(enchantName(world, log.enchantSpell));
     entry.args.emplace_back(static_cast<double>(log.itemEntry));

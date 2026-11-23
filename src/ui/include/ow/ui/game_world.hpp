@@ -26,6 +26,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -643,6 +644,9 @@ public:
     // --- spells and action bars (T-0328; docs/re/action-bar.md "The Lua API") ---------------------------------
     /// What the client's clock (Session::now, ms) is in GetTime's seconds; the cooldowns and casts are kept in it.
     [[nodiscard]] virtual double seconds(std::uint32_t clockMs) const { return clockMs / 1000.0; }
+    /// A combat-log entry's timestamp for the client's clock `clockMs` (orig: 0x0074E290: time() when the combat log
+    /// starts, 0x007538A0, plus the milliseconds since): Unix seconds.
+    [[nodiscard]] virtual double combatLogTime(std::uint32_t clockMs) const { return seconds(clockMs); }
     /// A spell as the spell functions answer it (Spell.dbc and the tables it points at); nullopt for no such spell.
     [[nodiscard]] virtual std::optional<SpellView> spell(std::uint32_t /*id*/) const { return std::nullopt; }
     /// The spells the player knows (SMSG_INITIAL_SPELLS and the learns since), in the spellbook's tabs.
@@ -754,6 +758,17 @@ public:
     virtual bool stopCasting() { return false; }
     /// SpellStopTargeting: a spell waiting for its target (the targeting cursor) is dropped; true when there was one.
     virtual bool stopTargeting() { return false; }
+    /// SpellIsTargeting (orig: 0x007FDCD0): a spell waits for its target.
+    [[nodiscard]] virtual bool spellTargeting() const { return false; }
+    /// SpellCanTargetItem (orig: 0x007FDD10): the waiting spell takes an item (target bits 0x4010).
+    [[nodiscard]] virtual bool spellCanTargetItem() const { return false; }
+    /// A click on item `item` while spellCanTargetItem (orig: 0x005210D0): the waiting spell is cast on it after the
+    /// item checks, or REPLACE_ENCHANT asks first (takeReplaceEnchant).
+    virtual void spellTargetItem(std::uint64_t /*item*/) {}
+    /// ReplaceEnchant (orig: 0x005167A0): the item REPLACE_ENCHANT asked about is given to the waiting spell.
+    virtual void replaceEnchant() {}
+    /// REPLACE_ENCHANT's two arguments (the item's enchantment, the new one) since the last call.
+    [[nodiscard]] virtual std::optional<std::pair<std::string, std::string>> takeReplaceEnchant() { return {}; }
     /// ClearTarget: the target is cleared; true when there was one.
     virtual bool clearTarget() { return false; }
     /// GameUI_ClearTarget(guid): only clears when that member is the current target (0x005241B0).
@@ -784,6 +799,8 @@ public:
     [[nodiscard]] virtual bool hasCancelableAura(std::uint64_t /*unit*/, std::uint32_t /*spellId*/) const {
         return false;
     }
+    /// Whether one of `unit`'s aura slots holds `spellId` (orig: 0x007282A0, every slot in order).
+    [[nodiscard]] virtual bool hasAuraSpell(std::uint64_t /*unit*/, std::uint32_t /*spellId*/) const { return false; }
     /// The units whose auras the server updated since the last frame, one entry per packet (for UNIT_AURA, which
     /// fires once per unit).
     [[nodiscard]] virtual std::span<const std::uint64_t> auraUpdates() const { return {}; }
