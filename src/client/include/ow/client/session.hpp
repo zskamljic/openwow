@@ -684,6 +684,16 @@ public:
     // CMSG_CANCEL_AURA with a spell whose aura the player has (a mount's).
     void dismissCritter(std::uint64_t critter);
     void cancelAura(std::uint32_t spellId);
+    // The mount a unit is drawn on (orig: CGUnit_C +0x9C0, which UNIT_FIELD_MOUNTDISPLAYID's callback 0x007419C0 ->
+    // 0x00740450 sets when the field changes): the field, except for our own unit after a local dismount, until the
+    // field changes (to 0 as the server confirms it, or to another mount).
+    [[nodiscard]] std::uint32_t mountDisplay(const object::Object& unit) const;
+    // Our mount's model comes off at once, before the server's answer (orig: 0x00740450(0) from Spell_C_TurnSpellOff
+    // 0x00802F80, and 0x007412E0's 0x0073D940 + 0x9C0 = 0).
+    void dismountLocally();
+    // Dismount() (orig: 0x007412E0): CMSG_CANCEL_MOUNT_AURA and the local dismount. Not done: a vehicle's pending
+    // state that sets +0xA30 0x10000000 instead of dismounting.
+    void cancelMountAura();
     // orig: 0x00807560: nothing without one; else CMSG_CANCEL_AUTO_REPEAT_SPELL when `send`, and none. Not done: the
     // casts of it still in flight it ends (0x00806440) and the ranged attack animation it stops (0x0072AFE0).
     void stopAutoRepeat(bool send);
@@ -1267,7 +1277,10 @@ private:
     // Spells: what we know, every unit's cast, our cooldowns, the auras (the spell damage goes into
     // m_combatEvents with the swings).
     SpellState m_spells;
-    std::uint32_t m_autoRepeat = 0;                        // autoRepeat()
+    std::uint32_t m_autoRepeat = 0; // autoRepeat()
+    // The field value our local dismount hid (mountDisplay); reset once the field differs. Mutable: mountDisplay
+    // notices the change when it is asked.
+    mutable std::optional<std::uint32_t> m_localDismount;
     std::uint32_t m_autoRangedPending = 0;                 // autoRangedPending()
     std::uint32_t m_combatCancels = 0;                     // combatCancels()
     std::vector<SpellEvent> m_spellEvents;                 // the last update()'s

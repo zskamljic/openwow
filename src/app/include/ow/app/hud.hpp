@@ -417,11 +417,9 @@ private:
         bool seen = false;
     };
     const ui::GameWorld* m_nameWorld = nullptr;
-    const vfs::FileSystem* m_nameFs = nullptr; // mount M2 attachments for names (0x0071FEF0)
     std::array<const core::CVar*, ui::unitname::kCVars.size()> m_nameCVars{};
     ui::UnitNameStrings m_nameStrings;
     std::unordered_map<std::uint64_t, NameEntry> m_names;
-    std::unordered_map<std::uint32_t, std::optional<ui::MountNamePoint>> m_mountPoints; // by display id
     ui::AttackPulse m_attackPulse;
     const core::CVar* m_autoStand = nullptr; // setAutoStand
     ClickToMove m_clickToMove;

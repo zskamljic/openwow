@@ -742,6 +742,9 @@ bool World::setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, c
     return m_m2s->attachExistingUnit(vehicle, passenger, seat);
 }
 void World::clearUnitVehicleSeat(std::uint32_t passenger) { m_m2s->detachUnit(passenger); }
+bool World::setUnitRider(std::uint32_t mount, std::uint32_t rider, float scale) {
+    return m_m2s->attachRider(mount, rider, scale);
+}
 
 void World::linkMapEntity(std::uint32_t id) {
     const auto bounds = m_m2s->unitBounds(id);
@@ -816,6 +819,12 @@ bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const 
 
 void World::setUnitGhost(std::uint32_t id, bool ghost) { m_m2s->setUnitGhost(id, ghost); }
 bool World::unitHasKeyBone(std::uint32_t id, std::uint32_t keyBone) const { return m_m2s->unitHasKeyBone(id, keyBone); }
+std::optional<float> World::unitSequenceTop(std::uint32_t id, std::uint16_t animationId) const {
+    return m_m2s->unitSequenceTop(id, animationId);
+}
+std::optional<glm::vec3> World::unitAttachmentBind(std::uint32_t id, std::uint32_t attachmentId) const {
+    return m_m2s->unitAttachmentBind(id, attachmentId);
+}
 void World::setUnitKeyBoneTwist(std::uint32_t id, float spine, float head) {
     m_m2s->setUnitKeyBoneTwist(id, spine, head);
 }
@@ -836,6 +845,9 @@ std::optional<LightState> World::lightParams(std::uint32_t paramsId, float dayTi
 }
 
 std::optional<glm::dvec3> World::unitNamePoint(std::uint32_t id) const { return m_m2s->unitNamePoint(id); }
+void World::setUnitNameAttachment(std::uint32_t id, std::uint32_t attachmentId) {
+    m_m2s->setUnitNameAttachment(id, attachmentId);
+}
 std::optional<glm::dvec3> World::unitAttachmentPoint(std::uint32_t id, std::uint32_t attachmentId) const {
     return m_m2s->unitAttachmentPoint(id, attachmentId);
 }

@@ -924,7 +924,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
     Camera cam;
     cam.yaw = m_cameraYaw;
     cam.pitch = m_cameraPitch;
-    const float height = std::max(m_eyeHeight, kCameraMinHeight);
+    const float height = std::max(m_eyeHeight + m_cameraLift, kCameraMinHeight);
     // Where the ray up starts and how high the pivot may go: in the water these follow the surface.
     float start = kCameraMinHeight;
     float bound = height;

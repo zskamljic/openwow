@@ -903,6 +903,27 @@ void M2Renderer::detachUnit(UnitId child) {
     m_attached.erase(it);
 }
 
+bool M2Renderer::attachRider(UnitId mount, UnitId rider, float scale) {
+    if (mount == rider || !m_units.contains(mount) || !m_units.contains(rider)) {
+        return false;
+    }
+    if (const auto it = m_attached.find(rider);
+        it != m_attached.end() && it->second.parent == mount && !it->second.seat && it->second.attachmentId == 0) {
+        it->second.scale = scale;
+        return true;
+    }
+    detachUnit(rider);
+    m_attached.emplace(rider, Attached{
+                                  .parent = mount,
+                                  .attachmentId = 0,
+                                  .seat = std::nullopt,
+                                  .hidePassenger = false,
+                                  .scale = scale,
+                              });
+    m_children[mount].push_back(rider);
+    return true;
+}
+
 bool M2Renderer::attachExistingUnit(UnitId parent, UnitId child, const VehicleSeatPose& seat) {
     if (parent == child || !m_units.contains(parent) || !m_units.contains(child)) {
         return false;
@@ -965,7 +986,7 @@ void M2Renderer::placeChildren(UnitId parent, const Instance& parentInst) {
         if (attached.seat) {
             rotation = rotation * glm::mat3(vehicleSeatRotation(*attached.seat));
         }
-        inst.rotationScale = rotation;
+        inst.rotationScale = rotation * attached.scale;
         const glm::vec3 centre = (inst.model->boundsMin + inst.model->boundsMax) * 0.5f;
         inst.centre = inst.position + glm::dvec3(inst.rotationScale * centre);
         inst.radius = std::max(0.5, glm::length(inst.model->boundsMax - inst.model->boundsMin) * 0.5);
@@ -1191,6 +1212,49 @@ void M2Renderer::setUnitKeyBoneTwist(UnitId id, float spine, float head) {
 bool M2Renderer::unitHasKeyBone(UnitId id, std::uint32_t keyBone) const {
     const auto it = m_units.find(id);
     return it != m_units.end() && it->second.model->anim.findKeyBone(keyBone).has_value();
+}
+
+// orig: 0x0071FEF0: a rider's 0x1D when its model has one, else (and for every other unit) 0x12. Uses the unit's
+// bones in m_boneScratch right after its visit.
+void M2Renderer::setNamePoint(Instance& inst, bool posed) const {
+    inst.namePoint = attachmentPoint(inst, inst.nameAttachment, posed);
+    if (!inst.namePoint && inst.nameAttachment != kNameAttachment) {
+        inst.namePoint = attachmentPoint(inst, kNameAttachment, posed);
+    }
+}
+
+void M2Renderer::setUnitNameAttachment(UnitId id, std::uint32_t attachmentId) {
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        it->second.nameAttachment = attachmentId;
+    }
+}
+
+std::optional<float> M2Renderer::unitSequenceTop(UnitId id, std::uint16_t animationId) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return std::nullopt;
+    }
+    const auto& anim = it->second.model->anim;
+    if (animationId >= anim.sequenceLookup.size()) {
+        return std::nullopt;
+    }
+    const auto index = anim.sequenceLookup[animationId];
+    if (index < 0 || static_cast<std::size_t>(index) >= anim.sequences.size()) {
+        return std::nullopt;
+    }
+    return anim.sequences[static_cast<std::size_t>(index)].bounds[5];
+}
+
+std::optional<glm::vec3> M2Renderer::unitAttachmentBind(UnitId id, std::uint32_t attachmentId) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return std::nullopt;
+    }
+    const auto* point = it->second.model->anim.findAttachment(attachmentId);
+    if (point == nullptr) {
+        return std::nullopt;
+    }
+    return glm::vec3(point->position[0], point->position[1], point->position[2]);
 }
 
 bool M2Renderer::unitHasAnimation(UnitId id, std::uint16_t animationId) const {
@@ -1451,14 +1515,19 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             placeChildren(id, inst);
         }
         keepTrackedPose(id, posed);
-        inst.namePoint = attachmentPoint(inst, kNameAttachment, posed);
+        setNamePoint(inst, posed);
     }
     for (const auto& [id, attached] : m_attached) {
         if (attached.hidePassenger) {
             continue;
         }
         if (attached.placedFrame == m_frameId) {
-            visit(m_units.at(id), m_units.at(attached.parent).position);
+            auto& inst = m_units.at(id);
+            const auto before = m_visible.size();
+            visit(inst, m_units.at(attached.parent).position);
+            if (m_visible.size() != before) {
+                setNamePoint(inst, m_visible.back().boneOffset >= 0 && inst.animator.isPlaying()); // a rider's name
+            }
         }
     }
     sortBlended();

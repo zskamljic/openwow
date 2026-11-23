@@ -88,7 +88,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         .alive = !object::isDead(o),
         .hasSpine = world.unitHasKeyBone(shown.unit, world::kKeyBoneSpineLow),
         .hasHead = world.unitHasKeyBone(shown.unit, world::kKeyBoneHead),
-        .mounted = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0,
+        .mounted = shown.mount.display() != 0,
         .standing = standState == world::stand::kStand,
     });
     pose.rotation = glm::angleAxis(model.yaw, glm::vec3(0.0f, 0.0f, 1.0f));
@@ -358,6 +358,9 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
     if (shown.wmo != 0) {
         world.removeMovableWmo(shown.wmo);
     }
+    // The mount stays: only the rider's model is new (orig: the display callback 0x0073E410 rebuilds the unit's own
+    // model, 0x00740450 is not called).
+    const MountRig mount = shown.mount;
     shown = Shown{
         .look = std::move(look),
         .valuesVersion = o.valuesVersion(),
@@ -375,7 +378,9 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
         .vehicleSeatPassenger = 0,
         .vehicleSeatParent = 0,
         .vehicleSeatAnimation = 0xFFFF,
+        .mount = mount,
     };
+    shown.mount.riderChanged();
     // A WMO (a transport's) is placed by sync() once its first pose is known.
     if (shown.look.kind != Look::Kind::None && shown.look.kind != Look::Kind::Wmo) {
         if (auto resolved = LookResolver::resolve(shown.look, *world.characters())) {
@@ -435,6 +440,12 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     }
     if (!takeLoadedModel(shown, world)) {
         return;
+    }
+    if (isUnit) {
+        shown.mount.setDisplay(
+            world, m_session != nullptr ? m_session->mountDisplay(o) : o.u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID),
+            shown.unit);
+        shown.mount.update(world);
     }
 
     // A corpse never moves: it is its owner's model in the death pose, where they fell.
@@ -614,6 +625,12 @@ void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Po
     if (!(scale > 0.0f)) {
         scale = 1.0f;
     }
+    // A mounted unit's pose is its mount's (MountRig): the rider hangs on it.
+    if (object::isUnit(o) && shown.mount.place(world, shown.unit, shown.lookScale, pose.position, pose.rotation, scale,
+                                               pose.animation, pose.loop)) {
+        shown.animation = 0xFFFF; // the rider's own animation is set again once it is off
+        return;
+    }
     world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
     if (object::isUnit(o)) {
         world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
@@ -632,10 +649,11 @@ void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Po
 }
 
 void ObjectPresenter::forgetUnseen(world::World& world) {
-    std::erase_if(m_shown, [&](const auto& entry) {
+    std::erase_if(m_shown, [&](auto& entry) {
         if (entry.second.seen) {
             return false;
         }
+        entry.second.mount.clear(world, entry.second.unit);
         if (entry.second.unit) {
             world.removeUnit(entry.second.unit);
         }
@@ -949,6 +967,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
         return;
     }
     const auto* self = session.objects().find(session.playerGuid());
+    const std::uint32_t mount = self != nullptr ? session.mountDisplay(*self) : 0;
     // Death and the ghost the server turns us into afterwards: our own health and PLAYER_FLAGS say
     // so (Session::dead/ghost). Dead we lie still; a ghost walks, in the server's (slower) speeds,
     // and is drawn translucent. The server sends the ghost's speeds in the next update block.
@@ -956,8 +975,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     player->setStandState(session.standState(), world->unitAnimationFinished(scene.playerUnit()));
     player->setGhost(session.ghost());
     player->setModel(world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneSpineLow),
-                     world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneHead),
-                     self != nullptr && self->u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0);
+                     world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneHead), mount != 0);
     if (session.ghost() && (self != nullptr)) {
         player->setSpeeds(self->speeds().run, self->speeds().walk, self->speeds().runBack, self->speeds().turnRate);
     }
@@ -1008,7 +1026,9 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // T-0461: once the vehicle has a world unit, hang our own model on the seat the server put us in.
     // The session only knows our seat, so other passengers are attached by ObjectPresenter::syncObject.
     scene.setPlayerVehicleSeat(ownVehicleSeat(session, objects, scene));
+    scene.setPlayerMount(mount);
     scene.placePlayerUnit();
+    objects.setSelfUnit(scene.playerUnit());
     objects.fadeUnits(session, *world, scene.playerUnit(), player->cameraFade());
     // The spells' visuals once everyone is where they are this frame; then our own cast animation,
     // which the controller plays from the next frame on.

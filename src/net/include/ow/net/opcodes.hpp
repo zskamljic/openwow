@@ -331,6 +331,7 @@ inline constexpr std::uint32_t CMSG_MOVE_SET_FLY = 0x346;
 inline constexpr std::uint32_t MSG_MOVE_UPDATE_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY = 0x34A;
 inline constexpr std::uint32_t MSG_MOVE_START_ASCEND = 0x359;
 inline constexpr std::uint32_t MSG_MOVE_STOP_ASCEND = 0x35A;
+inline constexpr std::uint32_t CMSG_CANCEL_MOUNT_AURA = 0x375; // no body (Dismount, 0x007412E0)
 inline constexpr std::uint32_t SMSG_DEATH_RELEASE_LOC = 0x378;
 inline constexpr std::uint32_t CMSG_MOVE_CHNG_TRANSPORT = 0x38D; // packed guid + MovementInfo
 inline constexpr std::uint32_t SMSG_TIME_SYNC_REQ = 0x390;

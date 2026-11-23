@@ -236,6 +236,8 @@ public:
     bool stopCasting() override;
     bool stopTargeting() override;
     [[nodiscard]] bool hasAuraSpell(std::uint64_t unit, std::uint32_t spellId) const override;
+    [[nodiscard]] bool mounted() const override;
+    void dismount() override;
     [[nodiscard]] bool spellTargeting() const override;
     [[nodiscard]] bool spellCanTargetItem() const override;
     void spellTargetItem(std::uint64_t item) override;

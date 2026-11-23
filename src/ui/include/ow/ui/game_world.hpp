@@ -758,6 +758,10 @@ public:
     virtual bool stopCasting() { return false; }
     /// SpellStopTargeting: a spell waiting for its target (the targeting cursor) is dropped; true when there was one.
     virtual bool stopTargeting() { return false; }
+    /// IsMounted (orig: 0x006125A0): our unit is on a mount (Session::mountDisplay).
+    [[nodiscard]] virtual bool mounted() const { return false; }
+    /// Dismount (orig: 0x0051D170 -> 0x007412E0): off the mount, unless on a taxi.
+    virtual void dismount() {}
     /// SpellIsTargeting (orig: 0x007FDCD0): a spell waits for its target.
     [[nodiscard]] virtual bool spellTargeting() const { return false; }
     /// SpellCanTargetItem (orig: 0x007FDD10): the waiting spell takes an item (target bits 0x4010).

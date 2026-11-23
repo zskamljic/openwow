@@ -764,6 +764,9 @@ void SpellBar::turnSpellOff(client::Session& session, std::uint32_t spellId, int
                 }
             }
         }
+        if (cancel == spellId) {
+            session.dismountLocally(); // orig: 0x00740450(0): the mount's model comes off at once (T-0517)
+        }
     }
     const std::uint8_t form = me->byte(net::uf::UNIT_FIELD_BYTES_2, 3);
     if (form != 0 && std::ranges::contains(info->auraName, kAuraModShapeshift) && tainted &&

@@ -5,6 +5,7 @@
 // player and its camera each frame. A map change is another load().
 
 #include "ow/app/look.hpp"
+#include "ow/app/mount_rig.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/passenger.hpp"
 #include "ow/app/screen_effect.hpp"
@@ -72,6 +73,8 @@ public:
         std::optional<std::uint16_t> animation; // the ride animation chosen from VehicleSeat.dbc
     };
     void setPlayerVehicleSeat(std::optional<PlayerVehicleSeat> seat) { m_playerVehicleSeat = seat; }
+    // Our mount this frame (Session::mountDisplay, T-0517): 0 for none. placePlayerUnit puts it where we are.
+    void setPlayerMount(std::uint32_t display);
     // The Vehicle.dbc/VehicleSeat.dbc row for a vehicle and seat index (T-0461); empty when absent.
     [[nodiscard]] std::optional<VehicleSeatVisual> vehicleSeatVisual(std::uint32_t vehicleId,
                                                                      std::uint8_t seatIndex) const;
@@ -136,6 +139,8 @@ private:
     std::uint32_t m_playerUnit = 0;
     std::optional<PlayerVehicleSeat> m_playerVehicleSeat;
     std::uint16_t m_playerSeatAnimation = 0xFFFF;
+    MountRig m_playerMount;       // setPlayerMount
+    bool m_playerMounted = false; // placePlayerUnit put us on it this frame (the rider's animation is the mount's)
     Look m_builtLook;
     // The preview unit (not player mode): its placement (the user's at --unit-at, or the default 5
     // yards in front of the camera), and whether the ground snap is still pending.

@@ -261,55 +261,7 @@ double unitNameScale(const GameWorld& world, const object::Object& unit) {
     return height > kTall ? height * kTallFactor : 1.0;
 }
 
-// orig: the mounted branch of CGUnit_C_GetNamePosition 0x0071FEF0, whose 0x008273D0(0x1D) tests the model's
-// attachment lookup. openwow does not draw mounts, so read the same attachment from the mount's M2 once per display.
-std::optional<MountNamePoint> mountNamePoint(const vfs::FileSystem& fs, const db::Database& db,
-                                             std::uint32_t displayId) {
-    constexpr std::uint32_t kMountNameAttachment = 0x1D;
-    const auto displays = db.table<schema::CreatureDisplayInfo>();
-    const auto models = db.table<schema::CreatureModelData>();
-    if (!displays || !models) {
-        return std::nullopt;
-    }
-    const auto display = displays->get().find(displayId);
-    if (!display) {
-        return std::nullopt;
-    }
-    const auto model = models->get().find(display->getUInt32(schema::CreatureDisplayInfo::kModelId));
-    if (!model) {
-        return std::nullopt;
-    }
-    const auto bytes = fs.read(formats::m2Path(model->getString(schema::CreatureModelData::kModelName)));
-    if (!bytes) {
-        return std::nullopt;
-    }
-    const auto m2 = formats::parseM2(*bytes);
-    if (!m2) {
-        return std::nullopt;
-    }
-    const auto* attachment = m2->findAttachment(kMountNameAttachment);
-    if (attachment == nullptr) {
-        return std::nullopt;
-    }
-    const float scale = display->getFloat(schema::CreatureDisplayInfo::kCreatureModelScale);
-    return MountNamePoint{
-        .local = glm::vec3(attachment->position[0], attachment->position[1], attachment->position[2]),
-        .scale = scale > 0.0f ? static_cast<double>(scale) : 1.0,
-    };
-}
-
 glm::dvec3 unitNamePoint(const UnitNamePointInput& input) {
-    if (input.mountAttachment) {
-        // The client asks 0x00831330 for the attachment's posed point; our mount is not drawn, so its bind-pose
-        // local position is all we have. The unit's facing turns it into the world, both scales lift it.
-        const double scale = input.scale * input.mountScale;
-        const double c = std::cos(input.facing);
-        const double s = std::sin(input.facing);
-        const glm::vec3 at = *input.mountAttachment;
-        return input.position + glm::dvec3((static_cast<double>(at.x) * c - static_cast<double>(at.y) * s) * scale,
-                                           (static_cast<double>(at.x) * s + static_cast<double>(at.y) * c) * scale,
-                                           static_cast<double>(at.z) * scale);
-    }
     if (input.drawn) {
         return *input.drawn;
     }

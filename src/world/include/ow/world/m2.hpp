@@ -155,6 +155,10 @@ public:
     // false return means either unit is unknown; replacing a seat detaches from the old parent first.
     // The client's seat flag 0x200 stops drawing the passenger, but keeps the attachment.
     bool attachExistingUnit(UnitId parent, UnitId child, const VehicleSeatPose& seat);
+    // Seats an existing unit on its mount (T-0517; orig: 0x0073D5D0 CM2Model_AttachToParent(rider, mount, 0)): the
+    // rider's model hangs at the mount's attachment 0, scaled by `scale` in the mount's frame (the client's
+    // 1 / CreatureModelScale, 0x004E26F0, so the rider keeps its own size). False when either unit is unknown.
+    bool attachRider(UnitId mount, UnitId rider, float scale);
     // Leaves a unit where it stands but removes the parent attachment (an empty seat, or dismount).
     void detachUnit(UnitId child);
     // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
@@ -187,6 +191,11 @@ public:
     // Turns the unit's key bones 4 (SpineLow) and 6 (Head) about z by these angles (radians, counter-clockwise)
     // on top of the animation: the upper body keeping to the facing while the legs lag (UnitModelYaw).
     void setUnitKeyBoneTwist(UnitId id, float spine, float head);
+    // The top (max z) of the unit's model over animation `animationId`'s first sequence, in model units (the
+    // sequence's bounds, orig: 0x0082CED0); nullopt without that animation.
+    std::optional<float> unitSequenceTop(UnitId id, std::uint16_t animationId) const;
+    // An attachment's bind-pose position in the unit's model space (orig: 0x00827460); nullopt without it.
+    std::optional<glm::vec3> unitAttachmentBind(UnitId id, std::uint32_t attachmentId) const;
     // Whether the unit's model has this key bone (M2 key bone lookup; orig: 0x008264B0).
     bool unitHasKeyBone(UnitId id, std::uint32_t keyBone) const;
     // The melee swings for a unit: {main hand, off hand}. With a player's `equipment`, they follow the
@@ -198,6 +207,9 @@ public:
     // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,
     // posed): set by prepare() for a unit it drew whose model has the point; nullopt otherwise.
     std::optional<glm::dvec3> unitNamePoint(UnitId id) const;
+    // The attachment unitNamePoint reads (orig: 0x0071FEF0: 0x12, or 0x1D on a mounted unit's own model, the rider,
+    // falling back to 0x12 when the model has no 0x1D).
+    void setUnitNameAttachment(UnitId id, std::uint32_t attachmentId);
     // A model attachment point beside unitNamePoint: posed from the tracked unit's last frame, else in
     // the bind pose (the same rule as unitPoint). Nullopt when the model has no such attachment.
     std::optional<glm::dvec3> unitAttachmentPoint(UnitId id, std::uint32_t attachmentId) const;
@@ -243,6 +255,7 @@ private:
         bool outdoor; // placed from an ADT (MDDF), not a WMO doodad set
         std::uint64_t owner;
         std::uint32_t wmoDoodad = DoodadInstance::kNoWmoDoodad;
+        std::uint32_t nameAttachment = kNameAttachment;    // units: setUnitNameAttachment
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
         UnitAnimator animator;
         std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
@@ -255,7 +268,7 @@ private:
         bool zfill = true;
         bool mapEntity = false; // a game object: zfill set again from its size on each placement (setUnitTransform)
         float spineTwist = 0.0f, headTwist = 0.0f;          // setUnitKeyBoneTwist
-        std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's attachment 18 this frame (unitNamePoint)
+        std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's name attachment this frame (unitNamePoint)
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
@@ -338,6 +351,7 @@ private:
         std::uint32_t attachmentId{};
         std::optional<VehicleSeatPose> seat; // set for a passenger, unset for an item model
         bool hidePassenger = false;          // VehicleSeat.dbc flag 0x200
+        float scale = 1.0f;                  // a rider's scale in its mount's frame (attachRider)
         std::uint64_t placedFrame = 0;       // the frame its transform was last set from the parent's bones
     };
     std::unordered_map<UnitId, Attached> m_attached;            // child -> where it hangs
@@ -345,6 +359,7 @@ private:
     void placeChildren(UnitId parent, const Instance& parentInst);
     static constexpr std::uint32_t kNameAttachment = 0x12; // the client's name point (0x0071FEF0)
     std::optional<glm::dvec3> attachmentPoint(const Instance& inst, std::uint32_t attachmentId, bool posed) const;
+    void setNamePoint(Instance& inst, bool posed) const;
     UnitId m_nextUnit = 1;
     std::uint64_t m_nextInstanceId = 1; // Instance::id: instances move inside m_instances
 

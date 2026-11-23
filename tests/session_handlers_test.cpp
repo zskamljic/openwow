@@ -1106,3 +1106,24 @@ TEST_CASE("session: ForceLogout sends CMSG_PLAYER_LOGOUT; a completion while pen
     REQUIRE(done.has_value());
     CHECK_FALSE(done->quit);
 }
+
+TEST_CASE("session: Dismount takes our mount off at once, until the mount field changes (T-0517)") {
+    // orig: 0x007412E0 sends CMSG_CANCEL_MOUNT_AURA (no body) and clears +0x9C0 at once; UNIT_FIELD_MOUNTDISPLAYID's
+    // callback 0x007419C0 -> 0x00740450 sets it again only on a change of the field.
+    SessionFixture f;
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}});
+    const auto* self = f.session().objects().find(SessionFixture::kSelf);
+    REQUIRE(self != nullptr);
+    CHECK(f.session().mountDisplay(*self) == 2404);
+
+    f.session().cancelMountAura();
+    const auto sent = f.sent(opcode::CMSG_CANCEL_MOUNT_AURA);
+    REQUIRE(sent.size() == 1);
+    CHECK(sent[0].empty());
+    CHECK(f.session().mountDisplay(*self) == 0); // the server has not answered: the field still says 2404
+
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 0}}); // its answer
+    CHECK(f.session().mountDisplay(*self) == 0);
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}}); // mounted again: shown again
+    CHECK(f.session().mountDisplay(*self) == 2404);
+}

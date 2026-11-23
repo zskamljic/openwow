@@ -18,6 +18,7 @@
 #include "ow/gx/resources.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/pet.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/skills.hpp"
 #include "ow/ui/emotes.hpp"
@@ -1125,6 +1126,23 @@ void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot)
 void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }
 bool HudWorld::stopCasting() { return SpellBar::cancel(*m_session); }
 bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
+// orig: 0x006125A0: +0x9C0 > 0 (the mount display) and not +0xA30 0x10000000 (a dismount a vehicle holds back, not
+// modelled).
+bool HudWorld::mounted() const {
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    return self != nullptr && static_cast<std::int32_t>(m_session->mountDisplay(*self)) > 0;
+}
+
+// orig: 0x0051D170: the player unless its vtable +0x128 says no (not identified), then 0x007412E0: not on a taxi
+// (UNIT_FLAG 0x100000), CMSG_CANCEL_MOUNT_AURA and the mount off at once.
+void HudWorld::dismount() {
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    if (self == nullptr || (self->u32(net::uf::UNIT_FIELD_FLAGS) & net::unit_flag::TaxiFlight) != 0) {
+        return;
+    }
+    m_session->cancelMountAura();
+}
+
 bool HudWorld::spellTargeting() const { return m_hud->spellBar().targeting(); }
 bool HudWorld::spellCanTargetItem() const { return m_hud->spellBar().targetingItem(); }
 void HudWorld::spellTargetItem(std::uint64_t item) { m_hud->spellBar().pressItemTarget(item, false); }

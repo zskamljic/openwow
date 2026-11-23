@@ -106,6 +106,21 @@ int clearTarget(lua_State* L) {
     return 1;
 }
 
+// IsMounted() (orig: 0x006125A0): 1 on a mount, else nil.
+int isMounted(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushFlag(L, world != nullptr && world->mounted());
+    return 1;
+}
+
+// Dismount() (orig: 0x0051D170): off the mount (GameWorld::dismount); nothing returned.
+int dismount(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->dismount();
+    }
+    return 0;
+}
+
 // SpellIsTargeting() (orig: 0x007FDCD0): 1 while a cast waits for its target (g_spellPendingCast), else nil.
 int spellIsTargeting(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
@@ -186,6 +201,8 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "FollowUnit", .func = followUnit},
     {.name = "SpellStopTargeting", .func = spellStopTargeting},
     {.name = "SpellIsTargeting", .func = spellIsTargeting},
+    {.name = "IsMounted", .func = isMounted},
+    {.name = "Dismount", .func = dismount},
     {.name = "ReplaceEnchant", .func = replaceEnchant},
 });
 

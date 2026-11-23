@@ -216,6 +216,9 @@ public:
     // unknown. The passenger is drawn from the parent's bones each frame until clearUnitVehicleSeat.
     bool setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, const VehicleSeatPose& seat);
     void clearUnitVehicleSeat(std::uint32_t passenger);
+    // Seats a rider on its mount's attachment 0, at `scale` in the mount's frame (M2Renderer::attachRider, T-0517);
+    // clearUnitVehicleSeat takes it off.
+    bool setUnitRider(std::uint32_t mount, std::uint32_t rider, float scale);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
@@ -230,10 +233,13 @@ public:
     // The unit's spine and head twist (M2Renderer::setUnitKeyBoneTwist).
     void setUnitKeyBoneTwist(std::uint32_t id, float spine, float head);
     bool unitHasKeyBone(std::uint32_t id, std::uint32_t keyBone) const; // M2Renderer::unitHasKeyBone
+    std::optional<float> unitSequenceTop(std::uint32_t id, std::uint16_t animationId) const; // M2Renderer's
+    std::optional<glm::vec3> unitAttachmentBind(std::uint32_t id, std::uint32_t attachmentId) const;
     // nullopt for an unknown id.
     std::optional<UnitBounds> unitBounds(std::uint32_t id) const;
     // Where the client writes the unit's name this frame (M2Renderer::unitNamePoint); nullopt when not drawn.
     std::optional<glm::dvec3> unitNamePoint(std::uint32_t id) const;
+    void setUnitNameAttachment(std::uint32_t id, std::uint32_t attachmentId); // M2Renderer's
     // An arbitrary M2 attachment point on a unit (M2Renderer::unitAttachmentPoint).
     std::optional<glm::dvec3> unitAttachmentPoint(std::uint32_t id, std::uint32_t attachmentId) const;
     // A point on a unit's model and the unit whose pose is kept for it (M2Renderer::unitPoint, setTrackedUnit).

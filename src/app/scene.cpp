@@ -228,6 +228,7 @@ void Scene::replacePlayerUnit(std::uint32_t unit, float scale, const world::Unit
     }
     m_world->removeUnit(m_playerUnit);
     m_playerUnit = unit;
+    m_playerMount.riderChanged();
     m_unitScale = scale;
     m_player->setShape(collision);
     m_swingAnimations = m_world->unitSwingAnimations(unit);
@@ -239,11 +240,30 @@ std::optional<VehicleSeatVisual> Scene::vehicleSeatVisual(std::uint32_t vehicleI
     return app::vehicleSeatVisual(m_db, vehicleId, seatIndex);
 }
 
+void Scene::setPlayerMount(std::uint32_t display) {
+    if (!m_world) {
+        return;
+    }
+    m_playerMount.setDisplay(*m_world, display, m_playerUnit);
+    m_playerMount.update(*m_world);
+}
+
 void Scene::placePlayerUnit() {
     if (!m_world || !m_player) {
         return;
     }
     const auto& model = m_player->modelPose(); // the yaw lags the facing, the spine and head keep to it
+    // On a mount (T-0517): the mount stands where we are and plays our animation; we ride it. Not done: a mount on a
+    // vehicle seat (0x0073D5D0 hangs the mount where the rider hung).
+    m_playerMounted =
+        !m_playerVehicleSeat && m_playerMount.place(*m_world, m_playerUnit, m_unitScale, m_player->position(),
+                                                    glm::angleAxis(model.yaw, glm::vec3(0.0f, 0.0f, 1.0f)), 1.0f,
+                                                    m_player->animation(), m_player->animationLoops());
+    m_player->setCameraLift(m_playerMounted ? m_playerMount.cameraLift(*m_world, m_playerUnit, m_unitScale) : 0.0f);
+    if (m_playerMounted) {
+        m_world->linkMapEntity(m_playerUnit);
+        return;
+    }
     m_world->setUnitTransform(m_playerUnit, m_player->position(), model.yaw, m_unitScale);
     // orig: the player's model gets the same interior colour as a linked map entity (the original's olight trace
     // at the Workshop Door shows the player lit blue just like the door) (T-0471).
@@ -295,7 +315,9 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
                std::vector<world::CollisionTriangle>& out) { m_world->flightBoundTriangles(origin, lo, hi, out); });
     player.update(dt, input, collide);
     placePlayerUnit();
-    m_world->setUnitAnimation(m_playerUnit, player.animation(), player.animationLoops());
+    if (!m_playerMounted) {
+        m_world->setUnitAnimation(m_playerUnit, player.animation(), player.animationLoops());
+    }
     const float fovY = camera.fovY;
     const float farPlane = camera.farPlane;
     player.setCameraAspect(aspect);

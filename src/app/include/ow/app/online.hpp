@@ -6,6 +6,7 @@
 
 #include "ow/app/aura_fades.hpp"
 #include "ow/app/look.hpp"
+#include "ow/app/mount_rig.hpp"
 #include "ow/app/online_helpers.hpp"
 #include "ow/app/spell_visuals.hpp"
 #include "ow/client/movement_sender.hpp"
@@ -113,8 +114,12 @@ public:
         const auto it = m_shown.find(guid);
         return it == m_shown.end() ? 0 : it->second.unit;
     }
+    // Our own world unit, which the scene draws (not in this presenter): for our name (Hud).
+    void setSelfUnit(std::uint32_t unit) { m_selfUnit = unit; }
+    [[nodiscard]] std::uint32_t selfUnit() const { return m_selfUnit; }
 
 private:
+    std::uint32_t m_selfUnit = 0; // setSelfUnit
     struct TransportNone {};
     // The alpha given to a world unit, so it is set again only when it or the unit changes.
     struct Tint {
@@ -152,6 +157,7 @@ private:
         std::uint32_t vehicleSeatPassenger = 0;
         std::uint32_t vehicleSeatParent = 0;
         std::uint16_t vehicleSeatAnimation = 0xFFFF;
+        MountRig mount; // units: the mount it rides (T-0517), kept over a change of its own look
     };
     void fadeUnit(const object::Object& o, const object::ObjectManager& objects, std::uint32_t unit, Tint& tint,
                   world::World& world, std::uint32_t now);

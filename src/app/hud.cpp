@@ -90,34 +90,18 @@ constexpr std::uint32_t kNameRefreshMs = 500;
 
 // The client's CGUnit_C_GetNamePosition 0x0071FEF0 for the units openwow can draw. A mount's M2 attachment 0x1D
 // is read once per display (openwow draws no mount model); `drawn` is the M2 unit's attachment 0x12 this frame.
+// orig: 0x0071FEF0 asks the unit's own model (+0xB4: the rider on a mount) for its name attachment, posed this frame
+// (the renderer's unit name point: 0x1D on a rider, else 0x12); without a drawn model, 1.25 times the height
+// estimate over the unit.
 glm::dvec3 namePointFor(const object::Object& o, std::uint32_t now, const ui::GameWorld* nameWorld,
-                        const vfs::FileSystem* fs, const db::Database* db,
-                        std::unordered_map<std::uint32_t, std::optional<ui::MountNamePoint>>& mountPoints,
                         std::optional<glm::dvec3> drawn, bool self) {
-    std::optional<ui::MountNamePoint> mount;
-    if (object::isUnit(o) && fs != nullptr && db != nullptr) {
-        const std::uint32_t display = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID);
-        if (display != 0) {
-            const auto [it, inserted] = mountPoints.try_emplace(display);
-            if (inserted) {
-                it->second = ui::mountNamePoint(*fs, *db, display);
-            }
-            mount = it->second;
-        }
-    }
     const auto pose = o.estimate(now);
-    const float scaleX = o.f32(uf::OBJECT_FIELD_SCALE_X);
     ui::UnitNamePointInput input{
         .position = glm::dvec3(pose.position.x, pose.position.y, pose.position.z),
-        .facing = pose.orientation,
-        .scale = scaleX > 0.0f ? scaleX : 1.0f,
         .modelHeight = nameWorld != nullptr ? ui::unitModelHeight(*nameWorld, o) : 0.0,
-        .mountAttachment = mount ? std::optional(mount->local) : std::nullopt,
-        .mountScale = mount ? mount->scale : 1.0,
-        // Our own character's model is the player controller's, not a world unit: no attachment to read there.
-        .drawn = mount ? std::nullopt : drawn,
+        .drawn = drawn,
     };
-    if (self && !mount && !input.drawn && input.modelHeight == 0.0) {
+    if (self && !input.drawn && input.modelHeight == 0.0) {
         // No client data: keep the old estimate over our own head.
         input.modelHeight = 2.2 / 1.25;
     }
@@ -176,7 +160,6 @@ std::expected<std::unique_ptr<Hud>, std::string> Hud::create(const gx::Device& d
         return std::unexpected(body.error());
     }
     hud->m_body = *body;
-    hud->m_nameFs = &fs;
     gx::Uploader uploader(device);
     if (auto built = hud->m_draw->build(uploader); !built) {
         return std::unexpected(built.error());
@@ -1934,7 +1917,6 @@ void Hud::drawUnitNames(client::Session& session, const world::World& world, con
         }
     }
     const auto now = session.now();
-    const db::Database* db = m_nameWorld != nullptr ? m_nameWorld->database() : nullptr;
     for (auto& [guid, entry] : m_names) {
         entry.seen = false;
     }
@@ -1943,9 +1925,9 @@ void Hud::drawUnitNames(client::Session& session, const world::World& world, con
             return;
         }
         const auto self = o.guid() == session.playerGuid();
-        const auto unit = self ? 0U : presenter.unitOf(o.guid());
-        const auto point = namePointFor(o, now, m_nameWorld, m_nameFs, db, m_mountPoints,
-                                        unit != 0 ? world.unitNamePoint(unit) : std::nullopt, self);
+        const auto unit = self ? presenter.selfUnit() : presenter.unitOf(o.guid());
+        const auto point =
+            namePointFor(o, now, m_nameWorld, unit != 0 ? world.unitNamePoint(unit) : std::nullopt, self);
         auto& entry = m_names[o.guid()];
         entry.seen = true;
         if (entry.text.empty() || entry.mask != mask || static_cast<std::int32_t>(now - entry.refreshAt) >= 0) {

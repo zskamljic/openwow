@@ -1547,6 +1547,31 @@ void Session::cancelAura(std::uint32_t spellId) {
     send(opcode::CMSG_CANCEL_AURA, w.data());
 }
 
+std::uint32_t Session::mountDisplay(const object::Object& unit) const {
+    const std::uint32_t field = unit.u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID);
+    if (unit.guid() != playerGuid() || !m_localDismount) {
+        return field;
+    }
+    if (field != *m_localDismount) {
+        m_localDismount.reset(); // 0x00740450 runs again on the field's change
+        return field;
+    }
+    return 0;
+}
+
+void Session::dismountLocally() {
+    if (const auto* self = m_objects.find(playerGuid()); self != nullptr) {
+        if (const auto field = self->u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID); field != 0) {
+            m_localDismount = field;
+        }
+    }
+}
+
+void Session::cancelMountAura() {
+    send(opcode::CMSG_CANCEL_MOUNT_AURA);
+    dismountLocally();
+}
+
 void Session::stopAutoRepeat(bool send) {
     if (m_autoRepeat == 0) {
         return;
