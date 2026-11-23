@@ -54,6 +54,9 @@ struct DoodadInstance {
     std::uint64_t owner = 0;                // M2Renderer::remove() key; see wmoDoodadOwner()
     std::uint32_t wmoDoodad = kNoWmoDoodad; // a WMO's doodad: its MODD index (shown with its groups)
     static constexpr std::uint32_t kNoWmoDoodad = 0xFFFFFFFF;
+    // A WMO doodad's own light, from the interior group under it (World::linkDoodadLights; the client's doodad
+    // entity vtable 0x00A40318 uses 0x007C1150/0x007C1C40). nullopt uses the scene's zone light.
+    std::optional<ModelLight> mapLight = std::nullopt;
     // A movable WMO's doodad: its placement in the WMO (rotation with scale), which
     // M2Renderer::setOwnerPlacement turns into world space. nullopt for everything placed once.
     std::optional<Placement> local = std::nullopt;

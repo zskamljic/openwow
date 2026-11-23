@@ -322,3 +322,13 @@ TEST_CASE("lighting: real M2 light records" * doctest::skip(!ow::test::clientDir
     CHECK(sampled[2].color.g == doctest::Approx(0.612157f).epsilon(1e-4f));
     CHECK(nearestPointLights(sampled, glm::vec3(0.0f)).count == 3);
 }
+
+TEST_CASE("lighting: a WMO doodad links its ray from 1.5 yards above its placement") {
+    // 0x00A41B18 in CMapEntity_LinkColor 0x007C1C40, the doodad entity vtable 0x00A40318 +0xC; game objects
+    // start theirs from their box instead (0x007C2E70).
+    const glm::dvec3 placement(-9450.0, 25.0, 60.0);
+    const glm::dvec3 start = doodadLinkStart(placement);
+    CHECK(start.x == placement.x);
+    CHECK(start.y == placement.y);
+    CHECK(start.z == doctest::Approx(61.5));
+}

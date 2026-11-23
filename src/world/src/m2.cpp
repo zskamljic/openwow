@@ -664,6 +664,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
     const float scale = glm::length(d.rotationScale[0]);
     inst.radius = glm::length(m->boundsMax - m->boundsMin) * 0.5 * scale;
     inst.zfill = detail::keepsZFill(d.rotationScale, m->boundsMax - m->boundsMin);
+    inst.mapLight = d.mapLight;
     m_residency.acquire(m->path);
     m_instances.push_back(inst);
     m_collisionStale = true;

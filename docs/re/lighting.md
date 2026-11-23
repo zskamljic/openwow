@@ -345,6 +345,19 @@ triangle it meets (0x007C2700 -> 0x007C25D0 -> 0x007C1DC0; groups flagged 0x4100
 - Object entities (0x007A0D60) write the ambient to a target (+0xC0) that +0x84 moves towards over time; transport
   entities (0x007C1C40) write +0x84 directly.
 
+**WMO doodads (T-0486).** The vtable at `0x00A402E4` is not lighting: its methods (`0x007C0CE0`/`0x007C0DD0`
+destructors, `0x007C0D10`/`0x007C0E00` loads) use the `CMapDoodadDef`/`CMapObjDef` RTTI strings at `0x00AEED44`/
+`0x00AEED60`, so it belongs to the definition objects. The entity placed for a MODD doodad comes from `0x007C01F0`
+(pool `0x00D25420`) or `0x007C0D10` (the `CMapDoodadDef` load); both call `0x007C21E0`, which installs vtable
+**`0x00A40318`**: `+4 = CMapEntity_Light 0x007C1150`, `+0xC = CMapEntity_LinkColor 0x007C1C40` (game objects instead
+use `0x00A3FD90`: `0x007C1730`/`0x007A0D60`). With no face from MODR, `0x007C1C40` casts its own vertical ray from
+`entity +0x6C/+0x70`, z `+0x00A41B18` (1.5) down `kCameraGroupRay` (`0x00A3E6E8` = 1760); object entities use
++1 / -12 (`0x009E1130`, `kSunDistance` 0x00A1047C). `0x007C15F0` still decides inside by MOGP flags 0x8/0x40, then
+calls the vtable +0xC, which splits the colour with `0x007C1AD0` (168/96) and writes ambient to +0x84 **directly**
+(no +0xC0 easing). `0x007C1150` lights the model from `0x00AEEDF0` with those bytes. openwow's `World::addTile`
+therefore gives each WMO doodad the `wmoEntityLink` + `interiorEntityLight` result of that start; ADT doodads keep
+the zone light.
+
 **Observed** (hook group `lighting`, `OW_TRACE_ENTITY_LIGHT=1`, 2026-11-18, Gnomeregan's Train Depot, server time
 13:44): the Workshop Door (game object 90566 at (-4861.05, 740.45, 249.39)) has +0xC 0x8002, ambient FF1C205E,
 diffuse FF3239A8, scale 1; the Lever next to it, the Matrix Punchograph and the player (Owcastbar) the same kind of

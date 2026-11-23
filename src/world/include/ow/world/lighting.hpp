@@ -184,6 +184,12 @@ struct ModelLight {
 // 1.25 f - 0.25 S and 0.25 (S - f) goes to the ambient. docs/re/lighting.md "Merged lights".
 ModelLight mergeDirectionalLights(std::span<const GxDirectionalLight> lights);
 
+// A WMO doodad's entity casts its own link ray from its placement + 1.5 yards (0x00A41B18 in CMapEntity_LinkColor
+// 0x007C1C40, doodad entity vtable 0x00A40318 +0xC). Game objects start theirs from the box top instead (0x007C2E70).
+inline glm::dvec3 doodadLinkStart(const glm::dvec3& position) {
+    return glm::dvec3(position.x, position.y, position.z + 1.5);
+}
+
 // A game object standing on an interior WMO group is lit with that group's vertex colour under it, not the zone light
 // (docs/re/lighting.md "Game objects indoors"). The triangle its link ray met: corners (model space), their MOCV
 // colours (BGRA) and the triangle's MOPY flags.

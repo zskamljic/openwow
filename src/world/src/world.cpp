@@ -692,6 +692,9 @@ std::uint32_t World::addMovableWmo(std::string_view path, const glm::dvec3& posi
         log::warn("transport WMO {}: {} liquids not drawn", path, placed->skippedLiquids);
     }
     if (!placed->doodads.empty()) {
+        for (auto& d : placed->doodads) {
+            d.mapLight = entityLightAt(doodadLinkStart(d.position), 1760.0);
+        }
         m_m2s->addInstances(placed->doodads, uploader);
     }
     uploader.flush();
@@ -759,24 +762,15 @@ void World::linkMapEntity(std::uint32_t id) {
     constexpr double kDepth = 1000.0;
     const glm::dvec3 start(bounds->position.x, bounds->position.y,
                            std::min(bounds->position.z + kAbove, top + kAboveBox));
+    const auto terrain = terrainHeight(start.x, start.y);
     const std::uint64_t revision = m_wmos->revision();
     if (const auto it = m_entityLinks.find(id);
         it != m_entityLinks.end() && it->second.revision == revision && it->second.start == start) {
         return;
     }
     m_entityLinks[id] = EntityLink{.start = start, .revision = revision};
-    std::optional<ModelLight> light;
+    const std::optional<ModelLight> light = entityLightAt(start, kDepth);
     const auto wmo = m_wmos->entityLink(start);
-    // orig: 0x007C28F0: the terrain wins when it is met first (higher) along the ray.
-    const auto terrain = terrainHeight(start.x, start.y);
-    if (wmo && wmo->indoors && wmo->z >= start.z - kDepth && (!terrain || *terrain > start.z || wmo->z >= *terrain)) {
-        const ModelLight outdoor{
-            .towards = m_drawnLight.lightDirection,
-            .direct = m_drawnLight.color(LightColor::Direct),
-            .ambient = m_drawnLight.color(LightColor::Ambient),
-        };
-        light = interiorEntityLight(wmo->color, outdoor);
-    }
     const double linkZ = wmo ? wmo->z : 0.0;
     const std::uint32_t linkColor = wmo ? wmo->color.bgra : 0;
     log::debug("world: unit {} at ({:.1f}, {:.1f}, {:.1f}) links to {}", id, start.x, start.y, start.z,
@@ -789,6 +783,23 @@ void World::linkMapEntity(std::uint32_t id) {
                                  wmo ? std::format("z {:.2f}{}", wmo->z, wmo->indoors ? " indoors" : "") : "none",
                                  terrain ? std::format("{:.2f}", *terrain) : "none"));
     m_m2s->setUnitMapLight(id, light);
+}
+
+std::optional<ModelLight> World::entityLightAt(const glm::dvec3& start, double depth) const {
+    const auto wmo = m_wmos->entityLink(start);
+    // orig: 0x007C28F0: the terrain wins when it is met first (higher) along the ray.
+    const auto terrain = terrainHeight(start.x, start.y);
+    if (!wmo || !wmo->indoors || wmo->z < start.z - depth || (terrain && *terrain <= start.z && wmo->z < *terrain)) {
+        return std::nullopt;
+    }
+    const ModelLight outdoor{
+        .towards = m_drawnLight.lightDirection,
+        .direct = m_drawnLight.color(LightColor::Direct),
+        .ambient = m_drawnLight.color(LightColor::Ambient),
+    };
+    // orig: CMapEntity_LinkColor 0x007C1C40 (doodads) / 0x007A0D60 (objects): split the group's colour,
+    // then CMapEntity_Light 0x007C1150 / CMapObjectEntity_Light 0x007C1730 lights the model with it.
+    return interiorEntityLight(wmo->color, outdoor);
 }
 
 bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop, float rate) {
@@ -979,6 +990,12 @@ void World::addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, T
     // The renderers skip placements that are already there (listed by a neighbouring tile).
     const auto wmos = m_wmos->addPlacements(adt.wmos, uploader);
     lap(1);
+    // WMO doodads are map entities too (vtable 0x00A40318): each links its own ray from its position +1.5 and
+    // takes the interior group's light below it (0x007C1C40/0x007C1150), not the tile's zone light. ADT doodads
+    // stay with the scene light.
+    for (auto& d : wmos.doodads) {
+        d.mapLight = entityLightAt(doodadLinkStart(d.position), 1760.0);
+    }
     m_m2s->addInstances(wmos.doodads, uploader);
     m_m2s->addPlacements(adt.doodads, uploader);
     lap(2);

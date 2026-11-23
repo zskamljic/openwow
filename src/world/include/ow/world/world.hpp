@@ -344,6 +344,9 @@ private:
     void addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, TerrainMesh* terrain,
                  std::vector<DetailChunk>* details);
     void removeTile(int key);
+    // What a map entity at `start` is lit by: an interior WMO group's colour above the terrain, else nullopt
+    // (the scene's light). Shared by linkMapEntity (game objects) and the WMO doodad placement pass.
+    [[nodiscard]] std::optional<ModelLight> entityLightAt(const glm::dvec3& start, double depth) const;
     // This frame's ground circle triangles, handed to m_spellShadow.
     void drawScene(const gx::FrameContext& frame, const Camera& camera, const LightState& light, bool outdoor);
     void prepareGroundCircle(const gx::FrameContext& frame, const glm::dvec3& cameraPosition);
