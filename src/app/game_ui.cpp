@@ -1804,6 +1804,17 @@ bool GameUi::clickAt(float x, float y) {
         [this] { update(0.0f); }); // the hover follows the motion before the press, as a frame in between would
 }
 
+void GameUi::hoverAt(float x, float y) {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(m_window, &width, &height);
+    SDL_Event e{};
+    e.motion.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.x = x * static_cast<float>(width);
+    e.motion.y = y * static_cast<float>(height);
+    handle(e);
+}
+
 bool GameUi::typeText(const std::string& text) {
     // SDL only produces text events while text input is active; a scripted type() models that gate, so a
     // focus change that has not reached SDL yet loses the text just as a real keystroke would (T-0394).

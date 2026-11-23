@@ -825,7 +825,7 @@ address	name	status	signature	reimpl	notes
 0x005109E0	Script_CancelTrade	named	void __cdecl(void* L)		Lua registration entry "CancelTrade"; table 0x00ac80b0
 0x005109F0	Script_ForceLogout	reimpl	void __cdecl(void* L)	ow::ui::forceLogout	Lua registration entry "ForceLogout"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
 0x00510A00	Script_ForceQuit	reimpl	void __cdecl(void* L)	ow::ui::forceQuit	Lua registration entry "ForceQuit"; table 0x00ac80b0; reimpl T-0476, docs/protocol/logout.md
-0x00510A10	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00ac80b0
+0x00510A10	Script_GetCursorPosition	verified	void __cdecl(void* L)	ow::ui game_api.cpp getCursorPosition	Lua registration entry "GetCursorPosition"; table 0x00ac80b0; CSimpleTop +0x1224/+0x1228 in screen units (768 high, bottom left); 614.4,384 at the middle of 1920x1200 in both clients (T-0347)
 0x00510AC0	Script_GetNetStats	reimpl	void __cdecl(void* L)	ow::ui game_api.cpp GetNetStats	Lua registration entry "GetNetStats"; table 0x00ac80b0; three numbers; openwow answers 0,0,0 until bandwidth counters exist (T-0362)
 0x00510B30	Script_RunScript	named	void __cdecl(void* L)		Lua registration entry "RunScript"; table 0x00ac80b0
 0x00510B80	Script_ReplaceTradeEnchant	named	void __cdecl(void* L)		Lua registration entry "ReplaceTradeEnchant"; table 0x00ac80b0

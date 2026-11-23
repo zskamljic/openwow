@@ -245,7 +245,7 @@ reach the UI in the order they were made (T-0448).
 | `login(user, password[, character])` | log in and enter the world with that character (the account's first without one); once per run (T-0445) |
 | `sleep(s)`, `time()` | wait s seconds (`sleep(0)`: the next frame); seconds since the script started |
 | `wait_frames(n)`, `frame()` | wait n frames (at least to the next); the run's frame count, 1 on the first frame (at the glue screens counted only while no login step runs) (T-0447) |
-| `click(x, y)`, `right_click(x, y)`, `hover(x, y)` | the mouse at fractions of the window: the frames first, then the world (a right click: a unit, else a place to walk to); hover moves it and leaves it |
+| `click(x, y)`, `right_click(x, y)`, `hover(x, y)` | the mouse at fractions of the window: the frames first, then the world (a right click: a unit, else a place to walk to); hover moves it (the frames' mouse and GetCursorPosition too) and leaves it |
 | `wheel(n)` | n mouse-wheel steps through the event queue at the pointer (`hover` it off the frames first, and `input(true)`): positive zooms the camera in, one yard a step |
 | `key(name)` | a key pressed and released through the frames and the bindings (`"1"`, `"SHIFT-2"`, `"ENTER"`, `"TAB"`, `"ESCAPE"`, `"F1"`, `"UP"`, `"SPACE"`, `"BACKSPACE"`) |
 | `type(text)` | typed into the edit box that has the focus (after `key("ENTER")` opened chat) |

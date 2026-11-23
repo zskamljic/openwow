@@ -383,3 +383,13 @@ TEST_CASE("game API: rest and the XP flag from the active player" * doctest::ski
     world.manager.find(FakeWorld::kPlayer)->setField(ow::net::uf::PLAYER_FLAGS, 0x02000000U);
     CHECK(ui.eval("out = tostring(IsXPUserDisabled())") == "true");
 }
+
+// T-0347: GetCursorPosition (0x00510A10) answers the mouse in screen units, 768 high from the bottom left, not
+// UIParent's: the original gives 614.4, 384 at the middle of a 1920x1200 window. 0, 0 before the mouse moved.
+TEST_CASE("game API: GetCursorPosition follows the mouse in screen units") {
+    GameUi ui;
+    CHECK(ui.eval("out = table.concat({GetCursorPosition()}, ',')") == "0,0");
+    ui.script->environment().mouseX = 614.4f;
+    ui.script->environment().mouseY = 384.0f;
+    CHECK(ui.eval("local x, y = GetCursorPosition() out = string.format('%.1f,%.1f', x, y)") == "614.4,384.0");
+}

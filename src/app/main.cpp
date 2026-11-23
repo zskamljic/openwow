@@ -221,7 +221,10 @@ bool deliverWorldInput(const Script::Action& call, ow::app::Hud& hud, ow::app::G
         }
     } else if (const auto* r = std::get_if<Script::RightClick>(&call)) { // T-0372: the world's
         hud.rightClickAt(r->at.x, r->at.y);
-    } else if (const auto* h = std::get_if<Script::Hover>(&call)) { // T-0259
+    } else if (const auto* h = std::get_if<Script::Hover>(&call)) { // T-0259; the frames too (T-0347)
+        if (frames != nullptr) {
+            frames->hoverAt(h->at.x, h->at.y);
+        }
         hud.hoverAt(h->at.x, h->at.y);
     } else if (const auto* w = std::get_if<Script::Wheel>(&call)) { // T-0420: through the event queue, as a wheel
         SDL_Event e{};

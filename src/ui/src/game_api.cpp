@@ -161,6 +161,15 @@ int getExpansionLevel(lua_State* L) {
 // GetScreenWidth/GetScreenHeight (orig: 0x0051AEF0, 0x0051AF50): the screen in UIParent's units.
 int getScreenWidth(lua_State* L) { return lua::screenDimension(L, false, true); }
 int getScreenHeight(lua_State* L) { return lua::screenDimension(L, true, true); }
+// GetCursorPosition() (orig: 0x00510A10): CSimpleTop's mouse (+0x1224, +0x1228) in screen units, 768 high, from the
+// bottom left, not scaled by UIParent (the original gives 614.4, 384 at the middle of 1920x1200); 0, 0 until the
+// mouse has moved over the window. FrameXML divides by a frame's effective scale (LootFrame's lootUnderMouse).
+int getCursorPosition(lua_State* L) {
+    const auto& environment = owner(L).environment();
+    lua_pushnumber(L, std::max(environment.mouseX, 0.0f));
+    lua_pushnumber(L, std::max(environment.mouseY, 0.0f));
+    return 2;
+}
 // PlaySound("sound") (orig: 0x009858B0): a SoundEntries name; there is no sound yet (T-0127).
 int playSound(lua_State* L) { return lua::acceptString(L, 1, "Usage: PlaySound(\"sound\")"); }
 // TriggerTutorial("tutorial") (orig: 0x005308D0): tutorials are not shown.
@@ -1720,7 +1729,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumTitles", .func = getNumTitles},
     {.name = "GetCorpseMapPosition", .func = zeros2},
     {.name = "GetDeathReleasePosition", .func = zeros2},
-    {.name = "GetCursorPosition", .func = zeros2}, // the mouse position is not handed to Lua yet
+    {.name = "GetCursorPosition", .func = getCursorPosition},
     {.name = "UnitSelectionColor", .func = zeros4},
     {.name = "GetBattlefieldPosition", .func = zerosNil},
     {.name = "GetBattlefieldFlagPosition", .func = zerosNil},

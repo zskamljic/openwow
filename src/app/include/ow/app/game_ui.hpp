@@ -328,6 +328,9 @@ public:
     // A left click at fractions of the window (--click-after): moved there, pressed and released, as SDL would
     // deliver them. True when a frame took it.
     bool clickAt(float x, float y);
+    // The mouse moved to fractions (0..1) of the window, as a motion event (a test script's hover()): the frames'
+    // hover and GetCursorPosition follow it.
+    void hoverAt(float x, float y);
     // A key pressed and released (--press-key-after), named as the bindings name it ("1", "SHIFT-2"): the events SDL
     // would deliver, through handle(). True when the frames or a binding took it; false for a name we cannot type.
     bool pressKey(std::string_view name);

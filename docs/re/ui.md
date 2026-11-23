@@ -1203,7 +1203,14 @@ and every item of slot type 0 or 4 when the window opens, asking about the first
 
 We follow the session's window once a frame (`LootFrame::sync`); the client acts per packet, with the same
 events in the same order within one. Not yet: the error texts, the random-property
-suffix of names, a moving player closing the window, the loot window under the mouse (`lootUnderMouse`).
+suffix of names, a moving player closing the window (T-0503).
+
+**Under the mouse.** `lootUnderMouse` defaults to "1" in the client (and ours), so FrameXML's LootFrame_OnEvent puts
+the window's top left at GetCursorPosition / its effective scale, -40, +20 instead of showing it as a UI panel.
+GetCursorPosition (`0x00510A10`) is CSimpleTop's mouse (+0x1224, +0x1228) in screen units, 768 high from the bottom
+left (614.4, 384 at the middle of 1920x1200 in the original and ours, T-0347). It answered 0, 0 in ours before, which
+put the window at the left edge with the portrait cut off. A test script's `hover(x, y)` now moves the frames' mouse
+too.
 
 **Group loot (T-0338).** The roll windows (GroupLootFrame1..4) read the session's pending rolls through
 GetLootRollItemInfo (`0x005889D0`: texture, name, count, quality, bind-on-pickup, canNeed/canGreed/canDisenchant from
