@@ -222,9 +222,8 @@ std::optional<std::size_t> minimapBlipAt(glm::vec2 cursor, glm::dvec2 center, fl
                                          bool rotate) {
     // orig: CGMinimapFrame_OnMouseOver @ 0x0057C720 (docs/re/minimap.md). Its lower bound is open and its upper
     // bound closed in both axes; it does not compare distances, and it keeps every hit (we return the first).
-    // The ctor makes 0x00BEBA58 (the hit half-size) from 0x00A11F94 (0.0125) and 0x00BEBA50 (the drawn blip's
-    // half-size) from 0x00A11F90 (0.0375), so the hit box is one third of the drawn square, per axis.
-    const float half = kMinimapBlipSize / 6.0f;
+    // The ctor makes 0x00BEBA58 from 0x00A11F94 (0.0125): the hit half-size, and the drawn blip's corners too.
+    const float half = kMinimapBlipSize * 0.5f;
     for (std::size_t i = 0; i < blips.size(); ++i) {
         const MinimapBlip& blip = blips[i];
         if (ringFrom > 0.0f && glm::length(blip.world - center) > ringFrom * radiusYards) {

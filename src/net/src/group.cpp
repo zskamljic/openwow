@@ -1,8 +1,11 @@
 #include "ow/net/group.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/net/opcodes.hpp"
+#include "ow/net/update_object.hpp" // readPackedGuid
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 namespace ow::net {
@@ -72,6 +75,53 @@ std::expected<PartyCommandResult, std::string> parsePartyCommandResult(std::span
         return std::unexpected("truncated party command result");
     }
     return out;
+}
+
+std::expected<PartyMemberStats, std::string> parsePartyMemberStats(std::uint32_t opcode,
+                                                                   std::span<const std::uint8_t> payload) {
+    namespace ms = member_stat;
+    core::ByteReader r(payload);
+    PartyMemberStats s;
+    s.full = opcode == opcode::SMSG_PARTY_MEMBER_STATS_FULL;
+    if (s.full) {
+        r.skip(1); // orig: a non-zero byte also hands the guid to 0x0054D100 (the arena/battleground list)
+    }
+    s.guid = readPackedGuid(r);
+    s.mask = r.getOr<std::uint32_t>(0);
+    const auto has = [&](std::uint32_t bit) { return (s.mask & bit) != 0; };
+    if (has(ms::Status)) {
+        s.status = r.getOr<std::uint16_t>(0);
+    }
+    if (has(ms::Health)) {
+        s.health = r.getOr<std::uint32_t>(0);
+    }
+    if (has(ms::MaxHealth)) {
+        s.maxHealth = r.getOr<std::uint32_t>(0);
+    }
+    if (has(ms::PowerType)) {
+        s.powerType = r.getOr<std::uint8_t>(0);
+    }
+    if (has(ms::Power)) {
+        s.power = r.getOr<std::uint16_t>(0);
+    }
+    if (has(ms::MaxPower)) {
+        s.maxPower = r.getOr<std::uint16_t>(0);
+    }
+    if (has(ms::Level)) {
+        s.level = r.getOr<std::uint16_t>(0);
+    }
+    if (has(ms::Zone)) {
+        s.zone = r.getOr<std::uint16_t>(0);
+    }
+    if (has(ms::Position)) {
+        s.x = r.getOr<std::int16_t>(0);
+        s.y = r.getOr<std::int16_t>(0);
+    }
+    if (!r.ok()) {
+        return std::unexpected(
+            std::format("party member stats: payload ends early ({} bytes, mask {:#x})", payload.size(), s.mask));
+    }
+    return s;
 }
 
 std::vector<std::uint8_t> buildPartyMemberStatsQuery(std::uint64_t guid) {

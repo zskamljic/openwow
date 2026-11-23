@@ -564,6 +564,9 @@ public:
     [[nodiscard]] std::span<const net::PartyMember> partyMembers() const { return m_party; }
     [[nodiscard]] std::size_t partyCount() const;
     [[nodiscard]] const net::PartyMember* partyMember(std::uint64_t guid) const;
+    /// A member's record from SMSG_PARTY_MEMBER_STATS(_FULL) (orig: the group record 0x00513C30 the handler
+    /// 0x006CF9B0 updates); null for a guid not in the group or never sent. Kept per member while in the group.
+    [[nodiscard]] const net::PartyMemberStats* partyMemberStats(std::uint64_t guid) const;
     [[nodiscard]] std::uint64_t partyLeader() const { return m_partyLeader; }
     [[nodiscard]] std::uint8_t partyLootMethod() const { return m_partyLootMethod; }
     [[nodiscard]] std::uint64_t partyLootMaster() const { return m_partyLootMaster; }
@@ -1099,6 +1102,7 @@ private:
     void onLootMasterList(const net::WorldPacket& p, std::uint32_t now);
     void onLootList(const net::WorldPacket& p, std::uint32_t now);
     void onGroupList(const net::WorldPacket& p, std::uint32_t now);
+    void onPartyMemberStats(const net::WorldPacket& p, std::uint32_t now);
     void onPartyCommandResult(const net::WorldPacket& p, std::uint32_t now);
     // 0x0052D6E0: clear the slots, refresh each member's and our own reaction, then optionally signal.
     void clearParty(bool notify);
@@ -1325,6 +1329,7 @@ private:
     std::unordered_map<std::uint64_t, net::LootList> m_lootLists; // by creature, while it exists
     // The party table (0x00BD1948) and the group settings the Lua API reads.
     std::array<net::PartyMember, kPartySlots> m_party{};
+    std::unordered_map<std::uint64_t, net::PartyMemberStats> m_partyStats; // partyMemberStats
     std::uint64_t m_partyLeader = 0;
     std::uint64_t m_partyLootMaster = 0;
     std::uint8_t m_partyLootMethod = 3;

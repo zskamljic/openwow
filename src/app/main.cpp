@@ -22,6 +22,7 @@
 #include "ow/app/glue_screen.hpp"
 #include "ow/app/hud.hpp"
 #include "ow/app/input.hpp"
+#include "ow/app/minimap_party.hpp"
 #include "ow/app/online.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/saved_camera.hpp"
@@ -484,36 +485,13 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
     return {};
 }
 
-// The party blips on this frame's minimap (T-0425): online members with a known unit object, excluding ourselves
-// (the player's arrow is already drawn). Kept out of `render` so its frame path stays simple.
-std::vector<ow::ui::MinimapBlip> partyMinimapBlips(const ow::client::Session& session) {
-    std::vector<ow::ui::MinimapBlip> blips;
-    const std::uint64_t self = session.playerGuid();
-    for (const ow::net::PartyMember& member : session.partyMembers()) {
-        if (!member.online() || member.guid == self) {
-            continue;
-        }
-        const auto* object = session.objects().find(member.guid);
-        if (object == nullptr || object->type() != ow::net::ObjectTypeId::Unit) {
-            continue;
-        }
-        blips.push_back(ow::ui::MinimapBlip{
-            .world = {object->position().x, object->position().y},
-            .icon = ow::ui::minimapPartyBlipIcon(object->byte(ow::net::uf::UNIT_FIELD_BYTES_0, 1)),
-            // The client reads the name from the blip record's guids (0x0057C720); the group packet's name
-            // stays alive with the session's member list for as long as this frame's view is used.
-            .name = member.name,
-        });
-    }
-    return blips;
-}
-
 // What the HUD draws over the world: the session's objects as the presenter shows them.
 struct HudView {
     ow::app::Hud* hud = nullptr;
     ow::app::GameUi* frames = nullptr; // FrameXML, over everything
     ow::client::Session* session = nullptr;
     const ow::app::ObjectPresenter* presenter = nullptr;
+    const ow::db::Database* db = nullptr; // the minimap's party members (AreaTable)
 };
 
 // Draws the frame: the world (and the HUD), or nothing before there is one.
@@ -543,9 +521,9 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                         .poiBlips = {},
                         .trackedBlips = {},
                     };
-                    // Party blips (T-0425): online members' unit objects, without the local player's arrow.
+                    // Party members (T-0425, T-0516): in sight or from their stats packets.
                     if (hud.session != nullptr) {
-                        view->blips = partyMinimapBlips(*hud.session);
+                        view->blips = ow::app::partyMinimapBlips(*hud.session, hud.db, hud.session->now());
                     }
                 }
                 hud.frames->setMinimapView(view);
@@ -566,9 +544,10 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
 // The online frame: the world with the HUD and FrameXML over it (main passes the pieces `render` takes as a HudView).
 std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::app::Options& o,
                                              float t, const WorldUi& ui, ow::client::Session* session,
-                                             const ow::app::ObjectPresenter& presenter) {
-    return render(gpu, scene, o.camera, t,
-                  {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter});
+                                             const ow::app::ObjectPresenter& presenter, const ow::db::Database& db) {
+    return render(
+        gpu, scene, o.camera, t,
+        {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter, .db = &db});
 }
 
 // The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`, or with `existingSession` (back from
@@ -976,7 +955,7 @@ private:
             faceScripted(scene, script.face);
             step = step.and_then([&] {
                 return phases.time(FramePhases::Phase::Render, [&] {
-                    return renderWorld(gpu, scene, options, frame.t, ui, session.get(), presenter);
+                    return renderWorld(gpu, scene, options, frame.t, ui, session.get(), presenter, *m_db);
                 });
             });
         }

@@ -92,7 +92,14 @@ struct MinimapBlip {
     /// non-owning view: the host's party member keeps the string alive for the frame the view is used in.
     std::string_view name;
 };
-inline constexpr float kMinimapBlipSize = 0.0375f;
+/// The minimap constructor's size unit in map squares (orig: 0x0057DCA0: `g_ddcHeight * 0x00A0B634` (5/3), against
+/// the Minimap frame's 140 of the screen's 768 units). Every blip, ring and arrow size is a constant times it; checked
+/// against the original's ring arrow (T-0516: 0.402 of the square measured, 0.8 * 0.055 * 9.143 = 0.402 computed).
+inline constexpr float kMinimapUnit = (5.0f / 3.0f) / (140.0f / 768.0f);
+/// The class (and POI, tracked) blip's side: the corners 0x00BF7FC8 are +/- 0x00BEBA58, half of 0x00A11F94 (0.0125)
+/// units; the hover test 0x0057C720 uses the same half-size (T-0516; T-0425 had taken 0x00A11F90's 0.0375 as a
+/// fraction of the square, a blip a third of this size).
+inline constexpr float kMinimapBlipSize = 0.0125f * kMinimapUnit;
 
 /// The class blip's cell in the 5-record party array: `icon - 1`, where the record's icon is the member's class id
 /// (orig: the local_1c == 1 branch of CGMinimapFrame_DrawPartyRaidBlips @ 0x0057FF70, docs/re/minimap.md).
@@ -130,12 +137,10 @@ inline constexpr int kMinimapTrackedCategories = 14;
 /// A party/raid member further than this fraction of the view's radius from the player gets a group arrow on
 /// the ring instead of its class blip (orig: 0x00A34C18, read by the record fill at 0x007F3F40, T-0493).
 inline constexpr float kMinimapRingFrom = 0.8f;
-/// The ring arrow's centre and size in fractions of the map square. The client places it at
-/// `0.8 * 0x00BEBA44` from the square's centre and builds a quad from the corners at 0x00BF8028, half
-/// `0x00BEBA48` wide (orig: 0x00580AE0 and the ctor 0x0057DCA0). Both are expressed here in class-blip
-/// sizes (0x00BEBA58), so they keep the same ratio to our 0.0375-wide blip.
-inline constexpr float kMinimapRingArrowRadius = 0.132f; // 0.8 * 0.055 / 0.0125 * kMinimapBlipSize
-inline constexpr float kMinimapRingArrowSize = 0.135f;   // 0.045 / 0.0125 * kMinimapBlipSize
+/// The ring arrow's centre distance and size in fractions of the map square (orig: 0x00580AE0 places it 0.8 *
+/// 0x00BEBA44 from the centre, the quad's corners 0x00BF8028 are +/- 0x00BEBA48, both in kMinimapUnit).
+inline constexpr float kMinimapRingArrowRadius = 0.8f * 0.055f * kMinimapUnit; // 0x00BEBA44: 0.402
+inline constexpr float kMinimapRingArrowSize = 0.045f * kMinimapUnit;          // 0x00BEBA4C: 0.411
 
 /// Where a group arrow sits for a bearing from the player (orig: 0x00580AE0's ring-quad centre,
 /// `-0.8 * 0x00BEBA44 * sin(angle)` across and `+... * cos(angle)` up, docs/re/minimap.md).

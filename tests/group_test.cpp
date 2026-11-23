@@ -3,6 +3,7 @@
 /// giver refresh the original does when they change, and the errors a command result posts.
 #include "session_fixture.hpp"
 
+#include "ow/app/minimap_party.hpp"
 #include "ow/net/group.hpp"
 #include "ow/net/opcodes.hpp"
 
@@ -249,4 +250,80 @@ TEST_CASE("session: a failed invite posts the game error with the name") {
     CHECK_FALSE(lines[0].errorInChat);
     CHECK_FALSE(lines[0].infoMessage);
     CHECK(f.session().takeGroupEvents().empty());
+}
+
+TEST_CASE("net: SMSG_PARTY_MEMBER_STATS(_FULL) reads the fields its mask names up to the position (T-0516)") {
+    // orig: 0x006CF9B0: [FULL: u8] packed guid, u32 mask, then per bit in order.
+    ByteWriter w;
+    w.put(std::uint8_t{0});
+    ow::net::writePackedGuid(w, 1002);
+    w.put(std::uint32_t{0x1 | 0x2 | 0x40 | 0x80 | 0x100});
+    w.put(std::uint16_t{0x0001}).put(std::uint32_t{250}).put(std::uint16_t{12}).put(std::uint16_t{12});
+    w.put(std::int16_t{-9337}).put(std::int16_t{150});
+    const auto s = ow::net::parsePartyMemberStats(opcode::SMSG_PARTY_MEMBER_STATS_FULL, w.data());
+    REQUIRE(s.has_value());
+    CHECK(s->full);
+    CHECK(s->guid == 1002);
+    CHECK(s->status == 1);
+    CHECK(s->health == 250);
+    CHECK(s->level == 12);
+    CHECK(s->zone == 12); // Elwynn Forest
+    CHECK(s->x == -9337);
+    CHECK(s->y == 150);
+    // A mask naming a field the payload lacks is an error, not a silent zero.
+    ByteWriter cut;
+    ow::net::writePackedGuid(cut, 1002);
+    cut.put(std::uint32_t{0x100}).put(std::int16_t{5});
+    CHECK_FALSE(ow::net::parsePartyMemberStats(opcode::SMSG_PARTY_MEMBER_STATS, cut.data()).has_value());
+}
+
+TEST_CASE("session: member stats update the member's record, only for a member (T-0516)") {
+    SessionFixture f;
+    const auto stats = [](std::uint64_t guid, std::uint32_t mask, std::int16_t x, std::int16_t y) {
+        ByteWriter w;
+        ow::net::writePackedGuid(w, guid);
+        w.put(mask);
+        if ((mask & 0x1) != 0) {
+            w.put(std::uint16_t{0x0001});
+        }
+        if ((mask & 0x80) != 0) {
+            w.put(std::uint16_t{12});
+        }
+        if ((mask & 0x100) != 0) {
+            w.put(x).put(y);
+        }
+        return std::move(w).data();
+    };
+    f.deliver(opcode::SMSG_PARTY_MEMBER_STATS, stats(1002, 0x100, 1, 2));
+    CHECK(f.session().partyMemberStats(1002) == nullptr); // not in the group: the client keeps nothing
+    f.deliver(opcode::SMSG_GROUP_LIST, groupList(0x45, 1, {wire("Owbot", 1002, 1, 0, 0, 0)}, 1002));
+    f.deliver(opcode::SMSG_PARTY_MEMBER_STATS, stats(1002, 0x1 | 0x80 | 0x100, -9337, 150));
+    const auto* s = f.session().partyMemberStats(1002);
+    REQUIRE(s != nullptr);
+    CHECK(s->status == 1);
+    CHECK(s->zone == 12);
+    CHECK(s->x == -9337);
+    // A later packet changes only its fields; the mask's top bit sets status 0x20 (0x006CF9B0).
+    f.deliver(opcode::SMSG_PARTY_MEMBER_STATS, stats(1002, 0x80000100U, 10, 20));
+    s = f.session().partyMemberStats(1002);
+    REQUIRE(s != nullptr);
+    CHECK(s->zone == 12);
+    CHECK(s->x == 10);
+    CHECK(s->status == (0x1 | 0x20));
+}
+
+TEST_CASE("app: the minimap's party members, in sight or from their stats (T-0516)") {
+    // orig: 0x007F3F40: a member we have stands where its object is, with its class byte; one out of sight needs the
+    // AreaTable row of its zone on our map (no database here: left out), as the client needs its continent.
+    SessionFixture f;
+    f.deliver(opcode::SMSG_GROUP_LIST, groupList(0x45, 1, {wire("Owbot", 1002, 1, 0, 0, 0)}, 1002));
+    CHECK(ow::app::partyMinimapBlips(f.session(), nullptr, f.session().now()).empty());
+    // 1 warrior (UNIT_FIELD_BYTES_0 byte 1): PartyRaidBlips cell 0. Players are units too (T-0425 had only Unit).
+    f.create(1002, ow::net::ObjectTypeId::Player, {{ow::net::uf::UNIT_FIELD_BYTES_0, 1u << 8}});
+    const auto blips = ow::app::partyMinimapBlips(f.session(), nullptr, f.session().now());
+    REQUIRE(blips.size() == 1);
+    CHECK(blips[0].icon == 0);
+    CHECK(blips[0].name == "Owbot");
+    CHECK(blips[0].world.x == doctest::Approx(SessionFixture::kX));
+    CHECK(blips[0].world.y == doctest::Approx(SessionFixture::kY));
 }

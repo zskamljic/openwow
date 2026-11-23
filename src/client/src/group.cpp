@@ -172,6 +172,64 @@ void Session::applyGroupListSettings(const net::GroupList& list, std::size_t add
     }
 }
 
+// orig: 0x006CF9B0: the member's record is copied (FULL: zeroes), the fields the mask names overwritten, and stored
+// back only when the guid is in the group (0x00513C30); status bit 0x20 follows the mask's top bit, 0x100 is kept.
+// Not done: the auras, the pet's fields and the events (0x006CBA60 -> 0x006CF740) that read them.
+void Session::onPartyMemberStats(const net::WorldPacket& p, std::uint32_t /*now*/) {
+    namespace ms = net::member_stat;
+    auto update = net::parsePartyMemberStats(p.opcode, p.payload);
+    if (!update) {
+        parseError(p, "party member stats", update.error());
+        return;
+    }
+    if (partyMember(update->guid) == nullptr) {
+        return;
+    }
+    auto& record = m_partyStats[update->guid];
+    if (update->full) {
+        record = {};
+    }
+    const std::uint16_t kept = record.status & 0x100;
+    record.guid = update->guid;
+    const auto has = [&](std::uint32_t bit) { return (update->mask & bit) != 0; };
+    if (has(ms::Status)) {
+        record.status = update->status;
+    }
+    record.status = static_cast<std::uint16_t>((update->mask & 0x80000000U) != 0 ? record.status | ms::StatusFromMask
+                                                                                 : record.status & ~ms::StatusFromMask);
+    record.status |= kept;
+    if (has(ms::Health)) {
+        record.health = update->health;
+    }
+    if (has(ms::MaxHealth)) {
+        record.maxHealth = update->maxHealth;
+    }
+    if (has(ms::PowerType)) {
+        record.powerType = update->powerType;
+    }
+    if (has(ms::Power)) {
+        record.power = update->power;
+    }
+    if (has(ms::MaxPower)) {
+        record.maxPower = update->maxPower;
+    }
+    if (has(ms::Level)) {
+        record.level = update->level;
+    }
+    if (has(ms::Zone)) {
+        record.zone = update->zone;
+    }
+    if (has(ms::Position)) {
+        record.x = update->x;
+        record.y = update->y;
+    }
+}
+
+const net::PartyMemberStats* Session::partyMemberStats(std::uint64_t guid) const {
+    const auto it = m_partyStats.find(guid);
+    return it != m_partyStats.end() && partyMember(guid) != nullptr ? &it->second : nullptr;
+}
+
 void Session::onGroupList(const net::WorldPacket& p, std::uint32_t now) {
     const auto list = net::parseGroupList(p.payload);
     if (!list) {

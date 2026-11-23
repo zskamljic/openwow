@@ -32,6 +32,17 @@ Result 0 with operation 2 (leave) clears the party and posts `ERR_LEFT_GROUP_YOU
 send `CMSG_GROUP_INVITE 0x6E` / `CMSG_GROUP_ACCEPT 0x72` with `u32 flags` from the first three Lua booleans
 (`0x0051A6E0`, `0x0051AB20`).
 
+### SMSG_PARTY_MEMBER_STATS 0x07E / _FULL 0x2F2 (T-0516)
+
+Handler `0x006CF9B0`: FULL starts with a u8 (non-zero also passes the guid to `0x0054D100`), then a packed guid and
+a u32 mask; each bit adds its field in order: `0x1` u16 status (online 0x1; the mask's top bit sets status 0x20),
+`0x2` u32 health, `0x4` u32 max health, `0x8` u8 power type, `0x10` u16 power, `0x20` u16 max power, `0x40` u16
+level, `0x80` u16 zone (AreaTable id), `0x100` i16 x, i16 y, `0x200` auras (u64 mask, per set bit u32 spell + u8
+flags), `0x400` u64 pet guid, `0x800` pet name (CString, at most 0x50), `0x1000` u16 pet model, `0x2000`/`0x4000` u32
+pet health/max, `0x8000` u8 pet power type, `0x10000`/`0x20000` u16 pet power/max, `0x40000` pet auras, `0x80000`
+u32. The member's 0x310-byte record (`0x00513C30`) is copied (FULL: zeroed), overwritten, and stored back only for a
+guid in the group. Ours: `net::parsePartyMemberStats` (up to the position), `Session::partyMemberStats`.
+
 ## What the handler does
 
 1. `0x0052D6E0(0)` clears all four slots (`0x00BD1948` guids, `0x00BD0D00` stats, `0x00BD0CD0` names), and

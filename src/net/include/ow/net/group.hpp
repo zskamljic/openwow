@@ -57,6 +57,31 @@ struct PartyCommandResult {
 [[nodiscard]] std::expected<PartyCommandResult, std::string>
 parsePartyCommandResult(std::span<const std::uint8_t> payload);
 
+/// SMSG_PARTY_MEMBER_STATS 0x7E / _FULL 0x2F2 (orig: 0x006CF9B0): [FULL: u8 flag] packed guid, u32 mask, then per
+/// bit: 0x1 u16 status (bit 0x20 set from the mask's top bit), 0x2 u32 health, 0x4 u32 max health, 0x8 u8 power type,
+/// 0x10 u16 power, 0x20 u16 max power, 0x40 u16 level, 0x80 u16 zone, 0x100 i16 x, i16 y; the auras (0x200) and the
+/// pet's fields (0x400..0x40000) and 0x80000 follow and are not read here. The client copies the member's record
+/// (0x00513C30; FULL starts from zeroes) and overwrites the fields the mask names.
+struct PartyMemberStats {
+    std::uint64_t guid = 0;
+    bool full = false;
+    std::uint32_t mask = 0;
+    std::uint16_t status = 0;
+    std::uint32_t health = 0, maxHealth = 0;
+    std::uint8_t powerType = 0;
+    std::uint16_t power = 0, maxPower = 0, level = 0, zone = 0;
+    std::int16_t x = 0, y = 0;
+};
+// NOLINTBEGIN(readability-identifier-naming) wire protocol field or flag spelling
+namespace member_stat {
+inline constexpr std::uint32_t Status = 0x1, Health = 0x2, MaxHealth = 0x4, PowerType = 0x8, Power = 0x10,
+                               MaxPower = 0x20, Level = 0x40, Zone = 0x80, Position = 0x100;
+inline constexpr std::uint16_t StatusOnline = 0x1, StatusFromMask = 0x20; // 0x007F3F40 tests both
+} // namespace member_stat
+// NOLINTEND(readability-identifier-naming)
+[[nodiscard]] std::expected<PartyMemberStats, std::string> parsePartyMemberStats(std::uint32_t opcode,
+                                                                                 std::span<const std::uint8_t> payload);
+
 /// CMSG 0x27F from 0x0052D410: the client asks for an absent member's saved stats with just its guid.
 [[nodiscard]] std::vector<std::uint8_t> buildPartyMemberStatsQuery(std::uint64_t guid);
 

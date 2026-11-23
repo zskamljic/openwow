@@ -1572,7 +1572,9 @@ void GameUi::updateMinimapTooltip() {
     }
     const ui::FrameScript::Environment& env = script.environment();
     const MinimapView* view = m_minimap.view();
-    const std::optional<ui::UiRect> rect = ui::layoutRect(*minimap, iface.screen());
+    // In screen units, as the mouse is: the frame's own rect is in its scale (UI scale 0.9 put the hover off the map,
+    // T-0516).
+    const std::optional<ui::UiRect> rect = ui::LayoutPass(iface.screen()).screenRect(*minimap);
     const float width = rect ? rect->right - rect->left : 0.0f;
     const bool onMap = view != nullptr && rect && width > 0.0f && minimap->shown() && env.mouseX >= rect->left &&
                        env.mouseX < rect->right && env.mouseY >= rect->top - width && env.mouseY < rect->top;

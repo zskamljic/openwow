@@ -214,6 +214,24 @@ unlike the party atlas's 8x4 grid (v step 0.25 from 0x009E8CE4); both are built 
 are white; source-1 records are tinted 0xB0B0B0FF. **0x00580720** is a separate pass for the
 eight vehicle-icon arrays (0x00BEBA04.., rotated quads), not tracked objects.
 
+### Sizes and party sources, corrected (T-0516)
+
+- **One unit.** The constructor 0x0057DCA0 scales every size by `g_ddcHeight * 0x00A0B634` (5/3); on the 140-unit
+  Minimap (of 768) that is 9.143 map squares (`ui::kMinimapUnit`). The blip quad corners 0x00BF7FC8 are +/-
+  0x00BEBA58 = half of 0x00A11F94 (0.0125) units: the class, POI and tracked blips are **0.114** of the square, and
+  the hover test 0x0057C720 uses the same half-size. The ring arrow's quad (0x00BEBA48) is 0.045 units (**0.411**)
+  and its ring 0.8 * 0x00BEBA44 (0.055) units (**0.402**). T-0425/T-0493 had read 0.0375 as a fraction of the square
+  (blips a third of the size, ring at 0.132 beside the player arrow). Measured in the original (Owshield, zoom 3,
+  1920x1200, UI scale 0.9): the ring arrow's centre 79.1 px from the map's on a 196.9 px square (0.402); the class
+  blip, the ring arrow and their look match ours side by side (`.re-cache/T-0516/mm-grid2.png`).
+- **Where a member is** (0x007F3F40): with its unit object (a Player: T-0425 had kept only Unit objects), the
+  object's position and class byte (UNIT_FIELD_BYTES_0 byte 1); without it, the group record SMSG_PARTY_MEMBER_STATS
+  fills (FUN_00572420(index) for the party): only when its zone's AreaTable continent is our map, status 0x1 is set
+  and 0x20 clear; the position is the record's i16 x/y, the class from the name cache (+0x148). Members of a vehicle
+  we are in are skipped (not done). Ours: `app::partyMinimapBlips`; the raid records (0x00BF8398) are not built.
+- The original also draws two blue crest arrows on the ring that keep their bearings when the player moves 140
+  yards: not party members (the POI/guide arrows of 0x0057D860?), T-0527.
+
 ### Party/raid ring arrows (T-0493)
 
 - `Minimap_FillPartyRaidRecord` **0x007F3F40** fills each 0x50-byte member record: `+0x38` outside flag, `+0x3C`

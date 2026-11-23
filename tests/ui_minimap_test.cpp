@@ -163,7 +163,8 @@ TEST_CASE("minimap: party blips use the class atlas cell") {
     CHECK(ow::ui::minimapPartyBlipIcon(11) == 10);
     CHECK(ow::ui::minimapPartyBlipIcon(0) == 0); // a bad class id must not index before the table
     CHECK(ow::ui::minimapPartyBlipIcon(99) == 31);
-    CHECK(ow::ui::kMinimapBlipSize == doctest::Approx(0.0375f)); // 0x00A11F90, 0x0057DCA0
+    // 0x0057DCA0: the corners 0x00BF7FC8 are +/- half of 0.0125 units, a unit 5/3 DDC on a 140/768 square (T-0516).
+    CHECK(ow::ui::kMinimapBlipSize == doctest::Approx(0.0125f * (5.0f / 3.0f) / (140.0f / 768.0f)));
 }
 
 TEST_CASE("minimap: PartyRaidBlips cells are an 8x4 grid with v upward") {
@@ -195,8 +196,8 @@ TEST_CASE("minimap: a blip's square position follows the map's east/south axes")
 
 TEST_CASE("minimap: hover picks the drawn party blip under the cursor") {
     // 0x0057C720 tests a square around every blip (`x-H < mouse <= x+H`, the same on y, H half the blip) and
-    // keeps every hit; there is no nearest-blip choice. Ours uses one third of our drawn 0.0375-size square
-    // (0x00A11F94 vs 0x00A11F90) and takes the first hit for the single tooltip line.
+    // keeps every hit; there is no nearest-blip choice. H is 0x00BEBA58, the drawn blip's own half-size (T-0516);
+    // ours takes the first hit for the single tooltip line.
     const ow::ui::MinimapBlip ally{.world = {0.0, -50.0}, .icon = 10, .name = "Owshield"};
     const ow::ui::MinimapBlip other{.world = {0.0, 0.0}, .icon = 3, .name = {}};
     const std::array<ow::ui::MinimapBlip, 2> blips{ally, other};
@@ -206,12 +207,12 @@ TEST_CASE("minimap: hover picks the drawn party blip under the cursor") {
     REQUIRE(hit.has_value());
     CHECK(*hit == 0);
     CHECK(blips[*hit].name == "Owshield");
-    // 0.005 into the 0.00625 hit half-square still hits; 0.007 past it is outside, and the other blip is not there.
-    CHECK(ow::ui::minimapBlipAt({0.755f, 0.505f}, player, 100.0f, blips) == 0);
-    CHECK_FALSE(ow::ui::minimapBlipAt({0.757f, 0.5f}, player, 100.0f, blips).has_value());
+    // 0.05 into the 0.0571 hit half-square still hits; 0.06 past it is outside, and the other blip is not there.
+    CHECK(ow::ui::minimapBlipAt({0.8f, 0.55f}, player, 100.0f, blips) == 0);
+    CHECK_FALSE(ow::ui::minimapBlipAt({0.81f, 0.5f}, player, 100.0f, blips).has_value());
     CHECK_FALSE(ow::ui::minimapBlipAt({0.25f, 0.5f}, player, 100.0f, blips).has_value());
     // The lower bound is open and the upper closed, as in the client's two compares per axis.
-    constexpr float kHalf = ow::ui::kMinimapBlipSize / 6.0f;
+    constexpr float kHalf = ow::ui::kMinimapBlipSize * 0.5f;
     CHECK_FALSE(ow::ui::minimapBlipAt({0.75f - kHalf, 0.5f}, player, 100.0f, blips).has_value());
     CHECK(ow::ui::minimapBlipAt({0.75f + kHalf, 0.5f}, player, 100.0f, blips) == 0);
 }
@@ -286,24 +287,25 @@ TEST_CASE("minimap: tracked blips use ObjectIcons cells 2..15") {
 }
 
 TEST_CASE("minimap: group arrows sit on a fixed ring around the player") {
-    // 0x007F3F40 switches a member to its ring arrow past 0.8 radii (0x00A34C18). The ring's distance and the
-    // arrow quad come from the constructor's 0x00BEBA44 (0.055), 0x00BEBA48 (0.045) and blip 0x00BEBA58
-    // (0.0125), all scaled by g_ddcHeight/3; our units are class-blip widths.
+    // 0x007F3F40 switches a member to its ring arrow past 0.8 radii (0x00A34C18). The arrow quad comes from the
+    // constructor's 0x00BEBA48 (0.045) against the blip's 0x00BEBA58 (0.0125), scaled alike; our units are class-blip
+    // widths. The ring's centre (0x00580AE0) is 0.8 * 0.055 units: 0.402 of the square, which the original's arrow
+    // shows (T-0516: 79.1 px on a 196.9 px square). (T-0493 had taken 0.132, next to the player arrow.)
     CHECK(ow::ui::kMinimapRingFrom == doctest::Approx(0.8f));
-    CHECK(ow::ui::kMinimapRingArrowRadius == doctest::Approx(0.8f * 0.055f / 0.0125f * ow::ui::kMinimapBlipSize));
+    CHECK(ow::ui::kMinimapRingArrowRadius == doctest::Approx(0.402f).epsilon(0.001));
     CHECK(ow::ui::kMinimapRingArrowSize == doctest::Approx(0.045f / 0.0125f * ow::ui::kMinimapBlipSize));
     constexpr float kPi = std::numbers::pi_v<float>;
     // angle 0 is due north: across unchanged, up (smaller y) by the ring radius.
     const glm::vec2 north = ow::ui::minimapRingArrowPosition(0.0f);
     CHECK(north.x == doctest::Approx(0.5f));
-    CHECK(north.y == doctest::Approx(0.368f));
+    CHECK(north.y == doctest::Approx(0.5f - ow::ui::kMinimapRingArrowRadius));
     // pi/2 is due west (world y positive): x left, y unchanged; pi is due south.
     const glm::vec2 west = ow::ui::minimapRingArrowPosition(kPi * 0.5f);
-    CHECK(west.x == doctest::Approx(0.368f));
+    CHECK(west.x == doctest::Approx(0.5f - ow::ui::kMinimapRingArrowRadius));
     CHECK(west.y == doctest::Approx(0.5f));
     const glm::vec2 south = ow::ui::minimapRingArrowPosition(kPi);
     CHECK(south.x == doctest::Approx(0.5f));
-    CHECK(south.y == doctest::Approx(0.632f));
+    CHECK(south.y == doctest::Approx(0.5f + ow::ui::kMinimapRingArrowRadius));
 }
 
 TEST_CASE("minimap: group arrow UVs turn by the bearing minus 3pi/4") {

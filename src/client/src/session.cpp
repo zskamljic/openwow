@@ -426,6 +426,8 @@ void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
 void Session::addGroupHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     using namespace opcode;
     handlers.emplace(SMSG_GROUP_LIST, &Session::onGroupList);
+    handlers.emplace(SMSG_PARTY_MEMBER_STATS, &Session::onPartyMemberStats);
+    handlers.emplace(SMSG_PARTY_MEMBER_STATS_FULL, &Session::onPartyMemberStats);
     handlers.emplace(SMSG_PARTY_COMMAND_RESULT, &Session::onPartyCommandResult);
 }
 
