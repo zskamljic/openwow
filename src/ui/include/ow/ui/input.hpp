@@ -35,6 +35,8 @@ struct KeyModifiers {
 
 class InputRouter {
 public:
+    // An edit box's cursor moves (edit_keys.cpp).
+    enum class CursorMove : std::uint8_t { Left, Right, WordLeft, WordRight, LineStart, LineEnd, TextStart, TextEnd };
     // Both are non-owning observers and must outlive the router.
     InputRouter(FrameScript& script, const Screen& screen) : m_script(&script), m_screen(&screen) {}
 
@@ -67,7 +69,17 @@ private:
     void setHovered(Frame* frame, bool motion);
     [[nodiscard]] bool mouseOn(const Frame& frame) const;
     void click(Frame& button, MouseButton mouse, bool down, bool doubleClick);
+    // An edit box's keys (edit_keys.cpp, orig: 0x00967760).
+    enum class TextDelete : std::uint8_t { Back, Forward, WordBack, WordForward, ToEnd, ToStart };
     bool editKey(Frame& edit, std::string_view key, KeyModifiers modifiers);
+    void editLetterKey(Frame& edit, char letter, KeyModifiers modifiers);
+    void editNamedKey(Frame& edit, std::string_view key, KeyModifiers modifiers);
+    void deleteText(Frame& edit, TextDelete what);
+    void deleteRange(Frame& edit, std::size_t from, std::size_t to);
+    void deleteSelection(Frame& edit);
+    void copySelection(const Frame& edit);
+    void paste(Frame& edit);
+    void insertTyped(Frame& edit, std::string_view text);
     void historyKey(Frame& edit, bool up);
     void recallHistoryLine(Frame& edit, std::optional<std::string_view> line);
 

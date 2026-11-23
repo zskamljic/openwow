@@ -363,6 +363,18 @@ void GlueRenderer::drawTextureOrCaret(const DrawItem& item, const Rect& r, const
         if (drawn.x < edit->edit.visibleLeft || drawn.x + drawn.w > edit->edit.visibleRight) {
             return;
         }
+    } else if (edit != nullptr && edit->part("EditHighlight") == item.region) {
+        // The selection slides with the text too, cut to the part of the box the text shows in (T-0395).
+        drawn.x -= edit->edit.scrollPixels;
+        if (edit->edit.visibleRight > edit->edit.visibleLeft) {
+            const float left = std::max(drawn.x, edit->edit.visibleLeft);
+            const float right = std::min(drawn.x + drawn.w, edit->edit.visibleRight);
+            if (right <= left) {
+                return;
+            }
+            drawn.x = left;
+            drawn.w = right - left;
+        }
     }
     drawTexture(item, drawn, uv);
 }

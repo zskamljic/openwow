@@ -485,6 +485,26 @@ std::optional<std::pair<float, float>> FontMeasure::measure(const FontSpec& spec
     return std::pair{static_cast<float>(widest) / pixelsPerUnit, static_cast<float>(laid.height) / pixelsPerUnit};
 }
 
+std::optional<float> FontMeasure::caretX(const FontSpec& spec, std::string_view text, std::size_t at,
+                                         float pixelsPerUnit) {
+    if (at == 0 || text.empty()) {
+        return 0.0f;
+    }
+    TextLayout& laid = m_measured;
+    if (!layout(spec, text.substr(0, std::min(at, text.size())), pixelsPerUnit, 0.0f, laid)) {
+        return std::nullopt;
+    }
+    const std::size_t before = laid.glyphs.size();
+    const float prefixWidth = laid.lines.empty() ? 0.0f : static_cast<float>(laid.lines.back().width) / pixelsPerUnit;
+    if (at >= text.size()) {
+        return prefixWidth;
+    }
+    if (!layout(spec, text, pixelsPerUnit, 0.0f, laid)) {
+        return std::nullopt;
+    }
+    return before < laid.glyphs.size() ? static_cast<float>(laid.glyphs[before].x) / pixelsPerUnit : prefixWidth;
+}
+
 namespace {
 
 // One pass of FUN_006C1D40's glyph loop: it returns the first glyph past the line, the remembered

@@ -1622,6 +1622,7 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     if (!interface) {
         return std::unexpected(interface.error());
     }
+    connectClipboard((*interface)->script());
     // "player" answers with the character we entered the world with until its object exists (T-0327).
     auto& selected = (*interface)->script().environment().character;
     selected.name = character.name;

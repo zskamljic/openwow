@@ -186,6 +186,9 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
     m_script->textSize = [this](const FontSpec& font, std::string_view text, float wrapWidth, float scale) {
         return m_fonts.measure(font, text, m_pixelsPerUnit * scale, wrapWidth);
     };
+    m_script->textCaret = [this](const FontSpec& font, std::string_view text, std::size_t at, float scale) {
+        return m_fonts.caretX(font, text, at, m_pixelsPerUnit * scale);
+    };
     m_loader = std::make_unique<FrameXmlLoader>(m_reader, m_registry, *m_script, options.debugLevel);
     m_debugLevel = options.debugLevel;
 }

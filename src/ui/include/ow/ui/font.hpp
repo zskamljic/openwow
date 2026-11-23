@@ -95,6 +95,12 @@ public:
     // the font cannot be read; an empty text is 0 x 0. T-0478.
     [[nodiscard]] std::optional<std::pair<float, float>> measure(const FontSpec& spec, std::string_view text,
                                                                  float pixelsPerUnit, float wrapWidth = 0.0f);
+    // Where an edit box's caret or selection edge stands before byte `at` of one line of `text`, in the caller's
+    // UI units: the pen position of the glyph that starts there (not the prefix's measured width, which ends at
+    // the last glyph's bitmap: "hello w" is 43.52 wide but 'o' starts at 42.88 at 1200 lines, both clients), the
+    // line's width at its end, 0 at its start. Nullopt when the font cannot be read. T-0395.
+    [[nodiscard]] std::optional<float> caretX(const FontSpec& spec, std::string_view text, std::size_t at,
+                                              float pixelsPerUnit);
     // The same, glyph by glyph (into `out`, reused); false when the font cannot be read.
     bool layout(const FontSpec& spec, std::string_view text, float pixelsPerUnit, float wrapWidth, TextLayout& out);
 

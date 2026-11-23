@@ -24,6 +24,7 @@ add_library(ow_ui STATIC
     src/glue_characters.cpp
     src/glue_renderer.cpp
     src/input.cpp
+    src/edit_keys.cpp
     src/input_control.cpp
     src/inventory.cpp
     src/inventory_api.cpp

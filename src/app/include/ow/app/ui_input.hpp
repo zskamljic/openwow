@@ -23,6 +23,7 @@ class Device;
 }
 namespace ow::ui {
 class Draw2d;
+class FrameScript;
 class GlueRenderer;
 class Interface;
 } // namespace ow::ui
@@ -66,5 +67,8 @@ bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle
 bool scriptedKey(std::string_view name, const EventSink& handle);
 // Text typed as SDL's text input delivers it. Whether something took it.
 bool scriptedText(const std::string& text, const EventSink& handle);
+
+// The system clipboard behind the edit boxes' Ctrl-C/X/V (SDL's), for the script's environment (T-0395).
+void connectClipboard(ui::FrameScript& script);
 
 } // namespace ow::app

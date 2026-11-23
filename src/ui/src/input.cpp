@@ -262,78 +262,6 @@ bool InputRouter::keyUp(std::string_view key) {
     return true;
 }
 
-namespace {
-bool isArrowKey(std::string_view key) {
-    return core::iequals(key, "LEFT") || core::iequals(key, "RIGHT") || core::iequals(key, "UP") ||
-           core::iequals(key, "DOWN");
-}
-} // namespace
-
-// The keys an edit box with the focus acts on (orig: CSimpleEditBox::OnKeyDown 0x00967760); it keeps every other
-// one from the frames below it, except an arrow pressed without Alt in a box with ignoreArrows (ChatFrame's), which
-// goes on to the key bindings. Its text comes through text(), as the client's OnChar. Not yet: the Ctrl keys
-// (A selects all, C/X/V the clipboard, ...) and the selection with Shift.
-bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifiers) {
-    if (edit.edit.ignoreArrows && !modifiers.alt && isArrowKey(key)) {
-        return false;
-    }
-    std::string& value = edit.text();
-    std::size_t& cursor = edit.edit.cursor;
-    cursor = core::utf8Floor(value, cursor);
-    // The cursor moves and deletes whole UTF-8 characters.
-    const auto previous = [&](std::size_t at) {
-        --at;
-        while (at > 0 && core::isUtf8Continuation(value[at])) {
-            --at;
-        }
-        return at;
-    };
-    const auto next = [&](std::size_t at) { return at + core::utf8Length(value, at); };
-    // The keys that only run a handler (SPACE's space itself comes as text).
-    static constexpr std::array<std::pair<std::string_view, const char*>, 4> kHandlerKeys{
-        {
-            {"ENTER", "OnEnterPressed"},
-            {"ESCAPE", "OnEscapePressed"},
-            {"TAB", "OnTabPressed"},
-            {"SPACE", "OnSpacePressed"},
-        },
-    };
-    if (const auto* handler =
-            std::ranges::find_if(kHandlerKeys, [&](const auto& entry) { return core::iequals(key, entry.first); });
-        handler != kHandlerKeys.end()) {
-        m_script->run(edit, handler->second);
-    } else if (core::iequals(key, "BACKSPACE")) {
-        if (cursor > 0) {
-            const std::size_t from = previous(cursor);
-            value.erase(from, cursor - from);
-            cursor = from;
-            m_script->editTextChanged(edit, true);
-        }
-    } else if (core::iequals(key, "DELETE")) {
-        if (cursor < value.size()) {
-            value.erase(cursor, next(cursor) - cursor);
-            m_script->editTextChanged(edit, true);
-        }
-    } else if (core::iequals(key, "LEFT")) {
-        if (cursor > 0) {
-            cursor = previous(cursor);
-        }
-    } else if (core::iequals(key, "RIGHT")) {
-        if (cursor < value.size()) {
-            cursor = next(cursor);
-        }
-    } else if (core::iequals(key, "UP") || core::iequals(key, "DOWN")) {
-        historyKey(edit, core::iequals(key, "UP"));
-    } else if (core::iequals(key, "HOME")) {
-        cursor = 0;
-    } else if (core::iequals(key, "END")) {
-        cursor = value.size();
-    }
-    edit.edit.blink = 0.0f; // the cursor shows at once after a key
-    m_script->updateEditLook(edit);
-    return true;
-}
-
 // UP and DOWN: a single-line box's history; a multi-line box moves a line (0x00964550): not yet.
 void InputRouter::historyKey(Frame& edit, bool up) {
     if (!edit.edit.multiLine) {
@@ -364,7 +292,7 @@ bool InputRouter::text(std::string_view typed) {
     if (edit == nullptr || typed.empty()) {
         return false;
     }
-    m_script->insertEditText(*edit, typed, true);
+    insertTyped(*edit, typed); // a selection is replaced (0x00965960)
     lua_pushlstring(m_script->state(), typed.data(), typed.size());
     m_script->run(*edit, "OnChar", 1);
     return true;

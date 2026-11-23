@@ -1071,8 +1071,35 @@ ignoreArrows, which SetAltArrowKeyMode sets too (0x00962C30).
   handler returns 0 and the key goes on to the bindings. ChatFrameEditBoxTemplate has `ignoreArrows="true"`, so in
   the chat box the plain arrows turn and move the character and Alt-Left/Right move the cursor.
 - **Up and Down** in a single-line box bring back history lines; in a multi-line box they move a line (0x00964550,
-  not done). Ctrl with B/F/D/K/U/W/N/P are emacs-style moves (N/P are the history again), Ctrl-A selects all and
-  Ctrl-C/X/V use the clipboard: not done (T-0395).
+  not done: T-0504).
+- **The keys** (T-0395; key codes 0x202 Backspace, 0x204-0x207 Left/Up/Right/Down, 0x208 Insert, 0x209 Delete,
+  0x20A Home, 0x20B End; Ctrl is `0x00963510`, Shift `0x009634E0`): Left/Right a character (`0x00964000`,
+  `0x00963D80`), with Ctrl a word (`0x00964050`, `0x00963E40`: the white space next to the cursor, then the word);
+  Home/End the line (`0x00964200`, `0x009642E0`: to a `\n`), with Ctrl the text (`0x009643C0`, `0x00964480`).
+  Backspace / Delete a character (`0x00963B10`, `0x009639B0`), with Ctrl a word (`0x00963B60`, `0x00963A10`); each
+  of these takes the selection instead when there is one. Shift-Delete cuts, Shift-Insert pastes, Ctrl-Insert
+  copies. Ctrl with a letter: A selects all, B/F are Left/Right, C copies, X cuts, V pastes, D deletes forward,
+  K and U delete to the end and the start (`0x00963C90`, `0x00963C60`, whatever is selected), W is Ctrl-Backspace,
+  N/P the next and previous history line (in a multi-line box too). Moves step one character at a time, and the
+  client steps over a whole escape code (`0x00962D50`, its per-byte unit table +0x2B8); openwow steps UTF-8
+  characters.
+- **The selection** is bytes [+0x2E4, +0x2E8), 0, 0 for none. Shift with a move: an empty selection starts at the
+  cursor, then each step moves the end the cursor is at (`0x009631A0`); a move without Shift clears it. Typing or
+  pasting replaces it (`0x00965960`), a delete takes it (`0x00963260` -> `0x00962F90`: the cursor where it
+  began). HighlightText(start = 0, end = -1) (`0x00976080` -> `0x00963140`): numbers truncated, start clamped to
+  the text, an end below 0, past the text or before start is the end.
+- **The clipboard**: copy (`0x009632D0`) puts the selected bytes on it (a password box an empty string; the
+  client first drops some escape codes through `0x006BDC50` flags 0x1500, not done); paste (`0x00965ED0` ->
+  `0x00965CE0` a character at a time) types a tab as four spaces, drops other control characters (keeps `\n` in a
+  multi-line box) and doubles `|`. openwow: `FrameScript::Environment::clipboardText` / `setClipboardText`, SDL's
+  clipboard in the app.
+- **Drawn**: the box makes three ARTWORK highlight textures and the OVERLAY cursor; the constructor (`0x00966B70`)
+  colours the highlights 0xFF606060 (`<HighlightColor>` sets all three) and the cursor white. On one line the first
+  highlight is anchored LEFT to the FontString's LEFT at the selection's start, as wide as the selection, the
+  font's height. The caret and the selection's edges stand at the **pen position** of the glyph there, not at the
+  prefix's measured width (which ends at the last glyph's bitmap): on the 1920x1200 login screen "hello world"
+  selected 2..7 is x 15.36 width 27.52, the caret at 7 is 42.88 (the prefix "hello w" measures 43.52), the same in
+  openwow (`FontMeasure::caretX`) for six selections. Multi-line selection boxes: T-0504.
 - **The history** is a ring of `historyLines=` / SetHistoryLines slots (+0x310 their number, +0x318 the array, eight
   bytes each: the text and its taint) and one cursor (+0x314) that is where AddHistoryLine writes and also the
   line last recalled (AddHistoryLine 0x00964690: slot = text, cursor = cursor + 1 mod size). Up (0x00966670) takes

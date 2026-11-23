@@ -6,9 +6,11 @@
 #include "ow/core/strings.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/ui/draw2d.hpp"
+#include "ow/ui/frame_script.hpp"
 #include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/interface.hpp"
 
+#include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_video.h>
 
@@ -16,6 +18,7 @@
 #include <charconv>
 #include <format>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace ow::app {
@@ -238,6 +241,23 @@ bool scriptedText(const std::string& text, const EventSink& handle) {
     e.text.type = SDL_EVENT_TEXT_INPUT;
     e.text.text = text.c_str();
     return handle(e);
+}
+
+void connectClipboard(ui::FrameScript& script) {
+    auto& environment = script.environment();
+    environment.clipboardText = [] {
+        std::string text;
+        if (char* raw = SDL_GetClipboardText()) {
+            text = raw;
+            SDL_free(raw);
+        }
+        return text;
+    };
+    environment.setClipboardText = [](std::string_view text) {
+        if (!SDL_SetClipboardText(std::string(text).c_str())) {
+            log::warn("ui: cannot set the clipboard: {}", SDL_GetError());
+        }
+    };
 }
 
 } // namespace ow::app

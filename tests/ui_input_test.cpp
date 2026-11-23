@@ -660,3 +660,137 @@ TEST_CASE("ui input: edit cursor stays on UTF-8 codepoint boundaries") {
     CHECK(e.text() == "\xF0\x9F\x98\x80z");
     CHECK(errors(ui).empty());
 }
+
+// T-0395: the selection, the Ctrl keys and the clipboard of CSimpleEditBox::OnKeyDown (0x00967760) and HighlightText
+// (0x00963140). Positions are bytes.
+TEST_CASE("ui input: an edit box selects with Shift, Ctrl-A and HighlightText; copies, cuts and pastes") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="E" historyLines="4"><Size x="200" y="20"/>)" +
+                    box(0, 0) + R"(<FontString/></EditBox>
+</Ui>)");
+    std::string clipboard;
+    ui.script->environment().clipboardText = [&] { return clipboard; };
+    ui.script->environment().setClipboardText = [&](std::string_view text) { clipboard = text; };
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& e = frame(ui, "E");
+    clickAt(input, 50, 10);
+    REQUIRE(ui.script->focus() == &e);
+    const ui::KeyModifiers shift{.shift = true};
+    const ui::KeyModifiers ctrl{.ctrl = true};
+    const ui::KeyModifiers ctrlShift{.shift = true, .ctrl = true};
+    const auto selection = [&] { return std::pair{e.edit.selStart, e.edit.selEnd}; };
+
+    input.text("hello world");
+    CHECK(e.edit.cursor == 11);
+    // Shift-Left twice selects the last two letters; Shift-Right gives one back (0x009631A0 moves the end the
+    // cursor is at); a plain move clears the selection and moves from where the cursor is.
+    input.keyDown("LEFT", shift);
+    input.keyDown("LEFT", shift);
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{9, 11});
+    input.keyDown("RIGHT", shift);
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{10, 11});
+    input.keyDown("LEFT");
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{0, 0});
+    CHECK(e.edit.cursor == 9);
+    // Ctrl-Shift-Left selects back to the word's start; crossing the anchor flips which end moves.
+    input.keyDown("END");
+    input.keyDown("LEFT", ctrlShift);
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{6, 11});
+    CHECK(e.edit.cursor == 6);
+    // Ctrl-C copies, typing replaces the selection.
+    input.keyDown("C", ctrl);
+    CHECK(clipboard == "world");
+    input.text("there");
+    CHECK(e.text() == "hello there");
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{0, 0});
+    // Ctrl-A, Ctrl-X: all of it to the clipboard and gone.
+    input.keyDown("A", ctrl);
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{0, 11});
+    input.keyDown("X", ctrl);
+    CHECK(clipboard == "hello there");
+    CHECK(e.text().empty());
+    // Ctrl-V pastes: a tab is four spaces, '|' doubles, a line break is dropped from a single-line box.
+    clipboard = "a\tb|c\nd";
+    input.keyDown("V", ctrl);
+    CHECK(e.text() == "a    b||cd");
+    // Shift-Insert pastes, Shift-Delete cuts, Ctrl-Insert copies.
+    REQUIRE(ui.vm.run("E:SetText('one two three') E:HighlightText(4, 7)", "t"));
+    CHECK(selection() == std::pair<std::size_t, std::size_t>{4, 7});
+    input.keyDown("INSERT", ctrl);
+    CHECK(clipboard == "two");
+    input.keyDown("DELETE", shift);
+    CHECK(e.text() == "one  three");
+    CHECK(e.edit.cursor == 4);
+    input.keyDown("INSERT", shift);
+    CHECK(e.text() == "one two three");
+}
+
+TEST_CASE("ui input: an edit box's word deletes, kills and emacs keys; HighlightText's clamps") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="E" historyLines="4"><Size x="200" y="20"/>)" +
+                    box(0, 0) + R"(<FontString/></EditBox>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& e = frame(ui, "E");
+    clickAt(input, 50, 10);
+    const ui::KeyModifiers ctrl{.ctrl = true};
+    input.text("say  hello there");
+    // Ctrl-Backspace and Ctrl-W: the word before the cursor (no trailing space here); then spaces and a word.
+    input.keyDown("BACKSPACE", ctrl);
+    CHECK(e.text() == "say  hello ");
+    input.keyDown("W", ctrl);
+    CHECK(e.text() == "say  ");
+    input.keyDown("W", ctrl);
+    CHECK(e.text().empty());
+    // Ctrl-B/F move, Ctrl-D deletes forward, Ctrl-K kills to the end, Ctrl-U to the start.
+    input.text("abcdef");
+    input.keyDown("B", ctrl);
+    input.keyDown("B", ctrl);
+    CHECK(e.edit.cursor == 4);
+    input.keyDown("D", ctrl);
+    CHECK(e.text() == "abcdf");
+    input.keyDown("F", ctrl);
+    CHECK(e.edit.cursor == 5);
+    input.keyDown("HOME");
+    input.keyDown("RIGHT");
+    input.keyDown("K", ctrl);
+    CHECK(e.text() == "a");
+    input.text("xyz");
+    input.keyDown("LEFT");
+    input.keyDown("U", ctrl);
+    CHECK(e.text() == "z");
+    CHECK(e.edit.cursor == 0);
+    // Ctrl-Delete: spaces after the cursor, then the word.
+    REQUIRE(ui.vm.run("E:SetText('ab  cd ef') E:SetCursorPosition(2)", "t"));
+    input.keyDown("DELETE", ctrl);
+    CHECK(e.text() == "ab ef");
+    // Ctrl-P and Ctrl-N recall the history.
+    REQUIRE(ui.vm.run("E:AddHistoryLine('first') E:AddHistoryLine('second')", "t"));
+    input.keyDown("P", ctrl);
+    CHECK(e.text() == "second");
+    input.keyDown("P", ctrl);
+    CHECK(e.text() == "first");
+    input.keyDown("N", ctrl);
+    CHECK(e.text() == "second");
+    // HighlightText: none is all; an end past the text or before the start is the end; the start is clamped.
+    REQUIRE(ui.vm.run("E:SetText('abcdef') E:HighlightText()", "t"));
+    CHECK(std::pair{e.edit.selStart, e.edit.selEnd} == std::pair<std::size_t, std::size_t>{0, 6});
+    REQUIRE(ui.vm.run("E:HighlightText(2, 99)", "t"));
+    CHECK(std::pair{e.edit.selStart, e.edit.selEnd} == std::pair<std::size_t, std::size_t>{2, 6});
+    REQUIRE(ui.vm.run("E:HighlightText(4, 1)", "t"));
+    CHECK(std::pair{e.edit.selStart, e.edit.selEnd} == std::pair<std::size_t, std::size_t>{4, 6});
+    REQUIRE(ui.vm.run("E:HighlightText(-3, 2.9)", "t"));
+    CHECK(std::pair{e.edit.selStart, e.edit.selEnd} == std::pair<std::size_t, std::size_t>{0, 2});
+    // The first highlight texture shows the selection, coloured 0xFF606060 (the constructor 0x00966B70).
+    const ui::Region* highlight = e.part("EditHighlight");
+    REQUIRE(highlight != nullptr);
+    CHECK(highlight->shown());
+    REQUIRE(highlight->solidColor.has_value());
+    CHECK(highlight->solidColor->r == doctest::Approx(96.0f / 255.0f));
+    REQUIRE(ui.vm.run("E:HighlightText(0, 0)", "t"));
+    CHECK_FALSE(highlight->shown());
+}

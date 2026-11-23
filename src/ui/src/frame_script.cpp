@@ -527,12 +527,57 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
     }
 }
 
+// Where the caret or a selection edge stands before byte `at` of the box's text (one '*' a character in a password
+// box): the pen position of the glyph there (textCaret), in the FontString's units; 0 for none or when nothing
+// measures.
+float FrameScript::editPrefixWidth(const Frame& edit, const Region& shown, std::size_t at) const {
+    std::size_t before = core::utf8Floor(edit.text(), std::min(at, edit.text().size()));
+    if (edit.edit.password) {
+        std::size_t letters = 0;
+        for (std::size_t i = 0; i < before; i += core::utf8Length(edit.text(), i)) {
+            ++letters;
+        }
+        before = letters; // the shown text is one '*' a character
+    }
+    before = std::min(before, shown.text.size());
+    if (before == 0) {
+        return 0.0f;
+    }
+    if (textCaret) {
+        return textCaret(shown.font, shown.text, before, effectiveScale(shown)).value_or(0.0f);
+    }
+    if (!textSize) {
+        return 0.0f;
+    }
+    const auto size = textSize(shown.font, std::string_view(shown.text).substr(0, before), 0, effectiveScale(shown));
+    return size ? size->first : 0.0f;
+}
+
 // The cursor is the edit box's OVERLAY texture (the fifth region it makes, T-0218), one unit wide and the
-// font's height, at the end of the text before the cursor.
+// font's height, at the end of the text before the cursor. A selection on the line is the first highlight texture
+// (0x00967020's layer update, seen in the original: LEFT to the FontString's LEFT at the width before the selection,
+// as wide as the selected text, the font's height; T-0395).
 void FrameScript::updateEditLook(Frame& edit) const {
-    Region* cursor = edit.part("EditCursor");
     Region* shown = edit.part("FontString");
-    if (cursor == nullptr || shown == nullptr) {
+    if (shown == nullptr) {
+        return;
+    }
+    const float height = std::max(shown->font.height, 1.0f);
+    if (Region* highlight = edit.part("EditHighlight")) {
+        const std::size_t size = edit.text().size();
+        const std::size_t from = std::min(edit.edit.selStart, size);
+        const std::size_t to = std::min(edit.edit.selEnd, size);
+        highlight->setShown(to > from);
+        if (to > from) {
+            const float left = editPrefixWidth(edit, *shown, from);
+            highlight->setPoint(FramePoint::Left,
+                                Anchor{.relativeTo = shown, .relativePoint = FramePoint::Left, .x = left});
+            highlight->layout.width = std::max(editPrefixWidth(edit, *shown, to) - left, 0.0f);
+            highlight->layout.height = height;
+        }
+    }
+    Region* cursor = edit.part("EditCursor");
+    if (cursor == nullptr) {
         return;
     }
     constexpr float kBlinkSeconds = 0.5f;
@@ -541,21 +586,13 @@ void FrameScript::updateEditLook(Frame& edit) const {
     if (!cursor->shown()) {
         return;
     }
-    std::size_t before = core::utf8Floor(edit.text(), edit.edit.cursor);
-    if (edit.edit.password) {
-        std::size_t letters = 0;
-        for (std::size_t at = 0; at < before; at += core::utf8Length(edit.text(), at)) {
-            ++letters;
-        }
-        before = letters; // the shown text is one '*' a character
-    }
-    const auto size = textSize && before > 0 ? textSize(shown->font, std::string_view(shown->text).substr(0, before), 0,
-                                                        effectiveScale(*shown))
-                                             : std::nullopt;
-    cursor->setPoint(FramePoint::Left,
-                     Anchor{.relativeTo = shown, .relativePoint = FramePoint::Left, .x = size ? size->first : 0.0f});
+    cursor->setPoint(FramePoint::Left, Anchor{
+                                           .relativeTo = shown,
+                                           .relativePoint = FramePoint::Left,
+                                           .x = editPrefixWidth(edit, *shown, edit.edit.cursor),
+                                       });
     cursor->layout.width = 1.0f;
-    cursor->layout.height = std::max(shown->font.height, 1.0f);
+    cursor->layout.height = height;
 }
 
 ScriptObject* FrameScript::toObject(lua_State* L, int index) {

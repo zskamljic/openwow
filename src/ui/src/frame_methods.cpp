@@ -1849,6 +1849,21 @@ int getCursorPosition(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(frameSelf(L).edit.cursor));
     return 1;
 }
+// HighlightText([start[, end]]) (orig: 0x00976080 -> 0x00963140): select bytes start..end, truncated numbers, start
+// clamped to the text, an end below 0 or past the text or before start meaning the text's end; no arguments: all.
+int highlightText(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    const auto size = static_cast<double>(frame.text().size());
+    const double start = lua_isnumber(L, 2) != 0 ? std::trunc(lua_tonumber(L, 2)) : 0.0;
+    const double end = lua_isnumber(L, 3) != 0 ? std::trunc(lua_tonumber(L, 3)) : -1.0;
+    const double from = std::clamp(start, 0.0, size);
+    const double to = end < 0.0 || end >= size || end < from ? size : end;
+    frame.edit.selStart = static_cast<std::size_t>(from);
+    frame.edit.selEnd = static_cast<std::size_t>(to);
+    owner(L).updateEditLook(frame);
+    return 0;
+}
+
 // GetUTF8CursorPosition() (orig: 0x00976A70 -> 0x0076EEE0): the characters before the cursor, not its bytes.
 int getUtf8CursorPosition(lua_State* L) {
     const Frame& frame = frameSelf(L);
@@ -1916,7 +1931,7 @@ constexpr std::array<luaL_Reg, 36> kEditBoxMethods{
     luaL_Reg{.name = "SetAltArrowKeyMode", .func = setEditKeyFlag<&Frame::EditBox::ignoreArrows>},
     luaL_Reg{.name = "GetAltArrowKeyMode", .func = getEditFlagOne<&Frame::EditBox::ignoreArrows>},
     // The selection is not drawn yet.
-    luaL_Reg{.name = "HighlightText", .func = accept},
+    luaL_Reg{.name = "HighlightText", .func = highlightText},
     luaL_Reg{.name = "SetTextColor", .func = accept},
     luaL_Reg{.name = "SetFontObject", .func = accept},
     luaL_Reg{.name = "SetBlinkSpeed", .func = accept},

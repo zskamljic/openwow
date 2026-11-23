@@ -53,6 +53,7 @@ GlueScreen::create(SDL_Window* window, const gx::Device& device, vk::Format colo
     if (!interface) {
         return std::unexpected(interface.error());
     }
+    connectClipboard((*interface)->script());
     ui::LoadLog loadLog;
     if (!(*interface)->load("Interface\\GlueXML\\GlueXML.toc", loadLog)) {
         return std::unexpected("glue: cannot load Interface\\GlueXML\\GlueXML.toc");

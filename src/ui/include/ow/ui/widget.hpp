@@ -300,7 +300,10 @@ public:
     std::uint8_t clickDown = 0;
     /// An edit box's own state (orig: CSimpleEditBox). `text` is its text; its FontString shows it.
     struct EditBox {
-        std::size_t cursor = 0;            ///< a byte offset into the text, at a character's start
+        std::size_t cursor = 0; ///< a byte offset into the text, at a character's start
+        /// The selected bytes [selStart, selEnd), none when equal (orig: +0x2E4, +0x2E8; the client keeps 0, 0 for
+        /// none). The cursor sits at one end; Shift with a move extends it (0x009631A0), HighlightText sets it.
+        std::size_t selStart = 0, selEnd = 0;
         bool password = false;             ///< password=, SetPassword: shown as one '*' per character
         bool numeric = false;              ///< numeric=, SetNumeric: digits only
         bool autoFocus = true;             ///< autoFocus=, SetAutoFocus

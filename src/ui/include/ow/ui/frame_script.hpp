@@ -204,6 +204,7 @@ public:
     void insertEditText(Frame& edit, std::string_view text, bool userInput);
     /// Places an edit box's cursor after the text before it and shows it while the box has the focus and
     /// the blink is on (half a second each way).
+    [[nodiscard]] float editPrefixWidth(const Frame& edit, const Region& shown, std::size_t at) const;
     void updateEditLook(Frame& edit) const;
 
     /// The global string `name` names when there is one ("LOGIN" -> _G.LOGIN, how a text attribute is read),
@@ -274,6 +275,12 @@ public:
                                                                             float wrapWidth, float scale)>;
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
     TextSizeFn textSize;
+    /// FontMeasure::caretX for a FontString's text at its effective scale (an edit box's caret and selection);
+    /// unset: the prefix's textSize width. T-0395.
+    using TextCaretFn =
+        std::function<std::optional<float>(const FontSpec& font, std::string_view text, std::size_t at, float scale)>;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like textSize
+    TextCaretFn textCaret;
     /// The FontString's text size after its text or font changed (SetText, SetFont, the XML load).
     void updateTextSize(Region& region) const;
     /// Shows the button's texture for its state (normal, pushed, disabled) and a check button's check for
@@ -328,7 +335,11 @@ public:
         int id = 0;
     };
     struct Environment {
-        core::CVarRegistry* cvars = nullptr;                ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
+        core::CVarRegistry* cvars = nullptr; ///< GetCVar/SetCVar; a non-owning observer, none = no CVars
+        /// The system clipboard an edit box copies to and pastes from (Ctrl-C/X/V; orig: 0x008722A0, 0x00872280);
+        /// the host sets both, tests a fake. Unset: copying does nothing and pasting finds nothing.
+        std::function<std::string()> clipboardText;
+        std::function<void(std::string_view)> setClipboardText;
         std::string locale = "enUS";                        ///< GetLocale
         float screenWidth = 1024.0f, screenHeight = 768.0f; ///< in UI units (768 high)
         float uiParentScale = 1.0f; ///< UIParent's scale (gameUiScale): the game's GetScreenWidth/Height divide by it

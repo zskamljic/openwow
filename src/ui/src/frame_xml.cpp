@@ -521,15 +521,22 @@ void FrameXmlLoader::createBuiltInRegions(Frame& frame) {
     }
     Region& text = m_registry.createRegion("FontString", {}, frame);
     frame.parts().emplace_back("FontString", &text);
-    for (const DrawLayer layer : {DrawLayer::Artwork, DrawLayer::Artwork, DrawLayer::Artwork, DrawLayer::Overlay}) {
+    // The constructor (0x00966B70) colours the three highlight textures 0xFF606060 and the cursor white. A selection
+    // on one line uses the first highlight texture (the others are for multi-line boxes, not drawn yet).
+    constexpr glm::vec4 kHighlight{96.0f / 255.0f, 96.0f / 255.0f, 96.0f / 255.0f, 1.0f};
+    constexpr std::array<const char*, 3> kHighlightParts{"EditHighlight", "EditHighlight2", "EditHighlight3"};
+    for (const char* part : kHighlightParts) {
         Region& texture = m_registry.createRegion("Texture", {}, frame);
-        texture.layer = layer;
-        texture.solidColor = glm::vec4{1.0f};
+        texture.layer = DrawLayer::Artwork;
+        texture.solidColor = kHighlight;
         texture.setShown(false);
-        if (layer == DrawLayer::Overlay) {
-            frame.parts().emplace_back("EditCursor", &texture);
-        }
+        frame.parts().emplace_back(part, &texture);
     }
+    Region& cursor = m_registry.createRegion("Texture", {}, frame);
+    cursor.layer = DrawLayer::Overlay;
+    cursor.solidColor = glm::vec4{1.0f};
+    cursor.setShown(false);
+    frame.parts().emplace_back("EditCursor", &cursor);
 }
 
 // An edit box once its XML is in: its text sits in the box less its text insets, from the left (orig:
@@ -714,6 +721,14 @@ void FrameXmlLoader::loadInput(Frame& frame, const XmlNode& node) {
     }
     if (const auto* lines = nonEmpty(node.attribute("historyLines"))) {
         frame.edit.history.resize(static_cast<std::size_t>(std::max(parseId(*lines), 0)));
+    }
+    // <HighlightColor> colours the three highlight textures (0x00967290).
+    if (const XmlNode* color = node.child("HighlightColor")) {
+        for (const char* part : {"EditHighlight", "EditHighlight2", "EditHighlight3"}) {
+            if (Region* texture = frame.part(part)) {
+                texture->solidColor = readColor(*color);
+            }
+        }
     }
     if (const XmlNode* insets = node.child("TextInsets")) {
         const XmlNode* abs = insets->child("AbsInset");
