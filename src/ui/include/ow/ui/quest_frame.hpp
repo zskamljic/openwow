@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -93,6 +94,12 @@ public:
     /// GetQuestReward(choice) (0x0058CFA0), choice 0-based (-1 without one); false for a choice out of range.
     bool getReward(GameWorld& world, int choice);
 
+    /// The reward reputation rows (0x00C01840/0x00C01818, count 0x00C0173C). The dialog's rewards (0x0058DD50) and
+    /// ProcessQuestLogRewardFactions (0x005DF8A0) both rebuild them through 0x0058D050; GetNumQuestLogRewardFactions
+    /// and GetQuestLogRewardFactionInfo read whichever came last.
+    void setReputationRows(const GameWorld& world, std::span<const QuestRewardReputation> rewards, std::uint32_t mask);
+    [[nodiscard]] const ReputationRewardRows& reputationRows() const { return m_reputationRows; }
+
 private:
     void onPacket(GameWorld& world, GossipFrame& gossip, Subject who, net::QuestGiverPacket packet,
                   std::vector<Event>& events);
@@ -133,6 +140,7 @@ private:
     bool m_requestOut = false;      ///< 0x00C0D6AC: a button sent something; the next packet clears it
     std::uint32_t m_rewardMoney = 0, m_rewardXp = 0, m_moneyToGet = 0, m_suggested = 0, m_flags = 0;
     net::QuestRewards m_rewards;
+    ReputationRewardRows m_reputationRows;
     std::string m_title, m_greeting, m_questText, m_objectives, m_progressText, m_rewardText;
     std::vector<ListQuest> m_available, m_active;
     std::array<Rows, 6> m_rows{};

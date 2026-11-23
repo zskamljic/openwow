@@ -137,6 +137,18 @@ struct QuestWorld : ow::ui::GameWorld {
     void setNpcUnit(std::uint64_t guid) override { npcGuid = guid; }
     std::uint64_t questNpcUnit() const override { return questNpc; }
     void setQuestNpcUnit(std::uint64_t guid) override { questNpc = guid; }
+    // The rows themselves are ReputationState's (reputation_state_test.cpp); here: what reaches it.
+    mutable std::vector<std::string> rowRequests;
+    ow::ui::ReputationRewardRows reputationRewardRows(std::span<const ow::ui::QuestRewardReputation> rewards,
+                                                      std::uint32_t mask) const override {
+        rowRequests.push_back(std::format("{}:{}:{}:{} mask {}", rewards.size(), rewards[0].faction, rewards[0].valueId,
+                                          rewards[0].override, mask));
+        ow::ui::ReputationRewardRows out;
+        out.rows[0] = {.faction = rewards[0].faction, .amount = 25000};
+        out.rows[1] = {.faction = 469, .amount = 6250};
+        out.count = 2;
+        return out;
+    }
 };
 
 struct QuestUi : UiFixture {
@@ -272,6 +284,27 @@ TEST_CASE("quest log: items count from the bags; watches; abandon sends the slot
     CHECK(ui.eval("SelectQuestLogEntry(2) SetAbandonQuest() out = GetAbandonQuestName() AbandonQuest()") ==
           "Brotherhood of Thieves");
     CHECK(ui.world.sent == std::vector<std::string>{"remove 3"});
+}
+
+// T-0481: ProcessQuestLogRewardFactions (0x005DF8A0) hands the selection's five rewards and mask to the row builder;
+// GetQuestLogRewardFactionInfo (0x005DF940) reads rows 1..10 and answers 0, 0 outside them.
+TEST_CASE("quest log: the selected quest's reward reputation rows") {
+    QuestUi ui;
+    ui.world.records[18].reputationFactions[0] = 72;
+    ui.world.records[18].reputationValues[0] = 5;
+    ui.world.records[18].reputationOverrides[0] = 0;
+    ui.world.records[18].reputationMask = 0x4;
+    ui.world.slot(3, 18);
+    ui.sync();
+    CHECK(ui.eval("out = GetNumQuestLogRewardFactions()") == "0");
+    CHECK(ui.eval("SelectQuestLogEntry(2) ProcessQuestLogRewardFactions() out = GetNumQuestLogRewardFactions()") ==
+          "2");
+    CHECK(ui.world.rowRequests == std::vector<std::string>{"5:72:5:0 mask 4"});
+    CHECK(ui.eval("out = table.concat({GetQuestLogRewardFactionInfo(1)}, ',') .. '|' .. "
+                  "table.concat({GetQuestLogRewardFactionInfo(2)}, ',') .. '|' .. "
+                  "table.concat({GetQuestLogRewardFactionInfo(3)}, ',') .. '|' .. "
+                  "table.concat({GetQuestLogRewardFactionInfo(0)}, ',') .. '|' .. "
+                  "table.concat({GetQuestLogRewardFactionInfo(11)}, ',')") == "72,25000|469,6250|0,0|0,0|0,0");
 }
 
 TEST_CASE("quest log: a kill update shows its message and asks the watch to update") {

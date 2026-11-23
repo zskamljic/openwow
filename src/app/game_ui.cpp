@@ -547,6 +547,11 @@ int HudWorld::selectedFaction() const {
     syncReputation();
     return m_reputation.selectedIndex();
 }
+ui::ReputationRewardRows HudWorld::reputationRewardRows(std::span<const ui::QuestRewardReputation> rewards,
+                                                        std::uint32_t mask) const {
+    syncReputation();
+    return m_reputation.rewardRows(rewards, mask);
+}
 void HudWorld::selectFaction(int index) {
     syncReputation();
     const auto id = m_reputation.factionIdAt(index);

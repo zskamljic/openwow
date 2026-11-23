@@ -29,7 +29,9 @@ struct FactionDefinition {
     std::uint32_t id = 0;
     std::int32_t reputationIndex = -1;
     std::uint32_t parent = 0;
-    std::array<std::uint32_t, 4> flags{}; // row +0x38, one u32 per race/class pair
+    std::array<float, 2> parentMods{};        // row +0x4C, +0x50: [0] as a child, [1] towards the parent
+    std::array<std::int32_t, 2> parentCaps{}; // row +0x54, +0x58: rank indices, same order
+    std::array<std::uint32_t, 4> flags{};     // row +0x38, one u32 per race/class pair
     std::array<std::uint32_t, 4> raceMasks{}, classMasks{};
     std::array<std::int32_t, 4> bases{};
     std::string name, description;
@@ -78,6 +80,11 @@ public:
     void setCollapsed(std::uint32_t headerId, bool collapsed);
     void setAllCollapsed(bool collapsed);
 
+    /// QuestFrame_SetReputationRows (0x0058D050): each reward's QuestFactionReward amount x 100 (or its override)
+    /// through 0x0058C790's rank caps and spillover. `mask` bit i (0x00ACF160) keeps reward i's spillover out.
+    [[nodiscard]] ReputationRewardRows rewardRows(std::span<const QuestRewardReputation> rewards,
+                                                  std::uint32_t mask) const;
+
 private:
     struct Header {
         std::uint32_t id = 0, parent = 0;
@@ -103,9 +110,16 @@ private:
     void sortRows();
     void applyVisibility();
     void refreshVisible();
+    [[nodiscard]] std::int32_t current(const FactionDefinition& def) const;
+    void addRewardRow(ReputationRewardRows& out, std::uint32_t faction, std::int32_t amount, std::int32_t capUp,
+                      std::int32_t capDown, std::uint32_t from, bool noSpill) const;
 
     std::vector<FactionDefinition> m_definitions; // by id, ascending
     std::unordered_map<std::uint32_t, std::size_t> m_byId;
+    // Faction id -> its children's m_definitions indices, in row order (0x005D2BC0 fills 0x00C2349C).
+    std::unordered_map<std::uint32_t, std::vector<std::size_t>> m_children;
+    // QuestFactionReward.dbc: id -> the ten amounts.
+    std::unordered_map<std::uint32_t, std::array<std::int32_t, 10>> m_questRewards;
     std::array<const FactionDefinition*, net::kFactionCount> m_byIndex{};
     std::vector<net::FactionStanding> m_standings;
     std::uint8_t m_race = 0, m_cls = 0;

@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <format>
+#include <optional>
 #include <ranges>
 #include <utility>
 
@@ -15,6 +17,11 @@ namespace {
 // 0x005D0600, with the tables at 0x00A2D2FC and 0x00A2D300.
 constexpr std::array<std::int32_t, 8> kBarMin{-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000};
 constexpr std::array<std::int32_t, 8> kBarMax{-6000, -3000, 0, 3000, 9000, 21000, 42000, 43000};
+// 0x00A2D2FC: each rank's lowest standing, then 43000 and the two zero dwords after it, which 0x0058C790 reaches
+// with a cap of 8 (the upward cap reads index + 1). A cap past them reads unrelated data: no cap here.
+constexpr std::array<std::int32_t, 11> kRankFloor{-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000, 43000, 0, 0};
+// 0x00ACF160: the mask bit of each of the five rewards.
+constexpr std::array<std::uint32_t, 5> kRewardBits{0x1, 0x2, 0x4, 0x8, 0x10};
 
 constexpr std::uint8_t kVisible = 0x01, kAtWar = 0x02, kHidden = 0x04, kHeader = 0x08, kNoToggle = 0x10,
                        kInactive = 0x20;
@@ -93,6 +100,17 @@ std::vector<ChatLineView> factionStandingLines(const FactionStandingEventView& p
 void ReputationState::load(const db::Database& db) {
     m_definitions.clear();
     m_byId.clear();
+    m_children.clear();
+    m_questRewards.clear();
+    if (const auto rewards = db.table<db::schema::QuestFactionReward>()) {
+        using Q = db::schema::QuestFactionReward;
+        for (const auto row : rewards->get()) {
+            auto& amounts = m_questRewards[row.getUInt32(Q::kId)];
+            for (std::size_t i = 0; i < amounts.size(); ++i) {
+                amounts[i] = row.getInt32(Q::kDifficulty + i * 4);
+            }
+        }
+    }
     const auto table = db.table<db::schema::Faction>();
     if (!table) {
         return;
@@ -103,6 +121,10 @@ void ReputationState::load(const db::Database& db) {
         def.id = row.getUInt32(F::kId);
         def.reputationIndex = row.getInt32(F::kReputationIndex);
         def.parent = row.getUInt32(F::kParent);
+        for (std::size_t i = 0; i < 2; ++i) {
+            def.parentMods[i] = row.getFloat(F::kParentMod + i * 4);
+            def.parentCaps[i] = row.getInt32(F::kParentCap + i * 4);
+        }
         for (std::size_t i = 0; i < 4; ++i) {
             def.raceMasks[i] = row.getUInt32(F::kReputationRaceMask + i * 4);
             def.classMasks[i] = row.getUInt32(F::kReputationClassMask + i * 4);
@@ -117,6 +139,13 @@ void ReputationState::load(const db::Database& db) {
                       [](const FactionDefinition& a, const FactionDefinition& b) { return a.id < b.id; });
     for (std::size_t i = 0; i < m_definitions.size(); ++i) {
         m_byId.emplace(m_definitions[i].id, i);
+        // 0x005D2BC0 lists a faction under its parent when it has a reputation index (0..127) and a parent. It
+        // appends from the last row to the first and 0x0058C790 reads the list backwards, so: row order. Our
+        // rows are in id order, which is Faction.dbc's.
+        const auto& def = m_definitions[i];
+        if (def.parent != 0 && def.reputationIndex >= 0 && std::cmp_less(def.reputationIndex, net::kFactionCount)) {
+            m_children[def.parent].push_back(i);
+        }
     }
 }
 
@@ -613,6 +642,117 @@ void ReputationState::setAllCollapsed(bool collapsed) {
     applyVisibility();
     sortRows();
     refreshVisible();
+}
+
+// The standing 0x005D05B0 reads: the faction's reputation index's base plus what the server sent, 0 for a
+// faction without one.
+std::int32_t ReputationState::current(const FactionDefinition& def) const {
+    if (def.reputationIndex < 0 || !std::cmp_less(def.reputationIndex, net::kFactionCount)) {
+        return 0;
+    }
+    const auto index = static_cast<std::size_t>(def.reputationIndex);
+    const std::int32_t standing = index < m_standings.size() ? m_standings[index].standing : 0;
+    const auto* owner = definitionForIndex(def.reputationIndex);
+    return total(owner != nullptr ? owner : &def, standing);
+}
+
+namespace {
+
+// 0x0058C790's rank caps: the standing the row would reach, clamped to the cap; nothing when it starts past the cap.
+// The caps are compared x 100 with the standing in whole points, as the client does.
+std::optional<std::int32_t> cappedStanding(std::int32_t now, std::int32_t amount, std::int32_t capUp,
+                                           std::int32_t capDown) {
+    const std::int32_t next = now + amount;
+    if (amount < 1) {
+        if (capDown < 0 || !std::cmp_less(capDown, kRankFloor.size())) {
+            return next;
+        }
+        const std::int32_t limit = kRankFloor[static_cast<std::size_t>(capDown)] * 100;
+        if (std::min(now, limit) < next) {
+            return next;
+        }
+        return now < limit ? std::nullopt : std::optional(limit);
+    }
+    if (capUp < 0 || !std::cmp_less(capUp + 1, kRankFloor.size())) {
+        return next;
+    }
+    const std::int32_t limit = kRankFloor[static_cast<std::size_t>(capUp) + 1] * 100 - 100;
+    if (next < std::max(now, limit)) {
+        return next;
+    }
+    return limit < now ? std::nullopt : std::optional(limit);
+}
+
+// x87 FILD/FMUL/FISTP: the exact product, rounded to nearest even.
+std::int32_t spillShare(std::int32_t amount, float mod) {
+    return static_cast<std::int32_t>(std::llrint(static_cast<long double>(amount) * mod));
+}
+
+} // namespace
+
+// orig: QuestFrame_AddReputationRow @ 0x0058C790 (docs/re/quests.md "Reward reputations"). The row keeps the uncapped
+// amount. The recursion adds a row at each level, so it stops within ten rows.
+// NOLINTNEXTLINE(misc-no-recursion) the client's own recursion, bounded by the ten rows
+void ReputationState::addRewardRow(ReputationRewardRows& out, std::uint32_t faction, std::int32_t amount,
+                                   std::int32_t capUp, std::int32_t capDown, std::uint32_t from, bool noSpill) const {
+    const auto* def = definition(faction);
+    if (def == nullptr) {
+        return;
+    }
+    const std::int32_t now = current(*def);
+    const auto next = cappedStanding(now, amount, capUp, capDown);
+    if (!next || *next == now || out.count >= out.rows.size()) {
+        return;
+    }
+    out.rows.at(out.count++) = {.faction = faction, .amount = amount};
+    if (noSpill) {
+        return;
+    }
+    if (def->parent != 0 && def->parent != from) {
+        if (const std::int32_t up = spillShare(amount, def->parentMods[1]); up != 0) {
+            addRewardRow(out, def->parent, up, def->parentCaps[1], -1, def->id, false);
+        }
+    }
+    const auto children = m_children.find(def->id);
+    if (children == m_children.end()) {
+        return;
+    }
+    for (const std::size_t i : children->second) {
+        const auto& child = m_definitions[i];
+        if (child.id == from) {
+            continue;
+        }
+        if (const std::int32_t down = spillShare(amount, child.parentMods[0]); down != 0) {
+            addRewardRow(out, child.id, down, child.parentCaps[0], -1, def->id, false);
+        }
+    }
+}
+
+// orig: QuestFrame_SetReputationRows @ 0x0058D050
+ReputationRewardRows ReputationState::rewardRows(std::span<const QuestRewardReputation> rewards,
+                                                 std::uint32_t mask) const {
+    ReputationRewardRows out;
+    for (std::size_t i = 0; i < rewards.size() && i < kRewardBits.size(); ++i) {
+        const auto& reward = rewards[i];
+        const auto* def = definition(reward.faction);
+        if (def == nullptr) {
+            continue;
+        }
+        // QuestFactionReward row 1 for a positive value id, 2 for a negative one; the amount by its absolute value.
+        const auto table = m_questRewards.find(reward.valueId < 0 ? 2U : 1U);
+        const std::uint32_t column = reward.valueId < 0 ? 0U - static_cast<std::uint32_t>(reward.valueId)
+                                                        : static_cast<std::uint32_t>(reward.valueId);
+        if (table == m_questRewards.end() || column >= table->second.size()) {
+            continue;
+        }
+        const std::int32_t amount = table->second[column];
+        if (amount == 0) {
+            continue;
+        }
+        addRewardRow(out, def->id, reward.override != 0 ? reward.override : amount * 100, -1, -1, 0,
+                     (kRewardBits[i] & mask) != 0);
+    }
+    return out;
 }
 
 } // namespace ow::ui

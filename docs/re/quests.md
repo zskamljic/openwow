@@ -131,15 +131,33 @@ range, while the player is under 60 (not done: no party list yet, T-0467), and t
 `0x007246A0`: 1 + (base points + 1) / 100 for each Spell.dbc effect of type 291 among the player's auras
 (GameWorld::questXpRate). Owcastbar (10): 5545 (level 9, 5) 775, 33 (2, 5) 70, 18 (4, 6) 360, as the original.
 
-### Reward reputations (`0x005DF8A0`, ProcessQuestLogRewardFactions; T-0473)
+### Reward reputations (`0x005DF8A0`, ProcessQuestLogRewardFactions; T-0473, T-0481)
 
 Copies the selection's five reward factions (+0x28A4), value ids (+0x28B8) and overrides (+0x28CC) and a mask
-(+0x28E0) into `0x0058BB60`/`0x0058BB90`, then QuestFrame_SetReputationRows (`0x0058D050`) builds up to ten rows
-(ids 0x00C01840, amounts 0x00C01818, count 0x00C0173C): QuestFactionReward.dbc's amount (sign of the value id picks
-the row) x 100 unless overridden, through `0x0058C790` (rank caps from 0x00A2D2FC/0x00A2D300, then the parent's and
-the children's spillover). GetNumQuestLogRewardFactions (`0x005DF910`) and GetQuestLogRewardFactionInfo
-(`0x005DF940`, 0, 0 out of 1..10) read them. openwow has no rows yet (the quest cache drops the fields; T-0481);
-3.3.5's FrameXML only calls ProcessQuestLogRewardFactions (QuestInfo_DoReputations has no caller).
+(+0x28E0, the field AzerothCore's quest query sends as 0 after the arena points) into `0x0058BB60`/`0x0058BB90`,
+then QuestFrame_SetReputationRows (`0x0058D050`) builds up to ten rows (ids 0x00C01840, amounts 0x00C01818, count
+0x00C0173C). The NPC dialog's rewards (`0x0058DD50`) rebuild the same rows from the details/offer packet, so
+GetQuestLogRewardFactionInfo reads whichever came last (openwow: `QuestFrame::setReputationRows`).
+
+- Per reward with a Faction.dbc row: QuestFactionReward.dbc row 1 for a positive value id, 2 for a negative one,
+  column |value id| (under 10). An amount of 0 adds nothing (an override does not help); else the override, or
+  amount x 100. Mask bit i (`0x00ACF160`: 1, 2, 4, 8, 16) makes reward i a row without spillover.
+- `0x0058C790` (faction, amount, capUp, capDown, from, noSpill): the standing now is `0x005D05B0` (the reputation
+  index's base + server standing, in whole points; 0 without an index). A cap is a rank index into `0x00A2D2FC`
+  (-42000, -6000, -3000, 0, 3000, 9000, 21000, 42000, 43000, 0, 0) **x 100**: up, rank capUp + 1's floor x 100 - 100;
+  down, rank capDown's floor x 100. These are compared with the whole-point standing, so in practice only a huge
+  standing is capped. Reaching or passing the cap clamps to it, starting past it gives no row; a row is added when
+  the result differs from now and fewer than ten exist. It keeps the **uncapped** amount.
+- Then, unless noSpill: the parent (row +0x48, not `from`) gets round(amount x row +0x50) with cap row +0x58; then
+  each child (the 0x00C2349C list `0x005D2BC0` fills: rows with a reputation index and a parent, appended last row
+  first and read backwards, so row order) except `from` gets round(amount x child +0x4C) with cap child +0x54.
+  Rounding is the x87 FISTP's (to nearest even).
+- GetNumQuestLogRewardFactions (`0x005DF910`) gives the count; GetQuestLogRewardFactionInfo (`0x005DF940`) rounds
+  (n - 1) and reads rows 1..10 (zeroed past the count), else 0, 0.
+
+Owcastbar (human mage) on quests 18 and 33 (Stormwind, value id 5): 72:25000, 469:6250, 47:6250, 54:6250, 69:6250,
+930:6250; 5545: none. Identical in the original and in openwow (T-0481). 3.3.5's FrameXML only calls
+ProcessQuestLogRewardFactions (QuestInfo_DoReputations has no caller): the rows are for addons.
 
 ### Progress (`0x006D8030`)
 

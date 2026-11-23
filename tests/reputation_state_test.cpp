@@ -15,6 +15,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -112,6 +114,68 @@ TEST_CASE("reputation: at war, watched, selection and collapsed headers" * docte
     CHECK_FALSE(state.info(3).has_value());
     state.setCollapsed(469, false);
     CHECK(state.numFactions() == 7);
+}
+
+// T-0481: QuestFrame_SetReputationRows (0x0058D050) and QuestFrame_AddReputationRow (0x0058C790) over the real
+// Faction.dbc. Stormwind (72) is a child of Alliance (469, mods 1.0/0.25, caps 7/5); Alliance's other children with
+// a reputation index are Ironforge 47, Gnomeregan 54, Darnassus 69 and Exodar 930 (929 has none). QuestFactionReward
+// row 1 is 0,10,25,75,150,250,..., row 2 the same negated.
+TEST_CASE("reputation: quest reward rows and their spillover" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    ReputationState state;
+    state.load(db);
+    auto standings = owtwoStandings();
+    state.rebuild(standings, 1, 1, -1);
+
+    using ow::ui::QuestRewardReputation;
+    const auto rowsOf = [](const ow::ui::ReputationRewardRows& r) {
+        std::vector<std::pair<std::uint32_t, std::int32_t>> out;
+        out.reserve(r.count);
+        for (std::size_t i = 0; i < r.count; ++i) {
+            out.emplace_back(r.rows.at(i).faction, r.rows.at(i).amount);
+        }
+        return out;
+    };
+    using Rows = std::vector<std::pair<std::uint32_t, std::int32_t>>;
+
+    // Value id 5: 250 x 100 on Stormwind; a quarter of it up to Alliance, all of that down to Alliance's other
+    // children (Stormwind itself is where it came from), in row order.
+    std::array<QuestRewardReputation, 5> rewards{};
+    rewards[0] = {.faction = 72, .valueId = 5, .override = 0};
+    CHECK(rowsOf(state.rewardRows(rewards, 0)) ==
+          Rows{{72, 25000}, {469, 6250}, {47, 6250}, {54, 6250}, {69, 6250}, {930, 6250}});
+    // The mask bit of reward 0 keeps the spillover out.
+    CHECK(rowsOf(state.rewardRows(rewards, 0x1)) == Rows{{72, 25000}});
+    CHECK(rowsOf(state.rewardRows(rewards, 0x2)).size() == 6);
+
+    // A negative value id reads row 2; an override replaces the amount (not multiplied).
+    rewards[0] = {.faction = 72, .valueId = -3, .override = 0};
+    CHECK(rowsOf(state.rewardRows(rewards, 0x1)) == Rows{{72, -7500}});
+    rewards[0] = {.faction = 72, .valueId = -3, .override = 123};
+    CHECK(rowsOf(state.rewardRows(rewards, 0)) ==
+          Rows{{72, 123}, {469, 31}, {47, 31}, {54, 31}, {69, 31}, {930, 31}}); // 30.75 rounds to 31
+    // Value id 0 is an amount of 0: no row, override or not; an id of 10 or more is past the row: none.
+    rewards[0] = {.faction = 72, .valueId = 0, .override = 500};
+    CHECK(state.rewardRows(rewards, 0).count == 0);
+    rewards[0] = {.faction = 72, .valueId = 10, .override = 0};
+    CHECK(state.rewardRows(rewards, 0).count == 0);
+    // A faction with no Faction.dbc row is skipped; one without a reputation index (5, "PLAYER, Undead") stands at 0
+    // and gets its row.
+    rewards[0] = {.faction = 99999, .valueId = 5, .override = 0};
+    rewards[1] = {.faction = 72, .valueId = 1, .override = 0};
+    CHECK(rowsOf(state.rewardRows(rewards, 0x2)) == Rows{{72, 1000}});
+    rewards[0] = {.faction = 5, .valueId = 5, .override = 0};
+    CHECK(rowsOf(state.rewardRows(rewards, 0x2)) == Rows{{5, 25000}, {72, 1000}});
+
+    // Alliance's upward cap is rank 5's top (21000 x 100 - 100): a standing past it gives no Alliance row, and so no
+    // spillover through it.
+    standings[11].standing = 2'100'000;
+    state.rebuild(standings, 1, 1, -1);
+    rewards = {};
+    rewards[0] = {.faction = 72, .valueId = 5, .override = 0};
+    CHECK(rowsOf(state.rewardRows(rewards, 0)) == Rows{{72, 25000}});
 }
 
 TEST_CASE("reputation: standing packet chat lines") {

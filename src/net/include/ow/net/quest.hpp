@@ -243,7 +243,7 @@ struct QuestRecord {
     std::uint32_t playersSlain = 0;         // +0x2098
     std::uint32_t bonusTalents = 0;         // +0x209C
     std::uint32_t arenaPoints = 0;          // +0x20A0
-    std::uint32_t unknown = 0;              // +0x28E0
+    std::uint32_t reputationMask = 0;       // +0x28E0: rows with no spillover (0x005DF8A0)
     std::array<std::uint32_t, 4> rewardItems{}, rewardItemCounts{};    // +0x54, +0x64
     std::array<std::uint32_t, 6> choiceItems{}, choiceItemCounts{};    // +0x74, +0x8C
     std::array<std::uint32_t, kQuestReputations> reputationFactions{}; // +0x28A4

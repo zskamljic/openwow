@@ -537,22 +537,42 @@ int sortQuestWatches(lua_State* L) {
 }
 
 // The quest's reward reputation rows. ProcessQuestLogRewardFactions (0x005DF8A0) copies the selected quest's five
-// reward factions, values and overrides into the rows QuestFrame_SetReputationRows (0x0058D050) builds:
-// QuestFactionReward's amount, the faction's rank caps and its parent and children's spillover (0x0058C790), up to
-// ten rows read back by GetNumQuestLogRewardFactions (0x005DF910) and GetQuestLogRewardFactionInfo (0x005DF940,
-// an index out of 1..10 gives 0, 0). The quest cache does not keep the reward factions yet (T-0481), so openwow
-// has no rows: 3.3.5's FrameXML calls only ProcessQuestLogRewardFactions (QuestInfo_DoReputations has no caller).
-int processQuestLogRewardFactions(lua_State* /*L*/) { return 0; }
+// reward factions, values and overrides and its mask into the rows QuestFrame_SetReputationRows (0x0058D050)
+// builds (QuestFrame::setReputationRows); the NPC dialog's rewards rebuild the same rows. GetNumQuestLogRewardFactions
+// (0x005DF910) and GetQuestLogRewardFactionInfo (0x005DF940: faction id and amount in hundredths, 0, 0 out of
+// 1..10) read them. 3.3.5's FrameXML calls only ProcessQuestLogRewardFactions (QuestInfo_DoReputations has no
+// caller), so the rows are for addons.
+int processQuestLogRewardFactions(lua_State* L) {
+    const auto* q = recordOf(L, logOf(L).selection());
+    if (q == nullptr) {
+        return 0; // the client leaves the rows as they were
+    }
+    std::array<QuestRewardReputation, net::kQuestReputations> rewards{};
+    for (std::size_t i = 0; i < rewards.size(); ++i) {
+        rewards[i] = {
+            .faction = q->reputationFactions[i],
+            .valueId = q->reputationValues[i],
+            .override = q->reputationOverrides[i],
+        };
+    }
+    owner(L).environment().quest.setReputationRows(*lua::worldOf(L), rewards, q->reputationMask);
+    return 0;
+}
 int getNumQuestLogRewardFactions(lua_State* L) {
-    lua_pushnumber(L, 0);
+    lua_pushnumber(L, static_cast<double>(owner(L).environment().quest.reputationRows().count));
     return 1;
 }
 int getQuestLogRewardFactionInfo(lua_State* L) {
     if (lua_isnumber(L, 1) == 0) {
         return lua::raise(L, "Usage: Script_GetQuestLogRewardFactionInfo(index)");
     }
-    lua_pushnumber(L, 0);
-    lua_pushnumber(L, 0);
+    // The index is rounded (x87) then taken as unsigned: 1..10 reads the rows, past the count their cleared entries.
+    const auto index = std::llrint(lua_tonumber(L, 1) - 1.0);
+    const auto& rows = owner(L).environment().quest.reputationRows().rows;
+    const bool inRange = index >= 0 && std::cmp_less(index, rows.size());
+    const auto row = inRange ? rows[static_cast<std::size_t>(index)] : ReputationRewardRow{};
+    lua_pushnumber(L, row.faction);
+    lua_pushnumber(L, row.amount);
     return 2;
 }
 

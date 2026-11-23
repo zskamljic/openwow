@@ -370,7 +370,7 @@ std::expected<QuestQueryResponse, std::string> parseQuestQueryResponse(std::span
     q.playersSlain = r.read<std::uint32_t>();
     q.bonusTalents = r.read<std::uint32_t>();
     q.arenaPoints = r.read<std::uint32_t>();
-    q.unknown = r.read<std::uint32_t>();
+    q.reputationMask = r.read<std::uint32_t>();
     for (std::size_t i = 0; i < q.rewardItems.size(); ++i) {
         q.rewardItems[i] = r.read<std::uint32_t>();
         q.rewardItemCounts[i] = r.read<std::uint32_t>();

@@ -337,7 +337,7 @@ bool QuestFrame::open(GameWorld& world, GossipFrame& gossip, Subject who, Givers
     return true;
 }
 
-// orig: 0x0058DD50 (the reputation rows 0x0058D050 fills are not read by QuestFrame's functions yet)
+// orig: 0x0058DD50
 void QuestFrame::setRewards(GameWorld& world, const std::string& title, const net::QuestRewards& rewards, bool flag664,
                             std::uint32_t suggested, std::uint32_t flags, std::vector<Event>& events) {
     m_rows = {};
@@ -367,7 +367,22 @@ void QuestFrame::setRewards(GameWorld& world, const std::string& title, const ne
         self != nullptr && self->u32(uf::UNIT_FIELD_LEVEL) < self->u32(uf::PLAYER_FIELD_MAX_LEVEL) ? rewards.xp : 0;
     m_suggested = suggested;
     m_flags = flags;
+    std::array<QuestRewardReputation, net::kQuestReputations> reputations{};
+    for (std::size_t i = 0; i < reputations.size(); ++i) {
+        reputations[i] = {
+            .faction = rewards.reputationFactions[i],
+            .valueId = rewards.reputationValues[i],
+            .override = rewards.reputationOverrides[i],
+        };
+    }
+    setReputationRows(world, reputations, rewards.reputationMask);
     events.push_back(event(m_dialog == Dialog::Detail ? "QUEST_DETAIL" : "QUEST_COMPLETE"));
+}
+
+// orig: QuestFrame_SetReputationRows @ 0x0058D050 (docs/re/quests.md "Reward reputations")
+void QuestFrame::setReputationRows(const GameWorld& world, std::span<const QuestRewardReputation> rewards,
+                                   std::uint32_t mask) {
+    m_reputationRows = world.reputationRewardRows(rewards, mask);
 }
 
 // orig: 0x0058CA70 (the decline sent to a player who shared the quest is not: no sharing yet)

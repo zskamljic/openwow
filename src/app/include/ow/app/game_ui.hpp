@@ -91,6 +91,8 @@ public:
     [[nodiscard]] std::optional<ui::WatchedFactionInfo> watchedFactionInfo() const override;
     [[nodiscard]] bool factionInactive(int index) const override;
     [[nodiscard]] int selectedFaction() const override;
+    [[nodiscard]] ui::ReputationRewardRows reputationRewardRows(std::span<const ui::QuestRewardReputation> rewards,
+                                                                std::uint32_t mask) const override;
     void selectFaction(int index) override;
     void setWatchedFactionIndex(int index) override;
     void toggleFactionAtWar(int index) override;

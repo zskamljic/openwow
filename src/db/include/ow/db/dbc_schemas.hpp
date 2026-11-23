@@ -751,6 +751,10 @@ struct Faction {
     // (0x005D0CE0). The frame also reads the parent (row +0x48) and the name (row +0x5C).
     static constexpr std::uint32_t kReputationFlags = 56;
     static constexpr std::uint32_t kParent = 72;
+    // Two floats then two rank caps: [0] for this faction as a parent's child, [1] towards its own parent
+    // (0x0058C790 reads row +0x4C/+0x54 of a child, +0x50/+0x58 of the faction itself).
+    static constexpr std::uint32_t kParentMod = 76;
+    static constexpr std::uint32_t kParentCap = 84;
     static constexpr std::uint32_t kName = 92;
     static constexpr std::uint32_t kDescription = 160;
 };
@@ -1684,7 +1688,8 @@ struct QuestFactionReward {
     static constexpr std::uint32_t kFieldCount = 11;
     static constexpr std::uint32_t kRecordSize = 44;
 
-    static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kId = 0;         // 1: positive value ids, 2: negative (0x0058D050)
+    static constexpr std::uint32_t kDifficulty = 4; // i32[10], by the absolute value id
 };
 
 /// QuestInfo.dbc — 11 records, 18 fields, 72 bytes/record.

@@ -67,6 +67,26 @@ struct FactionInfo {
     bool isHeader = false, isCollapsed = false, hasRep = false, isWatched = false, isChild = false;
 };
 
+/// One of a quest's five reward reputations as its record keeps them (+0x28A4 faction, +0x28B8 value id,
+/// +0x28CC override).
+struct QuestRewardReputation {
+    std::uint32_t faction = 0;
+    std::int32_t valueId = 0;
+    std::int32_t override = 0;
+};
+
+/// The rows QuestFrame_SetReputationRows (0x0058D050) builds: Faction.dbc id and amount (hundredths of a point),
+/// at most ten (ids 0x00C01840, amounts 0x00C01818, count 0x00C0173C).
+struct ReputationRewardRow {
+    std::uint32_t faction = 0;
+    std::int32_t amount = 0;
+};
+inline constexpr std::size_t kReputationRewardRows = 10;
+struct ReputationRewardRows {
+    std::array<ReputationRewardRow, kReputationRewardRows> rows{};
+    std::size_t count = 0;
+};
+
 /// GetWatchedFactionInfo's five answers (0x005D1240).
 struct WatchedFactionInfo {
     std::string name;
@@ -405,6 +425,12 @@ public:
     /// IsFactionInactive(index) (0x005D0740) and GetSelectedFaction (0x005D0820), both one-based.
     [[nodiscard]] virtual bool factionInactive(int /*index*/) const { return false; }
     [[nodiscard]] virtual int selectedFaction() const { return 0; }
+    /// QuestFrame_SetReputationRows (0x0058D050) over a quest's reward reputations (T-0481): none without
+    /// Faction.dbc and the player's standings.
+    [[nodiscard]] virtual ReputationRewardRows reputationRewardRows(std::span<const QuestRewardReputation> /*rewards*/,
+                                                                    std::uint32_t /*mask*/) const {
+        return {};
+    }
     /// The visible index's actions. All take the client's one-based visible index, except SetSelectedFaction,
     /// which takes the selected index directly (0x005D07B0), and the header collapse-all functions.
     virtual void selectFaction(int /*index*/) {}
