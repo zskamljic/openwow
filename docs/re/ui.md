@@ -497,7 +497,9 @@ calls `FUN_00482110` (0x00482110) with its flag. That pass accepts `|` followed 
   through `;`. A form that is missing copies nothing; without a `;` the copy still ends at the string's
   end. The rewritten text is scanned again, so escapes inside a chosen form still apply.
 
-Our `ow::ui::splitText` applies that rule (enUS only: our UI environment is `"enUS"`) at layout and
+Our `ow::ui::resolvePluralText` applies that rule (enUS only: our UI environment is `"enUS"`) at text-set
+time, like `0x00483910`, so `FontString:GetText()` answers the stored, resolved text (T-0507; the Lua
+`SetText`/`SetFormattedText` binders call it). `ow::ui::splitText` also applies the rule at layout and
 measurement time, including the glyph count behind `SetAlphaGradient`; locales 1, 2 and other, and the
 `|1`/`|2`/`|3` passes, are not implemented. The addresses above and the exact rule are from the
 `0x00481FC0` decompile and the `0x00817D10` decompile/disassembly recorded in the T-0488 session log.

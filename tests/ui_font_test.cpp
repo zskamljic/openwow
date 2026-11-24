@@ -36,6 +36,16 @@ TEST_CASE("ui fonts: the display codes a measurement skips") {
     CHECK(glyphs("caf\xC3\xA9") == U"café");
 }
 
+// SetText stores the rewritten text, so GetText answers the plural form, not the escape (T-0507).
+TEST_CASE("ui fonts: the stored text has its |4 escape resolved") {
+    CHECK(ui::resolvePluralText("1 |4Second:Seconds;") == "1 Second");
+    CHECK(ui::resolvePluralText("18 |4Second:Seconds;") == "18 Seconds");
+    CHECK(ui::resolvePluralText("-1 |4Second:Seconds;") == "-1 Second");
+    CHECK(ui::resolvePluralText("2 |45") == "2 |45");       // a digit after the 4 is not a plural escape
+    CHECK(ui::resolvePluralText("a||4b:c;") == "a||4b:c;"); // a doubled bar is literal
+    CHECK(ui::resolvePluralText("1 |4|cffff0000Second:Seconds;") == "1 |cffff0000Second");
+}
+
 // The client rewrites the plural escape before laying text out (0x00481FC0, selector 0x00817D10).
 // enUS picks the second form for every count but 1; only ASCII digits before the bar count, no sign.
 TEST_CASE("ui fonts: |4 picks the form by the number before it") {

@@ -124,6 +124,31 @@ EscapeCode escapeCode(std::string_view text, std::size_t at) {
 
 } // namespace
 
+std::string resolvePluralText(std::string_view text) {
+    // One pass over the original text, as 0x00482110: a chosen form is copied into the result but not
+    // scanned again by that pass. A doubled bar is a literal bar, so a following '4' is not a code.
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t at = 0; at < text.size();) {
+        if (text[at] == '|' && at + 1 < text.size()) {
+            if (text[at + 1] == '|') {
+                out.append("||");
+                at += 2;
+                continue;
+            }
+            if (text[at + 1] == '4' && (at + 2 == text.size() || text[at + 2] < '0' || text[at + 2] > '9')) {
+                const PluralForm form = pluralForm(text, at);
+                out.append(form.text);
+                at += form.length;
+                continue;
+            }
+        }
+        out.push_back(text[at]);
+        ++at;
+    }
+    return out;
+}
+
 void splitText(std::string_view text, std::vector<TextPiece>& out) {
     out.clear();
     // A plural escape is replaced by its form, which is split like the rest of the text. The rest of

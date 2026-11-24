@@ -10,6 +10,7 @@
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
+#include "ow/ui/font.hpp"
 #include "ow/ui/layout.hpp"
 
 #include <algorithm>
@@ -617,7 +618,9 @@ int setVertexColor(lua_State* L) {
 int getVertexColor(lua_State* L) { return pushColor(L, regionSelf(L).vertexColor); }
 int setRegionText(lua_State* L) {
     Region& region = regionSelf(L);
-    region.text = lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "";
+    // Script_SetText 0x0048D780 -> 0x00483910 resolves |4 before storing the text (GetText reads the
+    // stored string; docs/re/ui.md "The plural escape", T-0507).
+    region.text = resolvePluralText(lua_isstring(L, 2) != 0 ? lua_tostring(L, 2) : "");
     region.gradientText = {};
     owner(L).updateTextSize(region);
     return 0;
@@ -669,7 +672,9 @@ int formatText(lua_State* L, std::string& out) {
 }
 int setRegionFormattedText(lua_State* L) {
     Region& region = regionSelf(L);
-    const int results = formatText(L, region.text);
+    std::string formatted;
+    const int results = formatText(L, formatted);
+    region.text = resolvePluralText(formatted);
     region.gradientText = {};
     owner(L).updateTextSize(region);
     return results;

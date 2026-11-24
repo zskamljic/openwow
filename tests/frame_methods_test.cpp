@@ -674,6 +674,30 @@ TEST_CASE("frame methods: SetParent moves a FontString or Texture to the new fra
     CHECK(ui.global("V4") == "nil");
 }
 
+// SetText and SetFormattedText resolve |4 before storing the text; GetText reads what was stored (T-0507,
+// orig: Script_SetText 0x0048D780 / Script_SetFormattedText 0x0048D800 -> 0x00483910 -> 0x00481FC0).
+TEST_CASE("frame methods: GetText answers the client's plural form") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="P">
+    <Layers><Layer level="ARTWORK"><FontString name="$parentText"/></Layer></Layers>
+  </Frame>
+</Ui>)");
+    REQUIRE(ui.vm.run(R"(
+PText:SetText(string.format('%d |4Second:Seconds;', 1))
+A1 = PText:GetText()
+PText:SetText(string.format('%d |4Second:Seconds;', 18))
+A18 = PText:GetText()
+PText:SetFormattedText('%d |4Second:Seconds;', 2)
+A2 = PText:GetText()
+)",
+                      "test"));
+    INFO(errors(ui));
+    CHECK(ui.global("A1") == "1 Second");
+    CHECK(ui.global("A18") == "18 Seconds");
+    CHECK(ui.global("A2") == "2 Seconds");
+}
+
 // The answers measured on the original (T-0473): 1 until the string is drawn after SetText, then nil for negative
 // values or a start past its glyphs (spaces count, line breaks and colour codes do not), 1 for a repeat.
 TEST_CASE("frame methods: SetAlphaGradient answers as the original's text object does") {

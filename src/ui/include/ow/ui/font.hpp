@@ -121,6 +121,11 @@ private:
     TextLayout m_measured; // measure()'s
 };
 
+// Resolves the client's numeric escapes at text-set time (orig: Text_ResolveNumericEscapes
+// 0x00482110 and Text_ResolvePluralForm 0x00481FC0): the |4 singular/plural choice is written into
+// the stored string, which is what GetText answers. Other codes are copied unchanged.
+[[nodiscard]] std::string resolvePluralText(std::string_view text);
+
 // Splits `text` into glyphs and line breaks, dropping colour (|cAARRGGBB, |r) and link (|H...|h, |h)
 // codes; "||" is a literal bar and "|n" or "\n" a new line. "|4a:b;" keeps a or b by the number
 // before it, as the client does (enUS: singular only at 1). Invalid UTF-8 bytes are skipped.
