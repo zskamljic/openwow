@@ -19,6 +19,8 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <cstring>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -366,4 +368,88 @@ TEST_CASE("spellbar: pressing a pet spell starts its global cooldown" * doctest:
     CHECK(start <= duration);
     CHECK(enabled);
     CHECK(f.sent(ow::net::opcode::CMSG_PET_ACTION).size() == 1);
+}
+
+// orig: 0x0080C790 (T-0524): a player's HELD_ITEM_ONLY spell (Flametongue Weapon, Attributes 0x200) goes on a wielded
+// weapon without a click. Without temporary enchantments the main hand; with the main hand's only the off hand; with
+// both of this spell's (EffectMiscValue 5), the one with less time left (the disassembly at 0x0080CA65 compares the
+// off hand's first, a tie keeps the main hand); a hand the spell's weapon classes leave out (a shield) is skipped;
+// with no weapon the cast waits for a click.
+TEST_CASE("spellbar: a weapon imbue goes on the wielded weapon that takes it" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    constexpr std::uint32_t kFlametongue = 8024;
+    constexpr std::uint64_t kMain = 0x4000000000000101;
+    constexpr std::uint64_t kOff = 0x4000000000000102;
+    namespace uf = ow::net::uf;
+    const auto* info = SpellBar(db, fs).book().find(kFlametongue);
+    REQUIRE(info != nullptr);
+    REQUIRE((info->attributes[0] & kAttr0HeldItemOnly) != 0);
+    const auto mine = static_cast<std::uint32_t>(info->miscValue.at(0)); // effect 0 is ENCHANT_ITEM_TEMPORARY
+    REQUIRE(info->effect.at(0) == 54);
+    REQUIRE(mine == 5);
+    struct Hand {
+        std::uint64_t guid;
+        std::uint32_t enchant, left;
+        std::uint32_t entry = 2092; // Worn Dagger; 2362 Worn Wooden Shield
+    };
+    const auto castWith = [&](std::vector<Hand> hands) -> std::optional<std::uint64_t> {
+        ow::test::SessionFixture f({
+            {uf::UNIT_FIELD_HEALTH, 100},
+            {uf::UNIT_FIELD_MAXHEALTH, 100},
+            {uf::UNIT_FIELD_POWER1, 1000},
+            {uf::UNIT_FIELD_MAXPOWER1, 1000},
+            {uf::UNIT_FIELD_LEVEL, 10},
+        });
+        ow::test::Fields slots;
+        for (std::size_t i = 0; i < hands.size(); ++i) {
+            const auto field = static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + (2 * (15 + i)));
+            if (hands[i].guid == 0) {
+                continue;
+            }
+            f.createStill(hands[i].guid, ow::net::ObjectTypeId::Item,
+                          {
+                              {uf::OBJECT_FIELD_ENTRY, hands[i].entry},
+                              {uf::ITEM_FIELD_FLAGS, 1}, // soulbound for good: no END_BOUND_TRADEABLE
+                              {uf::ITEM_FIELD_ENCHANTMENT_2_1, hands[i].enchant},
+                              {static_cast<std::uint16_t>(uf::ITEM_FIELD_ENCHANTMENT_2_1 + 1), hands[i].left},
+                          });
+            slots[field] = static_cast<std::uint32_t>(hands[i].guid);
+            slots[static_cast<std::uint16_t>(field + 1)] = static_cast<std::uint32_t>(hands[i].guid >> 32);
+        }
+        if (!slots.empty()) {
+            f.setValues(ow::test::SessionFixture::kSelf, slots);
+        }
+        SpellBar bar(db, fs);
+        bar.castOn(f.session(), nullptr, kFlametongue, {});
+        const auto sent = f.sent(ow::net::opcode::CMSG_CAST_SPELL);
+        if (sent.empty()) {
+            CHECK(bar.targetingItem());
+            return std::nullopt;
+        }
+        // u8 cast count, u32 spell, u8 flags, u32 target mask (0x10), the item's packed guid.
+        const auto& p = sent.back();
+        REQUIRE(p.size() > 10);
+        const std::uint32_t mask = p[6] | (p[7] << 8U) | (p[8] << 16U) | (static_cast<std::uint32_t>(p[9]) << 24U);
+        CHECK(mask == 0x10);
+        std::uint64_t guid = 0;
+        const std::uint8_t bits = p[10];
+        std::size_t at = 11;
+        for (int b = 0; b < 8; ++b) {
+            if ((bits & (1u << b)) != 0) {
+                guid |= std::uint64_t{p.at(at++)} << (8 * b);
+            }
+        }
+        return guid;
+    };
+    CHECK(castWith({{kMain, 0, 0}, {kOff, 0, 0}}) == kMain);
+    CHECK(castWith({{kMain, 1, 600}, {kOff, 0, 0}}) == kOff);
+    CHECK(castWith({{kMain, mine, 900}, {kOff, mine, 300}}) == kOff);
+    CHECK(castWith({{kMain, mine, 300}, {kOff, mine, 900}}) == kMain);
+    CHECK(castWith({{kMain, mine, 300}, {kOff, mine, 300}}) == kMain);
+    CHECK(castWith({{kMain, 1, 300}, {kOff, mine, 900}}) == kOff);
+    CHECK(castWith({{0, 0, 0}, {kOff, 0, 0}}) == kOff);
+    CHECK(castWith({{kMain, 1, 300}, {kOff, 0, 0, 2362}}) == kMain); // the shield is left out: the main hand alone
+    CHECK_FALSE(castWith({}).has_value());
 }

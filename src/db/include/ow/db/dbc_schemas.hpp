@@ -2222,8 +2222,10 @@ struct SpellItemEnchantment {
     static constexpr std::uint32_t kRecordSize = 152;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kName = 56;     ///< column 14: localised name (0x00751050's +0x38)
-    static constexpr std::uint32_t kGateByte = 64; ///< 0x00751050 drops a row with bit 2 of this byte set
+    static constexpr std::uint32_t kName = 56; ///< column 14: localised name (0x00751050's +0x38)
+    // Flags, column 32 (the client's in-memory row +0x40, which keeps one name pointer at +0x38): 0x1 binds the item
+    // (soulbound, 0x00708520; BIND_ENCHANT 0x005210D0), 0x2 keeps it out of the combat log (0x00751050).
+    static constexpr std::uint32_t kFlags = 128;
     // DBCache_GetRecord's row starts after the ID (0x00706EC0/0x00707C60 read Effect at row+0 and EffectArg at
     // row+0x24); from a DbcRecordView, which includes the ID, those are +4 and +0x28.
     static constexpr std::uint32_t kEffect0 = 4;

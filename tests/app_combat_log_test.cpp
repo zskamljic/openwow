@@ -135,7 +135,7 @@ TEST_CASE("combat log: 0x00751050's DBC-row and +0x40 bit 2 gate" * doctest::ski
     std::uint32_t rejected = 0;
     for (std::uint32_t i = 0; i < table->get().file()->recordCount(); ++i) {
         const auto row = table->get().file()->record(i);
-        if ((row.getUInt8(ow::db::schema::SpellItemEnchantment::kGateByte) & 2U) != 0) {
+        if ((row.getUInt8(ow::db::schema::SpellItemEnchantment::kFlags) & 2U) != 0) {
             rejected = row.getUInt32(ow::db::schema::SpellItemEnchantment::kId);
         } else if (accepted == 0) {
             accepted = row.getUInt32(ow::db::schema::SpellItemEnchantment::kId);
@@ -144,7 +144,9 @@ TEST_CASE("combat log: 0x00751050's DBC-row and +0x40 bit 2 gate" * doctest::ski
             break;
         }
     }
+    // T-0524: the flags are column 32 (17 rows of 3.3.5a have 0x2); the test once read a name column and found none.
     REQUIRE(accepted != 0);
+    REQUIRE(rejected != 0);
     CHECK(ow::app::acceptsEnchantmentLog(world, accepted));
     if (rejected != 0) {
         CHECK_FALSE(ow::app::acceptsEnchantmentLog(world, rejected));

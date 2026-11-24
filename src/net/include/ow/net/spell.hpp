@@ -160,6 +160,11 @@ inline constexpr std::uint8_t AlreadyHaveSummon = 0x07;
 // NOLINTBEGIN(readability-identifier-naming) wire protocol field or flag spelling
 inline constexpr std::uint8_t BadImplicitTargets = 0x0B;
 inline constexpr std::uint8_t BadTargets = 0x0C;
+inline constexpr std::uint8_t CantBeMilled = 0x10;
+inline constexpr std::uint8_t CantBeProspected = 0x11;
+inline constexpr std::uint8_t NeedMoreItems = 0x37;
+inline constexpr std::uint8_t MinSkill = 0x96;
+inline constexpr std::uint8_t OnUseEnchant = 0xAA;
 inline constexpr std::uint8_t CasterAuraState = 0x16;
 inline constexpr std::uint8_t CasterDead = 0x17;
 inline constexpr std::uint8_t Confused = 0x1A;

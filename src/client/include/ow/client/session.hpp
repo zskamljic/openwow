@@ -641,6 +641,11 @@ public:
     // CMSG_TRAINER_BUY_SPELL (0x00594DA0).
     void trainerBuySpell(std::uint64_t trainer, std::uint32_t spell);
     [[nodiscard]] const LoginState& loginState() const { return m_loginState; }
+    // Our played time in seconds as the client counts it (orig: 0x006CF440), 0 before SMSG_PLAYED_TIME.
+    [[nodiscard]] std::uint32_t playedSeconds() const;
+    // Milliseconds left of enchantment slot `slot` of item `item` (orig: CGItem_C_EnchantTimeLeft 0x00707120 reads the
+    // end clock SMSG_ITEM_ENCHANT_TIME_UPDATE set); 0 when past or never set.
+    [[nodiscard]] std::uint32_t enchantTimeLeft(std::uint64_t item, std::uint32_t slot) const;
     // orig: 0x00530840 / 0x00530450. With showTutorials off the client sets the bit and sends
     // CMSG_TUTORIAL (0xFE, a u32 index), so this returns false. With it on it returns true so the caller
     // can fire TUTORIAL_TRIGGER(index + 1) and then call confirmTutorial - the client sets the bit after
@@ -873,6 +878,9 @@ public:
     struct LoginState {
         std::optional<net::QueryTimeResponse> queryTimeResponse;
         std::optional<net::PlayedTime> playedTime;
+        std::uint32_t playedTimeAt = 0; // now() when it came
+        // SMSG_ITEM_ENCHANT_TIME_UPDATE's end clocks (orig: the item's +0x3A4 + slot * 4), now() + seconds * 1000.
+        std::flat_map<std::pair<std::uint64_t, std::uint32_t>, std::uint32_t> enchantEnds;
         std::optional<net::InstanceDifficulty> instanceDifficulty;
         std::optional<net::DungeonDifficulty> dungeonDifficulty;
         std::uint32_t phaseMask = 0;
@@ -988,7 +996,9 @@ private:
     void onWeather(const net::WorldPacket& p, std::uint32_t now);
     void onLoginTimeSpeed(const net::WorldPacket& p, std::uint32_t now);
     void onQueryTimeResponse(const net::WorldPacket& p, std::uint32_t now);
+    void askForPlayedTime(const net::UpdateBlock& created);
     void onPlayedTime(const net::WorldPacket& p, std::uint32_t now);
+    void onItemEnchantTime(const net::WorldPacket& p, std::uint32_t now);
     void onInstanceDifficulty(const net::WorldPacket& p, std::uint32_t now);
     void onDungeonDifficulty(const net::WorldPacket& p, std::uint32_t now);
     void onPhaseShift(const net::WorldPacket& p, std::uint32_t now);

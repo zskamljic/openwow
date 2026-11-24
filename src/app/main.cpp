@@ -449,6 +449,9 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
                                            ow::world::Camera& camera, float& wheel, const WorldUi& ui,
                                            FramePhases& phases) {
     ow::app::Hud* hud = ui.hud.get();
+    if (hud != nullptr) {
+        hud->setScene(&scene);
+    }
     if (session != nullptr) {
         if (auto r = phases.time(FramePhases::Phase::Server,
                                  [&] { return ow::app::applyServer(*session, scene, presenter, db, camera); });

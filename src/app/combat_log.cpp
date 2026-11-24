@@ -102,7 +102,7 @@ bool acceptsEnchantmentLog(const ui::GameWorld& world, std::uint32_t spell) {
         return false;
     }
     const auto row = table->get().find(spell);
-    return row.has_value() && (row->getUInt8(db::schema::SpellItemEnchantment::kGateByte) & 2U) == 0;
+    return row.has_value() && (row->getUInt8(db::schema::SpellItemEnchantment::kFlags) & 2U) == 0;
 }
 
 std::uint32_t combatLogFlags(const ui::GameWorld& world, std::uint64_t guid) {

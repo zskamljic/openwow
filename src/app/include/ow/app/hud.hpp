@@ -70,6 +70,8 @@ class World;
 
 namespace ow::app {
 
+class Scene; // scene.hpp
+
 class ObjectPresenter;
 
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per session; members grouped by what they do
@@ -142,6 +144,12 @@ public:
     void pressSitStand() { m_sitStandPressed = true; }
     // A spell from the spellbook (--cast-spell-after) and a pet bar slot (--pet-action-after), from the code.
     void castSpell(std::uint32_t spellId) { m_spellBar->pressSpell(spellId); }
+    // CastSpellByName and the spellbook's click: cast now, as the client's Spell_C_CastSpell does inside the Lua call,
+    // so the same call's UseContainerItem already finds the spell waiting for an item. Without a scene (setScene) it
+    // waits for the next update().
+    void castSpellNow(client::Session& session, std::uint32_t spellId);
+    // The scene whose player casts from the UI (non-owning; it outlives the HUD's frames).
+    void setScene(Scene* scene) { m_scene = scene; }
     // A left click at fractions (0..1) of the last frame's extent, as a mouse click would be.
     void clickAt(float x, float y) { m_click = std::pair{x * m_width, y * m_height}; }
     // The mouse moved to fractions of the window, as a motion event would (--hover-after).
@@ -490,6 +498,7 @@ private:
         std::string label;
     };
     std::array<MirrorBar, net::kMirrorTimerTypes> m_mirrorBars;
+    Scene* m_scene = nullptr; // setScene()
 };
 
 } // namespace ow::app

@@ -15,6 +15,7 @@
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/input_control.hpp"
+#include "ow/ui/inventory.hpp"
 
 #include <array>
 #include <cstdint>
@@ -174,6 +175,65 @@ int replaceEnchant(lua_State* L) {
     return 0;
 }
 
+// BindEnchant() (orig: 0x00522F70): BIND_ENCHANT said yes; the item goes to Spell_C_TargetItem again with its prompts
+// passed (0x005210D0(item, 1)).
+int bindEnchant(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->confirmItemTarget();
+    }
+    return 0;
+}
+
+// EndBoundTradeable("type") (orig: 0x005233D0): "itemenchant" as BindEnchant, "spellenchant" casts the weapon spell
+// that asked again (Spell_C_CastSpellAsPlayer with its prompt passed). Not done: its third type, which ends a trade
+// (0x005C4FF0; nothing we have asks it).
+int endBoundTradeable(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, R"(Usage: EndBoundTradeable("type"))");
+    }
+    const std::string_view type = lua_tostring(L, 1);
+    if (GameWorld* world = lua::worldOf(L)) {
+        if (type == "itemenchant") {
+            world->confirmItemTarget();
+        } else if (type == "spellenchant") {
+            world->castSpellEnchant();
+        }
+    }
+    return 0;
+}
+
+// EndRefund(choice) (orig: 0x00523370): 1 as BindEnchant; 2 ends a trade (0x005C4FF0, not done). Nothing we have asks
+// END_REFUND yet (docs/re/spell-rules.md "Item targets").
+int endRefund(lua_State* L) {
+    GameWorld* world = lua::worldOf(L);
+    if (world != nullptr && lua_isnumber(L, 1) != 0 && static_cast<int>(lua_tonumber(L, 1)) == 1) {
+        world->confirmItemTarget();
+    }
+    return 0;
+}
+
+// SpellTargetItem(itemID|"name"|"itemlink") (orig: 0x008007E0): while the waiting spell takes an item (pending bits
+// 0x4010), a carried copy of the item (Inventory_FindByEntry 0x00754A20; a name or link through 0x00754AF0) is clicked
+// (Spell_C_TargetItem). Not done: the protection check (Script_CheckProtected 2) of tainted code.
+int spellTargetItem(lua_State* L) {
+    GameWorld* world = lua::worldOf(L);
+    std::uint32_t entry = 0;
+    if (lua_type(L, 1) == LUA_TNUMBER) {
+        entry = static_cast<std::uint32_t>(lua_tonumber(L, 1));
+    } else if (lua_isstring(L, 1) != 0) {
+        entry = world != nullptr ? itemByName(*world, lua_tostring(L, 1)) : 0;
+    } else {
+        return lua::raise(L, R"(Usage: SpellTargetItem(itemID|"name"|"itemlink"))");
+    }
+    if (world == nullptr || !world->spellCanTargetItem() || entry == 0) {
+        return 0;
+    }
+    if (const object::Object* item = carriedItem(*world, entry)) {
+        world->spellTargetItem(item->guid());
+    }
+    return 0;
+}
+
 // SpellStopTargeting() (orig: Script_SpellStopTargeting @ 0x00809E30): a cast waiting for its target is dropped
 // (0x00806200); 1 when there was one, else nil.
 int spellStopTargeting(lua_State* L) {
@@ -243,6 +303,10 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "TargetUnit", .func = targetUnit},
     {.name = "Dismount", .func = dismount},
     {.name = "ReplaceEnchant", .func = replaceEnchant},
+    {.name = "BindEnchant", .func = bindEnchant},
+    {.name = "EndBoundTradeable", .func = endBoundTradeable},
+    {.name = "EndRefund", .func = endRefund},
+    {.name = "SpellTargetItem", .func = spellTargetItem},
 });
 
 } // namespace

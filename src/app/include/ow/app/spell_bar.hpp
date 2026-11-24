@@ -51,6 +51,11 @@ namespace ow::app {
 
 class IconCache;
 
+// How an item reaches Spell_C_TargetItem (orig: 0x005210D0): a click; again after BIND_ENCHANT, END_REFUND or
+// END_BOUND_TRADEABLE said yes (its third argument, 1: those prompts are passed); or ReplaceEnchant's, which goes
+// straight to Spell_C_ApplyPendingTarget (0x005167A0) without any check.
+enum class ItemClick : std::uint8_t { Click, Confirmed, Replace };
+
 class SpellBar {
 public:
     // The keys of the first bar, in slot order.
@@ -111,19 +116,23 @@ public:
     [[nodiscard]] bool targeting() const { return m_targeting.has_value(); }
     // SpellCanTargetItem (orig: 0x007FD620 && 0x007FD760): the waiting spell takes an item.
     [[nodiscard]] bool targetingItem() const;
-    // A click on the item `item` while targetingItem() (orig: 0x005210D0 from UseContainerItem and
-    // PickupInventoryItem; ReplaceEnchant 0x005167A0 with `confirmed`, which goes straight to
-    // Spell_C_ApplyPendingTarget): handled at the next update().
-    void pressItemTarget(std::uint64_t item, bool confirmed) {
-        m_pressedItemTarget = PressedItemTarget{.guid = item, .confirmed = confirmed};
+    // A click on the item `item` while targetingItem() (orig: Spell_C_TargetItem 0x005210D0 from UseContainerItem,
+    // PickupInventoryItem and SpellTargetItem; ItemClick says which way): handled at the next update().
+    void pressItemTarget(std::uint64_t item, ItemClick how) {
+        m_pressedItemTarget = PressedItemTarget{.guid = item, .how = how};
     }
-    // ReplaceEnchant(): the item REPLACE_ENCHANT asked about (orig: 0x00BD08D8), 0 when none.
+    // EndBoundTradeable("spellenchant"): the weapon spell that asked is cast again on its item (orig: 0x005233D0 ->
+    // Spell_C_CastSpellAsPlayer(0x00BD08E0, item 0x00BD08D8, confirmed)); handled at the next update().
+    void pressSpellEnchant() { m_spellEnchantPressed = true; }
+    // The item the last prompt asked about (orig: 0x00BD08D8), 0 when none.
     [[nodiscard]] std::uint64_t enchantItem() const { return m_enchantItem; }
-    // REPLACE_ENCHANT's arguments since the last call: the item's enchantment and the new one (orig: event 0x18A).
-    struct ReplaceEnchant {
-        std::string current, replacement;
+    // A prompt since the last call (orig: events 0x18A REPLACE_ENCHANT with the item's enchantment and the new one,
+    // 0x189 BIND_ENCHANT, 0x28D END_BOUND_TRADEABLE with "itemenchant" or "spellenchant").
+    struct ItemPrompt {
+        std::string event;
+        std::vector<std::string> args;
     };
-    std::optional<ReplaceEnchant> takeReplaceEnchant() { return std::exchange(m_replaceEnchant, std::nullopt); }
+    std::optional<ItemPrompt> takeItemPrompt() { return std::exchange(m_itemPrompt, std::nullopt); }
     // Our casts refused since the last call, for SPELL_CAST_FAILED (orig: Spell_C_CancelCast -> 0x00751AD0).
     struct CastFailure {
         std::uint32_t spellId = 0;
@@ -256,11 +265,29 @@ private:
                    std::string_view refusal, const Target& target);
     // cast()'s end for a spell that waits for an item or a place (m_targeting); true when it waits.
     bool waitForTarget(const SpellInfo& info, const std::optional<ItemCast>& item);
+    // A HELD_ITEM_ONLY spell's weapon (orig: 0x0080C790): the wielded weapon it goes on, 0 for none (the cast waits for
+    // a click); nullopt when END_BOUND_TRADEABLE asks first.
+    std::optional<std::uint64_t> heldItemTarget(const client::Session& session, const SpellInfo& info, bool confirmed);
+    bool castOnHeldItem(client::Session& session, world::PlayerController* player, const SpellInfo& info,
+                        const UnitState& me, const std::optional<ItemCast>& item);
     // pressItemTarget()'s click (orig: 0x005210D0): the item checks, then the cast sent with the item as its target.
-    void targetItem(client::Session& session, world::PlayerController* player, std::uint64_t guid, bool confirmed);
+    void targetItem(client::Session& session, world::PlayerController* player, std::uint64_t guid, ItemClick how);
     // 0x005210D0's checks for an enchanting effect `index` on `item`; true: the click is refused or waits.
     bool refuseEnchantTarget(client::Session& session, const SpellInfo& info, std::size_t index,
-                             const object::Object& item, std::uint32_t now);
+                             const object::Object& item, ItemClick how);
+    [[nodiscard]] std::optional<db::RecordView> enchantmentRow(std::uint32_t id) const;
+    [[nodiscard]] bool wrongEnchantTarget(const SpellInfo& info, std::size_t index, std::uint32_t entry) const;
+    bool askBeforeEnchant(const client::Session& session, std::uint32_t effect,
+                          const std::optional<db::RecordView>& mine, const object::Object& item);
+    [[nodiscard]] bool addsSecondUseSpell(const db::RecordView& mine, const net::ItemStats& stats,
+                                          const object::Object& item) const;
+    // ... for a prospecting (127) or milling (158) effect `index`.
+    bool refuseMillTarget(client::Session& session, const SpellInfo& info, std::size_t index,
+                          const object::Object& item);
+    // Item_IsSoulbound (orig: 0x00708520) and 0x00708B40 (bound and past the two hours another player may get it in).
+    [[nodiscard]] bool soulbound(const client::Session& session, const object::Object& item) const;
+    [[nodiscard]] bool boundForGood(const client::Session& session, const object::Object& item) const;
+    void prompt(std::string event, std::vector<std::string> args, std::uint64_t item);
     // update()'s parts: the slot pressed this frame (turn to the target first when asked), our own spell events.
     void runPressed(client::Session& session, world::PlayerController* player, const Target& target);
     void ownSpellEvents(client::Session& session);
@@ -331,11 +358,11 @@ private:
     std::optional<PressedItem> m_pressedItem; // pressItem()
     struct PressedItemTarget {
         std::uint64_t guid = 0;
-        bool confirmed = false;
+        ItemClick how = ItemClick::Click;
     };
     std::optional<PressedItemTarget> m_pressedItemTarget; // pressItemTarget()
     std::uint64_t m_enchantItem = 0;                      // enchantItem()
-    std::optional<ReplaceEnchant> m_replaceEnchant;       // takeReplaceEnchant()
+    std::optional<ItemPrompt> m_itemPrompt;               // takeItemPrompt()
     std::vector<CastFailure> m_castFailures;              // takeCastFailures()
     std::optional<std::uint32_t> m_macroPressed;          // a macro slot's macro id, for takeMacro()
     std::optional<std::uint32_t> m_targeting;             // a ground spell waiting for castAt()
@@ -345,6 +372,7 @@ private:
     // For the item checks and their messages (checkItems, itemRefusal), and an item's on-use enchantment.
     const db::DbcStore<db::schema::Item>* m_items = nullptr;
     const db::DbcStore<db::schema::SpellItemEnchantment>* m_enchantments = nullptr;
+    const db::DbcStore<db::schema::SkillLine>* m_skillLines = nullptr; // MIN_SKILL's skill name
     const db::DbcStore<db::schema::ItemSubClass>* m_subClasses = nullptr;
     const db::DbcStore<db::schema::ItemSubClassMask>* m_subClassMasks = nullptr;
     const db::DbcStore<db::schema::ChrClasses>* m_classes = nullptr;
@@ -366,6 +394,8 @@ private:
     const world::World* m_world = nullptr;             // setWorld
     std::minstd_rand m_random{std::random_device{}()}; // the trajectory's spread (the client's CRandom)
     bool m_attackToggle = false;
+    bool m_spellEnchantPressed = false; // pressSpellEnchant()
+    bool m_heldConfirmed = false;       // cast()'s weapon spell after "spellenchant"
 
     // The global cooldowns we started, by start recovery category (133 for nearly everything).
     struct Running {
@@ -388,7 +418,8 @@ private:
     };
     std::vector<Error> m_errors;
     std::function<void(std::string)> m_errorSink;
-    std::uint32_t m_now = 0; // the clock of the last update(), for draw()
+    std::uint32_t m_now = 0;          // the clock of the last update(), for draw()
+    std::uint32_t m_enchantSpell = 0; // "spellenchant"'s spell (orig: 0x00BD08E0)
     // draw()'s reusable storage, so a frame allocates nothing once the labels are known.
     mutable std::unordered_map<std::uint32_t, std::string> m_labels;
 };

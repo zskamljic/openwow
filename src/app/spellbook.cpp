@@ -269,6 +269,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
         info.auraName[e] = row->getUInt32(S::kEffectApplyAuraName0 + e * 4);
         info.triggerSpell[e] = row->getUInt32(S::kEffectTriggerSpell0 + e * 4);
         info.miscValue[e] = row->getInt32(S::kEffectMiscValue0 + e * 4);
+        info.miscValueB[e] = row->getInt32(S::kEffectMiscValueB0 + e * 4);
         info.basePoints[e] = row->getInt32(S::kEffectBasePoints0 + e * 4);
         info.pointsPerLevel[e] = row->getFloat(S::kEffectRealPointsPerLevel0 + e * 4);
     }

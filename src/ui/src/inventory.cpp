@@ -89,6 +89,26 @@ std::uint32_t itemByName(const GameWorld& world, std::string_view text) {
     return found;
 }
 
+const object::Object* carriedItem(const GameWorld& world, std::uint32_t entry) {
+    const auto matches = [&](std::optional<ItemPlace> place) -> const object::Object* {
+        const auto* item = place ? itemAt(world, *place) : nullptr;
+        return item != nullptr && item->u32(uf::OBJECT_FIELD_ENTRY) == entry ? item : nullptr;
+    };
+    for (int slot = 0; slot < invslot::kPackStart; ++slot) {
+        if (const auto* item = matches(ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)})) {
+            return item;
+        }
+    }
+    for (const int bag : {0, 1, 2, 3, 4, -2}) {
+        for (int slot = 0, size = containerSize(world, bag); slot < size; ++slot) {
+            if (const auto* item = matches(containerPlace(world, bag, slot))) {
+                return item;
+            }
+        }
+    }
+    return nullptr;
+}
+
 std::optional<ItemPlace> containerPlace(const GameWorld& world, int bag, int slot) {
     if (slot < 0 || slot >= containerSize(world, bag)) {
         return std::nullopt;

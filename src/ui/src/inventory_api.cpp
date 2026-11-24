@@ -429,7 +429,12 @@ int getWeaponEnchantInfo(lua_State* L) {
             continue;
         }
         lua_pushnumber(L, 1);
-        lua_pushnil(L); // no enchant end clock in the received item data
+        // orig: 0x00707120 for slot 1 (temporary), nil while the duration field is 0
+        if (item->u32(static_cast<std::uint16_t>(uf::ITEM_FIELD_ENCHANTMENT_2_1 + 1)) != 0) {
+            lua_pushnumber(L, world->enchantTimeLeft(item->guid(), 1));
+        } else {
+            lua_pushnil(L);
+        }
         lua_pushnumber(L, static_cast<std::int16_t>(item->u32(uf::ITEM_FIELD_ENCHANTMENT_2_3) & 0xffffU));
     }
     return 6;

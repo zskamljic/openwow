@@ -1,4 +1,5 @@
 #include "ow/app/hud.hpp"
+#include "ow/app/scene.hpp"
 
 #include "ow/app/icons.hpp"
 #include "ow/app/macro.hpp"
@@ -806,6 +807,14 @@ SpellBar::Target Hud::spellTargetFor(const client::Session& session, std::uint64
 // orig: RunMacro (0x00566DC0 -> 0x00564DB0) hands each line to the chat box, whose slash commands are Lua. The ones
 // macro.hpp reads act here, in order, so "/target X" then "/cast Y" casts at X; the chat ones go to say(); a
 // conditional or another slash command is logged and skipped.
+void Hud::castSpellNow(client::Session& session, std::uint32_t spellId) {
+    if (m_scene == nullptr) {
+        m_spellBar->pressSpell(spellId);
+        return;
+    }
+    m_spellBar->castOn(session, m_scene->player(), spellId, spellTargetOf(session));
+}
+
 void Hud::runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id) {
     const auto* macro = session.macro(id);
     if (macro == nullptr) {

@@ -163,9 +163,13 @@ temporary enchant (ITEM_FIELD_ENCHANTMENT slot 1's id, item fields `+0x4C`) it a
 item's end clock `CGItem_C+0x3A8` minus now, `0x00707120`; nil when the slot's duration field `+0x50` is 0)
 and the charges (`+0x54` as a short, `0x005E82C0`).
 
-openwow: `inventory_api.cpp` `GetWeaponEnchantInfo` reads those two slots; a temporary enchant gives 1, a nil
-end clock (we do not keep `CGItem_C`'s clock) and the low short of ENCHANTMENT_2_3. The no-enchant case matches
-the original.
+The end clock (`+0x3A4` + slot * 4) comes from SMSG_ITEM_ENCHANT_TIME_UPDATE (0x1EB, handler `0x006E6330`: u64
+item, u32 slot, u32 seconds, u64 player): `0x007070E0` sets now + seconds * 1000, 0 for none; for an item not there yet
+the update waits in a list (`0x006E61B0`) until it comes.
+
+openwow: `inventory_api.cpp` `GetWeaponEnchantInfo` reads those two slots; a temporary enchant gives 1, the ms left
+from `Session::enchantTimeLeft` (T-0524; nil while the duration field is 0) and the low short of ENCHANTMENT_2_3.
+Checked against the original: Flametongue on Owcastbar's staff, 1795 s left in ours and 1796 s in the original.
 
 ## Checked against the original (2026-11-10)
 

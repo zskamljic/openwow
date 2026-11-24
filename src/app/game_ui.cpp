@@ -1123,7 +1123,7 @@ std::optional<ui::MacroView> HudWorld::macro(std::uint32_t id) const {
 }
 void HudWorld::setActionPage(int page) { m_hud->spellBar().setPage(page); }
 void HudWorld::useAction(std::size_t slot) { m_hud->spellBar().pressAction(slot); }
-void HudWorld::castSpell(std::uint32_t spellId) { m_hud->spellBar().pressSpell(spellId); }
+void HudWorld::castSpell(std::uint32_t spellId) { m_hud->castSpellNow(*m_session, spellId); }
 bool HudWorld::stopCasting() { return SpellBar::cancel(*m_session); }
 bool HudWorld::stopTargeting() { return m_hud->spellBar().stopTargeting(); }
 // orig: 0x006125A0: +0x9C0 > 0 (the mount display) and not +0xA30 0x10000000 (a dismount a vehicle holds back, not
@@ -1143,17 +1143,26 @@ void HudWorld::dismount() {
     m_session->cancelMountAura();
 }
 
+std::uint32_t HudWorld::enchantTimeLeft(std::uint64_t item, std::uint32_t slot) const {
+    return m_session->enchantTimeLeft(item, slot);
+}
 bool HudWorld::spellTargeting() const { return m_hud->spellBar().targeting(); }
 bool HudWorld::spellCanTargetItem() const { return m_hud->spellBar().targetingItem(); }
-void HudWorld::spellTargetItem(std::uint64_t item) { m_hud->spellBar().pressItemTarget(item, false); }
+void HudWorld::spellTargetItem(std::uint64_t item) { m_hud->spellBar().pressItemTarget(item, ItemClick::Click); }
 void HudWorld::replaceEnchant() {
     if (const auto item = m_hud->spellBar().enchantItem(); item != 0) {
-        m_hud->spellBar().pressItemTarget(item, true);
+        m_hud->spellBar().pressItemTarget(item, ItemClick::Replace);
     }
 }
-std::optional<std::pair<std::string, std::string>> HudWorld::takeReplaceEnchant() {
-    auto r = m_hud->spellBar().takeReplaceEnchant();
-    return r ? std::optional(std::pair(std::move(r->current), std::move(r->replacement))) : std::nullopt;
+void HudWorld::confirmItemTarget() {
+    if (const auto item = m_hud->spellBar().enchantItem(); item != 0) {
+        m_hud->spellBar().pressItemTarget(item, ItemClick::Confirmed);
+    }
+}
+void HudWorld::castSpellEnchant() { m_hud->spellBar().pressSpellEnchant(); }
+std::optional<ui::GameWorld::ItemPrompt> HudWorld::takeItemPrompt() {
+    auto r = m_hud->spellBar().takeItemPrompt();
+    return r ? std::optional(ItemPrompt{.event = std::move(r->event), .args = std::move(r->args)}) : std::nullopt;
 }
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
 void HudWorld::setTarget(std::uint64_t guid) { m_hud->setTarget(*m_session, guid); }
@@ -2208,10 +2217,14 @@ void GameUi::fireWorldEvents() {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
     }
     fireItemPushEffects(script, *m_world, env.questLog);
-    // An item spell's click on an enchanted item (orig: 0x005210D0 signals 0x18A with both names).
-    if (auto replace = m_world->takeReplaceEnchant()) {
-        script.fireEvent("REPLACE_ENCHANT",
-                         std::array{ui::EventArg(std::move(replace->first)), ui::EventArg(std::move(replace->second))});
+    // An item spell's prompts (orig: 0x005210D0 signals 0x18A REPLACE_ENCHANT with both names, 0x189 BIND_ENCHANT,
+    // 0x28D END_BOUND_TRADEABLE "itemenchant"; 0x0080C790 the last with "spellenchant").
+    if (auto prompt = m_world->takeItemPrompt()) {
+        std::vector<ui::EventArg> args;
+        for (auto& a : prompt->args) {
+            args.emplace_back(std::move(a));
+        }
+        script.fireEvent(prompt->event, std::span<const ui::EventArg>(args));
     }
     // Logout and quit (T-0476; orig: 0x006B08B0, 0x006B0900, 0x006B1840): events 0x103/0x104/0x105 and GameError
     // 0x19A (a UI error).

@@ -639,6 +639,10 @@ public:
     /// An item's cooldown by entry as the item cooldown functions answer it (orig: 0x008090C0 -> 0x00807980 with
     /// the item's use spell and entry).
     [[nodiscard]] virtual SpellCooldown itemCooldown(std::uint32_t /*entry*/) const { return {}; }
+    /// Milliseconds left of item `item`'s enchantment slot `slot` (orig: 0x00707120); 0 when past or unknown.
+    [[nodiscard]] virtual std::uint32_t enchantTimeLeft(std::uint64_t /*item*/, std::uint32_t /*slot*/) const {
+        return 0;
+    }
     /// The subclass mask the player is proficient in for an item class (SMSG_SET_PROFICIENCY; orig: the table
     /// 0x00C9D4F0); 0 for none told.
     [[nodiscard]] virtual std::uint32_t proficiency(std::uint8_t /*itemClass*/) const { return 0; }
@@ -770,13 +774,23 @@ public:
     [[nodiscard]] virtual bool spellTargeting() const { return false; }
     /// SpellCanTargetItem (orig: 0x007FDD10): the waiting spell takes an item (target bits 0x4010).
     [[nodiscard]] virtual bool spellCanTargetItem() const { return false; }
-    /// A click on item `item` while spellCanTargetItem (orig: 0x005210D0): the waiting spell is cast on it after the
-    /// item checks, or REPLACE_ENCHANT asks first (takeReplaceEnchant).
+    /// A click on item `item` while spellCanTargetItem (orig: Spell_C_TargetItem 0x005210D0): the waiting spell is
+    /// cast on it after the item checks, or a prompt asks first (takeItemPrompt).
     virtual void spellTargetItem(std::uint64_t /*item*/) {}
     /// ReplaceEnchant (orig: 0x005167A0): the item REPLACE_ENCHANT asked about is given to the waiting spell.
     virtual void replaceEnchant() {}
-    /// REPLACE_ENCHANT's two arguments (the item's enchantment, the new one) since the last call.
-    [[nodiscard]] virtual std::optional<std::pair<std::string, std::string>> takeReplaceEnchant() { return {}; }
+    /// BindEnchant, EndRefund(1), EndBoundTradeable("itemenchant") (orig: 0x00522F70, 0x00523370, 0x005233D0): the
+    /// item the prompt asked about is clicked again with the prompts passed (Spell_C_TargetItem(item, 1)).
+    virtual void confirmItemTarget() {}
+    /// EndBoundTradeable("spellenchant") (orig: 0x005233D0): the weapon spell that asked is cast again on that item.
+    virtual void castSpellEnchant() {}
+    /// A prompt an item spell raised since the last call: REPLACE_ENCHANT (the item's enchantment, the new one),
+    /// BIND_ENCHANT, END_BOUND_TRADEABLE ("itemenchant" or "spellenchant").
+    struct ItemPrompt {
+        std::string event;
+        std::vector<std::string> args;
+    };
+    [[nodiscard]] virtual std::optional<ItemPrompt> takeItemPrompt() { return {}; }
     /// ClearTarget: the target is cleared; true when there was one.
     virtual bool clearTarget() { return false; }
     /// GameUI_SetTarget (orig: 0x00524BF0): `guid` becomes the target (TargetUnit).

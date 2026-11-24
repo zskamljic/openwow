@@ -223,6 +223,7 @@ inline constexpr std::uint32_t SMSG_TRAINER_BUY_SUCCEEDED = 0x1B3; // the client
 inline constexpr std::uint32_t SMSG_TRAINER_BUY_FAILED =
     0x1B4; // u64 trainer, u32 spell, u32 reason      // u32 quest, entry, count, needed, guid
 inline constexpr std::uint32_t SMSG_NOTIFICATION = 0x1CB;
+inline constexpr std::uint32_t CMSG_PLAYED_TIME = 0x1CC; // u8 show in chat
 inline constexpr std::uint32_t SMSG_PLAYED_TIME = 0x1CD;
 inline constexpr std::uint32_t SMSG_QUERY_TIME_RESPONSE = 0x1CF;
 inline constexpr std::uint32_t SMSG_LOG_XPGAIN = 0x1D0;         // FUN_0050C720
@@ -233,7 +234,8 @@ inline constexpr std::uint32_t SMSG_STOP_MIRROR_TIMER = 0x1DB;
 inline constexpr std::uint32_t CMSG_PING = 0x1DC;
 inline constexpr std::uint32_t SMSG_PONG = 0x1DD;
 inline constexpr std::uint32_t SMSG_CLEAR_COOLDOWN = 0x1DE;
-inline constexpr std::uint32_t SMSG_SPELL_DELAYED = 0x1E2; // a cast pushed back (FUN_00801B80)
+inline constexpr std::uint32_t SMSG_SPELL_DELAYED = 0x1E2;            // a cast pushed back (FUN_00801B80)
+inline constexpr std::uint32_t SMSG_ITEM_ENCHANT_TIME_UPDATE = 0x1EB; // guid item, u32 slot, u32 seconds, guid player
 inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;
 inline constexpr std::uint32_t CMSG_AUTH_SESSION = 0x1ED;
 inline constexpr std::uint32_t SMSG_AUTH_RESPONSE = 0x1EE;

@@ -188,6 +188,7 @@ public:
     void setAmmo(std::uint32_t entry) override;
     void useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) override;
     [[nodiscard]] ui::SpellCooldown itemCooldown(std::uint32_t entry) const override;
+    [[nodiscard]] std::uint32_t enchantTimeLeft(std::uint64_t item, std::uint32_t slot) const override;
     [[nodiscard]] std::uint32_t cooldownChanges() const override;
     [[nodiscard]] std::uint32_t proficiency(std::uint8_t itemClass) const override;
     [[nodiscard]] const net::ItemStats* cachedItem(std::uint32_t entry) const override;
@@ -245,7 +246,9 @@ public:
     [[nodiscard]] bool spellCanTargetItem() const override;
     void spellTargetItem(std::uint64_t item) override;
     void replaceEnchant() override;
-    [[nodiscard]] std::optional<std::pair<std::string, std::string>> takeReplaceEnchant() override;
+    void confirmItemTarget() override;
+    void castSpellEnchant() override;
+    [[nodiscard]] std::optional<ItemPrompt> takeItemPrompt() override;
     bool clearTarget() override;
     void setTarget(std::uint64_t guid) override;
     void clearTargetGuid(std::uint64_t guid) override;

@@ -46,6 +46,9 @@ struct ItemPlace {
 /// item objects it has made (0x0070AA40, with their random suffix) and keeps them after the objects go; ours looks
 /// at the item objects there are now, by their cached names (without a suffix). 0 for none.
 [[nodiscard]] std::uint32_t itemByName(const GameWorld& world, std::string_view text);
+/// A copy of `entry` the player carries: worn or in a bag slot, then the backpack, the bags and the keyring; nullptr
+/// for none (orig: Inventory_FindByEntry 0x00754A20 without group bits, which also walks the currency tokens).
+[[nodiscard]] const object::Object* carriedItem(const GameWorld& world, std::uint32_t entry);
 /// The item object at `place` (null for an empty slot or one we have no object for).
 [[nodiscard]] const object::Object* itemAt(const GameWorld& world, ItemPlace place);
 /// The bag item of container 1..11 (orig: the list 0x00C23540); 0 for none.

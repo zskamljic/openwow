@@ -16,6 +16,7 @@
 #include "ow/object/unit.hpp"
 
 #include <algorithm>
+#include <array>
 #include <expected>
 #include <span>
 #include <string>
@@ -378,6 +379,7 @@ void Session::addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handl
     handlers.emplace(SMSG_MOTD, &Session::onMotd);
     handlers.emplace(SMSG_FEATURE_SYSTEM_STATUS, &Session::onFeatureSystemStatus);
     handlers.emplace(SMSG_TRIGGER_CINEMATIC, &Session::onTriggerCinematic);
+    handlers.emplace(SMSG_ITEM_ENCHANT_TIME_UPDATE, &Session::onItemEnchantTime);
 }
 
 // The movement states the server imposes on us (root, knockback and the rest; the speeds are separate), and the
@@ -628,6 +630,15 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     }
 }
 
+// orig: CGPlayer_C_ctor 0x006E6B40 asks for our played time when our player is made, not to be shown (0x006E6E27); the
+// bound items' trade window reads it (0x006CF440).
+void Session::askForPlayedTime(const net::UpdateBlock& created) {
+    if (created.guid == playerGuid()) {
+        const std::array<std::uint8_t, 1> hidden{0};
+        send(opcode::CMSG_PLAYED_TIME, hidden);
+    }
+}
+
 void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
     if (!blocks) {
@@ -649,6 +660,7 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     }
     for (const auto& b : *blocks) {
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
+            askForPlayedTime(b);
             askForCreatedObject(b);
             m_lootLists.erase(b.guid); // a new unit starts without looters (0x0073F660 zeroes +0xC40/+0xC48)
         }
@@ -967,8 +979,39 @@ void Session::onQueryTimeResponse(const net::WorldPacket& p, std::uint32_t) {
     parseAndStore(p, net::parseQueryTimeResponse, m_loginState.queryTimeResponse, "query time response");
 }
 
-void Session::onPlayedTime(const net::WorldPacket& p, std::uint32_t) {
+void Session::onPlayedTime(const net::WorldPacket& p, std::uint32_t now) {
     parseAndStore(p, net::parsePlayedTime, m_loginState.playedTime, "played time");
+    m_loginState.playedTimeAt = now;
+}
+
+// orig: 0x006E6330's 0x1EB case: u64 item, u32 slot, u32 seconds, u64 player. The item's end clock for the slot becomes
+// now + seconds * 1000, 0 for none (0x007070E0). Not done: for an item we do not have yet the client keeps the update
+// until it comes (0x006E61B0); we set the clock at once, which differs only by how late the item comes.
+void Session::onItemEnchantTime(const net::WorldPacket& p, std::uint32_t now) {
+    core::ByteReader r(p.payload);
+    const auto item = r.getOr<std::uint64_t>(0);
+    const auto slot = r.getOr<std::uint32_t>(0);
+    const auto seconds = r.getOr<std::uint32_t>(0);
+    if (!r.ok()) {
+        parseError(p, "item enchant time", "short packet");
+        return;
+    }
+    m_loginState.enchantEnds[{item, slot}] = static_cast<std::int32_t>(seconds) < 1 ? 0 : now + (seconds * 1000);
+}
+
+std::uint32_t Session::enchantTimeLeft(std::uint64_t item, std::uint32_t slot) const {
+    const auto it = m_loginState.enchantEnds.find({item, slot});
+    if (it == m_loginState.enchantEnds.end() || it->second == 0) {
+        return 0;
+    }
+    const auto left = static_cast<std::int32_t>(it->second - now());
+    return left > 0 ? static_cast<std::uint32_t>(left) : 0;
+}
+
+// orig: 0x006CF440: the total from SMSG_PLAYED_TIME plus the seconds since it came; 0 before it came.
+std::uint32_t Session::playedSeconds() const {
+    const auto& played = m_loginState.playedTime;
+    return played ? played->totalSeconds + ((now() - m_loginState.playedTimeAt) / 1000) : 0;
 }
 
 void Session::onInstanceDifficulty(const net::WorldPacket& p, std::uint32_t) {

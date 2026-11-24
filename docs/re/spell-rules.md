@@ -331,8 +331,16 @@ device's +0x12C with (0, 0). A trajectory spell takes no click: below.
 A spell whose `Targets` has an item bit (`0x10` item, `0x4000` a trade slot's item) keeps them in the pending mask
 (0x0080C790): no unit settles them, so the cast waits like a ground spell. `SpellIsTargeting` (0x007FDCD0) answers 1
 for any waiting cast, `SpellCanTargetItem` (0x007FDD10, 0x007FD760) only while the mask has `0x4010`. A
-HELD_ITEM_ONLY spell (Attributes `0x200`) cast by a player instead takes the wielded weapon (inventory slots 15,
-16) that fits the effect of 54 (not done: logged).
+HELD_ITEM_ONLY spell (Attributes `0x200`: the shaman's weapon imbues; rogue poisons do not have it in 3.3.5a and wait
+for a click) cast by a player takes a wielded weapon instead, without a click (0x0080C790; `SpellBar::heldItemTarget`):
+each effect of 54 looks at the main hand (slot 15) and the off hand (16), drops a hand whose weapon the spell's
+`EquippedItemClass` and subclass mask leave out (when the mask is set), and takes the only hand left; the main hand
+when it has no temporary enchantment, else the off hand when it has none; of two hands with this effect's enchantment
+(`EffectMiscValue`) the one with less time left (0x0080CA65 reads the off hand's first; a tie keeps the main hand);
+else the one with it; none when neither has it. With no effect choosing, the main hand's item whatever it is (none:
+the cast waits for a click). A soulbound weapon another player may still be given asks `END_BOUND_TRADEABLE`
+"spellenchant" first (the spell at 0x00BD08E0, the item at 0x00BD08D8); its yes (`EndBoundTradeable("spellenchant")`)
+casts the spell again with that prompt passed. No REPLACE_ENCHANT on this path: the imbue replaces silently.
 
 The click: FrameXML's `ContainerFrameItemButton_OnClick` calls `UseContainerItem` when `SpellCanTargetItem()`;
 `PaperDollItemSlotButton_OnClick` calls `PickupInventoryItem`.
@@ -345,22 +353,47 @@ The click: FrameXML's `ContainerFrameItemButton_OnClick` calls `UseContainerItem
 **0x005210D0** (`Spell_C_TargetItem`), for each effect of 53 (ENCHANT_ITEM), 54 (ENCHANT_ITEM_TEMPORARY) or 156
 (ENCHANT_HELD_ITEM): a charter (ItemStats flag `0x2000`) does nothing; an item whose Item.dbc class and subclass the
 spell's `EquippedItemClass`/`EquippedItemSubClassMask` leave out, or whose inventory type
-`EquippedItemInventoryTypeMask` leaves out, cancels the cast with BAD_TARGETS (0xC) unless a
-SpellItemEnchantmentCondition row lets it; an enchantment of flag 1 on a wearable, not soulbound item asks
-`BIND_ENCHANT` (0x189); an item still within its refund time (+0x3D4, two hours) asks `END_REFUND` (0x28C); a soulbound item another may still trade asks `END_BOUND_TRADEABLE` (0x28D, "itemenchant"); an item that
+`EquippedItemInventoryTypeMask` leaves out, cancels the cast with BAD_TARGETS (0xC) unless it is the trade goods (class 7) of the
+effect's `EffectMiscValueB` subclass that ItemSubClass.dbc has (0x00681090(7, ..): a vellum, 14 or 15 on the
+enchanting recipes); an enchantment of flag 1 on a wearable, not soulbound item asks
+`BIND_ENCHANT` (0x189); an item still within its refund time (+0x3D4, two hours) asks `END_REFUND` (0x28C; not done:
+no packet we handle fills +0x3D4); a soulbound item another may still be given (0x00708B40: ITEM_FIELD_FLAGS `0x100` on
+an item of ours with `ITEM_FIELD_CREATE_PLAYED_TIME` + 7200 above our played time, 0x006CF440, which the client asks
+for with CMSG_PLAYED_TIME when it makes our player, 0x006E6B40) asks `END_BOUND_TRADEABLE` (0x28D, "itemenchant"),
+except for a temporary enchantment without flag 1; an enchantment giving a use spell (type 7) on an item with its own
+use spell and none from an enchantment cancels with ON_USE_ENCHANT (0xAA); an item that
 already has an enchantment in the slot the effect fills (`ITEM_FIELD_ENCHANTMENT_1_1` for 53, `_2_1` otherwise:
 the item fields at +0xD4, +0x40 + 0xC per slot) asks `REPLACE_ENCHANT` (0x18A) with the current and the new
 enchantment's names, keeping the item at 0x00BD08D8. Effects 127 and 158 need ItemStats flags `0x40000`
-(prospecting, else 0x11) and `0x20000000` (milling, else 0x10), the item's skill (0x96) and stack count (0x37).
+(prospecting, else CANT_BE_PROSPECTED 0x11) and `0x20000000` (milling, else CANT_BE_MILLED 0x10), the item's
+RequiredSkill at RequiredSkillRank (MIN_SKILL 0x96, "Requires %s (%d)" with SkillLine's name) and a stack of the
+effect's value (NEED_MORE_ITEMS 0x37, "Requires %d %s" with the item's name); each through Spell_C_CancelCast.
+SpellItemEnchantment's flags are its column 32 (the in-memory row's +0x40): `0x1` binds (soulbound, 0x00708520),
+`0x2` keeps it out of the combat log (0x00751050).
 Then `Spell_C_ApplyPendingTarget` (0x0080BC80) with the item: an item object settles `0x4010` (cast +0x38, flag
-`0x10`) and the cast is sent once the mask is empty. `ReplaceEnchant` (0x005167A0) and `BindEnchant` call
-0x0080BC80 on the kept item directly.
+`0x10`) and the cast is sent once the mask is empty. `ReplaceEnchant` (0x005167A0) calls
+0x0080BC80 on the kept item directly; `BindEnchant` (0x00522F70), `EndRefund(1)` (0x00523370) and
+`EndBoundTradeable("itemenchant")` (0x005233D0) call 0x005210D0 again with its third argument 1, which passes the
+bind, refund and tradeable prompts but not REPLACE_ENCHANT. `SpellTargetItem(id|name|link)` (0x008007E0) clicks a
+carried copy while the mask has `0x4010`.
 
 Verified (T-0522): Owdk, Worn Shortsword already oiled, Minor Wizard Oil (spell 25117: Targets `0x10`, effect 54):
 `UseContainerItem` on the oil, then `SpellIsTargeting()`/`SpellCanTargetItem()` 1/1, `PickupInventoryItem(16)`
 fires `REPLACE_ENCHANT("Minor Wizard Oil", "Minor Wizard Oil")` (the original's popup "Do you want to replace ...");
 `ReplaceEnchant()` casts it (3 s), and the combat log's `ENCHANT_REMOVED` and `ENCHANT_APPLIED` entries match the
 original's field for field. The original also logs `SPELL_CAST_START` first (ours has no spell entries yet).
+
+Verified (T-0524), ours next to the original with the same Lua:
+- Owbot (rogue): Instant Poison on an unbound Worn Dagger asks BIND_ENCHANT; `BindEnchant()` gives SPELL_CAST_START
+  and ENCHANT_APPLIED. On a poisoned dagger REPLACE_ENCHANT "Instant Poison"; `ReplaceEnchant()` gives START,
+  ENCHANT_REMOVED, ENCHANT_APPLIED.
+- Prospecting with Jewelcrafting unlearned: "Your skill is not high enough.  Requires Jewelcrafting (1)."; with 3
+  Copper Ore "Requires 5 Copper Ore."; on a dagger "There are no gems in this".
+- Owcastbar (mage, `.learn 8024`): Flametongue Weapon goes on the wielded Bent Staff with no targeting, then
+  SPELL_CAST_SUCCESS, ENCHANT_REMOVED, ENCHANT_APPLIED; GetWeaponEnchantInfo's time left 1795 s (the original's 1796).
+- The two-hand choice is a data test (Flametongue on two daggers, a shield off hand), from the disassembly.
+- The original's `CastSpellByName` casts inside the call, so the same Lua call's `UseContainerItem` is already a
+  click on the waiting spell; ours does so too now (`Hud::castSpellNow`).
 
 openwow: `SpellInfo::wantsItem`; `SpellBar::targetItem`/`refuseEnchantTarget`; the Lua side in inventory_api.cpp
 and movement_api.cpp. Not done: BIND_ENCHANT, END_REFUND, END_BOUND_TRADEABLE, the condition rows, effects 127/158, the 0xAA
