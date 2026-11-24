@@ -7,13 +7,13 @@
 /// 0x005D1880 counts/sorts them and fires UPDATE_FACTION. This class is the same state in our terms,
 /// so FrameXML's GetFactionInfo and friends can read it without the client's addresses.
 
+#include "ow/core/function_ref.hpp"
 #include "ow/db/database.hpp"
 #include "ow/net/login_state.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -44,8 +44,8 @@ inline constexpr std::uint32_t kInactiveHeader = 0xFFFFFFFFu, kOtherHeader = 0u;
 /// The GlobalStrings-keyed lines of a standing packet (0x0050B8C0 and 0x0050BA10), in the order the original
 /// prints them. `name` resolves a Faction.dbc id; an empty answer gives the client's empty name.
 [[nodiscard]] std::vector<ChatLineView>
-factionStandingLines(const FactionStandingEventView& packet, const std::function<std::string(std::uint32_t)>& name,
-                     const std::function<std::string(std::string_view)>& globalText);
+factionStandingLines(const FactionStandingEventView& packet, core::FunctionRef<std::string(std::uint32_t)> name,
+                     core::FunctionRef<std::string(std::string_view)> globalText);
 
 class ReputationState {
 public:

@@ -62,7 +62,7 @@ MacroLine parseMacroLine(std::string_view line) {
     return out;
 }
 
-void forEachMacroLine(std::string_view body, const std::function<void(std::string_view text, const MacroLine&)>& run) {
+void forEachMacroLine(std::string_view body, core::FunctionRef<void(std::string_view text, const MacroLine&)> run) {
     while (!body.empty()) {
         const auto text = core::nextLine(body);
         run(text, parseMacroLine(text));

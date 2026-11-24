@@ -4,6 +4,7 @@
 /// their colours, the ten chat windows' settings, and the events a line of chat fires (CHAT_MSG_*, the channel
 /// notices, UI_ERROR_MESSAGE), as the client builds them from the session's lines.
 
+#include "ow/core/function_ref.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <glm/vec3.hpp>
@@ -12,7 +13,6 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -87,7 +87,7 @@ public:
     /// The events of one line of chat (orig: 0x00509DD0 -> 0x004FDBC0). `globalText` reads a GlobalStrings
     /// value (ERR_CHAT_PLAYER_NOT_FOUND_S) for a refused chat. Each CHAT_MSG_* takes the next line id.
     std::vector<Event> lineEvents(const GameWorld& world, const ChatLineView& line,
-                                  const std::function<std::string(std::string_view)>& globalText);
+                                  core::FunctionRef<std::string(std::string_view)> globalText);
 
 private:
     std::uint32_t m_lineId = 0; ///< orig: 0x00BCF000, one more for every line

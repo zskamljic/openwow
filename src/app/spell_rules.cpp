@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <tuple>
 #include <utility>
 
@@ -331,14 +330,20 @@ namespace {
 
 // carriedItems()'s reading of one item: its class and subclass, the tool it is, a bag item or a worn one.
 struct CarriedReader {
+    using Stats = core::FunctionRef<const net::ItemStats*(std::uint32_t)>;
+    using Tool = core::FunctionRef<std::optional<ToolCategory>(std::uint32_t)>;
+
     const db::DbcStore<db::schema::Item>* itemTable;
-    const std::function<const net::ItemStats*(std::uint32_t)>& stats;
-    const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool;
+    Stats stats;
+    Tool tool;
     CarriedItems& out;
+
+    CarriedReader(const db::DbcStore<db::schema::Item>* table, Stats readStats, Tool readTool, CarriedItems& result)
+        : itemTable(table), stats(readStats), tool(readTool), out(result) {}
 
     using Kind = std::pair<std::int32_t, std::uint32_t>;
 
-    [[nodiscard]] const net::ItemStats* statsOf(std::uint32_t entry) const { return stats ? stats(entry) : nullptr; }
+    [[nodiscard]] const net::ItemStats* statsOf(std::uint32_t entry) const { return stats(entry); }
     // An item's class and subclass: Item.dbc's, else the item query's (an item newer than the client's data).
     [[nodiscard]] std::optional<Kind> kind(std::uint32_t entry, const net::ItemStats* s) const {
         if (const auto row = itemTable != nullptr ? itemTable->find(entry) : std::nullopt) {
@@ -351,7 +356,7 @@ struct CarriedReader {
         return std::nullopt;
     }
     void addTool(const net::ItemStats* s) const {
-        if (s == nullptr || s->totemCategory == 0 || !tool) {
+        if (s == nullptr || s->totemCategory == 0) {
             return;
         }
         if (const auto t = tool(s->totemCategory)) {
@@ -398,15 +403,15 @@ struct CarriedReader {
 
 CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
                           const db::DbcStore<db::schema::Item>* itemTable,
-                          const std::function<const net::ItemStats*(std::uint32_t)>& stats,
-                          const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool) {
+                          core::FunctionRef<const net::ItemStats*(std::uint32_t)> stats,
+                          core::FunctionRef<std::optional<ToolCategory>(std::uint32_t)> tool) {
     namespace uf = net::uf;
     CarriedItems out;
     const auto* me = objects.find(self);
     if (me == nullptr) {
         return out;
     }
-    const CarriedReader reader{.itemTable = itemTable, .stats = stats, .tool = tool, .out = out};
+    const CarriedReader reader(itemTable, stats, tool, out);
     for (std::size_t slot = 0; slot < kFirstBagSlot; ++slot) {
         const auto guid = inventorySlotGuid(*me, slot);
         if (const auto* item = guid != 0 ? objects.find(guid) : nullptr) {
@@ -430,7 +435,7 @@ std::uint64_t inventorySlotGuid(const object::Object& player, std::size_t slot) 
 
 std::optional<net::ItemPlace>
 walkCarried(const object::ObjectManager& objects, const object::Object& player,
-            const std::function<bool(const net::ItemPlace& place, const object::Object& item)>& visit) {
+            core::FunctionRef<bool(const net::ItemPlace& place, const object::Object& item)> visit) {
     namespace uf = net::uf;
     const auto at = [&](std::uint8_t bag, std::size_t slot, std::uint64_t guid) -> std::optional<net::ItemPlace> {
         const auto* item = guid != 0 ? objects.find(guid) : nullptr;
@@ -732,8 +737,8 @@ std::pair<std::int32_t, float> schoolCostScale(const SpellInfo& spell, const Uni
 
 } // namespace
 
-std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
-                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank,
+std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, core::FunctionRef<bool(std::uint32_t)> knows,
+                                          core::FunctionRef<std::uint32_t(std::uint32_t)> nextRank,
                                           std::uint32_t itemTaught) {
     constexpr std::uint32_t kEffectLearnSpell = 36;
     constexpr int kMaxRanks = 32; // a rank chain longer than any in the data: a loop in it stops here

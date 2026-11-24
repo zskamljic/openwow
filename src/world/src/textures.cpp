@@ -320,8 +320,8 @@ formats::Image halved(const formats::Image& level) {
 
 } // namespace
 
-TextureRef TextureCache::acquire(std::string_view key, const std::function<formats::Image()>& make,
-                                 gx::Uploader& uploader, SamplerMode mode) {
+TextureRef TextureCache::acquire(std::string_view key, core::FunctionRef<formats::Image()> make, gx::Uploader& uploader,
+                                 SamplerMode mode) {
     const std::string imageKey = "generated:" + std::string(key);
     const auto slotKey = slotKeyOf(imageKey, mode);
     if (m_slots.contains(slotKey)) {

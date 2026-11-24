@@ -85,7 +85,7 @@ std::string joined(const ow::ui::ChatState::Event& e) {
     return out;
 }
 
-std::string globalText(std::string_view key) {
+const auto kGlobalText = [](std::string_view key) -> std::string {
     if (key == "ERR_CHAT_PLAYER_NOT_FOUND_S") {
         return "No player named '%s' is currently playing.";
     }
@@ -93,7 +93,7 @@ std::string globalText(std::string_view key) {
         return "says something unintelligible.";
     }
     return std::string(key);
-}
+};
 
 ChatLineView chat(std::uint8_t type, std::uint64_t sender, std::string text) {
     ChatLineView line;
@@ -112,9 +112,9 @@ TEST_CASE("chat: a say's thirteen arguments are the original's (measured CHAT_MS
     ow::ui::ChatState state;
     // Line ids count every line before it; the measured one was the 13th.
     for (int i = 0; i < 12; ++i) {
-        (void)state.lineEvents(world, chat(0x00, 0, "server line"), globalText);
+        (void)state.lineEvents(world, chat(0x00, 0, "server line"), kGlobalText);
     }
-    const auto events = state.lineEvents(world, chat(0x01, kPlayer, "hello there"), globalText);
+    const auto events = state.lineEvents(world, chat(0x01, kPlayer, "hello there"), kGlobalText);
     REQUIRE(events.size() == 1);
     CHECK(joined(events[0]) == "CHAT_MSG_SAY|hello there|Owtwo|||Owtwo||0|0||0|13|0x00000000000003EB|0");
 }
@@ -124,7 +124,7 @@ TEST_CASE("chat: whispers, channels, notices, errors and the MOTD") {
     world.slots.push_back({.number = 1, .name = "General - Elwynn Forest", .zoneId = 1, .instance = 0, .active = true});
     ow::ui::ChatState state;
     const auto one = [&](const ChatLineView& line) {
-        const auto events = state.lineEvents(world, line, globalText);
+        const auto events = state.lineEvents(world, line, kGlobalText);
         return events.empty() ? std::string("<none>") : joined(events.front());
     };
     // WHISPER_FOREIGN fires WHISPER; the chat tag's bits are the flags (1 AFK, 2 DND, 4 GM, 0x10 DEV).

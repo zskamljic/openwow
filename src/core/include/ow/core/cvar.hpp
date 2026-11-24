@@ -14,6 +14,7 @@
 // The original keeps every value as a string and converts on read, so we do too: it keeps one
 // canonical spelling for the file and avoids a float/int round trip that would change the text.
 
+#include "ow/core/function_ref.hpp"
 #include "ow/core/strings.hpp"
 
 #include <cstdint>
@@ -165,7 +166,7 @@ public:
 
     // Mirrors ConsoleVar_WalkForSave: visits the registered, saveable cvars of one group in
     // registration order.
-    void forEachInGroup(std::uint32_t group, std::uint32_t exclude, const std::function<void(CVar&)>& fn);
+    void forEachInGroup(std::uint32_t group, std::uint32_t exclude, core::FunctionRef<void(CVar&)> fn);
 
     // Dirty flag, DAT_00ca19f8. The original only rewrites the file when it is set.
     [[nodiscard]] bool dirty() const noexcept { return m_dirty; }

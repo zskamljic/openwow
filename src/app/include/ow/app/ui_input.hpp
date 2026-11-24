@@ -3,6 +3,7 @@
 // screens (glue_screen.hpp) and the game UI (game_ui.hpp): the mouse in UI units, the buttons and the keys by
 // the client's names; and the window's size (followWindowSize).
 
+#include "ow/core/function_ref.hpp"
 #include "ow/ui/input.hpp"
 
 #include <SDL3/SDL_events.h>
@@ -61,7 +62,7 @@ std::expected<void, std::string> followWindowSize(UiPixels pixels, UiPixels& las
 using EventSink = std::function<bool(const SDL_Event&)>;
 // A left click at fractions (0..1) of the window: the motion, `settle` (the hover follows it, as a frame in between
 // would), the press and the release. Whether a frame took the press.
-bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle, const std::function<void()>& settle);
+bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle, core::FunctionRef<void()> settle);
 // A key pressed and released by its binding name ("1", "SHIFT-2", "CTRL-F1", "TAB", "ENTER", "ESCAPE", "UP", ...).
 // False for a name it does not know, or when nothing took it.
 bool scriptedKey(std::string_view name, const EventSink& handle);

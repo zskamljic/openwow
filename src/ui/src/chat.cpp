@@ -457,7 +457,7 @@ namespace {
 
 // An empty say, yell or emote is the client's "says something unintelligible" emote (orig: 0x00509DD0).
 void unintelligible(std::uint8_t& type, std::string& text,
-                    const std::function<std::string(std::string_view)>& globalText) {
+                    core::FunctionRef<std::string(std::string_view)> globalText) {
     if (type == kSay || type == kYell) {
         text = globalText(type == kSay ? "CHAT_SAY_UNKNOWN" : "CHAT_YELL_UNKNOWN");
         type = kEmote;
@@ -469,7 +469,7 @@ void unintelligible(std::uint8_t& type, std::string& text,
 } // namespace
 
 std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, const ChatLineView& line,
-                                                    const std::function<std::string(std::string_view)>& globalText) {
+                                                    core::FunctionRef<std::string(std::string_view)> globalText) {
     std::vector<Event> out;
     using Origin = ChatLineView::Origin;
     if (line.origin == Origin::Notification) {

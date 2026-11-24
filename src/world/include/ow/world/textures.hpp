@@ -5,6 +5,7 @@
 // with a slot number from push constants. Set layout: binding 0 = sampler2D textures[kSlots]
 // (partially bound, update-after-bind, so new textures can be added while frames are in flight).
 
+#include "ow/core/function_ref.hpp"
 #include "ow/formats/blp.hpp"
 #include "ow/formats/image.hpp"
 #include "ow/gx/resources.hpp"
@@ -14,7 +15,6 @@
 #include <array>
 #include <cstdint>
 #include <expected>
-#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -96,7 +96,7 @@ public:
     TextureRef acquireSpecular(std::string_view path, gx::Uploader& uploader, SamplerMode mode = SamplerMode::Repeat);
     // A generated RGBA image (e.g. a composited character skin) cached under `key`; `make` runs only
     // when it is not loaded. Mipmaps are box-filtered on the CPU.
-    TextureRef acquire(std::string_view key, const std::function<formats::Image()>& make, gx::Uploader& uploader,
+    TextureRef acquire(std::string_view key, core::FunctionRef<formats::Image()> make, gx::Uploader& uploader,
                        SamplerMode mode = SamplerMode::Repeat);
 
     // Once per frame: frees the slots idle past their grace period (or, low on slots, the oldest idle

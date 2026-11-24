@@ -143,7 +143,7 @@ std::expected<void, std::string> followWindowSize(UiPixels pixels, UiPixels& las
     return {};
 }
 
-bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle, const std::function<void()>& settle) {
+bool scriptedClick(SDL_Window* window, float x, float y, const EventSink& handle, core::FunctionRef<void()> settle) {
     int width = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);

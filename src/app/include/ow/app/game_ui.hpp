@@ -14,6 +14,7 @@
 #include "ow/app/minimap_map.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/app/ui_model.hpp"
+#include "ow/core/function_ref.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
@@ -35,7 +36,6 @@
 #include <cstddef>
 #include <expected>
 #include <flat_map>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -343,7 +343,7 @@ public:
     // 0x00518BF0 parses the config caches there).
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
-           const std::function<void()>& loadVariables = {});
+           core::FunctionRef<void()> loadVariables);
     GameUi(Token token, SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();

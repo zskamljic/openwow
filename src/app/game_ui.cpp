@@ -38,7 +38,6 @@
 #include <ctime>
 #include <expected>
 #include <format>
-#include <functional>
 #include <iterator>
 #include <ranges>
 #include <span>
@@ -123,7 +122,7 @@ std::string bindingKeyName(const SDL_KeyboardEvent& key) {
 
 // Fires the companion lists' events (defined below).
 void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::ChatState& chat,
-                         const std::function<std::string(std::string_view)>& globalText);
+                         core::FunctionRef<std::string(std::string_view)> globalText);
 
 } // namespace
 
@@ -1778,7 +1777,7 @@ void HudWorld::syncPacketState() {
 std::expected<std::unique_ptr<GameUi>, std::string>
 GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
                core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
-               const std::function<void()>& loadVariables) {
+               core::FunctionRef<void()> loadVariables) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -1832,9 +1831,7 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
         fireCompanionEvents(script, *world, script.environment().chat,
                             [&script](std::string_view key) { return script.globalText(key); });
     }
-    if (loadVariables) {
-        loadVariables();
-    }
+    loadVariables();
     gameUi->m_ui->enterWorld();
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).
     if (auto fonts = gameUi->m_renderer.prepareFonts(gameUi->m_ui->registry(), gameUi->m_ui->pixelsPerUnit()); !fonts) {
@@ -2065,7 +2062,7 @@ void fireVehicleEvents(ui::FrameScript& script, ui::GameWorld& world, ui::Action
 // Companions (T-0435): the lists' events in the client's order; a learned one's line is the error table's kind 0 (a
 // SYSTEM line; ERR_LEARN_COMPANION_S's entry at 0x00AC8FC8 plays no sound).
 void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::ChatState& chat,
-                         const std::function<std::string(std::string_view)>& globalText) {
+                         core::FunctionRef<std::string(std::string_view)> globalText) {
     for (const auto& e : world.takeCompanionEvents()) {
         switch (e.kind) {
         case ui::CompanionEvent::Kind::Announce: {

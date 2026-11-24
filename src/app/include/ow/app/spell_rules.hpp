@@ -9,6 +9,7 @@
 // what is left out.
 
 #include "ow/app/spellbook.hpp"
+#include "ow/core/function_ref.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/db/dbc_store.hpp"
 #include "ow/net/query.hpp"
@@ -20,7 +21,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -144,8 +144,8 @@ bool hasRunes(const SpellInfo& spell, const UnitState& caster);
 // SPELL_EFFECT_LEARN_SPELL branch over 0x007260E0 and 0x00726160). Returns that spell. An effect with
 // EffectTriggerSpell 0 teaches what the casting item names (`itemTaught`: its spell with trigger 6, a tome or a
 // recipe). The pet's version (ERR_PET_SPELL_ALREADY_KNOWN_S) is not done.
-std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, const std::function<bool(std::uint32_t)>& knows,
-                                          const std::function<std::uint32_t(std::uint32_t)>& nextRank,
+std::optional<std::uint32_t> alreadyKnown(const SpellInfo& spell, core::FunctionRef<bool(std::uint32_t)> knows,
+                                          core::FunctionRef<std::uint32_t(std::uint32_t)> nextRank,
                                           std::uint32_t itemTaught = 0);
 // Whether a toggled spell is on for the player: one of the player's `auras` (net::AuraSlot) is the spell's and
 // positive (orig: 0x00802CB0, which GetShapeshiftFormInfo and the cast's toggle ask). Only a spell with an active
@@ -201,7 +201,7 @@ inline constexpr std::uint8_t kPlayerBag = 0xFF;      // an ItemPlace's bag for 
 // `visit` returns true for and gives its place; nullopt when it never did.
 std::optional<net::ItemPlace>
 walkCarried(const object::ObjectManager& objects, const object::Object& player,
-            const std::function<bool(const net::ItemPlace& place, const object::Object& item)>& visit);
+            core::FunctionRef<bool(const net::ItemPlace& place, const object::Object& item)> visit);
 struct CarriedItems {
     struct Worn {
         std::int32_t itemClass = 0;
@@ -250,8 +250,8 @@ std::optional<ItemRefusal> checkItems(const SpellInfo& spell, const UnitState& c
 // item is unknown) its ammo type, on-use spells and tool category, which `tool` resolves.
 CarriedItems carriedItems(const object::ObjectManager& objects, std::uint64_t self,
                           const db::DbcStore<db::schema::Item>* itemTable,
-                          const std::function<const net::ItemStats*(std::uint32_t)>& stats,
-                          const std::function<std::optional<ToolCategory>(std::uint32_t)>& tool);
+                          core::FunctionRef<const net::ItemStats*(std::uint32_t)> stats,
+                          core::FunctionRef<std::optional<ToolCategory>(std::uint32_t)> tool);
 
 // Where the first carried `entry` is, in the client's walk order (0x007546F0 over the inventory slots, into each
 // bag as its slot comes): the worn slots when `worn`, the bags in slots 19..22, then the backpack (slots 23..38).

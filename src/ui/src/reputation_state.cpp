@@ -62,8 +62,8 @@ bool iless(std::string_view a, std::string_view b) {
 // NOLINTBEGIN(readability-function-cognitive-complexity) one branch per client message form (0x0050B8C0,
 // 0x0050BA10); the order is the order the original prints them in.
 std::vector<ChatLineView> factionStandingLines(const FactionStandingEventView& packet,
-                                               const std::function<std::string(std::uint32_t)>& name,
-                                               const std::function<std::string(std::string_view)>& globalText) {
+                                               core::FunctionRef<std::string(std::uint32_t)> name,
+                                               core::FunctionRef<std::string(std::string_view)> globalText) {
     std::vector<ChatLineView> out;
     for (const auto& change : packet.changes) {
         const std::string faction = name(change.factionId);

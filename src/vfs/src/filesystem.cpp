@@ -396,7 +396,7 @@ std::expected<std::vector<std::uint8_t>, ReadError> FileSystem::readArchives(con
     return std::unexpected(ReadError::NotFound);
 }
 
-void FileSystem::list(std::string_view mask, const std::function<void(std::string_view)>& fn, std::size_t limit) const {
+void FileSystem::list(std::string_view mask, core::FunctionRef<void(std::string_view)> fn, std::size_t limit) const {
     std::size_t reported = 0;
     for (const auto& [key, entry] : index().entries) {
         if (entry.removed || !matchMask(mask, key)) {

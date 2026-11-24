@@ -112,6 +112,9 @@ RULES = [
          exempt=("src/object/include/ow/object/unit.hpp",)),
     Rule("player-flag-literal", rx(r"PLAYER_FLAGS\)\s*&\s*0x"),
          "a PLAYER_FLAGS bit by its number: use net::player_flag (ow/net/unit_flags.hpp, see T-0495)", dirs=("src",)),
+    Rule("function-param", rx(r"\bconst\s+std::function<.*>\s*&"),
+         "a synchronous callback parameter: use core::FunctionRef (ow/core/function_ref.hpp, see T-0499); keep "
+         "std::function only when the callable is stored", dirs=("src",)),
 ]
 RULES_BY_NAME = {r.name: r for r in RULES}
 ALLOW = re.compile(r"lint:\s*allow\(([\w-]+(?:\s*,\s*[\w-]+)*)\)")

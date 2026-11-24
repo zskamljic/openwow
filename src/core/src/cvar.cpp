@@ -181,7 +181,7 @@ std::expected<std::string, std::string> CVarRegistry::getString(std::string_view
     return std::string(var->value());
 }
 
-void CVarRegistry::forEachInGroup(std::uint32_t group, std::uint32_t exclude, const std::function<void(CVar&)>& fn) {
+void CVarRegistry::forEachInGroup(std::uint32_t group, std::uint32_t exclude, core::FunctionRef<void(CVar&)> fn) {
     for (CVar* var : m_order) {
         if (var->belongsInGroup(group, exclude)) {
             fn(*var);

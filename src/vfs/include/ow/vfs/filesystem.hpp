@@ -1,9 +1,10 @@
 #pragma once
 
+#include "ow/core/function_ref.hpp"
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -63,7 +64,7 @@ public:
     // across all archives' internal listfiles. Order is unspecified.
     //
     // Stops early once `limit` names have been reported (0 means no limit).
-    void list(std::string_view mask, const std::function<void(std::string_view)>& fn, std::size_t limit = 0) const;
+    void list(std::string_view mask, core::FunctionRef<void(std::string_view)> fn, std::size_t limit = 0) const;
 
     [[nodiscard]] std::vector<std::filesystem::path> mountedArchives() const;
 
