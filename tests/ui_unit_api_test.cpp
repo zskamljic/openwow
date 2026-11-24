@@ -139,8 +139,7 @@ struct FakeWorld : ow::ui::GameWorld {
     // A party member out of sight answers from its stats record (0x006147C0).
     mutable ow::ui::AuraQuery partyAsked;
     mutable std::uint64_t partyAskedGuid = 0;
-    std::optional<ow::ui::AuraView> partyAura(std::uint64_t guid,
-                                              const ow::ui::AuraQuery& query) const override {
+    std::optional<ow::ui::AuraView> partyAura(std::uint64_t guid, const ow::ui::AuraQuery& query) const override {
         partyAsked = query;
         partyAskedGuid = guid;
         if (guid != kAuraMate || query.index != 0) {

@@ -120,7 +120,8 @@ std::expected<PartyMemberStats, std::string> parsePartyMemberStats(std::uint32_t
     if (has(ms::Auras)) {
         // The client reads a 64-bit mask (two u32s, low first), then for each set bit a u32 spell id and a u8
         // flags byte into arrays of 64 (0x006CF9B0: local_32c / auStack_22c). Bits past 64 are never read.
-        const std::uint32_t low = r.getOr<std::uint32_t>(0), high = r.getOr<std::uint32_t>(0);
+        const auto low = r.getOr<std::uint32_t>(0);
+        const auto high = r.getOr<std::uint32_t>(0);
         for (std::size_t i = 0; i < s.auraSpells.size(); ++i) {
             const std::uint32_t bit = i < 32 ? (low >> i) : (high >> (i - 32));
             if ((bit & 1U) != 0) {

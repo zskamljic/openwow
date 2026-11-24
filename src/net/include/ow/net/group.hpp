@@ -83,7 +83,7 @@ namespace member_stat {
 inline constexpr std::uint32_t Status = 0x1, Health = 0x2, MaxHealth = 0x4, PowerType = 0x8, Power = 0x10,
                                MaxPower = 0x20, Level = 0x40, Zone = 0x80, Position = 0x100, Auras = 0x200;
 inline constexpr std::uint16_t StatusOnline = 0x1, StatusFromMask = 0x20; // 0x007F3F40 tests both
-inline constexpr std::uint8_t AuraNegative = 0x80;                       // the aura flags' harmful bit
+inline constexpr std::uint8_t AuraNegative = 0x80;                        // the aura flags' harmful bit
 } // namespace member_stat
 // NOLINTEND(readability-identifier-naming)
 [[nodiscard]] std::expected<PartyMemberStats, std::string> parsePartyMemberStats(std::uint32_t opcode,

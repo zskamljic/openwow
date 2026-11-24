@@ -261,8 +261,7 @@ public:
     [[nodiscard]] bool hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) const override;
     [[nodiscard]] std::optional<ui::AuraView> aura(const object::Object& unit,
                                                    const ui::AuraQuery& query) const override;
-    [[nodiscard]] std::optional<ui::AuraView> partyAura(std::uint64_t guid,
-                                                        const ui::AuraQuery& query) const override;
+    [[nodiscard]] std::optional<ui::AuraView> partyAura(std::uint64_t guid, const ui::AuraQuery& query) const override;
     [[nodiscard]] std::span<const std::uint64_t> auraUpdates() const override;
     // Chat (T-0329): the session's lines and channel table, its name cache, and Languages.dbc / ChrRaces.dbc.
     [[nodiscard]] std::vector<ui::ChatLineView> takeChatLines() override;
