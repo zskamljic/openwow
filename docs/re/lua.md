@@ -446,6 +446,57 @@ copy cannot tell a constant from a read. Ours is tainted, which is the conservat
 taint, never less. Measured both ways; the case is pinned in a test with this comment.
 
 
+## Protected calls — implemented (T-0101)
+
+Taint without enforcement would only let addons *ask* whether they touched a value. The other half is
+that certain C entry points refuse to run from tainted code. There is **no per-function flag** in the
+client: each protected entry calls `Script_CheckProtected` `0x005191C0` itself, with a `kind` that
+says how serious the protection is. `xrefs 0x005191C0` lists the callers — movement, spell targeting
+and stopping, chat, macros, action bars, mail, auctions, GM tickets, and so on.
+
+`Script_CheckProtected(kind)` first tests `Script_taintCurrent`. In a secure execution it always
+returns 1. With a taint it switches on the kind:
+
+| kinds | refusal condition | signal |
+|---|---|---|
+| `0..5`, `0x10`, `0x11` | always | 0 |
+| `6..9`, `0xF`, `0x12..0x15`, `0x17` | `*(CSimpleTop 0x00B499A8 + 0x1250) == 0` | 1 |
+| `0xB..0xE`, `0x16` | `+0x124C == 0` (combat lockdown, `InCombatLockdown`) | 2 |
+| anything else | never (the switch falls through) | — |
+
+When it refuses, it calls `Script_SignalBlockedAction` `0x00513530(0, signal)`. That function has a
+reentry guard at `0x00BD0C68`: a second blocked call while an event is being signalled is still
+refused but fires nothing. It names the running script with `Script_GetFunctionName` `0x00817EE0`
+and appends `"()"` (`0x009E3E90`), then fires (names from `FrameScript_InitGameEventNames`
+`0x00608880`, table `0x00C24EB0 + 4*id`):
+
+| signal | macro source (`*0x00AC804C`, an empty string at `0x009E14FF`) | addon source |
+|---|---|---|
+| 0 | `MACRO_ACTION_FORBIDDEN` `0x1A9`, args `("Name()")` | `ADDON_ACTION_FORBIDDEN` `0x1AA`, args `("<source>", "Name()")` |
+| 1, 2 | `MACRO_ACTION_BLOCKED` `0x1AB`, args `("Name()")` | `ADDON_ACTION_BLOCKED` `0x1AC`, args `("<source>", "Name()")` |
+
+The source and action are *separate* event arguments: the addon format string is `"%s%s"`
+(`0x009E1AD0`) and the macro one `"%s"` (`0x009E0E50`). The event dispatcher zeroed the taint
+context while pushing those arguments (`FrameScript_SignalEvent` `0x0081B530` → `0x0081AC90`), so
+the handler runs secure.
+
+Movement functions all call kind 0 (`docs/re/bindings.md`); `SpellStopCasting` `0x00809EA0` and
+`SpellStopTargeting` `0x00809E30` also call 0. `SpellTargetItem` `0x008007E0` calls 2,
+`SendChatMessage` `0x0050D170` calls 0xA, and `Bindings_CopySet` `0x00562B80` calls 0xD.
+
+**Our model.** `ow_taint_check_protected` in `third_party/lua51/src/ow_taint.c` is the C half of the
+check: it takes the client's kind plus the two game-state answers (the VM has no world to inspect),
+returns allow/refuse/silent-refuse, and owns the per-state reentry guard that used to be
+`0x00BD0C68`. `src/ui/src/lua_helpers.hpp` maps registration names to kinds and wraps those C
+entries before any argument validation or side effect; a refusal fires the four events above
+through `FrameScript::fireEvent`, which now pushes event arguments inside the taint bracket as the
+client's dispatcher does. Both conditional groups are passed the "allowed" answers because our
+client has no combat lockdown (`InCombatLockdown` is nil) and `CanChangeProtectedState` always
+answers 1. `tests/lua_taint_enforcement_test.cpp` drives the real registrations through `forceinsecure()`
+and checks the event name, both arguments, the untouched input flag, and the silent second refusal;
+`tests/lua_taint_test.cpp` pins the kind table and reuse of the guard.
+
+
 ## Things that are *not* client modifications
 
 - **Hex integer literals.** Lua 5.1's own `read_numeral` handles `0x`. I assumed otherwise when

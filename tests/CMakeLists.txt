@@ -87,6 +87,7 @@ add_executable(ow_tests
     lua_str_test.cpp
     lua_table_test.cpp
     lua_taint_test.cpp
+    lua_taint_enforcement_test.cpp
     lua_test.cpp
     m2_test.cpp
     model_prep_test.cpp

@@ -156,11 +156,13 @@ typedef struct lua_TValue {
 ** (ow_taint.c keeps them in the state's registry); `ow_taint_active` points at the context of the
 ** state that is running a script, switched by ow_taint_begin()/ow_taint_end() - the bracket every
 ** script runs in, as FrameScript_Execute does in the client. Outside any bracket it points at a
-** shared default context. One thread runs Lua at a time.
+** shared default context. One thread runs Lua at a time. `blocking` is the per-state copy of the
+** client's blocked-action reentry guard 0x00BD0C68 (T-0101); protected calls stay outside the VM.
 */
 typedef struct ow_TaintContext {
   int current;
   int section;
+  int blocking; /* a blocked-action event is already being signalled (T-0101) */
 } ow_TaintContext;
 
 extern ow_TaintContext *ow_taint_active;

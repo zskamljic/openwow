@@ -1,4 +1,4 @@
-/* openwow: Wow's Lua taint tracking (T-0083).
+/* openwow: Wow's Lua taint tracking (T-0083) and protected-call refusal (T-0101).
  *
  * Wow.exe is stock Lua 5.1.5 with a taint word per value and five extra C functions around it.
  * The value half of the machinery lives in lobject.h (the word in TValue and the copy rule in the
@@ -45,7 +45,7 @@ static const char ow_taint_forced_name[] = "*** TaintForced ***";
  * execution bracket points at the running state's context.
  */
 
-static ow_TaintContext ow_taint_default = {0, 0};
+static ow_TaintContext ow_taint_default = {0, 0, 0};
 ow_TaintContext *ow_taint_active = &ow_taint_default;
 
 static const char ow_context_key = 0;
@@ -53,7 +53,7 @@ static const char ow_names_key = 0;
 
 /* Registry bookkeeping must neither be tainted nor taint anything: run it with a context of its
  * own that is secure and outside any section, so the copy rule leaves every value at 0. */
-#define OW_QUIET_BEGIN { ow_TaintContext ow_quiet = {0, 0}; ow_TaintContext *ow_loud = ow_taint_active; \
+#define OW_QUIET_BEGIN { ow_TaintContext ow_quiet = {0, 0, 0}; ow_TaintContext *ow_loud = ow_taint_active; \
                          ow_taint_active = &ow_quiet;
 #define OW_QUIET_END     ow_taint_active = ow_loud; }
 
@@ -90,6 +90,7 @@ static ow_TaintContext *ow_context_of(lua_State *L)
         context = (ow_TaintContext *)lua_newuserdata(L, sizeof(ow_TaintContext));
         context->current = 0;
         context->section = 0;
+        context->blocking = 0;
         lua_rawset(L, LUA_REGISTRYINDEX);
     }
     OW_QUIET_END
@@ -147,6 +148,54 @@ int ow_taint_get(lua_State *L)
 void ow_taint_set(lua_State *L, int taint)
 {
     ow_context_of(L)->current = taint;
+}
+
+/* ---------------------------------------------------------------- protected calls (T-0101)
+
+ * Script_CheckProtected 0x005191C0 asks the same question of every protected C entry, but with a
+ * `kind` that decides whether the game-state words can excuse the taint. The two words the client
+ * reads are CSimpleTop+0x1250 (protected state may change) and +0x124C (not in combat lockdown);
+ * they belong to the game, so our caller supplies them instead. Unknown kinds fall through as in
+ * the client: allowed. */
+static int ow_protected_signal(int kind, int stateAllowed, int combatAllowed)
+{
+    if ((kind >= 0 && kind <= 5) || kind == 0x10 || kind == 0x11)
+        return 0; /* always protected: ADDON_ACTION_FORBIDDEN */
+    if ((kind >= 6 && kind <= 9) || kind == 0xF || (kind >= 0x12 && kind <= 0x15) || kind == 0x17)
+        return stateAllowed ? -1 : 1; /* ADDON_ACTION_BLOCKED */
+    if ((kind >= 0xB && kind <= 0xE) || kind == 0x16)
+        return combatAllowed ? -1 : 2; /* ADDON_ACTION_BLOCKED */
+    return -1;
+}
+
+int ow_taint_check_protected(lua_State *L, int kind, int stateAllowed, int combatAllowed,
+                             ow_BlockedAction *action)
+{
+    const int taint = ow_taint_active->current;
+    int signal;
+    if (taint == 0)
+        return 1;
+    signal = ow_protected_signal(kind, stateAllowed, combatAllowed);
+    if (signal < 0)
+        return 1;
+    /* Script_SignalBlockedAction 0x00513530 has a reentry guard: a handler that itself calls a
+     * protected function is refused too, but does not fire a second event. */
+    if (ow_taint_active->blocking != 0)
+        return -1;
+    ow_taint_active->blocking = 1;
+    if (action != NULL) {
+        action->source = ow_taint_name(L, taint);
+        if (action->source == NULL)
+            action->source = ""; /* the client's macro source is the empty string */
+        action->signal = signal;
+    }
+    return 0;
+}
+
+void ow_taint_signal_done(lua_State *L)
+{
+    (void)L;
+    ow_taint_active->blocking = 0;
 }
 
 /* FrameScript_Execute's bracket: a script starts with no taint at all and the caller's context

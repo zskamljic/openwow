@@ -67,9 +67,11 @@ mover is updated from the word (0x005FBBC0):
 
 Ours: `ui::InputControl` keeps the word, `movement_api.cpp` has the functions, and `app::playerInput` reads the bits
 each frame into `world::PlayerInput`. The autorun counts as forward, 0x2000 as jump and 0x4000 as sink. The mouse
-buttons also go into bits 0x1 and 0x2, so pressing both ends the autorun. Not done yet: the taint check (we run only
-Blizzard's code), pitching from the keys (our controller pitches with the mouse while swimming), the cast
-cancelling of 0x005FAA40, and ToggleRun's vehicle and movement-flag conditions.
+buttons also go into bits 0x1 and 0x2, so pressing both ends the autorun. T-0101 added the taint check: every
+movement entry goes through the `allowProtected` registration wrapper with kind 0 and raises
+`ADDON_ACTION_FORBIDDEN` (or `MACRO_ACTION_FORBIDDEN` for a macro source) instead of setting a bit. Still not done:
+pitching from the keys (our controller pitches with the mouse while swimming), the cast cancelling of 0x005FAA40,
+and ToggleRun's vehicle and movement-flag conditions.
 
 ## Escape
 

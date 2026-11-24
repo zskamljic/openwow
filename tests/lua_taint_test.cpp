@@ -307,3 +307,39 @@ TEST_CASE("lua taint: known divergence - a bare constant written in a tainted co
                  "_G.OWConst = 1\n"
                  "return tostring(select(1, issecurevariable('OWConst')))") == "nil");
 }
+
+TEST_CASE("lua taint: protected-call kinds and the blocked-action reentry guard (T-0101)") {
+    TaintFixture const fx;
+    lua_State* L = fx.m_l;
+    ow_BlockedAction action{};
+
+    // Script_CheckProtected 0x005191C0: outside a script there is no taint, and nothing is refused.
+    CHECK(ow_taint_check_protected(L, 0, 1, 1, &action) == 1);
+
+    const ow_TaintScope scope = ow_taint_begin(L);
+    ow_taint_set(L, ow_taint_intern(L, "TestAddon"));
+
+    // Kind 0 is always protected; its source is the taint name and its event is the forbidden one.
+    CHECK(ow_taint_check_protected(L, 0, 1, 1, &action) == 0);
+    CHECK(std::string(action.source) == "TestAddon");
+    CHECK(action.signal == 0);
+    // While the event is being signalled another check refuses silently (the client's 0x00BD0C68).
+    CHECK(ow_taint_check_protected(L, 0, 1, 1, &action) == -1);
+    ow_taint_signal_done(L);
+    CHECK(ow_taint_check_protected(L, 0, 1, 1, &action) == 0);
+    ow_taint_signal_done(L);
+
+    // The conditional kinds only refuse on the client's blocked side of the game-state words.
+    CHECK(ow_taint_check_protected(L, 0xF, 1, 1, &action) == 1);
+    CHECK(ow_taint_check_protected(L, 0xF, 0, 1, &action) == 0);
+    CHECK(action.signal == 1);
+    ow_taint_signal_done(L);
+    CHECK(ow_taint_check_protected(L, 0xB, 1, 1, &action) == 1);
+    CHECK(ow_taint_check_protected(L, 0xB, 1, 0, &action) == 0);
+    CHECK(action.signal == 2);
+    ow_taint_signal_done(L);
+
+    // A kind the client's switch does not name falls through to "allowed".
+    CHECK(ow_taint_check_protected(L, 0x99, 0, 0, &action) == 1);
+    ow_taint_end(L, scope);
+}

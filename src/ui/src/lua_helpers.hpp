@@ -154,12 +154,111 @@ std::span<const luaL_Reg> tooltipContentMethods();
 /// ScrollingMessageFrame's own methods beyond the font ones (message_frame.cpp).
 std::span<const luaL_Reg> messageLogMethods();
 
+inline const char* functionName(lua_State* L); // defined below, beside the other Lua diagnostics
+
+/// Wow.exe marks no function as protected in Lua: each protected C entry calls
+/// Script_CheckProtected(kind) 0x005191C0 itself. We keep the client's kind by name at registration
+/// (T-0101). The two conditional groups are left allowed here: our client has no combat lockdown
+/// (InCombatLockdown is nil) and CanChangeProtectedState always answers 1, the client's "allowed" side.
+struct ProtectedFunction {
+    const char* name;
+    int kind;
+};
+constexpr std::array<ProtectedFunction, 24> kProtectedFunctions{
+    {
+        // Every movement function of table 0x00AD1938 calls kind 0 (docs/re/bindings.md).
+        {.name = "JumpOrAscendStart", .kind = 0},
+        {.name = "AscendStop", .kind = 0},
+        {.name = "DescendStop", .kind = 0},
+        {.name = "ToggleRun", .kind = 0},
+        {.name = "ToggleAutoRun", .kind = 0},
+        {.name = "MoveForwardStart", .kind = 0},
+        {.name = "MoveForwardStop", .kind = 0},
+        {.name = "MoveBackwardStart", .kind = 0},
+        {.name = "MoveBackwardStop", .kind = 0},
+        {.name = "TurnLeftStart", .kind = 0},
+        {.name = "TurnLeftStop", .kind = 0},
+        {.name = "TurnRightStart", .kind = 0},
+        {.name = "TurnRightStop", .kind = 0},
+        {.name = "StrafeLeftStart", .kind = 0},
+        {.name = "StrafeLeftStop", .kind = 0},
+        {.name = "StrafeRightStart", .kind = 0},
+        {.name = "StrafeRightStop", .kind = 0},
+        {.name = "PitchUpStart", .kind = 0},
+        {.name = "PitchUpStop", .kind = 0},
+        {.name = "PitchDownStart", .kind = 0},
+        {.name = "PitchDownStop", .kind = 0},
+        {.name = "SitStandOrDescendStart", .kind = 0},
+        // 0x00809EA0 and 0x00809E30 both call Script_CheckProtected(0).
+        {.name = "SpellStopCasting", .kind = 0},
+        {.name = "SpellStopTargeting", .kind = 0},
+    },
+};
+inline int protectedKind(std::string_view name) {
+    for (const auto& fn : kProtectedFunctions) {
+        if (name == fn.name) {
+            return fn.kind;
+        }
+    }
+    return -1;
+}
+
+/// Script_SignalBlockedAction 0x00513530: name the running function with "()" (0x009E3E90), then
+/// fire the forbidden or blocked event, with the taint source as a separate argument for addons
+/// (format "%s%s" at 0x009E1AD0) and no source argument for macros (format "%s" at 0x009E0E50).
+inline bool allowProtected(lua_State* L, int kind) {
+    ow_BlockedAction action{};
+    const int result = ow_taint_check_protected(L, kind, 1, 1, &action);
+    if (result == 1) {
+        return true;
+    }
+    if (result < 0) {
+        return false; // an event handler is already signalling a blocked action
+    }
+
+    std::string actionName(functionName(L));
+    actionName += "()";
+    const bool addon = action.source != nullptr && *action.source != '\0';
+    const char* event = addon ? "ADDON_ACTION_BLOCKED" : "MACRO_ACTION_BLOCKED";
+    if (action.signal == 0) {
+        event = addon ? "ADDON_ACTION_FORBIDDEN" : "MACRO_ACTION_FORBIDDEN";
+    }
+    if (addon) {
+        const std::array<std::string, 2> args{std::string(action.source), std::move(actionName)};
+        owner(L).fireEvent(event, std::span<const std::string>(args));
+    } else {
+        const std::array<std::string, 1> args{std::move(actionName)};
+        owner(L).fireEvent(event, std::span<const std::string>(args));
+    }
+    ow_taint_signal_done(L);
+    return false;
+}
+
+/// The wrapper sits where the client's protected C entry does: the check runs before any argument
+/// validation or side effect. Upvalue 1 stays the FrameScript every API function expects.
+inline int protectedCall(lua_State* L) {
+    const int kind = static_cast<int>(lua_tointeger(L, lua_upvalueindex(2)));
+    if (!allowProtected(L, kind)) {
+        return 0;
+    }
+    const lua_CFunction fn = lua_tocfunction(L, lua_upvalueindex(3));
+    return fn != nullptr ? fn(L) : 0;
+}
+
 /// Sets each function as a C closure over `script` in the table at `table` (an absolute index or
-/// a pseudo-index such as LUA_GLOBALSINDEX).
+/// a pseudo-index such as LUA_GLOBALSINDEX). Protected entries get two more upvalues: the client's
+/// check kind and the original function.
 inline void setFunctions(lua_State* L, int table, FrameScript& script, std::span<const luaL_Reg> functions) {
     for (const auto& f : functions) {
         lua_pushlightuserdata(L, &script);
-        lua_pushcclosure(L, f.func, 1);
+        const int kind = protectedKind(f.name);
+        if (kind >= 0) {
+            lua_pushinteger(L, kind);
+            lua_pushcfunction(L, f.func);
+            lua_pushcclosure(L, protectedCall, 3);
+        } else {
+            lua_pushcclosure(L, f.func, 1);
+        }
         lua_setfield(L, table, f.name);
     }
 }

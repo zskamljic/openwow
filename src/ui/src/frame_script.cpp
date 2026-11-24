@@ -920,6 +920,9 @@ void FrameScript::fireEvent(std::string_view event, std::span<const std::string>
     m_dispatch.insert(m_dispatch.end(), it->second.begin(), it->second.end());
     const std::size_t end = m_dispatch.size();
     lua_State* L = state();
+    /* The client's FrameScript_SignalEvent 0x0081B530 zeroes the taint context while it pushes the
+     * event arguments: a blocked action's source must not taint its own handler (T-0101). */
+    const auto scope = ow_taint_begin(L);
     for (std::size_t i = base; i < end; ++i) {
         lua_pushlstring(L, event.data(), event.size());
         for (const auto& a : args) {
@@ -927,6 +930,7 @@ void FrameScript::fireEvent(std::string_view event, std::span<const std::string>
         }
         run(*m_dispatch[i], "OnEvent", static_cast<int>(args.size()) + 1);
     }
+    ow_taint_end(L, scope);
     m_dispatch.resize(base);
 }
 
@@ -940,6 +944,7 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
     m_dispatch.insert(m_dispatch.end(), it->second.begin(), it->second.end());
     const std::size_t end = m_dispatch.size();
     lua_State* L = state();
+    const auto scope = ow_taint_begin(L); // the client's event dispatch pushes secure arguments
     for (std::size_t i = base; i < end; ++i) {
         lua_pushlstring(L, event.data(), event.size());
         for (const auto& a : args) {
@@ -947,6 +952,7 @@ void FrameScript::fireEvent(std::string_view event, std::span<const EventArg> ar
         }
         run(*m_dispatch[i], "OnEvent", static_cast<int>(args.size()) + 1);
     }
+    ow_taint_end(L, scope);
     m_dispatch.resize(base);
 }
 

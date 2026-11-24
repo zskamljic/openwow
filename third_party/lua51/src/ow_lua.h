@@ -61,6 +61,24 @@ void ow_taint_set(lua_State *L, int taint);
 int ow_taint_intern(lua_State *L, const char *name);   /* copies the name into the state */
 const char *ow_taint_name(lua_State *L, int taint);    /* NULL for 0 or an unknown id; valid while L lives */
 
+/* Protected calls (T-0101). Wow.exe has no per-function flag: each protected C entry calls
+ * Script_CheckProtected(kind) 0x005191C0 itself. `kind` is that client number; our caller supplies
+ * the two game-state answers the client reads from CSimpleTop (+0x1250 = protected state can change,
+ * +0x124C = not in combat lockdown), because the Lua VM has no world to look at.
+ *
+ * Returns 1 to allow, 0 when the call must be refused and an event fired, and -1 when a
+ * blocked-action event is already being signalled (the client's 0x00BD0C68 guard): refuse silently.
+ * On 0, `action->source` is the taint name (an empty string for a macro) and `action->signal` is
+ * 0 for ADDON_ACTION_FORBIDDEN or 1/2 for ADDON_ACTION_BLOCKED. The caller fires the event and
+ * then calls ow_taint_signal_done(). */
+typedef struct ow_BlockedAction {
+  const char *source;
+  int signal;
+} ow_BlockedAction;
+int ow_taint_check_protected(lua_State *L, int kind, int stateAllowed, int combatAllowed,
+                             ow_BlockedAction *action);
+void ow_taint_signal_done(lua_State *L);
+
 #ifdef __cplusplus
 }
 #endif

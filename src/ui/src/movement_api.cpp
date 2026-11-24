@@ -6,8 +6,8 @@
 /// docs/re/bindings.md.
 ///
 /// Each of the client's functions first asks 0x005191C0 whether the calling code may use a protected function
-/// (tainted addon code gets ADDON_ACTION_BLOCKED); openwow runs only Blizzard's FrameXML and does not track taint
-/// yet, so nothing is refused here.
+/// (tainted addon code gets ADDON_ACTION_FORBIDDEN, T-0101). The check is in the registration wrapper
+/// (lua_helpers.hpp), so all of these entries refuse tainted calls before changing any input flag.
 
 #include "lua_helpers.hpp"
 
@@ -214,7 +214,8 @@ int endRefund(lua_State* L) {
 
 // SpellTargetItem(itemID|"name"|"itemlink") (orig: 0x008007E0): while the waiting spell takes an item (pending bits
 // 0x4010), a carried copy of the item (Inventory_FindByEntry 0x00754A20; a name or link through 0x00754AF0) is clicked
-// (Spell_C_TargetItem). Not done: the protection check (Script_CheckProtected 2) of tainted code.
+// (Spell_C_TargetItem). Its Script_CheckProtected(2) is conditional on CSimpleTop+0x1250, which our client leaves in
+// the allowed state, so tainted calls are not refused (T-0101).
 int spellTargetItem(lua_State* L) {
     GameWorld* world = lua::worldOf(L);
     std::uint32_t entry = 0;
