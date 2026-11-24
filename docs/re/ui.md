@@ -1027,8 +1027,15 @@ decompile + doctest only.
 Blizzard_DebugTools.lua:432 formats its answer with `%s`; openwow therefore answers an empty string so a Lua
 error no longer makes the error handler fail. `<Animations>` creates real named objects, too: the original's
 `TutorialFrameCallOutPulser` is TutorialFrame.xml's `$parentPulser` Alpha, whose `GetObjectType()` is `"Alpha"`
-(checked under the hook). openwow binds those XML names as globals with no-op animation methods; playback is
-not implemented.
+(checked under the hook). T-0337 binds those XML names as globals with real `Animation`/`AnimationGroup`
+script objects: `<Animations>` loads their fields (`duration`, `change`, `startDelay`, `order`, `looping`,
+`x`/`y`) and `<Scripts>`, `CreateAnimationGroup`/`CreateAnimation`/`GetAnimations`/`GetAnimationGroups` work,
+and `FrameScript::update` steps the groups. The handlers are compiled with the client's templates: group
+`OnStop`/`OnFinished(self, requested)`, `OnUpdate(self, elapsed)` and `OnLoop(self, loopState)`
+(0x00497800); an Animation's `OnStop(self, requested)` and `OnUpdate(self, elapsed)` (0x00497500). Alpha
+and Scale write the parent's alpha/scale from the value captured at Play (0x004A6EA0); NONE/REPEAT/BOUNCE
+come from the group's `looping` field (0x008152A0). Playback is driven by our frame update, not observed in
+a live rendered client: Translation/Rotation change no layout yet.
 
 ## The UI's scale (T-0326)
 
@@ -1384,9 +1391,11 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   is still the default (T-0361). No dragging, moving, sizing or clamping to the screen yet.
 - The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
   T-0326; "The world's input"); PlayerFrame and TargetFrame read the units (T-0327, "Units"), but there are
-  no portraits or auras yet, and the minimap draws only its terrain (T-0340, docs/re/minimap.md); chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). With `--game
-  --enter-world --character ...` the causes of Lua errors left are no animation groups (T-0337) and no player
-  object behind the unit API (GetRestState; T-0327; LanguageMenu's GetNumLanguages answers nothing without one).
+  no portraits or auras yet, and the minimap draws only its terrain (T-0340, docs/re/minimap.md); chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). Animation groups and their scripts run from
+  `<Animations>` and the Create* API (T-0337); `owtool ui load 'Interface\FrameXML\FrameXML.toc' --game
+  --enter-world` has no animation-related Lua error. With `--game --enter-world --character ...` the remaining
+  Lua errors come from no player object behind the unit API (GetRestState; T-0327; LanguageMenu's
+  GetNumLanguages answers nothing without one).
 - `seterrorhandler` exists but does not route to a protected-call handler (T-0101 taint).
 - CreateFontString/CreateTexture now take a
   layer, a font object and a virtual region template (T-0480). ScrollFrame ranges, offsets and clipping exist

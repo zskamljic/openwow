@@ -130,6 +130,25 @@ constexpr auto kModelHandlers = std::to_array<Handler>({
     {.name = "OnUpdateModel", .format = ""},
     {.name = "OnAnimFinished", .format = ""},
 });
+// AnimationGroup (orig: GetScriptByName 0x00497800) and an Animation (0x00497500). The templates
+// in the client's tables are reproduced exactly, so the handler arguments match the original's.
+constexpr auto kAnimationGroupHandlers = std::to_array<Handler>({
+    {.name = "OnLoad", .format = ""},
+    {.name = "OnPlay", .format = ""},
+    {.name = "OnPause", .format = ""},
+    {.name = "OnStop", .format = "return function(self,requested) %s end"},
+    {.name = "OnFinished", .format = "return function(self,requested) %s end"},
+    {.name = "OnUpdate", .format = "return function(self,elapsed) %s end"},
+    {.name = "OnLoop", .format = "return function(self,loopState) %s end"},
+});
+constexpr auto kAnimationHandlers = std::to_array<Handler>({
+    {.name = "OnLoad", .format = ""},
+    {.name = "OnPlay", .format = ""},
+    {.name = "OnPause", .format = ""},
+    {.name = "OnStop", .format = "return function(self,requested) %s end"},
+    {.name = "OnFinished", .format = ""},
+    {.name = "OnUpdate", .format = "return function(self,elapsed) %s end"},
+});
 
 // The handlers a frame type adds to the Frame ones (its GetScriptByName override).
 std::span<const Handler> typeHandlers(std::string_view type) {
@@ -137,7 +156,7 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         std::string_view type;
         std::span<const Handler> handlers;
     };
-    static const std::array<TypeHandlers, 17> kTable{
+    static const std::array<TypeHandlers, 23> kTable{
         TypeHandlers{.type = "Button", .handlers = kButtonHandlers},
         TypeHandlers{.type = "CheckButton", .handlers = kButtonHandlers},
         TypeHandlers{.type = "EditBox", .handlers = kEditBoxHandlers},
@@ -155,6 +174,12 @@ std::span<const Handler> typeHandlers(std::string_view type) {
         TypeHandlers{.type = "PlayerModel", .handlers = kModelHandlers},
         TypeHandlers{.type = "DressUpModel", .handlers = kModelHandlers},
         TypeHandlers{.type = "TabardModel", .handlers = kModelHandlers},
+        TypeHandlers{.type = "AnimationGroup", .handlers = kAnimationGroupHandlers},
+        TypeHandlers{.type = "Animation", .handlers = kAnimationHandlers},
+        TypeHandlers{.type = "Alpha", .handlers = kAnimationHandlers},
+        TypeHandlers{.type = "Scale", .handlers = kAnimationHandlers},
+        TypeHandlers{.type = "Rotation", .handlers = kAnimationHandlers},
+        TypeHandlers{.type = "Translation", .handlers = kAnimationHandlers},
     };
     for (const auto& entry : kTable) {
         if (core::iequals(entry.type, type)) {
@@ -423,7 +448,125 @@ void FrameScript::update(float elapsed) {
             m_registry.endUpdateWalk();
         }
     }
+    stepAnimations(elapsed);
     stepCooldowns();
+}
+
+// Pushes the `requested` argument a group's OnStop/OnFinished takes and runs it.
+void FrameScript::runGroupScript(AnimationGroup& group, std::string_view script, bool value) {
+    lua::pushBoolean(state(), value);
+    run(group, script, 1);
+}
+
+// An animation's OnStop takes `requested` too; OnFinished does not (the client's two table formats).
+void FrameScript::runAnimationScript(Animation& animation, std::string_view script, bool value) {
+    lua::pushBoolean(state(), value);
+    run(animation, script, 1);
+}
+
+// The value an animation writes to its parent frame. Alpha and Scale are kept as the frame's alpha/scale
+// (GetAlpha/GetScale); Translation and Rotation change the layout only in the client's renderer, which
+// openwow does not use for a script object's own drawing yet (T-0337).
+void FrameScript::applyAnimation(Animation& animation, float progress) {
+    ScriptObject* target = animation.parent();
+    if (target == nullptr) {
+        return;
+    }
+    const float t = animation.reversing ? 1.0f - progress : progress;
+    if (core::iequals(animation.type(), "Alpha")) {
+        target->setAlpha(animation.from + animation.change * t);
+    } else if (core::iequals(animation.type(), "Scale")) {
+        target->layout.scale = animation.from + animation.change * t;
+    }
+}
+
+// The playing groups' step (orig: CScriptRegionScript::OnUpdate 0x0049A8F0 and CSimpleAnimScript 0x0049AD80).
+// Animations run in `order`; a group finishes when its last one does. The group's OnUpdate(elapsed) and each
+// animation's OnUpdate(elapsed) are fired in that order, then OnFinished; the group's OnStop/OnFinished take
+// the `requested` boolean (true for Stop()/Finish(), false for reaching the end).
+void FrameScript::stepAnimations(float elapsed) {
+    for (const auto& owned : m_registry.animations()) {
+        auto* group = dynamic_cast<AnimationGroup*>(owned.get());
+        if (group != nullptr && group->playing && !group->paused) {
+            stepAnimationGroup(*group, elapsed);
+        }
+    }
+    // An animation played directly (Animation:Play, without a group) advances on its own.
+    for (const auto& owned : m_registry.animations()) {
+        auto* animation = dynamic_cast<Animation*>(owned.get());
+        if (animation != nullptr && animation->group == nullptr && animation->playing && !animation->paused) {
+            stepAnimation(*animation, elapsed, nullptr);
+        }
+    }
+}
+
+void FrameScript::stepAnimationGroup(AnimationGroup& group, float elapsed) {
+    group.elapsed += elapsed;
+    lua_pushnumber(state(), static_cast<lua_Number>(elapsed));
+    run(group, "OnUpdate", 1);
+
+    bool allDone = true;
+    for (Animation* animation : group.animations) {
+        if (animation == nullptr || !animation->playing || animation->paused) {
+            continue;
+        }
+        if (!stepAnimation(*animation, elapsed, &group)) {
+            allDone = false;
+        }
+    }
+    if (allDone && group.playing) {
+        group.playing = false;
+        runGroupScript(group, "OnFinished", false);
+    }
+}
+
+bool FrameScript::stepAnimation(Animation& animation, float elapsed, AnimationGroup* group) {
+    float left = elapsed;
+    if (animation.delayLeft > 0.0f) {
+        const float used = std::min(animation.delayLeft, left);
+        animation.delayLeft -= used;
+        left -= used;
+        if (animation.delayLeft > 0.0f) {
+            return false;
+        }
+    }
+    if (left > 0.0f) {
+        animation.elapsed += left;
+        lua_pushnumber(state(), static_cast<lua_Number>(left));
+        run(animation, "OnUpdate", 1);
+        const float duration = std::max(animation.duration, 0.000001f);
+        applyAnimation(animation, std::clamp(animation.elapsed / duration, 0.0f, 1.0f));
+    }
+    if (animation.elapsed < std::max(animation.duration, 0.000001f)) {
+        return false;
+    }
+    completeAnimation(animation, group);
+    return group == nullptr || group->loop == AnimationLoop::None;
+}
+
+void FrameScript::completeAnimation(Animation& animation, AnimationGroup* group) {
+    const AnimationLoop loop = group != nullptr ? group->loop : AnimationLoop::None;
+    if (loop == AnimationLoop::None) {
+        animation.playing = false;
+        animation.finished = true;
+        // The last frame's value, not the start's: the client leaves the final change applied.
+        applyAnimation(animation, 1.0f);
+        run(animation, "OnFinished");
+        return;
+    }
+    animation.elapsed = 0.0f;
+    if (loop == AnimationLoop::Repeat) {
+        animation.finished = false;
+        lua_pushnumber(state(), 1.0);
+    } else {
+        animation.reversing = !animation.reversing;
+        animation.from = animation.parentStartValue();
+        lua_pushnumber(state(), animation.reversing ? 2.0 : 1.0);
+    }
+    // OnLoop is on the group's handler table (0x00497800), not the animation's (0x00497500).
+    if (group != nullptr) {
+        run(*group, "OnLoop", 1);
+    }
 }
 
 // The shown Cooldown frames' step (orig: CGCooldown's OnLayerUpdate 0x005EC8F0, after the frame's own OnUpdate; ours
@@ -662,20 +805,20 @@ int FrameScript::copyRef(int ref) const {
     return luaL_ref(L, LUA_REGISTRYINDEX);
 }
 
-void FrameScript::setHandler(Frame& frame, std::string_view script, int ref) const {
-    const int old = frame.script(script);
-    frame.setScript(script, ref);
-    if (core::iequals(script, "OnUpdate")) {
-        m_registry.setUpdating(frame, ref);
+void FrameScript::setHandler(ScriptObject& object, std::string_view script, int ref) const {
+    const int old = object.script(script);
+    object.setScript(script, ref);
+    if (Frame* frame = asFrame(&object); frame != nullptr && core::iequals(script, "OnUpdate")) {
+        m_registry.setUpdating(*frame, ref);
     }
     if (old != 0 && old != ref) {
         luaL_unref(state(), LUA_REGISTRYINDEX, old);
     }
 }
 
-bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
+bool FrameScript::run(ScriptObject& object, std::string_view script, int nargs) {
     lua_State* L = state();
-    const int function = frame.script(script);
+    const int function = object.script(script);
     if (function == 0) {
         lua_pop(L, nargs);
         return true;
@@ -688,7 +831,7 @@ bool FrameScript::run(Frame& frame, std::string_view script, int nargs) {
     // name is built in a buffer as the client does (0x00AF57F4): nothing here may need a destructor,
     // because a metamethod on _G can raise and longjmp past this frame.
     ArgName argName;
-    push(frame);
+    push(object);
     const int self = lua_gettop(L);
     lua_getfield(L, LUA_GLOBALSINDEX, "this");
     const int oldThis = lua_gettop(L);

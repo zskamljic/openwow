@@ -52,8 +52,11 @@ private:
     void loadXml(Frame& frame, const XmlNode& node, LoadLog& log);
     // loadXml()'s parts: one child element, a button's Normal/Disabled/HighlightFont, a ScrollFrame's ScrollChild.
     void loadElement(Frame& frame, const XmlNode& node, const XmlNode& element, LoadLog& log);
-    /// <Animations>: the named Alpha/AnimationGroup/... objects the client binds as globals (T-0362).
+    /// <Animations>: the named Alpha/AnimationGroup/... objects the client binds as globals (T-0362),
+    /// their properties and their scripts, played by FrameScript::update (T-0337).
     void loadAnimations(Frame& frame, const XmlNode& animations, LoadLog& log);
+    /// <Scripts> on an animation or animation group: the same as a frame's, but on a ScriptObject.
+    void loadAnimationScripts(ScriptObject& object, const XmlNode& scripts, LoadLog& log);
     void loadButtonFont(Frame& frame, const XmlNode& element, LoadLog& log);
     void loadScrollChild(Frame& frame, const XmlNode& node, LoadLog& log);
     void loadChildren(Frame& frame, const XmlNode& node, LoadLog& log);

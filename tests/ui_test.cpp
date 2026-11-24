@@ -85,9 +85,9 @@ TEST_CASE("ui: $parent takes the nearest named ancestor's name") {
     CHECK(ow::ui::resolveParentName("My$parent", &named) == "My$parent"); // prefix only
 }
 
-// T-0362: TutorialFrame.xml's `<Alpha name="$parentPulser">` is a global Alpha object in the original
-// (GetObjectType "Alpha"). It and its XML siblings need to exist even though openwow cannot play animations yet.
-TEST_CASE("ui: named animations bind as objects with no-op methods") {
+// T-0362/T-0337: TutorialFrame.xml's `<Alpha name="$parentPulser">` is a global Alpha object in the
+// original (GetObjectType "Alpha"), bound with its XML siblings and now playable.
+TEST_CASE("ui: named animations bind as objects with playback methods") {
     UiFixture ui;
     ui.files["T.toc"] = "A.xml\n";
     ui.files["A.xml"] = R"(<Ui><Frame name="CallOut">
@@ -105,9 +105,86 @@ TEST_CASE("ui: named animations bind as objects with no-op methods") {
     REQUIRE(ui.vm.run("OUT = CallOutPulser:GetObjectType()", "test"));
     CHECK(ui.global("OUT") == "Alpha");
     REQUIRE(ui.vm.run("CallOutPulser:Play() CallOutPulser:Stop() OUT = tostring(CallOutPulser:IsPlaying())", "test"));
-    CHECK(ui.global("OUT") == "false");
+    CHECK(ui.global("OUT") == "nil"); // 1 or nil, like the original's IsPlaying (0x004A7AA0)
     REQUIRE(ui.vm.run("OUT = type(CallOutGroup) .. type(CallOut.group) .. type(CallOut.group.shift)", "test"));
     CHECK(ui.global("OUT") == "tabletabletable");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("ui: an animation group plays, applies Alpha and fires OnFinished (T-0337)") {
+    UiFixture ui;
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = R"(<Ui><Frame name="CallOut">
+  <Animations>
+    <AnimationGroup name="$parentFade">
+      <Alpha name="$parentFadeAlpha" startDelay="0.1" change="-0.6" duration="0.4">
+        <Scripts>
+          <OnPlay>played = (played or 0) + 1</OnPlay>
+          <OnFinished>alphaDone = (alphaDone or 0) + 1</OnFinished>
+        </Scripts>
+      </Alpha>
+      <Scripts>
+        <OnPlay>groupPlayed = true</OnPlay>
+        <OnFinished>finished = tostring(requested)</OnFinished>
+        <OnStop>stopped = tostring(requested) pendingStop = tostring(self:IsPendingFinish())</OnStop>
+        <OnLoop>looped = true</OnLoop>
+      </Scripts>
+    </AnimationGroup>
+  </Animations>
+</Frame></Ui>)";
+    ui.load("T.toc", 0);
+    CHECK(ui.log.problemCount() == 0);
+    // The XML handlers compiled with the client's argument formats: OnPlay(self), OnFinished(self, requested).
+    REQUIRE(ui.vm.run("CallOutFade:Play() OUT = tostring(groupPlayed) .. '/' .. tostring(CallOutFade:IsPlaying())",
+                      "test"));
+    CHECK(ui.global("OUT") == "true/1");
+    // The start delay holds the alpha back; the value then interpolates from the frame's alpha at Play.
+    ui.script->update(0.1f);
+    REQUIRE(ui.vm.run("OUT = string.format('%.2f', CallOut:GetAlpha())", "test"));
+    CHECK(ui.global("OUT") == "1.00");
+    ui.script->update(0.2f);
+    REQUIRE(ui.vm.run("OUT = string.format('%.2f', CallOut:GetAlpha())", "test"));
+    CHECK(ui.global("OUT") == "0.70");
+    ui.script->update(0.2f); // 0.5 s total: duration reached
+    REQUIRE(ui.vm.run("OUT = string.format('%.2f', CallOut:GetAlpha()) .. '/' .. tostring(alphaDone) .. '/' .. "
+                      "tostring(finished) .. '/' .. tostring(CallOutFade:IsPlaying())",
+                      "test"));
+    CHECK(ui.global("OUT") == "0.40/1/false/nil");
+    CHECK(ui.vm.errors().empty());
+
+    // Stop and Finish pass `requested=true` to the group's handler (the client's 0x00497800 formats).
+    REQUIRE(ui.vm.run("CallOutFade:Play() CallOutFade:Stop() OUT = stopped .. '/' .. tostring(finished) .. '/' .. "
+                      "pendingStop",
+                      "test"));
+    CHECK(ui.global("OUT") == "true/false/1");
+    REQUIRE(ui.vm.run("CallOutFade:Play() CallOutFade:Finish() OUT = finished .. '/' .. tostring(CallOutFade:IsDone())",
+                      "test"));
+    CHECK(ui.global("OUT") == "true/1");
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("ui: CreateAnimationGroup, CreateAnimation and looping (T-0337)") {
+    UiFixture ui;
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = R"(<Ui><Frame name="Holder"/></Ui>)";
+    ui.load("T.toc", 0);
+    REQUIRE(ui.vm.run("g = Holder:CreateAnimationGroup('Spin') a = g:CreateAnimation('Alpha', 'Fader') "
+                      "a:SetDuration(0.2) a:SetChange(-0.5) g:SetLooping('REPEAT') "
+                      "OUT = g:GetLooping() .. '/' .. tostring(select('#', g:GetAnimations())) .. '/' .. "
+                      "tostring(g:HasScript('OnFinished')) .. '/' .. a:GetObjectType()",
+                      "test"));
+    CHECK(ui.global("OUT") == "REPEAT/1/1/Alpha");
+    // SetOrder moves an animation within the group's run order (the client's 0x004A6B10 table).
+    REQUIRE(ui.vm.run("first = g:CreateAnimation('Alpha', 'First') first:SetOrder(-1) "
+                      "OUT = select(1, g:GetAnimations()):GetName() .. '/' .. a:GetOrder() .. '/' .. "
+                      "tostring(g:GetMaxOrder() == 0)",
+                      "test"));
+    CHECK(ui.global("OUT") == "First/0/true");
+    REQUIRE(ui.vm.run("Holder:SetAlpha(1) g:SetLooping('NONE') g:Play() OUT = tostring(a:IsPlaying())", "test"));
+    CHECK(ui.global("OUT") == "1");
+    ui.script->update(0.25f);
+    REQUIRE(ui.vm.run("OUT = string.format('%.2f', Holder:GetAlpha()) .. '/' .. tostring(a:IsDone())", "test"));
+    CHECK(ui.global("OUT") == "0.50/1");
     CHECK(ui.vm.errors().empty());
 }
 

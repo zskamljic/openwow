@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -89,6 +90,46 @@ void inheritFontObject(FrameRegistry& registry, std::string_view name, std::stri
 }
 
 const std::string* nonEmpty(const std::string* value) { return value != nullptr && !value->empty() ? value : nullptr; }
+
+// The `$parent` prefix in an animation's name is the frame's, not the enclosing group's (TutorialFrame.xml's
+// `$parentPulser` becomes TutorialFrameCallOutPulser).
+std::string animationName(std::string_view raw, std::string_view parentName) {
+    constexpr std::string_view kParent = "$parent";
+    if (raw.size() < kParent.size() || !core::iequals(raw.substr(0, kParent.size()), kParent)) {
+        return std::string(raw);
+    }
+    return std::string(parentName) + std::string(raw.substr(kParent.size()));
+}
+
+float animationNumber(const XmlNode& node, std::string_view key) {
+    const std::string* text = node.attribute(key);
+    return text != nullptr && !text->empty() ? std::strtof(text->c_str(), nullptr) : 0.0f;
+}
+
+// The client's CSimpleAnimScript/CScriptRegionScript XML fields (0x008152A0 and the animation loaders).
+void applyAnimationXml(ScriptObject& object, ScriptObject& parent, const XmlNode& node) {
+    if (auto* animation = dynamic_cast<Animation*>(&object)) {
+        animation->duration = animationNumber(node, "duration");
+        animation->startDelay = animationNumber(node, "startDelay");
+        animation->change = animationNumber(node, "change");
+        animation->order = static_cast<int>(animationNumber(node, "order"));
+        animation->offsetX = animationNumber(node, "x");
+        animation->offsetY = animationNumber(node, "y");
+        if (auto* group = dynamic_cast<AnimationGroup*>(&parent)) {
+            group->addAnimation(*animation);
+        }
+        return;
+    }
+    auto* group = dynamic_cast<AnimationGroup*>(&object);
+    if (group == nullptr) {
+        return;
+    }
+    const std::string* loop = node.attribute("looping");
+    const auto parsed = loop != nullptr ? parseAnimationLoop(*loop) : std::nullopt;
+    if (parsed) {
+        group->loop = *parsed;
+    }
+}
 
 // A number attribute; absent or empty reads as 0.
 float attributeNumber(const XmlNode& node, std::string_view key, float fallback = 0.0f) {
@@ -448,33 +489,63 @@ void FrameXmlLoader::loadElement(Frame& frame, const XmlNode& node, const XmlNod
     }
 }
 
-// <Animations> (T-0362): the client creates a script object for every named Alpha/Scale/Translation/... and
-// AnimationGroup, binding its resolved name as a global (TutorialFrame.xml's `$parentPulser` becomes
-// TutorialFrameCallOutPulser, a table whose GetObjectType is "Alpha" in the original). The animations do not run
-// yet: the methods only accept the calls FrameXML makes on them.
-void FrameXmlLoader::loadAnimations(Frame& frame, const XmlNode& animations, LoadLog& log) {
-    static constexpr std::string_view kParent = "$parent";
-    const auto nameOf = [&](std::string_view raw, std::string_view parentName) {
-        if (raw.size() < kParent.size() || !core::iequals(raw.substr(0, kParent.size()), kParent)) {
-            return std::string(raw);
+// <Scripts> on an animation or group (orig: the same FrameXML script loader as a frame's, 0x0048FEF0).
+// The handler formats come from the object's type, so OnStop/OnFinished get their `requested` argument.
+void FrameXmlLoader::loadAnimationScripts(ScriptObject& object, const XmlNode& scripts, LoadLog& log) {
+    const std::string_view name = object.name().empty() ? std::string_view{"<unnamed>"} : object.name();
+    for (const auto& element : scripts.children) {
+        const auto format = FrameScript::handlerFormat(object.type(), element.name);
+        if (!format) {
+            log.warning(std::format("{}: Unknown script element {}", name, element.name));
+            continue;
         }
-        return std::string(parentName) + std::string(raw.substr(kParent.size()));
-    };
+        if (const auto* function = nonEmpty(element.attribute("function"))) {
+            const int ref = m_script.globalFunction(*function);
+            if (ref == 0) {
+                log.warning(std::format("{}: Unknown function {} in element {}", name, *function, element.name));
+            }
+            m_script.setHandler(object, element.name, ref);
+            continue;
+        }
+        int ref = 0;
+        if (const auto cached = m_compiled.find(&element); cached != m_compiled.end()) {
+            ref = cached->second;
+        } else if (!element.text.empty()) {
+            auto compiled = m_script.compileHandler(element.name, *format, element.text);
+            if (compiled) {
+                ref = *compiled;
+            } else {
+                log.error(compiled.error());
+            }
+            m_compiled.emplace(&element, ref);
+        }
+        m_script.setHandler(object, element.name, m_script.copyRef(ref));
+    }
+}
+
+// <Animations>: the client creates a script object for every named Alpha/Scale/Translation/... and
+// AnimationGroup, binding its resolved name as a global (TutorialFrame.xml's `$parentPulser` becomes
+// TutorialFrameCallOutPulser, a table whose GetObjectType is "Alpha" in the original). T-0337 gives them
+// their XML properties, their scripts and playback in FrameScript::update.
+void FrameXmlLoader::loadAnimations(Frame& frame, const XmlNode& animations, LoadLog& log) {
     const auto walk = [&](const auto& recurse, const XmlNode& node, ScriptObject& parent,
                           std::string_view parentName) -> void {
         for (const auto& child : node.children) {
             const auto* raw = nonEmpty(child.attribute("name"));
-            const std::string name = raw != nullptr ? nameOf(*raw, parentName) : std::string{};
+            const std::string name = raw != nullptr ? animationName(*raw, parentName) : std::string{};
             ScriptObject& object = m_registry.createScriptObject(child.name, name, frame);
             m_script.bind(object);
             if (const auto* key = nonEmpty(child.attribute("parentKey"))) {
                 m_script.setParentKey(parent, object, *key);
             }
+            applyAnimationXml(object, parent, child);
+            if (const XmlNode* scripts = child.child("Scripts")) {
+                loadAnimationScripts(object, *scripts, log);
+            }
             recurse(recurse, child, object, name.empty() ? parentName : std::string_view{name});
         }
     };
     walk(walk, animations, frame, frame.name());
-    (void)log;
 }
 
 void FrameXmlLoader::loadButtonFont(Frame& frame, const XmlNode& element, LoadLog& log) {

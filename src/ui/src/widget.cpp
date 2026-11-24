@@ -59,6 +59,20 @@ glm::vec4 quantizeColor(glm::vec4 color) {
 
 std::string_view blendModeName(BlendMode mode) { return kBlendNames.at(std::to_underlying(mode)); }
 
+constexpr std::array<std::string_view, 3> kAnimationLoopNames{"NONE", "REPEAT", "BOUNCE"};
+std::optional<AnimationLoop> parseAnimationLoop(std::string_view name) {
+    return parseName<AnimationLoop>(kAnimationLoopNames, name);
+}
+std::string_view animationLoopName(AnimationLoop loop) { return kAnimationLoopNames.at(std::to_underlying(loop)); }
+
+float Animation::parentStartValue() const {
+    const ScriptObject* target = parent();
+    if (target == nullptr) {
+        return 0.0f;
+    }
+    return core::iequals(type(), "Scale") ? target->layout.scale : target->alpha();
+}
+
 FrameRegistry::FrameRegistry(std::span<const std::string_view> extraTypes) {
     m_types.assign(std::begin(kBaseFrameTypes), std::end(kBaseFrameTypes));
     m_types.insert(m_types.end(), extraTypes.begin(), extraTypes.end());
@@ -285,7 +299,29 @@ Region& FrameRegistry::createRegion(std::string_view type, std::string name, Fra
 }
 
 ScriptObject& FrameRegistry::createScriptObject(std::string_view type, std::string name, Frame& parent) {
+    if (core::iequals(type, "AnimationGroup")) {
+        return *m_animations.emplace_back(
+            std::make_unique<AnimationGroup>(std::string(type), std::move(name), &parent));
+    }
+    if (core::iequals(type, "Alpha") || core::iequals(type, "Scale") || core::iequals(type, "Rotation") ||
+        core::iequals(type, "Translation") || core::iequals(type, "Animation")) {
+        return *m_animations.emplace_back(std::make_unique<Animation>(std::string(type), std::move(name), &parent));
+    }
     return *m_animations.emplace_back(std::make_unique<ScriptObject>(std::string(type), std::move(name), &parent));
+}
+
+void AnimationGroup::addAnimation(Animation& animation) {
+    animation.group = this;
+    const auto it = std::ranges::find_if(
+        animations, [&](const Animation* other) { return other != nullptr && other->order > animation.order; });
+    animations.insert(it, &animation);
+}
+
+void AnimationGroup::removeAnimation(Animation& animation) {
+    std::erase(animations, &animation);
+    if (animation.group == this) {
+        animation.group = nullptr;
+    }
 }
 
 void FrameRegistry::destroyRegion(Region& region) {
@@ -386,12 +422,12 @@ bool Frame::visible() const noexcept {
     return true;
 }
 
-int Frame::script(std::string_view name) const {
+int ScriptObject::script(std::string_view name) const {
     const auto it = std::ranges::find_if(m_scripts, [&](const auto& s) { return core::iequals(s.first, name); });
     return it == m_scripts.end() ? 0 : it->second;
 }
 
-void Frame::setScript(std::string_view name, int ref) {
+void ScriptObject::setScript(std::string_view name, int ref) {
     const auto it = std::ranges::find_if(m_scripts, [&](const auto& s) { return core::iequals(s.first, name); });
     if (it != m_scripts.end()) {
         it->second = ref;

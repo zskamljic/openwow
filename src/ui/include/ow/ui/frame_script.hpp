@@ -137,15 +137,21 @@ public:
     /// A new registry reference to the value `ref` refers to (0 stays 0): every frame owns the
     /// references in its handler list, even when one XML node made the function for many frames.
     int copyRef(int ref) const;
-    /// Sets `frame`'s handler `script` to the reference `ref` (0 = none), which the frame takes
-    /// over, and releases the one it had.
-    void setHandler(Frame& frame, std::string_view script, int ref) const;
+    /// Sets `object`'s handler `script` to the reference `ref` (0 = none), which the object takes
+    /// over, and releases the one it had. A frame's OnUpdate is mirrored into the registry's update lists.
+    void setHandler(ScriptObject& object, std::string_view script, int ref) const;
 
-    /// Runs `frame`'s handler `script` with the `nargs` values on top of the stack (popped either way),
+    /// Runs `object`'s handler `script` with the `nargs` values on top of the stack (popped either way),
     /// as the client's FrameScript_RunScript (0x00819EA0): `this`, `event` (for OnEvent) and
     /// `arg1`..`argN` are set as globals for the call and restored after it. False on a Lua error
-    /// (recorded in vm().errors()); true when the frame has no such handler.
-    bool run(Frame& frame, std::string_view script, int nargs = 0);
+    /// (recorded in vm().errors()); true when the object has no such handler.
+    bool run(ScriptObject& object, std::string_view script, int nargs = 0);
+    /// The `requested` boolean of a group's OnStop/OnFinished (the client's 0x00497800 script formats).
+    void runGroupScript(AnimationGroup& group, std::string_view script, bool value);
+    /// An animation's OnStop takes `requested` too; OnFinished does not.
+    void runAnimationScript(Animation& animation, std::string_view script, bool value);
+    /// The value an animation writes to its parent (Alpha, Scale; T-0337).
+    static void applyAnimation(Animation& animation, float progress);
     /// OnEvent for every frame that registered `event`, in registration order, with the string
     /// arguments. The frames are the ones registered when the event fires: a handler that registers or
     /// unregisters frames changes the next event, not this one.
@@ -418,6 +424,13 @@ public:
 
 private:
     void stepCooldowns();
+    /// Advances the playing AnimationGroups by `elapsed`, applies their animations to the parent object
+    /// and fires their scripts (orig: CSimpleAnimScript::OnUpdate 0x0049A8F0, T-0337).
+    void stepAnimations(float elapsed);
+    void stepAnimationGroup(AnimationGroup& group, float elapsed);
+    /// Returns false while the animation is waiting on its start delay or looping.
+    bool stepAnimation(Animation& animation, float elapsed, AnimationGroup* group);
+    void completeAnimation(Animation& animation, AnimationGroup* group);
     Environment m_environment;
     FrameFactory* m_frameFactory = nullptr;
     Frame* m_focus = nullptr;

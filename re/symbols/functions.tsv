@@ -196,11 +196,11 @@ address	name	status	signature	reimpl	notes
 0x0049DB10	Script_SetPoint	named	void __cdecl(void* L)		Lua registration entry "SetPoint"; table 0x00ac1480
 0x0049DE40	Script_SetAllPoints	named	void __cdecl(void* L)		Lua registration entry "SetAllPoints"; table 0x00ac1480
 0x0049E010	Script_ClearAllPoints	named	void __cdecl(void* L)		Lua registration entry "ClearAllPoints"; table 0x00ac1480
-0x0049E070	Script_StopAnimating	named	void __cdecl(void* L)		Lua registration entry "StopAnimating"; table 0x00ac1480
+0x0049E070	Script_StopAnimating	reimpl	void __cdecl(void* L)	ow::ui::objectStopAnimating	Lua registration entry "StopAnimating"; table 0x00ac1480 T-0337: stops a frame's playing animation groups.
 0x0049E0B0	Script_IsDragging	named	void __cdecl(void* L)		Lua registration entry "IsDragging"; table 0x00ac1480
 0x0049E100	Script_IsMouseOver	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "IsMouseOver"; table 0x00ac1480
-0x0049E260	Script_GetAnimationGroups	named	void __cdecl(void* L)		Lua registration entry "GetAnimationGroups"; table 0x00ac1480
-0x0049E350	Script_CreateAnimationGroup	named	void __cdecl(void* L)		Lua registration entry "CreateAnimationGroup"; table 0x00ac1480
+0x0049E260	Script_GetAnimationGroups	reimpl	void __cdecl(void* L)	ow::ui::objectGetAnimationGroups	Lua registration entry "GetAnimationGroups"; table 0x00ac1480 T-0337: returns the groups whose parent is the object.
+0x0049E350	Script_CreateAnimationGroup	reimpl	void __cdecl(void* L)	ow::ui::objectCreateAnimationGroup	Lua registration entry "CreateAnimationGroup"; table 0x00ac1480 T-0337: creates a group owned by the object.
 0x0049E5B0	Script_GetTitleRegion	named	void __cdecl(void* L)		Lua registration entry "GetTitleRegion"; table 0x00ac1550
 0x0049E630	Script_CreateTitleRegion	named	void __cdecl(void* L)		Lua registration entry "CreateTitleRegion"; table 0x00ac1550
 0x0049E700	Script_GetBoundsRect	reimpl	void __cdecl(void* L)	ow::ui (getBoundsRect)	Lua registration entry "GetBoundsRect"; table 0x00ac1550 vfunc +0x64 not followed; ours: the union of the frame's, its shown regions' and shown children's rectangles (T-0244).
@@ -354,37 +354,37 @@ address	name	status	signature	reimpl	notes
 0x004A6650	Script_SetScale	understood	void __cdecl(void* L)	ow::ui (setScale)	Usage error without a number; "%s:SetScale(): Scale must be > 0"
 0x004A6700	Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1a24
 0x004A6790	Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac1a48
-0x004A6980	Script_SetOffset	named	void __cdecl(void* L)		Lua registration entry "SetOffset"; table 0x00ac1a48
-0x004A6A70	Script_GetOffset	named	void __cdecl(void* L)		Lua registration entry "GetOffset"; table 0x00ac1a48
-0x004A6B10	Script_SetOrder	named	void __cdecl(void* L)		Lua registration entry "SetOrder"; table 0x00ac1a48
-0x004A6BA0	Script_GetOrder	named	void __cdecl(void* L)		Lua registration entry "GetOrder"; table 0x00ac1a48
+0x004A6980	Script_SetOffset	reimpl	void __cdecl(void* L)	ow::ui::animationSetOffset	Lua registration entry "SetOffset"; table 0x00ac1a48 T-0337: SetOffset on 0x00ac1a48.
+0x004A6A70	Script_GetOffset	reimpl	void __cdecl(void* L)	ow::ui::animationGetOffset	Lua registration entry "GetOffset"; table 0x00ac1a48 T-0337: GetOffset on 0x00ac1a48.
+0x004A6B10	Script_SetOrder	reimpl	void __cdecl(void* L)	ow::ui::animationSetOrder	Lua registration entry "SetOrder"; table 0x00ac1a48 T-0337: SetOrder reinserts the animation in the group's run order.
+0x004A6BA0	Script_GetOrder	reimpl	void __cdecl(void* L)	ow::ui::animationGetOrder	Lua registration entry "GetOrder"; table 0x00ac1a48 T-0337: GetOrder on 0x00ac1a48.
 0x004A6C10	Script_SetCurve	named	void __cdecl(void* L)		Lua registration entry "SetCurve"; table 0x00ac1a74
 0x004A6CD0	Script_GetCurve	named	void __cdecl(void* L)		Lua registration entry "GetCurve"; table 0x00ac1a74
 0x004A6D20	Script_GetMaxOrder	named	void __cdecl(void* L)		Lua registration entry "GetMaxOrder"; table 0x00ac1a74
-0x004A6EA0	Script_Play	named	void __cdecl(void* L)		Lua registration entry "Play"; table 0x00ac1ab8
-0x004A6EE0	Script_Pause	named	void __cdecl(void* L)		Lua registration entry "Pause"; table 0x00ac1ab8
-0x004A6F20	Script_Stop	named	void __cdecl(void* L)		Lua registration entry "Stop"; table 0x00ac1ab8
-0x004A6F60	Script_Finish	named	void __cdecl(void* L)		Lua registration entry "Finish"; table 0x00ac1ab8
-0x004A6FA0	Script_GetProgress	named	void __cdecl(void* L)		Lua registration entry "GetProgress"; table 0x00ac1ab8
-0x004A6FF0	Script_IsDone	named	void __cdecl(void* L)		Lua registration entry "IsDone"; table 0x00ac1ab8
-0x004A7040	Script_IsPaused	named	void __cdecl(void* L)		Lua registration entry "IsPaused"; table 0x00ac1ab8
-0x004A7090	Script_IsPendingFinish	named	void __cdecl(void* L)		Lua registration entry "IsPendingFinish"; table 0x00ac1ab8
-0x004A70E0	Script_GetDuration	named	void __cdecl(void* L)		Lua registration entry "GetDuration"; table 0x00ac1ab8
-0x004A7130	Script_SetLooping	named	void __cdecl(void* L)		Lua registration entry "SetLooping"; table 0x00ac1ab8
-0x004A71F0	Script_GetLooping	named	void __cdecl(void* L)		Lua registration entry "GetLooping"; table 0x00ac1ab8
-0x004A7240	Script_GetLoopState	named	void __cdecl(void* L)		Lua registration entry "GetLoopState"; table 0x00ac1ab8
-0x004A7290	Script_GetMaxOrder	named	void __cdecl(void* L)		Lua registration entry "GetMaxOrder"; table 0x00ac1ab8
+0x004A6EA0	Script_Play	reimpl	void __cdecl(void* L)	ow::ui::animationPlay	Lua registration entry "Play"; table 0x00ac1ab8 T-0337: plays a group or a directly used animation.
+0x004A6EE0	Script_Pause	reimpl	void __cdecl(void* L)	ow::ui::animationPause	Lua registration entry "Pause"; table 0x00ac1ab8 T-0337: pauses a group or animation.
+0x004A6F20	Script_Stop	reimpl	void __cdecl(void* L)	ow::ui::animationStop	Lua registration entry "Stop"; table 0x00ac1ab8 T-0337: fires child/group OnStop with the +0x88 pending-finish flag set.
+0x004A6F60	Script_Finish	reimpl	void __cdecl(void* L)	ow::ui::animationFinish	Lua registration entry "Finish"; table 0x00ac1ab8 T-0337: jumps the animation(s) to the end and fires OnFinished.
+0x004A6FA0	Script_GetProgress	reimpl	void __cdecl(void* L)	ow::ui::animationProgress	Lua registration entry "GetProgress"; table 0x00ac1ab8 T-0337: GetProgress on 0x00ac1ab8.
+0x004A6FF0	Script_IsDone	reimpl	void __cdecl(void* L)	ow::ui::animationIsDone	Lua registration entry "IsDone"; table 0x00ac1ab8 T-0337: IsDone on 0x00ac1ab8.
+0x004A7040	Script_IsPaused	reimpl	void __cdecl(void* L)	ow::ui::animationIsPaused	Lua registration entry "IsPaused"; table 0x00ac1ab8 T-0337: IsPaused on 0x00ac1ab8.
+0x004A7090	Script_IsPendingFinish	reimpl	void __cdecl(void* L)	ow::ui::animationIsPendingFinish	Lua registration entry "IsPendingFinish"; table 0x00ac1ab8 T-0337: observable only while Stop's scripts run.
+0x004A70E0	Script_GetDuration	reimpl	void __cdecl(void* L)	ow::ui::animationGetDuration	Lua registration entry "GetDuration"; table 0x00ac1ab8 T-0337: an animation's own duration; a group's is its longest child.
+0x004A7130	Script_SetLooping	reimpl	void __cdecl(void* L)	ow::ui::animationSetLooping	Lua registration entry "SetLooping"; table 0x00ac1ab8 T-0337: NONE/REPEAT/BOUNCE from 0x008152A0.
+0x004A71F0	Script_GetLooping	reimpl	void __cdecl(void* L)	ow::ui::animationGetLooping	Lua registration entry "GetLooping"; table 0x00ac1ab8 T-0337: GetLooping on 0x00ac1ab8.
+0x004A7240	Script_GetLoopState	reimpl	void __cdecl(void* L)	ow::ui::animationGetLoopState	Lua registration entry "GetLoopState"; table 0x00ac1ab8 T-0337: GetLoopState on 0x00ac1ab8.
+0x004A7290	Script_GetMaxOrder	reimpl	void __cdecl(void* L)	ow::ui::animationGetMaxOrder	Lua registration entry "GetMaxOrder"; table 0x00ac1ab8 T-0337: GetMaxOrder on 0x00ac1ab8.
 0x004A72F0	Script_SetInitialOffset	named	void __cdecl(void* L)		Lua registration entry "SetInitialOffset"; table 0x00ac1ab8
 0x004A73E0	Script_GetInitialOffset	named	void __cdecl(void* L)		Lua registration entry "GetInitialOffset"; table 0x00ac1ab8
-0x004A7480	Script_HasScript	named	void __cdecl(void* L)		Lua registration entry "HasScript"; table 0x00ac1ab8
-0x004A7540	Script_GetScript	named	void __cdecl(void* L)		Lua registration entry "GetScript"; table 0x00ac1ab8
-0x004A7650	Script_SetScript	named	void __cdecl(void* L)		Lua registration entry "SetScript"; table 0x00ac1ab8
-0x004A7780	Script_HookScript	named	void __cdecl(void* L)		Lua registration entry "HookScript"; table 0x00ac1ab8
+0x004A7480	Script_HasScript	reimpl	void __cdecl(void* L)	ow::ui::hasScript	Lua registration entry "HasScript"; table 0x00ac1ab8 T-0337: also on the animation table.
+0x004A7540	Script_GetScript	reimpl	void __cdecl(void* L)	ow::ui::getScript	Lua registration entry "GetScript"; table 0x00ac1ab8 T-0337: also on the animation table.
+0x004A7650	Script_SetScript	reimpl	void __cdecl(void* L)	ow::ui::setScript	Lua registration entry "SetScript"; table 0x00ac1ab8 T-0337: also on the animation table.
+0x004A7780	Script_HookScript	reimpl	void __cdecl(void* L)	ow::ui::hookScript	Lua registration entry "HookScript"; table 0x00ac1ab8 T-0337: also on the animation table.
 0x004A79D0	Script_GetControlPoints	named	void __cdecl(void* L)		Lua registration entry "GetControlPoints"; table 0x00ac1a74
-0x004A7AA0	Script_IsPlaying	named	void __cdecl(void* L)		Lua registration entry "IsPlaying"; table 0x00ac1ab8
-0x004A7B00	Script_GetAnimations	named	void __cdecl(void* L)		Lua registration entry "GetAnimations"; table 0x00ac1ab8
+0x004A7AA0	Script_IsPlaying	reimpl	void __cdecl(void* L)	ow::ui::animationIsPlaying	Lua registration entry "IsPlaying"; table 0x00ac1ab8 T-0337: 1 or nil.
+0x004A7B00	Script_GetAnimations	reimpl	void __cdecl(void* L)	ow::ui::animationGetAnimations	Lua registration entry "GetAnimations"; table 0x00ac1ab8 T-0337: returns a group's animations in run order.
 0x004A7BF0	Script_CreateControlPoint	named	void __cdecl(void* L)		Lua registration entry "CreateControlPoint"; table 0x00ac1a74
-0x004A7E00	Script_CreateAnimation	named	void __cdecl(void* L)		Lua registration entry "CreateAnimation"; table 0x00ac1ab8
+0x004A7E00	Script_CreateAnimation	reimpl	void __cdecl(void* L)	ow::ui::animationCreateAnimation	Lua registration entry "CreateAnimation"; table 0x00ac1ab8 T-0337: creates an animation on a group.
 0x004A81B0	Client_GetTimeManager	guess	void* __cdecl(void)		returns the time-manager singleton; *(float*)(obj+0x2E4) is time of day in hours, which is what Script_GetTimeVisible returns. Confirmed at 0x009739B0. T-0480: decompile and 60+ callers (Script_GetObjectType, Script_SetPoint, ...) show the Lua self-object getter instead: arg 1 must be a table, 0x0084E1C0 returns the ScriptObject, vfunc +0x10 validates it; Create* uses vfunc +4 for the frame name in errors. The old name/link is a misidentification.
 0x004A8240	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1ab8
 0x004A8290	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1ab8

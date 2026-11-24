@@ -116,6 +116,12 @@ public:
     /// The objects with an anchor relative to this one, once per such anchor, in no particular order.
     [[nodiscard]] std::span<ScriptObject* const> dependents() const noexcept { return m_dependents; }
 
+    /// Script handlers by name ("OnLoad"): Lua registry references, 0 = none. A frame's OnUpdate is
+    /// mirrored into the registry's update lists by FrameScript::setHandler; animations use the same store.
+    [[nodiscard]] int script(std::string_view name) const;
+    void setScript(std::string_view name, int ref);
+    [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
+
 protected:
     void setParent(Frame* parent) noexcept { m_parent = parent; }
 
@@ -128,6 +134,61 @@ private:
     Frame* m_parent;
     AnchorPoints m_points;
     std::vector<ScriptObject*> m_dependents;
+    std::vector<std::pair<std::string, int>> m_scripts;
+};
+
+/// How an AnimationGroup repeats (orig: the "NONE"/"REPEAT"/"BOUNCE" parsing at 0x008152A0).
+enum class AnimationLoop : std::uint8_t { None, Repeat, Bounce };
+[[nodiscard]] std::optional<AnimationLoop> parseAnimationLoop(std::string_view name);
+[[nodiscard]] std::string_view animationLoopName(AnimationLoop loop);
+
+class AnimationGroup;
+
+/// One Animation inside an AnimationGroup (the client's CSimpleAnimScript, tables at 0x00ac1ab8). The
+/// properties the XML and the Lua methods set; playback advances `elapsed` and fires the handlers through
+/// FrameScript. The changed value is applied to the group's parent object (T-0337).
+class Animation : public ScriptObject {
+public:
+    using ScriptObject::ScriptObject;
+
+    float duration = 0.0f;   ///< seconds, GetDuration/SetDuration
+    float startDelay = 0.0f; ///< seconds before the first update, GetStartDelay/SetStartDelay
+    float change = 0.0f;     ///< Alpha: the added alpha; Translation: x/y; Scale: the added scale
+    float offsetX = 0.0f, offsetY = 0.0f;
+    int order = 0;                   ///< the order animations run in, GetMaxOrder reports the group's highest
+    AnimationGroup* group = nullptr; ///< the group that steps it, null when played directly
+
+    // Playback state (the client's +0x34/+0x88/+0x8d/+0x94 ...; only what Lua can observe).
+    float elapsed = 0.0f;   ///< seconds into the animation, excluding the start delay
+    float delayLeft = 0.0f; ///< remaining start delay
+    float from = 0.0f;      ///< the parent's value when Play began (Alpha/Scale)
+    bool playing = false;   ///< set by Play, cleared by Stop/Finish/the end of the animation
+    bool paused = false;    ///< Pause/Resume
+    bool reversing = false; ///< BOUNCE: running backwards after a loop
+    bool finished = false;  ///< the end was reached (IsDone)
+
+    /// The parent value an Alpha/Scale animation starts from (the client's CSimpleAnimScript::Play).
+    [[nodiscard]] float parentStartValue() const;
+};
+
+/// A named group of Animations (the client's CScriptRegionScript, tables at 0x00ac1ab8). Owns no animations:
+/// they live in FrameRegistry alongside it and are kept here as non-owning pointers in creation order.
+class AnimationGroup : public ScriptObject {
+public:
+    using ScriptObject::ScriptObject;
+
+    AnimationLoop loop = AnimationLoop::None;
+    std::vector<Animation*> animations; ///< in run order; the ones CreateAnimation/XML made on this group
+
+    bool playing = false;
+    bool paused = false;
+    bool pendingFinish = false; ///< set while Stop's handlers run (the client's +0x88 flag 0x20)
+    float elapsed = 0.0f;       ///< seconds since Play
+
+    /// Keeps `animations` in the client's run order (the order XML/SetOrder gives) and records the
+    /// back-pointer the update uses to tell a group-owned animation from one played directly.
+    void addAnimation(Animation& animation);
+    void removeAnimation(Animation& animation);
 };
 
 /// A Texture or FontString in a frame's <Layers> (or a button's NormalTexture, ButtonText, ...).
@@ -221,12 +282,6 @@ public:
     /// Shown here and in every ancestor (the client's IsVisible).
     [[nodiscard]] bool visible() const noexcept;
 
-    /// Script handlers by name ("OnLoad"): Lua registry references, 0 = none.
-    [[nodiscard]] int script(std::string_view name) const;
-    /// Stores the reference only: FrameScript::setHandler is what releases the one it replaces, and what
-    /// keeps FrameRegistry::updating() in step, so handlers are set through it.
-    void setScript(std::string_view name, int ref);
-    [[nodiscard]] std::span<const std::pair<std::string, int>> scripts() const noexcept { return m_scripts; }
     /// Its index in FrameRegistry::frames(): the order frames were made.
     [[nodiscard]] std::size_t order() const noexcept { return m_order; }
     /// The OnUpdate ref cached by FrameRegistry::setUpdating (0 = none, T-0399).
@@ -470,7 +525,6 @@ private:
     std::vector<std::pair<std::string, Region*>> m_parts;
     std::vector<Frame*> m_children;
     std::vector<Region*> m_regions;
-    std::vector<std::pair<std::string, int>> m_scripts;
     std::size_t m_order = 0;
     // T-0401: the frame's place in the level list CSimpleTop's update walks. `m_linkSerial` is 0 while
     // hidden; each (re)link (show, SetFrameStrata, SetFrameLevel) takes a new one, as the client's tail
@@ -532,9 +586,11 @@ public:
 
     /// A Texture or FontString owned by `parent`.
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
-    /// A named animation (Alpha, AnimationGroup, ...): a ScriptObject with the client's type name, bound to Lua
-    /// by FrameScript::bind. No rendering or playback state yet (T-0362).
+    /// A named animation (Alpha, AnimationGroup, ...): an Animation/AnimationGroup with the client's type
+    /// name, bound to Lua by FrameScript::bind (T-0362/T-0337).
     ScriptObject& createScriptObject(std::string_view type, std::string name, Frame& parent);
+    /// All animations, in creation order: FrameScript::update steps the groups among them.
+    [[nodiscard]] std::span<const std::unique_ptr<ScriptObject>> animations() const noexcept { return m_animations; }
     /// Destroys a region after its Lua table has been invalidated by FrameScript.
     void destroyRegion(Region& region);
     [[nodiscard]] std::span<const std::unique_ptr<Region>> regions() const noexcept { return m_regions; }
