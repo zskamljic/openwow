@@ -382,6 +382,14 @@ void Session::addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handl
     handlers.emplace(SMSG_ITEM_ENCHANT_TIME_UPDATE, &Session::onItemEnchantTime);
 }
 
+// The item answers that change the inventory's state: a refused move unlocks both guids, the item text is ready,
+// and the banker has opened (T-0368).
+void Session::addItemStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    handlers.emplace(opcode::SMSG_INVENTORY_CHANGE_FAILURE, &Session::onInventoryChangeFailure);
+    handlers.emplace(opcode::SMSG_ITEM_TEXT_QUERY_RESPONSE, &Session::onItemTextResponse);
+    handlers.emplace(opcode::SMSG_BANKER_ACTIVATE, &Session::onBankerActivate);
+}
+
 // The movement states the server imposes on us (root, knockback and the rest; the speeds are separate), and the
 // ones it sets on any unit.
 void Session::addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
@@ -500,7 +508,7 @@ const std::flat_map<std::uint32_t, Session::Handler>& Session::handlers() {
         addGroupHandlers(t);
         addNpcHandlers(t);
         addQuestHandlers(t);
-        t.emplace(opcode::SMSG_INVENTORY_CHANGE_FAILURE, &Session::onInventoryChangeFailure);
+        addItemStateHandlers(t);
         t.emplace(opcode::SMSG_EQUIPMENT_SET_LIST, &Session::onEquipmentSetList);
         t.emplace(opcode::SMSG_EQUIPMENT_SET_SAVED, &Session::onEquipmentSetSaved);
         t.emplace(opcode::SMSG_EQUIPMENT_SET_USE_RESULT, &Session::onEquipmentSetUseResult);

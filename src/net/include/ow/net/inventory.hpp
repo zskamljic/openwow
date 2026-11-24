@@ -51,4 +51,16 @@ parseInventoryChangeFailure(std::span<const std::uint8_t> payload);
 // category errors (0x54, 0x55, 0x59) take ItemLimitCategory.dbc's name and count.
 [[nodiscard]] std::string_view inventoryErrorKey(std::uint8_t error);
 
+// CMSG_ITEM_TEXT_QUERY (orig: 0x006D5C90 sends opcode 0xAD with the item's u64 guid).
+[[nodiscard]] std::vector<std::uint8_t> buildItemTextQuery(std::uint64_t item);
+// SMSG_ITEM_TEXT_QUERY_RESPONSE (0x244, handler 0x00635A40): u8 flag (0: the guid and a NUL-terminated text
+// follow, 1: the item has no text, the handler stops at the flag - AzerothCore's HandleItemTextQuery), u64 guid,
+// char[8000]. Page breaks and the next-page flag come from PageText.dbc, not from this packet.
+struct ItemTextResponse {
+    bool more = false;
+    std::uint64_t item = 0;
+    std::string text;
+};
+[[nodiscard]] std::expected<ItemTextResponse, std::string> parseItemTextResponse(std::span<const std::uint8_t> payload);
+
 } // namespace ow::net

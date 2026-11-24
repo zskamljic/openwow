@@ -25,6 +25,7 @@
 #include "ow/net/equipment_set.hpp"
 #include "ow/net/gossip.hpp"
 #include "ow/net/group.hpp"
+#include "ow/net/inventory.hpp"
 #include "ow/net/login_state.hpp"
 #include "ow/net/logs.hpp"
 #include "ow/net/loot.hpp"
@@ -478,6 +479,11 @@ public:
     std::vector<net::ItemPushResult> takeItemPushes();
     [[nodiscard]] const WorldStateInfo& worldStateInfo() const { return m_worldState; }
 
+    // CMSG_ITEM_TEXT_QUERY (T-0368): asks for a readable item's page, answered by takeItemTexts().
+    void queryItemText(std::uint64_t item);
+    // CMSG_BANKER_ACTIVATE (T-0368): asks the server to open the bank; SMSG_BANKER_ACTIVATE calls setBanker().
+    void activateBanker(std::uint64_t banker);
+
     // --- Interacting and looting (docs/protocol/loot.md) ---
     // Sends what a right-click on `guid` does once unitInteraction (or, for a game object, the caller) has
     // decided: CMSG_LOOT (and remembers the guid, as the client keeps it at player +0x18E0 until the
@@ -829,6 +835,13 @@ public:
         std::optional<ChatChannel> channel; // ChannelNotice: our slot as the notice found it (before freeing it)
     };
     std::vector<ChatLine> takeChatLines();
+    /// The item guids the server unlocked (SMSG_INVENTORY_CHANGE_FAILURE's two guids, T-0368), consumed by the
+    /// HUD's GameWorld so Lua sees ITEM_UNLOCKED once.
+    [[nodiscard]] std::vector<std::uint64_t> takeItemUnlocks() { return std::exchange(m_itemUnlocks, {}); }
+    /// SMSG_ITEM_TEXT_QUERY_RESPONSEs (T-0368), consumed by the HUD's GameWorld to drive ItemTextFrame.
+    [[nodiscard]] std::vector<net::ItemTextResponse> takeItemTexts() { return std::exchange(m_itemTexts, {}); }
+    /// SMSG_BANKER_ACTIVATE's guids (T-0368), consumed by the HUD's GameWorld to fire BANKFRAME_OPENED.
+    [[nodiscard]] std::vector<std::uint64_t> takeBankers() { return std::exchange(m_bankers, {}); }
     // SMSG_TEXT_EMOTE, before it is turned into a chat line: the client builds that line out of its
     // EmotesText/EmotesTextData tables and the sender's name, which Session does not have.
     struct TextEmoteEvent {
@@ -933,6 +946,7 @@ private:
     using Handler = void (Session::*)(const net::WorldPacket& packet, std::uint32_t now);
     static const std::flat_map<std::uint32_t, Handler>& handlers();
     static void addLoginStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addItemStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     static void addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     static void addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     static void addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
@@ -1094,6 +1108,8 @@ private:
     static void addGroupHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void onLootResponse(const net::WorldPacket& p, std::uint32_t now);
     void onInventoryChangeFailure(const net::WorldPacket& p, std::uint32_t now);
+    void onItemTextResponse(const net::WorldPacket& p, std::uint32_t now);
+    void onBankerActivate(const net::WorldPacket& p, std::uint32_t now);
     void onEquipmentSetList(const net::WorldPacket& p, std::uint32_t now);
     void onEquipmentSetSaved(const net::WorldPacket& p, std::uint32_t now);
     void onEquipmentSetUseResult(const net::WorldPacket& p, std::uint32_t now);
@@ -1302,6 +1318,9 @@ private:
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;
+    std::vector<std::uint64_t> m_itemUnlocks;
+    std::vector<net::ItemTextResponse> m_itemTexts;
+    std::vector<std::uint64_t> m_bankers;
     std::vector<TextEmoteEvent> m_textEmotes;
     std::vector<std::string> m_channels;
     std::vector<ChatChannel> m_chatChannels;   // the client's channel table, grown to at most 10 slots

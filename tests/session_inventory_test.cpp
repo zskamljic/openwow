@@ -10,6 +10,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 using ow::test::SessionFixture;
@@ -49,6 +50,75 @@ TEST_CASE("session: an inventory failure is the client's UI error") {
 
     f.deliver(opcode::SMSG_INVENTORY_CHANGE_FAILURE, {0x00}); // error 0: the client stops after the byte
     CHECK(session.takeChatLines().empty());
+}
+
+TEST_CASE("session: a refusal unlocks both items (T-0368)") {
+    SessionFixture f;
+    auto& session = f.session();
+    constexpr std::uint64_t kItem1 = 0x4000000000000001ull;
+    constexpr std::uint64_t kItem2 = 0x4000000000000002ull;
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{0x01}).put(kItem1).put(kItem2).put(std::uint8_t{0}).put(std::uint32_t{30});
+    f.deliver(opcode::SMSG_INVENTORY_CHANGE_FAILURE, std::move(w).data());
+    CHECK(session.takeItemUnlocks() == std::vector<std::uint64_t>{kItem1, kItem2});
+    CHECK(session.takeItemUnlocks().empty()); // drained once
+}
+
+TEST_CASE("session: item text and the banker (T-0368)") {
+    SessionFixture f;
+    f.transport().clearSent();
+    f.session().queryItemText(0x4000000000000101ull);
+    f.session().activateBanker(0xF130000000000123ull);
+    const auto sent = f.transport().sent();
+    REQUIRE(sent.size() == 2);
+    CHECK(sent[0].opcode == opcode::CMSG_ITEM_TEXT_QUERY);
+    CHECK(sent[0].payload.size() == 8);
+    CHECK(sent[1].opcode == opcode::CMSG_BANKER_ACTIVATE);
+
+    // SMSG_ITEM_TEXT_QUERY_RESPONSE: u8 flag (0 = the last page), u64 guid, the text and its NUL (0x00635A40).
+    ow::core::ByteWriter text;
+    text.put(std::uint8_t{0}).put(std::uint64_t{0x4000000000000101ull});
+    for (const char c : std::string_view("A page to read")) {
+        text.put(static_cast<std::uint8_t>(c));
+    }
+    text.put(std::uint8_t{0});
+    f.deliver(opcode::SMSG_ITEM_TEXT_QUERY_RESPONSE, std::move(text).data());
+    auto pages = f.session().takeItemTexts();
+    REQUIRE(pages.size() == 1);
+    CHECK_FALSE(pages[0].more);
+    CHECK(pages[0].item == 0x4000000000000101ull);
+    CHECK(pages[0].text == "A page to read");
+    CHECK(f.session().takeItemTexts().empty());
+
+    // The server answers a banker activation with its guid (0x0057B8D0); SMSG_GOSSIP_COMPLETE closes it.
+    ow::core::ByteWriter bank;
+    bank.put(std::uint64_t{0xF130000000000123ull});
+    f.deliver(opcode::SMSG_BANKER_ACTIVATE, std::move(bank).data());
+    CHECK(f.session().takeBankers() == std::vector<std::uint64_t>{0xF130000000000123ull});
+}
+
+TEST_CASE("net: item text response reads the client's flag, guid and text (0x00635A40)") {
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{1}); // a translation in progress: the client stops at the flag
+    auto more = ow::net::parseItemTextResponse(w.data());
+    REQUIRE(more);
+    CHECK(more->more);
+    CHECK(more->item == 0);
+    CHECK(more->text.empty());
+
+    ow::core::ByteWriter done;
+    done.put(std::uint8_t{0}).put(std::uint64_t{0x1234});
+    for (const char c : std::string_view("hello")) {
+        done.put(static_cast<std::uint8_t>(c));
+    }
+    done.put(std::uint8_t{0});
+    auto page = ow::net::parseItemTextResponse(done.data());
+    REQUIRE(page);
+    CHECK_FALSE(page->more);
+    CHECK(page->item == 0x1234);
+    CHECK(page->text == "hello");
+    const std::vector<std::uint8_t> truncated{0}; // no guid after the flag
+    CHECK_FALSE(ow::net::parseItemTextResponse(truncated));
 }
 
 TEST_CASE("net: the inventory errors' game errors (0x00753BB0)") {

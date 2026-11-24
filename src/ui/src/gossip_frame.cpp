@@ -56,7 +56,8 @@ void GossipFrame::step(GameWorld& world, Subject who, std::vector<Event>& events
             onMessage(world, std::move(*packet), events);
             show(world, who, events);
         } else {
-            setNpc(0, events); // SMSG_GOSSIP_COMPLETE (0x0058A840)
+            setNpc(0, events);  // SMSG_GOSSIP_COMPLETE (0x0058A840)
+            world.setBanker(0); // GameUI_CloseNpcWindows (0x00512E60) closes the bank as well
         }
     }
     // The npccache callback (0x0058AAE0): the text came, show the menu now (or close for "no such text").
@@ -229,6 +230,10 @@ std::vector<GossipFrame::Event> GossipFrame::selectOption(GameWorld& world, int 
         return {};
     }
     world.selectGossipOption(m_npc, m_menuId, row->id, row->coded ? std::optional<std::string>(code) : std::nullopt);
+    // The banker icon (6, docs/protocol/gossip.md) sends CMSG_BANKER_ACTIVATE; the server's 0x1B8 opens the bank.
+    if (row->icon == 6) {
+        world.activateBanker(m_npc);
+    }
     clearMenu();
     return {event("GOSSIP_CONFIRM_CANCEL")};
 }
@@ -255,6 +260,7 @@ std::vector<GossipFrame::Event> GossipFrame::close(GameWorld& world) {
     }
     setNpc(0, events);
     world.setNpcUnit(0);
+    world.setBanker(0);
     m_held = 0;
     return events;
 }

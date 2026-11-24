@@ -1289,8 +1289,12 @@ rules; `0x006DC3F0` "may the player use it" (level +0x38, class mask +0x2C, race
 inventory type and not worn by us in slots 0..22 -> `ERR_MUST_EQUIP_ITEM` (0xAB); charges used up ->
 `ERR_SPELL_FAILED_S` with `SPELL_FAILED_NO_CHARGES_REMAIN`; bonding 3 and not soulbound -> `USE_BIND_CONFIRM`
 (0x111) and nothing sent; else the cast with the item (`0x0080DA40`). Ours: `ui` `useContainerItem`,
-`useInventoryItem`, `GameWorld::useItem` -> `app::SpellBar::useItemAt` (its comment lists what is logged instead
-of done: wrappers, page text, charters, bind-on-use; and what is not checked).
+`useInventoryItem`, `GameWorld::useItem` -> `app::SpellBar::useItemAt`. T-0368 added the item text frame (its Lua
+API and its `ITEM_TEXT_BEGIN`/`READY`/`CLOSED` events from `SMSG_ITEM_TEXT_QUERY_RESPONSE`), the bind-on-use
+confirmation (`USE_BIND_CONFIRM`, `ConfirmBindOnUse`), the banker's `BANKFRAME_OPENED`/`CLOSED` and
+`GetItemInfo("name")`/`item:` links. Still logged and not done: an empty wrapper's cursor branch and a charter;
+still not checked: the arena's rules, lost control, a use-spell enchantment, durability/disarm, charges and
+shapeshift form.
 
 **Putting on** (`0x006DFEE0`): the item goes on the cursor (`0x00520770`, `CURSOR_UPDATE`) and `0x006DFC40` equips
 the cursor's item: one from the player's slots 0..22 only leaves the cursor; a bind-on-equip one (bonding +0x178 ==
@@ -1373,9 +1377,9 @@ stopped `OpenAllBags` (Shift-B, Shift-click on the backpack) after the backpack,
 keys (B `TOGGLEBACKPACK`, F8..F11 `TOGGLEBAG1..4`, Shift-B `OPENALLBAGS`, `TOGGLEKEYRING`) run FrameXML's bindings
 (`app/game_ui.cpp` `isActionCommand`). The rest of the token UI's functions (`GetCurrencyListInfo`...) are not in yet.
 
-Not yet: the character model and portraits, the stats (`UnitStat`...); T-0368: the item lock
-(`ITEM_LOCK_CHANGED`, item +0x394), the bank, `USE_BIND_CONFIRM`, readable and wrapped items, item functions by
-name.
+T-0368: the in-flight item lock (item +0x394; `ITEM_LOCK_CHANGED`/`ITEM_LOCKED`/`ITEM_UNLOCKED`, released by a
+refusal's two guids or by the item moving), the bank, `USE_BIND_CONFIRM`, readable items, item functions by name.
+Not yet: the character model and portraits, the stats (`UnitStat`...), wrapped items' cursor branch and charters.
 
 ## What `ow::ui` does not do yet
 

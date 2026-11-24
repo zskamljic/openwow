@@ -135,6 +135,7 @@ public:
     [[nodiscard]] std::uint8_t partyLootThreshold() const override;
     [[nodiscard]] std::vector<net::GroupEvent> takeGroupEvents() override;
     [[nodiscard]] std::vector<std::uint64_t> takeGroupTargetClears() override;
+    [[nodiscard]] std::vector<ui::EventArg> itemLocation(std::uint64_t guid) const override;
     // Gossip (T-0334): the session's packets, npccache and sends; the "npc" unit; the reach check of 0x0051FDE0.
     [[nodiscard]] std::vector<std::optional<net::GossipMessage>> takeGossip() override;
     [[nodiscard]] NpcTextLookup npcText(std::uint32_t id, std::uint64_t npc) override;
@@ -286,6 +287,12 @@ public:
     [[nodiscard]] std::optional<bool> spellInRange(std::uint32_t spell, std::uint64_t unit) const override;
     [[nodiscard]] ui::SpellTextContext spellTextContext() const override;
     [[nodiscard]] bool wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) const override;
+    void sendItemTextQuery(std::uint64_t item) override;
+    void confirmBindOnUse() override;
+    void cancelBindOnUse() override;
+    void activateBanker(std::uint64_t guid) override;
+    [[nodiscard]] std::uint32_t itemEntryOf(std::uint64_t guid) const override;
+    void syncPacketState() override;
 
 private:
     void syncReputation() const;
@@ -387,6 +394,7 @@ private:
     // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
     void postCombatLog(ui::FrameScript& script, ui::FrameScript::Environment& env);
     void fireWorldEvents();
+    void fireStandingPartyInventoryEvents(ui::FrameScript& script);
     // update()'s minimap mouse-over (T-0494; orig: CGMinimapFrame 0x0057C720): shows the hovered blip's name in
     // GameTooltip, anchored at the cursor, and hides it again once the mouse leaves that blip.
     void updateMinimapTooltip();

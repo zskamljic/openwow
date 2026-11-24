@@ -98,10 +98,12 @@ An item slot (action type 0x80, the item's entry) goes through UseAction's body 
 - **Which item:** Item.dbc's InventoryType 0 (not wearable) -> the first carried one (`0x00754A20` over
   `0x007546F0`'s walk: the inventory slots in order, into each bag as its slot 19..22 comes, so the bags before the
   backpack 23..38). Wearable -> the worn one is used (a trinket); one only in the bags is put on instead
-  (`0x006DFEE0`, not done by us). None carried: nothing happens.
+  (`0x006DFEE0`; `SpellBar::useItem` still logs this as not done). None carried: nothing happens.
 - **Which spell** (`0x00707C60`): the first of the item's five ItemStats spells whose trigger is 0 (ON_USE); with
   none, an enchantment's use spell (not done). An item without one may still open (ITEM_FLAG_HAS_LOOT 0x4,
-  CMSG_OPEN_ITEM), unwrap (0x200) or be a charter (0x2000) in `0x00708C20` - not done.
+  CMSG_OPEN_ITEM), unwrap (ItemStats flags 0x200, cursor branch 0x006D67E0 or CMSG_OPEN_ITEM 0x006DCE70) or be a
+  charter (0x2000) in `0x00708C20` - not done by us. T-0368 added the readable-item branch (page text or
+  ITEM_FIELD_FLAGS 0x200 -> `CMSG_ITEM_TEXT_QUERY`) and the bind-on-use confirmation to `SpellBar::useItemAt`.
 - **The checks** are the spell's (Spell_C_CastSpell), with the item: ITEM_FLAG_NO_REAGENT_COST (0x10000000) skips the
   reagents, and a LEARN_SPELL effect with EffectTriggerSpell 0 teaches the item's spell with trigger 6 (a tome or a
   recipe; `0x00739650`), so a known one says ERR_SPELL_ALREADY_KNOWN_S.

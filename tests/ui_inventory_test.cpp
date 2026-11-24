@@ -145,6 +145,16 @@ struct BagWorld : ow::ui::GameWorld {
     void setAction(std::size_t slot, std::uint32_t action) override { bar.at(slot) = action; }
     const ow::db::Database* db = nullptr;
     const ow::db::Database* database() const override { return db; }
+    // The item text/bank answers (T-0368). The world keeps the state; the app owns the session's packets.
+    std::vector<std::uint64_t> textQueries;
+    [[nodiscard]] std::vector<ow::ui::EventArg> itemLocation(std::uint64_t guid) const override {
+        return ow::ui::itemEventArgs(*this, guid);
+    }
+    void sendItemTextQuery(std::uint64_t guid) override { textQueries.push_back(guid); }
+    [[nodiscard]] std::uint32_t itemEntryOf(std::uint64_t guid) const override {
+        const auto* object = manager.find(guid);
+        return object != nullptr ? object->u32(uf::OBJECT_FIELD_ENTRY) : 0;
+    }
 };
 
 struct BagUi : UiFixture {
@@ -413,6 +423,96 @@ TEST_CASE("bags: the inventory events") {
     CHECK(events[0].name == "PLAYER_EQUIPMENT_CHANGED");
     CHECK(events[0].args == std::vector<ow::ui::EventArg>{16.0});
     CHECK(events[1].name == "PLAYER_MONEY");
+}
+
+TEST_CASE("bags: an item is locked while in flight and unlocks on the answer (T-0368)") {
+    BagUi ui;
+    ui.files["T.toc"] = "A.lua\n";
+    ui.files["A.lua"] =
+        "seen = '' local f = CreateFrame('Frame') "
+        "f:RegisterEvent('ITEM_LOCK_CHANGED') f:RegisterEvent('ITEM_LOCKED') f:RegisterEvent('ITEM_UNLOCKED') "
+        "f:SetScript('OnEvent', function(_, e, a, b) seen = seen .. e .. ':' .. tostring(a) .. ',' .. "
+        "tostring(b) .. ';' end)";
+    ui.load("T.toc");
+    CHECK(ui.eval("out = tostring(IsContainerItemLocked(0,4)) .. tostring(IsInventoryItemLocked(16))") == "nilnil");
+    // PickupContainerItem sets the item's +0x394 bit and the events name the bag and 1-based slot.
+    CHECK(ui.eval("PickupContainerItem(0,4) out = tostring(IsContainerItemLocked(0,4)) .. "
+                  "tostring(CursorHasItem())") == "11");
+    ui.script->update(0.0f);
+    CHECK(ui.global("seen") == "ITEM_LOCK_CHANGED:0,4;ITEM_LOCKED:0,4;");
+    CHECK(ui.eval("local t,c,l = GetContainerItemInfo(0,4) out = tostring(l)") == "1");
+    // The server's answer names the guids it left alone; a worn item's event names its inventory slot.
+    ui.world.lockItem(kSword);
+    ui.eval("ClearCursor()");
+    ui.world.unlockItem(kPotions);
+    ui.world.unlockItem(kSword);
+    ui.script->update(0.0f);
+    CHECK(ui.eval("out = tostring(IsContainerItemLocked(0,4)) .. tostring(IsInventoryItemLocked(16))") == "nilnil");
+    CHECK(ui.global("seen") == "ITEM_LOCK_CHANGED:0,4;ITEM_LOCKED:0,4;"
+                               "ITEM_LOCK_CHANGED:16,nil;ITEM_LOCKED:16,nil;"
+                               "ITEM_LOCK_CHANGED:0,4;ITEM_UNLOCKED:0,4;"
+                               "ITEM_LOCK_CHANGED:16,nil;ITEM_UNLOCKED:16,nil;");
+}
+
+TEST_CASE("bags: a field change unlocks only the item that moved (T-0368)") {
+    BagWorld w;
+    w.lockItem(kPotions);
+    w.lockItem(kSword);
+    REQUIRE(w.lockedItems().size() == 2);
+    w.place(26, 0);
+    w.place(27, kPotions); // the potions move from slot 26 to 27; the sword stays where it is
+    w.unlockMovedItems();
+    CHECK_FALSE(w.itemLocked(kPotions));
+    CHECK(w.itemLocked(kSword));
+    CHECK(w.takeItemEvents().size() == 6); // two lock pairs, then the moved item's unlock pair
+}
+
+TEST_CASE("bags: a readable item opens the ItemTextFrame (T-0368)") {
+    BagUi ui;
+    ui.files["T.toc"] = "A.lua\n";
+    ui.files["A.lua"] =
+        "seen = '' local f = CreateFrame('Frame') "
+        "f:RegisterEvent('ITEM_TEXT_BEGIN') f:RegisterEvent('ITEM_TEXT_READY') f:RegisterEvent('ITEM_TEXT_CLOSED') "
+        "f:SetScript('OnEvent', function(_, e) seen = seen .. e .. ';' end)";
+    ui.load("T.toc");
+    ui.world.queryItemText(kPotions);
+    REQUIRE(ui.world.textQueries == std::vector<std::uint64_t>{kPotions});
+    ui.script->update(0.0f);
+    CHECK(ui.global("seen") == "ITEM_TEXT_BEGIN;");
+    CHECK(ui.eval("out = ItemTextGetItem() .. '|' .. tostring(ItemTextGetMaterial()) .. '|' .. "
+                  "tostring(ItemTextGetCreator())") == "Minor Healing Potion|nil|nil");
+    ui.world.receiveItemText(kPotions, "A page to read", false);
+    ui.script->update(0.0f);
+    CHECK(ui.global("seen") == "ITEM_TEXT_BEGIN;ITEM_TEXT_READY;");
+    CHECK(ui.eval("out = ItemTextGetText() .. '|' .. ItemTextGetPage() .. '|' .. tostring(ItemTextHasNextPage())") ==
+          "A page to read|1|nil");
+    CHECK(ui.eval("ItemTextNextPage() ItemTextPrevPage() out = ItemTextGetPage()") == "1");
+    CHECK(ui.eval("CloseItemText() out = ItemTextGetText()") == "");
+    ui.script->update(0.0f);
+    CHECK(ui.global("seen") == "ITEM_TEXT_BEGIN;ITEM_TEXT_READY;ITEM_TEXT_CLOSED;");
+}
+
+TEST_CASE("bags: the banker opens the bank bags and closing it clears them (T-0368)") {
+    constexpr std::uint64_t kBankBag = 0x4000000000000106ull;
+    BagUi ui;
+    ui.files["T.toc"] = "A.lua\n";
+    ui.files["A.lua"] = "seen = '' local f = CreateFrame('Frame') "
+                        "f:RegisterEvent('BANKFRAME_OPENED') f:RegisterEvent('BANKFRAME_CLOSED') "
+                        "f:SetScript('OnEvent', function(_, e) seen = seen .. e .. ';' end)";
+    ui.load("T.toc");
+    CHECK(ui.eval("out = GetContainerNumSlots(5)") == "0"); // Container_BagGuid 0x005D6F20 refuses it
+    ui.world.setBanker(0xF130000000000123ull);
+    ui.script->update(0.0f);
+    CHECK(ui.global("seen") == "BANKFRAME_OPENED;");
+    ui.world.add(kBankBag, ow::net::ObjectTypeId::Container);
+    ui.world.set(kBankBag, uf::OBJECT_FIELD_ENTRY, 4496);
+    ui.world.set(kBankBag, uf::ITEM_FIELD_STACK_COUNT, 1);
+    ui.world.set(kBankBag, uf::CONTAINER_FIELD_NUM_SLOTS, 6);
+    ui.world.place(67, kBankBag); // bank bag id 5 lives in inventory slot 67
+    CHECK(ui.eval("out = GetContainerNumSlots(5)") == "6");
+    CHECK(ui.eval("CloseBankFrame() out = GetContainerNumSlots(5)") == "0");
+    ui.script->update(0.0f);
+    CHECK(ui.global("seen") == "BANKFRAME_OPENED;BANKFRAME_CLOSED;");
 }
 
 // The client loads the add-ons that are not load-on-demand at start (0x005F84A0): of the shipped ones that is

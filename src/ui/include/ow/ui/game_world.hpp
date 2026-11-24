@@ -26,6 +26,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -883,6 +885,144 @@ public:
     [[nodiscard]] virtual bool wearsItemFor(std::int32_t /*itemClass*/, std::uint32_t /*subClassMask*/) const {
         return false;
     }
+
+    // --- item state (T-0368; docs/re/ui.md "Bags") ---------------------------------------------------------
+    // The client's item lock is a bit on the object (+0x394), not a separate table (Item_LockByGuid 0x00513740,
+    // Item_UnlockByGuid 0x00513770). We keep the guids here so the bank, the server and the Lua functions all
+    // see the same in-flight items. The events are drained once a frame by FrameScript::update, as the app
+    // drains the field events; the Lua handlers then get the client's "%d"/"%d%d" arguments.
+    struct ItemEvent {
+        enum class Kind : std::uint8_t {
+            LockChanged,
+            Locked,
+            Unlocked,
+            TextBegin,
+            TextReady,
+            TextClosed,
+            BankOpened,
+            BankClosed,
+        };
+        Kind kind = Kind::LockChanged;
+        std::uint64_t guid = 0;
+    };
+    [[nodiscard]] bool itemLocked(std::uint64_t guid) const { return m_lockedItems.contains(guid); }
+    /// The bag and 1-based slot the itemEventArgs would name now (empty when it is nowhere in our bags).
+    /// The app implements it with ow::ui::itemEventArgs; the lock remembers it so a bag update releases only
+    /// the items that actually moved (Player_OnInventorySlotChanged 0x006DEDD0), not everything in flight.
+    [[nodiscard]] virtual std::vector<EventArg> itemLocation(std::uint64_t /*guid*/) const { return {}; }
+    void lockItem(std::uint64_t guid) {
+        if (guid != 0 && m_lockedItems.insert(guid).second) {
+            m_lockedAt[guid] = itemLocation(guid);
+            m_itemEvents.push_back({.kind = ItemEvent::Kind::LockChanged, .guid = guid});
+            m_itemEvents.push_back({.kind = ItemEvent::Kind::Locked, .guid = guid});
+        }
+    }
+    void unlockItem(std::uint64_t guid) {
+        if (guid != 0 && m_lockedItems.erase(guid) != 0) {
+            m_lockedAt.erase(guid);
+            m_itemEvents.push_back({.kind = ItemEvent::Kind::LockChanged, .guid = guid});
+            m_itemEvents.push_back({.kind = ItemEvent::Kind::Unlocked, .guid = guid});
+        }
+    }
+    [[nodiscard]] std::vector<std::uint64_t> lockedItems() const {
+        return {m_lockedItems.begin(), m_lockedItems.end()};
+    }
+    void unlockMovedItems() {
+        for (const std::uint64_t guid : lockedItems()) {
+            const auto at = m_lockedAt.find(guid);
+            if (at != m_lockedAt.end() && itemLocation(guid) != at->second) {
+                unlockItem(guid);
+            }
+        }
+    }
+    [[nodiscard]] std::vector<ItemEvent> takeItemEvents() { return std::exchange(m_itemEvents, {}); }
+    /// No-argument events raised by the app's item code (USE_BIND_CONFIRM), drained with the field events.
+    void queueGenericEvent(std::string name) { m_genericEvents.push_back(std::move(name)); }
+    [[nodiscard]] std::vector<std::string> takeGenericEvents() { return std::exchange(m_genericEvents, {}); }
+    /// Once a frame, before the UI drains its events: the app moves the session's packet answers here (T-0368).
+    virtual void syncPacketState() {}
+
+    /// The banker currently talked to (g_bankerGuid 0x00BEB9A0); 0 when the bank is closed.
+    [[nodiscard]] std::uint64_t banker() const { return m_banker; }
+    /// CMSG_BANKER_ACTIVATE (0x1B7) for a gossip option with the banker icon (T-0368). The server answers with
+    /// SMSG_BANKER_ACTIVATE, which calls setBanker().
+    virtual void activateBanker(std::uint64_t /*guid*/) {}
+    void setBanker(std::uint64_t guid) {
+        if (m_banker == guid) {
+            return;
+        }
+        m_banker = guid;
+        m_itemEvents.push_back(
+            {.kind = guid != 0 ? ItemEvent::Kind::BankOpened : ItemEvent::Kind::BankClosed, .guid = guid});
+    }
+
+    /// ItemTextFrame's page (0-based), text and the flags of SMSG_ITEM_TEXT_QUERY_RESPONSE (0x244).
+    struct ItemTextState {
+        std::uint64_t guid = 0;
+        std::uint32_t entry = 0;
+        std::string text;
+        std::uint8_t page = 0;
+        bool hasNext = false;
+        std::uint32_t material = 0;
+    };
+    [[nodiscard]] const ItemTextState& itemText() const { return m_itemText; }
+    /// Asks for an item's text (ITEM_TEXT_BEGIN, then ITEM_TEXT_READY on the server's answer).
+    void queryItemText(std::uint64_t guid) {
+        if (guid == 0) {
+            return;
+        }
+        m_itemText = {};
+        m_itemText.guid = guid;
+        m_itemText.entry = itemEntryOf(guid);
+        if (const auto* stats = item(m_itemText.entry); stats != nullptr) {
+            m_itemText.material = stats->pageMaterial;
+        }
+        m_itemEvents.push_back({.kind = ItemEvent::Kind::TextBegin, .guid = guid});
+        sendItemTextQuery(guid);
+    }
+    /// CMSG_ITEM_TEXT_QUERY (0xAD: the item's guid), sent by the app over the session.
+    virtual void sendItemTextQuery(std::uint64_t /*guid*/) {}
+    /// The cache entry of the item with this guid (0 when it is gone), for ItemTextGetItem and its material.
+    [[nodiscard]] virtual std::uint32_t itemEntryOf(std::uint64_t /*guid*/) const { return 0; }
+    /// The static popup's OK (ConfirmBindOnUse, 0x00510DB0): reuses the item waiting for confirmation.
+    virtual void confirmBindOnUse() {}
+    /// ClearCursor drops a bind-on-use confirmation that was waiting (0x00519280).
+    virtual void cancelBindOnUse() {}
+    /// The server's answer: the text is now readable (ITEM_TEXT_READY, 0x00635A40).
+    void receiveItemText(std::uint64_t guid, std::string text, bool hasNext) {
+        if (guid != m_itemText.guid) {
+            return;
+        }
+        m_itemText.text = std::move(text);
+        m_itemText.hasNext = hasNext;
+        m_itemText.page = 0;
+        m_itemEvents.push_back({.kind = ItemEvent::Kind::TextReady, .guid = guid});
+    }
+    void nextItemTextPage() {
+        if (m_itemText.hasNext) {
+            ++m_itemText.page;
+        }
+    }
+    void prevItemTextPage() {
+        if (m_itemText.page > 0) {
+            --m_itemText.page;
+        }
+    }
+    void closeItemText() {
+        if (m_itemText.guid == 0) {
+            return;
+        }
+        m_itemText = {};
+        m_itemEvents.push_back({.kind = ItemEvent::Kind::TextClosed, .guid = 0});
+    }
+
+private:
+    std::unordered_set<std::uint64_t> m_lockedItems;
+    std::unordered_map<std::uint64_t, std::vector<EventArg>> m_lockedAt;
+    std::vector<ItemEvent> m_itemEvents;
+    std::vector<std::string> m_genericEvents;
+    ItemTextState m_itemText;
+    std::uint64_t m_banker = 0;
 };
 
 /// The vehicle event names, as FrameScript_InitGameEventNames 0x00608880 names the ids (0x24B..0x24F, 0x290).

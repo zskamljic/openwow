@@ -95,6 +95,15 @@ public:
     void pressItem(const net::ItemPlace& place, std::string_view refusal) {
         m_pressedItem = PressedItem{.place = place, .refusal = std::string(refusal)};
     }
+    // ConfirmBindOnUse (T-0368): an item that binds on use waits here after firing USE_BIND_CONFIRM, with the
+    // target the click named. The original keeps the guid and the target at 0x00CA1138/0x00CA1128 and reuses
+    // them in Item_Use with confirmed = 1 (0x007093F0). A cancellation drops the pending use.
+    void confirmBindOnUse(client::Session& session, world::PlayerController* player);
+    void cancelBindOnUse() { m_pendingBind.reset(); }
+    [[nodiscard]] bool bindOnUsePending() const { return m_pendingBind.has_value(); }
+    // No-argument UI events raised from the item code (USE_BIND_CONFIRM, 0x111), drained by GameUi.
+    [[nodiscard]] std::vector<std::string> takeUiEvents() { return std::exchange(m_uiEvents, {}); }
+
     // A spell that is not on the bar, as a click on it in the spellbook casts it (--cast-spell-after).
     void pressSpell(std::uint32_t spellId) { m_pressedSpell = spellId; }
     // Turns a spell's aura off (orig: 0x00802F80): a companion's critter is dismissed; the player's aura is
@@ -262,7 +271,7 @@ private:
     void useItem(client::Session& session, world::PlayerController* player, std::uint32_t entry, const Target& target);
     // An item used where it lies (orig: Item_Use 0x00708C20, from UseContainerItem and UseInventoryItem).
     void useItemAt(client::Session& session, world::PlayerController* player, const net::ItemPlace& place,
-                   std::string_view refusal, const Target& target);
+                   std::string_view refusal, const Target& target, bool confirmed = false);
     // cast()'s end for a spell that waits for an item or a place (m_targeting); true when it waits.
     bool waitForTarget(const SpellInfo& info, const std::optional<ItemCast>& item);
     // A HELD_ITEM_ONLY spell's weapon (orig: 0x0080C790): the wielded weapon it goes on, 0 for none (the cast waits for
@@ -356,6 +365,13 @@ private:
         std::string refusal;
     };
     std::optional<PressedItem> m_pressedItem; // pressItem()
+    struct PendingBind {
+        net::ItemPlace place;
+        std::string refusal;
+        Target target;
+    };
+    std::optional<PendingBind> m_pendingBind; // USE_BIND_CONFIRM's item (T-0368)
+    std::vector<std::string> m_uiEvents;      // events for GameUi to fire
     struct PressedItemTarget {
         std::uint64_t guid = 0;
         ItemClick how = ItemClick::Click;

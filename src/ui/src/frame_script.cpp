@@ -449,7 +449,40 @@ void FrameScript::update(float elapsed) {
         }
     }
     stepAnimations(elapsed);
+    stepItemEvents();
     stepCooldowns();
+}
+
+// orig: Item_LockByGuid 0x00513740 / Item_UnlockByGuid 0x00513770 and their 0x0060BFE0 event formatter;
+// ITEM_TEXT_BEGIN/READY/CLOSED (0x114/0x116/0x117) and BANKFRAME_OPENED/CLOSED (T-0368).
+void FrameScript::stepItemEvents() {
+    GameWorld* world = m_environment.world;
+    if (world == nullptr) {
+        return;
+    }
+    for (const auto& e : world->takeItemEvents()) {
+        using Kind = GameWorld::ItemEvent::Kind;
+        switch (e.kind) {
+        case Kind::LockChanged:
+        case Kind::Locked:
+        case Kind::Unlocked: {
+            const auto args = itemEventArgs(*world, e.guid);
+            const char* name = "ITEM_UNLOCKED";
+            if (e.kind == Kind::LockChanged) {
+                name = "ITEM_LOCK_CHANGED";
+            } else if (e.kind == Kind::Locked) {
+                name = "ITEM_LOCKED";
+            }
+            fireEvent(name, args);
+            break;
+        }
+        case Kind::TextBegin: fireEvent("ITEM_TEXT_BEGIN"); break;
+        case Kind::TextReady: fireEvent("ITEM_TEXT_READY"); break;
+        case Kind::TextClosed: fireEvent("ITEM_TEXT_CLOSED"); break;
+        case Kind::BankOpened: fireEvent("BANKFRAME_OPENED"); break;
+        case Kind::BankClosed: fireEvent("BANKFRAME_CLOSED"); break;
+        }
+    }
 }
 
 // Pushes the `requested` argument a group's OnStop/OnFinished takes and runs it.

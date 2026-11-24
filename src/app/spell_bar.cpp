@@ -1265,13 +1265,14 @@ void SpellBar::castAt(client::Session& session, world::PlayerController* player,
 
 // orig: Item_Use @ 0x00708C20 (docs/re/ui.md "Using items"). In the client's order: a bag or an item the cache lacks
 // does nothing; a quest starter offers its quest; an item the player may not use is refused (`refusal`); a lootable
-// one is opened; one with a use spell casts it - where it is worn when Item.dbc gives it an inventory type, else
-// ERR_MUST_EQUIP_ITEM. Not done, each logged and nothing sent: a wrapped item (flags 0x200), page text (the
-// ItemTextFrame), a charter (0x2000) and a bind-on-use item not yet bound (USE_BIND_CONFIRM). Not checked: the
-// arena's item rules, lost control (ERR_CLIENT_LOCKED_OUT), a use-spell enchantment and its skill, durability and
-// disarm for a worn item, no charges left, leaving a shapeshift form.
+// one is opened; a readable one (page text or ITEM_FIELD_FLAGS 0x200) asks for its text (ITEM_TEXT_BEGIN), and a
+// bind-on-use one not yet bound waits for USE_BIND_CONFIRM; one with a use spell casts it - where it is worn when
+// Item.dbc gives it an inventory type, else ERR_MUST_EQUIP_ITEM. Not done, each logged and nothing sent: an empty
+// wrapper (ItemStats flags 0x200) and a charter (0x2000). Not checked: the arena's item rules, lost control
+// (ERR_CLIENT_LOCKED_OUT), a use-spell enchantment and its skill, durability and disarm for a worn item, no charges
+// left, leaving a shapeshift form.
 void SpellBar::useItemAt(client::Session& session, world::PlayerController* player, const net::ItemPlace& place,
-                         std::string_view refusal, const Target& target) {
+                         std::string_view refusal, const Target& target, bool confirmed) {
     namespace uf = net::uf;
     constexpr std::uint32_t kTypeContainer = 0x4; // OBJECT_FIELD_TYPE
     constexpr std::uint32_t kWrapper = 0x200;     // ItemStats flags
@@ -1305,7 +1306,9 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
         return;
     }
     if (stats->pageText != 0 || (itemFlags & kReadable) != 0) {
-        log::info("spellbar: {} has text to read, which is not shown yet", stats->name);
+        // orig: Item_Use 0x00708C20 calls FUN_0058A1A0 with the item's guid; it fires ITEM_TEXT_BEGIN (0x114)
+        // and sends CMSG_ITEM_TEXT_QUERY (0xAD) unless the item is being translated (T-0368).
+        session.queryItemText(place.guid);
         return;
     }
     if ((stats->flags & kHasLoot) != 0) {
@@ -1327,10 +1330,15 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
         error(m_book.text("ERR_MUST_EQUIP_ITEM"), now);
         return;
     }
-    if (stats->bonding == kBindOnUse && (itemFlags & kSoulbound) == 0) {
-        log::info("spellbar: {} binds when used, which is not asked about yet", stats->name);
+    if (stats->bonding == kBindOnUse && (itemFlags & kSoulbound) == 0 && !confirmed) {
+        // orig: 0x00708C20 keeps the item and the target at 0x00CA1138/0x00CA1128, fires USE_BIND_CONFIRM
+        // (0x111), and ConfirmBindOnUse (0x007093F0) calls it again with confirmed = 1 (T-0368).
+        m_pendingBind = PendingBind{.place = place, .refusal = std::string(refusal), .target = target};
+        m_uiEvents.emplace_back("USE_BIND_CONFIRM");
+        log::debug("spellbar: {} binds when used, waiting for confirmation", stats->name);
         return;
     }
+    m_pendingBind.reset();
     cast(session, player, spellId, target,
          ItemCast{.place = place, .flags = stats->flags, .learns = learnedSpell(*stats), .entry = entry});
 }
@@ -1421,6 +1429,13 @@ bool SpellBar::boundForGood(const client::Session& session, const object::Object
 void SpellBar::prompt(std::string event, std::vector<std::string> args, std::uint64_t item) {
     m_enchantItem = item;
     m_itemPrompt = ItemPrompt{.event = std::move(event), .args = std::move(args)};
+}
+
+void SpellBar::confirmBindOnUse(client::Session& session, world::PlayerController* player) {
+    const auto pending = std::exchange(m_pendingBind, std::nullopt);
+    if (pending) {
+        useItemAt(session, player, pending->place, pending->refusal, pending->target, true);
+    }
 }
 
 bool SpellBar::targetingItem() const {

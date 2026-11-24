@@ -427,6 +427,8 @@ private:
     /// Advances the playing AnimationGroups by `elapsed`, applies their animations to the parent object
     /// and fires their scripts (orig: CSimpleAnimScript::OnUpdate 0x0049A8F0, T-0337).
     void stepAnimations(float elapsed);
+    /// Drains the world's item/bank/text events into the client's Lua events (T-0368).
+    void stepItemEvents();
     void stepAnimationGroup(AnimationGroup& group, float elapsed);
     /// Returns false while the animation is waiting on its start delay or looping.
     bool stepAnimation(Animation& animation, float elapsed, AnimationGroup* group);

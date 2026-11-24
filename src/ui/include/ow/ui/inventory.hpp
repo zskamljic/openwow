@@ -53,6 +53,9 @@ struct ItemPlace {
 [[nodiscard]] const object::Object* itemAt(const GameWorld& world, ItemPlace place);
 /// The bag item of container 1..11 (orig: the list 0x00C23540); 0 for none.
 [[nodiscard]] std::uint64_t bagItem(const GameWorld& world, int bag);
+/// The client's arguments for an item-lock event (0x0060BFE0): a worn slot as one number, a bag item as the
+/// Lua bag id and its 1-based slot. Empty when the item is not in an inventory or bag slot we can name.
+[[nodiscard]] std::vector<EventArg> itemEventArgs(const GameWorld& world, std::uint64_t guid);
 
 /// The item on the cursor (orig: 0x00513680 and friends): where it was picked up from. The client locks it there
 /// (item +0x394 bit 0) until it is put down.

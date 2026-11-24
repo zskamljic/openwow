@@ -40,11 +40,49 @@ std::uint64_t containerSlotGuid(const object::Object& bag, int slot) {
 
 std::uint64_t bagItem(const GameWorld& world, int bag) {
     const auto* player = self(world);
-    // The bank's bags (5..11) only while a bank is open (orig: 0x005D6F20 tests the banker 0x00BEB9A0): none yet.
-    if (player == nullptr || bag < 1 || bag > 4) {
+    // The bank's bags (5..11) only while a bank is open (orig: 0x005D6F20 tests the banker 0x00BEB9A0).
+    if (player == nullptr || bag < 1 || bag > 11 || (bag > 4 && world.banker() == 0)) {
         return 0;
     }
     return slotGuid(*player, bagSlot(bag));
+}
+
+std::vector<EventArg> itemEventArgs(const GameWorld& world, std::uint64_t guid) {
+    const auto* player = self(world);
+    if (guid == 0 || player == nullptr) {
+        return {};
+    }
+    for (int slot = 0; slot < invslot::kCount; ++slot) {
+        if (slotGuid(*player, slot) != guid) {
+            continue;
+        }
+        if (slot < invslot::kPackStart) {
+            return {static_cast<double>(slot + 1)};
+        }
+        if (slot < invslot::kBankStart) {
+            return {0.0, static_cast<double>(slot - invslot::kPackStart + 1)};
+        }
+        if (slot < invslot::kBankBags) {
+            return {-1.0, static_cast<double>(slot - invslot::kBankStart + 1)};
+        }
+        if (slot < invslot::kKeyring) {
+            return {-1.0, static_cast<double>(slot - invslot::kBankStart + 1)};
+        }
+        return {-2.0, static_cast<double>(slot - invslot::kKeyring + 1)};
+    }
+    for (int bag = 1; bag <= 11; ++bag) {
+        const auto* container = world.objects().find(bagItem(world, bag));
+        if (container == nullptr) {
+            continue;
+        }
+        const int size = static_cast<int>(container->u32(uf::CONTAINER_FIELD_NUM_SLOTS));
+        for (int slot = 0; slot < size; ++slot) {
+            if (containerSlotGuid(*container, slot) == guid) {
+                return {static_cast<double>(bag), static_cast<double>(slot + 1)};
+            }
+        }
+    }
+    return {};
 }
 
 int containerSize(const GameWorld& world, int bag) {
@@ -53,7 +91,7 @@ int containerSize(const GameWorld& world, int bag) {
     }
     switch (bag) {
     case 0: return kBackpackSize;
-    case -1: return kBankSize;
+    case -1: return kBankSize; // orig: Script_GetContainerNumSlots 0x005D74A0 answers the constant, bank open or not
     case -2: return kKeyringSize;
     default: break;
     }

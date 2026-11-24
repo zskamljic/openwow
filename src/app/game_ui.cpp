@@ -1747,6 +1747,34 @@ bool HudWorld::wearsItemFor(std::int32_t itemClass, std::uint32_t subClassMask) 
     return false;
 }
 
+void HudWorld::sendItemTextQuery(std::uint64_t item) { m_session->queryItemText(item); }
+
+std::vector<ui::EventArg> HudWorld::itemLocation(std::uint64_t guid) const { return ui::itemEventArgs(*this, guid); }
+
+void HudWorld::confirmBindOnUse() { m_hud->spellBar().confirmBindOnUse(*m_session, nullptr); }
+void HudWorld::cancelBindOnUse() { m_hud->spellBar().cancelBindOnUse(); }
+void HudWorld::activateBanker(std::uint64_t guid) { m_session->activateBanker(guid); }
+
+std::uint32_t HudWorld::itemEntryOf(std::uint64_t guid) const {
+    const auto* object = m_session->objects().find(guid);
+    return object != nullptr ? object->u32(net::uf::OBJECT_FIELD_ENTRY) : 0;
+}
+
+void HudWorld::syncPacketState() {
+    for (const std::uint64_t banker : m_session->takeBankers()) {
+        setBanker(banker);
+    }
+    for (const auto& text : m_session->takeItemTexts()) {
+        receiveItemText(text.item, text.text, text.more);
+    }
+    for (const std::uint64_t guid : m_session->takeItemUnlocks()) {
+        unlockItem(guid);
+    }
+    for (const auto& event : m_hud->spellBar().takeUiEvents()) {
+        queueGenericEvent(event);
+    }
+}
+
 std::expected<std::unique_ptr<GameUi>, std::string>
 GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
                core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
@@ -2127,12 +2155,9 @@ void GameUi::postCombatLog(ui::FrameScript& script, ui::FrameScript::Environment
     }
 }
 
-void GameUi::fireWorldEvents() {
-    auto& script = m_ui->script();
+void GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
     auto& env = script.environment();
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
-
-    postCombatLog(script, env);
 
     // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
     if (const std::uint64_t target = m_world->target(); target != m_target) {
@@ -2175,7 +2200,33 @@ void GameUi::fireWorldEvents() {
     for (const auto& e : m_unitEvents.poll(*m_world)) {
         script.fireEvent(e.name, std::span(&e.unit, 1));
     }
-    fireAll(script, m_inventoryEvents.poll(*m_world));
+    // A successful move shows up as the bag/equipment field changing; that ends the in-flight lock of the item
+    // that moved (Player_OnInventorySlotChanged 0x006DEDD0). Other items still in flight stay locked; a refusal's
+    // two guids were unlocked in syncPacketState (T-0368).
+    const auto inventoryEvents = m_inventoryEvents.poll(*m_world);
+    if (std::ranges::any_of(inventoryEvents, [](const ui::InventoryWatch::Event& e) {
+            return e.name == "BAG_UPDATE" || e.name == "PLAYER_EQUIPMENT_CHANGED" ||
+                   e.name == "PLAYERBANKSLOTS_CHANGED";
+        })) {
+        m_world->unlockMovedItems();
+    }
+    fireAll(script, inventoryEvents);
+}
+
+void GameUi::fireWorldEvents() {
+    auto& script = m_ui->script();
+    auto& env = script.environment();
+    const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
+
+    postCombatLog(script, env);
+
+    // The bank, item text, unlocks and the bind-on-use question all come from the session and the item code
+    // (T-0368); the app moves them into the world once a frame, before the UI drains its events.
+    m_world->syncPacketState();
+    for (const auto& event : m_world->takeGenericEvents()) {
+        script.fireEvent(event);
+    }
+    fireStandingPartyInventoryEvents(script);
     fireVehicleEvents(script, *m_world, m_actionEvents);
     fireAll(script, env.loot.sync(*m_world), true);
     fireGroupLootEvents(script, *m_world);

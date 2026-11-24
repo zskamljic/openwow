@@ -130,6 +130,33 @@ std::string_view inventoryErrorKey(std::uint8_t error) {
     return error < kInventoryErrors.size() ? kInventoryErrors[error] : "ERR_BAG_FULL";
 }
 
+std::vector<std::uint8_t> buildItemTextQuery(std::uint64_t item) {
+    core::ByteWriter w;
+    w.put(item);
+    return std::move(w).data();
+}
+
+std::expected<ItemTextResponse, std::string> parseItemTextResponse(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    ItemTextResponse out;
+    out.more = r.getOr<std::uint8_t>(0) != 0;
+    if (!r.ok()) {
+        return std::unexpected("truncated item text response");
+    }
+    if (out.more) {
+        return out; // the client's handler stops at the flag (0x00635A40)
+    }
+    out.item = r.getOr<std::uint64_t>(0);
+    while (r.ok()) {
+        const auto c = r.getOr<std::uint8_t>(0);
+        if (c == 0) {
+            return out;
+        }
+        out.text.push_back(static_cast<char>(c));
+    }
+    return std::unexpected("item text is not NUL-terminated");
+}
+
 std::expected<InventoryChangeFailure, std::string> parseInventoryChangeFailure(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     InventoryChangeFailure out;

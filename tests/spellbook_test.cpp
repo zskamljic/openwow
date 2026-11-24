@@ -308,6 +308,56 @@ void deliverFailure(ow::test::SessionFixture& f, std::uint32_t spell, std::uint8
     f.deliver(ow::net::opcode::SMSG_CAST_FAILED, std::move(w).data());
 }
 
+// SMSG_ITEM_QUERY_SINGLE_RESPONSE with the fields Item_Use (0x00708C20) reads (T-0368). Written in the wire
+// layout of parseItemQueryResponse, with an on-use spell and the bonding/page-text flags the test needs.
+std::vector<std::uint8_t> itemRecord(std::uint32_t entry, std::string_view name, std::uint32_t bonding,
+                                     std::uint32_t spell, std::uint32_t pageText = 0) {
+    ow::core::ByteWriter w;
+    w.put(entry).put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::int32_t{-1});
+    w.cstring(name);
+    for (int i = 0; i < 3; ++i) {
+        w.cstring(""); // names 2..4
+    }
+    for (int i = 0; i < 18; ++i) {
+        w.put(std::uint32_t{0}); // displayId .. requiredReputationRank
+    }
+    w.put(std::int32_t{1}).put(std::int32_t{1}).put(std::uint32_t{0}).put(std::uint32_t{0});
+    w.put(std::uint32_t{0}).put(std::uint32_t{0}); // scaling distribution and value
+    for (int i = 0; i < 2; ++i) {
+        w.put(0.0f).put(0.0f).put(std::uint32_t{0}); // damage
+    }
+    for (int i = 0; i < 7; ++i) {
+        w.put(std::uint32_t{0}); // armor and resistances
+    }
+    w.put(std::uint32_t{0}).put(std::uint32_t{0}).put(0.0f); // delay, ammoType, rangedModRange
+    for (int i = 0; i < 5; ++i) {
+        w.put(i == 0 ? spell : std::uint32_t{0})
+            .put(std::uint32_t{0})
+            .put(std::int32_t{-1})
+            .put(std::int32_t{0})
+            .put(std::uint32_t{0})
+            .put(std::int32_t{0});
+    }
+    w.put(bonding).cstring("");
+    w.put(pageText);
+    for (int i = 0; i < 4; ++i) {
+        w.put(std::uint32_t{0}); // language, pageMaterial, startQuest, lockId
+    }
+    w.put(std::int32_t{0}); // material
+    for (int i = 0; i < 10; ++i) {
+        w.put(std::uint32_t{0}); // sheath .. totemCategory
+    }
+    for (int i = 0; i < 3; ++i) {
+        w.put(std::uint32_t{0}).put(std::uint32_t{0}); // sockets
+    }
+    w.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}); // socket bonus, gem, disenchant
+    w.put(0.0f);
+    for (int i = 0; i < 3; ++i) {
+        w.put(std::uint32_t{0}); // duration, limit category, holiday
+    }
+    return std::move(w).data();
+}
+
 } // namespace
 
 // Furious Howl's 40 s recovery is in Spell.dbc, so the pet's GO makes an entry on the pet list which
@@ -452,4 +502,63 @@ TEST_CASE("spellbar: a weapon imbue goes on the wielded weapon that takes it" * 
     CHECK(castWith({{0, 0, 0}, {kOff, 0, 0}}) == kOff);
     CHECK(castWith({{kMain, 1, 300}, {kOff, 0, 0, 2362}}) == kMain); // the shield is left out: the main hand alone
     CHECK_FALSE(castWith({}).has_value());
+}
+
+TEST_CASE("spellbar: a bind-on-use item asks before the cast (T-0368)" * doctest::skip(!ow::test::clientDir())) {
+    constexpr std::uint64_t kItem = 0x4000000000000301ull;
+    constexpr std::uint32_t kEntry = 990001;
+    constexpr std::uint32_t kFood = 433; // Food: a spell the bar can cast without a target
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    SpellBar bar(db, fs);
+    ow::test::SessionFixture f;
+    auto& s = f.session();
+    f.createStill(kItem, ow::net::ObjectTypeId::Item,
+                  {{ow::net::uf::OBJECT_FIELD_ENTRY, kEntry}, {ow::net::uf::ITEM_FIELD_STACK_COUNT, 1}});
+    f.deliver(ow::net::opcode::SMSG_ITEM_QUERY_SINGLE_RESPONSE, itemRecord(kEntry, "Bindable Food", 3, kFood));
+    REQUIRE(s.cachedItemStats(kEntry) != nullptr);
+
+    bar.pressItem({.bag = 255, .slot = 26, .guid = kItem}, "");
+    bar.update(s, nullptr, {});
+    CHECK(bar.bindOnUsePending());
+    CHECK(bar.takeUiEvents() == std::vector<std::string>{"USE_BIND_CONFIRM"});
+    CHECK(f.sent(ow::net::opcode::CMSG_CAST_SPELL).empty());
+    // ClearCursor gives the pending use up; a second click asks again, then the popup's OK casts it.
+    bar.cancelBindOnUse();
+    CHECK_FALSE(bar.bindOnUsePending());
+    bar.pressItem({.bag = 255, .slot = 26, .guid = kItem}, "");
+    bar.update(s, nullptr, {});
+    CHECK(bar.bindOnUsePending());
+    (void)bar.takeUiEvents();
+    bar.confirmBindOnUse(s, nullptr);
+    CHECK_FALSE(bar.bindOnUsePending());
+    CHECK(f.sent(ow::net::opcode::CMSG_USE_ITEM).size() == 1); // an item use goes as CMSG_USE_ITEM, not CAST_SPELL
+}
+
+TEST_CASE("spellbar: a readable item asks for its text instead of casting (T-0368)" *
+          doctest::skip(!ow::test::clientDir())) {
+    constexpr std::uint64_t kItem = 0x4000000000000302ull;
+    constexpr std::uint32_t kEntry = 990002;
+    constexpr std::uint32_t kFood = 433;
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    SpellBar bar(db, fs);
+    ow::test::SessionFixture f;
+    auto& s = f.session();
+    f.createStill(kItem, ow::net::ObjectTypeId::Item,
+                  {{ow::net::uf::OBJECT_FIELD_ENTRY, kEntry}, {ow::net::uf::ITEM_FIELD_STACK_COUNT, 1}});
+    f.deliver(ow::net::opcode::SMSG_ITEM_QUERY_SINGLE_RESPONSE, itemRecord(kEntry, "A Diary", 0, kFood, 1));
+    REQUIRE(s.cachedItemStats(kEntry) != nullptr);
+
+    bar.pressItem({.bag = 255, .slot = 26, .guid = kItem}, "");
+    bar.update(s, nullptr, {});
+    const auto queries = f.sent(ow::net::opcode::CMSG_ITEM_TEXT_QUERY);
+    REQUIRE(queries.size() == 1);
+    ow::core::ByteReader reader(queries[0]);
+    CHECK(reader.get<std::uint64_t>() == kItem); // the guid, as CMSG_ITEM_TEXT_QUERY 0xAD writes it
+    CHECK(f.sent(ow::net::opcode::CMSG_USE_ITEM).empty());
+    CHECK(f.sent(ow::net::opcode::CMSG_CAST_SPELL).empty());
+    CHECK_FALSE(bar.bindOnUsePending());
 }

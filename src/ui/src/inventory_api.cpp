@@ -102,10 +102,21 @@ int pushLink(lua_State* L, const Held& h) {
     return 1;
 }
 
-/// Locked: on the cursor (the client's item +0x394 bit 0, set while it is picked up or moving).
+void lockAt(lua_State* L, ItemPlace place, bool lockedNow);
+
+/// Locked: on the cursor, or in flight from a pick-up, auto-equip, sale, opening or trade (the client's item
+/// +0x394 bit 0, set by Item_LockByGuid 0x00513740; T-0368).
 bool locked(lua_State* L, std::optional<ItemPlace> place) {
+    if (!place) {
+        return false;
+    }
     const auto& cursor = owner(L).environment().cursor.item;
-    return place && cursor && *cursor == *place;
+    if (cursor && *cursor == *place) {
+        return true;
+    }
+    const GameWorld* world = lua::worldOf(L);
+    const auto* item = world != nullptr ? itemAt(*world, *place) : nullptr;
+    return item != nullptr && world->itemLocked(item->guid());
 }
 
 // --- containers --------------------------------------------------------------------------------------
@@ -457,6 +468,90 @@ int isInventoryItemLocked(lua_State* L) {
     return 1;
 }
 
+// IsContainerItemLocked(bag, slot) (orig: 0x005D7A90's third return).
+int isContainerItemLocked(lua_State* L) {
+    lua::pushFlag(L, locked(L, containerArgs(L, "Usage: IsContainerItemLocked(index, slot)")));
+    return 1;
+}
+
+// ItemTextFrame's API (orig: the registrations 0x00589B50..0x0058A400; docs/re/lua-api.md).
+int itemTextGetItem(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const auto* stats = world != nullptr ? world->item(world->itemText().entry) : nullptr;
+    lua_pushstring(L, stats != nullptr ? stats->name.c_str() : "");
+    return 1;
+}
+int itemTextGetText(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const auto& text = world != nullptr ? world->itemText().text : std::string();
+    lua_pushlstring(L, text.data(), text.size());
+    return 1;
+}
+int itemTextGetPage(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua_pushnumber(L, world != nullptr ? static_cast<double>(world->itemText().page + 1) : 1);
+    return 1;
+}
+int itemTextHasNextPage(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushFlag(L, world != nullptr && world->itemText().hasNext);
+    return 1;
+}
+int itemTextNextPage(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->nextItemTextPage();
+    }
+    return 0;
+}
+int itemTextPrevPage(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->prevItemTextPage();
+    }
+    return 0;
+}
+int itemTextGetMaterial(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    // PageTextMaterial.dbc's material names, indexed by Item.dbc's PageMaterial; empty when unset (the frame
+    // falls back to "Parchment"). The rest of the names are not in the client's tables we load yet.
+    static constexpr std::array<const char*, 4> kMaterials{"", "Parchment", "Stone", "Metal"};
+    const auto material = world != nullptr ? world->itemText().material : 0;
+    if (material != 0 && material < kMaterials.size()) {
+        const std::string_view name = kMaterials.at(material);
+        if (!name.empty()) {
+            lua_pushlstring(L, name.data(), name.size());
+            return 1;
+        }
+    }
+    lua_pushnil(L); // the frame falls back to "Parchment" (ItemTextFrame.lua, 0x00589C90)
+    return 1;
+}
+int itemTextGetCreator(lua_State* L) {
+    lua_pushnil(L); // no creator in the 0x244 answer; the client reads it from PageText.dbc
+    return 1;
+}
+int closeItemText(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->closeItemText();
+    }
+    return 0;
+}
+
+// CloseBankFrame (orig: 0x0057B9C0): clears g_bankerGuid and fires BANKFRAME_CLOSED (0x154).
+int closeBankFrame(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->setBanker(0);
+    }
+    return 0;
+}
+
+// ConfirmBindOnUse (orig: 0x00510DB0 -> 0x007093F0): the static popup's OK reuses the item at 0x00CA1138.
+int confirmBindOnUse(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->confirmBindOnUse();
+    }
+    return 0;
+}
+
 // GetMoney() (orig: 0x0060FBA0): PLAYER_FIELD_COINAGE; 0 without the player.
 int getMoney(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
@@ -526,8 +621,14 @@ int getCursorInfo(lua_State* L) {
 int clearCursor(lua_State* L) {
     auto& cursor = owner(L).environment().cursor;
     if (cursor.item.has_value() || cursor.action != 0) {
+        if (cursor.item) {
+            lockAt(L, *cursor.item, false);
+        }
         cursor.item.reset();
         cursor.action = 0;
+        if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+            world->cancelBindOnUse(); // the original's cursor reset (0x00519280) gives up the pending use
+        }
         lua::fireEvent(L, "CURSOR_UPDATE");
     }
     return 0;
@@ -626,6 +727,21 @@ bool repairClick(lua_State* L, const object::Object& item) {
 /// (0x005D7FF0 -> 0x00809A60), PickupInventoryItem gives it the item when it takes one (0x005E85D0 -> 0x005210D0).
 enum class WaitingSpell : std::uint8_t { Drop, TargetItem };
 
+/// Item_LockByGuid (0x00513740) / Item_UnlockByGuid (0x00513770) for the item in `place`; the event's bag and
+/// slot arguments are formatted from the inventory slot by 0x0060BFE0 when the lock changes (T-0368).
+void lockAt(lua_State* L, ItemPlace place, bool lockedNow) {
+    GameWorld* world = lua::worldOf(L);
+    const auto* item = world != nullptr ? itemAt(*world, place) : nullptr;
+    if (item == nullptr) {
+        return;
+    }
+    if (lockedNow) {
+        world->lockItem(item->guid());
+    } else {
+        world->unlockItem(item->guid());
+    }
+}
+
 /// A click on a slot with the cursor (orig: PickupContainerItem 0x005D7FF0, PickupInventoryItem 0x005EA5F0): an
 /// empty cursor takes the slot's item (or repairs it, with the repair cursor; a waiting spell first, `waiting`), a
 /// full one is put down there. The bank's slots need an open bank (none yet).
@@ -656,6 +772,7 @@ void pickup(lua_State* L, std::optional<ItemPlace> place, WaitingSpell waiting) 
             return;
         }
         cursor = place;
+        lockAt(L, *place, true);
         lua::fireEvent(L, "CURSOR_UPDATE");
     }
 }
@@ -736,6 +853,7 @@ void autoEquip(lua_State* L, ItemPlace place, bool noConfirm) {
     auto& cursor = owner(L).environment().cursor;
     cursor.item = place;
     cursor.action = 0;
+    lockAt(L, place, true); // orig: 0x00520770 puts the item on the cursor and locks it
     lua::fireEvent(L, "CURSOR_UPDATE");
     autoEquipCursor(L, noConfirm);
 }
@@ -764,7 +882,11 @@ int cancelPendingEquip(lua_State* L) {
     const int index = lua::roundedArg(L, 1, "Usage: CancelPendingEquip(index)");
     auto& table = owner(L).environment().pendingEquips;
     if (index >= 0 && static_cast<std::size_t>(index) < table.size()) {
-        table[static_cast<std::size_t>(index)] = {};
+        auto& pending = table[static_cast<std::size_t>(index)];
+        if (pending.from.has_value()) {
+            lockAt(L, pending.from.value(), false);
+        }
+        pending = {};
     }
     return 0;
 }
@@ -772,8 +894,14 @@ int cancelPendingEquip(lua_State* L) {
 /// The cursor emptied before an item is used (orig: 0x00519280(1, 1) at the top of both use functions).
 void emptyCursor(lua_State* L) {
     auto& cursor = owner(L).environment().cursor;
+    if (cursor.item) {
+        lockAt(L, *cursor.item, false);
+    }
     cursor.item.reset();
     cursor.action = 0;
+    if (GameWorld* world = lua::worldOf(L); world != nullptr) {
+        world->cancelBindOnUse();
+    }
     lua::fireEvent(L, "CURSOR_UPDATE");
 }
 
@@ -794,6 +922,7 @@ int useContainerItem(lua_State* L) {
     if (h.item == nullptr) {
         return 0;
     }
+    world->lockItem(h.item->guid()); // orig: the item is in flight until the server answers (T-0368)
     if (world->spellTargeting() && !world->spellCanTargetItem()) {
         world->stopTargeting();
     }
@@ -830,6 +959,7 @@ int useInventoryItem(lua_State* L) {
     const ItemPlace place{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)};
     const Held h = held(L, place);
     if (h.item != nullptr && !repairClick(L, *h.item)) {
+        world->lockItem(h.item->guid());
         world->useItem(h.item->guid(), place.bag, place.slot);
     }
     return 0;
@@ -1154,6 +1284,7 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "GetInventoryItemBroken", .func = getInventoryItemBroken},
     {.name = "GetInventoryItemDurability", .func = getInventoryItemDurability},
     {.name = "IsInventoryItemLocked", .func = isInventoryItemLocked},
+    {.name = "IsContainerItemLocked", .func = isContainerItemLocked},
     {.name = "GetInventoryItemCooldown", .func = getInventoryItemCooldown},
     {.name = "GetMoney", .func = getMoney},
     {.name = "CursorHasItem", .func = cursorHasItem},
@@ -1174,6 +1305,17 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "GetBackpackCurrencyInfo", .func = getBackpackCurrencyInfo},
     {.name = "SpellCanTargetItem", .func = spellCanTargetItem},
     {.name = "HasKey", .func = hasKey},
+    {.name = "ConfirmBindOnUse", .func = confirmBindOnUse},
+    {.name = "CloseBankFrame", .func = closeBankFrame},
+    {.name = "ItemTextGetItem", .func = itemTextGetItem},
+    {.name = "ItemTextGetText", .func = itemTextGetText},
+    {.name = "ItemTextGetPage", .func = itemTextGetPage},
+    {.name = "ItemTextHasNextPage", .func = itemTextHasNextPage},
+    {.name = "ItemTextNextPage", .func = itemTextNextPage},
+    {.name = "ItemTextPrevPage", .func = itemTextPrevPage},
+    {.name = "ItemTextGetMaterial", .func = itemTextGetMaterial},
+    {.name = "ItemTextGetCreator", .func = itemTextGetCreator},
+    {.name = "CloseItemText", .func = closeItemText},
 });
 
 } // namespace
