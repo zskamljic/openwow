@@ -12,6 +12,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -42,9 +43,10 @@ struct MinimapView {
     glm::vec3 direct{0.0f};        // LightIntBand 0
     // Party/raid class blips, rebuilt each frame (T-0425); their positions are world coordinates.
     std::vector<ui::MinimapBlip> blips;
-    // Static POIs (0x00581E80) and tracked objects (0x00580380), in the original's draw order. Fed by the host;
-    // the client's POI/object-info arrays (0x00D395F8/0x00BF80BC) are not read yet (docs/re/minimap.md).
-    std::vector<ui::MinimapBlip> poiBlips;
+    // Static POIs (T-0527, MinimapPois): a blip on the map (0x00581E80), a ring arrow beyond it (0x0057D860).
+    // Non-owning; the host keeps them for the frame. Tracked objects (0x00580380): the client's object-info arrays
+    // (0x00BF80BC) are not filled yet (docs/re/minimap.md).
+    std::span<const ui::MinimapPoi> pois;
     std::vector<ui::MinimapBlip> trackedBlips;
 };
 
@@ -82,6 +84,9 @@ private:
     ui::MinimapTextures m_textures;
     std::array<Slot, 4> m_slots;
     std::optional<MinimapView> m_view;
+    void paintOverlays(const MinimapView& view, const ui::Rect& pixels, float w, float radius, float alpha,
+                       float facing, bool rotate, IconCache& masks);
+    std::vector<ui::MinimapBlip> m_poiBlips; // draw()'s, reused each frame
 };
 
 } // namespace ow::app

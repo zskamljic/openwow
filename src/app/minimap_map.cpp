@@ -114,6 +114,14 @@ void drawGroupArrows(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels
     }
 }
 
+// 0x0057D860's texture by the arrow record's type: 2 the corpse's, -2 an AreaPOI's, else the guide arrow.
+std::string_view poiArrowTexture(int type) {
+    if (type == 2) {
+        return "Interface\\Minimap\\Rotating-MinimapCorpseArrow";
+    }
+    return type == -2 ? "Interface\\Minimap\\Rotating-MinimapArrow" : "Interface\\Minimap\\Rotating-MinimapGuideArrow";
+}
+
 } // namespace
 
 MinimapMap::MinimapMap(const gx::Device& device, const vfs::FileSystem& fs, ui::Draw2d& draw)
@@ -171,6 +179,48 @@ ui::ImageId MinimapMap::tile(std::string_view directory, int col, int row) {
     }
     slot.loaded = true;
     return slot.image;
+}
+
+// The blip and arrow passes of CGMinimapFrame_Draw after the tiles, in its order (0x00581E80, docs/re/minimap.md).
+void MinimapMap::paintOverlays(const MinimapView& view, const ui::Rect& pixels, float w, float radius, float alpha,
+                               float facing, bool rotate, IconCache& masks) {
+    // Static POIs are the first blip pass of CGMinimapFrame_Draw (0x00581E80), before party blips: those of flag 0x2
+    // within 0.8 radii (0x007F44A0).
+    m_poiBlips.clear();
+    for (const ui::MinimapPoi& poi : view.pois) {
+        if (poi.blip) {
+            m_poiBlips.push_back(
+                ui::MinimapBlip{.world = poi.world, .icon = poi.icon, .brightness = 1.0f, .name = poi.name});
+        }
+    }
+    drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius, {view.position.x, view.position.y},
+              alpha, facing, rotate, m_poiBlips, ui::minimapPoiBlipUv);
+
+    // Party and raid members (orig: 0x0057FF70): class blips after the tiles, skipping those on the ring.
+    drawPartyBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
+                   {view.position.x, view.position.y}, alpha, facing, rotate, view.blips);
+
+    // Tracked objects (orig: 0x00580380 with source 0 and 1) follow the party blips and precede the arrows; the
+    // client's source-1 records are 0xB0/0xFF (MinimapBlip::brightness).
+    drawBlips(*m_draw, masks.get("Interface\\Minimap\\ObjectIcons"), pixels, w, radius,
+              {view.position.x, view.position.y}, alpha, facing, rotate, view.trackedBlips, ui::minimapTrackedBlipUv);
+
+    // POI ring arrows (orig: 0x0057D860), after the tracked objects: up to three POIs beyond 0.8 radii and within
+    // 694 yards (0x007F44A0), with Rotating-MinimapArrow (0x00BEBA24, the texture of type -2: every AreaPOI). The
+    // client draws indoors only the arrows of flag 0x100; the indoor minimap is not done (T-0528), so always outdoors.
+    std::array<std::size_t, 3> chosen{};
+    const std::size_t arrows = ui::minimapPoiArrows(view.pois, {view.position.x, view.position.y}, radius, chosen);
+    for (std::size_t k = 0; k < arrows; ++k) {
+        const ui::MinimapPoi& poi = view.pois[chosen.at(k)];
+        const std::string_view texture = poiArrowTexture(poi.arrowType);
+        const std::array target{ui::MinimapBlip{.world = poi.world, .icon = 0, .brightness = 1.0f, .name = {}}};
+        drawGroupArrows(*m_draw, masks.get(texture), pixels, w, radius, {view.position.x, view.position.y}, alpha,
+                        facing, rotate, target);
+    }
+
+    // Group arrows (orig: 0x00580AE0 / 0x00580EC0) draw last, for members beyond 0.8 radii.
+    drawGroupArrows(*m_draw, masks.get("Interface\\Minimap\\Rotating-MinimapGroupArrow"), pixels, w, radius,
+                    {view.position.x, view.position.y}, alpha, facing, rotate, view.blips);
 }
 
 void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
@@ -231,23 +281,7 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
         m_draw->maskedImage(corners, image, uv, maskImage, maskUv, tint);
     }
 
-    // Static POIs are the first blip pass of CGMinimapFrame_Draw (0x00581E80), before party blips.
-    drawBlips(*m_draw, masks.get("Interface\\Minimap\\POIIcons"), pixels, w, radius, {view.position.x, view.position.y},
-              item.alpha, facing, rotate, view.poiBlips, ui::minimapPoiBlipUv);
-
-    // Party and raid members (orig: 0x0057FF70): class blips after the tiles, skipping those on the ring.
-    drawPartyBlips(*m_draw, masks.get("Interface\\Minimap\\PartyRaidBlips"), pixels, w, radius,
-                   {view.position.x, view.position.y}, item.alpha, facing, rotate, view.blips);
-
-    // Tracked objects (orig: 0x00580380 with source 0 and 1) follow the party blips and precede the arrows; the
-    // client's source-1 records are 0xB0/0xFF (MinimapBlip::brightness).
-    drawBlips(*m_draw, masks.get("Interface\\Minimap\\ObjectIcons"), pixels, w, radius,
-              {view.position.x, view.position.y}, item.alpha, facing, rotate, view.trackedBlips,
-              ui::minimapTrackedBlipUv);
-
-    // Group arrows (orig: 0x00580AE0 / 0x00580EC0) draw last, for members beyond 0.8 radii.
-    drawGroupArrows(*m_draw, masks.get("Interface\\Minimap\\Rotating-MinimapGroupArrow"), pixels, w, radius,
-                    {view.position.x, view.position.y}, item.alpha, facing, rotate, view.blips);
+    paintOverlays(view, pixels, w, radius, item.alpha, facing, rotate, masks);
 
     // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the
     // client turns its UVs with the player's facing and leaves the 40x40 quad where it is (0x0057BCC0 ->

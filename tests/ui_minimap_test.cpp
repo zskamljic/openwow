@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <numbers>
 
 using ow::ui::MinimapBlock;
@@ -326,4 +327,38 @@ TEST_CASE("minimap: group arrow UVs turn by the bearing minus 3pi/4") {
     CHECK(zero[2].y == doctest::Approx(1.20710678f).epsilon(1e-5));
     CHECK(zero[3].x == doctest::Approx(-0.20710678f).epsilon(1e-5));
     CHECK(zero[3].y == doctest::Approx(1.20710678f).epsilon(1e-5));
+}
+
+TEST_CASE("minimap: the POIs that get a ring arrow (0x007F44A0)") {
+    using ow::ui::MinimapPoi;
+    const auto poi = [](glm::dvec2 at, int importance) {
+        MinimapPoi p;
+        p.world = at;
+        p.importance = importance;
+        return p;
+    };
+    // Northshire (T-0527): Owshield at (-8935, -128) with Goldshire 578 yd away, Stormwind 538 yd away and the abbey
+    // 64 yd away (on the map at any zoom): the original draws two ring arrows.
+    const std::array<MinimapPoi, 3> northshire{
+        poi({-9480.0, 64.0}, 3),   // Goldshire
+        poi({-8896.0, -179.0}, 3), // Northshire Abbey
+        poi({-9154.0, 364.0}, 3),  // Stormwind City
+    };
+    std::array<std::size_t, 3> out{};
+    REQUIRE(ow::ui::minimapPoiArrows(northshire, {-8935.0, -128.0}, 233.33f, out) == 2);
+    CHECK(out[0] == 0);
+    CHECK(out[1] == 2);
+    // Beyond 694.44 yards: none.
+    CHECK(ow::ui::minimapPoiArrows(northshire, {-8935.0 + 2000.0, -128.0}, 233.33f, out) == 0);
+    // Of four, the three of lowest importance, of equal ones the nearest; list order is kept for the first three.
+    const std::array<MinimapPoi, 4> four{
+        poi({500.0, 0.0}, 5),
+        poi({400.0, 0.0}, 3),
+        poi({600.0, 0.0}, 3),
+        poi({300.0, 0.0}, 3),
+    };
+    REQUIRE(ow::ui::minimapPoiArrows(four, {0.0, 0.0}, 100.0f, out) == 3);
+    CHECK(out[0] == 3); // the importance-5 slot taken over
+    CHECK(out[1] == 1);
+    CHECK(out[2] == 2);
 }

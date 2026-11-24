@@ -199,9 +199,25 @@ each cell 18 pixels (0x00A120B0 = 18.0f) in the texture whose width `FUN_004B661
 `u0 = (col*18 + 1)/256`, `u1 = (col+1)*18/256`, `v-high = (row+1)*18/256`, `v-low = (row*18 + 1)/256` (a one-texel
 inset at the top and left), stored as UL, UR, LL, LR; Draw2d wants UL, UR, LR, LL.
 
-The records themselves live at 0x00D395F8 (count 0x00D39444), with x/y at +0x30/+0x34, the minimap flag at +0x40
-bit 2 and a quest-like selector at +0x50. `FUN_007F44A0`/`0x007F4810` filter them by the zoom radius and keep the
-three nearest; we do not read that list yet.
+The records themselves live at 0x00D395F8 (count 0x00D39444): `Minimap_WorldInit` (0x007F6730) lists AreaPOI.dbc's
+rows (in-memory 0x58 bytes: importance +0x04, icons +0x08..+0x28, x/y +0x30/+0x34, ContinentID +0x3C, flags +0x40,
+name +0x48, WorldStateID +0x50) whose ContinentID is the map and whose flags have `0x1`, walking the table from its last
+row, then four dynamic slots (0x00D39490, stride 0x58: the corpse and guide POIs, not done).
+
+Each frame **0x007F44A0**: a row whose WorldStateID is set and whose world state is 0 is hidden; one within 0.8 radii
+(0x00A34C18) of the player is on the map, drawn as a blip only with flag `0x2`; one beyond is a ring candidate. Of the
+candidates within 694.44 yards (0x00A41E00), at most three get a ring arrow: the first three in list order, then a
+later one replaces the worst kept (the highest importance, of equal ones the farthest) when its importance is lower
+or, equal, it is nearer. Their bearings are Math_AngleTo(player, POI) (0x00D39210..). 0x007F4B60 copies them into the
+arrow records 0x00BF8088 (+0x40 bearing, +0x44 drawn indoors: flag `0x100` or a dynamic slot, +0x48 type: the
+dynamic slot's index, -2 for an AreaPOI). **0x0057D860** draws them after the tracked objects and before the party
+ring arrows, with the group arrow's ring and UV arithmetic: type 2 `Rotating-MinimapCorpseArrow`, -2
+`Rotating-MinimapArrow`, else `Rotating-MinimapGuideArrow` (0x005832F0; Lua's SetPOIArrowTexture and the others
+replace them); indoors (0x00BF5F10) only the records of +0x44.
+
+openwow (T-0527): `app::MinimapPois` (the rows of our map, by world state each frame), `ui::minimapPoiArrows` (the
+choice), `MinimapMap::draw` (the blips and the arrows). In Northshire at (-8935, -128) two ring arrows, Goldshire
+(578 yards) and Stormwind City (538 yards); the abbey (64 yards) has no flag `0x2`, so no blip.
 
 ### Tracked objects (T-0492)
 
@@ -214,6 +230,30 @@ unlike the party atlas's 8x4 grid (v step 0.25 from 0x009E8CE4); both are built 
 are white; source-1 records are tinted 0xB0B0B0FF. **0x00580720** is a separate pass for the
 eight vehicle-icon arrays (0x00BEBA04.., rotated quads), not tracked objects.
 
+
+**What fills them (T-0527)**: `CGMinimapFrame_Draw` runs the visitor **0x0057F7F0** over the objects we see; it files
+each kept object under ObjectIcons cell ESI (array 0x00BF8098 + cell * 0x10; disassembly 0x0057F8CC..0x0057FABC):
+- game objects (type 0x21): the tracking menu's GO mode (0x0070F850, 0x00BEBA64 type 2) -> 8; the quest giver
+  status +0x90: 10 -> 10, 8 -> 9, 7 -> 11, 2 and 4 -> 9 and 11 only with the "low level quests" tracking (type 3);
+  else TrackResources (0x006DCA90) -> 8: a fishing hole or a usable object (0x007112A0) whose lock (the type's lock
+  data field, table 0x00A36F34 property 4; Lock.dbc) has a skill key whose index's bit PLAYER_TRACK_RESOURCES has;
+- units and players (a party or raid member left to the party blips): charmed or summoned by us -> 15; dead, unless
+  the template's type flags have 0x80 (0x00715E30) -> none; the menu's NPC mode (0x0071ACF0, type 1, npc flags) -> 8;
+  the quest giver status as above; +0x94 -> 13; else TrackCreatures (0x006DCA00: not BYTES_1 byte 2 0x4; dynamic
+  flag 0x2, a stealthed unit with PLAYER_FIELD_BYTES 0x2, or the creature type's bit in PLAYER_TRACK_CREATURES): a
+  player we can attack -> 2, else 4 on our side or 3 (race -> FactionTemplate group, 0x006D6E90); a creature by its
+  reaction to us: 4+ -> 7, 2-3 -> 6, else 5.
+The record's source byte (dimmed 0xB0) is set for an object in another transport or indoor group (0x0077F160).
+openwow: `app::trackedMinimapBlips`. Not done: the tracking menu (GetNumTrackingTypes answers 0, so 0x00BEBA64 stays
+empty), the +0x94 units, the dimmed source and the vehicles. Checked against the original: Owbot with Track Beasts
+in Northshire, the same tracked dots.
+
+**The dynamic POI slots**: slot 0 the quest log's selected quest (0x007F4930), slot 1 SMSG_GOSSIP_POI (0x007F4870,
+8 minutes), slot 2 our corpse (0x007F4990, "CORPSE_RED", POIIcons 8, importance -1, flag 0x2; its ring arrow comes at
+any distance), slot 3 the spirit healer (0x007F4A00). The corpse slot is set from MSG_CORPSE_QUERY's answer when it
+is on our map (0x00523DB0); 0x00524A30 (world entry and every ghost change) empties it and, for a ghost, sends the
+query. openwow: `minimapDynamicPois` (slots 2 and 3), `Session::askWhereOurCorpseIs`; checked: Owcastbar's corpse
+tombstone where the original draws it. Slots 0 and 1 not done.
 ### Sizes and party sources, corrected (T-0516)
 
 - **One unit.** The constructor 0x0057DCA0 scales every size by `g_ddcHeight * 0x00A0B634` (5/3); on the 140-unit

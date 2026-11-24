@@ -1180,6 +1180,7 @@ private:
     // checkLifeState()'s parts: the first check in the world (channels, account data times, our state logged) and
     // the search for our corpse.
     void firstLifeCheck(bool isDead, bool isGhost);
+    void askWhereOurCorpseIs(bool isGhost);
     void findOwnCorpse();
     // The MovementInfo our mover sends now: the app's state with m_moverFlags merged in. Every ack
     // for a server-imposed state change answers with this.

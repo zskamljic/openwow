@@ -23,6 +23,8 @@
 #include "ow/app/hud.hpp"
 #include "ow/app/input.hpp"
 #include "ow/app/minimap_party.hpp"
+#include "ow/app/minimap_poi.hpp"
+#include "ow/app/minimap_tracked.hpp"
 #include "ow/app/online.hpp"
 #include "ow/app/options.hpp"
 #include "ow/app/saved_camera.hpp"
@@ -130,6 +132,7 @@ struct WorldUi {
     std::unique_ptr<ow::app::Hud> hud;
     std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
     std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
+    mutable ow::app::MinimapPois pois;        // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
     float since = 0.0f;                       // when it came up: a test script counts from there
     ow::app::HeldKeys held;                   // the movement keys a test script holds (hold/unhold)
 
@@ -502,8 +505,42 @@ struct HudView {
     ow::app::GameUi* frames = nullptr; // FrameXML, over everything
     ow::client::Session* session = nullptr;
     const ow::app::ObjectPresenter* presenter = nullptr;
-    const ow::db::Database* db = nullptr; // the minimap's party members (AreaTable)
+    const ow::db::Database* db = nullptr;     // the minimap's party members (AreaTable)
+    ow::app::MinimapPois* pois = nullptr;     // the minimap's static POIs (AreaPOI)
+    const ow::app::HudWorld* world = nullptr; // the tracked objects' reaction and creature type
 };
+
+// The minimap's view this frame: where the player is, the light, and what goes on it (T-0425, T-0516, T-0527).
+std::optional<ow::app::MinimapView> minimapView(const HudView& hud, const ow::world::World& world,
+                                                const ow::world::PlayerController* player) {
+    if (player == nullptr) {
+        return std::nullopt;
+    }
+    const ow::world::LightState& light = world.drawnLight();
+    ow::app::MinimapView view{
+        .mapDirectory = world.mapDirectory(),
+        .position = player->position(),
+        .facing = player->orientation(),
+        .ambient = light.color(ow::world::LightColor::Ambient),
+        .direct = light.color(ow::world::LightColor::Direct),
+        .blips = {},
+        .pois = {},
+        .trackedBlips = {},
+    };
+    if (hud.session == nullptr) {
+        return view;
+    }
+    // Party members: in sight or from their stats packets.
+    view.blips = ow::app::partyMinimapBlips(*hud.session, hud.db, hud.session->now());
+    if (hud.pois != nullptr) { // AreaPOI's static POIs of our map, our corpse, the spirit healer
+        view.pois = hud.pois->update(hud.db, hud.session->mapId(), hud.session->worldStateInfo().states,
+                                     ow::app::minimapDynamicPois(*hud.session));
+    }
+    if (hud.world != nullptr) { // tracked resources, creatures and quest givers
+        ow::app::trackedMinimapBlips(*hud.session, *hud.world, hud.db, view.trackedBlips);
+    }
+    return view;
+}
 
 // Draws the frame: the world (and the HUD), or nothing before there is one.
 std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::world::Camera& camera,
@@ -519,24 +556,7 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
             }
             if (hud.frames != nullptr) {
-                std::optional<ow::app::MinimapView> view;
-                if (player != nullptr) {
-                    const ow::world::LightState& light = world->drawnLight();
-                    view = ow::app::MinimapView{
-                        .mapDirectory = world->mapDirectory(),
-                        .position = player->position(),
-                        .facing = player->orientation(),
-                        .ambient = light.color(ow::world::LightColor::Ambient),
-                        .direct = light.color(ow::world::LightColor::Direct),
-                        .blips = {},
-                        .poiBlips = {},
-                        .trackedBlips = {},
-                    };
-                    // Party members (T-0425, T-0516): in sight or from their stats packets.
-                    if (hud.session != nullptr) {
-                        view->blips = ow::app::partyMinimapBlips(*hud.session, hud.db, hud.session->now());
-                    }
-                }
+                const auto view = minimapView(hud, *world, player);
                 hud.frames->setMinimapView(view);
                 hud.frames->draw(frame);
             }
@@ -556,9 +576,16 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
 std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::app::Options& o,
                                              float t, const WorldUi& ui, ow::client::Session* session,
                                              const ow::app::ObjectPresenter& presenter, const ow::db::Database& db) {
-    return render(
-        gpu, scene, o.camera, t,
-        {.hud = ui.hud.get(), .frames = ui.frames.get(), .session = session, .presenter = &presenter, .db = &db});
+    return render(gpu, scene, o.camera, t,
+                  {
+                      .hud = ui.hud.get(),
+                      .frames = ui.frames.get(),
+                      .session = session,
+                      .presenter = &presenter,
+                      .db = &db,
+                      .pois = &ui.pois,
+                      .world = ui.world.get(),
+                  });
 }
 
 // The GlueXML login screen (glue_screen.hpp) for the window's size, into `glue`, or with `existingSession` (back from

@@ -77,6 +77,14 @@ struct AreaPOI {
     static constexpr std::uint32_t kRecordSize = 216;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kImportance = 4; // the client's +0x04 (0x007F44A0)
+    static constexpr std::uint32_t kIcon0 = 8;      // 9 POIIcons cells, by world state value (0x00581E80)
+    static constexpr std::uint32_t kX = 48;
+    static constexpr std::uint32_t kY = 52;
+    static constexpr std::uint32_t kContinentId = 60;   // Map.dbc id (+0x3C)
+    static constexpr std::uint32_t kFlags = 64;         // 0x1 listed, 0x2 a minimap blip, 0x100 an arrow indoors
+    static constexpr std::uint32_t kName = 72;          // enUS of 17 locale strings
+    static constexpr std::uint32_t kWorldStateId = 208; // 0: always; else shown while that world state is set (+0x50)
 };
 
 /// AreaTable.dbc — 2307 records, 36 fields, 144 bytes/record.

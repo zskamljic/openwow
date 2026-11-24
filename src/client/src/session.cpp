@@ -2263,6 +2263,7 @@ void Session::checkLifeState(std::uint32_t now) {
     }
     if (isGhost != m_death.wasGhost) {
         m_death.wasGhost = isGhost;
+        askWhereOurCorpseIs(isGhost);
         m_death.events.push_back({.kind = isGhost ? LifeEvent::Kind::Ghost : LifeEvent::Kind::Resurrect, .at = now});
         if (isGhost) {
             log::info("session: we are a ghost (release spirit done, at the graveyard)");
@@ -2276,8 +2277,19 @@ void Session::checkLifeState(std::uint32_t now) {
     }
 }
 
+// orig: 0x00524A30 (GameUI_EnterWorld and Player_OnGhostChanged): the corpse's place is forgotten (0x00523DB0 with map
+// -1, the minimap's corpse POI emptied), and a ghost asks for it again with MSG_CORPSE_QUERY. Not done: the arena
+// exception (g_activeBattlefieldInstanceType 4) and the event 0x186 it fires.
+void Session::askWhereOurCorpseIs(bool isGhost) {
+    m_death.corpseQuery.reset();
+    if (isGhost) {
+        queryCorpse();
+    }
+}
+
 void Session::firstLifeCheck(bool isDead, bool isGhost) {
     m_death.loggedLife = true;
+    askWhereOurCorpseIs(isGhost);
     askForChannels(); // which channels we are on is only knowable by asking
     // The account's data times (the glue screens send this before the character list; the server answers in
     // the world too). The character's arrive by themselves on entering it.

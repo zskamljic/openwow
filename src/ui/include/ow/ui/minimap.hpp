@@ -92,6 +92,29 @@ struct MinimapBlip {
     /// non-owning view: the host's party member keeps the string alive for the frame the view is used in.
     std::string_view name;
 };
+/// A static POI on the minimap: an AreaPOI.dbc row of our map with flag 0x1, as Minimap_WorldInit (orig: 0x007F6730)
+/// lists them (the table walked from its last row), and its state this frame.
+struct MinimapPoi {
+    glm::dvec2 world{};    ///< AreaPOI's X, Y
+    int importance = 0;    ///< AreaPOI +0x04: the lower, the sooner it gets a ring arrow
+    int icon = 0;          ///< POIIcons cell: Icon[clamp(world state value - 1, 0, 8)] (0x00581E80)
+    bool blip = false;     ///< flag 0x2: drawn as a blip while on the map
+    bool indoors = false;  ///< flag 0x100: its ring arrow is drawn indoors too (0x0057D860, 0x007F4B60)
+    std::string_view name; ///< AreaPOI's name, for the tooltip
+    /// The ring arrow's kind (0x007F4B60, record +0x48): -2 an AreaPOI (Rotating-MinimapArrow), else the dynamic
+    /// slot: 2 our corpse (Rotating-MinimapCorpseArrow), 0, 1 and 3 the guide arrow.
+    int arrowType = -2;
+    bool anyDistance = false; ///< the corpse slot (0x00D39540) gets its arrow at any distance (0x007F44A0)
+};
+/// The ring arrow's reach (orig: 0x00A41E00, 694.44 yards): a POI farther away gets none.
+inline constexpr float kMinimapPoiArrowReach = 694.44446f;
+/// The POIs that get a ring arrow this frame (orig: 0x007F44A0): of those beyond `kMinimapRingFrom` radii and within
+/// `kMinimapPoiArrowReach` yards, at most three: the first three in list order, then a later one replaces the worst
+/// kept (the highest importance, of equal ones the farthest) when its importance is lower or, equal, it is nearer.
+/// Returns how many of `out` are set, as indices into `pois`.
+[[nodiscard]] std::size_t minimapPoiArrows(std::span<const MinimapPoi> pois, glm::dvec2 player, float radius,
+                                           std::array<std::size_t, 3>& out);
+
 /// The minimap constructor's size unit in map squares (orig: 0x0057DCA0: `g_ddcHeight * 0x00A0B634` (5/3), against
 /// the Minimap frame's 140 of the screen's 768 units). Every blip, ring and arrow size is a constant times it; checked
 /// against the original's ring arrow (T-0516: 0.402 of the square measured, 0.8 * 0.055 * 9.143 = 0.402 computed).

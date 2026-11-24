@@ -271,4 +271,42 @@ std::array<glm::vec2, 4> minimapRingArrowUv(float angle) {
     };
 }
 
+std::size_t minimapPoiArrows(std::span<const MinimapPoi> pois, glm::dvec2 player, float radius,
+                             std::array<std::size_t, 3>& out) {
+    std::array<float, 3> distance{};
+    std::array<int, 3> importance{};
+    std::size_t kept = 0;
+    std::size_t worst = 0;
+    for (std::size_t i = 0; i < pois.size(); ++i) {
+        const auto d = static_cast<float>(glm::length(pois[i].world - player));
+        if (d <= kMinimapRingFrom * radius || (d > kMinimapPoiArrowReach && !pois[i].anyDistance)) {
+            continue; // on the map, or out of the arrows' reach
+        }
+        std::size_t into = kept;
+        if (kept == out.size()) {
+            const bool better = pois[i].importance < importance.at(worst) ||
+                                (pois[i].importance == importance.at(worst) && d < distance.at(worst));
+            if (!better) {
+                continue;
+            }
+            into = worst;
+        } else {
+            ++kept;
+        }
+        out.at(into) = i;
+        distance.at(into) = d;
+        importance.at(into) = pois[i].importance;
+        if (kept == out.size()) { // the worst kept: the highest importance, of equal ones the farthest
+            worst = 0;
+            for (std::size_t k = 1; k < kept; ++k) {
+                if (importance.at(k) > importance.at(worst) ||
+                    (importance.at(k) == importance.at(worst) && distance.at(k) > distance.at(worst))) {
+                    worst = k;
+                }
+            }
+        }
+    }
+    return kept;
+}
+
 } // namespace ow::ui
