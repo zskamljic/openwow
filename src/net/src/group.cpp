@@ -117,6 +117,18 @@ std::expected<PartyMemberStats, std::string> parsePartyMemberStats(std::uint32_t
         s.x = r.getOr<std::int16_t>(0);
         s.y = r.getOr<std::int16_t>(0);
     }
+    if (has(ms::Auras)) {
+        // The client reads a 64-bit mask (two u32s, low first), then for each set bit a u32 spell id and a u8
+        // flags byte into arrays of 64 (0x006CF9B0: local_32c / auStack_22c). Bits past 64 are never read.
+        const std::uint32_t low = r.getOr<std::uint32_t>(0), high = r.getOr<std::uint32_t>(0);
+        for (std::size_t i = 0; i < s.auraSpells.size(); ++i) {
+            const std::uint32_t bit = i < 32 ? (low >> i) : (high >> (i - 32));
+            if ((bit & 1U) != 0) {
+                s.auraSpells[i] = r.getOr<std::uint32_t>(0);
+                s.auraFlags[i] = r.getOr<std::uint8_t>(0);
+            }
+        }
+    }
     if (!r.ok()) {
         return std::unexpected(
             std::format("party member stats: payload ends early ({} bytes, mask {:#x})", payload.size(), s.mask));

@@ -1384,6 +1384,58 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
     return view;
 }
 
+std::optional<ui::AuraView> HudWorld::partyAura(std::uint64_t guid, const ui::AuraQuery& query) const {
+    // 0x006147C0's group-member branch: a unit we cannot see (or one with UNIT_FIELD_FLAGS 0x10000) answers
+    // from the member's stats record instead of its aura slots.
+    const net::PartyMemberStats* stats = m_session->partyMemberStats(guid);
+    if (stats == nullptr) {
+        return std::nullopt;
+    }
+    const auto& spells = m_session->spells();
+    const Spellbook& book = m_hud->spellBar().book();
+    const auto spell = [&](std::uint32_t id) { return book.find(id); };
+    const auto known = [&](std::uint32_t id) { return spells.knows(id); };
+    if (!m_auraListsBuilt || m_auraListsForGeneration != spells.knownGeneration()) {
+        m_auraListsForGeneration = spells.knownGeneration();
+        m_auraLists = playerAuraLists(spells.known(), spell, m_db);
+        m_auraListsBuilt = true;
+    }
+    const auto& pet = m_session->pet();
+    const AuraContext ctx{
+        .spell = spell,
+        .known = known,
+        .petSpells = pet ? std::span<const std::uint32_t>(pet->spells) : std::span<const std::uint32_t>{},
+        .objects = &objects(),
+        .player = player(),
+        .pet = pet ? pet->pet : 0,
+        .lists = &m_auraLists,
+    };
+    const int index = findPartyAura(stats->auraSpells, stats->auraFlags, query, ctx);
+    if (index < 0) {
+        return std::nullopt;
+    }
+    const std::uint32_t spellId = stats->auraSpells[static_cast<std::size_t>(index)];
+    const std::uint8_t flags = stats->auraFlags[static_cast<std::size_t>(index)];
+    const SpellInfo* info = book.find(spellId);
+    if (info == nullptr) {
+        return std::nullopt;
+    }
+    client::Aura aura;
+    aura.slot = {.slot = static_cast<std::uint8_t>(index), .spellId = spellId, .flags = flags};
+    ui::AuraView view;
+    view.spellId = info->id;
+    view.slot = aura.slot.slot;
+    view.cancelable = (flags & net::aura_flag::Positive) != 0;
+    view.name = info->name;
+    view.rank = info->rank;
+    view.icon = info->icon;
+    // The member record has no stack, duration, end clock or caster: the client answers 1, 0, 0, nil.
+    view.count = 1;
+    view.stealable = auraStealable(ctx, aura);
+    view.consolidate = (info->attributes[7] & 0x10000000u) != 0;
+    return view;
+}
+
 std::span<const std::uint64_t> HudWorld::auraUpdates() const { return m_session->auraUpdates(); }
 
 std::vector<ui::ItemPushEffects> HudWorld::takeItemPushEffects() { return std::exchange(m_itemPushEffects, {}); }

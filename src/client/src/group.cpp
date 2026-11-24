@@ -223,6 +223,12 @@ void Session::onPartyMemberStats(const net::WorldPacket& p, std::uint32_t /*now*
         record.x = update->x;
         record.y = update->y;
     }
+    if (has(ms::Auras)) {
+        // A packet carrying the aura mask replaces every slot of the pair: the handler reads all 64 into a
+        // fresh array and copies the pair whole over the member's record (0x006CF9B0).
+        record.auraSpells = update->auraSpells;
+        record.auraFlags = update->auraFlags;
+    }
 }
 
 const net::PartyMemberStats* Session::partyMemberStats(std::uint64_t guid) const {

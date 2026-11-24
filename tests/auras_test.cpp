@@ -11,6 +11,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <map>
 #include <optional>
 #include <set>
@@ -316,6 +317,53 @@ TEST_CASE("auras: the spellbook's dispel, summon and steal lists; what can be st
     w.spells[100].effect[1] = 0;
     w.spells[100].dispel = 2; // a curse: not magic
     CHECK_FALSE(stealable());
+}
+
+TEST_CASE("auras: the party record's spell/flag pairs answer a UnitAura query (T-0367)") {
+    // 0x006147C0's group branch walks the spell ids in order; flag bit 0x80 is harmful, 0x10 cancelable.
+    World w;
+    w.spells[201] = spellOf(201, "Renew");
+    const std::array<std::uint32_t, 4> spells{100, 300, 201, 100};
+    const std::array<std::uint8_t, 4> flags{0x10, 0x80, 0x08, 0x10};
+    const auto findParty = [&](const Q& q) {
+        return w.with([&](const AuraContext& ctx) { return findPartyAura(spells, flags, q, ctx); });
+    };
+    CHECK(findParty(Q{}) == -1); // an index and a name are both missing
+    CHECK(findParty(byName("Fortitude")) == 0);
+    CHECK(findParty(byName("Renew")) == 2);
+    CHECK(findParty(byName("Curse of Doom", {}, Q::Harmful)) == 1);
+    Q q;
+    q.index = 0;
+    CHECK(findParty(q) == 0);
+    q.index = 1;
+    CHECK(findParty(q) == 2); // the harmful spell is not listed for HELPFUL
+    q.filter = Q::Harmful;
+    q.index = 0;
+    CHECK(findParty(q) == 1);
+    // CANCELABLE / NOT_CANCELABLE read the party flags' 0x10 bit as they do a slot's.
+    q.filter = Q::Helpful | Q::Cancelable;
+    q.index = 0;
+    CHECK(findParty(q) == 0);
+    q.filter = Q::Helpful | Q::NotCancelable;
+    q.index = 0;
+    CHECK(findParty(q) == 2);
+    // RAID keeps a known helpful buff and a harmful spell whose dispel we can remove.
+    w.lists.dispels = {2};
+    q.filter = Q::Harmful | Q::Raid;
+    q.index = 0;
+    CHECK(findParty(q) == 1);
+    w.lists.dispels.clear();
+    CHECK(findParty(q) == -1);
+    q.filter = Q::Helpful | Q::Raid;
+    q.index = 0;
+    CHECK(findParty(q) == 0);
+    CHECK(findParty(byName("Renew", {}, Q::Helpful | Q::Raid)) == -1); // Renew is not in our book
+    // The client stops at the first empty spell slot rather than skipping holes.
+    const std::array<std::uint32_t, 3> holes{100, 0, 300};
+    const std::array<std::uint8_t, 3> holeFlags{0x10, 0, 0x80};
+    CHECK(w.with([&](const AuraContext& ctx) {
+        return findPartyAura(holes, holeFlags, byName("Curse of Doom", {}, Q::Harmful), ctx);
+    }) == -1);
 }
 
 TEST_CASE("auras: a mage's lists and SpellDispelType out of the client's data" *

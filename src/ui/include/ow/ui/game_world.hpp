@@ -803,6 +803,12 @@ public:
                                                        const AuraQuery& /*query*/) const {
         return std::nullopt;
     }
+    /// The aura a group member's stats name, for a member whose unit is absent or has flag 0x10000 at
+    /// UNIT_FIELD_FLAGS (orig: 0x006147C0's fallback to the member records at +0x20/+0x68). The stats carry
+    /// only a spell id and flags per slot: count 1, no duration, caster or dispel type.
+    [[nodiscard]] virtual std::optional<AuraView> partyAura(std::uint64_t /*guid*/, const AuraQuery& /*query*/) const {
+        return std::nullopt;
+    }
     /// Whether one of `unit`'s aura slots holds `spellId` with slot flag 0x10 (the player can cancel it), as a
     /// macro's spell icon asks before showing its active icon (orig: 0x00566AC0 over CGUnit_C_AuraSpellAt and
     /// 0x00565510, every slot in order).

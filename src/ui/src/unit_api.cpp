@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string_view>
 
 namespace ow::ui {
@@ -661,7 +662,18 @@ int unitAuraWith(lua_State* L, const char* usage, std::uint8_t forced) {
     }
     const GameWorld* world = lua::worldOf(L);
     const auto* unit = unitOf(L, args.token);
-    const auto aura = unit != nullptr ? world->aura(*unit, args.query) : std::nullopt;
+    // 0x006147C0: a unit we cannot see, or one with aura flag 0x10000 at UNIT_FIELD_FLAGS, is answered from
+    // the party member's stats record (spell ids at +0x20/+0x68, flags at +0x120/+0x168).
+    constexpr std::uint32_t kAuraFromPartyStats = 0x10000;
+    std::optional<AuraView> aura;
+    if (unit != nullptr && (unit->u32(uf::UNIT_FIELD_FLAGS) & kAuraFromPartyStats) == 0) {
+        aura = world->aura(*unit, args.query);
+    } else if (world != nullptr) {
+        const std::uint64_t guid = resolveUnit(*world, args.token).guid;
+        if (guid != 0 && guid != kNoUnit) {
+            aura = world->partyAura(guid, args.query);
+        }
+    }
     if (!aura) {
         return 0;
     }

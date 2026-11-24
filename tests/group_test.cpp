@@ -277,6 +277,28 @@ TEST_CASE("net: SMSG_PARTY_MEMBER_STATS(_FULL) reads the fields its mask names u
     CHECK_FALSE(ow::net::parsePartyMemberStats(opcode::SMSG_PARTY_MEMBER_STATS, cut.data()).has_value());
 }
 
+TEST_CASE("net: the party aura mask 0x200 carries a 64-bit mask and spell/flag pairs (T-0367)") {
+    // 0x006CF9B0: GetGuid64 then a u32 spell id and u8 flags for each set bit, into 64 slots.
+    ByteWriter w;
+    ow::net::writePackedGuid(w, 1002);
+    w.put(std::uint32_t{0x200}).put(std::uint64_t{(1ULL << 1) | (1ULL << 40)});
+    w.put(std::uint32_t{21562}).put(std::uint8_t{0x10});
+    w.put(std::uint32_t{12345}).put(std::uint8_t{0x80});
+    const auto s = ow::net::parsePartyMemberStats(opcode::SMSG_PARTY_MEMBER_STATS, w.data());
+    REQUIRE(s.has_value());
+    CHECK(s->auraSpells[0] == 0);
+    CHECK(s->auraSpells[1] == 21562);
+    CHECK(s->auraFlags[1] == 0x10);
+    CHECK(s->auraSpells[40] == 12345);
+    CHECK(s->auraFlags[40] == 0x80);
+    CHECK(s->auraSpells[41] == 0);
+    // A missing flags byte is an error, not a silent zero.
+    ByteWriter cut;
+    ow::net::writePackedGuid(cut, 1002);
+    cut.put(std::uint32_t{0x200}).put(std::uint64_t{1}).put(std::uint32_t{21562});
+    CHECK_FALSE(ow::net::parsePartyMemberStats(opcode::SMSG_PARTY_MEMBER_STATS, cut.data()).has_value());
+}
+
 TEST_CASE("session: member stats update the member's record, only for a member (T-0516)") {
     SessionFixture f;
     const auto stats = [](std::uint64_t guid, std::uint32_t mask, std::int16_t x, std::int16_t y) {
@@ -310,6 +332,36 @@ TEST_CASE("session: member stats update the member's record, only for a member (
     CHECK(s->zone == 12);
     CHECK(s->x == 10);
     CHECK(s->status == (0x1 | 0x20));
+}
+
+TEST_CASE("session: a party aura packet replaces all 64 slots of the member's record (T-0367)") {
+    SessionFixture f;
+    f.deliver(opcode::SMSG_GROUP_LIST, groupList(0x45, 1, {wire("Owbot", 1002, 1, 0, 0, 0)}, 1002));
+    const auto auraStats = [](bool full, std::uint32_t spell, std::uint8_t flags, int bit) {
+        ByteWriter w;
+        if (full) {
+            w.put(std::uint8_t{0});
+        }
+        ow::net::writePackedGuid(w, 1002);
+        w.put(std::uint32_t{full ? 0x200U : (0x200U | 0x1U)});
+        if (!full) {
+            w.put(std::uint16_t{1});
+        }
+        w.put(std::uint64_t{1ULL << bit}).put(spell).put(flags);
+        return std::move(w).data();
+    };
+    f.deliver(opcode::SMSG_PARTY_MEMBER_STATS, auraStats(false, 21562, 0x10, 1));
+    const auto* s = f.session().partyMemberStats(1002);
+    REQUIRE(s != nullptr);
+    CHECK(s->auraSpells[1] == 21562);
+    CHECK(s->auraFlags[1] == 0x10);
+    // A FULL packet replaces the whole pair, so slot 1 does not linger.
+    f.deliver(opcode::SMSG_PARTY_MEMBER_STATS_FULL, auraStats(true, 12345, 0x80, 40));
+    s = f.session().partyMemberStats(1002);
+    REQUIRE(s != nullptr);
+    CHECK(s->auraSpells[1] == 0); // the whole pair came from the FULL packet
+    CHECK(s->auraSpells[40] == 12345);
+    CHECK(s->auraFlags[40] == 0x80);
 }
 
 TEST_CASE("app: the minimap's party members, in sight or from their stats (T-0516)") {

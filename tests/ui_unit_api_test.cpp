@@ -24,6 +24,7 @@ namespace {
 constexpr std::uint64_t kPlayer = 0x0000000000000011ull;
 constexpr std::uint64_t kWolf = 0xF130000299000022ull;
 constexpr std::uint64_t kPet = 0xF140000001000033ull;
+constexpr std::uint64_t kAuraMate = 0x0000000000000055ull;
 
 // A world with the player (a level 10 male human warrior: rage) and a level 12 wolf (mana 0) it can attack.
 struct FakeWorld : ow::ui::GameWorld {
@@ -134,6 +135,22 @@ struct FakeWorld : ow::ui::GameWorld {
             return view;
         }
         return std::nullopt;
+    }
+    // A party member out of sight answers from its stats record (0x006147C0).
+    mutable ow::ui::AuraQuery partyAsked;
+    mutable std::uint64_t partyAskedGuid = 0;
+    std::optional<ow::ui::AuraView> partyAura(std::uint64_t guid,
+                                              const ow::ui::AuraQuery& query) const override {
+        partyAsked = query;
+        partyAskedGuid = guid;
+        if (guid != kAuraMate || query.index != 0) {
+            return std::nullopt;
+        }
+        ow::ui::AuraView view;
+        view.spellId = 21562;
+        view.name = "Prayer of Fortitude";
+        view.count = 1;
+        return view;
     }
     std::span<const std::uint64_t> auraUpdates() const override { return auraPackets; }
     void turnSpellOff(std::uint32_t spellId, int slot, bool tainted) override {
@@ -387,6 +404,25 @@ TEST_CASE("UnitAura, UnitBuff, UnitDebuff: the arguments 0x00608390 reads and th
           "error: [string \"test\"]:1: Usage: UnitBuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
     CHECK(ui.eval("UnitDebuff('target', true)") ==
           "error: [string \"test\"]:1: Usage: UnitDebuff(\"unit\", [index] or [\"name\", \"rank\"][, \"filter\"])");
+}
+
+TEST_CASE("UnitAura: a group member out of sight answers from the party stats (T-0367)") {
+    UnitUi ui;
+    const std::string show = "local function answer(...) local t = {} for i = 1, select('#', ...) do "
+                             "t[i] = tostring((select(i, ...))) end return table.concat(t, ',') end ";
+    ui.world.party[0] = {.name = "Owbot", .guid = kAuraMate, .status = 1};
+    const std::string expected = "Prayer of Fortitude,,nil,1,nil,0,0,nil,nil,nil,21562";
+    CHECK(ui.eval(show + "out = answer(UnitAura('party1', 1))") == expected);
+    CHECK(ui.world.partyAskedGuid == kAuraMate);
+    CHECK(ui.world.partyAsked.index == 0);
+    // The client uses the member record when the unit has flag 0x10000 even though its object is here.
+    ui.world.add(kAuraMate, ow::net::ObjectTypeId::Player);
+    ui.world.set(kAuraMate, uf::UNIT_FIELD_FLAGS, 0x10000);
+    CHECK(ui.eval(show + "out = answer(UnitAura('party1', 1))") == expected);
+    // Without that flag its own aura slots are asked, which are empty in this world.
+    ui.world.set(kAuraMate, uf::UNIT_FIELD_FLAGS, 0);
+    CHECK(ui.eval(show + "out = answer(UnitAura('party1', 1))") == "");
+    CHECK(ui.eval(show + "out = answer(UnitAura('party2', 1))") == ""); // not in the group
 }
 
 TEST_CASE("CancelUnitBuff: the slot, the cancelable filter and the caller's taint (0x00804220)") {

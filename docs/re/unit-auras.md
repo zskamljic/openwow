@@ -72,8 +72,13 @@ values:
 | 11 | spellId | |
 
 A unit that is not in the world (or has flag `0x10000` at `+0xBC`) is answered from the group's member stats
-(`0x00513C30`, `0x00513CB0`: spell ids and flags from SMSG_PARTY_MEMBER_STATS, with count 1, duration 0 and no
-caster). **Not done in openwow: there is no group yet.**
+(`0x00513C30`, `0x00513CB0`): the 64 spell ids at the record's `+0x20` (or `+0x68` in the member-record table)
+and flag bytes at `+0x120`/`+0x168`, filled by SMSG_PARTY_MEMBER_STATS mask `0x200`. The client walks them in
+slot order, stops at the first zero id, and applies HELPFUL/HARMFUL (flag `0x80`), RAID (the same dispel and
+raid-buff tests as a unit's), CANCELABLE/NOT_CANCELABLE (flag `0x10`) and the name/index query; it has no PLAYER
+test or caster. The answer has count 1, duration 0, no caster and no dispel type; spell name, rank, icon and
+consolidate still come from Spell.dbc. openwow: `app::findPartyAura`, `HudWorld::partyAura` and `unitAuraWith`'s
+fallback (T-0367).
 
 ## Which auras are listed, and in what order
 

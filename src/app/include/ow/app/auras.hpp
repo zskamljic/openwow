@@ -77,4 +77,10 @@ void sortAuras(client::AuraOrder& order, const AuraSlots& slots, const AuraConte
 [[nodiscard]] const client::Aura* findAura(client::AuraOrder& order, const AuraSlots& slots, const ui::AuraQuery& query,
                                            const AuraContext& ctx);
 
+// The slot index of the party-stats aura a query names (orig: 0x006147C0's member-records branch, which walks
+// the spell ids at +0x20/+0x68 and the flags at +0x120/+0x168 in order), -1 for none. The slots hold spell id
+// and flag pairs only: no caster, stack, duration or slot flags beyond the harmful/cancelable bits.
+[[nodiscard]] int findPartyAura(std::span<const std::uint32_t> spells, std::span<const std::uint8_t> flags,
+                                const ui::AuraQuery& query, const AuraContext& ctx);
+
 } // namespace ow::app

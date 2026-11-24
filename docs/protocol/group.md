@@ -41,7 +41,10 @@ level, `0x80` u16 zone (AreaTable id), `0x100` i16 x, i16 y, `0x200` auras (u64 
 flags), `0x400` u64 pet guid, `0x800` pet name (CString, at most 0x50), `0x1000` u16 pet model, `0x2000`/`0x4000` u32
 pet health/max, `0x8000` u8 pet power type, `0x10000`/`0x20000` u16 pet power/max, `0x40000` pet auras, `0x80000`
 u32. The member's 0x310-byte record (`0x00513C30`) is copied (FULL: zeroed), overwritten, and stored back only for a
-guid in the group. Ours: `net::parsePartyMemberStats` (up to the position), `Session::partyMemberStats`.
+guid in the group. The aura mask's pairs overwrite all 64 slots of the member record, not just the set ones.
+Ours: `net::parsePartyMemberStats` (up to position and the aura pair), `Session::partyMemberStats`; the pet
+fields (0x400 and up) and 0x80000 are still not read. The record's auras answer `UnitAura` for an out-of-sight
+member (0x006147C0, T-0367; docs/re/unit-auras.md).
 
 ## What the handler does
 

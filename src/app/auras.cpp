@@ -278,4 +278,49 @@ const client::Aura* findAura(client::AuraOrder& order, const AuraSlots& slots, c
     return nullptr;
 }
 
+int findPartyAura(std::span<const std::uint32_t> spells, std::span<const std::uint8_t> flags,
+                  const ui::AuraQuery& query, const AuraContext& ctx) {
+    using Q = ui::AuraQuery;
+    if (query.index < 0 && !query.name) {
+        return -1;
+    }
+    const std::string_view name = query.name.value_or(std::string_view{});
+    const bool wantHarmful = (query.filter & Q::Harmful) != 0;
+    int seen = 0;
+    for (std::size_t i = 0; i < spells.size(); ++i) {
+        // The client's loop stops at the first empty slot; a flags byte beyond the pairs is not read.
+        if (spells[i] == 0 || i >= flags.size()) {
+            break;
+        }
+        client::Aura aura;
+        aura.slot = {.slot = static_cast<std::uint8_t>(i), .spellId = spells[i], .flags = flags[i]};
+        const bool harmful = (flags[i] & net::aura_flag::Negative) != 0;
+        if (harmful != wantHarmful || !auraShown(ctx, aura)) {
+            continue;
+        }
+        // The member-record branch checks RAID against the dispel types and raid buffs, as the unit branch
+        // does, but has no PLAYER test (there is no caster in the record).
+        if ((query.filter & Q::Raid) != 0 && !auraForRaid(ctx, aura)) {
+            continue;
+        }
+        const bool cancelable = (flags[i] & net::aura_flag::Positive) != 0;
+        if ((query.filter & (cancelable ? Q::NotCancelable : Q::Cancelable)) != 0) {
+            continue;
+        }
+        if (query.index >= 0) {
+            if (query.index == seen) {
+                return static_cast<int>(i);
+            }
+            ++seen;
+            continue;
+        }
+        const SpellInfo* info = ctx.spell(spells[i]);
+        if (info != nullptr && core::iequals(info->name, name) &&
+            (!query.rank || core::iequals(info->rank, *query.rank))) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 } // namespace ow::app
