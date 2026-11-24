@@ -815,6 +815,13 @@ void Hud::castSpellNow(client::Session& session, std::uint32_t spellId) {
     m_spellBar->castOn(session, m_scene->player(), spellId, spellTargetOf(session));
 }
 
+std::optional<std::pair<std::uint32_t, std::uint32_t>> Hud::zoneKey() const {
+    if (m_scene == nullptr || m_scene->world() == nullptr || m_scene->player() == nullptr) {
+        return std::nullopt;
+    }
+    return m_scene->world()->zoneKey(m_scene->player()->position());
+}
+
 void Hud::runMacro(client::Session& session, world::PlayerController* player, std::uint32_t id) {
     const auto* macro = session.macro(id);
     if (macro == nullptr) {

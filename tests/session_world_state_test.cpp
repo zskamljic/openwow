@@ -15,9 +15,13 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     auto const& session = f.session();
 
     ow::core::ByteWriter init;
-    init.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint16_t{2});
+    init.put(std::uint32_t{0}).put(std::uint32_t{12}).put(std::uint32_t{9}).put(std::uint16_t{2});
     init.put(std::uint32_t{1}).put(std::uint32_t{100}).put(std::uint32_t{2}).put(std::uint32_t{200});
     f.deliver(opcode::SMSG_INIT_WORLD_STATES, std::move(init).data());
+    REQUIRE(session.worldStateInfo().init.has_value());
+    CHECK(session.worldStateInfo().init->map == 0);
+    CHECK(session.worldStateInfo().init->zone == 12); // Elwynn Forest
+    CHECK(session.worldStateInfo().init->area == 9);  // Northshire Valley
     REQUIRE(session.worldStateInfo().states.size() == 2);
     CHECK(session.worldStateInfo().states.at(1) == 100);
     CHECK(session.worldStateInfo().states.at(2) == 200);
@@ -31,6 +35,7 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     clear.put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint32_t{0}).put(std::uint16_t{0});
     f.deliver(opcode::SMSG_INIT_WORLD_STATES, std::move(clear).data());
     CHECK(session.worldStateInfo().states.empty());
+    CHECK(session.worldStateInfo().init->zone == 0);
 
     ow::core::ByteWriter timer;
     timer.put(std::uint32_t{1'700'000'000});

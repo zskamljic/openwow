@@ -16,7 +16,9 @@
 
 #include <doctest/doctest.h>
 
+#include <optional>
 #include <string>
+#include <utility>
 
 using ow::test::UiFixture;
 
@@ -296,6 +298,8 @@ struct FakeWorld : ow::ui::GameWorld {
     const ow::db::Database* db = nullptr;
     ow::ui::SpellCooldown petCooldown;
     mutable std::size_t petSlot = 99;
+    ow::ui::ZoneTexts texts;
+    std::optional<std::pair<int, int>> clock;
 
     FakeWorld() {
         ow::net::UpdateBlock create;
@@ -310,6 +314,8 @@ struct FakeWorld : ow::ui::GameWorld {
     [[nodiscard]] std::uint64_t focus() const override { return 0; }
     [[nodiscard]] std::uint64_t mouseover() const override { return 0; }
     [[nodiscard]] const ow::db::Database* database() const override { return db; }
+    [[nodiscard]] ow::ui::ZoneTexts zoneTexts() const override { return texts; }
+    [[nodiscard]] std::optional<std::pair<int, int>> gameTime() const override { return clock; }
     [[nodiscard]] std::string_view name(const ow::object::Object&) const override { return {}; }
     [[nodiscard]] int reaction(const ow::object::Object&, const ow::object::Object&) const override { return 4; }
     [[nodiscard]] bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
@@ -321,6 +327,76 @@ struct FakeWorld : ow::ui::GameWorld {
 };
 
 } // namespace
+
+// Script_GetZoneText/GetRealZoneText/GetSubZoneText/GetMinimapZoneText @ 0x00515570, 0x005155A0,
+// 0x005155D0, 0x00515600 read four globals; Script_GetGameTime @ 0x00608230 pushes the hour then the minute.
+TEST_CASE("game API: minimap zone text and game time") {
+    GameUi ui;
+    FakeWorld world;
+    ui.script->environment().world = &world;
+    const auto zone = [&](const char* fn) { return ui.eval(std::string("out = ") + fn + "()"); };
+
+    CHECK(zone("GetZoneText") == "");
+    CHECK(zone("GetRealZoneText") == "");
+    CHECK(zone("GetSubZoneText") == "");
+    CHECK(zone("GetMinimapZoneText") == "");
+    CHECK(ui.eval("out = select('#', GetGameTime()) .. ':' .. GetGameTime()") == "2:0");
+
+    world.texts = {
+        .zone = "Elwynn Forest",
+        .real = "Elwynn Forest",
+        .sub = "Northshire Valley",
+        .minimap = "Northshire Valley",
+    };
+    world.clock = std::pair{21, 23};
+    CHECK(zone("GetZoneText") == "Elwynn Forest");
+    CHECK(zone("GetRealZoneText") == "Elwynn Forest");
+    CHECK(zone("GetSubZoneText") == "Northshire Valley");
+    CHECK(zone("GetMinimapZoneText") == "Northshire Valley");
+    CHECK(ui.eval("local h, m = GetGameTime() out = h .. ':' .. m") == "21:23");
+
+    ui.script->environment().world = nullptr;
+    CHECK(zone("GetMinimapZoneText") == "");
+    CHECK(ui.eval("out = select('#', GetGameTime()) .. ':' .. GetGameTime()") == "2:0");
+}
+
+// The ids SMSG_INIT_WORLD_STATES sends for Owplain's start (capture 2026-11-24-212053): area 9's name is
+// the subzone, its parent zone 12's name the real/zone text (AreaTable.dbc, name at byte offset 44).
+TEST_CASE("game API: zone text resolves from AreaTable" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+
+    const auto texts = ow::ui::resolveZoneTexts(db, 12, 9);
+    CHECK(texts.zone == "Elwynn Forest");
+    CHECK(texts.real == "Elwynn Forest");
+    CHECK(texts.sub == "Northshire Valley");
+    CHECK(texts.minimap == "Northshire Valley");
+
+    const auto unknown = ow::ui::resolveZoneTexts(db, 0, 0);
+    CHECK(unknown.zone.empty());
+    CHECK(unknown.real.empty());
+    CHECK(unknown.sub.empty());
+    CHECK(unknown.minimap.empty());
+}
+
+// Gnomeregan's Train Depot (WMOAreaTable 12803: WMO 1220, nameSet 0, group 1078, AreaTable 721). The row's own
+// name is the sub/minimap text; AreaTable 721 "Gnomeregan" is the zone (T-0514).
+TEST_CASE("game API: indoor zone text resolves from WMOAreaTable" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+
+    const auto texts = ow::ui::resolveZoneTexts(db, 0, 721, std::pair{1078U, 0U});
+    CHECK(texts.zone == "Gnomeregan");
+    CHECK(texts.real == "Gnomeregan");
+    CHECK(texts.sub == "Train Depot");
+    CHECK(texts.minimap == "Train Depot");
+
+    // Without the WMO key, the same area id gives the outdoor answer.
+    const auto outdoors = ow::ui::resolveZoneTexts(db, 0, 721);
+    CHECK(outdoors.sub == "Gnomeregan");
+}
 
 // Script_GetPetActionCooldown @ 0x005D5280 checks the 1-based Lua index before asking the world for pet list 1.
 TEST_CASE("game API: GetPetActionCooldown asks for slots 1..9 on the pet's list") {

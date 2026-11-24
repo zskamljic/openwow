@@ -58,6 +58,31 @@ GameTimeDate decodeGameTime(std::uint32_t packed) {
     };
 }
 
+GameTimeDate advanceGameTime(const GameTimeDate& date, float speed, std::chrono::duration<double> elapsed) {
+    const std::chrono::year_month_day ymd{std::chrono::year{static_cast<int>(date.year)},
+                                          std::chrono::month{date.month}, std::chrono::day{date.day}};
+    if (!ymd.ok() || !(speed > 0.0f) || !(elapsed.count() > 0.0)) {
+        return date;
+    }
+    const auto start = std::chrono::sys_days{ymd} + std::chrono::hours{date.hour} + std::chrono::minutes{date.minute};
+    const auto now = start + std::chrono::duration_cast<std::chrono::seconds>(
+                                 std::chrono::duration<double>{elapsed.count() * static_cast<double>(speed) * 60.0});
+    const auto midnight = std::chrono::floor<std::chrono::days>(now);
+    const auto later = std::chrono::year_month_day{midnight};
+    auto ofDay = now - midnight;
+    const auto hour = std::chrono::duration_cast<std::chrono::hours>(ofDay);
+    ofDay -= hour;
+    const auto minute = std::chrono::duration_cast<std::chrono::minutes>(ofDay);
+    return {
+        .minute = static_cast<std::uint8_t>(minute.count()),
+        .hour = static_cast<std::uint8_t>(hour.count()),
+        .weekday = static_cast<std::uint8_t>(std::chrono::weekday{midnight}.c_encoding()),
+        .day = static_cast<std::uint8_t>(static_cast<unsigned>(later.day())),
+        .month = static_cast<std::uint8_t>(static_cast<unsigned>(later.month())),
+        .year = static_cast<std::uint16_t>(static_cast<int>(later.year())),
+    };
+}
+
 std::expected<LoginTimeSpeed, std::string> parseLoginTimeSpeed(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     const auto packed = r.getOr<std::uint32_t>(0);

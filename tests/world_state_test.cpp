@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <vector>
 
@@ -77,6 +78,22 @@ TEST_CASE("login time-speed parser decodes the packed calendar date") {
     CHECK(time->holidayOffset == 1234);
     w.put(std::uint8_t{0});
     CHECK_FALSE(ow::net::parseLoginTimeSpeed(w.data()));
+}
+
+TEST_CASE("game time advances at the packet's speed") {
+    const ow::net::GameTimeDate start{.minute = 59, .hour = 23, .weekday = 6, .day = 31, .month = 12, .year = 2026};
+    // 0.01666667 minutes per real second: one game minute per real minute, as the server sends it.
+    const auto after = ow::net::advanceGameTime(start, 0.01666667f, std::chrono::seconds{120});
+    CHECK(after.year == 2027);
+    CHECK(after.month == 1);
+    CHECK(after.day == 1);
+    CHECK(after.hour == 0);
+    CHECK(after.minute == 1);
+    CHECK(after.weekday == 5); // Friday
+
+    CHECK(ow::net::advanceGameTime(start, 0.0f, std::chrono::seconds{120}).minute == 59);
+    CHECK(ow::net::advanceGameTime(start, 1.0f, std::chrono::seconds{90}).hour == 1);
+    CHECK(ow::net::advanceGameTime(start, 1.0f, std::chrono::seconds{90}).minute == 29);
 }
 
 TEST_CASE("query-time parser reads server timestamp and reset interval") {

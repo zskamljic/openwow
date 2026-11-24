@@ -3,6 +3,7 @@
 // World-state, weather, clock and instance packets received in-world. Layouts were read from the
 // 3.3.5a client handlers; see docs/protocol/world-state.md.
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <span>
@@ -38,6 +39,11 @@ struct GameTimeDate {
     std::uint16_t year = 2000;
 };
 [[nodiscard]] GameTimeDate decodeGameTime(std::uint32_t packed);
+/// The server's clock at `elapsed` real seconds after the login packet. The packet's speed is in minutes per
+/// real second (AzerothCore always sends 0.01666667f for a 1:1 clock), so 60 * speed is game seconds per second
+/// (orig: FUN_0076d900 @ 0x0076d900). Used by GetGameTime.
+[[nodiscard]] GameTimeDate advanceGameTime(const GameTimeDate& date, float speed,
+                                           std::chrono::duration<double> elapsed);
 
 struct LoginTimeSpeed {
     GameTimeDate date;

@@ -228,6 +228,8 @@ public:
     // The minimap indoors (WmoRenderer::indoorMinimap, T-0528): the WMO tiles around `player` when it stands in an
     // interior group; false outdoors.
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
+    // WMOAreaTable key under `player` (group, nameSet), nullopt outdoors (WmoRenderer::zoneKey).
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.

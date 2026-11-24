@@ -956,6 +956,7 @@ void Session::onInitWorldStates(const net::WorldPacket& p, std::uint32_t) {
         parseError(p, "init world states", states.error());
         return;
     }
+    m_worldState.init = *states;
     m_worldState.states.clear();
     for (const auto& state : states->states) {
         m_worldState.states.insert_or_assign(state.id, state.value);
@@ -981,6 +982,9 @@ void Session::onWeather(const net::WorldPacket& p, std::uint32_t) {
 
 void Session::onLoginTimeSpeed(const net::WorldPacket& p, std::uint32_t) {
     parseAndStore(p, net::parseLoginTimeSpeed, m_worldState.gameTime, "login time speed");
+    if (m_worldState.gameTime.has_value()) {
+        m_worldState.gameTimeAt = std::chrono::steady_clock::now();
+    }
 }
 
 void Session::onQueryTimeResponse(const net::WorldPacket& p, std::uint32_t) {

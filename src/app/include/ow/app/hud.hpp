@@ -150,6 +150,8 @@ public:
     void castSpellNow(client::Session& session, std::uint32_t spellId);
     // The scene whose player casts from the UI (non-owning; it outlives the HUD's frames).
     void setScene(Scene* scene) { m_scene = scene; }
+    // The WMOAreaTable key of the interior group the scene's player stands in; nullopt outdoors or without a scene.
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey() const;
     // A left click at fractions (0..1) of the last frame's extent, as a mouse click would be.
     void clickAt(float x, float y) { m_click = std::pair{x * m_width, y * m_height}; }
     // The mouse moved to fractions of the window, as a motion event would (--hover-after).

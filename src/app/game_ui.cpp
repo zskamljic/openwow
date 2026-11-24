@@ -186,6 +186,26 @@ const object::ObjectManager& HudWorld::objects() const { return m_session->objec
 std::uint64_t HudWorld::player() const { return m_session->playerGuid(); }
 std::uint64_t HudWorld::target() const { return m_hud->target(); }
 std::uint64_t HudWorld::mouseover() const { return m_hud->mouseOver(); }
+
+ui::ZoneTexts HudWorld::zoneTexts() const {
+    const auto& init = m_session->worldStateInfo().init;
+    if (init == std::nullopt || m_db == nullptr) {
+        return {};
+    }
+    return ui::resolveZoneTexts(*m_db, init->zone, init->area, m_hud->zoneKey());
+}
+
+std::optional<std::pair<int, int>> HudWorld::gameTime() const {
+    const auto& time = m_session->worldStateInfo().gameTime;
+    if (time == std::nullopt) {
+        return std::nullopt;
+    }
+    const auto elapsed =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - m_session->worldStateInfo().gameTimeAt);
+    const auto now = net::advanceGameTime(time->date, time->speed, elapsed);
+    return std::pair{static_cast<int>(now.hour), static_cast<int>(now.minute)};
+}
+
 std::string_view HudWorld::name(const object::Object& unit) const { return Hud::nameOf(unit, *m_session); }
 int HudWorld::reaction(const object::Object& unit, const object::Object& other) const {
     return m_hud->reaction(unit, other, *m_session);

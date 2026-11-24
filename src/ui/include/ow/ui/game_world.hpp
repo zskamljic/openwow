@@ -383,6 +383,20 @@ struct SpellNumbers {
     return type >= 0 && static_cast<std::size_t>(type) < kDivisor.size() ? kDivisor[static_cast<std::size_t>(type)] : 1;
 }
 
+/// The four strings Script_GetZoneText, GetRealZoneText, GetSubZoneText and GetMinimapZoneText answer
+/// (orig: the globals 0x00BD0788, 0x00BD0780, 0x00BD0784 and 0x00BD077C). Empty before the ids are known.
+struct ZoneTexts {
+    std::string_view zone;
+    std::string_view real;
+    std::string_view sub;
+    std::string_view minimap;
+};
+/// Names for a zone/area id pair (orig: FUN_0078F020 @ 0x0078f020, which reads row[0xB]). Indoors, `wmoKey`
+/// (group, nameSet of the WMO under the player) selects a WMOAreaTable row: its own name is the sub/minimap
+/// text and its AreaTable id names the zone. The views point into the DBC block and stay valid for its lifetime.
+[[nodiscard]] ZoneTexts resolveZoneTexts(const db::Database& db, std::uint32_t zoneId, std::uint32_t areaId,
+                                         std::optional<std::pair<std::uint32_t, std::uint32_t>> wmoKey = std::nullopt);
+
 class GameWorld {
 public:
     GameWorld() = default;
@@ -400,6 +414,10 @@ public:
     [[nodiscard]] virtual std::uint64_t target() const = 0;
     [[nodiscard]] virtual std::uint64_t focus() const = 0;
     [[nodiscard]] virtual std::uint64_t mouseover() const = 0;
+    /// The minimap's four zone strings; empty until the zone/area ids and their DBCs are known.
+    [[nodiscard]] virtual ZoneTexts zoneTexts() const { return {}; }
+    /// The server's hour and minute (SMSG_LOGIN_SETTIMESPEED); null before that packet arrives.
+    [[nodiscard]] virtual std::optional<std::pair<int, int>> gameTime() const { return std::nullopt; }
     /// The unit's name as UnitName answers it (the name caches; asking the server the first time); empty
     /// while the answer is out.
     [[nodiscard]] virtual std::string_view name(const object::Object& unit) const = 0;

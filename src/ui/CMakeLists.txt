@@ -63,6 +63,7 @@ add_library(ow_ui STATIC
     src/unit_names.cpp
     src/unit_world.cpp
     src/widget.cpp
+    src/zone_text.cpp
     src/layout.cpp
     src/xml.cpp)
 add_library(ow::ui ALIAS ow_ui)

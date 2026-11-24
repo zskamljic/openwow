@@ -77,6 +77,8 @@ public:
     [[nodiscard]] std::uint64_t target() const override;
     [[nodiscard]] std::uint64_t focus() const override { return 0; } // FocusUnit is not wired yet
     [[nodiscard]] std::uint64_t mouseover() const override;
+    [[nodiscard]] ui::ZoneTexts zoneTexts() const override;
+    [[nodiscard]] std::optional<std::pair<int, int>> gameTime() const override;
     [[nodiscard]] std::string_view name(const object::Object& unit) const override;
     [[nodiscard]] int reaction(const object::Object& unit, const object::Object& other) const override;
     // CGUnit_C::CanAttack from either side (0x00729740): the unit asking need not be the player.

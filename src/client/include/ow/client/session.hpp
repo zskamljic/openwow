@@ -884,8 +884,11 @@ public:
     };
     struct WorldStateInfo {
         std::flat_map<std::uint32_t, std::uint32_t> states;
+        // SMSG_INIT_WORLD_STATES' map/zone/area: the zone text's ids before the client's own terrain lookup.
+        std::optional<net::InitWorldStates> init;
         std::optional<net::Weather> weather;
         std::optional<net::LoginTimeSpeed> gameTime;
+        std::chrono::steady_clock::time_point gameTimeAt; // when SMSG_LOGIN_SETTIMESPEED arrived
         std::optional<std::uint32_t> uiTimerTime;
     };
     struct LoginState {

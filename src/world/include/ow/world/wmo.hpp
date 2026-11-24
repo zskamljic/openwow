@@ -112,6 +112,9 @@ public:
     // false outdoors. Not done: WMOAreaTable's flags (0x1 and 0x18 count an exterior group as indoors, 0x20 on the
     // WMO's own row keeps it outdoors; MOHD's WMO id and MOGP's group id are not read).
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
+    // The WMOAreaTable lookup key under `player` (group index, placement's nameSet), nullopt outdoors; the same
+    // link indoorMinimap uses (orig: FUN_0077fa00 @ 0x0077fa00, whose row lookup takes those two fields).
+    [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
     // Changes whenever a placement is added, removed or moved (a game object's link is redone then).
     std::uint64_t revision() const { return m_revision; }
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).
@@ -131,6 +134,7 @@ private:
         glm::dvec3 centre{0.0}; // world-space bounding-sphere centre for distance culling
         double radius = 0.0;
         std::uint32_t uniqueId = 0;
+        std::uint32_t nameSet = 0; // MODF's nameSet, the second key of a WMOAreaTable row
         bool movable = false;      // addMovable: its collision triangles carry uniqueId as their owner
         std::vector<bool> visible; // per group, set by cull(); empty draws nothing
         std::vector<bool> doodads; // per MODD index: listed by a visible group (cull())

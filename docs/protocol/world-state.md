@@ -10,7 +10,7 @@ All fields are little-endian.
 
 | Opcode | Payload | Session state |
 |---|---|---|
-| `SMSG_INIT_WORLD_STATES` (`0x2C2`) | `u32 map, u32 zone, u32 area, u16 count`, then `count × (u32 stateId, u32 value)` | Replaces the world-state map. The count is bounded by the remaining payload. |
+| `SMSG_INIT_WORLD_STATES` (`0x2C2`) | `u32 map, u32 zone, u32 area, u16 count`, then `count × (u32 stateId, u32 value)` | Replaces the world-state map and keeps the map/zone/area ids (`init`). The count is bounded by the remaining payload. |
 | `SMSG_UPDATE_WORLD_STATE` (`0x2C3`) | `u32 stateId, u32 value` | Inserts or replaces one entry. |
 | `SMSG_WORLD_STATE_UI_TIMER_UPDATE` (`0x4F7`) | `u32 serverTime` (Unix seconds) | `worldStateUiTimerTime()`. The original asks with an empty `CMSG_WORLD_STATE_UI_TIMER_UPDATE`. |
 | `SMSG_WEATHER` (`0x2F4`) | `u32 state, f32 intensity, u8 abrupt` | `weather()`. |
@@ -26,7 +26,20 @@ The packed date uses minute bits 0–5, hour 6–10, weekday 11–13, day 14–1
 The decoder returns calendar values: month and day are one-based, weekday is 0 for Sunday, and year is
 2000 plus the encoded five-bit offset. This matches AzerothCore's `ByteBuffer::AppendPackedTime` writer in
 `src/server/shared/Packets/ByteBuffer.cpp` (month is `tm_mon`; day is `tm_mday - 1`; year is `tm_year - 100`).
-The pure decoder is `net::decodeGameTime`.
+The pure decoder is `net::decodeGameTime`. The clock globals `DAT_00D37F98`/`DAT_00D37F9C` are that packet's
+minute and hour; `GetGameTime` (`0x00608230`) pushes them in hour, minute order. The client advances the packed date
+by the packet's speed (0.01666667 minutes per real second from the server, i.e. a 1:1 clock) from the moment the
+packet arrives (`net::advanceGameTime`, orig `FUN_0076d900` @ 0x0076d900).
+
+`zone` and `area` are AreaTable.dbc ids: the original's `FUN_0078F020` (`0x0078f020`) resolves the area under
+the player (from terrain, or a WMOAreaTable row indoors) and passes its name and its parent zone's name to
+`FUN_005204C0`, which fills the globals the four zone Lua getters read. Until we have that per-frame lookup,
+`ui::resolveZoneTexts` uses the ids from this packet: area 9 "Northshire Valley" is the sub/minimap zone and
+its parent zone 12 "Elwynn Forest" is the zone/real text (T-0514). Indoors, the WMO group under the player
+(`WmoRenderer::zoneKey`, the same link `indoorMinimap` uses) selects a WMOAreaTable row by nameSet and group; the
+row's own name overrides the sub/minimap text and its AreaTable id names the zone (Gnomeregan's Train Depot:
+nameSet 0, group 1078, "Train Depot", zone "Gnomeregan"). The client's archives have no WMO.dbc, so the row's
+third key (the root WMO id) is unavailable; a row with the matching AreaTable id wins the rare ties.
 
 Parsers reject truncation and trailing bytes. `SMSG_INIT_WORLD_STATES` additionally validates the count before
 reserving or iterating. `client::Session` keeps the latest values and exposes read-only accessors; object sounds

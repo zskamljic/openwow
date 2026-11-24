@@ -2792,6 +2792,11 @@ struct WmoAreaTable {
     static constexpr std::uint32_t kRecordSize = 112;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kWmoId = 4;    // field 1: root WMO's id
+    static constexpr std::uint32_t kNameSet = 8;  // field 2: MODF's nameSet
+    static constexpr std::uint32_t kGroupId = 12; // field 3: the group's numeric suffix
+    static constexpr std::uint32_t kAreaId = 40;  // field 10: AreaTable id (FUN_0077fa00's row + 0x28)
+    static constexpr std::uint32_t kName = 44;    // field 11: the row's own localised name
 };
 
 /// WeaponImpactSounds.dbc — 30 records, 23 fields, 92 bytes/record.

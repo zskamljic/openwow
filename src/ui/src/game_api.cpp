@@ -534,12 +534,40 @@ int getArenaTeam(lua_State* L) {
 // --- the world and the map -----------------------------------------------------------------------
 
 // GetZonePVPInfo() (orig: 0x0051BA50): nothing for an area without flags while the player is missing.
-// GetSubZoneText / GetMinimapZoneText (orig: 0x005155D0, 0x00515600): "" before the first zone change.
 int emptyString(lua_State* L) {
     lua_pushstring(L, "");
     return 1;
 }
+// The four zone strings (orig: Script_GetZoneText 0x00515570, GetRealZoneText 0x005155A0,
+// GetSubZoneText 0x005155D0, GetMinimapZoneText 0x00515600): the client's globals, "" without a zone.
+int getZoneText(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushString(L, world != nullptr ? world->zoneTexts().zone : "");
+    return 1;
+}
+int getRealZoneText(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushString(L, world != nullptr ? world->zoneTexts().real : "");
+    return 1;
+}
+int getSubZoneText(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushString(L, world != nullptr ? world->zoneTexts().sub : "");
+    return 1;
+}
+int getMinimapZoneText(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua::pushString(L, world != nullptr ? world->zoneTexts().minimap : "");
+    return 1;
+}
 // GetGameTime() (orig: 0x00608230): the server's hour and minute, 0 and 0 until the login sets them.
+int getGameTime(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const auto time = world != nullptr ? world->gameTime() : std::nullopt;
+    lua_pushnumber(L, time ? time->first : 0);
+    lua_pushnumber(L, time ? time->second : 0);
+    return 2;
+}
 // IsInInstance() (orig: 0x005156A0): nil and "none" outside a known map.
 int isInInstance(lua_State* L) {
     lua_pushnil(L);
@@ -1622,9 +1650,11 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetCurrentArenaSeason", .func = returnZero}, // orig: 0x005A2A40
     // the world
     {.name = "GetZonePVPInfo", .func = accept},
-    {.name = "GetSubZoneText", .func = emptyString},
-    {.name = "GetMinimapZoneText", .func = emptyString},
-    {.name = "GetGameTime", .func = twoZeros},
+    {.name = "GetZoneText", .func = getZoneText},
+    {.name = "GetRealZoneText", .func = getRealZoneText},
+    {.name = "GetSubZoneText", .func = getSubZoneText},
+    {.name = "GetMinimapZoneText", .func = getMinimapZoneText},
+    {.name = "GetGameTime", .func = getGameTime},
     {.name = "IsInInstance", .func = isInInstance},
     {.name = "SetMapToCurrentZone", .func = accept},              // orig: 0x00547C10
     {.name = "CanHearthAndResurrectFromArea", .func = returnNil}, // orig: 0x0054C810
