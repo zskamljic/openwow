@@ -616,7 +616,12 @@ full character map)
 and draws the DrawList every frame with Draw2d: textures through IconCache, tiled ones through a repeating
 sampler, ADD through an additive pipeline. A font string is laid out again only when its text, font or wrap
 width changes (GlueRenderer keeps the layout per region), so a steady frame allocates nothing (T-0247). The Model frames'
-scenes draw under it ("Model frames" below). Not yet: SimpleHTML (T-0244), MOD/ALPHAKEY/DISABLE blending (drawn as BLEND), `|c` colours in text.
+scenes draw under it ("Model frames" below). **The `|cAARRGGBB` colour reaches each glyph** (T-0502,
+`Text_Utf8EscapeScanner` 0x006BD5A0 and `CSimpleFontString_Layout` 0x006C7B10): `splitText` keeps the
+RRGGBB on each piece, `|r` restores the font's colour, and the renderer tints the laid-out glyph with
+it. The client reads the code's alpha byte but forces it to FF, so ours uses the FontString's own
+alpha instead; an incomplete code leaves the `|` a glyph, as in the client. Not yet: SimpleHTML (T-0244),
+MOD/ALPHAKEY/DISABLE blending (drawn as BLEND).
 The capture compared (T-0218):
 
 ```sh

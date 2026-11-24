@@ -474,7 +474,9 @@ void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Gl
                               glm::vec4 tint, const GlyphGradient& gradient, const std::optional<Rect>& clip) {
     int index = gradient.first;
     for (const auto& g : placed) {
-        glm::vec4 faded = tint;
+        // The |c colour is on the laid-out glyph, so each piece reaches Draw2d with its own tint
+        // (orig: CSimpleFontString_Layout 0x006C7B10, Text_Utf8EscapeScanner 0x006BD5A0; T-0502).
+        glm::vec4 faded = glyphTint(g.color, tint);
         if (gradient.length > 0) {
             const int alpha = textAlphaGradient(index++, gradient.start, gradient.length, gradient.alpha);
             faded.a =

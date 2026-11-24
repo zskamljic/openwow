@@ -48,8 +48,9 @@ struct FontSpec {
 // (the left of its advance; FreeType's bitmap left goes on top), the lines' widths, and the pixel size.
 struct TextLayout {
     struct Glyph {
-        char32_t codepoint;
-        int x; // pixels from the line's left edge
+        char32_t codepoint = 0;
+        int x = 0;                        // pixels from the line's left edge
+        std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBB from a |c escape; white: the font's own colour
     };
     struct Line {
         int width = 0;                    // pixels, as measure() counts them
@@ -65,8 +66,9 @@ struct TextLayout {
 // The client's escape codes in display text (orig: FUN_006BD5A0): what a measurement sees of it.
 struct TextPiece {
     enum class Kind : std::uint8_t { Glyph, Newline };
-    Kind kind;
-    char32_t codepoint; // a Glyph's
+    Kind kind = Kind::Glyph;
+    char32_t codepoint = 0;           // a Glyph's
+    std::uint32_t color = 0xFFFFFFFF; // the current |c colour (0xRRGGBB) for this piece
 };
 
 // The GX font's pixel height for `spec` on a screen with `pixelsPerUnit` pixels per UI unit: the
@@ -108,7 +110,7 @@ private:
     struct Face;
     Face* face(std::string_view file);
     static int lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line,
-                         std::vector<TextLayout::Glyph>* placed = nullptr);
+                         std::span<const std::uint32_t> colors, std::vector<TextLayout::Glyph>* placed = nullptr);
 
     FileReader m_reader;
     // By file (any case), null: unreadable.
@@ -117,6 +119,7 @@ private:
     // layout()'s scratch, kept so that laying a text out again allocates nothing.
     std::vector<TextPiece> m_pieces;
     std::vector<char32_t> m_line;
+    std::vector<std::uint32_t> m_lineColors; // each laid-out glyph's |c colour, parallel to m_line
     std::vector<char32_t> m_candidate;
     TextLayout m_measured; // measure()'s
 };
@@ -126,10 +129,16 @@ private:
 // the stored string, which is what GetText answers. Other codes are copied unchanged.
 [[nodiscard]] std::string resolvePluralText(std::string_view text);
 
-// Splits `text` into glyphs and line breaks, dropping colour (|cAARRGGBB, |r) and link (|H...|h, |h)
-// codes; "||" is a literal bar and "|n" or "\n" a new line. "|4a:b;" keeps a or b by the number
-// before it, as the client does (enUS: singular only at 1). Invalid UTF-8 bytes are skipped.
+// Splits `text` into glyphs and line breaks, applying |cAARRGGBB and |r to each piece's colour and
+// dropping link (|H...|h, |h) codes; "||" is a literal bar and "|n" or "\n" a new line. "|4a:b;" keeps
+// a or b by the number before it, as the client does (enUS: singular only at 1). Invalid UTF-8 bytes
+// are skipped. The client reads the colour's alpha byte but forces it to 0xFF (FUN_006BD5A0), so only
+// the RRGGBB is kept here. T-0502.
 void splitText(std::string_view text, std::vector<TextPiece>& out);
+
+// The tint Draw2d gets for one laid-out glyph: its |c colour in `color` (0xFFFFFFFF: the font's own),
+// with `base` supplying the alpha the FontString's colour and region alpha leave. T-0502.
+[[nodiscard]] glm::vec4 glyphTint(std::uint32_t color, glm::vec4 base);
 
 // SetAlphaGradient's glyphs: splitText's glyphs of `text`, spaces included, line breaks and colour and link codes
 // not (measured on the original: "Hello world" has 11, "x\ny" and "|cffff0000ab|r" 2). Split into `pieces` (reused).

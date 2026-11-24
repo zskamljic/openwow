@@ -36,6 +36,55 @@ TEST_CASE("ui fonts: the display codes a measurement skips") {
     CHECK(glyphs("caf\xC3\xA9") == U"café");
 }
 
+// orig: Text_Utf8EscapeScanner 0x006BD5A0 needs all eight hex digits, reads AA but writes 0xFFRRGGBB,
+// and |r puts the font's colour back. T-0502.
+TEST_CASE("ui fonts: |c gives each glyph its own colour") {
+    std::vector<ui::TextPiece> pieces;
+    ui::splitText("|cff20ff20ab|rcd", pieces);
+    REQUIRE(pieces.size() == 4);
+    CHECK(pieces[0].codepoint == U'a');
+    CHECK(pieces[0].color == 0x20FF20u);
+    CHECK(pieces[1].color == 0x20FF20u);
+    CHECK(pieces[2].codepoint == U'c');
+    CHECK(pieces[2].color == 0xFFFFFFFFu);
+    CHECK(pieces[3].color == 0xFFFFFFFFu);
+    // Fewer than eight hex digits leaves the bar a glyph, as the client does when its scanner fails.
+    CHECK(glyphs("|cff20ff2") == U"|cff20ff2");
+    const glm::vec4 green = ui::glyphTint(0xFF20FF20u, glm::vec4{1.0f, 1.0f, 1.0f, 0.5f});
+    CHECK(green.r == doctest::Approx(32.0f / 255.0f));
+    CHECK(green.g == doctest::Approx(1.0f));
+    CHECK(green.b == doctest::Approx(32.0f / 255.0f));
+    CHECK(green.a == doctest::Approx(0.5f));
+    const glm::vec4 plain = ui::glyphTint(0xFFFFFFFFu, glm::vec4{0.5f, 0.25f, 0.0f, 0.5f});
+    CHECK(plain.r == doctest::Approx(0.5f));
+    CHECK(plain.g == doctest::Approx(0.25f));
+    CHECK(plain.b == doctest::Approx(0.0f));
+    CHECK(plain.a == doctest::Approx(0.5f));
+}
+
+// The tint GlueRenderer::drawGlyphs takes comes from the laid-out glyph, so the colour survives the
+// line scan. T-0502.
+TEST_CASE("ui fonts: |c colours reach the laid-out glyphs" * doctest::skip(!ow::test::clientDir())) {
+    vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    ui::FontMeasure fonts([&fs](std::string_view path) -> std::optional<std::string> {
+        auto data = fs.read(path);
+        if (!data) {
+            return std::nullopt;
+        }
+        return std::string(core::asChars(std::span<const std::uint8_t>(*data)));
+    });
+    const ui::FontSpec spec{.file = "Fonts\\FRIZQT__.TTF", .height = 12.0f};
+    ui::TextLayout laid;
+    REQUIRE(fonts.layout(spec, "|cff20ff20Hi|r!", 1200.0f / 768.0f, 0.0f, laid));
+    REQUIRE(laid.glyphs.size() == 3);
+    CHECK(laid.glyphs[0].codepoint == U'H');
+    CHECK(laid.glyphs[0].color == 0x20FF20u);
+    CHECK(laid.glyphs[1].color == 0x20FF20u);
+    CHECK(laid.glyphs[2].codepoint == U'!');
+    CHECK(laid.glyphs[2].color == 0xFFFFFFFFu);
+}
+
 // SetText stores the rewritten text, so GetText answers the plural form, not the escape (T-0507).
 TEST_CASE("ui fonts: the stored text has its |4 escape resolved") {
     CHECK(ui::resolvePluralText("1 |4Second:Seconds;") == "1 Second");
