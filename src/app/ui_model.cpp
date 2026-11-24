@@ -68,7 +68,7 @@ UiModelScenes::UiModelScenes(const gx::Device& device, vk::Format colorFormat, c
 // Each World waits for the GPU before it frees its resources.
 UiModelScenes::~UiModelScenes() = default;
 
-void UiModelScenes::copyUnit(Scene& scene, const ui::Frame& frame, const ui::GameWorld& world, std::uint64_t guid) {
+void UiModelScenes::copyUnit(Scene& scene, const SceneSpec& spec, const ui::GameWorld& world, std::uint64_t guid) {
     const auto* object = world.objects().find(guid);
     const world::CharacterLibrary* library = scene.world->characters();
     if (object == nullptr || library == nullptr) {
@@ -76,7 +76,7 @@ void UiModelScenes::copyUnit(Scene& scene, const ui::Frame& frame, const ui::Gam
     }
     const auto item = [&world](std::uint32_t entry) { return world.item(entry); };
     Look look = m_looks->of(*object, item);
-    applyDressItems(look, frame.model.dressItems, *m_looks, item);
+    applyDressItems(look, spec.dressItems, *m_looks, item);
     if (look.kind == Look::Kind::None) {
         return;
     }
@@ -92,9 +92,14 @@ void UiModelScenes::copyUnit(Scene& scene, const ui::Frame& frame, const ui::Gam
         log::warn("ui model: {}: {}", resolved->model, m2.error());
         return;
     }
-    // The model's character info camera (type 1) when it has one (0x005974A0 -> 0x0095F540(1) -> 0x00827960), else
-    // the default camera looking at the centre of the model's M2 header box (CM2Shared +0x150 -> +0xA0, 0x004F5E80).
-    if (const formats::M2Camera* own = m2->findCamera(1)) {
+    // A portrait looks through the model's type-0 camera (CM2Camera: portrait, m2.hpp:137; SetPortraitTexture
+    // 0x00619580), a PlayerModel through its type-1 camera (0x005974A0 -> 0x0095F540(1) -> 0x00827960). Both
+    // fall back to the default camera looking at the centre of the model's M2 header box (+0xA0, 0x004F5E80).
+    const formats::M2Camera* own = spec.portraitCamera ? m2->findCamera(0) : nullptr;
+    if (own == nullptr) {
+        own = m2->findCamera(1);
+    }
+    if (own != nullptr) {
         scene.camera = *own;
         scene.globalLoops = m2->globalLoops;
     } else {
@@ -111,6 +116,35 @@ void UiModelScenes::copyUnit(Scene& scene, const ui::Frame& frame, const ui::Gam
 
 void UiModelScenes::paint(const ui::Frame& frame, const ui::Rect& pixels, ui::Draw2d& draw,
                           const ui::GameWorld* world) {
+    const auto& model = frame.model;
+    paintScene(&frame,
+               SceneSpec{
+                   .unit = model.unit,
+                   .serial = model.unitSerial,
+                   .dressSerial = model.dressSerial,
+                   .dressItems = model.dressItems,
+                   .facing = model.facing,
+               },
+               pixels, draw, world);
+}
+
+void UiModelScenes::paintPortrait(const ui::Region& region, const ui::Rect& pixels, ui::Draw2d& draw,
+                                  const ui::GameWorld* world) {
+    if (!region.portrait) {
+        return;
+    }
+    paintScene(&region,
+               SceneSpec{
+                   .unit = region.portrait->unit,
+                   .serial = region.portrait->serial,
+                   .facing = region.portrait->facing,
+                   .portraitCamera = true,
+               },
+               pixels, draw, world);
+}
+
+void UiModelScenes::paintScene(const void* key, const SceneSpec& spec, const ui::Rect& pixels, ui::Draw2d& draw,
+                               const ui::GameWorld* world) {
     const db::Database* db = world != nullptr ? world->database() : nullptr;
     if (db == nullptr) {
         return;
@@ -120,7 +154,7 @@ void UiModelScenes::paint(const ui::Frame& frame, const ui::Rect& pixels, ui::Dr
         m_looks = std::make_unique<LookResolver>(*db);
         m_scenes.clear();
     }
-    Scene& scene = m_scenes[&frame];
+    Scene& scene = m_scenes[key];
     if (scene.failed) {
         return;
     }
@@ -135,10 +169,10 @@ void UiModelScenes::paint(const ui::Frame& frame, const ui::Rect& pixels, ui::Dr
         scene.world->setSkyVisible(false);
         scene.world->setSceneLight(frameLight());
     }
-    if (frame.model.unitSerial != scene.serial || frame.model.dressSerial != scene.dressSerial) {
-        scene.serial = frame.model.unitSerial;
-        scene.dressSerial = frame.model.dressSerial;
-        copyUnit(scene, frame, *world, frame.model.unit);
+    if (spec.serial != scene.serial || spec.dressSerial != scene.dressSerial) {
+        scene.serial = spec.serial;
+        scene.dressSerial = spec.dressSerial;
+        copyUnit(scene, spec, *world, spec.unit);
     }
     if (scene.ticket != 0) {
         if (const auto unit = scene.world->takeUnit(scene.ticket)) {
@@ -155,7 +189,7 @@ void UiModelScenes::paint(const ui::Frame& frame, const ui::Rect& pixels, ui::Dr
         return;
     }
     // The model at the origin, turned by SetRotation about z (orig: 0x00597A10).
-    scene.world->setUnitTransform(scene.unit, glm::dvec3(0.0), frame.model.facing, scene.scale);
+    scene.world->setUnitTransform(scene.unit, glm::dvec3(0.0), spec.facing, scene.scale);
     // The frame's rectangle, clamped to the screen as the client clamps its viewport (0x00681F60).
     const float left = std::max(pixels.x, 0.0f);
     const float top = std::max(pixels.y, 0.0f);

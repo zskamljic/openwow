@@ -330,12 +330,53 @@ int unitZero(lua_State* L, const char* usage) {
 int unitXP(lua_State* L) { return unitZero(L, "Usage: UnitXP(\"unit\")"); }
 int unitXPMax(lua_State* L) { return unitZero(L, "Usage: UnitXPMax(\"unit\")"); }
 int unitPVPRank(lua_State* L) { return unitZero(L, "Usage: UnitPVPRank(\"unit\")"); }
-// SetPortraitTexture(texture, "unit") (orig: 0x006113E0): without the unit the texture is cleared and the
-// answer is false.
+// SetPortraitTexture(texture, "unit") (orig: 0x006113E0): the client clears the texture first (0x006115BA),
+// then renders the unit's model head into a 64x64 texture (0x00619580) or picks a pre-rendered one:
+// `Interface\CharacterFrame\TemporaryPortrait-<sex>-<race>` for a cached player (0x00618180),
+// `...-Pet` / `...-Vehicle-Organic` / `...-Vehicle-Mechanical` for a group member (0x00618230).
+// We have no render-to-texture, so the host draws the model in the Texture's own rectangle; the
+// pre-rendered paths are used when the unit has no object in the world.
 int setPortraitTexture(lua_State* L) {
-    checkString(L, 2, R"(Usage: SetPortraitTexture(texture, "unit"))");
-    if (auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 1))) {
+    const char* unitToken = checkString(L, 2, R"(Usage: SetPortraitTexture(texture, "unit"))");
+    auto* region = dynamic_cast<Region*>(FrameScript::toObject(L, 1));
+    if (region != nullptr) {
         region->texture.clear();
+        region->portrait.reset();
+        region->layout.imageWidth = 0.0f;
+        region->layout.imageHeight = 0.0f;
+    }
+    const GameWorld* world = lua::worldOf(L);
+    const UnitToken token = world != nullptr ? resolveUnit(*world, unitToken) : UnitToken{};
+    if (region != nullptr && token.valid && token.guid != 0 && token.guid != kNoUnit) {
+        if (world->objects().find(token.guid) != nullptr) {
+            static std::uint32_t serial = 0;
+            region->portrait = PortraitScene{.unit = token.guid, .serial = ++serial};
+            lua::pushBoolean(L, 1);
+            return 1;
+        }
+        std::string path;
+        if (token.guid == world->player()) {
+            // The glue character's race/sex, as UnitRace and friends use before the object exists.
+            const auto& env = owner(L).environment();
+            const char* sex = env.character.sex == 1 ? "Female" : "Male"; // 0x00AD6628 strings
+            std::string_view file;
+            for (const FrameScript::RaceInfo& race : env.races) {
+                if (race.id == env.character.race) {
+                    file = race.file;
+                    break;
+                }
+            }
+            if (!file.empty()) {
+                path = std::format("Interface\\CharacterFrame\\TemporaryPortrait-{}-{}", sex, file);
+            }
+        } else if (std::string_view(unitToken).contains("pet")) {
+            path = "Interface\\CharacterFrame\\TemporaryPortrait-Pet";
+        }
+        if (!path.empty() && owner(L).imageSize && owner(L).imageSize(path)) {
+            owner(L).setTexture(*region, path);
+            lua::pushBoolean(L, 1);
+            return 1;
+        }
     }
     lua::pushBoolean(L, 0);
     return 1;

@@ -19,6 +19,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -32,6 +33,7 @@ namespace ow::ui {
 class Draw2d;
 class Frame;
 class GameWorld;
+class Region;
 struct Rect;
 } // namespace ow::ui
 namespace ow::vfs {
@@ -58,6 +60,9 @@ public:
     // `frame`'s unit in `pixels` (y down), recorded into `draw` at this point of its 2D layer. A new copy
     // (unitSerial) reads the unit from `world` again; without the world or the unit the last copy stays.
     void paint(const ui::Frame& frame, const ui::Rect& pixels, ui::Draw2d& draw, const ui::GameWorld* world);
+    // A Texture's portrait (SetPortraitTexture): the same unit copy, looked through the model's portrait
+    // camera (M2 camera type 0) instead of its character-info camera.
+    void paintPortrait(const ui::Region& region, const ui::Rect& pixels, ui::Draw2d& draw, const ui::GameWorld* world);
 
 private:
     struct Scene {
@@ -73,15 +78,27 @@ private:
         std::vector<std::uint32_t> globalLoops;  // its global sequences, for the camera's tracks
         vk::Rect2D area{};                       // where it is drawn this frame
     };
-    void copyUnit(Scene& scene, const ui::Frame& frame, const ui::GameWorld& world, std::uint64_t guid);
+    // What a unit copy is asked to show: the frame's model scene and a portrait's scene differ only in
+    // the camera they want, so both go through the same copies of the unit.
+    struct SceneSpec {
+        std::uint64_t unit = 0;
+        std::uint32_t serial = 0;
+        std::uint32_t dressSerial = 0;
+        std::array<std::optional<std::uint32_t>, 19> dressItems{};
+        float facing = 0.0f;
+        bool portraitCamera = false;
+    };
+    void copyUnit(Scene& scene, const SceneSpec& spec, const ui::GameWorld& world, std::uint64_t guid);
+    void paintScene(const void* key, const SceneSpec& spec, const ui::Rect& pixels, ui::Draw2d& draw,
+                    const ui::GameWorld* world);
     static void drawScene(const gx::FrameContext& frame, Scene& scene);
 
     const gx::Device* m_device; // never null
     vk::Format m_colorFormat;
     const vfs::FileSystem* m_fs; // never null
     const db::Database* m_db = nullptr;
-    std::unique_ptr<LookResolver> m_looks;                // for m_db
-    std::unordered_map<const ui::Frame*, Scene> m_scenes; // node-based: a Scene stays where it is
+    std::unique_ptr<LookResolver> m_looks;           // for m_db
+    std::unordered_map<const void*, Scene> m_scenes; // node-based: a Scene stays where it is
 };
 
 } // namespace ow::app

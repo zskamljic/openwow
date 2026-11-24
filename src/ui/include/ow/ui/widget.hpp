@@ -191,6 +191,16 @@ public:
     void removeAnimation(Animation& animation);
 };
 
+/// A Texture showing a unit's portrait (SetPortraitTexture, orig: 0x006113E0). The client renders the
+/// unit's model head into a 64x64 texture ("Portrait1", 0x00619580) and gives that texture to the region.
+/// We have no render-to-texture, so the host draws the model straight into the region's rectangle; the
+/// serial changes on each SetPortraitTexture so a new unit is copied from the world.
+struct PortraitScene {
+    std::uint64_t unit = 0;
+    std::uint32_t serial = 0;
+    float facing = 0.0f;
+};
+
 /// A Texture or FontString in a frame's <Layers> (or a button's NormalTexture, ButtonText, ...).
 class Region : public ScriptObject {
 public:
@@ -199,8 +209,10 @@ public:
     /// `to`'s regions, drawn and shown with it from now on, in the layer it had. The frame it leaves keeps it as a
     /// named part (GetNormalTexture and the like) if it was one.
     void reparent(Frame& to);
-    std::string text;                     ///< FontString:SetText
-    std::string texture;                  ///< Texture:SetTexture (a path), or empty
+    std::string text;    ///< FontString:SetText
+    std::string texture; ///< Texture:SetTexture (a path), or empty
+    /// SetPortraitTexture's live model, drawn by the host in place of `texture` while it is set.
+    std::optional<PortraitScene> portrait;
     FontSpec font;                        ///< FontString: its font (from the font object it inherits, then its own XML)
     std::string fontObject;               ///< FontString: the font object it was set up from (GetFontObject), or empty
     DrawLayer layer = DrawLayer::Artwork; ///< <Layer level=>, SetDrawLayer

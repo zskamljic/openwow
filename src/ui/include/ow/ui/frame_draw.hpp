@@ -33,6 +33,8 @@ struct DrawItem {
     /// A PlayerModel frame's unit model (Frame::ModelScene::unit) over `rect`, drawn by the host's painter
     /// (GlueRenderer::setModelPainter).
     const Frame* model = nullptr;
+    /// A Texture showing a unit's portrait (Region::portrait), drawn by the host's portrait painter.
+    const Region* portrait = nullptr;
     UiRect rect;
     float alpha = 1.0f; // the region's alpha times its frame's and every ancestor's
     /// A sweep: the shaded part runs clockwise from 12 o'clock, from `sweepFrom` to `sweepTo` turns (0..1).

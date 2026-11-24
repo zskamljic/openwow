@@ -229,6 +229,10 @@ void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::siz
             if (region == bar && !cutBar(frame, *bar, *rect)) {
                 continue;
             }
+            // A portrait replaces its texture: the host draws it through the same rectangle and layer.
+            if (region->portrait.has_value()) {
+                m_items.push_back({.portrait = region, .rect = *rect, .alpha = alpha * region->alpha(), .clip = clip});
+            }
             m_items.push_back({.region = region, .rect = *rect, .alpha = alpha * region->alpha(), .clip = clip});
         }
     }

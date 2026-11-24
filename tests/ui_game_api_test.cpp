@@ -11,6 +11,7 @@
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/ui/load_log.hpp"
+#include "ow/ui/widget.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
@@ -392,4 +393,35 @@ TEST_CASE("game API: GetCursorPosition follows the mouse in screen units") {
     ui.script->environment().mouseX = 614.4f;
     ui.script->environment().mouseY = 384.0f;
     CHECK(ui.eval("local x, y = GetCursorPosition() out = string.format('%.1f,%.1f', x, y)") == "614.4,384.0");
+}
+
+// SetPortraitTexture (orig: 0x006113E0, T-0343): a unit in the world gets a live portrait; a token naming
+// no unit clears the texture and answers false, as the client does at 0x006115BA.
+TEST_CASE("game API: SetPortraitTexture gives the region a unit or clears it") {
+    GameUi ui;
+    FakeWorld world;
+    ui.script->environment().world = &world;
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = R"(<Ui><Frame name="PortraitFrame">
+  <Layers><Layer><Texture name="Portrait"/></Layer></Layers>
+</Frame></Ui>)";
+    ui.load("T.toc", 0);
+    const auto* frame = ui.registry.findFrame("PortraitFrame");
+    REQUIRE(frame != nullptr);
+    const auto* region = frame->regions().front();
+    REQUIRE(region != nullptr);
+
+    CHECK(ui.eval("out = tostring(SetPortraitTexture(Portrait, 'player'))") == "true");
+    REQUIRE(region->portrait.has_value());
+    CHECK(region->portrait->unit == FakeWorld::kPlayer);
+    CHECK(region->portrait->serial > 0);
+    const auto serial = region->portrait->serial;
+
+    CHECK(ui.eval("out = tostring(SetPortraitTexture(Portrait, 'nosuchtoken'))") == "false");
+    CHECK_FALSE(region->portrait.has_value());
+    CHECK(region->texture.empty());
+
+    CHECK(ui.eval("out = tostring(SetPortraitTexture(Portrait, 'player'))") == "true");
+    REQUIRE(region->portrait.has_value());
+    CHECK(region->portrait->serial > serial); // a new call copies the unit again
 }

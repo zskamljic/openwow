@@ -2950,7 +2950,7 @@ address	name	status	signature	reimpl	notes
 0x00611230	Script_UnitIsTappedByAllThreatList	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsTappedByAllThreatList"; table 0x00ad21d8
 0x006112B0	Script_UnitIsTrivial	named	void __cdecl(void* L)		Lua registration entry "UnitIsTrivial"; table 0x00ad21d8
 0x00611330	Script_UnitHasRelicSlot	reimpl	void __cdecl(void* L)	ow::ui unitHasRelicSlot (stat_api.cpp)	Lua registration entry "UnitHasRelicSlot"; table 0x00ad21d8; matched the original on 3 characters; ChrClasses Flags & 8 (T-0348, docs/re/paperdoll.md)
-0x006113E0	Script_SetPortraitTexture	named	void __cdecl(void* L)		Lua registration entry "SetPortraitTexture"; table 0x00ad21d8
+0x006113E0	Script_SetPortraitTexture	reimpl	void __cdecl(void* L)	ow::ui::setPortraitTexture (game_api.cpp)	Lua registration entry "SetPortraitTexture"; table 0x00ad21d8; T-0343: clears the texture first (0x006115BA), then a live model portrait (0x00619580), an icon (0x007057A0), a cached player's race/sex BLP (0x00618180) or a pet/vehicle BLP (0x00618230); our model goes into the Texture's rectangle instead of a 64x64 render target
 0x00611600	Script_HasFullControl	named	void __cdecl(void* L)		Lua registration entry "HasFullControl"; table 0x00ad21d8
 0x00611670	Script_GetComboPoints	named	void __cdecl(void* L)		Lua registration entry "GetComboPoints"; table 0x00ad21d8
 0x00611780	Script_UnitCreatureType	named	void __cdecl(void* L)		Lua registration entry "UnitCreatureType"; table 0x00ad21d8
@@ -3023,7 +3023,12 @@ address	name	status	signature	reimpl	notes
 0x006162C0	Cursor_Apply	understood	void __cdecl()		copies the current cursor's 32x32 image (0x00C26DF0 + id * 0x1000) to the hardware cursor, then device vtable +0x12C (0, 0): the hotspot is the top left for every cursor
 0x006163B0	Cursor_LoadAll	understood	void __cdecl()		Interface\\Cursor\\<name>.blp for each name in 0x00AD2808 (54: 1 Point, 2 Cast, 4 Attack, ... 28 UnableCast); docs/re/spell-rules.md "The targeting cursor"
 0x00616800	Cursor_Set	named	void __cdecl(int id)		the current cursor id (0x00C26DE8), applied when it changes
+0x00616E80	PortraitButton_Update	named	void __cdecl()		walk the 0x00AD28EC portrait list, find each unit and, when a render is done, signal unit events 0x91 (bit 1) and 0x92 (bit 0) with Script_SignalUnitEvent (PortraitButton.cpp:0x12E); T-0343
 0x00617C50	CmdConditionsCache_Find	named	uint* __thiscall(void* cache, const char* text)		hashed lookup (SStrHashUTF8I) in the condition cache 0x00C243A8, 0x00C243B0: returns the 0x24-byte entry for a group's text or null; 0x005F0DF0 compiles a miss with 0x005F0BB0. Not implemented (T-0437)
+0x00618180	Portrait_SetRaceSexBLP	understood	void __cdecl(void* tex, uint race, uint sex, uint guidLo, uint guidHi)		builds "Interface\\CharacterFrame\\TemporaryPortrait-<sex>-<race ClientFileString>" (sex strings 0x00AD6628: Male/Female/NOSEX; race table 0x00AD3448, ChrRaces +0x2c) and loads it; an existing glyph/custom portrait at 0x006792E0 wins; T-0343
+0x00618230	Portrait_SetPetOrVehicleBLP	understood	void __cdecl(void* tex, uint skin, void* record)		group members: "Interface\\CharacterFrame\\TemporaryPortrait-Pet", or -Vehicle-Organic/-Vehicle-Mechanical from the record's display id (+0x308 -> DBC +0xb0: 0/1); T-0343
+0x00619330	Portrait_LoadImage	understood	void __cdecl(void* tex, const char* path)		caches a BLP by path and makes a 64x64 "Portrait2" texture from it (calls 0x004B9200); T-0343
+0x00619580	Portrait_RenderUnit	understood	void __cdecl(void* tex, void* unit)		live 64x64 "Portrait1" render of a unit's model and equipment; early outs to an interface\\icons\\<icon> BLP and to glyph/customisation portraits; T-0343
 0x0061D040	Script_SetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "SetMinimumWidth"; table 0x00ad2ae0
 0x0061D0D0	Script_GetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "GetMinimumWidth"; table 0x00ad2ae0
 0x0061D150	Script_SetPadding	named	void __cdecl(void* L)		Lua registration entry "SetPadding"; table 0x00ad2ae0

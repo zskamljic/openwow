@@ -206,6 +206,31 @@ TEST_CASE("ui draw: the draw order is strata, level, creation, then layer with t
 // The client's scissor for a scroll child is its scroll frame's rectangle clamped to the viewport
 // (0x0096B610), not the child's rectangle. GlueRenderer drops an empty clip and cuts textured quads
 // to a partial one, so a region hanging past the frame still carries the frame's full scissor.
+// SetPortraitTexture (T-0343): a Texture with a unit portrait reaches the GPU through its own draw item,
+// in the same rectangle and layer as the texture it replaced.
+TEST_CASE("ui draw: a portrait Texture is drawn in its own rectangle") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Frame name="PortraitFrame">
+  <Size x="64" y="64"/>
+  <Anchors><Anchor point="CENTER"/></Anchors>
+  <Layers><Layer><Texture name="Portrait"/></Layer></Layers>
+</Frame></Ui>)");
+    auto* frame = ui.registry.findFrame("PortraitFrame");
+    REQUIRE(frame != nullptr);
+    auto* region = frame->regions().front();
+    REQUIRE(region != nullptr);
+    region->portrait = ui::PortraitScene{.unit = 0x11, .serial = 3};
+
+    ui::DrawList list;
+    list.collect(ui.registry, {.width = 1024.0f, .height = 768.0f});
+    const auto it =
+        std::ranges::find_if(list.items(), [](const ui::DrawItem& item) { return item.portrait != nullptr; });
+    REQUIRE(it != list.items().end());
+    CHECK(it->portrait == region);
+    CHECK(it->rect.right - it->rect.left == doctest::Approx(64.0f));
+    CHECK(it->rect.top - it->rect.bottom == doctest::Approx(64.0f));
+}
+
 TEST_CASE("ui draw: a scroll child carries the scissor its textures are cut to") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>

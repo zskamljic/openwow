@@ -254,7 +254,11 @@ void GlueRenderer::draw(const DrawList& list, const Screen& screen, float pixels
 
 void GlueRenderer::drawItem(const DrawItem& item, const Rect& r, const std::array<glm::vec2, 4>& uv, bool text,
                             float pixelsPerUnit, const std::optional<Rect>& clip) {
-    if (item.minimap != nullptr) {
+    if (item.portrait != nullptr) {
+        if (m_portrait) {
+            m_portrait(item, r);
+        }
+    } else if (item.minimap != nullptr) {
         if (m_minimap) {
             m_minimap(item, r);
         }
