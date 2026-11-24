@@ -379,3 +379,36 @@ T-0494's mouse-over hit test applies the same turn, so the tooltip follows the b
 the rotation, its inverse, the ring-arrow identity and the rotated hover; no live original-client comparison was
 made for this slice.
 Neither the compass texture nor indoor tile selection has a host data feed yet.
+
+## Indoors (T-0528)
+
+`Minimap_PlaceTiles` (0x007F5BA0) checks the player's map-entity link (+0xB8): indoors when the linked WMO group is
+interior (MOGP 0x8 clear, 0x007A1480), or its WMOAreaTable row has 0x1 or 0x18 (0x007A1640), unless the WMO's own
+row has 0x20. Indoors (0x00D39434; a change fires MINIMAP_UPDATE_ZOOM, 0xA9) GetZoom/SetZoom use minimapInsideZoom
+(0x00AF4E50; 0x007F3B40 / 0x007F3AE0) and its radius (0x00A41E1C: 150, 120, 90, 60, 40, 25 yards).
+
+The tiles: the query box is the radius's square holding the player (floor(p / r) * r), z from the player down half a
+radius, grown by r on every side (0x0070BD70), into model space (0x007F9430), its top then the player's group's max z
+(0x007B00A0). From that group, 0x007AFC70 walks the portals whose vertices are not all beyond one side of the box
+(outcodes 0x007AE1F0), into groups without MOGP 0x80 (and not group id 0x59E7/0x59E8; at most minimapPortalMax = 99
+deep), keeping those whose flags & 0x48 equal the start group's & 0x40 and whose box meets the query box in x/y
+(0x007AE2B0). Each kept group's MOGP box gives its tiles (0x007AF8D0): ceil(extent / 128) per axis, each
+clamp(1 << ceil(log2(extent / 128 * 256)), 32, 256) pixels at 0.5 yards a pixel from the box's minimum, the outer edges
+pushed out a yard; up to 256 kept in the slots at 0x00BEBB10 (stride 0xA4: +0x70 x0, y0, z, x1, y1, z, +0x8C order,
++0x90 texture, +0x94 flags, +0x98 col, row, +0xA0 group). The texture is md5translate's
+"<WMO path from WMO\ without .wmo>_<group:03>_<col:02>_<row:02>.blp" (0x007F5070, format 0x00AF4E60).
+
+The draw: 0x00581290 renders the tiles into the 256x256 "MinimapRenderTarget" (0x005831C0; cleared to black at the
+frame's alpha, 0x00581CD0) over +/-1.5 radii about the cell's centre, sorted by +0x8C (group centre z less the
+player's; the player's own group FLT_MAX, last), each a quad (x0,y0)..(x1,y1) with half-texel-inset UVs (u along
+x, v from 1 at y0 to 0 at y1; 0x0057E7F0), through 0x00BF5F38 = (sin, cos; -cos, sin) of the WMO's yaw on the model
+offset (not the WMO's own rotation). 0x00581740 then draws the target through the mask with the texture matrix
+translate (0, 1), scale (1, -1), the player's offset ((V / r) / 3 + 0.5, 0x00ACECFC), a third, and rotateMinimap's
+turn: V.x to the right and V.y up, one radius to the square's edge, untinted. The ring arrows draw indoors only for
+the records of +0x44 (flag 0x100, the corpse and guide slots).
+
+Verified (Owbot in Northshire Abbey's Main Hall, -8895 -175, inside zoom 3): the original's slots (OWPEEK) hold groups
+0, 1, 2, 3, 7, 8, 9, 11, 12, 13 with the same model-space corners ours computes, and our minimap shows the same
+picture side by side. openwow: `world::wmoMinimapTiles` (wmo_minimap.cpp), `WmoRenderer::indoorMinimap`,
+`MinimapMap::paintIndoorTiles`. Not done: the WMOAreaTable flags (MOHD's WMO id and MOGP's group id are not read) and
+the group-id stop.

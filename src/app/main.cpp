@@ -525,8 +525,20 @@ std::optional<ow::app::MinimapView> minimapView(const HudView& hud, const ow::wo
         .direct = light.color(ow::world::LightColor::Direct),
         .blips = {},
         .pois = {},
+        .indoors = false,
+        .indoorRadius = 0.0f,
+        .indoorTiles = {},
         .trackedBlips = {},
     };
+    // Indoors (T-0528; orig: Minimap_PlaceTiles 0x007F5BA0): standing in an interior WMO group, the WMO's own tiles at
+    // the minimapInsideZoom radius.
+    if (hud.frames != nullptr) {
+        const float inside = ow::ui::minimapInsideRadius(hud.frames->minimapInsideZoom());
+        view.indoors = world.indoorMinimap(player->position(), inside, view.indoorTiles);
+        // orig: 0x00581290 draws the tiles over +/-1.5 radii into the render target and 0x00581740 shows a third of
+        // its texture coordinates -1..1 about the player: the square spans one inside radius each way.
+        view.indoorRadius = inside;
+    }
     if (hud.session == nullptr) {
         return view;
     }

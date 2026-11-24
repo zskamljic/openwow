@@ -254,22 +254,27 @@ int setPlayerTextureSize(lua_State* L) {
     return 0;
 }
 
-// GetZoom (orig: 0x0057BF90 -> 0x007F3B40): the outdoor zoom (the indoor one is not told apart yet).
+// GetZoom (orig: 0x0057BF90 -> 0x007F3B40): the indoor zoom indoors, else the outdoor one.
 int getZoom(lua_State* L) {
-    lua_pushnumber(L, owner(L).environment().minimap.zoom);
+    const auto& minimap = owner(L).environment().minimap;
+    lua_pushnumber(L, minimap.indoors ? minimap.insideZoom : minimap.zoom);
     return 1;
 }
-// SetZoom(level) (orig: 0x0057BFD0 -> 0x007F3AE0): minimapZoomLevel's level; when it changes, the minimapZoom CVar too.
+// SetZoom(level) (orig: 0x0057BFD0 -> 0x007F3AE0): minimapZoomLevel's level, indoors or outdoors; when it changes, its
+// CVar too.
 int setZoom(lua_State* L) {
     if (lua_isnumber(L, 2) == 0) {
         return lua::raise(L, "Usage: SetZoom(level)");
     }
     FrameScript& script = owner(L);
     const int level = minimapZoomLevel(lua_tonumber(L, 2));
-    if (level != script.environment().minimap.zoom) {
-        script.environment().minimap.zoom = level;
+    auto& minimap = script.environment().minimap;
+    int& zoom = minimap.indoors ? minimap.insideZoom : minimap.zoom; // orig: 0x007F3AE0 picks by 0x00D39434
+    if (level != zoom) {
+        zoom = level;
         if (script.environment().cvars != nullptr) {
-            (void)script.environment().cvars->set("minimapZoom", std::to_string(level));
+            (void)script.environment().cvars->set(minimap.indoors ? "minimapInsideZoom" : "minimapZoom",
+                                                  std::to_string(level));
         }
     }
     return 0;

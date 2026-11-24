@@ -9,6 +9,7 @@
 
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/minimap.hpp"
+#include "ow/world/wmo_minimap.hpp"
 
 #include <array>
 #include <optional>
@@ -47,6 +48,11 @@ struct MinimapView {
     // Non-owning; the host keeps them for the frame. Tracked objects (0x00580380): the client's object-info arrays
     // (0x00BF80BC) are not filled yet (docs/re/minimap.md).
     std::span<const ui::MinimapPoi> pois;
+    // Indoors (T-0528; orig: 0x00D39434): the WMO's tiles around the player and the inside zoom's radius, instead of
+    // the map's.
+    bool indoors = false;
+    float indoorRadius = 0.0f;
+    std::vector<world::WmoMinimapTile> indoorTiles;
     std::vector<ui::MinimapBlip> trackedBlips;
 };
 
@@ -84,6 +90,10 @@ private:
     ui::MinimapTextures m_textures;
     std::array<Slot, 4> m_slots;
     std::optional<MinimapView> m_view;
+    // The indoor map (orig: 0x00581290 into the 256x256 MinimapRenderTarget, shown by 0x00581740): each tile's quad
+    // through the mask, untinted, the half-texel-inset UVs of 0x0057E7F0.
+    void paintIndoorTiles(const MinimapView& view, const ui::Rect& pixels, float radius, float alpha, float facing,
+                          bool rotate, IconCache& masks, ui::ImageId maskImage);
     void paintOverlays(const MinimapView& view, const ui::Rect& pixels, float w, float radius, float alpha,
                        float facing, bool rotate, IconCache& masks);
     std::vector<ui::MinimapBlip> m_poiBlips; // draw()'s, reused each frame

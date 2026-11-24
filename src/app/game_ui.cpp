@@ -1853,6 +1853,18 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     return gameUi;
 }
 
+void GameUi::setMinimapView(std::optional<MinimapView> view) {
+    auto& minimap = m_ui->script().environment().minimap;
+    const bool indoors = view.has_value() && view->indoors;
+    if (indoors != minimap.indoors) {
+        minimap.indoors = indoors;
+        m_ui->script().fireEvent("MINIMAP_UPDATE_ZOOM");
+    }
+    m_minimap.setView(std::move(view));
+}
+
+int GameUi::minimapInsideZoom() const { return m_ui->script().environment().minimap.insideZoom; }
+
 GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk::Format colorFormat,
                const vfs::FileSystem& fs, std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui)
     : m_window(window), m_device(&device), m_draw(std::move(draw)), m_images(device, fs, *m_draw),
@@ -1863,6 +1875,9 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk
     // The zoom outdoors is the minimapZoom CVar's at world load (orig: 0x007F6730 -> 0x00AF4E4C).
     if (const auto zoom = m_ui->cvars().getInt("minimapZoom")) {
         minimap.zoom = ui::minimapZoomLevel(*zoom);
+    }
+    if (const auto zoom = m_ui->cvars().getInt("minimapInsideZoom")) {
+        minimap.insideZoom = ui::minimapZoomLevel(*zoom);
     }
     if (const auto texture = m_ui->cvars().getString("minimapPlayerTexture");
         texture.has_value() && !texture->empty()) {

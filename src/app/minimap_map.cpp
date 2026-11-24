@@ -31,6 +31,11 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
     }
     const float size = width * ui::kMinimapBlipSize;
     for (const ui::MinimapBlip& blip : blips) {
+        // orig: both lists keep only what is within 0.8 radii: the tracked objects' visitor (0x0057F7F0) and the
+        // POIs' (0x007F44A0).
+        if (glm::length(blip.world - center) > ui::kMinimapRingFrom * radius) {
+            continue;
+        }
         glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
         // The blip passes of 0x00581E80, 0x0057FF70 and 0x00580380 put the blip through the view matrix when
         // rotateMinimap is set (0x004C2300 with the rotated camera).
@@ -181,6 +186,57 @@ ui::ImageId MinimapMap::tile(std::string_view directory, int col, int row) {
     return slot.image;
 }
 
+void MinimapMap::paintIndoorTiles(const MinimapView& view, const ui::Rect& pixels, float radius, float alpha,
+                                  float facing, bool rotate, IconCache& masks, ui::ImageId maskImage) {
+    const float w = pixels.w;
+    const float bottom = pixels.y + pixels.h;
+    const glm::dvec2 center{view.position.x, view.position.y};
+    // orig: 0x00581CD0 clears the render target to black at the frame's alpha before the tiles: a black disc.
+    m_draw->maskedImage(ui::Rect{.x = pixels.x, .y = bottom - w, .w = w, .h = w}, maskImage, {0.0f, 0.0f}, {1.0f, 1.0f},
+                        maskImage, {0.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, alpha});
+    for (const world::WmoMinimapTile& tile : view.indoorTiles) {
+        const auto path = m_textures.wmoTile(tile.name);
+        if (!path) {
+            continue; // orig: 0x007F5070 logs "No minimap texture" and draws nothing there
+        }
+        const ui::ImageId image = masks.get(*path);
+        if (image == 0) {
+            continue;
+        }
+        // orig: 0x0057E7F0's UVs: u along the group's x, v from 1 at y0 to 0 at y1, inset half a texel (taken as half
+        // of a 256-pixel tile here; the size is the BLP's).
+        constexpr float kInset = 0.5f / 256.0f;
+        const std::array<glm::vec2, 4> uv{
+            glm::vec2{kInset, 1.0f - kInset},
+            glm::vec2{1.0f - kInset, 1.0f - kInset},
+            glm::vec2{1.0f - kInset, kInset},
+            glm::vec2{kInset, kInset},
+        };
+        // The tile's own model axes in the world (its corners follow them: x0->x1, y0->y1) and the WMO's yaw.
+        const glm::dvec2 ex = glm::normalize(tile.corners[1] - tile.corners[0]);
+        const glm::dvec2 ey = glm::normalize(tile.corners[3] - tile.corners[0]);
+        const double c = ex.x;
+        const double s = -ex.y;
+        std::array<glm::vec2, 4> corners{};
+        std::array<glm::vec2, 4> maskUv{};
+        for (std::size_t k = 0; k < 4; ++k) {
+            // orig: 0x00581290 draws the model offset q into the render target through 0x00BF5F38 = (sin, cos;
+            // -cos, sin) of the WMO's yaw (V = q * M, a row vector), and 0x00581740's texture matrix (translate (0, 1),
+            // scale (1, -1), the player's offset, a third) shows V.x to the right and V.y up, one inside radius to
+            // the square's edge.
+            const glm::dvec2 offset = tile.corners.at(k) - center;
+            const glm::dvec2 q{glm::dot(offset, ex), glm::dot(offset, ey)};
+            const glm::dvec2 v{(s * q.x) - (c * q.y), (c * q.x) + (s * q.y)};
+            const glm::dvec2 pseudo{v.y, -v.x}; // minimapBlipPosition's world offset: x up, y left
+            const glm::vec2 fraction = ui::minimapBlipPosition(center, center + pseudo, radius);
+            const glm::vec2 at = rotate ? ui::minimapRotatePoint(fraction, facing) : fraction;
+            corners.at(k) = {pixels.x + w * at.x, bottom - w * (1.0f - at.y)};
+            maskUv.at(k) = fraction;
+        }
+        m_draw->maskedImage(corners, image, uv, maskImage, maskUv, {1.0f, 1.0f, 1.0f, alpha});
+    }
+}
+
 // The blip and arrow passes of CGMinimapFrame_Draw after the tiles, in its order (0x00581E80, docs/re/minimap.md).
 void MinimapMap::paintOverlays(const MinimapView& view, const ui::Rect& pixels, float w, float radius, float alpha,
                                float facing, bool rotate, IconCache& masks) {
@@ -207,11 +263,14 @@ void MinimapMap::paintOverlays(const MinimapView& view, const ui::Rect& pixels, 
 
     // POI ring arrows (orig: 0x0057D860), after the tracked objects: up to three POIs beyond 0.8 radii and within
     // 694 yards (0x007F44A0), with Rotating-MinimapArrow (0x00BEBA24, the texture of type -2: every AreaPOI). The
-    // client draws indoors only the arrows of flag 0x100; the indoor minimap is not done (T-0528), so always outdoors.
+    // client draws indoors only the arrows of flag 0x100 and of the corpse and guide slots.
     std::array<std::size_t, 3> chosen{};
     const std::size_t arrows = ui::minimapPoiArrows(view.pois, {view.position.x, view.position.y}, radius, chosen);
     for (std::size_t k = 0; k < arrows; ++k) {
         const ui::MinimapPoi& poi = view.pois[chosen.at(k)];
+        if (view.indoors && !poi.indoors) {
+            continue; // orig: 0x0057D860 draws indoors (0x00BF5F10) only the records of +0x44
+        }
         const std::string_view texture = poiArrowTexture(poi.arrowType);
         const std::array target{ui::MinimapBlip{.world = poi.world, .icon = 0, .brightness = 1.0f, .name = {}}};
         drawGroupArrows(*m_draw, masks.get(texture), pixels, w, radius, {view.position.x, view.position.y}, alpha,
@@ -236,10 +295,10 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
     for (Slot& slot : m_slots) {
         slot.wanted = false;
     }
-    const float radius = ui::minimapRadius(zoom);
+    const float radius = view.indoors ? view.indoorRadius : ui::minimapRadius(zoom);
     const ui::MinimapBlock block = ui::minimapBlock(view.position.x, view.position.y, radius);
     std::array<ui::MinimapQuad, 4> quads{};
-    const std::size_t count = ui::minimapQuads(block, quads);
+    const std::size_t count = view.indoors ? 0 : ui::minimapQuads(block, quads); // indoors: the WMO's tiles instead
     // Mark the tiles still shown before loading any, so that a new tile never takes the slot of one still in view.
     for (std::size_t i = 0; i < count; ++i) {
         for (Slot& slot : m_slots) {
@@ -281,6 +340,9 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
         m_draw->maskedImage(corners, image, uv, maskImage, maskUv, tint);
     }
 
+    if (view.indoors) {
+        paintIndoorTiles(view, pixels, radius, item.alpha, facing, rotate, masks, maskImage);
+    }
     paintOverlays(view, pixels, w, radius, item.alpha, facing, rotate, masks);
 
     // The arrow is the Minimap frame's own centre-anchored texture (not one of the map's masked quads): the

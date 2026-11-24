@@ -78,6 +78,14 @@ std::optional<std::string> MinimapTextures::tile(std::string_view mapDirectory, 
     return std::format("Textures\\Minimap\\{}", found->second);
 }
 
+std::optional<std::string> MinimapTextures::wmoTile(std::string_view name) const {
+    const auto found = m_files.find(std::string(name));
+    if (found == m_files.end()) {
+        return std::nullopt;
+    }
+    return std::format("Textures\\Minimap\\{}", found->second);
+}
+
 int minimapZoomLevel(double level) {
     const double rounded = std::nearbyint(level);
     // Out of an int's range the x87 store gives 0x80000000, above 4 as unsigned like every negative.
@@ -85,6 +93,11 @@ int minimapZoomLevel(double level) {
         return kMinimapZoomLevels - 1;
     }
     return static_cast<int>(rounded);
+}
+
+float minimapInsideRadius(int zoom) {
+    constexpr std::array<float, 6> kRadii{150.0f, 120.0f, 90.0f, 60.0f, 40.0f, 25.0f};
+    return kRadii.at(static_cast<std::size_t>(std::clamp(zoom, 0, 5)));
 }
 
 float minimapRadius(int zoom) {

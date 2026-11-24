@@ -1,6 +1,9 @@
 // The minimap's tiles without a GPU (ow/ui/minimap.hpp, docs/re/minimap.md). The expected values are worked out by
 // hand from the client's constants (17066.667, 533.333, 1066.667) in the comments.
+#include "ow/ui/frame_script.hpp"
 #include "ow/ui/minimap.hpp"
+#include "ow/ui/widget.hpp"
+#include "ui_fixture.hpp"
 
 #include <doctest/doctest.h>
 
@@ -35,6 +38,10 @@ TEST_CASE("minimap: SetZoom's levels and the radius of each") {
     CHECK(ow::ui::minimapRadius(0) == doctest::Approx(233.333f)); // 14 chunks * 0.5 * 33.333
     CHECK(ow::ui::minimapRadius(3) == doctest::Approx(133.333f)); // the minimapZoom CVar's default
     CHECK(ow::ui::minimapRadius(5) == doctest::Approx(66.667f));
+    // Indoors (orig: 0x00A41E1C): 150, 120, 90, 60, 40, 25 yards.
+    CHECK(ow::ui::minimapInsideRadius(0) == 150.0f);
+    CHECK(ow::ui::minimapInsideRadius(3) == 60.0f);
+    CHECK(ow::ui::minimapInsideRadius(5) == 25.0f);
 }
 
 TEST_CASE("minimap: rotateMinimap turns the map square by the facing") {
@@ -361,4 +368,27 @@ TEST_CASE("minimap: the POIs that get a ring arrow (0x007F44A0)") {
     CHECK(out[0] == 3); // the importance-5 slot taken over
     CHECK(out[1] == 1);
     CHECK(out[2] == 2);
+}
+
+// T-0528: indoors GetZoom and SetZoom use minimapInsideZoom (orig: 0x007F3B40 / 0x007F3AE0 pick 0x00AF4E50 while
+// 0x00D39434 is set), outdoors minimapZoom.
+TEST_CASE("minimap: GetZoom and SetZoom indoors") {
+    ow::test::UiFixture ui(ow::ui::kGameFrameTypes);
+    ui.script->registerGameApi();
+    auto& minimap = ui.script->environment().minimap;
+    minimap.zoom = 2;
+    minimap.insideZoom = 4;
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = R"(<Ui><Minimap name="TestMinimap"/></Ui>)";
+    ui.load("T.toc");
+    const bool ran = ui.vm.run("out = TestMinimap:GetZoom()", "test");
+    const std::string error = ui.vm.errors().empty() ? std::string() : ui.vm.errors().back();
+    INFO(error);
+    REQUIRE(ran);
+    CHECK(ui.global("out") == "2");
+    minimap.indoors = true;
+    REQUIRE(ui.vm.run("out = TestMinimap:GetZoom() TestMinimap:SetZoom(1)", "test"));
+    CHECK(ui.global("out") == "4");
+    CHECK(minimap.insideZoom == 1);
+    CHECK(minimap.zoom == 2);
 }

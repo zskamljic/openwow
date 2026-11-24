@@ -373,7 +373,11 @@ public:
     // a key can change the focus while an event is dispatched (T-0394).
     void update(float elapsed);
     // Where the Minimap frame's map is seen from this frame (MinimapMap::setView), before draw(); nullopt: no map.
-    void setMinimapView(std::optional<MinimapView> view) { m_minimap.setView(std::move(view)); }
+    // This frame's minimap view; going in or out of doors changes the zoom GetZoom answers and fires
+    // MINIMAP_UPDATE_ZOOM (orig: 0x007F5BA0 signals 0xA9 when 0x00D39434 changes).
+    void setMinimapView(std::optional<MinimapView> view);
+    // minimapInsideZoom's level (orig: 0x00AF4E50), for the host's indoor radius.
+    [[nodiscard]] int minimapInsideZoom() const;
     // The 2D layer, after the world was drawn into `frame`.
     void draw(const gx::FrameContext& frame);
 

@@ -15,6 +15,7 @@
 #include "ow/world/model_prep.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/textures.hpp"
+#include "ow/world/wmo_minimap.hpp"
 #include "ow/world/wmo_portals.hpp"
 #include "ow/world/world.hpp"
 
@@ -106,6 +107,11 @@ public:
     std::optional<double> floorBelow(const glm::dvec3& point) const;
     // What a game object at `start` links to: the highest of the placements' wmoEntityLink (scene_collision.hpp).
     std::optional<WmoEntityLink> entityLink(const glm::dvec3& start) const;
+    // The minimap indoors (T-0528; orig: Minimap_PlaceTiles 0x007F5BA0): when the player at `player` links to an
+    // interior group (MOGP 0x8 clear, 0x007A1480), that WMO's minimap tiles around it (wmo_minimap.hpp) into `out`;
+    // false outdoors. Not done: WMOAreaTable's flags (0x1 and 0x18 count an exterior group as indoors, 0x20 on the
+    // WMO's own row keeps it outdoors; MOHD's WMO id and MOGP's group id are not read).
+    bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
     // Changes whenever a placement is added, removed or moved (a game object's link is redone then).
     std::uint64_t revision() const { return m_revision; }
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).

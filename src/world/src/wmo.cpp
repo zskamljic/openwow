@@ -599,6 +599,25 @@ std::optional<WmoEntityLink> WmoRenderer::entityLink(const glm::dvec3& start) co
     return best;
 }
 
+bool WmoRenderer::indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const {
+    out.clear();
+    const Instance* best = nullptr;
+    std::optional<WmoEntityLink> link;
+    for (const auto& inst : m_instances) {
+        if (const auto l = wmoEntityLink(inst.model->collision, inst.placement, player);
+            l && (!link || l->z > link->z)) {
+            link = l;
+            best = &inst;
+        }
+    }
+    if (best == nullptr || !link || !link->indoors) {
+        return false;
+    }
+    wmoMinimapTiles(best->model->collision, wmoMinimapName(best->model->key), best->placement, link->group, player,
+                    radius, out);
+    return true;
+}
+
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
     std::optional<double> best;
     for (const auto& inst : m_instances) {

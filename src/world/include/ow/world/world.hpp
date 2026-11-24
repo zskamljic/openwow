@@ -41,7 +41,8 @@ class Database;
 
 namespace ow::world {
 
-class AnimationMap; // animation_map.hpp
+class AnimationMap;    // animation_map.hpp
+struct WmoMinimapTile; // wmo_minimap.hpp
 
 class TerrainRenderer;
 struct TerrainMesh;
@@ -224,6 +225,9 @@ public:
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     // A unit's behaviour tier for the animation mapping (UNIT_FIELD_BYTES_1 byte 3; M2Renderer::setUnitAnimationTier).
     void setUnitAnimationTier(std::uint32_t id, std::uint8_t tier);
+    // The minimap indoors (WmoRenderer::indoorMinimap, T-0528): the WMO tiles around `player` when it stands in an
+    // interior group; false outdoors.
+    bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.

@@ -29,6 +29,8 @@ public:
     /// "Textures\Minimap\<file>" for the tile at (`col`, `row`) of `mapDirectory` (orig: 0x007F5240,
     /// "%s\map%d_%02d.blp"); nullopt when the table does not list it.
     [[nodiscard]] std::optional<std::string> tile(std::string_view mapDirectory, int col, int row) const;
+    /// A WMO tile's texture by its md5translate name ("WMO\\...\\NSabbey_000_00_00.blp", orig: 0x0055F4D0).
+    [[nodiscard]] std::optional<std::string> wmoTile(std::string_view name) const;
     [[nodiscard]] std::size_t size() const { return m_files.size(); }
 
 private:
@@ -41,6 +43,8 @@ inline constexpr int kMinimapZoomLevels = 6;
 [[nodiscard]] int minimapZoomLevel(double level);
 /// Yards from the minimap's centre to its edge outdoors at `zoom` (orig: 0x007F3B90, chunks 0x00A41E04
 /// {14, 12, 10, 8, 6, 4} times half a chunk's 33.333 yards).
+/// The radius indoors in yards for minimapInsideZoom 0..5 (orig: 0x00A41E1C: 150, 120, 90, 60, 40, 25).
+[[nodiscard]] float minimapInsideRadius(int zoom);
 [[nodiscard]] float minimapRadius(int zoom);
 
 /// A point of the map square (x right, y down, the centre at 0.5,0.5) turned with `rotateMinimap` (CVar at

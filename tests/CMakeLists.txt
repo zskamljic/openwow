@@ -143,6 +143,7 @@ add_executable(ow_tests
     transport_motion_test.cpp
     world_session_test.cpp
     world_state_test.cpp
+    world_wmo_minimap_test.cpp
     # SpellBar and its icon cache live in the executable, but the pet bar's cooldown rules are tested here.
     ../src/app/spell_bar.cpp
     ../src/app/icons.cpp)

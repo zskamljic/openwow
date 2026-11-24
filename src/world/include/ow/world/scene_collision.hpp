@@ -89,6 +89,8 @@ struct WmoEntityLink {
     double z = 0.0;
     bool indoors = false;
     EntityColor color;
+    std::size_t group = 0;        // the linked group: an index into WmoCollision::groups
+    std::uint32_t groupFlags = 0; // its MOGP flags
 };
 std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placement& at, const glm::dvec3& start);
 

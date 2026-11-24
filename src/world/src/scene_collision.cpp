@@ -316,6 +316,8 @@ std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placem
     const glm::vec3 point(q.x, q.y, hit.z);
     WmoEntityLink link;
     link.z = (at.position + glm::dvec3(at.rotation * point)).z;
+    link.group = static_cast<std::size_t>(best - wmo.groups.data());
+    link.groupFlags = best->flags;
     link.indoors = (best->flags & formats::wmoGroupFlag::kOutside) == 0;
     if (!link.indoors) {
         return link;

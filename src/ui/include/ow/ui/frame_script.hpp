@@ -397,11 +397,14 @@ public:
         std::vector<PendingEquip> pendingEquips;
         /// The movement keys the bindings press (input_control.hpp, movement_api.cpp); the host's player reads them.
         InputControl input;
-        /// The minimap's settings (minimap.hpp, docs/re/minimap.md): the outdoor zoom (orig: 0x00AF4E4C, the
-        /// minimapZoom CVar's at world load) and the mask every Minimap draws through (orig: 0x00BEBA30,
-        /// SetMaskTexture). Indoors (WMO maps) is not told apart yet, so minimapInsideZoom is never used.
+        /// The minimap's settings (minimap.hpp, docs/re/minimap.md): the outdoor and indoor zooms (orig: 0x00AF4E4C,
+        /// 0x00AF4E50, the minimapZoom and minimapInsideZoom CVars' at world load), whether we are indoors (orig:
+        /// 0x00D39434, set by the host each frame) and the mask every Minimap draws through (orig: 0x00BEBA30,
+        /// SetMaskTexture).
         struct Minimap {
             int zoom = 3;
+            int insideZoom = 3;
+            bool indoors = false;
             std::string mask = R"(Textures\MinimapMask)";
             // The minimapPlayerTexture CVar, else the client's default (orig: 0x0057BEA0).
             std::string playerTexture = R"(Interface\Minimap\MinimapArrow.tga)";

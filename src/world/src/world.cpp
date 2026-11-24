@@ -817,6 +817,10 @@ std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2
 
 void World::setUnitAnimationTier(std::uint32_t id, std::uint8_t tier) { m_m2s->setUnitAnimationTier(id, tier); }
 
+bool World::indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const {
+    return m_wmos->indoorMinimap(player, radius, out);
+}
+
 bool World::unitAnimationFinished(std::uint32_t id) const { return m_m2s->unitAnimationFinished(id); }
 
 bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const {
