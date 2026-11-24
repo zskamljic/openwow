@@ -124,7 +124,7 @@ TEST_CASE("ui input: a button clicks on the release over it, for the clicks it r
   </CheckButton>
 </Ui>)");
     ui::InputRouter input(*ui.script, kScreen);
-    ui::Frame const& b = frame(ui, "B");
+    const ui::Frame& b = frame(ui, "B");
     CHECK(b.mouseEnabled); // buttons take the mouse without enableMouse
 
     input.mouseMove(10, 10);
@@ -183,7 +183,7 @@ TEST_CASE("ui input: the frame pressed first holds the mouse until every button 
   </Frame>
 </Ui>)");
     ui::InputRouter input(*ui.script, kScreen);
-    ui::Frame const& b = frame(ui, "B");
+    const ui::Frame& b = frame(ui, "B");
     const auto left = ui::MouseButton::Left;
     const auto right = ui::MouseButton::Right;
 

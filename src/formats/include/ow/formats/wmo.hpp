@@ -237,7 +237,7 @@ void WmoGroup::forEachFaceInBox(const std::array<float, 3>& lo, const std::array
     }
     constexpr int kMaxDepth = 64;
     // NOLINTBEGIN(misc-no-recursion) BSP traversal stops past the depth bound of 64 above.
-    const auto walk = [&](this auto const& self, std::int16_t index, int depth) -> void {
+    const auto walk = [&](this const auto& self, std::int16_t index, int depth) -> void {
         if (index < 0 || static_cast<std::size_t>(index) >= bspNodes.size() || depth > kMaxDepth) {
             return;
         }

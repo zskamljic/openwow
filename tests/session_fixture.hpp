@@ -198,7 +198,7 @@ public:
     // The payloads Session sent with `opcode` since the fixture logged in (or clearSent()).
     [[nodiscard]] std::vector<std::vector<std::uint8_t>> sent(std::uint32_t opcode) const {
         std::vector<std::vector<std::uint8_t>> out;
-        for (auto const& s : m_transport->sent()) {
+        for (const auto& s : m_transport->sent()) {
             if (s.opcode == opcode) {
                 out.push_back(s.payload);
             }

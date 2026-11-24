@@ -304,7 +304,7 @@ void Renderer::writeScreenshot(std::span<const std::uint8_t> pixels, vk::Extent2
 }
 
 std::expected<void, std::string> Renderer::renderFrame(float time, const RecordFn& record) try {
-    auto const& frame = m_frames[m_frameIndex % kFramesInFlight];
+    const auto& frame = m_frames[m_frameIndex % kFramesInFlight];
     const auto acquired = acquireImage(frame);
     if (!acquired) {
         return std::unexpected(acquired.error());

@@ -67,7 +67,7 @@ int isObjectType(lua_State* L) {
     return 1;
 }
 int getParent(lua_State* L) {
-    ScriptObject const& object = self(L);
+    const ScriptObject& object = self(L);
     if (object.parent() == nullptr) {
         lua_pushnil(L);
     } else {
@@ -983,7 +983,7 @@ int setScript(lua_State* L) {
 }
 // orig: Script_GetScript @ 0x004A7540 (docs/re/lua-api.md), T-0337.
 int getScript(lua_State* L) {
-    ScriptObject const& object = self(L);
+    const ScriptObject& object = self(L);
     const int ref = object.script(luaL_checkstring(L, 2));
     if (ref == 0) {
         lua_pushnil(L);
@@ -993,7 +993,7 @@ int getScript(lua_State* L) {
     return 1;
 }
 int hasScript(lua_State* L) {
-    ScriptObject const& object = self(L);
+    const ScriptObject& object = self(L);
     // orig: Script_HasScript @ 0x0049EAB0 (docs/re/lua-api.md): 1 or nil, T-0451.
     lua::pushFlag(L, FrameScript::handlerFormat(object.type(), luaL_checkstring(L, 2)).has_value());
     return 1;
@@ -1100,8 +1100,8 @@ int getAttribute(lua_State* L) {
 }
 
 int getChildren(lua_State* L) {
-    Frame const& frame = frameSelf(L);
-    FrameScript const& script = owner(L);
+    const Frame& frame = frameSelf(L);
+    const FrameScript& script = owner(L);
     const auto children = frame.children();
     lua_checkstack(L, static_cast<int>(children.size()) + 1);
     for (Frame* child : children) {
@@ -1110,8 +1110,8 @@ int getChildren(lua_State* L) {
     return static_cast<int>(children.size());
 }
 int getRegions(lua_State* L) {
-    Frame const& frame = frameSelf(L);
-    FrameScript const& script = owner(L);
+    const Frame& frame = frameSelf(L);
+    const FrameScript& script = owner(L);
     const auto regions = frame.regions();
     lua_checkstack(L, static_cast<int>(regions.size()) + 1);
     for (Region* region : regions) {
@@ -1277,7 +1277,7 @@ int getNumRegions(lua_State* L) {
 // virtual region template (0x00812CE0), with the client's two Lua errors.
 int createRegion(lua_State* L, std::string_view type) {
     Frame& frame = frameSelf(L);
-    FrameScript const& script = owner(L);
+    const FrameScript& script = owner(L);
     const std::string name = (lua_isstring(L, 2) != 0) ? resolveParentName(lua_tostring(L, 2), &frame) : std::string{};
     DrawLayer layer = DrawLayer::Artwork;
     if (lua_isstring(L, 3) != 0) {
@@ -1638,7 +1638,7 @@ int getChecked(lua_State* L) {
 
 // The part getters: GetNormalTexture, GetFontString, GetThumbTexture, ... (nil without that part).
 template <const char* Role> int getPart(lua_State* L) {
-    Frame const& frame = frameSelf(L);
+    const Frame& frame = frameSelf(L);
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay) Role names a static char array
     if (Region* region = frame.part(Role)) {
         owner(L).push(*region);
@@ -1973,7 +1973,7 @@ int setMinMaxValues(lua_State* L) {
     return 0;
 }
 int getMinMaxValues(lua_State* L) {
-    Frame const& frame = frameSelf(L);
+    const Frame& frame = frameSelf(L);
     lua_pushnumber(L, frame.minValue());
     lua_pushnumber(L, frame.maxValue());
     return 2;
@@ -2636,11 +2636,11 @@ int animationFinish(lua_State* L) {
 
 // orig: Script_IsPlaying @ 0x004A7AA0 (docs/re/lua-api.md), T-0337.
 int animationIsPlaying(lua_State* L) {
-    ScriptObject const& object = self(L);
+    const ScriptObject& object = self(L);
     bool playing = false;
-    if (auto const* group = dynamic_cast<AnimationGroup const*>(&object)) {
+    if (const auto* group = dynamic_cast<const AnimationGroup*>(&object)) {
         playing = group->playing && !group->paused;
-    } else if (auto const* animation = dynamic_cast<Animation const*>(&object)) {
+    } else if (const auto* animation = dynamic_cast<const Animation*>(&object)) {
         playing = animation->playing && !animation->paused;
     }
     lua::pushFlag(L, playing);
@@ -2649,11 +2649,11 @@ int animationIsPlaying(lua_State* L) {
 
 // orig: Script_IsPaused @ 0x004A7040 (docs/re/lua-api.md), T-0337.
 int animationIsPaused(lua_State* L) {
-    ScriptObject const& object = self(L);
+    const ScriptObject& object = self(L);
     bool paused = false;
-    if (auto const* group = dynamic_cast<AnimationGroup const*>(&object)) {
+    if (const auto* group = dynamic_cast<const AnimationGroup*>(&object)) {
         paused = group->paused;
-    } else if (auto const* animation = dynamic_cast<Animation const*>(&object)) {
+    } else if (const auto* animation = dynamic_cast<const Animation*>(&object)) {
         paused = animation->paused;
     }
     lua::pushFlag(L, paused);
@@ -2662,7 +2662,7 @@ int animationIsPaused(lua_State* L) {
 
 // orig: Script_IsPendingFinish @ 0x004A7090 (docs/re/lua-api.md), T-0337.
 int animationIsPendingFinish(lua_State* L) {
-    const auto* group = dynamic_cast<AnimationGroup const*>(&self(L));
+    const auto* group = dynamic_cast<const AnimationGroup*>(&self(L));
     lua::pushFlag(L, group != nullptr && group->pendingFinish);
     return 1;
 }
@@ -2671,9 +2671,9 @@ int animationIsPendingFinish(lua_State* L) {
 int animationProgress(lua_State* L) {
     const ScriptObject& object = self(L);
     float progress = 0.0f;
-    if (auto const* animation = dynamic_cast<Animation const*>(&object)) {
+    if (const auto* animation = dynamic_cast<const Animation*>(&object)) {
         progress = animation->elapsed / std::max(animation->duration, 0.000001f);
-    } else if (auto const* group = dynamic_cast<AnimationGroup const*>(&object)) {
+    } else if (const auto* group = dynamic_cast<const AnimationGroup*>(&object)) {
         float longest = 0.0f;
         for (const Animation* child : group->animations) {
             longest = std::max(longest, child != nullptr ? child->duration : 0.0f);
@@ -2688,9 +2688,9 @@ int animationProgress(lua_State* L) {
 int animationIsDone(lua_State* L) {
     const ScriptObject& object = self(L);
     bool done = false;
-    if (auto const* animation = dynamic_cast<Animation const*>(&object)) {
+    if (const auto* animation = dynamic_cast<const Animation*>(&object)) {
         done = animation->finished;
-    } else if (auto const* group = dynamic_cast<AnimationGroup const*>(&object)) {
+    } else if (const auto* group = dynamic_cast<const AnimationGroup*>(&object)) {
         done = !group->playing;
     }
     lua::pushFlag(L, done);
@@ -2701,9 +2701,9 @@ int animationIsDone(lua_State* L) {
 int animationGetDuration(lua_State* L) {
     const ScriptObject& object = self(L);
     float duration = 0.0f;
-    if (auto const* animation = dynamic_cast<Animation const*>(&object)) {
+    if (const auto* animation = dynamic_cast<const Animation*>(&object)) {
         duration = animation->duration;
-    } else if (auto const* group = dynamic_cast<AnimationGroup const*>(&object)) {
+    } else if (const auto* group = dynamic_cast<const AnimationGroup*>(&object)) {
         for (const Animation* child : group->animations) {
             duration = std::max(duration, child != nullptr ? child->duration : 0.0f);
         }
@@ -2721,7 +2721,7 @@ int animationSetDuration(lua_State* L) {
 }
 
 int animationGetStartDelay(lua_State* L) {
-    const auto* animation = dynamic_cast<Animation const*>(&self(L));
+    const auto* animation = dynamic_cast<const Animation*>(&self(L));
     lua_pushnumber(L, static_cast<lua_Number>(animation != nullptr ? animation->startDelay : 0.0f));
     return 1;
 }
@@ -2745,14 +2745,14 @@ int animationSetOffset(lua_State* L) {
 
 // orig: Script_GetOffset @ 0x004A6A70 (docs/re/lua-api.md), T-0337.
 int animationGetOffset(lua_State* L) {
-    const auto* animation = dynamic_cast<Animation const*>(&self(L));
+    const auto* animation = dynamic_cast<const Animation*>(&self(L));
     lua_pushnumber(L, static_cast<lua_Number>(animation != nullptr ? animation->offsetX : 0.0f));
     lua_pushnumber(L, static_cast<lua_Number>(animation != nullptr ? animation->offsetY : 0.0f));
     return 2;
 }
 
 int animationGetChange(lua_State* L) {
-    const auto* animation = dynamic_cast<Animation const*>(&self(L));
+    const auto* animation = dynamic_cast<const Animation*>(&self(L));
     lua_pushnumber(L, static_cast<lua_Number>(animation != nullptr ? animation->change : 0.0f));
     return 1;
 }
@@ -2780,7 +2780,7 @@ int animationSetLooping(lua_State* L) {
 
 // orig: Script_GetLooping @ 0x004A71F0 (docs/re/lua-api.md), T-0337.
 int animationGetLooping(lua_State* L) {
-    const auto* group = dynamic_cast<AnimationGroup const*>(&self(L));
+    const auto* group = dynamic_cast<const AnimationGroup*>(&self(L));
     if (group == nullptr) {
         lua_pushnil(L);
     } else {
@@ -2791,14 +2791,14 @@ int animationGetLooping(lua_State* L) {
 
 // orig: Script_GetLoopState @ 0x004A7240 (docs/re/lua-api.md), T-0337.
 int animationGetLoopState(lua_State* L) {
-    const auto* group = dynamic_cast<AnimationGroup const*>(&self(L));
+    const auto* group = dynamic_cast<const AnimationGroup*>(&self(L));
     lua_pushnumber(L, group == nullptr || group->loop == AnimationLoop::None ? 0.0 : 1.0);
     return 1;
 }
 
 // orig: Script_GetMaxOrder @ 0x004A7290 (docs/re/lua-api.md), T-0337.
 int animationGetMaxOrder(lua_State* L) {
-    const auto* group = dynamic_cast<AnimationGroup const*>(&self(L));
+    const auto* group = dynamic_cast<const AnimationGroup*>(&self(L));
     int order = 0;
     if (group != nullptr) {
         for (const Animation* animation : group->animations) {
@@ -2811,7 +2811,7 @@ int animationGetMaxOrder(lua_State* L) {
 
 // orig: Script_GetOrder @ 0x004A6BA0 (docs/re/lua-api.md), T-0337.
 int animationGetOrder(lua_State* L) {
-    const auto* animation = dynamic_cast<Animation const*>(&self(L));
+    const auto* animation = dynamic_cast<const Animation*>(&self(L));
     lua_pushinteger(L, animation != nullptr ? animation->order : 0);
     return 1;
 }

@@ -122,7 +122,7 @@ Buffer* Uploader::stagingFor(std::span<const std::byte> data) {
 
 void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::DeviceSize offset) {
     begin();
-    auto const* staging = stagingFor(data);
+    const auto* staging = stagingFor(data);
     if (staging == nullptr) {
         return;
     }
@@ -132,7 +132,7 @@ void Uploader::upload(const Buffer& dst, std::span<const std::byte> data, vk::De
 
 void Uploader::upload(const Image& dst, std::span<const std::uint8_t> data, std::span<const Region> regions) {
     begin();
-    auto const* staging = stagingFor(std::as_bytes(data));
+    const auto* staging = stagingFor(std::as_bytes(data));
     if (staging == nullptr) {
         return;
     }

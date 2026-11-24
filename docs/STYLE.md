@@ -9,6 +9,7 @@ C++23, CMake/Ninja. The layout and module map are in [ARCHITECTURE.md](ARCHITECT
   (value/data structs keep prefix-less members: RE layout fields and renderer state carriers are named
   after their data), 4-space indent, 120 columns. Formatting is `.clang-format` (C++ only, never
   CMakeLists.txt); the naming is enforced by clang-tidy's `readability-identifier-naming` (`.clang-tidy`).
+- `const` goes on the left: `const T&`, `const auto*`, `dynamic_cast<const T*>` (lint rule `east-const`).
 - Every `if`/`else`/`for`/`while` body takes braces, even one line; conditions are explicit (`ptr != nullptr`,
   `count != 0`, not `if (ptr)`); one declaration per statement; `[[nodiscard]]` on functions whose result
   must not be ignored. clang-tidy enforces these on every changed file, whole (T-0213, T-0252).

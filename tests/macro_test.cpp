@@ -179,7 +179,7 @@ TEST_CASE("macros: /cast picks the highest rank known, or the one named" * docte
 
 TEST_CASE("macros: Session asks for the character's macros the server has, and keeps them") {
     ow::test::SessionFixture f;
-    auto const& s = f.session();
+    const auto& s = f.session();
     // On entering the world: our ready, which brings the account's times.
     CHECK(f.sent(opcode::CMSG_READY_FOR_ACCOUNT_DATA_TIMES).size() == 1);
     // The character's times: macros (type 5) stored, the rest not.

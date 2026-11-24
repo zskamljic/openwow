@@ -50,7 +50,7 @@ bool isWithin(const Frame& frame, const Frame& ancestor) {
 
 // A toplevel frame clicked comes over the other shown frames of its strata (orig: CSimpleFrame::Raise
 // through CSimpleTop's mouse down): its level goes one above the highest of theirs, its children with it.
-void raise(FrameRegistry const& registry, Frame& frame) {
+void raise(const FrameRegistry& registry, Frame& frame) {
     int highest = -1;
     for (const auto& other : registry.frames()) {
         if (other->strata == frame.strata && !isWithin(*other, frame) && other->visible()) {

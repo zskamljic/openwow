@@ -23,7 +23,7 @@ using lua::accept, lua::owner, lua::returnNil, lua::returnOne, lua::returnZero;
 
 // CreateFrame(type[, name[, parent[, inherits]]])
 int createFrame(lua_State* L) {
-    FrameScript const& script = owner(L);
+    const FrameScript& script = owner(L);
     const char* type = luaL_checkstring(L, 1);
     const char* name = luaL_optstring(L, 2, "");
     Frame* parent = nullptr;
@@ -107,7 +107,7 @@ int getCVarMin(lua_State* L) { return lua::cvarBound(L, false, false); }
 int getCVarMax(lua_State* L) { return lua::cvarBound(L, true, false); }
 // GetSavedAccountName (orig: 0x004DD5D0): the accountName CVar.
 int getSavedAccountName(lua_State* L) {
-    core::CVarRegistry const* cvars = owner(L).environment().cvars;
+    const core::CVarRegistry* cvars = owner(L).environment().cvars;
     const auto value = cvars != nullptr ? cvars->getString("accountName") : std::unexpected(std::string{});
     lua_pushstring(L, value ? value->c_str() : "");
     return 1;
@@ -128,7 +128,7 @@ int setSavedAccountName(lua_State* L) {
 // GetSavedAccountList (orig: 0x004DD5F0): the accountList CVar, the Battle.net account's WoW accounts as
 // AccountLogin keeps them ("name|!selected|..."; empty for a plain account).
 int getSavedAccountList(lua_State* L) {
-    core::CVarRegistry const* cvars = owner(L).environment().cvars;
+    const core::CVarRegistry* cvars = owner(L).environment().cvars;
     const auto value = cvars != nullptr ? cvars->getString("accountList") : std::unexpected(std::string{});
     lua_pushstring(L, value ? value->c_str() : "");
     return 1;

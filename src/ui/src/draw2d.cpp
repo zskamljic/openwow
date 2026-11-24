@@ -723,7 +723,7 @@ void Draw2d::end() {
         return;
     }
     const gx::FrameContext& frame = *m_frame;
-    auto const& buffer = m_buffers[frame.frameSlot];
+    const auto& buffer = m_buffers[frame.frameSlot];
     if (buffer.size() < m_vertices.size() * sizeof(Vertex)) {
         return; // create() sizes it; never smaller
     }

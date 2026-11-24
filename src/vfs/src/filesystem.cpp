@@ -258,7 +258,7 @@ const FileSystem::Index& FileSystem::index() const {
         // Highest priority first, so the first archive to list a name owns it.
         std::size_t removed = 0;
         for (std::size_t i = m_archives.size(); i-- > 0;) {
-            for (auto const& name : m_archives[i]->listfile()) {
+            for (const auto& name : m_archives[i]->listfile()) {
                 auto normalized = normalize(name);
                 auto key = core::toLowerAscii(normalized); // computed before `normalized` is moved below
                 const auto [it, fresh] =

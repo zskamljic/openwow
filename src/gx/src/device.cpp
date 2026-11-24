@@ -149,7 +149,7 @@ std::expected<std::unique_ptr<Device>, std::string> Device::create(SDL_Window* w
     // --- physical device: prefer discrete GPUs with Vulkan 1.3 + present support ---
     const char* swapchainExt = vk::KHRSwapchainExtensionName;
     int bestScore = -1;
-    for (auto const& gpu : d->m_instance.enumeratePhysicalDevices()) {
+    for (const auto& gpu : d->m_instance.enumeratePhysicalDevices()) {
         const auto scored = gpuScore(gpu, *d->m_surface);
         if (scored && scored->first > bestScore) {
             bestScore = scored->first;

@@ -47,7 +47,7 @@ TEST_CASE("cvar: registration, lookup and defaults") {
     CHECK(reg.size() == 0);
     CHECK(reg.find("Sound_EnableAllSound") == nullptr);
 
-    auto const& var = reg.add("Sound_EnableAllSound", "All sound", CVarType::Bool);
+    const auto& var = reg.add("Sound_EnableAllSound", "All sound", CVarType::Bool);
     CHECK(reg.size() == 1);
     CHECK(reg.contains("Sound_EnableAllSound"));
     CHECK(var.name() == "Sound_EnableAllSound");
@@ -99,10 +99,10 @@ TEST_CASE("cvar: unknown names are an error, not a silent default") {
 
 TEST_CASE("cvar: flag word, as decoded from the original") {
     CVarRegistry reg;
-    auto const& plain = reg.add("plain", "", CVarType::Int);
-    auto const& ui = reg.add("showArenaEnemyFrames", "", CVarType::Int, 0x10);
-    auto const& acct = reg.add("trackedQuests", "", CVarType::Int, 0x20);
-    auto const& nosave = reg.add("noSave", "", CVarType::Int, core::kCVarNoSave);
+    const auto& plain = reg.add("plain", "", CVarType::Int);
+    const auto& ui = reg.add("showArenaEnemyFrames", "", CVarType::Int, 0x10);
+    const auto& acct = reg.add("trackedQuests", "", CVarType::Int, 0x20);
+    const auto& nosave = reg.add("noSave", "", CVarType::Int, core::kCVarNoSave);
 
     CHECK(plain.registered());
     CHECK(plain.saveGroup() == 0);
@@ -129,7 +129,7 @@ TEST_CASE("cvar: re-registration only replaces the save group") {
     reg.setInt("dup", 7);
 
     // orig: flags = (flags & ~0x30) | arg3 on re-registration
-    auto const& again = reg.add("dup", "", CVarType::Int, 0x20);
+    const auto& again = reg.add("dup", "", CVarType::Int, 0x20);
     CHECK(&again == &var);
     CHECK(reg.size() == 1);
     CHECK(again.saveGroup() == 2);

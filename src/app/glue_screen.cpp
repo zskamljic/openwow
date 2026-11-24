@@ -235,7 +235,7 @@ void GlueScreen::loginErrorDialog(std::uint32_t code) {
     if (code >= client::loginerror::kCount) {
         return;
     }
-    ui::FrameScript const& script = m_ui->script();
+    const ui::FrameScript& script = m_ui->script();
     if (code == client::loginerror::kParentalControl) {
         // The client formats the text with AUTH_PARENTAL_CONTROL_URL (0x00819D40's extra argument); the 3.3.5a
         // string has no placeholder for it.
@@ -257,7 +257,7 @@ void GlueScreen::login(std::string account, std::string password) {
     if (m_work.valid()) {
         return;
     }
-    ui::FrameScript const& script = m_ui->script();
+    const ui::FrameScript& script = m_ui->script();
     if (account.empty() || password.empty()) {
         statusDialog("OPEN_STATUS_DIALOG", "OKAY",
                      script.globalText(account.empty() ? "LOGIN_ENTER_NAME" : "LOGIN_ENTER_PASSWORD"));

@@ -80,7 +80,7 @@ TEST_CASE("ui: paths are collapsed and resolved like the client's") {
 TEST_CASE("ui: $parent takes the nearest named ancestor's name") {
     ow::ui::FrameRegistry registry;
     auto& named = registry.createFrame("Frame", "Outer", nullptr);
-    auto const& unnamed = registry.createFrame("Frame", "", &named);
+    const auto& unnamed = registry.createFrame("Frame", "", &named);
     CHECK(ow::ui::resolveParentName("$parentButton", &unnamed) == "OuterButton");
     CHECK(ow::ui::resolveParentName("$PARENTButton", &named) == "OuterButton");
     CHECK(ow::ui::resolveParentName("$parentButton", nullptr) == "Button");
