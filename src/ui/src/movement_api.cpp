@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string_view>
 
@@ -104,6 +105,17 @@ int clearTarget(lua_State* L) {
     GameWorld* world = owner(L).environment().world;
     lua::pushFlag(L, world != nullptr && world->clearTarget());
     return 1;
+}
+
+// FlipCameraYaw(degrees) (orig: 0x005FF2C0): the camera turned by that many degrees (0x009E2B40: pi/180).
+int flipCameraYaw(lua_State* L) {
+    if (lua_isnumber(L, 1) == 0) {
+        return lua::raise(L, "Usage: FlipCameraYaw(degrees)");
+    }
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->turnCamera(static_cast<float>(lua_tonumber(L, 1)) * std::numbers::pi_v<float> / 180.0f);
+    }
+    return 0;
 }
 
 // IsMounted() (orig: 0x006125A0): 1 on a mount, else nil.
@@ -202,6 +214,7 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "SpellStopTargeting", .func = spellStopTargeting},
     {.name = "SpellIsTargeting", .func = spellIsTargeting},
     {.name = "IsMounted", .func = isMounted},
+    {.name = "FlipCameraYaw", .func = flipCameraYaw},
     {.name = "Dismount", .func = dismount},
     {.name = "ReplaceEnchant", .func = replaceEnchant},
 });

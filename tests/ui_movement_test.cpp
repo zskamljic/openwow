@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -82,6 +83,8 @@ struct MoveWorld : ow::ui::GameWorld {
         return std::exchange(targetGuid, 0) != 0;
     }
     void requestStandState(std::uint8_t state) override { done.push_back("stand " + std::to_string(state)); }
+    float cameraTurn = 0.0f;
+    void turnCamera(float radians) override { cameraTurn += radians; }
     void followUnit(std::string_view text, std::optional<std::uint64_t> token) override {
         done.push_back("follow " + std::string(text) + " " + (token ? std::to_string(*token) : "name"));
     }
@@ -178,6 +181,15 @@ TEST_CASE("movement: the Start and Stop functions set and clear the input contro
     CHECK_FALSE(ui.input().has(InputControl::kAutoRun));
     REQUIRE(ui.run("ToggleAutoRun(); MoveForwardStart()")); // forward ends the autorun
     CHECK(ui.input().flags() == InputControl::kForward);
+}
+
+TEST_CASE("camera: FlipCameraYaw turns the camera by degrees (0x005FF2C0)") {
+    // orig: adds degrees * 0x009E2B40 (pi/180) to the camera's +0x12C; checked against the original in T-0526: after
+    // FlipCameraYaw(90) facing north both clients look from the east (+0x12C read back as 1.5707964).
+    MoveUi ui;
+    REQUIRE(ui.run("FlipCameraYaw(90) FlipCameraYaw(-45)"));
+    CHECK(ui.world.cameraTurn == doctest::Approx(std::numbers::pi_v<float> / 4.0f));
+    CHECK(ui.eval("out = select(2, pcall(FlipCameraYaw))") == "Usage: FlipCameraYaw(degrees)");
 }
 
 TEST_CASE("movement: ToggleRun walks a living player (0x005FAAE0)") {

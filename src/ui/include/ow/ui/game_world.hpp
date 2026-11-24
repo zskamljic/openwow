@@ -758,6 +758,8 @@ public:
     virtual bool stopCasting() { return false; }
     /// SpellStopTargeting: a spell waiting for its target (the targeting cursor) is dropped; true when there was one.
     virtual bool stopTargeting() { return false; }
+    /// FlipCameraYaw(degrees) (orig: 0x005FF2C0): the active camera's yaw (+0x12C) turned by `radians`.
+    virtual void turnCamera(float /*radians*/) {}
     /// IsMounted (orig: 0x006125A0): our unit is on a mount (Session::mountDisplay).
     [[nodiscard]] virtual bool mounted() const { return false; }
     /// Dismount (orig: 0x0051D170 -> 0x007412E0): off the mount, unless on a taxi.

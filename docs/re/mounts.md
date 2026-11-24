@@ -63,5 +63,7 @@ does nothing (`0x00740450` compares). `IsMounted()` (`0x006125A0`): 1 while `+0x
 Owcastbar, `CallCompanion("MOUNT", 1)` (Brown Horse) at (-8935, -128), ours next to the original (captures in the
 T-0517 log): the horse drawn with the rider in the Mount pose, the camera pivot within 4 cm, the name over the rider
 within a few pixels, `IsMounted()` 1, after `Dismount()` nil at once and the rider standing again; another player's
-mount drawn from Owplain's client. Open: the rider sits about half a yard further forward on the horse than in the
-original (T-0526).
+mount drawn from Owplain's client. The rider's seat checked from the side (T-0526): both clients mounted as Owcastbar
+at (-8935, -125) facing north, `FlipCameraYaw(90)`: the rider sits on the saddle at the same place in both
+(`.re-cache/T-0526/self-pair2.png`; the attached child's matrix is the parent bone times the attachment's translation,
+0x00830DC0, as ours). An earlier three-quarter view had suggested the rider sat forward; it did not.

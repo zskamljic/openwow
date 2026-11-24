@@ -237,6 +237,9 @@ public:
     bool stopTargeting() override;
     [[nodiscard]] bool hasAuraSpell(std::uint64_t unit, std::uint32_t spellId) const override;
     [[nodiscard]] bool mounted() const override;
+    void turnCamera(float radians) override { m_cameraTurn += radians; }
+    // The camera turn FlipCameraYaw asked for since the last call (the scene's camera applies it).
+    float takeCameraTurn() { return std::exchange(m_cameraTurn, 0.0f); }
     void dismount() override;
     [[nodiscard]] bool spellTargeting() const override;
     [[nodiscard]] bool spellCanTargetItem() const override;
@@ -303,6 +306,7 @@ private:
     const db::Database* m_db = nullptr;                                             // null: none
     // The combat log's clock base (orig: 0x007538A0 keeps time() at 0x00CA138C and the client clock at 0x00CA1388).
     double m_combatLogEpoch = 0.0;
+    float m_cameraTurn = 0.0f; // turnCamera, not yet applied
     std::uint32_t m_combatLogClock = 0;
     mutable ui::ReputationState m_reputation; // rebuilt when the standings change
     mutable std::uint64_t m_reputationVersion = 0;

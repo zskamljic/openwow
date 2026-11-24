@@ -436,6 +436,13 @@ float windowAspect(SDL_Window* window) {
 }
 
 // What happens in the world this frame: the server's part, then the player (or the free camera).
+// FlipCameraYaw's turn since the last frame (GameWorld::turnCamera) on the player's camera.
+void applyCameraTurn(ow::app::Scene& scene, const WorldUi& ui) {
+    if (ui.world != nullptr && scene.player() != nullptr) {
+        scene.player()->turnCamera(ui.world->takeCameraTurn());
+    }
+}
+
 std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::app::Options& o, SDL_Window* window,
                                            ow::app::Scene& scene, ow::client::Session* session,
                                            ow::app::ObjectPresenter& presenter, const ow::db::Database& db,
@@ -475,6 +482,7 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         if (ui.frames != nullptr) {
             phases.time(FramePhases::Phase::Ui, [&] { ui.frames->update(f.dt); });
         }
+        applyCameraTurn(scene, ui);
     } else if (scene.world() != nullptr) {
         ow::app::updateFreeCamera(camera, f.dt, window, !o.noInput);
         if (o.flySpeed != 0.0f) {
