@@ -208,6 +208,9 @@ public:
     /// Inserts `text` at the edit box's cursor, as far as its letters, bytes and numeric= allow, and moves
     /// the cursor past it; editTextChanged when anything went in.
     void insertEditText(Frame& edit, std::string_view text, bool userInput);
+    /// The caret moved (orig: CSimpleEditBox_FireCursorChanged @ 0x009627E0): runs OnCursorChanged with x,
+    /// y, width and height in the box's UI units, after the client processes the caret-moved layer flag.
+    void editCursorChanged(Frame& edit);
     /// Places an edit box's cursor after the text before it and shows it while the box has the focus and
     /// the blink is on (half a second each way).
     [[nodiscard]] float editPrefixWidth(const Frame& edit, const Region& shown, std::size_t at) const;

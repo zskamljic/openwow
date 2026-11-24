@@ -79,6 +79,7 @@ void InputRouter::deleteRange(Frame& edit, std::size_t from, std::size_t to) {
     if (to > from) {
         value.erase(from, to - from);
         m_script->editTextChanged(edit, true);
+        m_script->editCursorChanged(edit);
     }
 }
 
@@ -257,6 +258,8 @@ bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifi
     if (edit.edit.ignoreArrows && !modifiers.alt && isArrowKey(key)) {
         return false;
     }
+    const std::size_t beforeCursor = edit.edit.cursor;
+    const std::size_t beforeText = edit.text().size();
     // The keys that only run a handler (SPACE's space itself comes as text).
     static constexpr std::array<std::pair<std::string_view, const char*>, 4> kHandlerKeys{
         {
@@ -277,6 +280,10 @@ bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifi
     }
     edit.edit.blink = 0.0f; // the cursor shows at once after a key
     m_script->updateEditLook(edit);
+    // insertEditText/deleteRange fire for the keys that change the text; a move alone needs its own event.
+    if (edit.edit.cursor != beforeCursor && edit.text().size() == beforeText) {
+        m_script->editCursorChanged(edit);
+    }
     return true;
 }
 

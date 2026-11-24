@@ -4,6 +4,8 @@
 #include "ow/core/bytes.hpp"
 #include "ow/formats/m2.hpp"
 #include "ow/ui/frame_xml.hpp"
+#include "ow/ui/interface.hpp"
+#include "ow/ui/load_log.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/toc.hpp"
 #include "ow/ui/xml.hpp"
@@ -446,5 +448,30 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
         // 4945 was the XML-only count; with the frame scripts running 4994 (T-0113, T-0146), and 5182 with
         // layout: the option, raid-info and title lists create as many buttons as their height holds (T-0114).
         CHECK(registry.frames().size() == 5182);
+    }
+}
+
+// A Lua error is echoed once by the client's error handler; T-0515's second error came from
+// UIPanelTemplates.lua:365, where a scrolling edit box's cursorOffset was still nil because our edit box
+// never fired OnCursorChanged. The same error twice makes ScriptErrorsFrame_Update take its SetText-less
+// branch, which is where the scroll template reads the offset.
+TEST_CASE("ui: the error handler's scrolling edit box has a cursor offset (T-0515)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    auto created = ow::ui::Interface::create(
+        fs, {.game = true, .screenWidth = 1280.0f, .screenHeight = 800.0f, .pixelHeight = 800.0f});
+    REQUIRE(created.has_value());
+    ow::ui::Interface& ui = **created;
+    ow::ui::LoadLog log;
+    REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
+    CHECK(ui.vm().run("error('T-0515 probe', 0)", "test") == false);
+    CHECK(ui.vm().run("error('T-0515 probe', 0)", "test") == false);
+    REQUIRE(ui.vm().errors().size() >= 2);
+    CHECK(std::ranges::any_of(ui.vm().errors(),
+                              [](const std::string& message) { return message.contains("T-0515 probe"); }));
+    for (const auto& message : ui.vm().errors()) {
+        INFO(message);
+        CHECK(message.find("error handler:") == std::string::npos);
     }
 }

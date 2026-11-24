@@ -655,6 +655,25 @@ void FrameScript::editTextChanged(Frame& edit, bool userInput) {
     run(edit, "OnTextChanged", 1);
 }
 
+// orig: CSimpleEditBox_FireCursorChanged @ 0x009627E0 (docs/re/ui.md). The caret update 0x00964A90 calls it
+// when CSimpleEditBox_OnLayerUpdate 0x00967020 sees the caret-moved flag (+0x2A4 & 4): it passes the caret's
+// x, its negative y from the top of the text, and the caret's width and height, converted to UI units. Our
+// edit boxes have no layer-update queue, so the callers run it as soon as the caret moves.
+void FrameScript::editCursorChanged(Frame& edit) {
+    const Region* shown = edit.part("FontString");
+    if (shown == nullptr) {
+        return;
+    }
+    const float height = std::max(shown->font.height, 1.0f);
+    const std::size_t before = core::utf8Floor(edit.text(), edit.edit.cursor);
+    const auto lines = static_cast<float>(std::ranges::count(std::string_view(edit.text()).substr(0, before), '\n'));
+    lua_pushnumber(state(), editPrefixWidth(edit, *shown, edit.edit.cursor));
+    lua_pushnumber(state(), -lines * height);
+    lua_pushnumber(state(), 1.0f);
+    lua_pushnumber(state(), height);
+    run(edit, "OnCursorChanged", 4);
+}
+
 void FrameScript::showEditText(Frame& edit) const {
     edit.edit.cursor = core::utf8Floor(edit.text(), edit.edit.cursor);
     if (Region* shown = edit.part("FontString")) {
@@ -700,6 +719,7 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
     }
     if (edit.text().size() != before) {
         editTextChanged(edit, userInput);
+        editCursorChanged(edit);
     }
 }
 

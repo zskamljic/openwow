@@ -1760,6 +1760,7 @@ int setEditText(lua_State* L) {
     frame.text() = (lua_isstring(L, 2) != 0) ? lua_tostring(L, 2) : "";
     frame.edit.cursor = frame.text().size();
     owner(L).editTextChanged(frame, false);
+    owner(L).editCursorChanged(frame);
     return 0;
 }
 int getEditText(lua_State* L) {
@@ -1859,6 +1860,7 @@ int setCursorPosition(lua_State* L) {
     const auto at = static_cast<std::size_t>(std::max(0.0, luaL_checknumber(L, 2)));
     frame.edit.cursor = core::utf8Floor(frame.text(), at);
     owner(L).updateEditLook(frame);
+    owner(L).editCursorChanged(frame);
     return 0;
 }
 int getCursorPosition(lua_State* L) {

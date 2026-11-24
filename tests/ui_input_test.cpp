@@ -319,6 +319,26 @@ TEST_CASE("ui input: an edit box takes the focus, the typed text and its keys") 
     CHECK(errors(ui).empty());
 }
 
+// T-0515: the client fires OnCursorChanged from its caret layer update (0x009627E0), giving FrameXML's
+// scrolling edit boxes the y and height its ScrollingEdit_OnUpdate reads. Our boxes run it as the caret moves.
+TEST_CASE("ui input: OnCursorChanged reports the caret's place") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <EditBox name="E"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(
+    <Scripts>
+      <OnCursorChanged>CURSOR_COUNT = (CURSOR_COUNT or 0) + 1 CURSOR_OK = tostring(y == 0 and w == 1 and h &gt; 0)</OnCursorChanged>
+    </Scripts>
+    <FontString/>
+  </EditBox>
+</Ui>)");
+    REQUIRE(ui.vm.run("E:SetText('abc')", "t"));
+    REQUIRE(ui.vm.run("E:SetCursorPosition(1)", "t"));
+    CHECK(ui.global("CURSOR_COUNT") == "2"); // SetText and SetCursorPosition both move the caret
+    CHECK(ui.global("CURSOR_OK") == "true"); // one line, one unit wide, a positive height
+    CHECK(errors(ui).empty());
+}
+
 TEST_CASE("ui input: without an edit box's focus, keys go to the top keyboard frame") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>

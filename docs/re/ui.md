@@ -764,7 +764,14 @@ runs. What it does, and where it comes from:
   TextInsets): the text sits in the box less its `<TextInsets>`, from the left; a password shows one `*` a
   character; the cursor is the box's OVERLAY texture, one unit wide, after the text before it, blinking half a
   second each way while it has the focus. SetText puts the cursor at the end and runs OnTextChanged(false).
-  Not yet: the selection (HighlightText), history lines, multi-line boxes, autoFocus on show.
+  Moving the caret sets the layer flag `+0x2A4 & 4` (`FUN_00963350`, reached by `Script_SetCursorPosition`
+  0x009769A0 and by every editing key); when the layer update 0x00967020 sees it, 0x00964A90 places the cursor
+  and calls 0x009627E0, which runs `OnCursorChanged(x, y, w, h)` with the caret's prefix width, its negative
+  vertical offset by line, and its width and height in UI units (T-0515). Our edit boxes run the handler as soon
+  as the caret moves, without a layer-update queue. This is what gives FrameXML's scrolling edit boxes the
+  `cursorOffset`/`cursorHeight` their `ScrollingEdit_OnUpdate` reads; without it each script error drew a second
+  error from UIPanelTemplates.lua:365. Not yet: the selection (HighlightText), history lines, multi-line boxes,
+  autoFocus on show.
 
 **Edit-box text scrolling (T-0388).** CSimpleEditBox keeps a visible byte range at `+0x2D0` (first byte) and
 `+0x2D4` (count), with the caret's byte offset at `+0x2F4`. Its OnUpdate (0x00967670, blinking at `+0x2FC` only

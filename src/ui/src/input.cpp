@@ -285,6 +285,7 @@ void InputRouter::recallHistoryLine(Frame& edit, std::optional<std::string_view>
     if (edit.text().empty() && had) {
         m_script->editTextChanged(edit, true);
     }
+    m_script->editCursorChanged(edit);
 }
 
 bool InputRouter::text(std::string_view typed) {
