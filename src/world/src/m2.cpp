@@ -1,5 +1,7 @@
 #include "ow/world/m2.hpp"
 
+#include "ow/world/animation_map.hpp"
+
 #include "model_cache.hpp"
 
 #include "ow/core/log.hpp"
@@ -1136,6 +1138,25 @@ void M2Renderer::applyAnimFiles() {
     }
 }
 
+void M2Renderer::setUnitAnimationTier(UnitId id, std::uint8_t tier) {
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        it->second.animationTier = tier;
+    }
+}
+
+std::optional<std::uint16_t> M2Renderer::unitMappedAnimation(UnitId id, std::uint16_t animationId) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return std::nullopt;
+    }
+    const UnitAnimator& animator = it->second.animator;
+    const auto has = [&](std::uint16_t a) { return animator.hasAnimation(a); };
+    if (m_animationMap == nullptr) {
+        return has(animationId) ? std::optional(animationId) : std::nullopt;
+    }
+    return m_animationMap->map(animationId, it->second.animationTier, has);
+}
+
 bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop, float rate) {
     const auto it = m_units.find(id);
     if (it == m_units.end()) {
@@ -1143,6 +1164,21 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     }
     auto& inst = it->second;
     Model& m = *inst.model;
+    // orig: every animation a unit plays goes through CGUnit_C_MapAnimation (0x007176F0) first.
+    const auto mapped = m_animationMap != nullptr ? unitMappedAnimation(id, animationId) : std::optional(animationId);
+    if (!mapped) {
+        return false;
+    }
+    if (*mapped != animationId) {
+        (void)inst.animator.setAnimation(*mapped, loop, rate, [&](std::size_t dataSeq) {
+            switch (ensureSequence(m, dataSeq)) {
+            case Keys::Loaded: return UnitAnimator::KeyStatus::Ready;
+            case Keys::Loading: return UnitAnimator::KeyStatus::Pending;
+            default: return UnitAnimator::KeyStatus::Failed;
+            }
+        });
+        return false;
+    }
     return inst.animator.setAnimation(animationId, loop, rate, [&](std::size_t dataSeq) {
         switch (ensureSequence(m, dataSeq)) {
         case Keys::Loaded: return UnitAnimator::KeyStatus::Ready;
@@ -1271,8 +1307,10 @@ std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId i
         return {0, 0};
     }
     if (equipment != nullptr) {
-        const auto has = [this, id](std::uint16_t animation) { return unitHasAnimation(id, animation); };
-        return meleeSwingAnimations(*equipment, has);
+        const auto play = [this, id](std::uint16_t animation) {
+            return unitMappedAnimation(id, animation).value_or(0);
+        };
+        return meleeSwingAnimations(*equipment, play);
     }
     return it->second.animator.swingAnimations();
 }

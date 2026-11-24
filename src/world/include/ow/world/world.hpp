@@ -41,6 +41,8 @@ class Database;
 
 namespace ow::world {
 
+class AnimationMap; // animation_map.hpp
+
 class TerrainRenderer;
 struct TerrainMesh;
 struct DetailChunk;
@@ -220,6 +222,8 @@ public:
     // clearUnitVehicleSeat takes it off.
     bool setUnitRider(std::uint32_t mount, std::uint32_t rider, float scale);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
+    // A unit's behaviour tier for the animation mapping (UNIT_FIELD_BYTES_1 byte 3; M2Renderer::setUnitAnimationTier).
+    void setUnitAnimationTier(std::uint32_t id, std::uint8_t tier);
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.
@@ -370,6 +374,7 @@ private:
     std::unique_ptr<SkyRenderer> m_sky;
     std::unique_ptr<TerrainRenderer> m_terrain;
     std::unique_ptr<WmoRenderer> m_wmos;
+    std::unique_ptr<AnimationMap> m_animationMap; // before m_m2s: the renderer points at it
     std::unique_ptr<M2Renderer> m_m2s;
     std::uint32_t m_trackedUnit = 0;                              // setTrackedUnit
     std::unique_ptr<DetailDoodadRenderer> m_details;              // null when the ground effect DBCs are missing

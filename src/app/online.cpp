@@ -638,7 +638,20 @@ void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Po
     // orig: a gameobject's M2 is a map entity (0x00783500), linked to what is below it whenever it is placed;
     // the original's player and other units get the same interior colour through their own model's lighting.
     world.linkMapEntity(shown.unit);
+    // orig: the unit's behaviour tier (UNIT_FIELD_BYTES_1 byte 3 into +0xB80, 0x0073FCC0) picks the animation set every
+    // animation is mapped through (0x007176F0); a new tier plays the current animation again in the new set. Not done:
+    // the ToFly (458) and ToGround (460) one-shots 0x0073AF00 plays on the change, and the mount's own tier.
+    if (object::isUnit(o)) {
+        const std::uint8_t tier = o.byte(net::uf::UNIT_FIELD_BYTES_1, 3);
+        if (tier != shown.animationTier) {
+            shown.animationTier = tier;
+            shown.animation = 0xFFFF;
+        }
+    }
     if (pose.animation != shown.animation) {
+        if (object::isUnit(o)) {
+            world.setUnitAnimationTier(shown.unit, shown.animationTier); // a model loaded again starts at tier 0
+        }
         world.setUnitAnimation(shown.unit, pose.animation, pose.loop);
         shown.animation = pose.animation;
         // A gameobject's one-shot (Open/Close/Destroy) plays to its end before the held animation.

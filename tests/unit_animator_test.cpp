@@ -1,9 +1,16 @@
+#include "ow/db/database.hpp"
 #include "ow/formats/m2.hpp"
+#include "ow/vfs/filesystem.hpp"
+#include "ow/world/animation_map.hpp"
 #include "ow/world/equipment.hpp"
 #include "ow/world/player.hpp"
 #include "ow/world/unit_animator.hpp"
+#include "test_env.hpp"
 
 #include <doctest/doctest.h>
+
+#include <algorithm>
+#include <initializer_list>
 
 using namespace ow::world;
 using namespace ow::formats;
@@ -164,7 +171,7 @@ Equipment weapon(EquipmentSlot slot, std::uint8_t subclass) {
     return equipment;
 }
 
-constexpr auto kAllAnimations = [](std::uint16_t) { return true; };
+constexpr auto kAllAnimations = [](std::uint16_t id) { return id; }; // a model with every animation
 
 } // namespace
 
@@ -193,13 +200,40 @@ TEST_CASE("melee swings: off-hand weapons and the model fallback") {
 
     const Equipment offhandAxe = weapon(EquipmentSlot::OffHand, 0);
     CHECK(meleeSwingAnimations(offhandAxe, kAllAnimations) == std::pair{anim::kAttackUnarmed, anim::kAttackOff});
+}
 
-    // The original asks the model to play the id even when it is missing; our renderer keeps swinging
-    // by falling back to the closest common one (Kobold.m2 has Attack1H but no Attack2H).
-    constexpr auto kOneHandOnly = [](std::uint16_t id) { return id == anim::kAttack1; };
-    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 10), kOneHandOnly) == std::pair{anim::kAttack1, 0});
-    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 15), kOneHandOnly) == std::pair{anim::kAttack1, 0});
-    CHECK(meleeSwingAnimations(Equipment{}, [](std::uint16_t) { return false; }) == std::pair{0, 0});
+// T-0529: a swing the model lacks goes down AnimationData's Fallback chain (CGUnit_C_MapAnimation 0x007176F0), read
+// from the client's AnimationData.dbc: Attack2HL 19 -> 18 -> 17 -> 16, AttackOff 87 -> 88 -> 16, AttackUnarmedOff
+// 117 -> 87 -> 88 -> 16, Attack1HPierce 85 -> 17. The hand-made list it replaced skipped 18 and sent 87 to 117.
+TEST_CASE("melee swings: a missing swing goes down AnimationData's chain" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    const auto map = ow::world::AnimationMap::load(db);
+    const auto with = [&](std::initializer_list<std::uint16_t> has) {
+        return [&map, has](std::uint16_t id) {
+            return map.map(id, 0, [&](std::uint16_t a) { return std::ranges::find(has, a) != has.end(); }).value_or(0);
+        };
+    };
+    CHECK(with({18, 17, 16})(anim::kAttack2HL) == 18);
+    CHECK(with({17, 16})(anim::kAttack2HL) == 17);
+    CHECK(with({16})(anim::kAttack2HL) == 16);
+    CHECK(with({88, 16})(anim::kAttackOff) == 88);
+    CHECK(with({16, 117})(anim::kAttackOff) == 16);
+    CHECK(with({87, 88})(anim::kAttackUnarmedOff) == 87);
+    CHECK(with({88})(anim::kAttackUnarmedOff) == 88);
+    CHECK(with({17})(anim::kAttackPierce) == 17);
+    // Through meleeSwingAnimations: a staff (Attack2HL) on a model with only Attack1H swings Attack1H, the bare off
+    // hand nothing (Kobold.m2 has Attack1H but no Attack2H).
+    const auto oneHand = with({17});
+    CHECK(meleeSwingAnimations(weapon(EquipmentSlot::MainHand, 10), oneHand) == std::pair{anim::kAttack1, 0});
+    // Flying (tier 3): Walk is FlyWalk (233) when the model has it, else down to FlyStand (229).
+    const auto fly = [&](std::uint16_t id, std::initializer_list<std::uint16_t> has) {
+        return map.map(id, 3, [&](std::uint16_t a) { return std::ranges::find(has, a) != has.end(); }).value_or(0);
+    };
+    CHECK(fly(4, {233, 229, 4}) == 233);
+    CHECK(fly(4, {229, 4}) == 229);
+    CHECK(fly(4, {4}) == 4); // no flying set at all: the ground tier's own
 }
 
 TEST_CASE("unit animator: pending async key loading deferred") {

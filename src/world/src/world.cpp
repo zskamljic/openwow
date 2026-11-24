@@ -1,5 +1,7 @@
 #include "ow/world/world.hpp"
 
+#include "ow/world/animation_map.hpp"
+
 #include "ow/db/database.hpp"
 
 #include "ow/core/log.hpp"
@@ -509,6 +511,8 @@ World::World(const gx::Device& device, const vfs::FileSystem& fs, const db::Data
     m_textures->setResidentKeys(&m_resident);
     m_wmos->setResidentKeys(&m_resident);
     m_m2s->setResidentKeys(&m_resident);
+    m_animationMap = std::make_unique<AnimationMap>(AnimationMap::load(db)); // T-0529: CGUnit_C_MapAnimation's table
+    m_m2s->setAnimationMap(m_animationMap.get());
     if (auto effects = GroundEffects::load(db)) {
         m_details = std::make_unique<DetailDoodadRenderer>(device, fs, *m_textures, *m_uniforms, colorFormat,
                                                            depthFormat, std::move(*effects), randomTable);
@@ -810,6 +814,8 @@ bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool l
 }
 
 std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
+
+void World::setUnitAnimationTier(std::uint32_t id, std::uint8_t tier) { m_m2s->setUnitAnimationTier(id, tier); }
 
 bool World::unitAnimationFinished(std::uint32_t id) const { return m_m2s->unitAnimationFinished(id); }
 

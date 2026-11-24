@@ -80,13 +80,14 @@ inline constexpr std::uint16_t kSitGroundDown = 96, kSitGround = 97, kSitGroundU
 struct Equipment;
 
 // The melee swings a player with `equipment` plays, by the client's weapon rules: {main hand, off hand}.
-// `hasAnimation` asks the model whether it carries an AnimationData.dbc sequence; when the weapon's
-// own swing is missing, the next one in the client's order (one-handed, unarmed) is used so the unit
-// keeps swinging instead of standing still. orig: FUN_00755130 (called from NetClient_HandleCombat
-// 0x00756800 on SMSG_ATTACKERSTATEUPDATE; visible items from 0x006E04D0, item class/subclass from
-// 0x00758D30/0x00758D80; the off hand is hitInfo & 0x4), docs/protocol/combat.md (T-0459).
+// `play` gives the animation the unit plays for one it is asked to (0 for none): the client's
+// CGUnit_C_MapAnimation (0x007176F0), so a missing swing goes down AnimationData's Fallback chain
+// (Attack2HL 19 -> 18 -> 17 -> 16, AttackOff 87 -> 88 -> 16, AttackUnarmedOff 117 -> 87 -> 88 -> 16; T-0529). orig:
+// FUN_00755130 (called from NetClient_HandleCombat 0x00756800 on SMSG_ATTACKERSTATEUPDATE; visible items from
+// 0x006E04D0, item class/subclass from 0x00758D30/0x00758D80; the off hand is hitInfo & 0x4), docs/protocol/combat.md
+// (T-0459).
 [[nodiscard]] std::pair<std::uint16_t, std::uint16_t>
-meleeSwingAnimations(const Equipment& equipment, core::FunctionRef<bool(std::uint16_t)> hasAnimation);
+meleeSwingAnimations(const Equipment& equipment, core::FunctionRef<std::uint16_t(std::uint16_t)> play);
 
 // UNIT_FIELD_BYTES_1 byte 0, the unit's stand state (the server's UnitStandStateType). Dead (7) is
 // drawn from the health instead, and Submerged (9) has no animation of its own.

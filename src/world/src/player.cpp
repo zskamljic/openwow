@@ -25,20 +25,10 @@ template <class T, std::size_t N> bool contains(const std::array<T, N>& values, 
     return std::find(values.begin(), values.end(), value) != values.end();
 }
 
-std::uint16_t available(std::initializer_list<std::uint16_t> candidates,
-                        core::FunctionRef<bool(std::uint16_t)> hasAnimation) {
-    for (const auto id : candidates) {
-        if (hasAnimation(id)) {
-            return id;
-        }
-    }
-    return 0; // no swing sequence in this model at all
-}
-
 } // namespace
 
 std::pair<std::uint16_t, std::uint16_t> meleeSwingAnimations(const Equipment& equipment,
-                                                             core::FunctionRef<bool(std::uint16_t)> hasAnimation) {
+                                                             core::FunctionRef<std::uint16_t(std::uint16_t)> play) {
     using EquipmentSlot::MainHand;
     using EquipmentSlot::OffHand;
 
@@ -61,8 +51,7 @@ std::pair<std::uint16_t, std::uint16_t> meleeSwingAnimations(const Equipment& eq
     if (equipment.itemClass(OffHand) == kWeaponClass) {
         off = equipment.itemSubclass(OffHand) == kPierceSubclass ? anim::kAttackOffPierce : anim::kAttackOff;
     }
-    return {available({main, anim::kAttack1, anim::kAttackUnarmed}, hasAnimation),
-            available({off, anim::kAttackOff, anim::kAttackUnarmedOff}, hasAnimation)};
+    return {play(main), play(off)};
 }
 
 PlayerController::PlayerController(glm::dvec3 position, float orientation)

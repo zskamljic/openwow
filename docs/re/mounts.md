@@ -26,6 +26,25 @@ through AnimationData's fallback chain against the mount model (`0x007176F0`); t
 its own model whenever its current animation's BehaviorID (`0x007176B0`) differs. `+0xB7C` is 91 ("Mount") from the
 constructor (`0x0073FA32`) and on aura removal (`0x0071E9F4`); an aura can set another (`0x00724ACF`, not read yet).
 
+## Animation fallback (T-0529)
+
+`CGUnit_C_MapAnimation` (`0x007176F0`) maps every animation a unit plays onto one its model has, over
+AnimationData.dbc (in memory: +0x14 Fallback, +0x18 BehaviorID, +0x1C BehaviorTier). The unit's behaviour tier is
+UNIT_FIELD_BYTES_1 byte 3, copied to `+0xB80` by `CGUnit_C_PostInit` (`0x0073FCC0`) and on changes by `0x0073AF00`
+(which plays ToFly 458 going up from tier 0 and ToGround 460 coming down). For that tier:
+1. `0x00717540`: the animation's variant for the tier (on the ground the row at that index when it is its own tier-0
+   behaviour; an animation already of a tier, itself; else the row whose BehaviorID is the animation at this tier);
+   kept when the model has it;
+2. else the next id down the Fallback chain (each id once, ids up to 0x1F9), from 1;
+3. when the chain ends, the tier's Stand (`0x00717600`: BehaviorID 0 at that tier) when the model has it;
+4. else the parent tier (`0x00A349B4`: 2 -> 3, the others -> 0) and again from the requested animation.
+Flying (tier 3) rows are 229..505 (FlyStand 229, FlyWalk 233, ...). The swings go through it too: Attack2HL
+19 -> 18 -> 17 -> 16, AttackOff 87 -> 88 -> 16, AttackUnarmedOff 117 -> 87 -> 88 -> 16, Attack1HPierce 85 -> 17.
+
+openwow: `world::AnimationMap` (`M2Renderer::setUnitAnimation`, `unitSwingAnimations`), the tier from
+`ObjectPresenter::placeModel`. Not done: the ToFly/ToGround one-shots and a mount's own tier (its rig plays at tier
+0); a model without Stand ends at the ground tier (the client would loop).
+
 ## The name
 
 `CGUnit_C_GetNamePosition` (`0x0071FEF0`) asks the unit's own model (`+0xB4`, the rider) for its posed attachment

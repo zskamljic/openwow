@@ -135,6 +135,7 @@ private:
         std::uint32_t valuesVersion = 0; // the object's update fields `look` was read from
         float lookScale = 1.0f;
         std::uint16_t animation = 0xFFFF;
+        std::uint8_t animationTier = 0;           // UNIT_FIELD_BYTES_1 byte 3 last given to the renderer (T-0529)
         std::uint8_t state = 0xFF;                // gameobjects: the last GAMEOBJECT_BYTES_1 state
         std::uint32_t transitionEnd = 0;          // gameobjects: when the open/close one-shot ends (our clock)
         std::uint32_t nextSwing = 0;              // units: when this unit's next attack animation starts

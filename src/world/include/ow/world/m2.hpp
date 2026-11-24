@@ -46,6 +46,8 @@ struct M2Skin;
 
 namespace ow::world {
 
+class AnimationMap; // animation_map.hpp
+
 // A doodad to place: model path plus world transform (world = rotationScale * p + position).
 struct DoodadInstance {
     std::string model;
@@ -163,9 +165,16 @@ public:
     void detachUnit(UnitId child);
     // Plays animation `animationId` (AnimationData.dbc: 0 Stand, 4 Walk, 5 Run, ...) on a unit,
     // cross-fading from the current one over the new sequence's blend time. Loads its .anim file on
-    // first use. Falls back to Stand if the model lacks it (returns false). Repeating the current
-    // animation only updates `loop` and `rate` (playback speed multiplier).
+    // first use. One the model lacks is mapped through the AnimationMap (setAnimationMap; orig:
+    // CGUnit_C_MapAnimation 0x007176F0) for the unit's tier (setUnitAnimationTier); false when that
+    // plays another animation or none. Repeating the current animation only updates `loop` and `rate`.
     bool setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
+    // The AnimationData mapping every unit animation goes through (non-owning; null: Stand as the fallback).
+    void setAnimationMap(const AnimationMap* map) { m_animationMap = map; }
+    // A unit's behaviour tier, UNIT_FIELD_BYTES_1 byte 3 (0 ground, 3 flying; orig: +0xB80).
+    void setUnitAnimationTier(UnitId id, std::uint8_t tier);
+    // `animationId` as the unit would play it (the mapping above); nullopt when it plays nothing.
+    [[nodiscard]] std::optional<std::uint16_t> unitMappedAnimation(UnitId id, std::uint16_t animationId) const;
     // Duration in ms of the unit's current sequence (0 if unknown).
     std::uint32_t unitAnimationDuration(UnitId id) const;
     // Whether the unit's current animation is a one-shot that has reached its end (it holds the last
@@ -258,8 +267,9 @@ private:
         std::uint32_t nameAttachment = kNameAttachment;    // units: setUnitNameAttachment
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
         UnitAnimator animator;
-        std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
-        bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
+        std::uint8_t animationTier = 0; // setUnitAnimationTier
+        std::uint64_t id = 0;           // stable identity (keys per-instance state such as particles)
+        bool ghost = false;             // a spirit at the graveyard: drawn translucent (units only)
         std::optional<std::size_t> lightSlot = std::nullopt; // lit with a unit light (setUnitOwnLight)
         std::optional<ModelLight> mapLight = std::nullopt;   // setUnitMapLight
         glm::vec4 tint{1.0f};                                // setUnitTint
@@ -399,7 +409,8 @@ private:
     bool m_boneOverflowLogged = false;
     std::unique_ptr<ParticleSystem> m_particles; // particle emitters of the visible instances
     struct AnimReader;
-    std::unique_ptr<AnimReader> m_animReader; // last: its thread stops before what it uses goes
+    std::unique_ptr<AnimReader> m_animReader;     // last: its thread stops before what it uses goes
+    const AnimationMap* m_animationMap = nullptr; // setAnimationMap
 };
 
 } // namespace ow::world
