@@ -10,6 +10,7 @@ address	name	status	type	notes
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
 0x009EA27C	kAngleEpsilon	understood	float	2^-22: Math_AngleTo's near-zero test
+0x009EAD78	kByteToUnit	understood	float	0x3B80806E (0.00392156), a little under 1/255: colour bytes to 0..1 (UnitSelectionColor 0x0060DA00; T-0344)
 0x009ED23C	g_backdropDefaultEdgeSize	named	float	0.1 (normalised height): a backdrop's edge size without <EdgeSize>, 76.8 UI units
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
@@ -744,6 +745,7 @@ address	name	status	type	notes
 0x00BD0B80	g_mirrorTimers	understood	struct { uint32_t type, value, max; int32_t scale; uint32_t paused, spellId, startMs; }[3]	One 28-byte slot per mirror timer type (0 fatigue, 1 breath, 2 feign death); type 3 = unused. Written by NetClient_HandleMirrorTimer 0x00519A50, read by Script_GetMirrorTimerProgress/Info
 0x00BD0C00	g_tabCount	understood	uint32	entries in g_tabList
 0x00BD0C04	g_tabList	understood	TabCandidate*	16-byte entries: guid (8), distSq (f32), inFront (u32)
+0x00BD0C8C	g_unitColorBlue	understood	CImVector[2]	0x00521BF0 by its name flag: [0] 0000FF (UnitSelectionColor), [1] 6060FF (names); T-0344
 0x00BD1948	g_partyGuids	named	uint32[8]	Four party member guids (lo, hi interleaved), 0x00BD1948 + slot*8; the 0x310-byte stat records start at 0x00BD0D08. 0x0052D410/0x0052D6E0. T-0467
 0x00BD1970	g_partyLootMaster	named	uint64	Master looter guid (lo at +0, hi at +4), set by 0x0052BD90. T-0467
 0x00BD1988	g_partyHeaderBytes	named	uint8[3]	Our own subgroup, member flags and role from the SMSG_GROUP_LIST header (0x006D8Dxx), also cleared by 0x0052D6E0. T-0467

@@ -85,6 +85,28 @@ openwow has no groups yet, so the party and list colours are not drawn. Since T-
 questions use `CGUnit_C::CanAttack` (0x00729740) from the unit named in the call, not just from the
 player, so an enemy attacking us now turns its name red even when we are not the attacker.
 
+## UnitSelectionColor: the same function with its name flag 0 (`0x0060DA00`, T-0344)
+
+TargetFrame colours its name background by `UnitSelectionColor("unit")`. The Lua entry resolves the token
+(`0x0060ABF0`; text that is no token leaves guid 0) and calls `0x00521BF0` with flag 0, which differs from the
+names' flag 1 in three places:
+
+- no dead grey: a dead NPC keeps its reaction colour (the test is `flag == 0 || alive`);
+- no group colours (party AAFFAA/AAAAFF, the list's 53C9FF are flag 1 only);
+- its blue is `0x00BD0C8C[0]` = 0000FF, where names get `[1]` = 6060FF.
+
+A guid with no unit object (none, no target, a group member out of sight) takes the member's stats record
+(`0x00513C30`: party `0x0052BEE0`, then `0x005727B0`, then `0x005497C0`): status (+8, the u16 of
+SMSG_PARTY_MEMBER_STATS) bit 0x2 (PvP) gives 00FF00 (`0x00BD0CA4`), anything else the blue.
+
+The four results are each byte times the float `0x009EAD78` = `0x3B80806E`, a little under 1/255. Red goes from the
+FPU straight into the Lua double; green, blue and alpha are stored as floats first (`0x0060DA81..0x0060DACE`). So a
+full red is 0.9999978030100465 and a full green, blue or alpha 0.9999977946281433. In the original on 2026-11-24
+(Owcastbar, GM mode off at Fargodeep Mine and Goldshire): Kobold Tunneler (hostile) `0.99999780301005 0 0
+0.99999779462814`, Wild Turkey (neutral) yellow, Stormwind Guard (friendly) green, `player`/`none`/a bogus token
+0000FF. openwow gives the same digits for each (`ow::ui::unitSelectionColor`, `game_api.cpp`). With AzerothCore's
+GM mode on, every NPC there answers neutral (reaction 4): turn it off (`.gm off`) before comparing colours.
+
 ## Place and size (`0x007E5640`)
 
 World text in UNIT_NAME_FONT (`PlayerName_Init` `0x007E64D0`, size 0.99). A line is 0.2 yards, times

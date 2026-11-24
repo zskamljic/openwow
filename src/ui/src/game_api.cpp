@@ -22,9 +22,11 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/combat_log.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/unit_names.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -330,6 +332,22 @@ int unitZero(lua_State* L, const char* usage) {
 int unitXP(lua_State* L) { return unitZero(L, "Usage: UnitXP(\"unit\")"); }
 int unitXPMax(lua_State* L) { return unitZero(L, "Usage: UnitXPMax(\"unit\")"); }
 int unitPVPRank(lua_State* L) { return unitZero(L, "Usage: UnitPVPRank(\"unit\")"); }
+// UnitSelectionColor("unit") (orig: 0x0060DA00): 0x00521BF0's colour with its name flag 0. Each byte is scaled by the
+// float 0x009EAD78 (0x3B80806E, a little under 1/255): red goes out straight from the FPU as a double, green, blue and
+// alpha are stored as floats first (0x0060DA81..0x0060DACE), so a full red is 0.9999978030100465 and a full alpha
+// 0.9999977946281433, as the original answers. A string that is no token resolves to guid 0: the blue too.
+int unitSelectionColor(lua_State* L) {
+    const char* unitToken = checkString(L, 1, R"(Usage: UnitSelectionColor("unit"))");
+    const GameWorld* world = lua::worldOf(L);
+    const UnitNameColor c = world != nullptr ? ow::ui::unitSelectionColor(*world, resolveUnit(*world, unitToken).guid)
+                                             : UnitNameColor{.b = 0xFF};
+    constexpr auto kByteScale = std::bit_cast<float>(0x3B80806EU);
+    lua_pushnumber(L, static_cast<double>(kByteScale) * c.r);
+    for (const std::uint8_t v : {c.g, c.b, c.a}) {
+        lua_pushnumber(L, static_cast<double>(kByteScale * static_cast<float>(v)));
+    }
+    return 4;
+}
 // SetPortraitTexture(texture, "unit") (orig: 0x006113E0): the client clears the texture first (0x006115BA),
 // then renders the unit's model head into a 64x64 texture (0x00619580) or picks a pre-rendered one:
 // `Interface\CharacterFrame\TemporaryPortrait-<sex>-<race>` for a cached player (0x00618180),
@@ -1220,10 +1238,6 @@ int zeros2(lua_State* L) {
     pushZeros(L, 2);
     return 2;
 }
-int zeros4(lua_State* L) {
-    pushZeros(L, 4);
-    return 4;
-}
 // GetBattlefieldPosition(index) / GetBattlefieldFlagPosition(index) (orig: 0x0054C2E0, 0x0054DCC0): 0, 0,
 // nil for a position that is not there.
 int zerosNil(lua_State* L) {
@@ -1845,7 +1859,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetCorpseMapPosition", .func = zeros2},
     {.name = "GetDeathReleasePosition", .func = zeros2},
     {.name = "GetCursorPosition", .func = getCursorPosition},
-    {.name = "UnitSelectionColor", .func = zeros4},
+    {.name = "UnitSelectionColor", .func = unitSelectionColor},
     {.name = "GetBattlefieldPosition", .func = zerosNil},
     {.name = "GetBattlefieldFlagPosition", .func = zerosNil},
     {.name = "GetMapLandmarkInfo", .func = getMapLandmarkInfo},

@@ -884,6 +884,7 @@ address	name	status	signature	reimpl	notes
 0x00513700	GameUI_AutoLootThisClick	understood	bool __cdecl(void)	ow::app::Hud::rightClickLoot	autoLootDefault (0x00BD0914+0x30) flipped while IsModifiedClick("AUTOLOOTTOGGLE"); read by CGUnit_C_OnRightClick and the corpse/GO right-clicks (T-0331)
 0x00513740	Item_LockByGuid	understood	void __cdecl(uint64 item)		sets item +0x394 bit 0 (0x00706FE0: ITEM_LOCK_CHANGED 0x96, ITEM_LOCKED 0x27B) and refreshes the action slots (0x005AA470); not kept in ours (T-0368)
 0x00513770	Item_UnlockByGuid	understood	void __cdecl(uint64 item)		clears item +0x394 bit 0 (0x00707020: ITEM_LOCK_CHANGED 0x96, ITEM_UNLOCKED 0x27C); not kept in ours (T-0368)
+0x00513C30	Group_FindMemberStats	understood	void* __cdecl(uint64* guid)	ow::app::HudWorld::partyMemberStatus	the 0x310-byte stats record: the party (0x0052BEE0), else 0x005727B0, else 0x005497C0; +0 guid, +8 u16 status (0x006CF9B0 reads SMSG_PARTY_MEMBER_STATS into it); T-0344
 0x00513CB0	Group_FindMemberRecord	understood	void* __cdecl(uint64* guid)	ow::ui unit_api.cpp unitName	the party record (0x0052BF80), else 0x00572850, else 0x00549860; +8 the name (T-0513)
 0x00513EA0	MirrorTimer_StopAll	understood	void __cdecl(void)	ow::client::Session::onNewWorld	Fires MIRROR_TIMER_STOP (0x162) for types 0..2 and clears the slots at 0x00BD0B80 (type := 3). Called from 0x006E6020 when the object is the active player (docs/protocol/mirror-timer.md)
 0x00514050	CGUnit_C::IsFriendlyTo	named	bool __thiscall(CGUnit_C* this, CGUnit_C* other)		UnitReaction(other) >= 4, or flag 0x4000000 of this+0x964 +0xC. Used by CanAttack 0x00729740
@@ -1067,7 +1068,7 @@ address	name	status	signature	reimpl	notes
 0x00521040	FrameXML_RegisterGameFrameTypes	reimpl	int __cdecl()	ow::ui::kGameFrameTypes	registers WorldFrame (flag 1), GameTooltip, Cooldown, Minimap, PlayerModel, DressUpModel, TabardModel, QuestPOIFrame. docs/re/ui.md
 0x005210D0	Spell_C_TargetItem	reimpl	void __cdecl(uint64_t itemGuid, bool confirmed)	ow::app::SpellBar::targetItem	An item click for the pending cast: effects 53/54/156 check EquippedItemClass/SubClassMask/InventoryTypeMask (Spell_C_CancelCast 0xC), BIND_ENCHANT 0x189, REPLACE_ENCHANT 0x18A (item guid kept at 0x00BD08D8), END_BOUND_TRADEABLE 0x28D; 127/158 item flags 0x40000/0x20000000 and skill; then Spell_C_ApplyPendingTarget(item). From UseContainerItem and 0x005E85D0 (T-0522); T-0524: the full per-effect checks (vellum MiscValueB, BIND_ENCHANT, END_BOUND_TRADEABLE, ON_USE_ENCHANT 0xAA, REPLACE_ENCHANT; effects 127/158: 0x11/0x10, MIN_SKILL 0x96, NEED_MORE_ITEMS 0x37); confirmed=1 passes the bind/refund/tradeable prompts
 0x005216F0	GameError_Show	named	void __cdecl(int error, ...)	ow::ui::uiErrorLine (game_world.hpp)	the game error table 0x00AC8AF0 (0x14 per entry, its first field the GlobalStrings key: 0x36 ERR_SPELL_ALREADY_KNOWN_S, 0x37 ERR_PET_SPELL_ALREADY_KNOWN_S); entry +4 the display kind (0 chat SYSTEM, 1 UI_INFO_MESSAGE, 2 UI_ERROR_MESSAGE); every spell refusal key is kind 2 (T-0431, docs/re/action-bar.md "Refusals on screen")
-0x00521BF0	GameUI_GetUnitColor	reimpl	uint32* __thiscall(void* ui, uint64* guid, uint32* out, int nameFlag)	ow::ui::unitNameColor	colour of a unit for names (flag 1) and UnitSelectionColor; EBX unit, ESI the unit we see through; table 0x00BD0C94 by unit.UnitReaction(me); player-controlled: CanAttack both ways, PvP, party/raid colours; dead NPC 0x7F7F7F; docs/re/unit-names.md (T-0373)
+0x00521BF0	GameUI_GetUnitColor	reimpl	uint32* __thiscall(void* ui, uint64* guid, uint32* out, int nameFlag)	ow::ui::unitNameColor, ow::ui::unitSelectionColor	colour of a unit for names (flag 1) and UnitSelectionColor; EBX unit, ESI the unit we see through; table 0x00BD0C94 by unit.UnitReaction(me); player-controlled: CanAttack both ways, PvP, party/raid colours; dead NPC 0x7F7F7F; docs/re/unit-names.md (T-0373); T-0344: flag 0 (UnitSelectionColor) skips the dead grey and the group colours, its blue is 0x00BD0C8C (0000FF); no object: 0x00513C30 member record +8 status bit 0x2 -> 00FF00 (0x00BD0CA4), else the blue
 0x005222E0	Script_ReloadUI	named	void __cdecl(void* L)		Lua registration entry "ReloadUI"; table 0x00ac80b0
 0x00522320	Script_DeleteCursorItem	named	void __cdecl(void* L)		Lua registration entry "DeleteCursorItem"; table 0x00ac80b0
 0x00522480	Script_FocusUnit	named	void __cdecl(void* L)		Lua registration entry "FocusUnit"; table 0x00ac80b0
@@ -1138,6 +1139,7 @@ address	name	status	signature	reimpl	notes
 0x0052BC80	Party_SetLeader	understood	void __cdecl(uint64 guid)	ow::client::Session::onGroupList	Sets 0x00BD1968/6C, 0x00ACC6C4 = slot + 1 (or -1 for a guid not in the four slots), then signals event 0xB6 (PARTY_LEADER_CHANGED). T-0467 docs/protocol/group.md
 0x0052BD60	Party_SetOldMemberCount	understood	void __cdecl(uint count, uint64 leader, uint64 unused)	ow::client::Session::addGroupListMembers	count<5 -> 0x00BD1998 (the old member count read by 0x0052D410), plus two leader-like globals 0x00BD1990/94. T-0467
 0x0052BD90	Party_SetLootMethod	understood	void __cdecl(uint8 method, uint64 master, uint8 threshold, uint8 unknown, bool announce)	ow::client::Session::applyGroupListSettings	0x00ACC6C8 method (GameError_Show ERR_INVALID_LOOT_METHOD + method when changed), 0x00BD1970/74 master, 0x00BD1978/7C/80 loot settings; callers at 0x006D8D71. T-0467
+0x0052BEE0	Party_FindMemberStats	understood	void* __cdecl(uint64* guid)		the four slots: guids 0x00BD1948, records 0x00BD0D08 + i*0x310; null for guid 0 or none (T-0344)
 0x0052C110	Script_GetNumPartyMembers	named	void __cdecl(void* L)		Lua registration entry "GetNumPartyMembers"; table 0x00acc6d0
 0x0052C190	Script_GetRealNumPartyMembers	named	void __cdecl(void* L)		Lua registration entry "GetRealNumPartyMembers"; table 0x00acc6d0
 0x0052C1D0	Script_GetPartyMember	named	void __cdecl(void* L)		Lua registration entry "GetPartyMember"; table 0x00acc6d0
@@ -1348,6 +1350,7 @@ address	name	status	signature	reimpl	notes
 0x00546EF0	Script_ClickLandmark	named	void __cdecl(void* L)		Lua registration entry "ClickLandmark"; table 0x00accf18
 0x00547B80	Script_SetDungeonMapLevel	named	void __cdecl(void* L)		Lua registration entry "SetDungeonMapLevel"; table 0x00accf18
 0x00547C10	Script_SetMapToCurrentZone	named	void __cdecl(void* L)		Lua registration entry "SetMapToCurrentZone"; table 0x00accf18
+0x005497C0	Group_FindListStats	guess	void* __cdecl(uint64* guid)		five guids at 0x00BE9F48, records 0x00BE8F90 + i*0x310 (T-0344)
 0x00549AD0	Script_IsActiveBattlefieldArena	named	void __cdecl(void* L)		Lua registration entry "IsActiveBattlefieldArena"; table 0x00acd178
 0x00549B40	Script_CloseBattlefield	named	void __cdecl(void* L)		Lua registration entry "CloseBattlefield"; table 0x00acd178
 0x00549B80	Script_GetBattlefieldPortExpiration	named	void __cdecl(void* L)		Lua registration entry "GetBattlefieldPortExpiration"; table 0x00acd178
@@ -1652,6 +1655,7 @@ address	name	status	signature	reimpl	notes
 0x00571A40	Script_CloseMail	named	void __cdecl(void* L)		Lua registration entry "CloseMail"; table 0x00ace610
 0x00571AB0	Script_GetNumStationeries	named	void __cdecl(void* L)		Lua registration entry "GetNumStationeries"; table 0x00ace610
 0x00571B00	Script_GetSendMailPrice	named	void __cdecl(void* L)		Lua registration entry "GetSendMailPrice"; table 0x00ace610
+0x005727B0	Raid_FindMemberStats	guess	void* __cdecl(uint64* guid)		40 pointers at 0x00BEB568, each guid at +0, record at +0x10 (T-0344)
 0x00572AB0	Script_GetRaidTargetIndex	named	void __cdecl(void* L)		Lua registration entry "GetRaidTargetIndex"; table 0x00ace790
 0x00572B40	Script_GetNumRaidMembers	named	void __cdecl(void* L)		Lua registration entry "GetNumRaidMembers"; table 0x00ace790
 0x00572B80	Script_GetRealNumRaidMembers	named	void __cdecl(void* L)		Lua registration entry "GetRealNumRaidMembers"; table 0x00ace790
@@ -2886,7 +2890,7 @@ address	name	status	signature	reimpl	notes
 0x0060D860	Script_UnitIsPossessed	named	void __cdecl(void* L)		Lua registration entry "UnitIsPossessed"; table 0x00ad21d8
 0x0060D8F0	Script_PlayerCanTeleport	named	void __cdecl(void* L)		Lua registration entry "PlayerCanTeleport"; table 0x00ad21d8
 0x0060D970	Script_UnitClassification	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitClassification"; table 0x00ad21d8
-0x0060DA00	Script_UnitSelectionColor	named	void __cdecl(void* L)		Lua registration entry "UnitSelectionColor"; table 0x00ad21d8
+0x0060DA00	Script_UnitSelectionColor	verified	int __cdecl(lua_State* L)	ow::ui::unitSelectionColor	Lua registration entry "UnitSelectionColor"; table 0x00ad21d8; T-0344: resolves the token (0x0060ABF0), calls 0x00521BF0 with name flag 0, pushes r, g, b, a: each byte times the float 0x009EAD78, red pushed from the FPU as a double, g/b/a stored as floats first (full red 0.9999978030100465, full g/b/a 0.9999977946281433); matches the original live (hostile, neutral, friendly NPC, player, none; 2026-11-24)
 0x0060DB20	Script_IsInGuild	named	void __cdecl(void* L)		Lua registration entry "IsInGuild"; table 0x00ad21d8
 0x0060DB80	Script_IsGuildLeader	named	void __cdecl(void* L)		Lua registration entry "IsGuildLeader"; table 0x00ad21d8
 0x0060DBF0	Script_IsInArenaTeam	named	void __cdecl(void* L)		Lua registration entry "IsInArenaTeam"; table 0x00ad21d8

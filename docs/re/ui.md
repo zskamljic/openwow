@@ -1216,7 +1216,10 @@ Auras (UnitAura/UnitBuff/UnitDebuff, `UNIT_AURA`; T-0345): [`unit-auras.md`](uni
 
 **Portraits** (SetPortraitTexture `0x006113E0`, T-0343): the client clears the texture first (`0x006115BA`), then either renders the unit's model into a 64x64 "Portrait1" texture (`0x00619580`, type-0 M2 camera for a portrait), loads a BLP by icon path (`0x00619330`, "Portrait2"), or picks one of the pre-rendered `Interface\CharacterFrame\TemporaryPortrait-*` images: `<sex>-<race ClientFileString>` for a cached player (`0x00618180`, sex strings at 0x00AD6628, race table 0x00AD3448), `Pet` or `Vehicle-Organic`/`Vehicle-Mechanical` for a group member (`0x00618230`). PortraitButton (`0x00616E80`) fires 0x91/0x92 (UNIT_PORTRAIT_UPDATE/UNIT_MODEL_CHANGED) when a render completes. We have no render-to-texture: a Texture with a live unit gets a `Region::portrait` copy that `UiModelScenes` draws straight into the region's rectangle, with the pre-rendered paths as the fallback when the unit has no object; those events are not fired.
 
-Not yet (filed): UnitSelectionColor (`0x00521BF0`), the target's name cut with
+UnitSelectionColor (`0x0060DA00` -> `0x00521BF0` with its name flag 0, T-0344; docs/re/unit-names.md) colours
+TargetFrame's name background and matches the original's digits live.
+
+Not yet (filed): the target's name cut with
 "..." instead of wrapped, predicted power, focus and the group tokens. T-0346 follow-ups: the
 `PLAYER_UPDATE_RESTING` event on a live PLAYER_FLAGS change, the PvP icon (`UnitIsPVP` is still nil), the combat
 swords (the `PLAYER_ENTER_COMBAT`/`PLAYER_REGEN_*` states) and locally regenerated power.

@@ -313,6 +313,21 @@ TEST_CASE("unit functions answer from the objects") {
     CHECK(ui.eval("out = UnitHealth('player') .. UnitLevel('player') .. tostring(UnitExists('player'))") == "010nil");
 }
 
+TEST_CASE("UnitSelectionColor scales its bytes as 0x0060DA00") {
+    // The original answered these digits for a hostile Kobold Tunneler and for "none" (2026-11-24, Owcastbar):
+    // red is 255 * 0x3B80806E as a double, the other channels that product rounded to a float.
+    UnitUi ui;
+    const auto colour = [&](const std::string& unit) {
+        return ui.eval("local r, g, b, a = UnitSelectionColor('" + unit +
+                       "') out = string.format('%.17g %.17g %.17g %.17g', r, g, b, a)");
+    };
+    CHECK(colour("none") == "0 0 0.99999779462814331 0.99999779462814331");
+    CHECK(colour("nosuchtoken") == "0 0 0.99999779462814331 0.99999779462814331");
+    ui.world.targetGuid = kWolf; // an NPC, hostile to us
+    CHECK(colour("target") == "0.99999780301004648 0 0 0.99999779462814331");
+    CHECK(ui.eval("out = select(2, pcall(UnitSelectionColor))") == R"(Usage: UnitSelectionColor("unit"))");
+}
+
 TEST_CASE("unit events: a watched unit's field changes fire once for each of its tokens") {
     FakeWorld w;
     ow::ui::UnitEventWatch watch;

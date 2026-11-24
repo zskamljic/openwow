@@ -1412,6 +1412,11 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
     return view;
 }
 
+std::optional<std::uint16_t> HudWorld::partyMemberStatus(std::uint64_t guid) const {
+    const net::PartyMemberStats* stats = m_session->partyMemberStats(guid);
+    return stats != nullptr ? std::optional(stats->status) : std::nullopt;
+}
+
 std::optional<ui::AuraView> HudWorld::partyAura(std::uint64_t guid, const ui::AuraQuery& query) const {
     // 0x006147C0's group-member branch: a unit we cannot see (or one with UNIT_FIELD_FLAGS 0x10000) answers
     // from the member's stats record instead of its aura slots.

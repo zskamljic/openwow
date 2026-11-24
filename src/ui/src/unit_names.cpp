@@ -362,8 +362,11 @@ constexpr std::array<UnitNameColor, 8> kReactionColors{
 };
 constexpr UnitNameColor kHostile{.r = 0xFF, .g = 0x00, .b = 0x00};
 constexpr UnitNameColor kNeutral{.r = 0xFF, .g = 0xFF, .b = 0x00};
-constexpr UnitNameColor kPlayerName{.r = 0x60, .g = 0x60, .b = 0xFF}; // 0x00BD0C90, the name flag's blue
-constexpr UnitNameColor kDead{.r = 0x7F, .g = 0x7F, .b = 0x7F};       // 0x00ACC3F8
+constexpr UnitNameColor kPlayerSelection{.r = 0x00, .g = 0x00, .b = 0xFF}; // 0x00BD0C8C, flag 0's blue
+constexpr UnitNameColor kPlayerName{.r = 0x60, .g = 0x60, .b = 0xFF};      // 0x00BD0C90, the name flag's blue
+constexpr UnitNameColor kAbsentPvp{.r = 0x00, .g = 0xFF, .b = 0x00};       // 0x00BD0CA4
+constexpr std::uint16_t kMemberStatusPvp = 0x2;                            // the member record's +8 bit 1
+constexpr UnitNameColor kDead{.r = 0x7F, .g = 0x7F, .b = 0x7F};            // 0x00ACC3F8
 
 UnitNameColor reactionColor(const GameWorld& world, const object::Object& unit, const object::Object& self) {
     const int r = world.reaction(unit, self);
@@ -372,27 +375,28 @@ UnitNameColor reactionColor(const GameWorld& world, const object::Object& unit, 
 
 } // namespace
 
-// orig: 0x00718AC0 -> 0x00521BF0 (name flag 1). The group colours (party 0x00BD0C84/88, the list at 0x00C79F98
-// 0x00BD0C80) need a group, which openwow does not keep yet.
-UnitNameColor unitNameColor(const GameWorld& world, const object::Object& unit,
-                            std::optional<std::uint8_t> attackPulse) {
-    if (attackPulse) {
-        return {.r = 0xFF, .g = *attackPulse, .b = 0x00}; // 0x00ADAA98: red with the pulse's green
-    }
+namespace {
+
+// orig: 0x00521BF0 for a unit that has an object. `nameFlag` is its last argument: 1 for names (0x00718AC0), 0 for
+// UnitSelectionColor (0x0060DA00). The group colours (party 0x00BD0C84/88, the list at 0x00C79F98 0x00BD0C80) are
+// the name flag's only and are not drawn yet.
+UnitNameColor unitColor(const GameWorld& world, const object::Object& unit, bool nameFlag) {
+    const UnitNameColor blue = nameFlag ? kPlayerName : kPlayerSelection; // 0x00BD0C8C[flag]
     // The client asks from the unit we see through (a possessed unit or far sight); openwow's is always us.
+    // Without our own player object the client stops with a fatal error (0x008889B0); we answer the blue.
     const auto* self = world.objects().find(world.player());
     if (self == nullptr) {
-        return kPlayerName;
+        return blue;
     }
     if ((unit.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::PlayerControlled) == 0) {
-        if (static_cast<std::int32_t>(unit.u32(uf::UNIT_FIELD_HEALTH)) <= 0 ||
-            (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0) {
+        if (nameFlag && (static_cast<std::int32_t>(unit.u32(uf::UNIT_FIELD_HEALTH)) <= 0 ||
+                         (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0)) {
             return kDead;
         }
         return reactionColor(world, unit, *self);
     }
     if (world.canAttack(unit, *self)) {
-        return world.canAttack(*self, unit) ? kHostile : kPlayerName;
+        return world.canAttack(*self, unit) ? kHostile : blue;
     }
     if (world.canAttack(*self, unit)) {
         return kNeutral;
@@ -401,7 +405,34 @@ UnitNameColor unitNameColor(const GameWorld& world, const object::Object& unit,
     const std::uint8_t theirs = unit.byte(uf::UNIT_FIELD_BYTES_2, 1);
     const bool pvp = (theirs & kPvpFlagged) != 0 && (theirs & kFfaPvp) == 0 &&
                      (self->byte(uf::UNIT_FIELD_BYTES_2, 1) & kFfaPvp) == 0;
-    return pvp ? reactionColor(world, unit, *self) : kPlayerName;
+    return pvp ? reactionColor(world, unit, *self) : blue;
+}
+
+} // namespace
+
+// orig: 0x00718AC0 -> 0x00521BF0 (name flag 1)
+UnitNameColor unitNameColor(const GameWorld& world, const object::Object& unit,
+                            std::optional<std::uint8_t> attackPulse) {
+    if (attackPulse) {
+        return {.r = 0xFF, .g = *attackPulse, .b = 0x00}; // 0x00ADAA98: red with the pulse's green
+    }
+    return unitColor(world, unit, true);
+}
+
+// orig: 0x0060DA00 -> 0x00521BF0 (name flag 0)
+UnitNameColor unitSelectionColor(const GameWorld& world, std::uint64_t guid) {
+    // ObjectManager_FindByGuid's type mask 0x8: units and players.
+    if (const auto* unit = world.objects().find(guid); unit != nullptr && object::isUnit(*unit)) {
+        return unitColor(world, *unit, false);
+    }
+    // No unit: the member record of the party (0x0052BEE0), the raid list (0x005727B0) or the five-entry table
+    // (0x005497C0), by 0x00513C30's order; openwow keeps only the party's.
+    if (guid != 0) {
+        if (const auto status = world.partyMemberStatus(guid); status && (*status & kMemberStatusPvp) != 0) {
+            return kAbsentPvp;
+        }
+    }
+    return kPlayerSelection;
 }
 
 // orig: 0x0073DAB0 (the pulse of the target we swing at)

@@ -122,6 +122,11 @@ struct UnitNameColor {
 /// client knows of (0x00BD1998, Party_IsSelfOrMember, the list 0x00C79F98); openwow has no groups yet.
 [[nodiscard]] UnitNameColor unitNameColor(const GameWorld& world, const object::Object& unit,
                                           std::optional<std::uint8_t> attackPulse = std::nullopt);
+/// UnitSelectionColor's colour of the unit `guid` names (orig: 0x0060DA00 -> 0x00521BF0 with its name flag 0, so
+/// no dead grey, no group colours, and the plain blue 0x00BD0C8C where names get 0x00BD0C90's). A guid with no
+/// object (none, or a group member out of sight) is green when its member record's status has the PvP bit 0x2,
+/// else that blue.
+[[nodiscard]] UnitNameColor unitSelectionColor(const GameWorld& world, std::uint64_t guid);
 
 /// The green of the target name's pulse at `nowMs` (orig: 0x0073DAB0): a ramp over 500 ms from 128 down to 0, then
 /// up again, flipping each time 500 ms passed since the last flip. Keeps its own clock like the client's globals

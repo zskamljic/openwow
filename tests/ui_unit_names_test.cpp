@@ -100,6 +100,11 @@ struct NameWorld : ow::ui::GameWorld {
 
     const ow::object::ObjectManager& objects() const override { return manager; }
     std::uint64_t player() const override { return kSelf; }
+    std::map<std::uint64_t, std::uint16_t> memberStatus;
+    std::optional<std::uint16_t> partyMemberStatus(std::uint64_t guid) const override {
+        const auto it = memberStatus.find(guid);
+        return it != memberStatus.end() ? std::optional(it->second) : std::nullopt;
+    }
     std::uint64_t target() const override { return targetGuid; }
     std::uint64_t focus() const override { return 0; }
     std::uint64_t mouseover() const override { return 0; }
@@ -215,6 +220,30 @@ TEST_CASE("unit names: the colours of 0x00521BF0") {
     world.set(kWolf, uf::UNIT_FIELD_HEALTH, 0);
     CHECK(ow::ui::unitNameColor(world, world.unit(kWolf)) == UnitNameColor{.r = 0x7F, .g = 0x7F, .b = 0x7F});
     CHECK(ow::ui::unitNameColor(world, world.unit(kWolf), std::uint8_t{64}) == UnitNameColor{.r = 0xFF, .g = 64});
+}
+
+TEST_CASE("unit names: UnitSelectionColor is 0x00521BF0 with its name flag 0") {
+    NameWorld world;
+    constexpr UnitNameColor kBlue{.b = 0xFF}; // 0x00BD0C8C, not the names' 0x60, 0x60, 0xFF
+    constexpr UnitNameColor kRed{.r = 0xFF};
+    constexpr UnitNameColor kGreen{.g = 0xFF};
+    CHECK(ow::ui::unitSelectionColor(world, kFriend) == kBlue); // not flagged
+    CHECK(ow::ui::unitSelectionColor(world, kSelf) == kGreen);  // we are PvP-flagged too: our reaction, friendly
+    world.set(kFriend, uf::UNIT_FIELD_BYTES_2, 1U << 8U);
+    CHECK(ow::ui::unitSelectionColor(world, kFriend) == kGreen); // both flagged: by reaction
+    CHECK(ow::ui::unitSelectionColor(world, kFoe) == kRed);
+    CHECK(ow::ui::unitSelectionColor(world, kWolf) == kRed);
+    world.set(kWolf, uf::UNIT_FIELD_HEALTH, 0);
+    CHECK(ow::ui::unitSelectionColor(world, kWolf) == kRed); // flag 0 has no dead grey
+    // No object: a group member's record status bit 0x2 (PvP) is green, anything else the blue.
+    constexpr std::uint64_t kAbsent = 0x0700000000000099ULL;
+    CHECK(ow::ui::unitSelectionColor(world, kAbsent) == kBlue);
+    world.memberStatus[kAbsent] = 0x1;
+    CHECK(ow::ui::unitSelectionColor(world, kAbsent) == kBlue);
+    world.memberStatus[kAbsent] = 0x3;
+    CHECK(ow::ui::unitSelectionColor(world, kAbsent) == kGreen);
+    CHECK(ow::ui::unitSelectionColor(world, 0) == kBlue);
+    CHECK(ow::ui::unitSelectionColor(world, ow::ui::kNoUnit) == kBlue);
 }
 
 TEST_CASE("unit names: the target's pulse ramps over 500 ms and turns") {

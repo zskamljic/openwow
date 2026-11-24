@@ -843,6 +843,11 @@ public:
     [[nodiscard]] virtual std::optional<AuraView> partyAura(std::uint64_t /*guid*/, const AuraQuery& /*query*/) const {
         return std::nullopt;
     }
+    /// The status of a group member's stats record (SMSG_PARTY_MEMBER_STATS's u16 at the record's +8; orig:
+    /// 0x00513C30's lookup), nullopt when `guid` has none.
+    [[nodiscard]] virtual std::optional<std::uint16_t> partyMemberStatus(std::uint64_t /*guid*/) const {
+        return std::nullopt;
+    }
     /// Whether one of `unit`'s aura slots holds `spellId` with slot flag 0x10 (the player can cancel it), as a
     /// macro's spell icon asks before showing its active icon (orig: 0x00566AC0 over CGUnit_C_AuraSpellAt and
     /// 0x00565510, every slot in order).
