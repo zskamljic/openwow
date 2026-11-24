@@ -85,6 +85,7 @@ struct MoveWorld : ow::ui::GameWorld {
     void requestStandState(std::uint8_t state) override { done.push_back("stand " + std::to_string(state)); }
     float cameraTurn = 0.0f;
     void turnCamera(float radians) override { cameraTurn += radians; }
+    void setTarget(std::uint64_t guid) override { targetGuid = guid; }
     void followUnit(std::string_view text, std::optional<std::uint64_t> token) override {
         done.push_back("follow " + std::string(text) + " " + (token ? std::to_string(*token) : "name"));
     }
@@ -190,6 +191,17 @@ TEST_CASE("camera: FlipCameraYaw turns the camera by degrees (0x005FF2C0)") {
     REQUIRE(ui.run("FlipCameraYaw(90) FlipCameraYaw(-45)"));
     CHECK(ui.world.cameraTurn == doctest::Approx(std::numbers::pi_v<float> / 4.0f));
     CHECK(ui.eval("out = select(2, pcall(FlipCameraYaw))") == "Usage: FlipCameraYaw(degrees)");
+}
+
+TEST_CASE("targeting: TargetUnit takes a token or a name of a unit we have (0x00525A30)") {
+    // Seen in the original (T-0523): TargetUnit('player') makes us our target, so our own combat-log entries carry the
+    // target flag 0x10000.
+    MoveUi ui;
+    REQUIRE(ui.run("TargetUnit('player')"));
+    CHECK(ui.world.targetGuid == kPlayer);
+    ui.world.targetGuid = 0;
+    REQUIRE(ui.run("TargetUnit('nobody')"));
+    CHECK(ui.world.targetGuid == 0);
 }
 
 TEST_CASE("movement: ToggleRun walks a living player (0x005FAAE0)") {

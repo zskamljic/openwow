@@ -1338,7 +1338,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "SocketInventoryItem", .orig = 0x005EA6A0},
     {.name = "StartDuel", .orig = 0x005CF950},
     {.name = "SummonFriend", .orig = 0x00523260},
-    {.name = "TargetUnit", .orig = 0x00525A30},
     {.name = "TurnInGuildCharter", .orig = 0x0059A1C0},
     {.name = "UninviteUnit", .orig = 0x0051A7A0},
     {.name = "UpdateWorldMapArrowFrames", .orig = 0x00545FE0},

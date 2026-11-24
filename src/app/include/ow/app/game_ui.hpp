@@ -247,6 +247,7 @@ public:
     void replaceEnchant() override;
     [[nodiscard]] std::optional<std::pair<std::string, std::string>> takeReplaceEnchant() override;
     bool clearTarget() override;
+    void setTarget(std::uint64_t guid) override;
     void clearTargetGuid(std::uint64_t guid) override;
     void followUnit(std::string_view text, std::optional<std::uint64_t> token) override;
     [[nodiscard]] std::vector<ui::FollowEvent>
@@ -264,6 +265,7 @@ public:
     // Chat (T-0329): the session's lines and channel table, its name cache, and Languages.dbc / ChrRaces.dbc.
     [[nodiscard]] std::vector<ui::ChatLineView> takeChatLines() override;
     [[nodiscard]] std::vector<ui::EnchantmentLogView> takeEnchantmentLogs() override;
+    [[nodiscard]] std::vector<ui::CombatLogEntry> takeCastLogEntries() override;
     [[nodiscard]] std::vector<ui::ChatChannelView> chatChannels() const override;
     [[nodiscard]] std::string_view playerName(std::uint64_t guid) const override;
     [[nodiscard]] std::string languageName(std::uint32_t id) const override;
@@ -379,6 +381,7 @@ public:
 
 private:
     // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
+    void postCombatLog(ui::FrameScript& script, ui::FrameScript::Environment& env);
     void fireWorldEvents();
     // update()'s minimap mouse-over (T-0494; orig: CGMinimapFrame 0x0057C720): shows the hovered blip's name in
     // GameTooltip, anchored at the cursor, and hides it again once the mouse leaves that blip.

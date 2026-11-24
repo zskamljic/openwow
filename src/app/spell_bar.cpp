@@ -847,7 +847,7 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
     }
     const auto me = self(session, player);
     if (me.dead && (info->attributes[0] & kAttr0CastableWhileDead) == 0) {
-        error(m_book.castError(cr::CasterDead), now);
+        castFailed(*info, m_book.castError(cr::CasterDead), now);
         return;
     }
     if (info->attack) {
@@ -869,14 +869,16 @@ void SpellBar::cast(client::Session& session, world::PlayerController* player, s
         return;
     }
     if (const auto r = checkCast(*info, me)) {
-        error(refusal(*r, *info), now);
+        castFailed(*info, refusal(*r, *info), now);
         return;
     }
     if (refuseItems(session, *info, me, item, now)) {
         return;
     }
     if (info->target != SpellTarget::None && (to == nullptr)) {
-        error(other ? m_book.castError(cr::BadTargets) : m_book.text("ERR_GENERIC_NO_TARGET"), now);
+        // orig: 0x0080C790: a target that does not fit is BAD_TARGETS, none at all BAD_IMPLICIT_TARGETS ("No target"),
+        // both through Spell_C_CancelCast (seen in the original's combat log, T-0523).
+        castFailed(*info, m_book.castError(other ? cr::BadTargets : cr::BadImplicitTargets), now);
         return;
     }
     if (waitForTarget(*info, item)) {
@@ -917,13 +919,13 @@ bool SpellBar::refuseBusy(client::Session& session, const SpellInfo& info, const
                           std::uint32_t now) {
     namespace cr = net::cast_result;
     if (session.spells().castOf(session.playerGuid()) != nullptr) {
-        error(m_book.castError(cr::SpellInProgress), now);
+        castFailed(info, m_book.castError(cr::SpellInProgress), now);
         refusedAutoRepeat(session, info.id, cr::SpellInProgress);
         return true;
     }
     if (cooldown(session, info.id, now, item ? item->entry : 0).first > 0) {
         const std::uint8_t result = item ? cr::ItemNotReady : cr::NotReady;
-        error(refusal(result, info), now);
+        castFailed(info, refusal(result, info), now);
         refusedAutoRepeat(session, info.id, result);
         return true;
     }
@@ -935,7 +937,7 @@ bool SpellBar::refuseRange(const SpellInfo& info, const UnitState& me, const Cas
         return false;
     }
     if (const auto r = checkRange(info, me, *to)) {
-        error(refusal(*r, info), now);
+        castFailed(info, refusal(*r, info), now);
         return true;
     }
     return false;
@@ -1344,7 +1346,7 @@ bool SpellBar::refuseEnchantTarget(client::Session& session, const SpellInfo& in
     const bool wrongSlot =
         info.equippedItemInventoryTypeMask != 0 && (info.equippedItemInventoryTypeMask & bit(inventoryType)) == 0;
     if (wrongClass || wrongSlot) {
-        error(m_book.castError(net::cast_result::BadTargets), now);
+        castFailed(info, m_book.castError(net::cast_result::BadTargets), now);
         stopTargeting();
         return true;
     }
@@ -1479,6 +1481,13 @@ void SpellBar::petEvent(client::Session& session, const client::SpellEvent& e, c
     }
 }
 
+// orig: Spell_C_CancelCast 0x00808200 shows the refusal (GameError_Show) and posts SPELL_CAST_FAILED with the same text
+// (0x00751AD0; an empty text takes 0x00513DF0's).
+void SpellBar::castFailed(const SpellInfo& info, std::string text, std::uint32_t now) {
+    m_castFailures.push_back(CastFailure{.spellId = info.id, .text = text});
+    error(std::move(text), now);
+}
+
 void SpellBar::failedEvent(client::Session& session, const client::SpellEvent& e, const SpellInfo* info) {
     if (e.spellId == m_lastCast && info != nullptr && e.at - m_lastCastAt < kRefusalWindowMs) {
         m_gcd.erase(info->gcdCategory);
@@ -1486,7 +1495,11 @@ void SpellBar::failedEvent(client::Session& session, const client::SpellEvent& e
     if (e.result == net::cast_result::NotReady) {
         clearWaitingCooldown(session, e, info);
     }
-    error(info != nullptr ? refusal(e.result, *info) : m_book.castError(e.result), e.at);
+    if (info != nullptr) {
+        castFailed(*info, refusal(e.result, *info), e.at);
+    } else {
+        error(m_book.castError(e.result), e.at);
+    }
     refusedAutoRepeat(session, e.spellId, e.result); // orig: 0x00809AF0 -> Spell_C_CancelCast
     m_ending = Ending{.spellId = e.spellId, .at = e.at, .success = false, .text = m_book.text("FAILED")};
 }

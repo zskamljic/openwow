@@ -101,6 +101,7 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
         .at = now,
         .castCount = cast.castCount,
         .endedCast = false,
+        .castFlags = cast.castFlags,
     });
 }
 
@@ -126,6 +127,7 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now, bool pet
         .at = now,
         .castCount = cast.castCount,
         .endedCast = ended,
+        .castFlags = cast.castFlags,
     });
 }
 

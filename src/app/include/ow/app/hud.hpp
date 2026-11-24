@@ -190,6 +190,8 @@ public:
     [[nodiscard]] std::uint64_t target() const { return m_target; }
     // FrameXML's ClearTarget (Escape's TOGGLEGAMEMENU), or GameUI_ClearTarget(guid) when `guid` is set:
     // the latter clears only when that unit is the target (0x005241B0); true when there was one.
+    // GameUI_SetTarget (orig: 0x00524BF0): TargetUnit, a swing's target, a click.
+    void setTarget(client::Session& session, std::uint64_t guid);
     bool clearTarget(client::Session& session, std::uint64_t guid = 0) {
         if (guid != 0 && m_target != guid) {
             return false;
@@ -252,7 +254,6 @@ private:
 
     explicit Hud(const gx::Device& device);
 
-    void setTarget(client::Session& session, std::uint64_t guid);
     // The unit or game object whose model box the ray through pixel (x, y) enters first; 0 for none.
     // orig: the client's world pick takes any object with a model, and a game object's +0xB0 is its use handler.
     std::uint64_t objectAt(float x, float y, const client::Session& session, const world::World& world,

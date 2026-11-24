@@ -3,6 +3,7 @@
 
 #include "ow/app/combat_log.hpp"
 
+#include "ow/app/spellbook.hpp"
 #include "ow/app/targeting.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -10,6 +11,7 @@
 #include "ow/object/object_manager.hpp"
 #include "ow/ui/game_world.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -129,6 +131,52 @@ std::uint32_t combatLogFlags(const ui::GameWorld& world, std::uint64_t guid) {
         flags |= kFocus;
     }
     return flags;
+}
+
+bool hiddenFromCombatLog(const SpellInfo& spell) {
+    constexpr std::uint32_t kAttr0Hidden = 0x180;
+    constexpr std::uint32_t kEffectLearnSpell = 36;
+    constexpr std::uint32_t kAttr4HiddenInLog = 0x1;
+    return (spell.attributes[0] & kAttr0Hidden) != 0 || spell.name.empty() ||
+           std::ranges::contains(spell.effect, kEffectLearnSpell) || (spell.attributes[4] & kAttr4HiddenInLog) != 0;
+}
+
+bool hasCastTime(const SpellInfo& spell) {
+    constexpr std::uint32_t kAttr0Infinite = 0x2;
+    return spell.castTime > 0 || (spell.attributes[0] & kAttr0Infinite) != 0;
+}
+
+ui::CombatLogEntry spellCastEntry(const ui::GameWorld& world, std::uint8_t type, const SpellInfo& spell,
+                                  std::uint64_t caster, std::uint64_t target, std::optional<std::string_view> failText,
+                                  double timestamp) {
+    constexpr std::uint32_t kAttr4NoSource = 0x2000;
+    const std::uint64_t source = (spell.attributes[4] & kAttr4NoSource) == 0 ? caster : 0;
+    const std::string sourceName = nameFor(world, source);
+    const std::string destName = nameFor(world, target);
+    ui::CombatLogEntry entry;
+    entry.event = ui::combatLogEventName(type);
+    entry.type = type;
+    entry.sourceGuid = source;
+    entry.destGuid = target;
+    entry.sourceFlags = combatLogFlags(world, source);
+    entry.destFlags = combatLogFlags(world, target);
+    entry.spellId = spell.id;
+    entry.args.reserve(12);
+    entry.args.emplace_back(timestamp);
+    entry.args.emplace_back(entry.event);
+    entry.args.emplace_back(ui::combatLogGuid(source));
+    entry.args.emplace_back(sourceName.empty() ? ui::kEventNil : ui::EventArg(sourceName));
+    entry.args.emplace_back(static_cast<double>(static_cast<std::int32_t>(entry.sourceFlags)));
+    entry.args.emplace_back(ui::combatLogGuid(target));
+    entry.args.emplace_back(destName.empty() ? ui::kEventNil : ui::EventArg(destName));
+    entry.args.emplace_back(static_cast<double>(static_cast<std::int32_t>(entry.destFlags)));
+    entry.args.emplace_back(static_cast<double>(spell.id));
+    entry.args.emplace_back(spell.name);
+    entry.args.emplace_back(static_cast<double>(spell.schoolMask));
+    if (failText) {
+        entry.args.emplace_back(std::string(*failText)); // 0x0074D1E0: flag 0x2, the text at +0x58
+    }
+    return entry;
 }
 
 ui::CombatLogEntry enchantmentLogEntry(const ui::GameWorld& world, const ui::EnchantmentLogView& log,

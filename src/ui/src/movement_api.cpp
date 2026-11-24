@@ -118,6 +118,31 @@ int flipCameraYaw(lua_State* L) {
     return 0;
 }
 
+// TargetUnit("unit"|"name"[, exact]) (orig: 0x00525A30): the token, else the nearest unit of that name
+// (GameUI_ResolveUnitByTokenOrName 0x00520190, type mask 8, any unit), becomes the target when it is a unit we have
+// or a member of our group (0x005259E0 -> GameUI_SetTarget 0x00524BF0). Not done: the raid's out-of-sight members
+// (0x00573200).
+int targetUnit(lua_State* L) {
+    GameWorld* world = lua::worldOf(L);
+    const char* text = lua_tostring(L, 1);
+    if (world == nullptr || text == nullptr) {
+        return 0;
+    }
+    const bool exact = lua_toboolean(L, 2) != 0;
+    std::uint64_t guid = 0;
+    if (const UnitToken token = resolveUnit(*world, text); token.valid) {
+        guid = token.guid;
+    } else {
+        guid = unitByName(*world, text, 0x8, 0, exact);
+    }
+    const auto party = world->partyMembers();
+    if (guid != 0 &&
+        (world->objects().find(guid) != nullptr || std::ranges::contains(party, guid, &net::PartyMember::guid))) {
+        world->setTarget(guid);
+    }
+    return 0;
+}
+
 // IsMounted() (orig: 0x006125A0): 1 on a mount, else nil.
 int isMounted(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
@@ -215,6 +240,7 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "SpellIsTargeting", .func = spellIsTargeting},
     {.name = "IsMounted", .func = isMounted},
     {.name = "FlipCameraYaw", .func = flipCameraYaw},
+    {.name = "TargetUnit", .func = targetUnit},
     {.name = "Dismount", .func = dismount},
     {.name = "ReplaceEnchant", .func = replaceEnchant},
 });

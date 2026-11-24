@@ -67,6 +67,31 @@ events, and the refilter calls it as `CombatLog_OnEvent(settings, CombatLogGetCu
 `0x237` (`COMBAT_LOG_EVENT_UNFILTERED`) when a frame registered it, with the same argument list. Both are
 ordinary `EventArg` payloads; a name the client could not resolve is nil, not an empty string.
 
+## The cast entries (T-0523)
+
+- **SPELL_CAST_START** (5): `Spell_C_HandleSpellStart` (0x00806700), when the packet's cast flags lack 0x1
+  (pending), calls 0x00751920(caster, target, spell): the caster object must exist, the spell not hidden
+  (0x0074D3F0) and its cast time (the caster's vtable +0x148, 0x0071AD20) above 0. Source the caster, no
+  destination.
+- **SPELL_CAST_SUCCESS** (6): `Spell_C_HandleSpellGo` (0x0080E1B0), when the flags lack 0x1 or an unidentified
+  value has bit 0x80000000 (0x0080EC5F; not done), calls 0x007519E0(caster, cast+0x30, spell): as above, but only
+  a cast time of 0, and not an OPEN_LOCK spell (effect 33, 0x0074D3D0). The destination is the packet's target
+  unit.
+- **SPELL_CAST_FAILED** (7): `Spell_C_CancelCast` (0x00808200) shows the refusal and calls 0x00751AD0 with the same
+  text (an empty one takes 0x00513DF0's): only for Attributes & 0x180 clear and a named spell; the text goes to
+  entry +0x58 with flag 0x2 (0x0074D1E0) and out as the last argument.
+- Hidden spells (0x0074D3F0): Attributes & 0x180, no name, an effect of 36 (LEARN_SPELL), or AttributesEx4 & 0x1.
+  The entry (0x00750400) leaves out the source for AttributesEx4 & 0x2000. Payload: spell id, name, school mask
+  (Spell.dbc +0x88).
+- The cast time (0x0071AD20): SpellCastTimes' base plus per-level, at least its minimum, times the unit's cast speed
+  unless Attributes 0x30 or AttributesEx3 0x20000000; Attributes 0x2 makes it 0x7FFFFFFF.
+
+Verified (Owcastbar, ours next to the original): Frost Nova `SPELL_CAST_SUCCESS` with no destination, Arcane
+Intellect on ourselves with the destination flags 66833 (our target), Fireball without a target `SPELL_CAST_FAILED`
+"No target"; Owdk's Minor Wizard Oil `SPELL_CAST_START` then the two enchant entries. Ours: `app::spellCastEntry`,
+`HudWorld::takeCastLogEntries`, `SpellBar::castFailed`. The other spell entries (SPELL_DAMAGE, SPELL_AURA_*,
+PARTY_KILL, UNIT_DIED, SWING_*, ...) are not built yet.
+
 ## Filters and object flags
 
 `Script_CombatLogAddFilter` (`0x0074FF70`) takes an event list (nil = every event, `""` = none, `", "` is the

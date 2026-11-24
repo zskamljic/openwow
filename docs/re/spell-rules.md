@@ -38,9 +38,9 @@ off instead of being cast again.
    is out of reach, `OUT_OF_RANGE` (too far) or `TOO_CLOSE`.
 9. `Spell_C_CheckCast` (0x00739650), below.
 10. target resolution (0x0080C790): a target that does not fit gives `BAD_TARGETS` ("Invalid target");
-    none at all `BAD_IMPLICIT_TARGETS`, or the targeting cursor. Our bar has no cursor yet and says
-    `ERR_GENERIC_NO_TARGET` ("You have no target."), as before; a helpful spell with no friendly target
-    goes to the caster (autoSelfCast).
+    none at all `BAD_IMPLICIT_TARGETS` ("No target"; the original's Fireball without a target, T-0523), or the
+    targeting cursor; both refusals go through Spell_C_CancelCast and post SPELL_CAST_FAILED. A helpful spell with
+    no friendly target goes to the caster (autoSelfCast).
 
 ### `Spell_C_CheckCast` 0x00739650
 

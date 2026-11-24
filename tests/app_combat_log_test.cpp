@@ -2,6 +2,7 @@
 /// The packet -> combat-log entry step (T-0363): the enchant name from SpellItemEnchantment.dbc, the item name
 /// from the item cache, the FLAG bits from 0x0074DCB0 and the 11-argument order from 0x0074E290.
 #include "ow/app/combat_log.hpp"
+#include "ow/app/spellbook.hpp"
 
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -149,4 +150,50 @@ TEST_CASE("combat log: 0x00751050's DBC-row and +0x40 bit 2 gate" * doctest::ski
         CHECK_FALSE(ow::app::acceptsEnchantmentLog(world, rejected));
     }
     CHECK_FALSE(ow::app::acceptsEnchantmentLog(world, 0xFFFFFFFFU));
+}
+
+TEST_CASE("combat log: the cast entries and the spells the log hides (T-0523)") {
+    // Compared with the original (Owcastbar): SPELL_CAST_SUCCESS for Frost Nova, no destination, and for Arcane
+    // Intellect on ourselves; SPELL_CAST_FAILED for a Fireball without a target, "No target" last.
+    World world;
+    world.playerGuid = 0x432;
+    world.names[0x432] = "Owcastbar";
+    ow::app::SpellInfo nova;
+    nova.id = 122;
+    nova.name = "Frost Nova";
+    nova.schoolMask = 16;
+    const auto join = [](const ow::ui::CombatLogEntry& e) {
+        std::string out;
+        for (const auto& arg : e.args) {
+            out += (out.empty() ? "" : "|") + show(arg);
+        }
+        return out;
+    };
+    const auto success = ow::app::spellCastEntry(world, ow::ui::kSpellCastSuccess, nova, 0x432, 0, std::nullopt, 1.0);
+    CHECK(success.event == "SPELL_CAST_SUCCESS");
+    CHECK(
+        join(success) ==
+        "1|SPELL_CAST_SUCCESS|0x0000000000000432|Owcastbar|1297|0x0000000000000000|nil|-2147483648|122|Frost Nova|16");
+    ow::app::SpellInfo fireball;
+    fireball.id = 133;
+    fireball.name = "Fireball";
+    fireball.schoolMask = 4;
+    fireball.castTime = 1500;
+    const auto failed = ow::app::spellCastEntry(world, ow::ui::kSpellCastFailed, fireball, 0x432, 0,
+                                                std::string_view("No target"), 2.0);
+    CHECK(join(failed) ==
+          "2|SPELL_CAST_FAILED|0x0000000000000432|Owcastbar|1297|0x0000000000000000|nil|-2147483648|133|Fireball|4|"
+          "No target");
+    // 0x0071AD20: a cast time of 0 is an instant (SUCCESS), Attributes 0x2 counts as one that never ends.
+    CHECK(ow::app::hasCastTime(fireball));
+    CHECK_FALSE(ow::app::hasCastTime(nova));
+    nova.attributes[0] = 0x2;
+    CHECK(ow::app::hasCastTime(nova));
+    // 0x0074D3F0: Attributes 0x180, no name, LEARN_SPELL (36) or AttributesEx4 0x1 keep a spell out of the log.
+    CHECK_FALSE(ow::app::hiddenFromCombatLog(fireball));
+    fireball.effect[1] = 36;
+    CHECK(ow::app::hiddenFromCombatLog(fireball));
+    fireball.effect[1] = 0;
+    fireball.attributes[4] = 0x1;
+    CHECK(ow::app::hiddenFromCombatLog(fireball));
 }

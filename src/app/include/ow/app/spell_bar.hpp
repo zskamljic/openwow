@@ -124,6 +124,12 @@ public:
         std::string current, replacement;
     };
     std::optional<ReplaceEnchant> takeReplaceEnchant() { return std::exchange(m_replaceEnchant, std::nullopt); }
+    // Our casts refused since the last call, for SPELL_CAST_FAILED (orig: Spell_C_CancelCast -> 0x00751AD0).
+    struct CastFailure {
+        std::uint32_t spellId = 0;
+        std::string text;
+    };
+    std::vector<CastFailure> takeCastFailures() { return std::exchange(m_castFailures, {}); }
     // How the waiting ground spell grades `place` (the world point under the mouse), for the cursor; nullopt when
     // no spell waits.
     std::optional<PlaceState> placeState(const client::Session& session, const world::PlayerController* player,
@@ -175,6 +181,8 @@ public:
     // With a sink (FrameXML's UIErrorsFrame) it goes there instead: every error the bar and the HUD show is of the
     // error table's kind 2, UI_ERROR_MESSAGE (0x00AC8AF0, checked for each key used).
     void error(std::string text, std::uint32_t now);
+    // A cast refused (the client's Spell_C_CancelCast): the error, and a SPELL_CAST_FAILED for takeCastFailures.
+    void castFailed(const SpellInfo& info, std::string text, std::uint32_t now);
     void setErrorSink(std::function<void(std::string)> sink) { m_errorSink = std::move(sink); }
     // The spellbook as FrameXML pages it (Spellbook::book), rebuilt when the known spells change.
     const ui::SpellBook& spellBook(const client::Session& session) const;
@@ -328,6 +336,7 @@ private:
     std::optional<PressedItemTarget> m_pressedItemTarget; // pressItemTarget()
     std::uint64_t m_enchantItem = 0;                      // enchantItem()
     std::optional<ReplaceEnchant> m_replaceEnchant;       // takeReplaceEnchant()
+    std::vector<CastFailure> m_castFailures;              // takeCastFailures()
     std::optional<std::uint32_t> m_macroPressed;          // a macro slot's macro id, for takeMacro()
     std::optional<std::uint32_t> m_targeting;             // a ground spell waiting for castAt()
     std::optional<ItemCast> m_targetingItem;              // ... and the item it is cast through, if any

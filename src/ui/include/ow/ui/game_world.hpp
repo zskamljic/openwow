@@ -36,6 +36,8 @@ class Database;
 
 namespace ow::ui {
 
+struct CombatLogEntry; // combat_log.hpp
+
 /// One argument of an event: a string, a number, a boolean or nil (orig: FrameScript_SignalEvent's "%s",
 /// "%d"/"%u"/"%f" and "%b" formats; a null `%s` pushed no value in the client, which Lua reads as nil).
 using EventArg = std::variant<std::monostate, std::string, double, bool>;
@@ -777,6 +779,8 @@ public:
     [[nodiscard]] virtual std::optional<std::pair<std::string, std::string>> takeReplaceEnchant() { return {}; }
     /// ClearTarget: the target is cleared; true when there was one.
     virtual bool clearTarget() { return false; }
+    /// GameUI_SetTarget (orig: 0x00524BF0): `guid` becomes the target (TargetUnit).
+    virtual void setTarget(std::uint64_t /*guid*/) {}
     /// GameUI_ClearTarget(guid): only clears when that member is the current target (0x005241B0).
     virtual void clearTargetGuid(std::uint64_t /*guid*/) {}
     /// FollowUnit: `text` as given and the unit it resolved to, as a token or by name (0x00520190; 0 for a token
@@ -817,6 +821,8 @@ public:
     /// The enchantment logs since the last call, oldest first, cleared by it (the app's combat-log pump;
     /// T-0363). The client posts one entry per SMSG_ENCHANTMENTLOG (0x00751050).
     [[nodiscard]] virtual std::vector<EnchantmentLogView> takeEnchantmentLogs() { return {}; }
+    /// The SPELL_CAST_START/SUCCESS/FAILED entries since the last call, in order (T-0523).
+    [[nodiscard]] virtual std::vector<CombatLogEntry> takeCastLogEntries(); // none (combat_log.cpp)
     /// The channel table, by slot.
     [[nodiscard]] virtual std::vector<ChatChannelView> chatChannels() const { return {}; }
     /// A player's name from the name cache (asking the server the first time); empty until known.

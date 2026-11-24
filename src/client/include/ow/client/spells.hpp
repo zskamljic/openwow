@@ -88,6 +88,7 @@ struct SpellEvent {
     // Go, Failed, Interrupted: it ended the unit's cast in progress (the client then fires UNIT_SPELLCAST_STOP;
     // orig 0x007FECC0 compares the castID and spell with CGUnit_C+0xA5C/+0xA6C).
     bool endedCast = false;
+    std::uint32_t castFlags = 0; // Start, Go: the packet's cast flags (cast_flag::Pending 0x1 keeps it out of the log)
 };
 
 // A cooldown on one of our spells. `duration` 0 means the spell's own (Spell.dbc's recovery time).

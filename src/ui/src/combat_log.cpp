@@ -37,6 +37,8 @@ bool filterMatches(const CombatLogEntry& entry, const CombatLogFilter& filter) {
 
 } // namespace
 
+std::vector<CombatLogEntry> GameWorld::takeCastLogEntries() { return {}; }
+
 std::string_view combatLogEventName(std::uint8_t type) {
     return type < kCombatLogEventNames.size() ? kCombatLogEventNames[type] : std::string_view{};
 }

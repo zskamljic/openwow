@@ -75,6 +75,9 @@ inline constexpr std::array<std::string_view, 50> kCombatLogEventNames{
     "UNIT_DISSIPATES",
 };
 
+inline constexpr std::uint8_t kSpellCastStart = 5;
+inline constexpr std::uint8_t kSpellCastSuccess = 6;
+inline constexpr std::uint8_t kSpellCastFailed = 7;
 inline constexpr std::uint8_t kEnchantApplied = 0x1F;
 inline constexpr std::uint8_t kEnchantRemoved = 0x20;
 

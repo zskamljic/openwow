@@ -1156,6 +1156,7 @@ std::optional<std::pair<std::string, std::string>> HudWorld::takeReplaceEnchant(
     return r ? std::optional(std::pair(std::move(r->current), std::move(r->replacement))) : std::nullopt;
 }
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
+void HudWorld::setTarget(std::uint64_t guid) { m_hud->setTarget(*m_session, guid); }
 void HudWorld::clearTargetGuid(std::uint64_t guid) { (void)m_hud->clearTarget(*m_session, guid); }
 void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> token) {
     m_hud->follow(*m_session, text, token);
@@ -1195,6 +1196,46 @@ std::optional<ui::UnitCastView> HudWorld::channel(std::uint64_t caster) const {
         return std::nullopt;
     }
     return ui::UnitCastView{.spellId = c->spellId, .start = seconds(c->start), .end = seconds(c->end), .castId = 0};
+}
+
+// The cast lifecycle's combat-log entries (T-0523): SMSG_SPELL_START posts SPELL_CAST_START for a spell with a cast
+// time (0x00806700 -> 0x00751920), SMSG_SPELL_GO SPELL_CAST_SUCCESS for one without (0x0080E1B0 -> 0x007519E0), both
+// only without cast flag 0x1 (pending) and for a caster we have, and not for a spell the log hides (0x0074D3F0); the
+// GO also not for an OPEN_LOCK spell (effect 33, 0x0074D3D0). Our refused casts post SPELL_CAST_FAILED with the
+// refusal's text (Spell_C_CancelCast -> 0x00751AD0: only Attributes 0x180 clear and a named spell). Not done: the GO's
+// other condition, bit 0x80000000 of a value not identified (0x0080EC5F), which also lets a pending cast post.
+std::vector<ui::CombatLogEntry> HudWorld::takeCastLogEntries() {
+    constexpr std::uint32_t kEffectOpenLock = 33;
+    constexpr std::uint32_t kAttr0Hidden = 0x180;
+    std::vector<ui::CombatLogEntry> out;
+    const Spellbook& book = m_hud->spellBar().book();
+    for (const auto& e : m_session->spellEvents()) {
+        using K = client::SpellEvent::Kind;
+        if ((e.kind != K::Start && e.kind != K::Go) || (e.castFlags & net::cast_flag::Pending) != 0) {
+            continue;
+        }
+        const SpellInfo* info = book.find(e.spellId);
+        if (info == nullptr || hiddenFromCombatLog(*info) || m_session->objects().find(e.caster) == nullptr) {
+            continue;
+        }
+        if (e.kind == K::Start && hasCastTime(*info)) {
+            out.push_back(
+                spellCastEntry(*this, ui::kSpellCastStart, *info, e.caster, 0, std::nullopt, combatLogTime(e.at)));
+        } else if (e.kind == K::Go && !hasCastTime(*info) && !std::ranges::contains(info->effect, kEffectOpenLock)) {
+            out.push_back(spellCastEntry(*this, ui::kSpellCastSuccess, *info, e.caster, e.target, std::nullopt,
+                                         combatLogTime(e.at)));
+        }
+    }
+    for (const auto& failure : m_hud->spellBar().takeCastFailures()) {
+        const SpellInfo* info = book.find(failure.spellId);
+        if (info == nullptr || (info->attributes[0] & kAttr0Hidden) != 0 || info->name.empty() ||
+            failure.text.empty()) {
+            continue;
+        }
+        out.push_back(spellCastEntry(*this, ui::kSpellCastFailed, *info, m_session->playerGuid(), 0, failure.text,
+                                     combatLogTime(m_session->now())));
+    }
+    return out;
 }
 
 std::span<const ui::CastEvent> HudWorld::castEvents() const {
@@ -2003,25 +2044,34 @@ void fireItemPushEffects(ui::FrameScript& script, ui::GameWorld& world, ui::Ques
 } // namespace
 
 // NOLINTBEGIN(readability-function-cognitive-complexity) one branch per client world event, in dispatch order
-void GameUi::fireWorldEvents() {
-    auto& script = m_ui->script();
-    auto& env = script.environment();
-    const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
-
-    // Combat log (T-0363): the session queues the enchantment packets; 0x0074FF20 appends an entry and 0x0074F910
-    // fires the filtered event only when it passes, and the unfiltered one whenever a frame registered it.
-    for (const auto& queued : m_world->takeEnchantmentLogs()) {
-        if (!acceptsEnchantmentLog(*m_world, queued.enchantSpell)) {
-            continue; // 0x00751050: no SpellItemEnchantment row, or its +0x40 bit 2 is set
-        }
-        const auto entry = enchantmentLogEntry(*m_world, queued, m_world->combatLogTime(queued.at));
+// Combat log (T-0363, T-0523): the casts' entries, then the session's enchantment packets; 0x0074FF20 appends an entry
+// and 0x0074F910 fires the filtered event only when it passes, and the unfiltered one whenever a frame registered it.
+void GameUi::postCombatLog(ui::FrameScript& script, ui::FrameScript::Environment& env) {
+    const auto post = [&](const ui::CombatLogEntry& entry) {
         const bool visible = env.combatLog.passesFilter(entry);
         env.combatLog.append(entry);
         if (visible) {
             script.fireEvent("COMBAT_LOG_EVENT", std::span<const ui::EventArg>(entry.args));
         }
         script.fireEvent("COMBAT_LOG_EVENT_UNFILTERED", std::span<const ui::EventArg>(entry.args));
+    };
+    for (const auto& entry : m_world->takeCastLogEntries()) { // T-0523: the casts' entries come first in a frame
+        post(entry);
     }
+    for (const auto& queued : m_world->takeEnchantmentLogs()) {
+        if (!acceptsEnchantmentLog(*m_world, queued.enchantSpell)) {
+            continue; // 0x00751050: no SpellItemEnchantment row, or its +0x40 bit 2 is set
+        }
+        post(enchantmentLogEntry(*m_world, queued, m_world->combatLogTime(queued.at)));
+    }
+}
+
+void GameUi::fireWorldEvents() {
+    auto& script = m_ui->script();
+    auto& env = script.environment();
+    const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
+
+    postCombatLog(script, env);
 
     // GameUI_SetTarget (0x00524BF0) and GameUI_ClearTarget (0x005241B0) fire it once the new target is set.
     if (const std::uint64_t target = m_world->target(); target != m_target) {
