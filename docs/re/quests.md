@@ -67,6 +67,16 @@ The counts: GetNumQuestRewards and GetNumQuestChoices count rows to the first em
 first empty **display id**. GetQuestItemInfo / GetQuestItemLink take "reward", "choice" or "required" (case
 ignored, `0x0076E780`).
 
+### A reputation change's event order (T-0498)
+
+In `NetClient_HandleSetFactionStanding` (`0x005D20A0`) each entry formats its reputation line with
+`FUN_0050B8C0` and its rank line with `FUN_0050BA10`; after the entries come `FUN_005D1880` (visible list),
+`QuestLog_Rebuild(0)`, the reaction change (`0x0071F8F0`), the rank-up effect, `Tutorial_Trigger(0xf)` and,
+**last**, `FrameScript_SignalEvent(0x16A, 0)` — the `UPDATE_FACTION` event. So in one frame the two chat lines
+appear before `UPDATE_FACTION`. openwow used to read its lazy rebuild's flag before the standing lines were
+drained, firing the event a frame late; `HudWorld::syncReputation()` now runs explicitly at the start of
+`GameUi::fireWorldEvents`, and `app::orderFactionEvents` puts the flag's event after the chat lines.
+
 ## The quest log
 
 ### State

@@ -92,6 +92,8 @@ public:
     [[nodiscard]] const net::GuildInfo* guild(std::uint32_t id) const override;
     [[nodiscard]] std::optional<std::uint32_t> factionGroup(std::uint32_t id) const override;
     // Reputation frame (T-0466): the session's standings and Faction.dbc, rebuilt when they change.
+    // Called once at the start of each world-event frame (T-0498), before any standing notice is consumed.
+    void syncReputation() override;
     [[nodiscard]] int numFactions() const override;
     [[nodiscard]] std::optional<ui::FactionInfo> factionInfo(int index) const override;
     [[nodiscard]] std::optional<ui::FactionInfo> factionInfoById(std::uint32_t id) const override;
@@ -323,8 +325,6 @@ public:
     void syncPacketState() override;
 
 private:
-    void syncReputation() const;
-    void syncWatchedFaction() const;
     void syncTracking() const;
     /// Resolves the pending item pushes and stages their chat lines in m_postedLines (0x00512B60's callback).
     void resolveItemPushes();
@@ -353,10 +353,10 @@ private:
     double m_combatLogEpoch = 0.0;
     float m_cameraTurn = 0.0f; // turnCamera, not yet applied
     std::uint32_t m_combatLogClock = 0;
-    mutable ui::ReputationState m_reputation; // rebuilt when the standings change
-    mutable std::uint64_t m_reputationVersion = 0;
-    mutable bool m_reputationLoaded = false;
-    mutable bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents
+    ui::ReputationState m_reputation; // rebuilt by syncReputation when the standings change
+    std::uint64_t m_reputationVersion = 0;
+    bool m_reputationLoaded = false;
+    bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents
     mutable TrackingState m_tracking;
     mutable std::uint64_t m_trackingKnownGeneration = 0;
     mutable bool m_trackingBuilt = false;

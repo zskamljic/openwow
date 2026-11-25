@@ -119,6 +119,7 @@ add_executable(ow_tests
     ui_font_test.cpp
     ui_game_api_test.cpp
     reputation_state_test.cpp
+    reputation_events_test.cpp
     ui_edit_history_test.cpp
     ui_input_test.cpp
     ui_inventory_test.cpp

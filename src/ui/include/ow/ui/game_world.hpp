@@ -472,6 +472,9 @@ public:
     [[nodiscard]] virtual std::optional<std::uint32_t> factionGroup(std::uint32_t /*id*/) const { return std::nullopt; }
 
     // --- reputation (T-0466): the visible faction list and what its Lua functions send ---------------------
+    /// Rebuild the reputation cache from the session once, before this frame's events (T-0498). A standing
+    /// packet updates UPDATE_FACTION through the rebuild, so the flag must be observed after this call.
+    virtual void syncReputation() {}
     /// GetNumFactions (0x005CFF20): the number of visible rows.
     [[nodiscard]] virtual int numFactions() const { return 0; }
     /// GetFactionInfo(index) / GetFactionInfoByID(id) (0x005D1150, 0x005D11E0).

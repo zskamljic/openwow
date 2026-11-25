@@ -48,3 +48,9 @@ tutorial bit; `Session::takeFactionStandingNotices()` passes them to `ui::factio
 which also fires `UPDATE_FACTION`. `ui::ReputationState` builds the visible list from Faction.dbc, with
 collapse/expand, watched and at-war state. `Factions::reactionFromPlayer` and `reactionToPlayer` apply forced
 reactions, at war and reputation ranks; the template test remains the fallback.
+
+T-0498 decompile of `0x005D20A0`: the delta line (`FUN_0050B8C0`) and rank line (`FUN_0050BA10`) are added per
+entry, then `QuestLog_Rebuild(0)`, the rank effect and `Tutorial_Trigger(0xf)`; `FrameScript_SignalEvent(0x16A, 0)`
+is the handler's **last** call. `UPDATE_FACTION` therefore follows the standing chat lines in the same frame;
+`HudWorld::syncReputation()` now runs once at the start of `GameUi::fireWorldEvents` and the flag is read after
+the chat pump (`app::orderFactionEvents`).

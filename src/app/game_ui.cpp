@@ -3,6 +3,7 @@
 #include "ow/app/game_ui.hpp"
 #include "ow/app/combat_log.hpp"
 #include "ow/app/hud.hpp"
+#include "ow/app/reputation_events.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/spell_rules.hpp"
 #include "ow/app/targeting.hpp"
@@ -538,63 +539,40 @@ std::optional<std::uint32_t> HudWorld::factionGroup(std::uint32_t id) const {
 }
 
 // The reputation frame's view of the session's standings. The original rebuilds it at 0x005D2BC0 and on
-// 0x005D1880; we rebuild it lazily whenever its version changes.
-void HudWorld::syncReputation() const {
+// 0x005D1880; we rebuild it once at the start of each world-event frame (T-0498). A standing packet raises
+// the session's version, so the flag it sets here must be read after that explicit call, not before it.
+void HudWorld::syncReputation() {
     if (!m_reputationLoaded) {
         if (m_db != nullptr) {
             m_reputation.load(*m_db);
         }
         m_reputationLoaded = true;
     }
-    if (m_reputationVersion == m_session->reputationVersion() && m_reputation.loaded()) {
-        return;
-    }
-    m_reputationVersion = m_session->reputationVersion();
     const auto* self = m_session->objects().find(m_session->playerGuid());
     const std::uint8_t race = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 0) : std::uint8_t{0};
     const std::uint8_t cls = self != nullptr ? self->byte(net::uf::UNIT_FIELD_BYTES_0, 1) : std::uint8_t{0};
     const auto watched = self != nullptr
                              ? static_cast<std::int32_t>(self->u32(net::uf::PLAYER_FIELD_WATCHED_FACTION_INDEX))
                              : std::int32_t{-1};
+    // GetWatchedFactionInfo used to read the field here; the field can change without a standing packet, so
+    // refresh it on every sync rather than only inside rebuild().
+    m_reputation.setWatchedIndex(watched);
+    if (m_reputationVersion == m_session->reputationVersion() && m_reputation.loaded()) {
+        return;
+    }
+    m_reputationVersion = m_session->reputationVersion();
     m_reputation.rebuild(m_session->loginState().factionStandings, race, cls, watched);
     m_factionUpdate = true;
 }
 
-void HudWorld::syncWatchedFaction() const {
-    const auto* self = m_session->objects().find(m_session->playerGuid());
-    m_reputation.setWatchedIndex(self != nullptr
-                                     ? static_cast<std::int32_t>(self->u32(net::uf::PLAYER_FIELD_WATCHED_FACTION_INDEX))
-                                     : std::int32_t{-1});
-}
-
-int HudWorld::numFactions() const {
-    syncReputation();
-    return m_reputation.numFactions();
-}
-std::optional<ui::FactionInfo> HudWorld::factionInfo(int index) const {
-    syncReputation();
-    return m_reputation.info(index);
-}
-std::optional<ui::FactionInfo> HudWorld::factionInfoById(std::uint32_t id) const {
-    syncReputation();
-    return m_reputation.infoById(id);
-}
-std::optional<ui::WatchedFactionInfo> HudWorld::watchedFactionInfo() const {
-    syncReputation();
-    syncWatchedFaction();
-    return m_reputation.watchedInfo();
-}
-bool HudWorld::factionInactive(int index) const {
-    syncReputation();
-    return m_reputation.inactiveAt(index);
-}
-int HudWorld::selectedFaction() const {
-    syncReputation();
-    return m_reputation.selectedIndex();
-}
+int HudWorld::numFactions() const { return m_reputation.numFactions(); }
+std::optional<ui::FactionInfo> HudWorld::factionInfo(int index) const { return m_reputation.info(index); }
+std::optional<ui::FactionInfo> HudWorld::factionInfoById(std::uint32_t id) const { return m_reputation.infoById(id); }
+std::optional<ui::WatchedFactionInfo> HudWorld::watchedFactionInfo() const { return m_reputation.watchedInfo(); }
+bool HudWorld::factionInactive(int index) const { return m_reputation.inactiveAt(index); }
+int HudWorld::selectedFaction() const { return m_reputation.selectedIndex(); }
 ui::ReputationRewardRows HudWorld::reputationRewardRows(std::span<const ui::QuestRewardReputation> rewards,
                                                         std::uint32_t mask) const {
-    syncReputation();
     return m_reputation.rewardRows(rewards, mask);
 }
 void HudWorld::selectFaction(int index) {
@@ -721,7 +699,6 @@ std::optional<ui::GameWorld::TrackingSelection> HudWorld::trackingSelection() co
 }
 
 std::vector<ui::FactionStandingEventView> HudWorld::takeFactionStandingEvents() {
-    syncReputation();
     std::vector<ui::FactionStandingEventView> out;
     for (const auto& packet : m_session->takeFactionStandingNotices()) {
         ui::FactionStandingEventView view;
@@ -2462,15 +2439,13 @@ GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
         m_target = target;
         script.fireEvent("PLAYER_TARGET_CHANGED");
     }
-    if (m_world->takeFactionUpdate()) {
-        script.fireEvent("UPDATE_FACTION");
-    }
     if (m_world->takeTrackingUpdate()) {
         m_world->clearTrackingUpdate();
         script.fireEvent("MINIMAP_UPDATE_TRACKING");
     }
     // Standing changes (0x005D20A0): the client prints the two GlobalStrings lines, rebuilds the quest log
-    // on a rank change, fires a newly set tutorial bit, and always signals UPDATE_FACTION above.
+    // on a rank change, fires a newly set tutorial bit, then signals UPDATE_FACTION at the handler's end. The
+    // chat lines are staged here and drained with the frame's chat; the event follows them there (T-0498).
     const auto nameForFaction = [this](std::uint32_t id) {
         const auto info = m_world->factionInfoById(id);
         return info ? info->name : std::string{};
@@ -2516,6 +2491,9 @@ GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
 }
 
 void GameUi::fireWorldEvents() {
+    // T-0498: rebuild before draining anything, so a standing packet processed since the last frame is visible
+    // to both the standing chat lines and the UPDATE_FACTION flag in this frame.
+    m_world->syncReputation();
     auto& script = m_ui->script();
     auto& env = script.environment();
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
@@ -2588,9 +2566,18 @@ void GameUi::fireWorldEvents() {
     // ITEM_PUSH immediately before adding its own line, so the push's signal comes ahead of the chat pump.
     fireCompanionEvents(script, *m_world, env.chat, globalText);
     fireAll(script, pushes);
+    std::vector<app::UiEvent> chatEvents;
     for (const auto& line : m_world->takeChatLines()) {
-        fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
+        for (auto& event : env.chat.lineEvents(*m_world, line, globalText)) {
+            chatEvents.push_back({.name = std::move(event.name), .args = std::move(event.args)});
+        }
     }
+    // The flag was set by the sync at this frame's start, so a standing change is signalled with its own lines
+    // rather than one frame later. 0x005D20A0's 0x16A signal is last, after the chat lines (T-0498).
+    fireAll(script, app::orderFactionEvents({
+                        .chat = std::move(chatEvents),
+                        .update = m_world->takeFactionUpdate(),
+                    }));
     fireItemPushPostChat(script, *m_world, env.questLog, pushEffects);
     if (m_world->takeItemPushBagRefresh()) {
         // The second update-object round arrived after SMSG_ITEM_PUSH_RESULT in the original capture; ours saw both
