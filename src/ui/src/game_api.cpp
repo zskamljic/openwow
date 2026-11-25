@@ -17,6 +17,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/net/pet.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
@@ -433,16 +434,56 @@ int getActionBarToggles(lua_State* L) {
     pushNils(L, 4);
     return 4;
 }
-// GetPetActionInfo(index) (orig: 0x005D4EC0): seven nils without a pet.
+// GetPetActionInfo(index) (orig: 0x005D4EC0): name, subtext, texture, isToken, isActive, autoCastAllowed,
+// autoCastEnabled. Seven nils without a pet, an empty slot or an index outside 1..10.
 int getPetActionInfo(lua_State* L) {
-    checkInt(L, 1, "Usage: GetPetActionInfo(index)");
-    pushNils(L, 7);
+    const int index = checkInt(L, 1, "Usage: GetPetActionInfo(index)");
+    const GameWorld* world = lua::worldOf(L);
+    const auto info = world != nullptr && index >= 1 && std::cmp_less_equal(index, net::kPetActionSlots)
+                          ? world->petAction(static_cast<std::size_t>(index - 1))
+                          : std::nullopt;
+    if (!info) {
+        pushNils(L, 7);
+        return 7;
+    }
+    const auto pushText = [&](const std::string& text) {
+        if (text.empty()) {
+            lua_pushnil(L);
+        } else {
+            lua_pushlstring(L, text.data(), text.size());
+        }
+    };
+    pushText(info->name);
+    pushText(info->subtext);
+    pushText(info->texture);
+    lua::pushFlag(L, info->token);
+    lua::pushFlag(L, info->active);
+    lua::pushFlag(L, info->autoCastAllowed);
+    lua::pushFlag(L, info->autoCastEnabled);
     return 7;
 }
-// IsPetAttackAction(index) (orig: 0x005D5A10): false without a pet.
+// IsPetAttackAction(index) (orig: 0x005D5A10 -> 0x005D41B0): 1 for the attack command, nil otherwise.
 int isPetAttackAction(lua_State* L) {
-    checkInt(L, 1, "Usage: IsPetAttackAction(index)");
-    return returnFalse(L);
+    const int index = checkInt(L, 1, "Usage: IsPetAttackAction(index)");
+    const GameWorld* world = lua::worldOf(L);
+    const auto info = world != nullptr && index >= 1 && std::cmp_less_equal(index, net::kPetActionSlots)
+                          ? world->petAction(static_cast<std::size_t>(index - 1))
+                          : std::nullopt;
+    return lua::pushFlag(L, info.has_value() && info->attack);
+}
+// GetPetActionsUsable (orig: 0x005D53C0): 1 while we have a pet we control, nil otherwise.
+int getPetActionsUsable(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    return lua::pushFlag(L, world != nullptr && world->petActionsUsable());
+}
+// GetPetActionSlotUsable(index) (orig: 0x005D5400): 1 for a controllable empty slot or castable spell, nil
+// otherwise (the client checks a spell's power/targets through Spell_C_CanCast).
+int getPetActionSlotUsable(lua_State* L) {
+    const int index = checkInt(L, 1, "Usage: GetPetActionSlotsUsable(index)");
+    const GameWorld* world = lua::worldOf(L);
+    const bool usable = world != nullptr && index >= 1 && std::cmp_less_equal(index, net::kPetActionSlots) &&
+                        world->petActionSlotUsable(static_cast<std::size_t>(index - 1));
+    return lua::pushFlag(L, usable);
 }
 // GetPetActionCooldown(index) (orig: 0x005D5280): start, duration and enable, all 0 without a pet. The original
 // checks 1..9 (not the bar's tenth slot), then asks for the spell of that action on the pet's cooldown list.
@@ -457,6 +498,11 @@ int getPetActionCooldown(lua_State* L) {
     lua_pushnumber(L, cd.duration);
     lua_pushnumber(L, cd.enabled ? 1 : 0);
     return 3;
+}
+// PetHasActionBar() (orig: 0x005D3720): 1 when PetInfo holds a pet and the possession bit is clear.
+int petHasActionBar(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    return lua::pushFlag(L, world != nullptr && world->petHasActionBar());
 }
 // GetMultiCastBarOffset() (orig: 0x005B71E0): the totem bar's first action page, 6 (0x00A0B708).
 int getMultiCastBarOffset(lua_State* L) {
@@ -1675,6 +1721,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetActionText", .func = getActionText},
     {.name = "GetPetActionInfo", .func = getPetActionInfo},
     {.name = "IsPetAttackAction", .func = isPetAttackAction},
+    {.name = "GetPetActionsUsable", .func = getPetActionsUsable},
+    {.name = "GetPetActionSlotUsable", .func = getPetActionSlotUsable},
     {.name = "GetPetActionCooldown", .func = getPetActionCooldown},
     {.name = "GetMultiCastBarOffset", .func = getMultiCastBarOffset},
     {.name = "GetTotemInfo", .func = getTotemInfo},
@@ -1786,7 +1834,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetVoiceCurrentSessionID", .func = returnNil}, // orig: 0x007DB1F0, no session
     {.name = "GetVoiceSessionInfo", .func = returnNil},      // orig: 0x007DB0B0
     {.name = "IsRaidOfficer", .func = returnNil},            // orig: 0x00573B00
-    {.name = "PetHasActionBar", .func = returnNil},          // orig: 0x005D3720
+    {.name = "PetHasActionBar", .func = petHasActionBar},    // orig: 0x005D3720
     {.name = "SetGuildRosterSelection", .func = setGuildRosterSelection},
     // the third round
     {.name = "CombatLogAddFilter", .func = combatLogAddFilter}, // orig: 0x0074FF70

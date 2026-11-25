@@ -227,6 +227,33 @@ TEST_CASE("stats: HasPetUI answers for a pet with a pet number, twice for a hunt
     CHECK(ui.eval("local a, b = HasPetUI() out = tostring(a) .. ',' .. tostring(b)") == "1,1");
 }
 
+// Script_GetPetHappiness @ 0x005D3B00: FUN_0071F400 compares POWER5 against the record's 1/3 and 2/3
+// thresholds, and the record's three floats (0.75, 1.0, 1.25) are multiplied by 100. Owhunt's boar's
+// 75 points gave 1, 75 in the original client.
+TEST_CASE("stats: GetPetHappiness steps with POWER5") {
+    StatUi ui;
+    auto& w = ui.world;
+    const auto ask = [&] {
+        return ui.eval("local state, damage = GetPetHappiness() out = tostring(state) .. '|' .. tostring(damage)");
+    };
+    CHECK(ask() == "nil|0");
+
+    w.add(kImp, ow::net::ObjectTypeId::Unit);
+    w.setGuid(kPlayer, uf::UNIT_FIELD_SUMMON, kImp);
+    w.setGuid(kImp, uf::UNIT_FIELD_CREATEDBY, kPlayer);
+    w.set(kImp, uf::UNIT_FIELD_PETNUMBER, 7);
+    w.set(kPlayer, uf::UNIT_FIELD_BYTES_0, 1u | (3u << 8) | (2u << 24)); // a hunter
+    for (const auto& [power, expected] : {
+             std::pair{0U, "1|75"},
+             std::pair{333333U, "2|100"},
+             std::pair{666666U, "3|125"},
+             std::pair{1000000U, "3|125"},
+         }) {
+        w.set(kImp, uf::UNIT_FIELD_POWER5, power);
+        CHECK(ask() == expected);
+    }
+}
+
 TEST_CASE("stats: weapon skills with a weapon in each hand, against the client's DBC" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;

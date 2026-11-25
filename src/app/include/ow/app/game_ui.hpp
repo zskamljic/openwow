@@ -81,6 +81,7 @@ public:
     [[nodiscard]] ui::ZoneTexts zoneTexts() const override;
     [[nodiscard]] std::optional<std::pair<int, int>> gameTime() const override;
     [[nodiscard]] std::string_view name(const object::Object& unit) const override;
+    [[nodiscard]] std::string_view petName() const override;
     [[nodiscard]] int reaction(const object::Object& unit, const object::Object& other) const override;
     // CGUnit_C::CanAttack from either side (0x00729740): the unit asking need not be the player.
     [[nodiscard]] bool canAttack(const object::Object& unit, const object::Object& other) const override;
@@ -208,6 +209,10 @@ public:
     [[nodiscard]] ui::ActionState actionState(std::size_t slot) const override;
     [[nodiscard]] ui::SpellCooldown spellCooldown(std::uint32_t spellId) const override;
     [[nodiscard]] ui::SpellCooldown petActionCooldown(std::size_t index) const override;
+    [[nodiscard]] std::optional<ui::PetActionView> petAction(std::size_t index) const override;
+    [[nodiscard]] bool petActionsUsable() const override;
+    [[nodiscard]] bool petActionSlotUsable(std::size_t index) const override;
+    [[nodiscard]] bool petHasActionBar() const override;
     [[nodiscard]] int actionPage() const override;
     [[nodiscard]] int bonusBarOffset() const override;
     [[nodiscard]] std::uint32_t autoRepeatSpell() const override;

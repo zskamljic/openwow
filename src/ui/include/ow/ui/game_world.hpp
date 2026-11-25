@@ -205,6 +205,15 @@ struct SpellCooldown {
     bool enabled = true;                ///< false while a cooldown waits on the spell's aura to end (flag 1)
 };
 
+/// What GetPetActionInfo answers (0x005D4EC0); nullopt while the bar is empty. The names and textures of
+/// commands and modes are global-string keys ("PET_ACTION_ATTACK", "PET_AGGRESSIVE_TEXTURE", ...).
+struct PetActionView {
+    std::string name, subtext, texture;
+    bool token = false, active = false;
+    bool autoCastAllowed = false, autoCastEnabled = false;
+    bool attack = false; ///< IsPetAttackAction: the raw slot is the attack command
+};
+
 /// A unit's cast as UnitCastingInfo answers it (orig: CGUnit_C+0xA6C spell, +0xA78/+0xA7C start and end ms), or its
 /// channel as UnitChannelInfo does (+0xA80 spell, +0xA84/+0xA88 start and end).
 struct UnitCastView {
@@ -446,6 +455,8 @@ public:
     /// The unit's name as UnitName answers it (the name caches; asking the server the first time); empty
     /// while the answer is out.
     [[nodiscard]] virtual std::string_view name(const object::Object& unit) const = 0;
+    /// The pet name cache's answer for UnitName("pet") (0x0067EA30); empty while it is not known.
+    [[nodiscard]] virtual std::string_view petName() const { return {}; }
     /// How `unit` reacts to `other`, 0 (hated) to 7 (exalted); Lua's UnitReaction adds one
     /// (orig: CGUnit_C::UnitReaction 0x007251C0).
     [[nodiscard]] virtual int reaction(const object::Object& unit, const object::Object& other) const = 0;
@@ -713,6 +724,13 @@ public:
     /// Pet action slot `index` (0-based)'s cooldown on the client's pet list, as GetPetActionCooldown answers it.
     /// The default is the client's answer with no pet: 0, 0, 0.
     [[nodiscard]] virtual SpellCooldown petActionCooldown(std::size_t /*index*/) const { return {}; }
+    /// GetPetActionInfo(index) (0x005D4EC0); 0-based slot, nullopt for the client's seven nils.
+    [[nodiscard]] virtual std::optional<PetActionView> petAction(std::size_t /*index*/) const { return std::nullopt; }
+    /// GetPetActionsUsable (0x005D53C0) and GetPetActionSlotUsable (0x005D5400).
+    [[nodiscard]] virtual bool petActionsUsable() const { return false; }
+    [[nodiscard]] virtual bool petActionSlotUsable(std::size_t /*index*/) const { return false; }
+    /// PetHasActionBar (0x005D3720): the pet info has a pet and the bar is not hidden by possession.
+    [[nodiscard]] virtual bool petHasActionBar() const { return false; }
     /// A counter that moves whenever the player's cooldowns change (client::SpellState::cooldownChanges).
     [[nodiscard]] virtual std::uint32_t cooldownChanges() const { return 0; }
     /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.

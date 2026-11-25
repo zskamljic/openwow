@@ -30,6 +30,9 @@ inline constexpr std::uint8_t kCommandStay = 0, kCommandFollow = 1, kCommandAtta
     const auto kind = petActionKind(slot);
     return petActionId(slot) != 0 && (kind == 1 || (kind >= 8 && kind <= 0x11)); // id 0: an empty spell slot
 }
+// The top two bits of a spell slot: allowed to autocast, and autocast on (0x005D4EC0's two flag tests).
+[[nodiscard]] constexpr bool petAutoCastAllowed(std::uint32_t slot) { return (slot & 0x80000000u) != 0; }
+[[nodiscard]] constexpr bool petAutoCastEnabled(std::uint32_t slot) { return (slot & 0x40000000u) != 0; }
 
 struct PetSpellCooldown {
     std::uint32_t spellId = 0;

@@ -88,6 +88,18 @@ player's target unless the caller names one). A reaction or stay/follow is shown
 `0x005D3020`); an attack first starts the pet's melee on the client. Keys: Ctrl+1..0 (BONUSACTIONBUTTON1..10 ->
 `BonusActionButtonDown` -> `PetActionButtonDown`).
 
+FrameXML reads the bar through `GetPetActionInfo(index)` (`0x005D4EC0`): seven values, name, subtext, icon,
+`isToken`, `isActive`, `autoCastAllowed`, `autoCastEnabled`. Spell slots answer the Spell.dbc name/rank/icon and
+the slot's top two bits; commands and modes answer their global-string keys (`PET_ACTION_ATTACK`,
+`PET_AGGRESSIVE_TEXTURE`, ...), 1 for `isToken`, and `isActive` from the pet's react/command state (attack also when
+the pet has a target). Out of range 1..10, an empty slot or no pet: seven nils. `IsPetAttackAction(index)` is the
+attack command (`0x005D41B0`); `GetPetActionsUsable` and `GetPetActionSlotUsable` (`0x005D3E80`/`0x005D3FD0`)
+require a pet owned by us (a spell slot also needs `Spell_C_CanCast`); all three answer the client's 1 or nil.
+`GetPetHappiness` (`0x005D3B00`) returns 1/2/3 and 75/100/125 from the pet's POWER5 against the one- and
+two-third steps, or nil, 0 without a hunter pet. `UnitName("pet")` reads the pet-name cache (`0x0067EA30`, the
+answer to CMSG_PET_NAME_QUERY keyed by UNIT_FIELD_PETNUMBER), not the creature cache's name: Owhunt's boar is
+"Boar", not "Mottled Boar" (T-0512).
+
 Verified live (2026-10-21): Owlock (warlock) summoned an imp; the server's 112-byte SMSG_PET_SPELLS parsed (react
 passive, command follow; attack/follow/stay, Firebolt, three empty spell slots, the three modes), the bar drew
 above ours, and pressing slot 3 sent CMSG_PET_ACTION 0x07000000 (stay).

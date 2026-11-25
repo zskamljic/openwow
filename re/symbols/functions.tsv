@@ -2469,23 +2469,23 @@ address	name	status	signature	reimpl	notes
 0x005D3160	Script_IsPetAttackActive	named	void __cdecl(void* L)		Lua registration entry "IsPetAttackActive"; table 0x00ad0c30
 0x005D3180	Script_GetPetTimeRemaining	named	void __cdecl(void* L)		Lua registration entry "GetPetTimeRemaining"; table 0x00ad0c30
 0x005D3390	PetInfo_GetPetGuid	understood	uint64_t __cdecl(uint index)		guid `index` of the pet list 0x00C23500 (count 0x00C234FC); 0 is the pet with the action bar
-0x005D3720	Script_PetHasActionBar	named	void __cdecl(void* L)		Lua registration entry "PetHasActionBar"; table 0x00ad0c30
+0x005D3720	Script_PetHasActionBar	reimpl	void __cdecl(void* L)	ow::ui::getPetActionInfo + ow::app::HudWorld::petHasActionBar	Lua registration entry "PetHasActionBar"; table 0x00ad0c30 T-0512: 1 while PetInfo has a pet and the possession bit is clear; reimpl in ow::ui game_api.cpp via GameWorld::petHasActionBar
 0x005D3780	Script_PetCanBeAbandoned	named	void __cdecl(void* L)		Lua registration entry "PetCanBeAbandoned"; table 0x00ad0c30
 0x005D3820	Script_PetCanBeDismissed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeDismissed"; table 0x00ad0c30
 0x005D38C0	Script_PetCanBeRenamed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeRenamed"; table 0x00ad0c30
 0x005D3960	Script_HasPetUI	reimpl	void __cdecl(void* L)	ow::ui hasPetUI (stat_api.cpp)	Lua registration entry "HasPetUI"; table 0x00ad0c30; matched the original on 3 characters; pet: our UNIT_FIELD_SUMMON (T-0348, docs/re/paperdoll.md)
 0x005D3A20	Script_GetPetExperience	named	void __cdecl(void* L)		Lua registration entry "GetPetExperience"; table 0x00ad0c30
-0x005D3B00	Script_GetPetHappiness	named	void __cdecl(void* L)		Lua registration entry "GetPetHappiness"; table 0x00ad0c30
+0x005D3B00	Script_GetPetHappiness	reimpl	void __cdecl(void* L)	ow::ui getPetHappiness (stat_api.cpp)	Lua registration entry "GetPetHappiness"; table 0x00ad0c30 T-0512: FUN_0071F390/FUN_0071F400 compare POWER5 against the happiness record's 1/3 and 2/3 steps; 1,75 / 2,100 / 3,125, nil,0 without a hunter pet (Owhunt's boar: 1,75)
 0x005D3BD0	Script_GetPetFoodTypes	named	void __cdecl(void* L)		Lua registration entry "GetPetFoodTypes"; table 0x00ad0c30
 0x005D3CE0	Script_GetPetIcon	named	void __cdecl(void* L)		Lua registration entry "GetPetIcon"; table 0x00ad0c30
 0x005D3D80	Script_GetPetTalentTree	named	void __cdecl(void* L)		Lua registration entry "GetPetTalentTree"; table 0x00ad0c30
 0x005D4210	PetInfo_SendPetAction	reimpl	void __cdecl(uint32* action, uint64* target, int arg)	ow::client::Session::petAction + ow::net::buildPetAction + ow::app::SpellBar::castPetSpell	every pet bar press ends here: per kind (1/8..0x11 spell checks, 6 reaction 0x005D2FF0, 7 command: stay/follow 0x005D3020, attack starts the pet's melee) then CMSG_PET_ACTION 0x175 = u64 pet guid (0x00C23500), u32 action, u64 target (g_targetGuid unless given). docs/re/action-bar.md; spell kinds with AttributesEx4 0x20 or the pet being our possessed far sight: Spell_C_CastSpell with the pet as caster (CMSG_PET_CAST_SPELL), not CMSG_PET_ACTION (T-0260) T-0366: spell kinds also start the pet GCD through 0x00805D70 before either CMSG is sent; ow::app::SpellBar::update/m_petGcd
 0x005D46F0	PetInfo_DismissVehicleOrPet	named	void __cdecl(void)	ow::client::Session::exitVehicle	the mover is the pet bar unit (DAT_00C23500) and our vehicle (player vtable +0x40), kit +0xF5C, seat (player +0x7D2, 0x00756EC0) flag 0x02000000 -> 0x0074BB20 (dismiss move event -> CMSG_DISMISS_CONTROLLED_VEHICLE); else CMSG_PET_ACTION dismiss of the pet (docs/re/vehicles.md)
 0x005D4AD0	PetInfo_UpdateActionBar	named	void __cdecl()	ow::ui::Interface::enterWorld	always signals PET_BAR_UPDATE (0x159) (T-0348, docs/re/paperdoll.md)
-0x005D4EC0	Script_GetPetActionInfo	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "GetPetActionInfo"; table 0x00ad0c30
+0x005D4EC0	Script_GetPetActionInfo	reimpl	void __cdecl(void* L)	ow::ui::getPetActionInfo + ow::app::HudWorld::petAction	Lua registration entry "GetPetActionInfo"; table 0x00ad0c30 T-0512: seven values (name, subtext, icon, isToken, isActive, autoCastAllowed, autoCastEnabled); spell kinds use Spell.dbc and the slot's top bits, commands/modes the tables at 0x00A1A8C0 and "PASSIVE" + 0x20 * id; reimpl in ow::ui game_api.cpp + app game_ui.cpp
 0x005D5280	Script_GetPetActionCooldown	reimpl	void __cdecl(void* L)	ow::ui::getPetActionCooldown + ow::ui::GameWorld::petActionCooldown	Lua registration entry "GetPetActionCooldown"; table 0x00ad0c30 T-0366: 1..9 only (a 0 or >9 gets three zeroes), then Spell_C_SpellCooldownLeft(pet=1) with the slot action; reimpl in ow::ui::getPetActionCooldown + ow::ui::GameWorld::petActionCooldown
-0x005D53C0	Script_GetPetActionsUsable	named	void __cdecl(void* L)		Lua registration entry "GetPetActionsUsable"; table 0x00ad0c30
-0x005D5400	Script_GetPetActionSlotUsable	named	void __cdecl(void* L)		Lua registration entry "GetPetActionSlotUsable"; table 0x00ad0c30
+0x005D53C0	Script_GetPetActionsUsable	reimpl	void __cdecl(void* L)	ow::ui::getPetActionsUsable + ow::app::HudWorld::petActionsUsable	Lua registration entry "GetPetActionsUsable"; table 0x00ad0c30 T-0512: FUN_005D3E80, 1 when a pet owned by us is in PetInfo and the possession check passes; reimpl in ow::ui game_api.cpp via GameWorld::petActionsUsable
+0x005D5400	Script_GetPetActionSlotUsable	reimpl	void __cdecl(void* L)	ow::ui::getPetActionSlotUsable + ow::app::HudWorld::petActionSlotUsable	Lua registration entry "GetPetActionSlotUsable"; table 0x00ad0c30 T-0512: FUN_005D3FD0, commands/empty slots need a controllable pet, spells also need Spell_C_CanCast; reimpl in ow::ui game_api.cpp via GameWorld::petActionSlotUsable
 0x005D54C0	Script_PetPassiveMode	named	void __cdecl(void* L)		Lua registration entry "PetPassiveMode"; table 0x00ad0c30
 0x005D54F0	Script_PetDefensiveMode	named	void __cdecl(void* L)		Lua registration entry "PetDefensiveMode"; table 0x00ad0c30
 0x005D5520	Script_PetAggressiveMode	named	void __cdecl(void* L)		Lua registration entry "PetAggressiveMode"; table 0x00ad0c30
@@ -2497,7 +2497,7 @@ address	name	status	signature	reimpl	notes
 0x005D5660	Script_PetDismiss	named	void __cdecl(void* L)		Lua registration entry "PetDismiss"; table 0x00ad0c30
 0x005D5670	Script_PetRename	named	void __cdecl(void* L)		Lua registration entry "PetRename"; table 0x00ad0c30
 0x005D5820	Script_GetPossessInfo	named	void __cdecl(void* L)		Lua registration entry "GetPossessInfo"; table 0x00ad0c30
-0x005D5A10	Script_IsPetAttackAction	named	void __cdecl(void* L)		Lua registration entry "IsPetAttackAction"; table 0x00ad0c30
+0x005D5A10	Script_IsPetAttackAction	reimpl	void __cdecl(void* L)	ow::ui::isPetAttackAction + ow::app::HudWorld::petAction	Lua registration entry "IsPetAttackAction"; table 0x00ad0c30 T-0512: FUN_005D41B0, 1 for a command slot 2 (attack), nil otherwise; reimpl in ow::ui game_api.cpp via GameWorld::petAction
 0x005D65C0	Script_PickupPetAction	named	void __cdecl(void* L)		Lua registration entry "PickupPetAction"; table 0x00ad0c30
 0x005D66F0	Script_TogglePetAutocast	named	void __cdecl(void* L)		Lua registration entry "TogglePetAutocast"; table 0x00ad0c30
 0x005D67B0	Script_CastPetAction	reimpl	void __cdecl(void* L)	ow::app::SpellBar (pet bar)	Lua registration entry "CastPetAction"; table 0x00ad0c30
@@ -2915,7 +2915,7 @@ address	name	status	signature	reimpl	notes
 0x0060E4E0	Script_GetArmorPenetration	reimpl	void __cdecl(void* L)	ow::ui getArmorPenetration (stat_api.cpp)	Lua registration entry "GetArmorPenetration"; table 0x00ad21d8; matched the original on 3 characters; min(bonus(24),100) (T-0348, docs/re/paperdoll.md)
 0x0060E560	Script_GetAttackPowerForStat	reimpl	void __cdecl(void* L)	ow::ui getAttackPowerForStat (stat_api.cpp)	Lua registration entry "GetAttackPowerForStat"; table 0x00ad21d8; matched the original on 3 characters; 0x006D7070 (T-0348, docs/re/paperdoll.md)
 0x0060E630	Script_UnitGUID	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitGUID"; table 0x00ad21d8
-0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8; no object: the group record name (0x00513CB0), else the name cache 0x0067D770 (pets 0x0067EA30, not done) (T-0513)
+0x0060E740	Script_UnitName	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitName"; table 0x00ad21d8; no object: the group record name (0x00513CB0), else the name cache 0x0067D770 (pets 0x0067EA30, not done) (T-0513) T-0512: "pet" now uses the pet-name cache keyed by UNIT_FIELD_PETNUMBER (Session::petName, CMSG_PET_NAME_QUERY) through GameWorld::petName; Owhunt's "Boar" instead of the creature cache's "Mottled Boar"
 0x0060E9A0	Script_UnitPVPName	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "UnitPVPName"; table 0x00ad21d8
 0x0060EA60	Script_UnitXP	named	void __cdecl(void* L)		Lua registration entry "UnitXP"; table 0x00ad21d8
 0x0060EAE0	Script_UnitXPMax	named	void __cdecl(void* L)		Lua registration entry "UnitXPMax"; table 0x00ad21d8

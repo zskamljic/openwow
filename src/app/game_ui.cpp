@@ -208,6 +208,21 @@ std::optional<std::pair<int, int>> HudWorld::gameTime() const {
 }
 
 std::string_view HudWorld::name(const object::Object& unit) const { return Hud::nameOf(unit, *m_session); }
+
+// orig: CGUnit_C_GetDisplayName @ 0x0072A000: a pet's name is the answer to CMSG_PET_NAME_QUERY keyed by
+// UNIT_FIELD_PETNUMBER (the cache at 0x0067EA30), not the creature cache's name.
+std::string_view HudWorld::petName() const {
+    const auto& pet = m_session->pet();
+    if (!pet || pet->pet == 0) {
+        return {};
+    }
+    const auto* petObject = m_session->objects().find(pet->pet);
+    if (petObject == nullptr) {
+        return {};
+    }
+    const auto* name = m_session->petName(petObject->u32(net::uf::UNIT_FIELD_PETNUMBER), pet->pet);
+    return name != nullptr && name->found ? std::string_view(name->name) : std::string_view{};
+}
 int HudWorld::reaction(const object::Object& unit, const object::Object& other) const {
     return m_hud->reaction(unit, other, *m_session);
 }
@@ -902,6 +917,116 @@ ui::SpellCooldown HudWorld::petActionCooldown(std::size_t index) const {
         return {.enabled = false};
     }
     return {.start = seconds(start), .duration = duration / 1000.0, .enabled = enabled};
+}
+
+// orig: the tables at 0x00A1A8C0 (commands: WAIT, FOLLOW, ATTACK, DISMISS) and "PASSIVE" + 0x20 * id (modes).
+std::optional<ui::PetActionView> HudWorld::petAction(std::size_t index) const {
+    static constexpr auto kCommands = std::to_array<std::string_view>({"WAIT", "FOLLOW", "ATTACK", "DISMISS"});
+    static constexpr auto kModes = std::to_array<std::string_view>({"PASSIVE", "DEFENSIVE", "AGGRESSIVE"});
+    const auto& pet = m_session->pet();
+    if (!pet || index >= pet->actions.size()) {
+        return std::nullopt;
+    }
+    const auto action = pet->actions[index];
+    const auto id = net::petActionId(action);
+    ui::PetActionView result;
+    switch (net::petActionKind(action)) {
+    case 1:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 16:
+    case 17: {
+        if (id == 0) {
+            return std::nullopt;
+        }
+        const auto* info = m_hud->spellBar().book().find(id);
+        if (info == nullptr) {
+            return std::nullopt;
+        }
+        result.name = info->name;
+        result.subtext = info->rank;
+        result.texture = info->icon;
+        result.autoCastAllowed = net::petAutoCastAllowed(action);
+        result.autoCastEnabled = net::petAutoCastEnabled(action);
+        return result;
+    }
+    case net::pet_action::Reaction:
+        if (id >= kModes.size()) {
+            return std::nullopt;
+        }
+        result.name = "PET_MODE_" + std::string(kModes[id]);
+        result.texture = "PET_" + std::string(kModes[id]) + "_TEXTURE";
+        result.token = true;
+        result.active = pet->reactState() == id;
+        return result;
+    case net::pet_action::Command:
+        if (id >= kCommands.size()) {
+            return std::nullopt;
+        }
+        result.name = "PET_ACTION_" + std::string(kCommands[id]);
+        result.texture = "PET_" + std::string(kCommands[id]) + "_TEXTURE";
+        result.token = true;
+        result.attack = id == net::pet_action::kCommandAttack;
+        if (result.attack) {
+            const auto* petObject = m_session->objects().find(pet->pet);
+            result.active = petObject != nullptr && petObject->u64(net::uf::UNIT_FIELD_TARGET) != 0;
+        } else {
+            result.active = pet->commandState() == id;
+        }
+        return result;
+    default: return std::nullopt;
+    }
+}
+
+// orig: FUN_005D3E80: the pet's CHARMEDBY/SUMMONEDBY must be us, and the possession check must pass.
+bool HudWorld::petActionsUsable() const {
+    const auto& pet = m_session->pet();
+    if (!pet || pet->pet == 0) {
+        return false;
+    }
+    const auto* petObject = m_session->objects().find(pet->pet);
+    if (petObject == nullptr) {
+        return false;
+    }
+    std::uint64_t owner = petObject->u64(net::uf::UNIT_FIELD_CHARMEDBY);
+    if (owner == 0) {
+        owner = petObject->u64(net::uf::UNIT_FIELD_SUMMONEDBY);
+    }
+    return owner == m_session->playerGuid();
+}
+
+// orig: FUN_005D3FD0: commands and empty slots answer with the pet's usability, spells also need Spell_C_CanCast.
+bool HudWorld::petActionSlotUsable(std::size_t index) const {
+    const auto& pet = m_session->pet();
+    if (!pet || !petActionsUsable()) {
+        return false;
+    }
+    if (index >= pet->actions.size() || pet->actions[index] == 0) {
+        return true;
+    }
+    const auto action = pet->actions[index];
+    if (!net::isPetSpellAction(action)) {
+        return true;
+    }
+    const auto* info = m_hud->spellBar().book().find(net::petActionId(action));
+    const auto* petObject = m_session->objects().find(pet->pet);
+    if (info == nullptr || petObject == nullptr) {
+        return false;
+    }
+    const auto caster = unitState(*petObject);
+    return !checkUsable(*info, caster, nullptr) && !checkCast(*info, caster);
+}
+
+// orig: Script_PetHasActionBar @ 0x005D3720: PetInfo has a pet and the possession bit is clear.
+bool HudWorld::petHasActionBar() const {
+    const auto& pet = m_session->pet();
+    return pet.has_value() && pet->pet != 0;
 }
 
 int HudWorld::actionPage() const { return m_hud->spellBar().page(); }

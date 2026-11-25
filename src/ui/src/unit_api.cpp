@@ -134,14 +134,26 @@ int unitName(lua_State* L) {
         lua_pushnil(L);
         return 2;
     }
+    // orig: 0x0060E740: a unit we have answers its own name; one out of sight, its party (or raid, battleground)
+    // record's (0x00513CB0, the name SMSG_GROUP_LIST sent), else the player name cache (0x0067D770, which asks the
+    // server and answers "Unknown" until then). A pet's name comes from its own cache (0x0067EA30), the answer to
+    // CMSG_PET_NAME_QUERY keyed by UNIT_FIELD_PETNUMBER, not the creature cache's name.
+    const GameWorld* world = lua::worldOf(L);
+    if (world == nullptr) {
+        return pushNils2(L);
+    }
+    if (core::iequals(token, "pet")) {
+        const std::string_view petName = world->petName();
+        if (!petName.empty()) {
+            lua_pushlstring(L, petName.data(), petName.size());
+            lua_pushnil(L);
+            return 2;
+        }
+    }
     const std::uint64_t guid = guidOf(L, token);
     if (guid == 0 || guid == kNoUnit) {
         return pushNils2(L);
     }
-    // orig: 0x0060E740: a unit we have answers its own name; one out of sight, its party (or raid, battleground)
-    // record's (0x00513CB0, the name SMSG_GROUP_LIST sent), else the player name cache (0x0067D770, which asks the
-    // server and answers "Unknown" until then). Not done: a pet's guid goes to the pet name cache (0x0067EA30).
-    const GameWorld* world = lua::worldOf(L);
     std::string_view name;
     if (const auto* unit = unitOf(L, token)) {
         name = world->name(*unit);

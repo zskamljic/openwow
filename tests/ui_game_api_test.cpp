@@ -298,6 +298,10 @@ struct FakeWorld : ow::ui::GameWorld {
     const ow::db::Database* db = nullptr;
     ow::ui::SpellCooldown petCooldown;
     mutable std::size_t petSlot = 99;
+    std::optional<ow::ui::PetActionView> petInfo;
+    mutable std::size_t petInfoSlot = 99;
+    bool petUsable = false, petSlotUsable = false, petBar = false;
+    std::string petNameValue;
     ow::ui::ZoneTexts texts;
     std::optional<std::pair<int, int>> clock;
 
@@ -324,6 +328,14 @@ struct FakeWorld : ow::ui::GameWorld {
         petSlot = index;
         return petCooldown;
     }
+    [[nodiscard]] std::optional<ow::ui::PetActionView> petAction(std::size_t index) const override {
+        petInfoSlot = index;
+        return petInfo;
+    }
+    [[nodiscard]] bool petActionsUsable() const override { return petUsable; }
+    [[nodiscard]] bool petActionSlotUsable(std::size_t) const override { return petSlotUsable; }
+    [[nodiscard]] bool petHasActionBar() const override { return petBar; }
+    [[nodiscard]] std::string_view petName() const override { return petNameValue; }
 };
 
 } // namespace
@@ -417,6 +429,55 @@ TEST_CASE("game API: GetPetActionCooldown asks for slots 1..9 on the pet's list"
     CHECK(world.petSlot == 8);
     CHECK(ask(10) == "0.0|0.0|0");
     CHECK(world.petSlot == 8);
+}
+
+// Script_GetPetActionInfo @ 0x005D4EC0 pushes seven values; commands and modes are global-string keys and
+// "on" is the number 1. Script_IsPetAttackAction @ 0x005D5A10, GetPetActionsUsable @ 0x005D53C0,
+// GetPetActionSlotUsable @ 0x005D5400 and PetHasActionBar @ 0x005D3720 all use the client's 1/nil.
+TEST_CASE("game API: pet bar answers are Lua's 1 and nil") {
+    GameUi ui;
+    FakeWorld world;
+    ui.script->environment().world = &world;
+    const auto ask = [&](int index) {
+        return ui.eval("local a, b, c, d, e, f, g = GetPetActionInfo(" + std::to_string(index) +
+                       ") out = table.concat({tostring(a), tostring(b), tostring(c), tostring(d), "
+                       "tostring(e), tostring(f), tostring(g)}, '|')");
+    };
+    const std::string nils = "nil|nil|nil|nil|nil|nil|nil";
+    CHECK(ask(0) == nils);
+    CHECK(ask(11) == nils);
+    CHECK(world.petInfoSlot == 99); // bounds are checked before asking the world
+
+    world.petInfo = {
+        .name = "Growl",
+        .subtext = "",
+        .texture = "icon",
+        .token = false,
+        .active = true,
+        .autoCastAllowed = true,
+        .autoCastEnabled = false,
+        .attack = false,
+    };
+    CHECK(ask(1) == "Growl|nil|icon|nil|1|1|nil");
+    CHECK(world.petInfoSlot == 0);
+    CHECK(ui.eval("out = tostring(IsPetAttackAction(1)) .. '|' .. tostring(IsPetAttackAction(11))") == "nil|nil");
+
+    world.petInfo->name = "PET_ACTION_ATTACK";
+    world.petInfo->texture = "PET_ATTACK_TEXTURE";
+    world.petInfo->token = true;
+    world.petInfo->autoCastAllowed = false;
+    world.petInfo->attack = true;
+    CHECK(ask(1) == "PET_ACTION_ATTACK|nil|PET_ATTACK_TEXTURE|1|1|nil|nil");
+    CHECK(ui.eval("out = tostring(IsPetAttackAction(1))") == "1");
+
+    CHECK(ui.eval("out = tostring(GetPetActionsUsable()) .. '|' .. tostring(GetPetActionSlotUsable(2)) .. '|' .. "
+                  "tostring(PetHasActionBar())") == "nil|nil|nil");
+    world.petUsable = world.petSlotUsable = world.petBar = true;
+    CHECK(ui.eval("out = tostring(GetPetActionsUsable()) .. '|' .. tostring(GetPetActionSlotUsable(2)) .. '|' .. "
+                  "tostring(PetHasActionBar())") == "1|1|1");
+
+    world.petNameValue = "Boar";
+    CHECK(ui.eval("local name, sub = UnitName('pet') out = tostring(name) .. '|' .. tostring(sub)") == "Boar|nil");
 }
 
 // Script_IsResting 0x0060DD40 reads PLAYER_FLAGS bit 5 of the active player and pushes exactly one value:

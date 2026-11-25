@@ -992,6 +992,30 @@ int hasPetUI(lua_State* L) {
     return 2;
 }
 
+// GetPetHappiness() (orig: 0x005D3B00 with FUN_0071F390/FUN_0071F400): the hunter pet's happiness state and
+// damage percentage. The client reads POWER5 (its unit fields +0x5C, i.e. field 0x1D past the six object
+// fields) against the one-third and two-third steps of the 0..1000000 power; the table's percentages are
+// 0.75, 1.0 and 1.25 times 100 (float constant 0x009E8CC8). Without a hunter pet: nil, 0.
+int getPetHappiness(lua_State* L) {
+    const object::Object* pet = petUnit(L);
+    if (pet == nullptr || !isHunterPet(L, *pet)) {
+        lua_pushnil(L);
+        lua_pushnumber(L, 0);
+        return 2;
+    }
+    constexpr std::uint32_t kStep = 1000000 / 3; // 333333: 0x0071F400's second threshold is 2 * kStep
+    const auto power = pet->u32(uf::UNIT_FIELD_POWER5);
+    int index = 0;
+    if (power >= 2 * kStep) {
+        index = 2;
+    } else if (power >= kStep) {
+        index = 1;
+    }
+    lua_pushnumber(L, index + 1);
+    lua_pushnumber(L, 75.0 + 25.0 * static_cast<double>(index));
+    return 2;
+}
+
 constexpr auto kStatGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitStat", .func = unitStat},
     {.name = "UnitArmor", .func = unitArmor},
@@ -1035,6 +1059,7 @@ constexpr auto kStatGlobals = std::to_array<luaL_Reg>({
     {.name = "GetPowerRegen", .func = getPowerRegen},
     {.name = "HasWandEquipped", .func = hasWandEquipped},
     {.name = "HasPetUI", .func = hasPetUI},
+    {.name = "GetPetHappiness", .func = getPetHappiness},
 });
 
 } // namespace
