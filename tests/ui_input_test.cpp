@@ -355,6 +355,162 @@ TEST_CASE("ui input: the edit caret has the client's four-unit width") {
     CHECK(cursor->layout.height > 0.0f);
 }
 
+// T-0504: 0x00964550 moves a multi-line caret between visual lines, keeping its column; Shift keeps the
+// text between the old and new carets selected. A single-line box's Up is still its history.
+TEST_CASE("ui input: a multi-line edit box's Up and Down move between lines") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <EditBox name="E" multiLine="true" historyLines="1"><Size x="100" y="60"/>)" +
+                    box(0, 0) + R"(
+    <Scripts>
+      <OnCursorChanged>X = tostring(x) Y = tostring(y) W = tostring(w) H = tostring(h)</OnCursorChanged>
+    </Scripts>
+    <FontString inherits="GameFontNormal"/>
+  </EditBox>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& edit = frame(ui, "E");
+    REQUIRE(ui.vm.run("E:SetText('ab\\ncd\\nejkl') E:AddHistoryLine('old') E:SetCursorPosition(10) E:SetFocus()", "t"));
+    CHECK(edit.edit.cursor == 10);
+    CHECK(ui.global("Y") == "-2"); // two line breaks below the first line, one font height each
+
+    CHECK(input.keyDown("UP"));
+    CHECK(edit.edit.cursor == 5); // line 1 has two letters, so column 4 lands before its newline
+    CHECK(edit.text() == "ab\ncd\nejkl");
+    CHECK(ui.global("Y") == "-1");
+    CHECK(input.keyDown("UP"));
+    CHECK(edit.edit.cursor == 2);
+    CHECK(input.keyDown("UP"));
+    CHECK(edit.edit.cursor == 2); // already on the first line
+    CHECK(input.keyDown("DOWN"));
+    CHECK(edit.edit.cursor == 5);
+
+    // Shift-Up extends the selection from the caret to the line above (0x00964550's selection branch).
+    REQUIRE(ui.vm.run("E:SetCursorPosition(7)", "t"));
+    const ui::KeyModifiers shift{.shift = true};
+    CHECK(input.keyDown("UP", shift));
+    CHECK(edit.edit.cursor == 4);
+    CHECK(input.keyDown("UP", shift));
+    CHECK(edit.edit.cursor == 1);
+    CHECK(edit.edit.selStart == 1);
+    CHECK(edit.edit.selEnd == 7);
+    const ui::Region* first = edit.part("EditHighlight");
+    const ui::Region* third = edit.part("EditHighlight3");
+    REQUIRE(first != nullptr);
+    REQUIRE(third != nullptr);
+    CHECK(first->shown());
+    CHECK(third->shown());
+    CHECK(edit.part("EditHighlight2")->shown()); // the whole middle line
+
+    // Without multiLine the same key walks the history instead.
+    REQUIRE(ui.vm.run("E:SetMultiLine(false) E:SetText('')", "t"));
+    CHECK(input.keyDown("UP"));
+    CHECK(edit.text() == "old");
+    CHECK(errors(ui).empty());
+}
+
+// T-0504: 0x0048FC30 arms a drag on a press whose button is in RegisterForDrag's mask (+0x118), 0x0048F950
+// starts it after a squared movement of 0x00AC1264, and 0x0048FCE0 ends it with OnDragStop. Only the
+// OnDragStart handler's StartMoving (0x004A0A40) captures the frame for FUN_00493CE0/0x0048ABD0 to move it.
+TEST_CASE("ui input: a registered drag starts on motion, moves its frame and stops on release") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <Frame name="F" enableMouse="true" movable="true"><Size x="100" y="50"/>)" +
+                    box(10, 10) + R"(
+    <Scripts>
+      <OnDragStart>LOG = (LOG or "") .. "start " .. button .. " " .. tostring(self:IsDragging()) .. ","
+                   self:StartMoving()</OnDragStart>
+      <OnDragStop>LOG = (LOG or "") .. "stop " .. tostring(self:IsDragging()) .. ","
+                  self:StopMovingOrSizing()</OnDragStop>
+    </Scripts>
+  </Frame>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& f = frame(ui, "F");
+    REQUIRE(ui.vm.run("F:RegisterForDrag('LeftButton')", "t"));
+    CHECK_FALSE(f.dragArmed);
+    CHECK_FALSE(f.dragging);
+
+    input.mouseMove(20.0f, 20.0f);
+    CHECK(input.mouseDown(ui::MouseButton::Left));
+    CHECK(f.dragArmed);
+    CHECK_FALSE(f.dragging);
+    input.mouseMove(20.005f, 20.0f); // below the client's squared 0.0001 threshold
+    CHECK_FALSE(f.dragging);
+    CHECK(ui.script->moving() == nullptr);
+    input.mouseMove(20.2f, 20.2f);
+    CHECK(f.dragging);
+    CHECK(ui.global("LOG") == "start LeftButton 1,");
+    CHECK(ui.script->moving() == &f);
+
+    input.mouseMove(50.2f, 60.2f);
+    const auto rect = ui::layoutRect(f, kScreen);
+    REQUIRE(rect.has_value());
+    // StartMoving captures at the threshold position (0x004883C0): the 0.2 offset from the press
+    // is part of the anchor, not moved twice.
+    CHECK(rect->left == doctest::Approx(40.0f));
+    CHECK(rect->bottom == doctest::Approx(50.0f));
+    CHECK(rect->right == doctest::Approx(140.0f));
+    CHECK(rect->top == doctest::Approx(100.0f));
+
+    CHECK(input.mouseUp(ui::MouseButton::Left));
+    CHECK_FALSE(f.dragging);
+    CHECK_FALSE(f.dragArmed);
+    CHECK(ui.script->moving() == nullptr);
+    CHECK(ui.global("LOG") == "start LeftButton 1,stop nil,");
+    CHECK(errors(ui).empty());
+}
+
+// 0x0048ABD0's case 3 clamps the moved left/bottom edges against the top's clamp rect; the frame's
+// SetClampRectInsets (0x004A0310) widen that rect by how far the frame may hang past each screen edge.
+TEST_CASE("ui input: a clamped frame stops at the screen with its clamp rect insets") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <Frame name="G" enableMouse="true" movable="true" clampedToScreen="true"><Size x="100" y="50"/>)" +
+                    box(900, 700) + R"(
+    <Scripts><OnDragStart>self:StartMoving()</OnDragStart><OnDragStop>self:StopMovingOrSizing()</OnDragStop></Scripts>
+  </Frame>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    const ui::Frame& g = frame(ui, "G");
+    REQUIRE(ui.vm.run("G:RegisterForDrag('RightButton')", "t"));
+    input.mouseMove(910.0f, 710.0f);
+    CHECK(input.mouseDown(ui::MouseButton::Right));
+    input.mouseMove(911.0f, 711.0f);
+    CHECK(g.dragging); // right-button drags are independent of the left button's masks
+    input.mouseMove(1300.0f, 1300.0f);
+    const auto rect = ui::layoutRect(g, kScreen);
+    REQUIRE(rect.has_value());
+    CHECK(rect->left == doctest::Approx(924.0f));
+    CHECK(rect->bottom == doctest::Approx(718.0f));
+    CHECK(rect->right == doctest::Approx(1024.0f));
+    CHECK(rect->top == doctest::Approx(768.0f));
+
+    CHECK(input.mouseUp(ui::MouseButton::Right));
+    CHECK(errors(ui).empty());
+}
+
+// 0x00495470 only hands the press to the mouse frame or the frame holding the mouse: it never clears
+// CSimpleTop's keyboard focus (+0x78). Clicking a frame without an edit box leaves the box with the focus.
+TEST_CASE("ui input: clicking another frame does not clear an edit box's focus") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="E"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(</EditBox>
+  <Frame name="Other" enableMouse="true"><Size x="100" y="20"/>)" +
+                    box(200, 0) + R"(</Frame>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    clickAt(input, 10.0f, 10.0f);
+    CHECK(ui.script->focus() == &frame(ui, "E"));
+    clickAt(input, 210.0f, 10.0f);
+    CHECK(ui.script->focus() == &frame(ui, "E"));
+    CHECK(errors(ui).empty());
+}
+
 TEST_CASE("ui input: without an edit box's focus, keys go to the top keyboard frame") {
     UiFixture ui;
     loadXml(ui, R"(<Ui>
@@ -761,6 +917,87 @@ TEST_CASE("ui input: an edit box selects with Shift, Ctrl-A and HighlightText; c
     CHECK(e.edit.cursor == 4);
     input.keyDown("INSERT", shift);
     CHECK(e.text() == "one two three");
+}
+
+// 0x00962CC0 builds the per-byte unit table with Text_Utf8EscapeScanner and 0x00962D50 groups it: the key
+// handlers (param_4 = 1) step a colour code with its first glyph, a closer with the glyph before it and a whole
+// link as one unit. Backspace/Delete use the same unit, so they cannot leave half an escape behind (T-0504).
+TEST_CASE("ui input: edit moves and deletes step over whole escape codes") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="E"><Size x="200" y="20"/>)" +
+                    box(0, 0) + R"(<FontString/></EditBox>
+</Ui>)");
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& e = frame(ui, "E");
+    clickAt(input, 50, 10);
+    REQUIRE(ui.script->focus() == &e);
+    const auto cursor = [&] { return e.edit.cursor; };
+
+    REQUIRE(ui.vm.run("E:SetText('|cFFFF0000AB|rC') E:SetCursorPosition(0)", "t"));
+    input.keyDown("RIGHT");
+    CHECK(cursor() == 11); // |cFFFF0000 and 'A' are one unit
+    input.keyDown("RIGHT");
+    CHECK(cursor() == 14); // 'B' and the |r after it are one forward unit
+    input.keyDown("LEFT");
+    CHECK(cursor() == 11); // going back, |r joins the 'B' before it
+    const ui::KeyModifiers shift{.shift = true};
+    input.keyDown("LEFT", shift);
+    CHECK(cursor() == 0);
+    CHECK(e.edit.selStart == 0);
+    CHECK(e.edit.selEnd == 11);
+    input.keyDown("DELETE");
+    CHECK(e.text() == "B|rC");
+    REQUIRE(ui.vm.run("E:SetCursorPosition(3)", "t")); // before 'C'
+    input.keyDown("BACKSPACE");
+    CHECK(e.text() == "C");
+
+    REQUIRE(ui.vm.run("E:SetText('a|Hurl|hLINK|hz') E:SetCursorPosition(1)", "t"));
+    input.keyDown("RIGHT");
+    CHECK(cursor() == 14); // the whole |H...|hLINK|h is one unit
+    input.keyDown("LEFT");
+    CHECK(cursor() == 1);
+    input.keyDown("DELETE");
+    CHECK(e.text() == "az");
+
+    REQUIRE(ui.vm.run("E:SetText('a|Ttex|tB') E:SetCursorPosition(1)", "t"));
+    input.keyDown("RIGHT");
+    CHECK(cursor() == 9); // a texture steps with the glyph after its |t, as a link opener does
+    input.keyDown("BACKSPACE");
+    CHECK(e.text() == "a");
+    CHECK(errors(ui).empty());
+}
+
+// CSimpleEditBox_CopySelection (0x009632D0) calls 0x006BDC50 with flags 0x1500: the flag table at 0x00AD99C8
+// drops colour, link and texture codes, keeps a literal || as '|', and folds |n/CR/LF/CRLF into one LF (T-0504).
+TEST_CASE("ui input: copying from an edit box strips only the client's 0x1500 escape codes") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="UIParent" setAllPoints="true"/>
+  <EditBox name="E"><Size x="300" y="20"/>)" +
+                    box(0, 0) + R"(<FontString/></EditBox>
+</Ui>)");
+    std::string clipboard;
+    ui.script->environment().clipboardText = [&] { return clipboard; };
+    ui.script->environment().setClipboardText = [&](std::string_view text) { clipboard = text; };
+    ui::InputRouter input(*ui.script, kScreen);
+    ui::Frame& e = frame(ui, "E");
+    clickAt(input, 50, 10);
+    REQUIRE(ui.script->focus() == &e);
+    const ui::KeyModifiers ctrl{.ctrl = true};
+
+    REQUIRE(ui.vm.run("E:SetText('|cFFFF0000red|r |Hurl|hlink|h |Ttex|t || |n next')", "t"));
+    input.keyDown("A", ctrl);
+    input.keyDown("C", ctrl);
+    CHECK(clipboard == "red link  | \n next");
+    CHECK(e.text() == "|cFFFF0000red|r |Hurl|hlink|h |Ttex|t || |n next");
+
+    REQUIRE(ui.vm.run("E:SetText('a' .. string.char(13, 10) .. 'b' .. string.char(10) .. 'c')", "t"));
+    input.keyDown("A", ctrl);
+    input.keyDown("C", ctrl);
+    CHECK(clipboard == "a\nb\nc");
+    CHECK(errors(ui).empty());
 }
 
 TEST_CASE("ui input: an edit box's word deletes, kills and emacs keys; HighlightText's clamps") {

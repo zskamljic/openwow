@@ -1,9 +1,10 @@
 // An edit box's keys (orig: CSimpleEditBox::OnKeyDown 0x00967760; docs/re/ui.md "Edit box keys"): the moves, the
-// selection Shift makes, the deletes, the clipboard and the Ctrl keys. Positions are byte offsets into the text and
-// moves go one UTF-8 character at a time; the client steps over a whole escape code (|c..., |H...|h) as one unit
-// (0x00962D50, its per-byte unit table +0x2B8), which openwow does not keep yet.
+// selection Shift makes, the deletes, the clipboard and the Ctrl keys. Positions are byte offsets into the text; a
+// move/delete steps one client unit (0x00962D50's table at +0x2B8), which groups escape codes with the visible
+// character they colour or link (T-0504).
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
+#include "ow/ui/font.hpp"
 #include "ow/ui/frame_script.hpp"
 #include "ow/ui/input.hpp"
 #include "ow/ui/widget.hpp"
@@ -24,19 +25,96 @@ bool isArrowKey(std::string_view key) {
            core::iequals(key, "DOWN");
 }
 
-std::size_t previousChar(std::string_view text, std::size_t at) {
+// The client fills a per-byte table with Text_Utf8EscapeScanner's units (0x00962CC0) and 0x00962D50 groups
+// them: an opening |c/|H/|T steps together with the next visible character, a closing |r/|h/|t with the
+// character before it; with the key handlers' param_4 = 1 a whole link is one unit. HighlightText asks for
+// raw bytes instead (param_4 = 0, 0x009636A0). T-0504.
+bool isOpener(std::uint8_t kind) { return kind == 1 || kind == 5 || kind == 7; }
+bool isCloser(std::uint8_t kind) { return kind == 2 || kind == 6 || kind == 8; }
+
+// The unit boundary strictly before `at`: the client's table lookup steps back over the zero entries (the
+// bytes inside a multi-byte unit) to the previous unit's first byte. A cursor inside a unit lands on that
+// unit's start (0x00962D50).
+std::size_t unitStart(std::string_view text, std::size_t at) {
+    std::size_t start = 0;
+    for (std::size_t p = 0; p < at;) {
+        const std::size_t next = p + textUnit(text, p).length;
+        if (next >= at) {
+            break;
+        }
+        start = next;
+        p = next;
+    }
+    return start;
+}
+
+std::size_t nextUnit(std::string_view text, std::size_t at) {
+    if (at >= text.size()) {
+        return at;
+    }
+    std::size_t p = at;
+    bool insideLink = false;
+    while (p < text.size()) {
+        const TextUnit unit = textUnit(text, p);
+        std::uint8_t kind = unit.kind;
+        p += unit.length;
+        if (kind == 5) {
+            insideLink = true;
+        }
+        while (kind == 1 && p < text.size()) { // an opener and the glyph it colours are one unit
+            const TextUnit following = textUnit(text, p);
+            kind = following.kind;
+            p += following.length;
+            if (kind == 5) {
+                insideLink = true;
+            }
+        }
+        if (kind == 5 || kind == 7 || (insideLink && kind != 6)) {
+            continue;
+        }
+        while (p < text.size() && isCloser(textUnit(text, p).kind)) { // a closer joins the unit before it
+            p += textUnit(text, p).length;
+        }
+        break;
+    }
+    return p;
+}
+
+// The client's unit table marks the inside of a link with bit 31 (+0x2B8, set at |H and cleared after |h).
+bool insideLinkAt(std::string_view text, std::size_t at) {
+    bool inside = false;
+    for (std::size_t p = 0; p <= at && p < text.size();) {
+        const TextUnit unit = textUnit(text, p);
+        if (unit.kind == 5) {
+            inside = true;
+        }
+        p += unit.length;
+        if (unit.kind == 6) {
+            inside = false;
+        }
+    }
+    return inside;
+}
+
+std::size_t previousUnit(std::string_view text, std::size_t at) {
     if (at == 0) {
         return 0;
     }
-    --at;
-    while (at > 0 && core::isUtf8Continuation(text[at])) {
-        --at;
+    std::size_t p = unitStart(text, at);
+    while (p > 0) {
+        const std::uint8_t kind = textUnit(text, p).kind;
+        // A closer joins the unit before it; with param_4 = 1 every unit inside a link joins its opener.
+        if (!isCloser(kind) && (!insideLinkAt(text, p) || isOpener(kind))) {
+            break;
+        }
+        const std::size_t before = unitStart(text, p);
+        if (before == p) {
+            break;
+        }
+        p = before;
     }
-    return at;
-}
-
-std::size_t nextChar(std::string_view text, std::size_t at) {
-    return at < text.size() ? at + core::utf8Length(text, at) : at;
+    const std::size_t before = unitStart(text, p);
+    return before < p && isOpener(textUnit(text, before).kind) ? before : p;
 }
 
 // The character starting at `at` is white space (iswspace of the decoded code point, as 0x0047BD40 + _iswspace).
@@ -69,6 +147,10 @@ void stepCursor(Frame::EditBox& e, std::size_t to, std::size_t size, bool shift)
 
 } // namespace
 
+void InputRouter::stepEditCursor(Frame& edit, std::size_t to, bool shift) {
+    stepCursor(edit.edit, to, edit.text().size(), shift);
+}
+
 // The selected bytes go (orig: 0x00963260, clamped to the text, then 0x00962F90): the cursor where they began.
 void InputRouter::deleteRange(Frame& edit, std::size_t from, std::size_t to) {
     std::string& value = edit.text();
@@ -85,8 +167,10 @@ void InputRouter::deleteRange(Frame& edit, std::size_t from, std::size_t to) {
 
 void InputRouter::deleteSelection(Frame& edit) { deleteRange(edit, edit.edit.selStart, edit.edit.selEnd); }
 
-// 0x009632D0: the selection to the clipboard; a password box copies nothing (an empty string). The client passes
-// the text through 0x006BDC50 (flags 0x1500, which drops some escape codes) first: not done.
+// 0x009632D0: the selection to the clipboard; a password box copies nothing (an empty string). The client
+// filters it through 0x006BDC50 with flags 0x1500 (0x00AD99C8's table): drop |c/|r (0x100), link markup
+// (0x400) and texture markup (0x1000), turn |n/CR/LF/CRLF into one '\n' (0x200 clear) and || into '|'
+// (0x800 clear). Ordinary text is copied unchanged. T-0504.
 void InputRouter::copySelection(const Frame& edit) {
     const auto& e = edit.edit;
     const auto& set = m_script->environment().setClipboardText;
@@ -100,7 +184,26 @@ void InputRouter::copySelection(const Frame& edit) {
     const std::string_view text = edit.text();
     const std::size_t from = std::min(e.selStart, text.size());
     const std::size_t to = std::clamp(e.selEnd, from, text.size());
-    set(text.substr(from, to - from));
+    std::string copied;
+    copied.reserve(to - from);
+    for (std::size_t at = from; at < to;) {
+        const TextUnit unit = textUnit(text, at);
+        const std::size_t length = std::min(unit.length, to - at); // the filter stops at the selection's end
+        switch (unit.kind) {
+        case 1: // |cAARRGGBB
+        case 2: // |r
+        case 5: // |H...|h
+        case 6: // |h
+        case 7: // |T...|t
+        case 8: // |t
+            break;
+        case 3: copied += '\n'; break;
+        case 4: copied += '|'; break;
+        default: copied.append(text.substr(at, length)); break;
+        }
+        at += length;
+    }
+    set(copied);
 }
 
 // 0x00965ED0 -> 0x00965CE0 for each character: a tab is four spaces, other control characters are dropped (a line
@@ -139,22 +242,22 @@ void InputRouter::insertTyped(Frame& edit, std::string_view text) {
 
 namespace {
 
-// The word and line moves step a character at a time while a test holds, as the client's loops do.
+// The word and line moves step one unit at a time while a test holds, as the client's loops do.
 void stepWhile(Frame::EditBox& e, std::string_view text, bool forward, bool shift,
                bool (*test)(std::string_view, std::size_t)) {
     if (forward) {
         while (e.cursor < text.size() && test(text, e.cursor)) {
-            stepCursor(e, nextChar(text, e.cursor), text.size(), shift);
+            stepCursor(e, nextUnit(text, e.cursor), text.size(), shift);
         }
     } else {
         while (e.cursor > 0 && test(text, e.cursor)) {
-            stepCursor(e, previousChar(text, e.cursor), text.size(), shift);
+            stepCursor(e, previousUnit(text, e.cursor), text.size(), shift);
         }
     }
 }
 
 // The tests stepWhile asks at the cursor: the character before it (going back) or at it (going forward).
-bool spaceBefore(std::string_view text, std::size_t at) { return spaceAt(text, previousChar(text, at)); }
+bool spaceBefore(std::string_view text, std::size_t at) { return spaceAt(text, previousUnit(text, at)); }
 bool wordBefore(std::string_view text, std::size_t at) { return !spaceBefore(text, at); }
 bool wordAfter(std::string_view text, std::size_t at) { return !spaceAt(text, at); }
 bool spaceAfter(std::string_view text, std::size_t at) { return spaceAt(text, at); }
@@ -163,8 +266,8 @@ bool notLineAfter(std::string_view text, std::size_t at) { return text[at] != '\
 bool always(std::string_view /*text*/, std::size_t /*at*/) { return true; }
 
 // The cursor moves (orig: Left 0x00964000, Right 0x00963D80, a word left 0x00964050 and right 0x00963E40, the
-// line's start 0x00964200 and end 0x009642E0, the text's 0x009643C0 and 0x00964480). Each steps a character at a
-// time, as the client's; without Shift a selection that is left is cleared at the end.
+// line's start 0x00964200 and end 0x009642E0, the text's 0x009643C0 and 0x00964480). Each steps one client unit at
+// a time; without Shift a selection that is left is cleared at the end.
 void moveCursor(Frame& edit, InputRouter::CursorMove move, bool shift) {
     using Move = InputRouter::CursorMove;
     auto& e = edit.edit;
@@ -173,12 +276,12 @@ void moveCursor(Frame& edit, InputRouter::CursorMove move, bool shift) {
     switch (move) {
     case Move::Left:
         if (e.cursor > 0) {
-            stepCursor(e, previousChar(text, e.cursor), text.size(), shift);
+            stepCursor(e, previousUnit(text, e.cursor), text.size(), shift);
         }
         break;
     case Move::Right:
         if (e.cursor < text.size()) {
-            stepCursor(e, nextChar(text, e.cursor), text.size(), shift);
+            stepCursor(e, nextUnit(text, e.cursor), text.size(), shift);
         }
         break;
     case Move::WordLeft:
@@ -224,22 +327,22 @@ void InputRouter::deleteText(Frame& edit, TextDelete what) {
     std::size_t from = e.cursor;
     std::size_t to = e.cursor;
     switch (what) {
-    case TextDelete::Back: from = previousChar(text, to); break;
-    case TextDelete::Forward: to = nextChar(text, from); break;
+    case TextDelete::Back: from = previousUnit(text, to); break;
+    case TextDelete::Forward: to = nextUnit(text, from); break;
     case TextDelete::WordBack:
-        while (from > 0 && spaceAt(text, previousChar(text, from))) {
-            from = previousChar(text, from);
+        while (from > 0 && spaceAt(text, previousUnit(text, from))) {
+            from = previousUnit(text, from);
         }
-        while (from > 0 && !spaceAt(text, previousChar(text, from))) {
-            from = previousChar(text, from);
+        while (from > 0 && !spaceAt(text, previousUnit(text, from))) {
+            from = previousUnit(text, from);
         }
         break;
     case TextDelete::WordForward:
         while (to < text.size() && spaceAt(text, to)) {
-            to = nextChar(text, to);
+            to = nextUnit(text, to);
         }
         while (to < text.size() && !spaceAt(text, to)) {
-            to = nextChar(text, to);
+            to = nextUnit(text, to);
         }
         break;
     case TextDelete::ToEnd:
@@ -252,8 +355,8 @@ void InputRouter::deleteText(Frame& edit, TextDelete what) {
 
 // The keys an edit box with the focus acts on (orig: CSimpleEditBox::OnKeyDown 0x00967760); it keeps every other
 // one from the frames below it, except an arrow pressed without Alt in a box with ignoreArrows (ChatFrame's), which
-// goes on to the key bindings. Its text comes through text(), as the client's OnChar. Not yet: Up and Down in a
-// multi-line box (0x00964550).
+// goes on to the key bindings. Its text comes through text(), as the client's OnChar. Up and Down move by visual
+// line in a multi-line box (0x00964550).
 bool InputRouter::editKey(Frame& edit, std::string_view key, KeyModifiers modifiers) {
     if (edit.edit.ignoreArrows && !modifiers.alt && isArrowKey(key)) {
         return false;
@@ -326,7 +429,7 @@ void InputRouter::editNamedKey(Frame& edit, std::string_view key, KeyModifiers m
             copySelection(edit);
         }
     } else if (is("UP") || is("DOWN")) {
-        historyKey(edit, is("UP"));
+        historyKey(edit, is("UP"), shift);
     }
 }
 

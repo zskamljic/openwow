@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <span>
 #include <utility>
@@ -98,26 +99,28 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
     }
 }
 
+// The client's loose files first, then the archives: FrameXML.toc, FrameScript::RunFile, SimpleHTML's
+// file= and the other UI reads pass flags 1 to SFile_OpenFile (0x00424B50), and FUN_00424780 checks its
+// scanned disk index before falling back to SFile_LookupFile (0x00460EA0 -> 0x0045FA10). T-0413,
+// docs/re/vfs.md. SimpleHTML's tos.html and the like live loose under Data/<locale>/.
+std::optional<std::string> readUiFile(const vfs::FileSystem& fs, std::string_view path) {
+    std::vector<std::uint8_t> bytes;
+    if (auto loose = fs.readLoose(path)) {
+        bytes = std::move(*loose);
+    } else if (auto data = fs.read(path)) {
+        bytes = std::move(*data);
+    } else {
+        return std::nullopt;
+    }
+    const auto chars = core::asChars(std::span<const std::uint8_t>(bytes));
+    return std::string(chars.begin(), chars.end());
+}
+
 } // namespace
 
 Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOptions options, ScriptVm vm)
-    // The client's loose files first, then the archives: FrameXML.toc, FrameScript::RunFile, SimpleHTML's
-    // file= and the other UI reads pass flags 1 to SFile_OpenFile (0x00424B50), and FUN_00424780 checks its
-    // scanned disk index before falling back to SFile_LookupFile (0x00460EA0 -> 0x0045FA10). T-0413,
-    // docs/re/vfs.md. SimpleHTML's tos.html and the like live loose under Data/<locale>/.
     : m_fs(&fs), m_cvars(options.cvars != nullptr ? options.cvars : &m_ownCVars),
-      m_reader([&fs](std::string_view path) -> std::optional<std::string> {
-          std::vector<std::uint8_t> bytes;
-          if (auto loose = fs.readLoose(path)) {
-              bytes = std::move(*loose);
-          } else if (auto data = fs.read(path)) {
-              bytes = std::move(*data);
-          } else {
-              return std::nullopt;
-          }
-          const auto chars = core::asChars(std::span<const std::uint8_t>(bytes));
-          return std::string(chars.begin(), chars.end());
-      }),
+      m_reader([&fs](std::string_view path) -> std::optional<std::string> { return readUiFile(fs, path); }),
       m_registry(frameTypes(options.game)), m_vm(std::move(vm)), m_fonts(m_reader),
       m_script(FrameScript::create(m_vm, m_registry)) {
     if (options.game) {
@@ -188,6 +191,24 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
     };
     m_script->textCaret = [this](const FontSpec& font, std::string_view text, std::size_t at, float scale) {
         return m_fonts.caretX(font, text, at, m_pixelsPerUnit * scale);
+    };
+    m_script->textLayout = [this](const FontSpec& font, std::string_view text, float wrapWidth, float scale,
+                                  TextLayout& out) {
+        const float perUnit = m_pixelsPerUnit * scale;
+        if (!m_fonts.layout(font, text, perUnit, wrapWidth, out)) {
+            return false;
+        }
+        // The frame script works in UI units; the renderer keeps its own pixel layout (T-0504).
+        for (auto& glyph : out.glyphs) {
+            glyph.x = static_cast<int>(std::lround(static_cast<float>(glyph.x) / perUnit));
+        }
+        for (auto& line : out.lines) {
+            line.width = static_cast<int>(std::lround(static_cast<float>(line.width) / perUnit));
+        }
+        out.px = static_cast<int>(std::lround(static_cast<float>(out.px) / perUnit));
+        out.lineStep = static_cast<int>(std::lround(static_cast<float>(out.lineStep) / perUnit));
+        out.height = static_cast<int>(std::lround(static_cast<float>(out.height) / perUnit));
+        return true;
     };
     m_loader = std::make_unique<FrameXmlLoader>(m_reader, m_registry, *m_script, options.debugLevel);
     m_debugLevel = options.debugLevel;

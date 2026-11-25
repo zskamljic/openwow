@@ -25,6 +25,9 @@ class FrameScript;
 enum class MouseButton : std::uint8_t { Left, Right, Middle, Button4, Button5 };
 // "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5": what the handlers get.
 [[nodiscard]] std::string_view mouseButtonName(MouseButton button);
+/// The bit "LeftButton"/"RightButton"/"MiddleButton"/"Button4"/"Button5"/"Any" has in the masks; 0 for
+/// anything else (RegisterForClicks, RegisterForDrag).
+[[nodiscard]] std::uint8_t parseMouseButtonMask(std::string_view name);
 
 // The modifier keys held with a key (the client asks its keyboard state, 0x0047D230: 0/1 shift, 2/3 ctrl, 4/5 alt).
 struct KeyModifiers {
@@ -79,16 +82,19 @@ private:
     void deleteText(Frame& edit, TextDelete what);
     void deleteRange(Frame& edit, std::size_t from, std::size_t to);
     void deleteSelection(Frame& edit);
+    static void stepEditCursor(Frame& edit, std::size_t to, bool shift);
     void copySelection(const Frame& edit);
     void paste(Frame& edit);
     void insertTyped(Frame& edit, std::string_view text);
-    void historyKey(Frame& edit, bool up);
+    void historyKey(Frame& edit, bool up, bool shift);
+    void lineMove(Frame& edit, int direction, bool shift);
     void recallHistoryLine(Frame& edit, std::optional<std::string_view> line);
 
     FrameScript* m_script;  // never null
     const Screen* m_screen; // never null
     float m_x = -1.0f;
     float m_y = -1.0f;
+    MouseButton m_dragButton = MouseButton::Left; ///< the button whose press armed the current drag
     Frame* m_hovered = nullptr;
     Frame* m_pressed = nullptr; // the frame holding the mouse: the first press's, until no button is held
     std::uint8_t m_held = 0;    // the buttons down, one bit per MouseButton

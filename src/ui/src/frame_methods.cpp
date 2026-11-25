@@ -11,6 +11,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/core/utf8.hpp"
 #include "ow/ui/font.hpp"
+#include "ow/ui/input.hpp"
 #include "ow/ui/layout.hpp"
 
 #include <algorithm>
@@ -451,6 +452,12 @@ int getSize(lua_State* L) {
     return 2;
 }
 
+// Script_IsDragging 0x0049E0B0: the frame's CSimpleFrame +0x120, 1 or nil (regions never drag).
+int objectIsDragging(lua_State* L) {
+    const auto* frame = dynamic_cast<const Frame*>(&self(L));
+    lua::pushFlag(L, frame != nullptr && frame->dragging);
+    return 1;
+}
 constexpr std::array<luaL_Reg, 35> kObjectMethods{
     luaL_Reg{.name = "SetSize", .func = setSize},
     luaL_Reg{.name = "GetSize", .func = getSize},
@@ -458,7 +465,7 @@ constexpr std::array<luaL_Reg, 35> kObjectMethods{
     luaL_Reg{.name = "StopAnimating", .func = objectStopAnimating},
     luaL_Reg{.name = "CreateAnimationGroup", .func = objectCreateAnimationGroup},
     luaL_Reg{.name = "GetAnimationGroups", .func = objectGetAnimationGroups},
-    luaL_Reg{.name = "IsDragging", .func = returnNil},
+    luaL_Reg{.name = "IsDragging", .func = objectIsDragging},
     luaL_Reg{.name = "GetName", .func = getName},
     luaL_Reg{.name = "GetObjectType", .func = getObjectType},
     luaL_Reg{.name = "IsObjectType", .func = isObjectType},
@@ -1205,6 +1212,32 @@ int getResizable(lua_State* L) {
     lua::pushFlag(L, frameSelf(L).resizable);
     return 1;
 }
+// RegisterForDrag("LeftButton", ...) (orig: Script_RegisterForDrag 0x004A0E20 -> the mask at frame +0x118;
+// no arguments clears it, as in 0x00A0E20's first branch).
+int registerForDrag(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    frame.dragMask = 0;
+    for (int i = 2; i <= lua_gettop(L); ++i) {
+        frame.dragMask |= parseMouseButtonMask(luaL_checkstring(L, i));
+    }
+    return 0;
+}
+// Script_StartMoving 0x004A0A40: the flag 0x100 is checked and the top's capture +0xD0C set to the frame;
+// Script_StopMovingOrSizing 0x004A0C20 clears that capture, but only when this frame owns it.
+int startMoving(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (!frame.movable) {
+        return lua::raise(L, "Frame %s is not movable", displayName(frame));
+    }
+    owner(L).startMoving(frame);
+    return 0;
+}
+int stopMovingOrSizing(lua_State* L) {
+    if (owner(L).moving() == &frameSelf(L)) {
+        owner(L).stopMoving();
+    }
+    return 0;
+}
 int setClampedToScreen(lua_State* L) {
     frameSelf(L).clampedToScreen = lua_toboolean(L, 2) != 0;
     return 0;
@@ -1395,7 +1428,7 @@ int getBoundsRect(lua_State* L) {
 }
 
 // SetClampRectInsets(left, right, top, bottom) (orig: 0x004A0310) and its getter: how far past its
-// edges a clamped frame may go. Kept; the clamp itself is not applied yet.
+// edges a clamped frame may go. Applied by the moving capture in InputRouter::moveFrame (T-0504).
 int setClampRectInsets(lua_State* L) {
     Frame& frame = frameSelf(L);
     for (int i = 0; i < 4; ++i) {
@@ -1493,7 +1526,7 @@ constexpr std::array<luaL_Reg, 65> kFrameMethods{
     luaL_Reg{.name = "IsMovable", .func = getMovable},
     luaL_Reg{.name = "SetResizable", .func = setResizable},
     luaL_Reg{.name = "IsResizable", .func = getResizable},
-    luaL_Reg{.name = "RegisterForDrag", .func = accept},
+    luaL_Reg{.name = "RegisterForDrag", .func = registerForDrag},
     luaL_Reg{.name = "SetToplevel", .func = setToplevel},
     luaL_Reg{.name = "IsToplevel", .func = isToplevel},
     luaL_Reg{.name = "Raise", .func = accept},
@@ -1502,8 +1535,8 @@ constexpr std::array<luaL_Reg, 65> kFrameMethods{
     luaL_Reg{.name = "IsClampedToScreen", .func = isClampedToScreen},
     luaL_Reg{.name = "SetHitRectInsets", .func = setHitRectInsets},
     luaL_Reg{.name = "GetHitRectInsets", .func = getHitRectInsets},
-    luaL_Reg{.name = "StartMoving", .func = accept},
-    luaL_Reg{.name = "StopMovingOrSizing", .func = accept},
+    luaL_Reg{.name = "StartMoving", .func = startMoving},
+    luaL_Reg{.name = "StopMovingOrSizing", .func = stopMovingOrSizing},
     luaL_Reg{.name = "SetUserPlaced", .func = accept},
     luaL_Reg{.name = "SetMinResize", .func = accept},
     luaL_Reg{.name = "SetMaxResize", .func = accept},
@@ -1851,7 +1884,8 @@ template <bool Frame::EditBox::* Flag> int getEditFlagOne(lua_State* L) {
     return 1;
 }
 // SetMultiLine(on) (orig: 0x00975B30 -> 0x00965F20): Up and Down move between lines instead of through the history.
-// The client also sets its text's wrap and height then; our box still lays its text out on one line.
+// The client also wraps the box's FontString and gives it the box's height; our FontString already wraps to the
+// resolved box width, and the edit box's caret and selection follow those visual lines (T-0504).
 // SetAltArrowKeyMode(on) (orig: 0x00976890 -> 0x00962C30): the ignoreArrows flag.
 template <bool Frame::EditBox::* Flag> int setEditKeyFlag(lua_State* L) {
     frameSelf(L).edit.*Flag = lua_toboolean(L, 2) != 0;

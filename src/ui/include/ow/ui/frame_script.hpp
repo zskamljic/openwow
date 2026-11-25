@@ -216,6 +216,9 @@ public:
     /// the blink is on (half a second each way).
     [[nodiscard]] float editPrefixWidth(const Frame& edit, const Region& shown, std::size_t at) const;
     void updateEditLook(Frame& edit) const;
+    /// 0x00965D70: split a selection across the box's three highlight textures.
+    void updateEditSelection(Frame& edit, Region& shown, const std::array<Region*, 3>& parts, float height,
+                             float step) const;
 
     /// The global string `name` names when there is one ("LOGIN" -> _G.LOGIN, how a text attribute is read),
     /// else `name` itself.
@@ -291,6 +294,40 @@ public:
         std::function<std::optional<float>(const FontSpec& font, std::string_view text, std::size_t at, float scale)>;
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like textSize
     TextCaretFn textCaret;
+    /// A FontString's layout in UI units, for an edit box's wrapped lines and selection (T-0504). Unset:
+    /// the edit box falls back to its '\n' bytes.
+    using TextLayoutFn =
+        std::function<bool(const FontSpec& font, std::string_view text, float wrapWidth, float scale, TextLayout& out)>;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like textSize
+    TextLayoutFn textLayout;
+    /// A visual line's byte span in an edit box's text and its width in UI units (T-0504).
+    struct EditLineSpan {
+        std::size_t firstByte = 0, endByte = 0;
+        float width = 0.0f;
+    };
+    /// Where a byte offset draws: its visual line and its x from that line's left, in UI units.
+    struct EditPoint {
+        std::size_t line = 0;
+        float x = 0.0f;
+    };
+    [[nodiscard]] std::vector<EditLineSpan> editLines(const Frame& edit) const;
+    [[nodiscard]] EditPoint editPointAt(const Frame& edit, std::size_t at) const;
+    /// StartMoving/StopMovingOrSizing (0x004A0A40/0x004A0C20): the frame the top's capture moves, or none.
+    /// Changing it does not run scripts; the drag handler does that (T-0504). The origin is the mouse the
+    /// router last reported, as Script_StartMoving reads the top's mouse (0x004883C0).
+    void startMoving(Frame& frame) {
+        m_moving = &frame;
+        m_moveX = environment().mouseX;
+        m_moveY = environment().mouseY;
+    }
+    void stopMoving() { m_moving = nullptr; }
+    [[nodiscard]] Frame* moving() const noexcept { return m_moving; }
+    [[nodiscard]] float moveOriginX() const noexcept { return m_moveX; }
+    [[nodiscard]] float moveOriginY() const noexcept { return m_moveY; }
+    void advanceMoveOrigin(float x, float y) noexcept {
+        m_moveX = x;
+        m_moveY = y;
+    }
     /// The FontString's text size after its text or font changed (SetText, SetFont, the XML load).
     void updateTextSize(Region& region) const;
     /// Shows the button's texture for its state (normal, pushed, disabled) and a check button's check for
@@ -447,6 +484,8 @@ private:
     Environment m_environment;
     FrameFactory* m_frameFactory = nullptr;
     Frame* m_focus = nullptr;
+    Frame* m_moving = nullptr;
+    float m_moveX = 0.0f, m_moveY = 0.0f;
     /// CreateFrame and the other globals every UI has (orig table 0x00AF5848).
     void registerFrameGlobals();
     /// The video options and sound drivers both UIs register (orig: 0x0054EC00, 0x00985EA0).

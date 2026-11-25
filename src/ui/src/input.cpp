@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <tuple>
 #include <utility>
 
@@ -62,9 +63,41 @@ void raise(const FrameRegistry& registry, Frame& frame) {
     }
 }
 
+// A frame moved by the top's capture (FUN_00493CE0 -> FUN_0048E9C0 -> FUN_0048ABD0, case 3 at
+// 0x0048AD1B): delta mouse units become offsets in the frame's own scale. A clamped frame is kept inside
+// the screen plus its SetClampRectInsets (the top's clamp rect at FUN_0048ABD0 +0x1A..+0x1D).
+void moveFrame(Frame& frame, const Screen& screen, float dx, float dy) {
+    const auto before = LayoutPass(screen).screenRect(frame);
+    if (!before) {
+        return;
+    }
+    if (frame.clampedToScreen) {
+        const auto& inset = frame.clampInsets; // left, right, top, bottom
+        dx = std::clamp(dx, -before->left - inset[0], screen.width + inset[1] - before->right);
+        dy = std::clamp(dy, -before->bottom - inset[3], screen.height + inset[2] - before->top);
+    }
+    if (dx == 0.0f && dy == 0.0f) {
+        return;
+    }
+    const float scale = effectiveScale(frame);
+    frame.translate(dx / scale, dy / scale);
+}
+
 } // namespace
 
 std::string_view mouseButtonName(MouseButton button) { return kMouseButtonNames[std::to_underlying(button)]; }
+
+std::uint8_t parseMouseButtonMask(std::string_view name) {
+    if (core::iequals(name, "Any")) {
+        return 0x1F;
+    }
+    for (std::size_t i = 0; i < kMouseButtonNames.size(); ++i) {
+        if (core::iequals(name, kMouseButtonNames[i])) {
+            return static_cast<std::uint8_t>(1U << i);
+        }
+    }
+    return 0;
+}
 
 namespace {
 
@@ -135,11 +168,39 @@ void InputRouter::setHovered(Frame* frame, bool motion) {
     }
 }
 
+// orig: CSimpleTop_OnMouseMove 0x004945A0 and CSimpleFrame_MouseMoveCheck 0x0048F950 (docs/re/ui.md).
+// With a capture (StartMoving/drag) only the captured frame is moved; the normal enter/leave dispatch is
+// skipped. An armed drag starts at squared movement 0x00AC1264 = 0.0001 from its press position, runs
+// OnDragStart and clears the remembered press position (+0x128/+0x12C).
 void InputRouter::mouseMove(float x, float y) {
     m_x = x;
     m_y = y;
     m_script->environment().mouseX = x;
     m_script->environment().mouseY = y;
+
+    if (Frame* moving = m_script->moving()) {
+        moveFrame(*moving, *m_screen, x - m_script->moveOriginX(), y - m_script->moveOriginY());
+        m_script->advanceMoveOrigin(x, y);
+        return;
+    }
+
+    if (Frame* pressed = m_pressed; pressed != nullptr && pressed->dragArmed && !pressed->dragging) {
+        const float dx = x - pressed->dragX;
+        const float dy = y - pressed->dragY;
+        if (dx * dx + dy * dy >= 0.0001f) {
+            pressed->dragging = true;
+            pressed->dragX = 0.0f;
+            pressed->dragY = 0.0f;
+            lua_State* L = m_script->state();
+            const std::string_view name = mouseButtonName(m_dragButton);
+            lua_pushlstring(L, name.data(), name.size());
+            m_script->run(*pressed, "OnDragStart", 1);
+            if (m_script->moving() != nullptr) {
+                return;
+            }
+        }
+    }
+
     setHovered(frameAt(x, y), true);
 }
 
@@ -159,6 +220,14 @@ bool InputRouter::mouseDown(MouseButton button) {
     if (Frame* top = toplevelOf(*frame)) {
         raise(m_script->registry(), *top);
     }
+    const std::uint8_t bit = buttonBit(button);
+    if ((frame->dragMask & bit) != 0) {
+        frame->dragArmed = true;
+        frame->dragging = false;
+        frame->dragX = m_x;
+        frame->dragY = m_y;
+        m_dragButton = button;
+    }
     lua_State* L = m_script->state();
     const std::string_view name = mouseButtonName(button);
     lua_pushlstring(L, name.data(), name.size());
@@ -175,18 +244,31 @@ bool InputRouter::mouseDown(MouseButton button) {
     return true;
 }
 
-// orig: CSimpleTop_OnMouseUp @ 0x004947A0, CSimpleButton_OnMouseUp @ 0x0096FB60 (docs/re/ui.md): OnMouseUp on
-// the frame holding the mouse, which lets go once no button is held; a PUSHED button clicks when the mouse is
-// on it and that release is registered, and goes NORMAL on any release (the other button's later is no click).
-// Not done: dragging (the frame's drag mask), the 300 ms double-click window (SDL's click count instead).
+// orig: CSimpleTop_OnMouseUp @ 0x004947A0, CSimpleFrame_OnMouseUp @ 0x0048FCE0 and CSimpleButton_OnMouseUp
+// @ 0x0096FB60 (docs/re/ui.md): a release in the drag mask ends a drag with OnDragStop (vtable +0xBC) and
+// returns 1 without OnMouseUp; else OnMouseUp on the frame holding the mouse, which lets go once no button is
+// held. A PUSHED button clicks when the mouse is on it and that release is registered, and goes NORMAL on any
+// release. Not done: the 300 ms double-click window (SDL's click count instead).
 bool InputRouter::mouseUp(MouseButton button, bool doubleClick) {
-    m_held &= static_cast<std::uint8_t>(~buttonBit(button));
+    const std::uint8_t bit = buttonBit(button);
+    m_held &= static_cast<std::uint8_t>(~bit);
     Frame* frame = m_pressed;
     if (m_held == 0) {
         m_pressed = nullptr;
     }
     if (frame == nullptr) {
         return m_hovered != nullptr;
+    }
+    if (frame->dragging && (frame->dragMask & bit) != 0) {
+        frame->dragging = false;
+        frame->dragArmed = false;
+        frame->dragX = 0.0f;
+        frame->dragY = 0.0f;
+        m_script->run(*frame, "OnDragStop", 0);
+        if (m_script->moving() == frame) {
+            m_script->stopMoving();
+        }
+        return true;
     }
     lua_State* L = m_script->state();
     const std::string_view name = mouseButtonName(button);
@@ -266,11 +348,47 @@ bool InputRouter::keyUp(std::string_view key) {
     return true;
 }
 
-// UP and DOWN: a single-line box's history; a multi-line box moves a line (0x00964550): not yet.
-void InputRouter::historyKey(Frame& edit, bool up) {
+// UP and DOWN: a single-line box's history; a multi-line box moves a visual line (0x00964550).
+void InputRouter::historyKey(Frame& edit, bool up, bool shift) {
     if (!edit.edit.multiLine) {
         recallHistoryLine(edit, up ? edit.edit.history.previous() : edit.edit.history.next());
+        return;
     }
+    lineMove(edit, up ? -1 : 1, shift);
+}
+
+// 0x00964550: the current line's index among the FontString's wrapped lines, clamp it to one step,
+// measure the distance from the line's start to the caret (0x00962EA0), then convert that width back
+// into a byte offset on the new line (0x00962D50). Shift extends the selection instead of clearing it.
+void InputRouter::lineMove(Frame& edit, int direction, bool shift) {
+    const auto lines = m_script->editLines(edit);
+    if (lines.empty()) {
+        return;
+    }
+    const FrameScript::EditPoint point = m_script->editPointAt(edit, edit.edit.cursor);
+    const std::size_t target =
+        std::clamp(static_cast<int>(point.line) + direction, 0, static_cast<int>(lines.size()) - 1);
+    if (target == point.line) {
+        return;
+    }
+    const std::string_view text = edit.text();
+    const std::size_t at = lines[target].firstByte;
+    std::size_t best = at;
+    float bestDistance = std::abs(m_script->editPointAt(edit, at).x - point.x);
+    const std::size_t last = std::min(lines[target].endByte, text.size());
+    for (std::size_t i = at;;) {
+        const float x = m_script->editPointAt(edit, i).x;
+        const float distance = std::abs(x - point.x);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = i;
+        }
+        if (i == last) {
+            break;
+        }
+        i += core::utf8Length(text, i);
+    }
+    InputRouter::stepEditCursor(edit, best, shift);
 }
 
 // A history line into the box (orig: 0x00966580): when it differs from the text (case and all), the text goes and

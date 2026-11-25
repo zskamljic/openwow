@@ -93,6 +93,7 @@ struct EscapeCode {
     std::string_view replacement;
     std::optional<TextPiece> piece;
     std::optional<std::uint32_t> color; // a |c code's RRGGBB, or 0xFFFFFFFF for |r
+    std::uint8_t kind = 0;              // Text_Utf8EscapeScanner's code (TextUnit::kind)
 };
 int hexDigit(char c) {
     if (c >= '0' && c <= '9') {
@@ -120,7 +121,7 @@ EscapeCode escapeCode(std::string_view text, std::size_t at) {
             }
             argb = (argb << 4) | static_cast<std::uint32_t>(digit);
         }
-        return {.length = 10, .replacement = {}, .piece = std::nullopt, .color = argb & 0xFFFFFFu};
+        return {.length = 10, .replacement = {}, .piece = std::nullopt, .color = argb & 0xFFFFFFu, .kind = 1};
     }
     if (text[at + 1] == 'H') { // |H<link>|h opens a link: skip to its |h
         const auto end = text.find("|h", at + 2);
@@ -129,13 +130,27 @@ EscapeCode escapeCode(std::string_view text, std::size_t at) {
             .replacement = {},
             .piece = std::nullopt,
             .color = std::nullopt,
+            .kind = 5,
         };
     }
     if (code == 'r') { // |r ends a colour
-        return {.length = 2, .replacement = {}, .piece = std::nullopt, .color = 0xFFFFFFFFu};
+        return {.length = 2, .replacement = {}, .piece = std::nullopt, .color = 0xFFFFFFFFu, .kind = 2};
     }
     if (code == 'h') { // |h closes a link's text, leaving the colour alone
-        return {.length = 2, .replacement = {}, .piece = std::nullopt, .color = std::nullopt};
+        return {.length = 2, .replacement = {}, .piece = std::nullopt, .color = std::nullopt, .kind = 6};
+    }
+    if (text[at + 1] == 'T') { // |T<file>|t is an inline texture, like a link's |H: the client skips it
+        const auto end = text.find("|t", at + 2);
+        return {
+            .length = end == std::string_view::npos ? 2 : end + 2 - at,
+            .replacement = {},
+            .piece = std::nullopt,
+            .color = std::nullopt,
+            .kind = 7,
+        };
+    }
+    if (code == 't') {
+        return {.length = 2, .replacement = {}, .piece = std::nullopt, .color = std::nullopt, .kind = 8};
     }
     if (code == 'n') {
         return {
@@ -143,6 +158,7 @@ EscapeCode escapeCode(std::string_view text, std::size_t at) {
             .replacement = {},
             .piece = TextPiece{.kind = TextPiece::Kind::Newline, .codepoint = 0, .color = 0xFFFFFFFFu},
             .color = std::nullopt,
+            .kind = 3,
         };
     }
     if (code == '4' && (at + 2 == text.size() || text[at + 2] < '0' || text[at + 2] > '9')) {
@@ -155,12 +171,32 @@ EscapeCode escapeCode(std::string_view text, std::size_t at) {
             .replacement = {},
             .piece = TextPiece{.kind = TextPiece::Kind::Glyph, .codepoint = char32_t{'|'}, .color = 0xFFFFFFFFu},
             .color = std::nullopt,
+            .kind = 4,
         };
     }
     return {};
 }
 
 } // namespace
+
+TextUnit textUnit(std::string_view text, std::size_t at) {
+    if (at >= text.size()) {
+        return {};
+    }
+    if (text[at] == '\n') {
+        return {.kind = 3, .length = 1};
+    }
+    if (text[at] == '\r') {
+        return {.kind = 3, .length = at + 1 < text.size() && text[at + 1] == '\n' ? 2u : 1u};
+    }
+    if (text[at] == '|' && at + 1 < text.size()) {
+        const EscapeCode code = escapeCode(text, at);
+        if (code.length > 0) {
+            return {.kind = code.kind, .length = code.length};
+        }
+    }
+    return {.kind = 0, .length = std::max<std::size_t>(core::decodeUtf8(text, at).length, 1)};
+}
 
 std::string resolvePluralText(std::string_view text) {
     // One pass over the original text, as 0x00482110: a chosen form is copied into the result but not
@@ -211,7 +247,8 @@ void splitText(std::string_view text, std::vector<TextPiece>& out) {
         }
         const std::size_t at = current.at;
         if (current.text[at] == '\n') {
-            out.push_back({.kind = TextPiece::Kind::Newline, .codepoint = 0, .color = currentColor});
+            out.push_back(
+                {.kind = TextPiece::Kind::Newline, .codepoint = 0, .color = currentColor, .byte = current.at});
             ++current.at;
             continue;
         }
@@ -224,8 +261,12 @@ void splitText(std::string_view text, std::vector<TextPiece>& out) {
                     currentColor = *code.color;
                     current.at = at + code.length;
                 } else if (code.piece) {
-                    out.push_back(
-                        {.kind = code.piece->kind, .codepoint = code.piece->codepoint, .color = currentColor});
+                    out.push_back({
+                        .kind = code.piece->kind,
+                        .codepoint = code.piece->codepoint,
+                        .color = currentColor,
+                        .byte = current.at,
+                    });
                     current.at = at + code.length;
                 } else {
                     current.at = at + code.length;
@@ -235,7 +276,8 @@ void splitText(std::string_view text, std::vector<TextPiece>& out) {
         }
         const auto cp = core::decodeUtf8(current.text, at);
         if (cp.value != core::kReplacementCharacter) {
-            out.push_back({.kind = TextPiece::Kind::Glyph, .codepoint = cp.value, .color = currentColor});
+            out.push_back(
+                {.kind = TextPiece::Kind::Glyph, .codepoint = cp.value, .color = currentColor, .byte = current.at});
         }
         current.at = at + std::max<std::size_t>(cp.length, 1);
     }
@@ -401,7 +443,8 @@ int fontPixelSize(const FontSpec& spec, float pixelsPerUnit) {
 // for THICK) and its kerning with the next; the last adds its left bearing and its bitmap, widened by
 // the outline. Code points the font has no glyph for add nothing.
 int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line,
-                           std::span<const std::uint32_t> colors, std::vector<TextLayout::Glyph>* placed) {
+                           std::span<const std::uint32_t> colors, std::vector<TextLayout::Glyph>* placed,
+                           std::span<const std::size_t> bytes) {
     const int outline = outlineStart(spec.outline);
     const int thick = spec.outline == FontOutline::Thick ? 1 : 0;
     const int shadow = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * pixelsPerUnit)) : 0;
@@ -416,7 +459,12 @@ int FontMeasure::lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPe
         }
         pen += last ? last->advance + thick + f.kern(px, lastCode, c) : shadow + outline;
         if (placed != nullptr) {
-            placed->push_back({.codepoint = c, .x = pen, .color = i < colors.size() ? colors[i] : 0xFFFFFFFFu});
+            placed->push_back({
+                .codepoint = c,
+                .x = pen,
+                .color = i < colors.size() ? colors[i] : 0xFFFFFFFFu,
+                .byte = i < bytes.size() ? bytes[i] : 0,
+            });
         }
         last = g;
         lastCode = c;
@@ -598,8 +646,8 @@ struct LineScan {
 
 template <typename WidthFn>
 LineScan scanLine(const std::vector<TextPiece>& pieces, std::size_t at, int limit, bool& breakFlag, bool wordOnly,
-                  std::vector<char32_t>& line, std::vector<std::uint32_t>& colors, std::vector<char32_t>& candidate,
-                  WidthFn width) {
+                  std::vector<char32_t>& line, std::vector<std::uint32_t>& colors, std::vector<std::size_t>& bytes,
+                  std::vector<char32_t>& candidate, WidthFn width) {
     std::size_t remembered = 0;
     std::size_t i = at;
     char32_t prev = 0;
@@ -620,6 +668,7 @@ LineScan scanLine(const std::vector<TextPiece>& pieces, std::size_t at, int limi
         // A single glyph wider than the line cannot be split; keep it and let the next one wrap.
         line.push_back(c);
         colors.push_back(pieces[i].color);
+        bytes.push_back(pieces[i].byte);
         prev = c;
         ++i;
     }
@@ -630,12 +679,13 @@ bool canLayout(const FontSpec& spec, float pixelsPerUnit) {
     return !spec.file.empty() && spec.height > 0.0f && pixelsPerUnit > 0.0f;
 }
 
-template <typename Finish> std::size_t finishLine(const std::vector<TextPiece>& pieces, std::size_t at, Finish finish) {
-    finish();
+template <typename Finish>
+std::size_t finishLine(const std::vector<TextPiece>& pieces, std::size_t at, std::size_t end, Finish finish) {
+    finish(end);
     if (at < pieces.size() && pieces[at].kind == TextPiece::Kind::Newline) {
         ++at;
         if (at == pieces.size()) {
-            finish(); // a trailing line break leaves an empty line, as before
+            finish(end); // a trailing line break leaves an empty line, as before
         }
     }
     return at;
@@ -668,15 +718,25 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
     const int limit = wrapWidth > 0.0f ? static_cast<int>((wrapWidth + 1.0f) * pixelsPerUnit) : 0;
     std::vector<char32_t>& line = m_line;
     std::vector<std::uint32_t>& colors = m_lineColors;
+    std::vector<std::size_t>& bytes = m_lineBytes;
     line.clear();
     colors.clear();
-    const auto finish = [&] {
+    bytes.clear();
+    // `start`/`end` are piece indices: the line owns [start, end), so a caret at pieces[end].byte
+    // draws on the next line (or at the newline's own byte, just after this line's last glyph).
+    const auto finish = [&](std::size_t start, std::size_t end) {
         TextLayout::Line done{.first = out.glyphs.size()};
-        done.width = lineWidth(*f, spec, px, pixelsPerUnit, line, colors, &out.glyphs);
+        done.width = lineWidth(*f, spec, px, pixelsPerUnit, line, colors, &out.glyphs, bytes);
         done.count = out.glyphs.size() - done.first;
+        done.firstByte = start < pieces.size() ? pieces[start].byte : text.size();
+        done.endByte = end < pieces.size() ? pieces[end].byte : text.size();
+        if (done.endByte <= done.firstByte && end == pieces.size() && done.count > 0) {
+            done.endByte = text.size();
+        }
         out.lines.push_back(done);
         line.clear();
         colors.clear();
+        bytes.clear();
     };
     // The client scans a line glyph by glyph and remembers the last legal break before it fills
     // (orig: FUN_006C1D40 @ 0x006C1D40). A break is an offset in the piece stream; the byte flag
@@ -691,26 +751,30 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
     std::size_t at = 0;
     while (at < pieces.size()) {
         if (pieces[at].kind == TextPiece::Kind::Newline) {
-            finish();
+            finish(at, at);
             ++at;
             continue;
         }
         line.clear();
         colors.clear();
+        bytes.clear();
         const auto width = [&](const std::vector<char32_t>& value) {
             return lineWidth(*f, spec, px, pixelsPerUnit, value, {}, nullptr);
         };
-        const LineScan scan = scanLine(pieces, at, limit, breakFlag, wordOnly, line, colors, m_candidate, width);
+        const LineScan scan = scanLine(pieces, at, limit, breakFlag, wordOnly, line, colors, bytes, m_candidate, width);
         if (!scan.overflow) {
-            at = finishLine(pieces, scan.end, finish);
+            at = finishLine(pieces, at, scan.end, [&](std::size_t end) { finish(at, end); });
             continue;
         }
+        std::size_t end = scan.end;
         if (scan.remembered != 0) {
             line.resize(scan.remembered);
             colors.resize(scan.remembered);
+            bytes.resize(scan.remembered);
+            end = at + scan.remembered;
         }
-        finish();
-        at = scan.remembered != 0 ? at + scan.remembered : scan.end;
+        finish(at, end);
+        at = end;
         while (at < pieces.size() && pieces[at].kind == TextPiece::Kind::Glyph && isSpace(pieces[at].codepoint)) {
             ++at; // the client skips whitespace at the start of the next line
         }

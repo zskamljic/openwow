@@ -51,10 +51,12 @@ struct TextLayout {
         char32_t codepoint = 0;
         int x = 0;                        // pixels from the line's left edge
         std::uint32_t color = 0xFFFFFFFF; // 0xRRGGBB from a |c escape; white: the font's own colour
+        std::size_t byte = 0;             // the glyph's first byte in the unescaped text (T-0504)
     };
     struct Line {
-        int width = 0;                    // pixels, as measure() counts them
-        std::size_t first = 0, count = 0; // into glyphs
+        int width = 0;                          // pixels, as measure() counts them
+        std::size_t first = 0, count = 0;       // into glyphs
+        std::size_t firstByte = 0, endByte = 0; // the line's span in the unescaped text (T-0504)
     };
     int px = 0;       // the font's pixel height on this screen
     int lineStep = 0; // pixels from one line's top to the next's: px plus the spacing
@@ -69,6 +71,7 @@ struct TextPiece {
     Kind kind = Kind::Glyph;
     char32_t codepoint = 0;           // a Glyph's
     std::uint32_t color = 0xFFFFFFFF; // the current |c colour (0xRRGGBB) for this piece
+    std::size_t byte = 0;             // its first byte in the unescaped text (T-0504)
 };
 
 // The GX font's pixel height for `spec` on a screen with `pixelsPerUnit` pixels per UI unit: the
@@ -110,7 +113,8 @@ private:
     struct Face;
     Face* face(std::string_view file);
     static int lineWidth(Face& f, const FontSpec& spec, int px, float pixelsPerUnit, std::span<const char32_t> line,
-                         std::span<const std::uint32_t> colors, std::vector<TextLayout::Glyph>* placed = nullptr);
+                         std::span<const std::uint32_t> colors, std::vector<TextLayout::Glyph>* placed = nullptr,
+                         std::span<const std::size_t> bytes = {});
 
     FileReader m_reader;
     // By file (any case), null: unreadable.
@@ -120,6 +124,7 @@ private:
     std::vector<TextPiece> m_pieces;
     std::vector<char32_t> m_line;
     std::vector<std::uint32_t> m_lineColors; // each laid-out glyph's |c colour, parallel to m_line
+    std::vector<std::size_t> m_lineBytes;    // each laid-out glyph's byte offset, parallel to m_line
     std::vector<char32_t> m_candidate;
     TextLayout m_measured; // measure()'s
 };
@@ -128,6 +133,15 @@ private:
 // 0x00482110 and Text_ResolvePluralForm 0x00481FC0): the |4 singular/plural choice is written into
 // the stored string, which is what GetText answers. Other codes are copied unchanged.
 [[nodiscard]] std::string resolvePluralText(std::string_view text);
+
+// The client's scanner reads one display-text unit at a time (orig: Text_Utf8EscapeScanner 0x006BD5A0):
+// kind 0 is an ordinary UTF-8 character, 1 `|cAARRGGBB`, 2 `|r`, 3 a line break (`\n`, `\r`, `\r\n`, `|n`),
+// 4 `||`, 5 `|H...|h`, 6 `|h`, 7 `|T...|t` and 8 `|t`. `length` is the bytes that unit consumes. T-0504.
+struct TextUnit {
+    std::uint8_t kind = 0;
+    std::size_t length = 1;
+};
+[[nodiscard]] TextUnit textUnit(std::string_view text, std::size_t at);
 
 // Splits `text` into glyphs and line breaks, applying |cAARRGGBB and |r to each piece's colour and
 // dropping link (|H...|h, |h) codes; "||" is a literal bar and "|n" or "\n" a new line. "|4a:b;" keeps

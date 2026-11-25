@@ -102,6 +102,15 @@ void ScriptObject::setPoint(FramePoint point, const Anchor& anchor) {
     }
 }
 
+void ScriptObject::translate(float x, float y) {
+    for (auto& slot : m_points) {
+        if (slot) {
+            slot->x += x;
+            slot->y += y;
+        }
+    }
+}
+
 void ScriptObject::clearPoint(FramePoint point) {
     auto& slot = m_points[std::to_underlying(point)];
     if (slot && slot->relativeTo != nullptr) {

@@ -108,6 +108,9 @@ public:
     /// Sets one anchor (SetPoint), replacing what that point had. The anchors are set only through these
     /// three, which keep each object's list of the objects anchored relative to it.
     void setPoint(FramePoint point, const Anchor& anchor);
+    /// Moves every own anchor by (x, y) in this object's scale, leaving the relatives and points alone
+    /// (the client's MoveFrame through CLayoutFrame_SetPoint, 0x0048A5F0).
+    void translate(float x, float y);
     void clearPoint(FramePoint point);
     void clearPoints();
     [[nodiscard]] const std::optional<Anchor>& point(FramePoint p) const { return m_points[std::to_underlying(p)]; }
@@ -372,6 +375,12 @@ public:
     /// release (clickUp) or press (clickDown) clicks a button; "LeftButtonUp" by default.
     std::uint8_t clickUp = 1;
     std::uint8_t clickDown = 0;
+    /// RegisterForDrag: the buttons (same bit order as RegisterForClicks) whose press arms a drag
+    /// (orig: CSimpleFrame +0x118, 0x0048FC30). The press is remembered at dragX/dragY (+0x128/+0x12C);
+    /// 0x0048F950 starts the drag once the mouse has moved more than 0.01 UI units from it.
+    std::uint8_t dragMask = 0;
+    bool dragArmed = false, dragging = false;
+    float dragX = 0.0f, dragY = 0.0f;
     /// An edit box's own state (orig: CSimpleEditBox). `text` is its text; its FontString shows it.
     struct EditBox {
         std::size_t cursor = 0; ///< a byte offset into the text, at a character's start

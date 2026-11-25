@@ -669,10 +669,9 @@ void FrameScript::editCursorChanged(Frame& edit) {
         return;
     }
     const float height = std::max(shown->font.height, 1.0f);
-    const std::size_t before = core::utf8Floor(edit.text(), edit.edit.cursor);
-    const auto lines = static_cast<float>(std::ranges::count(std::string_view(edit.text()).substr(0, before), '\n'));
-    lua_pushnumber(state(), editPrefixWidth(edit, *shown, edit.edit.cursor));
-    lua_pushnumber(state(), -lines * height);
+    const EditPoint point = editPointAt(edit, edit.edit.cursor);
+    lua_pushnumber(state(), point.x);
+    lua_pushnumber(state(), -static_cast<float>(point.line) * (height + shown->font.spacing));
     lua_pushnumber(state(), kEditCursorWidth);
     lua_pushnumber(state(), height);
     run(edit, "OnCursorChanged", 4);
@@ -727,6 +726,82 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
     }
 }
 
+// The client's wrapped lines for an edit box come from its FontString's layout (0x00966710's line array at
+// +0x308). Our layout carries byte offsets now; the fallback is the '\n' bytes alone.
+namespace {
+
+bool laidEdit(const FrameScript& script, const Frame& edit, TextLayout& out) {
+    const Region* shown = edit.part("FontString");
+    if (shown == nullptr || edit.edit.password || !script.textLayout) {
+        return false;
+    }
+    const float wrap = std::max(shown->layout.width, edit.layout.width);
+    return script.textLayout(shown->font, edit.text(), wrap, effectiveScale(*shown), out) && !out.lines.empty();
+}
+
+} // namespace
+
+std::vector<FrameScript::EditLineSpan> FrameScript::editLines(const Frame& edit) const {
+    std::vector<EditLineSpan> lines;
+    TextLayout laid;
+    if (laidEdit(*this, edit, laid)) {
+        for (const TextLayout::Line& line : laid.lines) {
+            lines.push_back(
+                {.firstByte = line.firstByte, .endByte = line.endByte, .width = static_cast<float>(line.width)});
+        }
+        return lines;
+    }
+    std::size_t start = 0;
+    const std::string_view text = edit.text();
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\n') {
+            lines.push_back({.firstByte = start, .endByte = i});
+            start = i + 1;
+        }
+    }
+    lines.push_back({.firstByte = start, .endByte = text.size()});
+    return lines;
+}
+
+FrameScript::EditPoint FrameScript::editPointAt(const Frame& edit, std::size_t at) const {
+    at = std::min(at, edit.text().size());
+    TextLayout laid;
+    if (laidEdit(*this, edit, laid)) {
+        std::size_t index = laid.lines.size() - 1;
+        for (std::size_t i = 0; i < laid.lines.size(); ++i) {
+            if (at < laid.lines[i].endByte || i + 1 == laid.lines.size()) {
+                index = i;
+                break;
+            }
+        }
+        const TextLayout::Line& line = laid.lines[index];
+        auto x = static_cast<float>(line.width);
+        for (std::size_t g = line.first; g < line.first + line.count; ++g) {
+            if (laid.glyphs[g].byte >= at) {
+                x = static_cast<float>(laid.glyphs[g].x);
+                break;
+            }
+        }
+        if (at <= line.firstByte) {
+            x = 0.0f;
+        }
+        return {.line = index, .x = x};
+    }
+    const std::string_view text = edit.text();
+    const std::size_t lastBreak = at > 0 ? text.rfind('\n', at - 1) : std::string_view::npos;
+    const std::size_t start = lastBreak == std::string_view::npos ? 0 : lastBreak + 1;
+    const std::size_t line = static_cast<std::size_t>(std::ranges::count(text.substr(0, at), '\n'));
+    const Region* shown = edit.part("FontString");
+    if (shown == nullptr) {
+        return {.line = line, .x = 0.0f};
+    }
+    float x = editPrefixWidth(edit, *shown, at) - editPrefixWidth(edit, *shown, start);
+    if (x <= 0.0f && at > start) {
+        x = static_cast<float>(at - start); // no font host: keep the byte column, as the client does for ASCII
+    }
+    return {.line = line, .x = x};
+}
+
 // Where the caret or a selection edge stands before byte `at` of the box's text (one '*' a character in a password
 // box): the pen position of the glyph there (textCaret), in the FontString's units; 0 for none or when nothing
 // measures.
@@ -753,6 +828,54 @@ float FrameScript::editPrefixWidth(const Frame& edit, const Region& shown, std::
     return size ? size->first : 0.0f;
 }
 
+// 0x00965D70: the first texture takes the selection's first line, the second lines strictly
+// between the first and the last (hidden when they are neighbours), the third the last line.
+void FrameScript::updateEditSelection(Frame& edit, Region& shown, const std::array<Region*, 3>& parts, float height,
+                                      float step) const {
+    const std::size_t size = edit.text().size();
+    const std::size_t from = std::min(edit.edit.selStart, size);
+    const std::size_t to = std::min(edit.edit.selEnd, size);
+    if (to <= from) {
+        return;
+    }
+    const auto lines = editLines(edit);
+    std::size_t first = lines.size();
+    std::size_t last = lines.size();
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (first == lines.size() && from <= lines[i].endByte) {
+            first = i;
+        }
+        if (to <= lines[i].endByte) {
+            last = i;
+            break;
+        }
+    }
+    if (first >= lines.size() || last >= lines.size()) {
+        return;
+    }
+    const auto place = [&](Region* part, std::size_t line, std::size_t begin, std::size_t end) {
+        if (part == nullptr || end <= begin) {
+            return;
+        }
+        part->setShown(true);
+        part->setPoint(FramePoint::Left, Anchor{
+                                             .relativeTo = &shown,
+                                             .relativePoint = FramePoint::Left,
+                                             .x = editPointAt(edit, begin).x,
+                                             .y = -static_cast<float>(line) * step,
+                                         });
+        part->layout.width = std::max(editPointAt(edit, end).x - editPointAt(edit, begin).x, 0.0f);
+        part->layout.height = height;
+    };
+    if (first == last) {
+        place(parts[0], first, from, to);
+    } else {
+        place(parts[0], first, from, lines[first].endByte);
+        place(parts[1], first + 1, lines[first + 1].firstByte, lines[last].firstByte);
+        place(parts[2], last, lines[last].firstByte, to);
+    }
+}
+
 // The cursor is the edit box's OVERLAY texture (the fifth region it makes, T-0218), four units wide and the
 // font's height, at the end of the text before the cursor. A selection on the line is the first highlight texture
 // (0x00967020's layer update, seen in the original: LEFT to the FontString's LEFT at the width before the selection,
@@ -763,19 +886,14 @@ void FrameScript::updateEditLook(Frame& edit) const {
         return;
     }
     const float height = std::max(shown->font.height, 1.0f);
-    if (Region* highlight = edit.part("EditHighlight")) {
-        const std::size_t size = edit.text().size();
-        const std::size_t from = std::min(edit.edit.selStart, size);
-        const std::size_t to = std::min(edit.edit.selEnd, size);
-        highlight->setShown(to > from);
-        if (to > from) {
-            const float left = editPrefixWidth(edit, *shown, from);
-            highlight->setPoint(FramePoint::Left,
-                                Anchor{.relativeTo = shown, .relativePoint = FramePoint::Left, .x = left});
-            highlight->layout.width = std::max(editPrefixWidth(edit, *shown, to) - left, 0.0f);
-            highlight->layout.height = height;
+    const float step = height + shown->font.spacing;
+    const std::array parts{edit.part("EditHighlight"), edit.part("EditHighlight2"), edit.part("EditHighlight3")};
+    for (Region* part : parts) {
+        if (part != nullptr) {
+            part->setShown(false);
         }
     }
+    updateEditSelection(edit, *shown, parts, height, step);
     Region* cursor = edit.part("EditCursor");
     if (cursor == nullptr) {
         return;
@@ -786,10 +904,12 @@ void FrameScript::updateEditLook(Frame& edit) const {
     if (!cursor->shown()) {
         return;
     }
+    const EditPoint point = editPointAt(edit, edit.edit.cursor);
     cursor->setPoint(FramePoint::Left, Anchor{
                                            .relativeTo = shown,
                                            .relativePoint = FramePoint::Left,
-                                           .x = editPrefixWidth(edit, *shown, edit.edit.cursor),
+                                           .x = point.x,
+                                           .y = -static_cast<float>(point.line) * step,
                                        });
     cursor->layout.width = kEditCursorWidth;
     cursor->layout.height = height;

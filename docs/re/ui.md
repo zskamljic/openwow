@@ -340,8 +340,8 @@ point on its side (left: TOPLEFT, LEFT, BOTTOMLEFT; lists at 0x009EA83C..0x009EA
 relative's rectangle plus the offset times the object's effective scale. Failing that (0x00488BE0): the
 other edge minus the size (when the size is not 0), else the centre minus half the size, else - no size -
 the centre mirrored from the other edge. A frame with clamp-to-screen (flag 0x1000) is then pushed back
-inside its insets (not done yet). Getters divide by the effective scale (scale times every ancestor's; a
-region uses its frame's).
+inside its insets (T-0504: applied by our moving capture too, using SetClampRectInsets). Getters divide by the
+effective scale (scale times every ancestor's; a region uses its frame's).
 
 **The size**: GetWidth (0x0049D3B0) returns the explicit width; only when that is 0 does it resolve the
 rectangle. A Texture's SetTexture gives it its image's size synchronously (checked live: a 16x16 file reads
@@ -752,9 +752,19 @@ runs. What it does, and where it comes from:
   clicks (CSimpleButton down 0x0096FA80, up 0x0096FB60). A click: a check button flips first, so OnClick reads
   the new state; then PreClick, OnClick, PostClick(button, down); the second click of a double click runs
   OnDoubleClick instead when the button has one.
+- **Dragging and moving (T-0504)**: RegisterForDrag (0x004A0E20) fills the frame's button mask at +0x118; a press
+  whose button is in it arms the drag (+0x11C, press point +0x128/+0x12C, CSimpleFrame 0x0048FC30) and squared
+  movement >= 0x00AC1264 = 0.0001 starts it (+0x120, OnDragStart(button), 0x0048F950). A release of a registered
+  button runs OnDragStop and returns 1 without OnMouseUp (0x0048FCE0). IsDragging reads +0x120. StartMoving
+  (Script_StartMoving 0x004A0A40, only when the frame has the movable flag 0x100) captures that frame and the
+  mouse (0x00494060); the top's mouse move (0x004945A0) translates it by the mouse delta in its own scale
+  (FUN_00493CE0 -> 0x0048E9C0 -> 0x0048ABD0 case 3) and clamps it to the screen with SetClampRectInsets
+  (0x004A0310). StopMovingOrSizing clears the capture only if this frame owns it (0x004A0C20). Clicking
+  elsewhere never clears the top's keyboard focus (mouse down 0x00495470).
 - **Keys**: with an edit box's focus the box takes every key: ENTER, ESCAPE, TAB and SPACE run OnEnterPressed,
-  OnEscapePressed, OnTabPressed, OnSpacePressed; BACKSPACE, DELETE, LEFT, RIGHT, HOME, END edit and move by whole
-  UTF-8 characters, UP and DOWN step through the history (below). Typed text goes in at the cursor within letters= (characters), SetMaxBytes and numeric= (digits),
+  OnEscapePressed, OnTabPressed, OnSpacePressed; BACKSPACE, DELETE, LEFT, RIGHT, HOME, END edit and move by the
+  client's unit (below); UP and DOWN step through the history or a multi-line box's visual lines (below).
+  Typed text goes in at the cursor within letters= (characters), SetMaxBytes and numeric= (digits),
   then OnTextChanged(true) and OnChar(text). Without one, OnKeyDown(key) goes to the top shown frame with
   `enableKeyboard=` (AccountLogin answers ESCAPE and ENTER), OnKeyUp to the same frame. An edit box that hides
   with the focus loses it (OnEditFocusLost), after its OnHide and its children's (CSimpleEditBox::OnFrameHide
@@ -775,8 +785,8 @@ runs. What it does, and where it comes from:
   vertical offset by line, and its width and height in UI units (T-0515). Our edit boxes run the handler as soon
   as the caret moves, without a layer-update queue. This is what gives FrameXML's scrolling edit boxes the
   `cursorOffset`/`cursorHeight` their `ScrollingEdit_OnUpdate` reads; without it each script error drew a second
-  error from UIPanelTemplates.lua:365. Not yet: the selection (HighlightText), history lines, multi-line boxes,
-  autoFocus on show.
+  error from UIPanelTemplates.lua:365. Selection, history, multi-line caret/selection and escape units are in
+  (T-0395/T-0392/T-0504); autoFocus on show is not yet (T-0288).
 
 **Edit-box text scrolling (T-0388).** CSimpleEditBox keeps a visible byte range at `+0x2D0` (first byte) and
 `+0x2D4` (count), with the caret's byte offset at `+0x2F4`. Its OnUpdate (0x00967670, blinking at `+0x2FC` only
@@ -1100,8 +1110,8 @@ ignoreArrows, which SetAltArrowKeyMode sets too (0x00962C30).
 - **ignoreArrows**: an arrow pressed without Alt (0x0047D230(4) and (5), left and right Alt) is not handled: the
   handler returns 0 and the key goes on to the bindings. ChatFrameEditBoxTemplate has `ignoreArrows="true"`, so in
   the chat box the plain arrows turn and move the character and Alt-Left/Right move the cursor.
-- **Up and Down** in a single-line box bring back history lines; in a multi-line box they move a line (0x00964550,
-  not done: T-0504).
+- **Up and Down** in a single-line box bring back history lines; in a multi-line box they move one visual line,
+  keeping the column where wrapping allows, and Shift extends the selection (0x00964550, T-0504).
 - **The keys** (T-0395; key codes 0x202 Backspace, 0x204-0x207 Left/Up/Right/Down, 0x208 Insert, 0x209 Delete,
   0x20A Home, 0x20B End; Ctrl is `0x00963510`, Shift `0x009634E0`): Left/Right a character (`0x00964000`,
   `0x00963D80`), with Ctrl a word (`0x00964050`, `0x00963E40`: the white space next to the cursor, then the word);
@@ -1110,16 +1120,23 @@ ignoreArrows, which SetAltArrowKeyMode sets too (0x00962C30).
   of these takes the selection instead when there is one. Shift-Delete cuts, Shift-Insert pastes, Ctrl-Insert
   copies. Ctrl with a letter: A selects all, B/F are Left/Right, C copies, X cuts, V pastes, D deletes forward,
   K and U delete to the end and the start (`0x00963C90`, `0x00963C60`, whatever is selected), W is Ctrl-Backspace,
-  N/P the next and previous history line (in a multi-line box too). Moves step one character at a time, and the
-  client steps over a whole escape code (`0x00962D50`, its per-byte unit table +0x2B8); openwow steps UTF-8
-  characters.
+  N/P the next and previous history line (in a multi-line box too). The moves and deletes step one client unit,
+  not one character: `FUN_00962CC0` builds a per-byte table (0x00962D50 is the mover at +0x2B8) from
+  `Text_Utf8EscapeScanner` 0x006BD5A0, whose kinds are 0 = UTF-8 glyph, 1 `|cAARRGGBB`, 2 `|r`, 3 line break,
+  4 `||`, 5 `|H...|h`, 6 `|h`, 7 `|T...|t`, 8 `|t`. With the key handlers' `param_4 = 1` an opener (`|c`, `|H`,
+  `|T`) steps together with the visible character after it, a closer (`|r`, `|h`, `|t`) with the one before it,
+  and a whole link is one unit; HighlightText asks for raw bytes (`param_4 = 0`, 0x009636A0). Openwow uses the
+  same grouping through `textUnit` (T-0504).
 - **The selection** is bytes [+0x2E4, +0x2E8), 0, 0 for none. Shift with a move: an empty selection starts at the
   cursor, then each step moves the end the cursor is at (`0x009631A0`); a move without Shift clears it. Typing or
   pasting replaces it (`0x00965960`), a delete takes it (`0x00963260` -> `0x00962F90`: the cursor where it
   began). HighlightText(start = 0, end = -1) (`0x00976080` -> `0x00963140`): numbers truncated, start clamped to
   the text, an end below 0, past the text or before start is the end.
-- **The clipboard**: copy (`0x009632D0`) puts the selected bytes on it (a password box an empty string; the
-  client first drops some escape codes through `0x006BDC50` flags 0x1500, not done); paste (`0x00965ED0` ->
+- **The clipboard**: copy (`0x009632D0`) puts the selected bytes on it (a password box an empty string), first
+  filtering them through `FUN_006BDC50` with flags 0x1500 (T-0504). The flag table at 0x00AD99C8 is indexed by
+  the scanner's kind: 0x100 for `|c`/`|r`, 0x200 a line break, 0x400 a link, 0x800 `||`, 0x1000 a texture;
+  0x1500 therefore drops colour, link and texture markup, folds `|n`/CR/LF/CRLF into one '\n' and a literal
+  `||` into '|', and leaves ordinary text alone. Paste (`0x00965ED0` ->
   `0x00965CE0` a character at a time) types a tab as four spaces, drops other control characters (keeps `\n` in a
   multi-line box) and doubles `|`. openwow: `FrameScript::Environment::clipboardText` / `setClipboardText`, SDL's
   clipboard in the app.
@@ -1129,7 +1146,10 @@ ignoreArrows, which SetAltArrowKeyMode sets too (0x00962C30).
   font's height. The caret and the selection's edges stand at the **pen position** of the glyph there, not at the
   prefix's measured width (which ends at the last glyph's bitmap): on the 1920x1200 login screen "hello world"
   selected 2..7 is x 15.36 width 27.52, the caret at 7 is 42.88 (the prefix "hello w" measures 43.52), the same in
-  openwow (`FontMeasure::caretX`) for six selections. Multi-line selection boxes: T-0504.
+  openwow (`FontMeasure::caretX`) for six selections. Multi-line boxes (T-0504): wrapped lines come from
+  `FontMeasure::layout` (which keeps each glyph's byte offset), Up/Down follow the visual line (0x00964550), and
+  a selection spanning lines draws the first highlight from its start, any middle ones across whole lines and the
+  last to its end (`HighlightText`/the layer update 0x00965D70); the caret's y follows its line.
 - **The history** is a ring of `historyLines=` / SetHistoryLines slots (+0x310 their number, +0x318 the array, eight
   bytes each: the text and its taint) and one cursor (+0x314) that is where AddHistoryLine writes and also the
   line last recalled (AddHistoryLine 0x00964690: slot = text, cursor = cursor + 1 mod size). Up (0x00966670) takes
@@ -1420,7 +1440,8 @@ the client's order (children before parent), and the glue API the shipped GlueXM
   M2 renderer's transparent batch order and two-texture batches, which the login background needs to look
   like the original's (T-0298, T-0299). The character screen lists, selects and enters the world (above) but
   draws no character model, and the realm list, create, delete and rename are not wired; the interim front end
-  is still the default (T-0361). No dragging, moving, sizing or clamping to the screen yet.
+  is still the default (T-0361). Drag, StartMoving/StopMovingOrSizing and clamping to the screen are in (T-0504);
+  sizing (the frame's sizing flag and OnSizeChanged from a drag) is not.
 - The **game** UI (`Interface\FrameXML`) is drawn over the world and takes the input first (`openwow --login`,
   T-0326; "The world's input"); PlayerFrame and TargetFrame read the units (T-0327, "Units"), but there are
   no portraits or auras yet, and the minimap draws only its terrain (T-0340, docs/re/minimap.md); chat is ChatFrame1's (T-0329, docs/re/chat-frame.md). Animation groups and their scripts run from
