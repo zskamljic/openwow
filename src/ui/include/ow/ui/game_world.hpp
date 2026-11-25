@@ -571,6 +571,12 @@ public:
     virtual void acceptGroup(std::uint32_t /*flags*/) {}
     /// The party table (SMSG_GROUP_LIST) and its settings, as the Lua API reads them.
     [[nodiscard]] virtual std::span<const net::PartyMember> partyMembers() const { return {}; }
+    /// Party_IsSelfOrMember (0x0052D310), including our own guid when a group exists. The name colours
+    /// (0x00521BF0) and the spell click's FLAGS_2 0x1000 ask this; default: no group state.
+    [[nodiscard]] virtual bool isGroupMember(std::uint64_t /*guid*/) const { return false; }
+    /// FriendList_FindFriendByNameGuid (0x006B3510, via 0x00521BF0): the friend-list cyan name colour.
+    /// openwow keeps no contact list; a world with one can answer here.
+    [[nodiscard]] virtual bool isFriend(std::uint64_t /*guid*/) const { return false; }
     [[nodiscard]] virtual std::uint64_t partyLeader() const { return 0; }
     [[nodiscard]] virtual std::uint8_t partyLootMethod() const { return 3; }
     [[nodiscard]] virtual std::uint64_t partyLootMaster() const { return 0; }

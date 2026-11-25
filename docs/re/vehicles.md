@@ -159,7 +159,9 @@ this account, so in-vehicle Lua was not re-checked; the 2026-11-17 capture remai
 
 `CGPlayer_C_InteractNpc` (`0x006DDBB0`) tries the spell click after every other NPC branch (UNIT_NPC_FLAGS
 `0x4000..0x800000` first): `0x0071C570` - flag `0x01000000`, not `UNIT_FIELD_FLAGS_2 & 0x2000`, and with
-`UNIT_FIELD_FLAGS_2 & 0x1000` only for a unit of our party or raid (`0x0052C8C0`, `0x00573200`; none in openwow).
+`UNIT_FIELD_FLAGS_2 & 0x1000` only for a unit of our party or raid (`0x0052C8C0`, `0x00573200`). T-0497 passes
+`Session::isGroupMember(target)` into `client::unitInteraction`, including a charm/created-by fallback; the four
+party slots stand in for a raid (openwow has no separate raid table).
 
 ## Checked in game (2026-11-17)
 

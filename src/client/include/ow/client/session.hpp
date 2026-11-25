@@ -574,6 +574,12 @@ public:
     [[nodiscard]] bool partyIsRaid() const { return m_groupListWasRaid; }
     [[nodiscard]] std::size_t partyCount() const;
     [[nodiscard]] const net::PartyMember* partyMember(std::uint64_t guid) const;
+    /// Party_IsSelfOrMember (0x0052D310) and its raid sibling (0x005726F0): self or one of the four party slots.
+    /// openwow has no separate raid-member table, so raids are the party slots from SMSG_GROUP_LIST.
+    [[nodiscard]] bool isGroupMember(std::uint64_t guid) const;
+    /// The same test for a unit that may be a charm or summon of a group member (the original walks CHARMEDBY
+    /// and CREATEDBY before asking the group table).
+    [[nodiscard]] bool isGroupMember(const object::Object& unit) const;
     /// A member's record from SMSG_PARTY_MEMBER_STATS(_FULL) (orig: the group record 0x00513C30 the handler
     /// 0x006CF9B0 updates); null for a guid not in the group or never sent. Kept per member while in the group.
     [[nodiscard]] const net::PartyMemberStats* partyMemberStats(std::uint64_t guid) const;

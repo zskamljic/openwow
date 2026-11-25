@@ -193,6 +193,29 @@ std::int32_t ReputationState::total(const FactionDefinition* def, std::int32_t s
     return value;
 }
 
+int ReputationState::rankForStanding(std::int32_t standing) {
+    // 0x005E1460's exact ladder, matching rankOf without a race/class base.
+    if (standing > 41999) {
+        return 7;
+    }
+    if (standing > 20999) {
+        return 6;
+    }
+    if (standing > 8999) {
+        return 5;
+    }
+    if (standing > 2999) {
+        return 4;
+    }
+    if (standing >= 0) {
+        return 3;
+    }
+    if (standing >= -3000) {
+        return 2;
+    }
+    return standing > -6001 ? 1 : 0;
+}
+
 int ReputationState::rankOf(const FactionDefinition* def, std::int32_t standing) const {
     const std::int32_t value = total(def, standing);
     if (value > 41999) {

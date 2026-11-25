@@ -52,6 +52,9 @@ public:
     /// Faction.dbc, loaded once; an empty database leaves no rows (as the client with no data).
     void load(const db::Database& db);
     [[nodiscard]] bool loaded() const { return !m_definitions.empty(); }
+    /// 0x005D0600 / 0x00A2D2FC: the rank (0..7) a standing belongs to. QuestLog's reputation objective
+    /// (0x005E1460) labels the required standing with this, and 0x005E0EA0 compares raw standings.
+    [[nodiscard]] static int rankForStanding(std::int32_t standing);
 
     /// Rebuild the raw and visible rows from the standings, as 0x005D2BC0 then 0x005D1880 do.
     /// `watchedIndex` is PLAYER_FIELD_WATCHED_FACTION_INDEX, the reputation index the player watches.

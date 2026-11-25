@@ -1182,8 +1182,9 @@ void Hud::lootNearest(client::Session& session, world::PlayerController* player)
     const object::Object* best = nullptr;
     float bestSq = 0.0f;
     session.objects().forEach([&](const object::Object& o) {
-        const auto what = o.type() == net::ObjectTypeId::Unit ? client::unitInteraction(*self, o, false, 0)
-                                                              : client::Interaction::None;
+        const auto what = o.type() == net::ObjectTypeId::Unit
+                              ? client::unitInteraction(*self, o, false, 0, session.isGroupMember(o))
+                              : client::Interaction::None;
         if (what != client::Interaction::Loot && what != client::Interaction::Skin) {
             return;
         }
@@ -1261,7 +1262,8 @@ bool Hud::rightClickInteract(client::Session& session, world::PlayerController* 
     // The client's talk test (0x00729530): both at least neutral to each other.
     const bool talkable =
         reactionOf(target, session) >= kReactionNeutral && reaction(target, *self, session) >= kReactionNeutral;
-    const auto what = client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid()));
+    const auto what = client::unitInteraction(*self, target, talkable, session.questGiverStatus(target.guid()),
+                                              session.isGroupMember(target));
     const auto a = ourPosition(session, player, *self);
     const auto b = target.estimatedPosition(session.now());
     const bool autoInteract = this->autoInteract(session);
@@ -1627,7 +1629,8 @@ void Hud::arrived(client::Session& session, world::PlayerController* player, con
     }
     const bool talkable =
         reactionOf(*target, session) >= kReactionNeutral && reaction(*target, *self, session) >= kReactionNeutral;
-    const auto what = client::unitInteraction(*self, *target, talkable, session.questGiverStatus(target->guid()));
+    const auto what = client::unitInteraction(*self, *target, talkable, session.questGiverStatus(target->guid()),
+                                              session.isGroupMember(*target));
     if (arrival.action == ClickToMoveAction::Loot) {
         // orig: CGPlayer_C_LootUnit(unit, 0) - still lootable, and no range test this time.
         if (what == client::Interaction::Loot) {

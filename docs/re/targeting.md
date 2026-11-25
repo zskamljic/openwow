@@ -90,8 +90,14 @@ attackability check. T-0466 adds the reputation part: `Factions::reactionFromPla
 war and friendly otherwise for a faction with a reputation index, and `Factions::reactionToPlayer` returns the
 viewer faction's rank through `Session::reputationRank`; both still let a forced reaction win. T-0379 adds the
 two-player branch of `CGUnit_C::UnitReaction`: opposing sides of one duel are hostile, one side or the same
-team friendly, and two FFA units hostile. The group/arena walks and the +0xf5c vehicle restriction remain
-unimplemented. The packet layouts and state are in [login-state.md](../protocol/login-state.md).
+team friendly, and two FFA units hostile. T-0497 adds the group walk: when the controller the local player
+sees through is ours and the other controller is in the party, or the reverse, `0x00725322` calls
+`ReactionByTemplate` on the two templates and skips the FFA result. Its forced-reaction/rank half
+(our `Factions::reactionToPlayer`) only applies when the unit passed as `other` is controlled by the local
+player; an ordinary party member gets the plain template reaction; `Session::isGroupMember`
+walks CHARMEDBY/CREATEDBY (0x0052D310, 0x005726F0). The arena walk (0x00725322's other branch, which needs
+arena teams) and the +0xf5c vehicle restriction remain unimplemented. The packet layouts and state are in
+[login-state.md](../protocol/login-state.md).
 
 ## Unit names
 

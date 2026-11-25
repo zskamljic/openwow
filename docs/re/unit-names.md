@@ -77,13 +77,16 @@ through:
 | ... it can attack me, I not it | 6060FF |
 | ... I can attack it, it not me | FFFF00 |
 | ... in my party (with a group) | AAFFAA if PvP, else AAAAFF |
-| ... in the list at `0x00C79F98` | 53C9FF |
+| ... in the friend list (`0x00C79F98`, 0x006B3510) | 53C9FF |
 | ... both PvP-flagged, no FFA, not a sanctuary (`0x00BEA570` 4) | by reaction, as an NPC |
 | ... otherwise | 6060FF |
 
-openwow has no groups yet, so the party and list colours are not drawn. Since T-0379 both `canAttack`
-questions use `CGUnit_C::CanAttack` (0x00729740) from the unit named in the call, not just from the
-player, so an enemy attacking us now turns its name red even when we are not the attacker.
+T-0497 draws both: `GameWorld::isGroupMember` answers Party_IsSelfOrMember with the party table, and
+`GameWorld::isFriend` stands in for the friend list at `0x00C79F98` (openwow keeps no contact list, so the
+default is false). The PvP test is the target's bit 1, neither side's sanctuary bit 8, and battlefield type
+not 4 (that state is not kept). Since T-0379 both `canAttack` questions use `CGUnit_C::CanAttack`
+(0x00729740) from the unit named in the call, not just from the player, so an enemy attacking us now turns
+its name red even when we are not the attacker.
 
 ## UnitSelectionColor: the same function with its name flag 0 (`0x0060DA00`, T-0344)
 

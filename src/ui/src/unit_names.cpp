@@ -364,6 +364,9 @@ constexpr UnitNameColor kHostile{.r = 0xFF, .g = 0x00, .b = 0x00};
 constexpr UnitNameColor kNeutral{.r = 0xFF, .g = 0xFF, .b = 0x00};
 constexpr UnitNameColor kPlayerSelection{.r = 0x00, .g = 0x00, .b = 0xFF}; // 0x00BD0C8C, flag 0's blue
 constexpr UnitNameColor kPlayerName{.r = 0x60, .g = 0x60, .b = 0xFF};      // 0x00BD0C90, the name flag's blue
+constexpr UnitNameColor kPartyPvp{.r = 0xAA, .g = 0xFF, .b = 0xAA};        // 0x00BD0C84 (ARGB ffaaffaa)
+constexpr UnitNameColor kParty{.r = 0xAA, .g = 0xAA, .b = 0xFF};           // 0x00BD0C88 (ARGB ffaaaaff)
+constexpr UnitNameColor kFriend{.r = 0x53, .g = 0xC9, .b = 0xFF};          // 0x00BD0C80 (ARGB ff53c9ff)
 constexpr UnitNameColor kAbsentPvp{.r = 0x00, .g = 0xFF, .b = 0x00};       // 0x00BD0CA4
 constexpr std::uint16_t kMemberStatusPvp = 0x2;                            // the member record's +8 bit 1
 constexpr UnitNameColor kDead{.r = 0x7F, .g = 0x7F, .b = 0x7F};            // 0x00ACC3F8
@@ -378,8 +381,8 @@ UnitNameColor reactionColor(const GameWorld& world, const object::Object& unit, 
 namespace {
 
 // orig: 0x00521BF0 for a unit that has an object. `nameFlag` is its last argument: 1 for names (0x00718AC0), 0 for
-// UnitSelectionColor (0x0060DA00). The group colours (party 0x00BD0C84/88, the list at 0x00C79F98 0x00BD0C80) are
-// the name flag's only and are not drawn yet.
+// UnitSelectionColor (0x0060DA00). The party (0x00BD0C84/88) and friend-list (0x00C79F98 -> 0x00BD0C80) colours
+// are the name flag's only.
 UnitNameColor unitColor(const GameWorld& world, const object::Object& unit, bool nameFlag) {
     const UnitNameColor blue = nameFlag ? kPlayerName : kPlayerSelection; // 0x00BD0C8C[flag]
     // The client asks from the unit we see through (a possessed unit or far sight); openwow's is always us.
@@ -405,6 +408,17 @@ UnitNameColor unitColor(const GameWorld& world, const object::Object& unit, bool
     const std::uint8_t theirs = unit.byte(uf::UNIT_FIELD_BYTES_2, 1);
     const bool pvp = (theirs & kPvpFlagged) != 0 && (theirs & kFfaPvp) == 0 &&
                      (self->byte(uf::UNIT_FIELD_BYTES_2, 1) & kFfaPvp) == 0;
+    // 0x00521BF0 asks Party_IsSelfOrMember first and FriendList_FindFriendByNameGuid second, but only for
+    // names (flag 1); the party colour depends on the PvP predicate and needs a nonempty group. openwow has
+    // the group table; the friend list has no counterpart yet, so the world answers false by default.
+    if (nameFlag) {
+        if (world.isGroupMember(unit.guid())) {
+            return pvp ? kPartyPvp : kParty;
+        }
+        if (world.isFriend(unit.guid())) {
+            return kFriend;
+        }
+    }
     return pvp ? reactionColor(world, unit, *self) : blue;
 }
 

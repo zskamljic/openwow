@@ -78,8 +78,9 @@ public:
     // faction without one falls through to the template test.
     [[nodiscard]] int reactionFromPlayer(std::uint32_t playerTemplate, std::uint32_t other,
                                          const client::Session& session) const;
-    // CGUnit_C_ReactionByTemplate 0x0071F770 when `other` is our player: a forced reaction by the viewer's
-    // Faction.dbc id wins, then a faction with a reputation index reacts at its rank, else by template.
+    // CGUnit_C_ReactionByTemplate 0x0071F770: a forced reaction by the viewer's Faction.dbc id wins, then
+    // a faction with a reputation index reacts at its rank, else by template. UnitReaction's group branch
+    // (0x00725322) calls it with the two units' FactionTemplate ids, so this also answers that path.
     [[nodiscard]] int reactionToPlayer(std::uint32_t viewerTemplate, std::uint32_t playerTemplate,
                                        const client::Session& session) const;
     // The forced reactions, by Faction id (SMSG_SET_FORCED_REACTIONS): the server sends the whole

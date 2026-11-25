@@ -168,7 +168,7 @@ void LootRun::arrive(ow::client::Session& s, const Object& self, const Object& t
     if (!waited(1.0)) {
         return; // let the server see the teleport ack first
     }
-    const auto what = ow::client::unitInteraction(self, target, false, 0);
+    const auto what = ow::client::unitInteraction(self, target, false, 0, s.isGroupMember(target));
     if (what != ow::client::Interaction::Loot || !s.interact(m_target, what)) {
         giveUp(s, "right-click would not loot it");
         return;

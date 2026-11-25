@@ -5,12 +5,15 @@
 #include "session_fixture.hpp"
 
 #include "ow/app/targeting.hpp"
+#include "ow/net/group.hpp"
+#include "ow/net/opcodes.hpp"
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <vector>
 
 namespace {
 
@@ -75,7 +78,39 @@ bool attack(const Factions& fs, SessionFixture& f, std::uint64_t from, std::uint
     return ow::app::canAttack(fs, objectAt(f, from), objectAt(f, at), f.session());
 }
 
+// SMSG_GROUP_LIST with one member, in the layout parsed by tests/group_test.cpp.
+std::vector<std::uint8_t> groupList(std::uint64_t member) {
+    ow::core::ByteWriter w;
+    w.put(std::uint8_t{0}).put(std::uint8_t{0}).put(std::uint8_t{0}).put(std::uint8_t{0});
+    w.put(std::uint64_t{0x45}).put(std::uint32_t{1}).put(std::uint32_t{1});
+    w.cstring("Member").put(member).put(std::uint8_t{1}).put(std::uint8_t{0}).put(std::uint8_t{0}).put(std::uint8_t{0});
+    w.put(member);
+    w.put(std::uint8_t{3})
+        .put(std::uint64_t{0})
+        .put(std::uint8_t{2})
+        .put(std::uint8_t{0})
+        .put(std::uint8_t{0})
+        .put(std::uint8_t{0});
+    return std::move(w).data();
+}
+
 } // namespace
+
+TEST_CASE("unitReaction: a group member skips the free-for-all hostility (orig 0x007251C0)") {
+    const auto fs = factions();
+    SessionFixture f(playerFields(1, kFfa));
+    f.create(kOther, ow::net::ObjectTypeId::Player, playerFields(1, kFfa));
+    const auto reaction = [&](std::uint64_t from, std::uint64_t to) {
+        return ow::app::unitReaction(fs, objectAt(f, from), objectAt(f, to), f.session());
+    };
+    CHECK(reaction(SessionFixture::kSelf, kOther) == ow::app::kReactionHostile); // both free-for-all
+    CHECK(reaction(kOther, SessionFixture::kSelf) == ow::app::kReactionHostile);
+
+    f.deliver(ow::net::opcode::SMSG_GROUP_LIST, groupList(kOther));
+    REQUIRE(f.session().isGroupMember(kOther));
+    CHECK(reaction(SessionFixture::kSelf, kOther) == ow::app::kReactionFriendly); // ReactionByTemplate
+    CHECK(reaction(kOther, SessionFixture::kSelf) == ow::app::kReactionFriendly);
+}
 
 TEST_CASE("canAttack: a hostile player or NPC can attack us (T-0379)") {
     const auto fs = factions();

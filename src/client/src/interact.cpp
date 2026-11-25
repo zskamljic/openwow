@@ -54,7 +54,7 @@ bool canInteractAsNpc(const object::Object& target, bool talkable) {
 }
 
 Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
-                            std::uint8_t questStatus) {
+                            std::uint8_t questStatus, bool targetInGroup) {
     if (!object::isUnit(target)) {
         return Interaction::None;
     }
@@ -100,7 +100,7 @@ Interaction unitInteraction(const object::Object& self, const object::Object& ta
     // orig 0x0071C570.
     const std::uint32_t flags2 = target.u32(uf::UNIT_FIELD_FLAGS_2);
     if ((npcFlags & kNpcFlagSpellClick) != 0 && (flags2 & kUnitFlag2NoSpellClick) == 0 &&
-        (flags2 & kUnitFlag2SpellClickInGroup) == 0) {
+        ((flags2 & kUnitFlag2SpellClickInGroup) == 0 || targetInGroup)) {
         return Interaction::SpellClick;
     }
     return Interaction::OtherNpc;

@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace ow::ui {
 
@@ -459,8 +460,18 @@ int getQuestLogLeaderBoard(lua_State* L) {
         return 3;
     }
     std::string text = o->text;
+    std::vector<std::string> args = o->args;
     if (!o->key.empty()) {
-        text = fillFormat(owner(L).globalText(o->key), o->args);
+        // 0x005E1460 looks the two standing labels up in GlobalStrings before it fills
+        // QUEST_FACTION_NEEDED; the objective keeps the keys for the Lua layer to resolve.
+        if (o->type == "reputation") {
+            for (std::size_t i = 1; i < args.size(); ++i) {
+                if (args[i].starts_with("FACTION_STANDING_LABEL")) {
+                    args[i] = owner(L).globalText(args[i]);
+                }
+            }
+        }
+        text = fillFormat(owner(L).globalText(o->key), args);
     } else if (o->expand) {
         text = expandQuestText(text, questTextSubject(owner(L).environment()));
     }

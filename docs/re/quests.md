@@ -106,7 +106,8 @@ Not failed (state 2 or the row's flag); quests with flags 0x6 (exploration, even
 the reputation objectives, the money it needs, each creature/object count (u16 counts) against its need, each item
 against the bags (`0x00754D00` with 8: also the bank), the players slain against count 0. With `strict`, a quest
 with nothing to do is not complete. `0x005E10B0` is the other half of "complete" in the givers' lists: nothing to do
-but come back. openwow: no reputation is kept, so a quest with a reputation objective is never complete here.
+but come back. T-0497: the standings kept since T-0466 answer both slots - the first needs
+`required <= standing`, the second the reverse (`standing <= required`); a faction with no row cannot complete.
 
 ### Objectives (`0x005E1460`, GetQuestLogLeaderBoard)
 
@@ -114,7 +115,10 @@ The end text first ("event", finished by the state's bit), then each creature or
 record has one, else the cached name: QUEST_MONSTERS_KILLED / QUEST_OBJECTS_FOUND "%s: %d/%d"), each item
 (QUEST_ITEMS_NEEDED; an item that is the quest's own source item with a count under 2 is skipped), the source items
 while not complete (QUEST_INTERMEDIATE_ITEMS_NEEDED), the players slain, the reputation, and for a complete quest
-without any of these the objectives text ("log"). A name the cache does not have yet is " " and its answer fires
+without any of these the objectives text ("log"). T-0497: the reputation objective is `QUEST_FACTION_NEEDED`
+(type "reputation") with the faction name, its current rank label and the required rank label
+(`FACTION_STANDING_LABEL%d`, 0x005E1460's ladder in `ReputationState::rankForStanding`), which the Lua layer
+resolves through GlobalStrings. A name the cache does not have yet is " " and its answer fires
 QUEST_LOG_UPDATE. GetNumQuestLeaderBoards (`0x005E1300`) counts the same; with none it is 1 for a complete quest.
 Items too (T-0473): GetQuestLogLeaderBoard (`0x005E5F60`) passes the item cache the callback `0x005DEA40`, which fires
 QUEST_LOG_UPDATE (event 0x125) when the record arrives, so " : 0/8" becomes "Tough Wolf Meat: 0/8" by itself (the

@@ -229,6 +229,23 @@ TEST_CASE("client: right-clicking a unit decides as 0x00731260 does") {
     CHECK(client::unitInteraction(self, npc, true, 0) == client::Interaction::Trainer);
 }
 
+TEST_CASE("client: FLAGS_2 0x1000 spell click needs a group member (orig 0x0071C570)") {
+    ow::test::SessionFixture f;
+    constexpr std::uint64_t kNpc = 0xF130000000000778ULL;
+    f.create(kNpc, net::ObjectTypeId::Unit,
+             {
+                 {uf::UNIT_FIELD_HEALTH, 50},
+                 {uf::UNIT_NPC_FLAGS, client::kNpcFlagSpellClick},
+                 {uf::UNIT_FIELD_FLAGS_2, client::kUnitFlag2SpellClickInGroup},
+             });
+    const auto& self = *f.session().objects().find(ow::test::SessionFixture::kSelf);
+    const auto& npc = *f.session().objects().find(kNpc);
+    CHECK(client::unitInteraction(self, npc, true, 0, false) == client::Interaction::OtherNpc);
+    CHECK(client::unitInteraction(self, npc, true, 0, true) == client::Interaction::SpellClick);
+    f.setValues(kNpc, {{uf::UNIT_FIELD_FLAGS_2, client::kUnitFlag2SpellClickInGroup | client::kUnitFlag2NoSpellClick}});
+    CHECK(client::unitInteraction(self, npc, true, 0, true) == client::Interaction::OtherNpc);
+}
+
 TEST_CASE("client: a dead player's right-click does nothing; skinning's kind and skill (0x00731260)") {
     ow::test::SessionFixture f({{uf::UNIT_FIELD_HEALTH, 100}});
     const auto& objects = f.session().objects();

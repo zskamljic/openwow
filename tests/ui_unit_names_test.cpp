@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -101,6 +102,9 @@ struct NameWorld : ow::ui::GameWorld {
     const ow::object::ObjectManager& objects() const override { return manager; }
     std::uint64_t player() const override { return kSelf; }
     std::map<std::uint64_t, std::uint16_t> memberStatus;
+    std::set<std::uint64_t> groupMembers, friends;
+    bool isGroupMember(std::uint64_t guid) const override { return groupMembers.contains(guid); }
+    bool isFriend(std::uint64_t guid) const override { return friends.contains(guid); }
     std::optional<std::uint16_t> partyMemberStatus(std::uint64_t guid) const override {
         const auto it = memberStatus.find(guid);
         return it != memberStatus.end() ? std::optional(it->second) : std::nullopt;
@@ -220,6 +224,28 @@ TEST_CASE("unit names: the colours of 0x00521BF0") {
     world.set(kWolf, uf::UNIT_FIELD_HEALTH, 0);
     CHECK(ow::ui::unitNameColor(world, world.unit(kWolf)) == UnitNameColor{.r = 0x7F, .g = 0x7F, .b = 0x7F});
     CHECK(ow::ui::unitNameColor(world, world.unit(kWolf), std::uint8_t{64}) == UnitNameColor{.r = 0xFF, .g = 64});
+}
+
+TEST_CASE("unit names: party and friend colours need the name flag (orig 0x00521BF0)") {
+    NameWorld world;
+    constexpr UnitNameColor kPartyPvp{.r = 0xAA, .g = 0xFF, .b = 0xAA};    // 0x00BD0C84
+    constexpr UnitNameColor kParty{.r = 0xAA, .g = 0xAA, .b = 0xFF};       // 0x00BD0C88
+    constexpr UnitNameColor kFriendColor{.r = 0x53, .g = 0xC9, .b = 0xFF}; // 0x00BD0C80
+    constexpr UnitNameColor kGreen{.g = 0xFF};
+    world.friends.insert(kFriend);
+    CHECK(ow::ui::unitNameColor(world, world.unit(kFriend)) == kFriendColor);
+    CHECK(ow::ui::unitSelectionColor(world, kFriend) == UnitNameColor{.b = 0xFF}); // flag 0 has no friend colour
+
+    world.groupMembers.insert(kFriend); // group wins over the friend list
+    CHECK(ow::ui::unitNameColor(world, world.unit(kFriend)) == kParty);
+    CHECK(ow::ui::unitSelectionColor(world, kFriend) == UnitNameColor{.b = 0xFF});
+
+    // PvP is the target's bit 1, neither side's sanctuary bit 8 (0x00BD0C84 vs 0x00BD0C88).
+    world.set(kFriend, uf::UNIT_FIELD_BYTES_2, 1U << 8U);
+    CHECK(ow::ui::unitNameColor(world, world.unit(kFriend)) == kPartyPvp);
+    CHECK(ow::ui::unitSelectionColor(world, kFriend) == kGreen);
+    world.set(kSelf, uf::UNIT_FIELD_BYTES_2, 8U << 8U);
+    CHECK(ow::ui::unitNameColor(world, world.unit(kFriend)) == kParty); // no PvP, still our group
 }
 
 TEST_CASE("unit names: UnitSelectionColor is 0x00521BF0 with its name flag 0") {

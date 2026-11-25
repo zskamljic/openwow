@@ -8,6 +8,7 @@
 #include "ow/core/log.hpp"
 #include "ow/net/group.hpp"
 #include "ow/net/opcodes.hpp"
+#include "ow/net/update_fields.hpp"
 
 #include <algorithm>
 #include <array>
@@ -42,6 +43,36 @@ const net::PartyMember* Session::partyMember(std::uint64_t guid) const {
     }
     const auto* const it = std::ranges::find_if(m_party, [guid](const net::PartyMember& m) { return m.guid == guid; });
     return it != m_party.end() ? &*it : nullptr;
+}
+
+// orig: Party_IsSelfOrMember 0x0052D310, extended by the raid walk 0x005726F0. The four slots are all openwow
+// keeps of either group; their charmed/summoned units are followed in isGroupMember(Object).
+bool Session::isGroupMember(std::uint64_t guid) const {
+    // Party_IsMember (0x0052C680) / Party_IsSelfOrMember (0x0052D310): our own guid always counts, with or
+    // without a group; the name-colour caller adds g_partyOldMemberCount itself.
+    return guid != 0 && (guid == playerGuid() || partyMember(guid) != nullptr);
+}
+
+bool Session::isGroupMember(const object::Object& unit) const {
+    namespace uf = net::uf;
+    std::uint64_t guid = unit.guid();
+    for (int hop = 0; hop < 2; ++hop) {
+        if (isGroupMember(guid)) {
+            return true;
+        }
+        const auto* const o = m_objects.find(guid);
+        if (o == nullptr) {
+            return false;
+        }
+        guid = o->u64(uf::UNIT_FIELD_CHARMEDBY);
+        if (guid == 0) {
+            guid = o->u64(uf::UNIT_FIELD_CREATEDBY);
+        }
+        if (guid == 0) {
+            return false;
+        }
+    }
+    return isGroupMember(guid);
 }
 
 // orig: 0x0052D6E0. `notify` is its param_1: the leave result passes 1, a group list passes 0 and signals

@@ -138,6 +138,7 @@ public:
     void inviteToGroup(std::string_view name, std::uint32_t flags) override;
     void acceptGroup(std::uint32_t flags) override;
     [[nodiscard]] std::span<const net::PartyMember> partyMembers() const override;
+    [[nodiscard]] bool isGroupMember(std::uint64_t guid) const override;
     [[nodiscard]] bool partyIsRaid() const override;
     [[nodiscard]] std::uint64_t partyLeader() const override;
     [[nodiscard]] std::uint8_t partyLootMethod() const override;

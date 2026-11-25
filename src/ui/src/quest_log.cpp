@@ -8,9 +8,11 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/quest_text.hpp"
+#include "ow/ui/reputation_state.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <string>
 #include <utility>
 
 namespace ow::ui {
@@ -140,10 +142,26 @@ bool QuestLog::isComplete(GameWorld& world, int index, bool strict) {
     if (serverCompletes != 0 && ((*fields)[1] & kStateComplete) == 0) {
         return false;
     }
-    // The reputation objectives (0x005D05B0, the player's standing): openwow keeps no reputation yet, so a quest
-    // that asks for some is not complete here - less than the client, which compares the standing.
-    if (q->repObjectiveFaction != 0 || q->repObjectiveFaction2 != 0) {
-        return false;
+    // 0x005E0EA0 asks Reputation_GetStanding (0x005D05B0) for both reputation slots. The second slot's
+    // comparison is reversed: it wants the standing to be no greater than its value.
+    const auto standingOf = [&world](std::uint32_t faction) -> std::optional<std::int32_t> {
+        if (faction == 0) {
+            return std::nullopt;
+        }
+        const auto info = world.factionInfoById(faction);
+        return info ? std::optional<std::int32_t>(info->barValue) : std::nullopt;
+    };
+    if (q->repObjectiveFaction != 0) {
+        const auto standing = standingOf(q->repObjectiveFaction);
+        if (!standing || q->repObjectiveValue > *standing) {
+            return false;
+        }
+    }
+    if (q->repObjectiveFaction2 != 0) {
+        const auto standing = standingOf(q->repObjectiveFaction2);
+        if (!standing || *standing > q->repObjectiveValue2) {
+            return false;
+        }
     }
     return objectivesMet(world, *q, *fields);
 }
@@ -437,8 +455,22 @@ std::optional<QuestLog::Objective> QuestLog::objective(GameWorld& world, std::ui
         o.args = {number(have), number(q->playersSlain)};
         return o;
     }
-    // The reputation objective (QUEST_FACTION_NEEDED with the standing labels) needs the player's reputation,
-    // which openwow does not keep yet: nothing, as for a quest without one.
+    // 0x005E1460: QUEST_FACTION_NEEDED with the faction name, the current standing label and the
+    // required standing's label. The Lua layer resolves the two FACTION_STANDING_LABEL keys.
+    if (q->repObjectiveFaction != 0) {
+        const auto info = world.factionInfoById(q->repObjectiveFaction);
+        const int currentRank = info ? info->standingID - 1 : ReputationState::rankForStanding(0);
+        const int requiredRank = ReputationState::rankForStanding(q->repObjectiveValue);
+        const std::int32_t standing = info ? info->barValue : 0;
+        Objective o = objectiveOf("reputation", q->repObjectiveValue <= standing);
+        o.key = "QUEST_FACTION_NEEDED";
+        o.args = {
+            info ? info->name : std::string{},
+            std::string("FACTION_STANDING_LABEL") + std::to_string(currentRank + 1),
+            std::string("FACTION_STANDING_LABEL") + std::to_string(requiredRank + 1),
+        };
+        return o;
+    }
     if (complete) {
         Objective o = objectiveOf("log", true);
         o.text = q->objectives; // QuestTextParser'd by the caller (it knows the player)

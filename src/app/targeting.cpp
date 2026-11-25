@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 
 namespace ow::app {
 
@@ -306,35 +307,57 @@ constexpr std::uint8_t kSanctuary = 0x8;
     return (selfPvp & kSanctuary) == 0 && (targetPvp & kSanctuary) == 0;
 }
 
+// CGUnit_C::UnitReaction's two-player branch (0x007251C0). Returns a reaction when the duel, group or
+// free-for-all state decides it; nullopt lets the caller fall through to the template test. A controller
+// the local player knows to be in their group takes 0x00725322 instead: ReactionByTemplate decides and
+// the free-for-all result is skipped.
+std::optional<int> twoPlayerReaction(const Factions& factions, const Object& unit, const Object& other,
+                                     const client::Session& session, std::uint32_t viewer, std::uint32_t subject) {
+    if (!playerControlled(unit) || !playerControlled(other)) {
+        return std::nullopt;
+    }
+    const Object* ours = controllingPlayer(session, unit);
+    const Object* theirs = controllingPlayer(session, other);
+    if (ours != nullptr && theirs != nullptr) {
+        if (ours->guid() == theirs->guid()) {
+            return kReactionFriendly;
+        }
+        const std::uint32_t ourTeam = ours->u32(uf::PLAYER_DUEL_TEAM);
+        const std::uint32_t theirTeam = theirs->u32(uf::PLAYER_DUEL_TEAM);
+        if (ourTeam != 0 && theirTeam != 0 &&
+            ours->u64(uf::PLAYER_DUEL_ARBITER) == theirs->u64(uf::PLAYER_DUEL_ARBITER)) {
+            return ourTeam == theirTeam ? kReactionFriendly : kReactionHostile;
+        }
+    }
+    const bool ourLocal = ours != nullptr && ours->guid() == session.playerGuid();
+    const bool theirLocal = theirs != nullptr && theirs->guid() == session.playerGuid();
+    if ((ourLocal && theirs != nullptr && session.isGroupMember(*theirs)) ||
+        (theirLocal && ours != nullptr && session.isGroupMember(*ours))) {
+        // 0x00725322 calls ReactionByTemplate with `other` as the unit argument. 0x0071F770 only consults
+        // forced reactions and standings when *that* unit's controller is the local player; ordinary party
+        // members take the plain template reaction.
+        if (theirs != nullptr && theirs->guid() == session.playerGuid()) {
+            return factions.reactionToPlayer(viewer, subject, session);
+        }
+        return factions.reaction(viewer, subject);
+    }
+    if ((pvpFlags(unit) & kFreeForAll) != 0 && (pvpFlags(other) & kFreeForAll) != 0) {
+        return kReactionHostile;
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 int unitReaction(const Factions& factions, const Object& unit, const Object& other, const client::Session& session) {
     if (unit.guid() == other.guid()) {
         return kReactionFriendly;
     }
-    // CGUnit_C::UnitReaction's player branch (0x007251C0): two sides of one duel are hostile to each
-    // other and friendly to their own team; two free-for-all units are hostile as well. The group
-    // and arena checks in that branch need party/raid state openwow does not keep yet.
-    if (playerControlled(unit) && playerControlled(other)) {
-        const Object* ours = controllingPlayer(session, unit);
-        const Object* theirs = controllingPlayer(session, other);
-        if (ours != nullptr && theirs != nullptr) {
-            if (ours->guid() == theirs->guid()) {
-                return kReactionFriendly;
-            }
-            const std::uint32_t ourTeam = ours->u32(uf::PLAYER_DUEL_TEAM);
-            const std::uint32_t theirTeam = theirs->u32(uf::PLAYER_DUEL_TEAM);
-            if (ourTeam != 0 && theirTeam != 0 &&
-                ours->u64(uf::PLAYER_DUEL_ARBITER) == theirs->u64(uf::PLAYER_DUEL_ARBITER)) {
-                return ourTeam == theirTeam ? kReactionFriendly : kReactionHostile;
-            }
-        }
-        if ((pvpFlags(unit) & kFreeForAll) != 0 && (pvpFlags(other) & kFreeForAll) != 0) {
-            return kReactionHostile;
-        }
-    }
     const std::uint32_t viewer = unit.u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
     const std::uint32_t subject = other.u32(uf::UNIT_FIELD_FACTIONTEMPLATE);
+    if (const auto answer = twoPlayerReaction(factions, unit, other, session, viewer, subject)) {
+        return *answer;
+    }
     if (unit.guid() == session.playerGuid()) {
         return factions.reactionFromPlayer(viewer, subject, session);
     }

@@ -319,6 +319,10 @@ std::vector<ui::LootRollNoticeView> HudWorld::takeLootRollNotices() {
 void HudWorld::inviteToGroup(std::string_view name, std::uint32_t flags) { m_session->inviteToGroup(name, flags); }
 void HudWorld::acceptGroup(std::uint32_t flags) { m_session->acceptGroup(flags); }
 std::span<const net::PartyMember> HudWorld::partyMembers() const { return m_session->partyMembers(); }
+// The colour branch (0x00521BF0) also asks g_partyOldMemberCount != 0, so our own guid only counts in a group.
+bool HudWorld::isGroupMember(std::uint64_t guid) const {
+    return m_session->partyCount() != 0 && m_session->isGroupMember(guid);
+}
 bool HudWorld::partyIsRaid() const { return m_session->partyIsRaid(); }
 std::uint64_t HudWorld::partyLeader() const { return m_session->partyLeader(); }
 std::uint8_t HudWorld::partyLootMethod() const { return m_session->partyLootMethod(); }

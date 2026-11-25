@@ -46,8 +46,8 @@ inline constexpr std::uint32_t kNpcFlagFlightMaster = 0x2000;
 // UNIT_NPC_FLAGS 0x4000..0x800000: the chooser's branches after the trainer's and before the spell click's.
 inline constexpr std::uint32_t kNpcFlagsBeforeSpellClick = 0x00FFC000;
 inline constexpr std::uint32_t kNpcFlagSpellClick = 0x01000000;
-// UNIT_FIELD_FLAGS_2 (0x0071C570): 0x2000 no spell click; 0x1000 only for a unit in our party or raid (0x0052C8C0,
-// 0x00573200), which openwow does not keep, so none.
+// UNIT_FIELD_FLAGS_2 (0x0071C570): 0x2000 no spell click; 0x1000 only for a unit in our party or raid
+// (Party_IsSelfOrMember 0x0052C8C0, the raid walk 0x00573200), including its charmer or creator.
 inline constexpr std::uint32_t kUnitFlag2NoSpellClick = net::unit_flag2::NoSpellClick;
 inline constexpr std::uint32_t kUnitFlag2SpellClickInGroup = net::unit_flag2::SpellClickInGroup;
 // SMSG_QUESTGIVER_STATUS values the client does not open a quest dialog for (0x006D1DE0): none and
@@ -85,8 +85,10 @@ inline constexpr std::uint8_t kQuestStatusNone = 0, kQuestStatusUnavailable = 1;
 // here: the vehicle seat test 0x006D7AA0. CanBeLooted's time test (+0xAC0) is the unit's time of death and always
 // holds (docs/re/click-to-move.md). Skin is the flag alone: the spell and skill tests are skinKind and
 // skinningSkillNeeded below.
+// `targetInGroup` is the caller's Party_IsSelfOrMember answer for `target`: the FLAGS_2 0x1000 spell click
+// is refused without it. Loot and skinning never ask.
 [[nodiscard]] Interaction unitInteraction(const object::Object& self, const object::Object& target, bool talkable,
-                                          std::uint8_t questStatus);
+                                          std::uint8_t questStatus, bool targetInGroup = false);
 
 // Which gathering skill "skins" a creature, from its cache record's type flags (orig: 0x00715E50): 0x100 herbs
 // (1), 0x200 a mining pick (2), 0x8000 engineering (3), else 0, plain skinning. It is the EffectMiscValue of the

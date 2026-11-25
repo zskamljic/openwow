@@ -17,6 +17,7 @@
 
 #include <format>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,7 @@ struct QuestWorld : ow::ui::GameWorld {
     std::map<std::uint32_t, std::uint32_t> carried;
     std::vector<std::string> sent;
     std::vector<ow::ui::ChatLineView> posted;
+    std::map<std::uint32_t, ow::ui::FactionInfo> factions;
     std::uint64_t npcGuid = 0, questNpc = 0;
 
     QuestWorld() {
@@ -96,6 +98,10 @@ struct QuestWorld : ow::ui::GameWorld {
         return false;
     }
     const ow::net::CreatureName* creature(const ow::object::Object& /*unit*/) const override { return nullptr; }
+    std::optional<ow::ui::FactionInfo> factionInfoById(std::uint32_t id) const override {
+        const auto it = factions.find(id);
+        return it != factions.end() ? std::optional<ow::ui::FactionInfo>(it->second) : std::nullopt;
+    }
     std::vector<ow::net::QuestGiverPacket> takeQuestGiver() override { return std::exchange(inbox, {}); }
     std::vector<ow::net::QuestUpdate> takeQuestUpdates() override { return std::exchange(updates, {}); }
     QuestLookup quest(std::uint32_t id) override {
@@ -284,6 +290,41 @@ TEST_CASE("quest log: items count from the bags; watches; abandon sends the slot
     CHECK(ui.eval("SelectQuestLogEntry(2) SetAbandonQuest() out = GetAbandonQuestName() AbandonQuest()") ==
           "Brotherhood of Thieves");
     CHECK(ui.world.sent == std::vector<std::string>{"remove 3"});
+}
+
+TEST_CASE("quest log: the reputation objective uses standings and rank labels (orig 0x005E1460)") {
+    QuestUi ui;
+    ui.eval("QUEST_FACTION_NEEDED = '%s -- %s/%s' FACTION_STANDING_LABEL4 = 'Neutral' "
+            "FACTION_STANDING_LABEL5 = 'Friendly'");
+    auto q = kobolds();
+    q.id = 99;
+    q.title = "Prove Yourself";
+    q.requiredNpcOrGo[0] = 0;
+    q.repObjectiveFaction = 469;
+    q.repObjectiveValue = 3000; // Friendly
+    ui.world.records[99] = q;
+    ui.world.factions[469] = {.name = "Stormwind", .description = "", .standingID = 4, .barValue = 1000};
+    ui.world.slot(0, 99);
+    ui.sync();
+
+    auto& log = ui.script->environment().questLog;
+    const auto objective = log.objective(ui.world, 99, 0);
+    REQUIRE(objective.has_value());
+    CHECK(objective->type == "reputation");
+    CHECK(objective->key == "QUEST_FACTION_NEEDED");
+    CHECK(objective->args ==
+          std::vector<std::string>{"Stormwind", "FACTION_STANDING_LABEL4", "FACTION_STANDING_LABEL5"});
+    CHECK_FALSE(objective->finished);
+    CHECK_FALSE(log.isComplete(ui.world, 1, true)); // row 1 is the header, row 2 the quest
+    CHECK(ui.eval("local t = {GetQuestLogLeaderBoard(1, 2)} t[3] = tostring(t[3]) "
+                  "out = table.concat(t, '|')") == "Stormwind -- Neutral/Friendly|reputation|nil");
+
+    ui.world.factions[469] = {.name = "Stormwind", .description = "", .standingID = 5, .barValue = 4000};
+    const auto done = log.objective(ui.world, 99, 0);
+    REQUIRE(done.has_value());
+    CHECK(done->finished);
+    CHECK(log.isComplete(ui.world, 1, true));
+    CHECK(ui.eval("out = tostring(select(3, GetQuestLogLeaderBoard(1, 2)))") == "1");
 }
 
 // T-0481: ProcessQuestLogRewardFactions (0x005DF8A0) hands the selection's five rewards and mask to the row builder;
