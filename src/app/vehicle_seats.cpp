@@ -5,6 +5,22 @@
 
 namespace ow::app {
 
+std::optional<std::uint32_t> vehicleFlags(const db::Database& db, std::uint32_t vehicleId) {
+    using namespace db::schema;
+    if (vehicleId == 0) {
+        return std::nullopt;
+    }
+    const auto vehicles = db.table<Vehicle>();
+    if (!vehicles) {
+        return std::nullopt;
+    }
+    const auto row = vehicles->get().find(vehicleId);
+    if (!row) {
+        return std::nullopt;
+    }
+    return row->getUInt32(Vehicle::kFlags);
+}
+
 std::optional<VehicleSeatVisual> vehicleSeatVisual(const db::Database& db, std::uint32_t vehicleId,
                                                    std::uint8_t seatIndex) {
     using namespace db::schema;

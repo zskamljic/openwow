@@ -241,8 +241,8 @@ public:
                                                                 const Equipment* equipment = nullptr) const;
     // Draws the unit as a spirit (M2Renderer::setUnitGhost).
     void setUnitGhost(std::uint32_t id, bool ghost);
-    // The unit's spine and head twist (M2Renderer::setUnitKeyBoneTwist).
-    void setUnitKeyBoneTwist(std::uint32_t id, float spine, float head);
+    // The unit's spine and head twist and its spine pitch (M2Renderer::setUnitKeyBoneTwist).
+    void setUnitKeyBoneTwist(std::uint32_t id, float spine, float head, float spinePitch = 0.0f);
     bool unitHasKeyBone(std::uint32_t id, std::uint32_t keyBone) const; // M2Renderer::unitHasKeyBone
     std::optional<float> unitSequenceTop(std::uint32_t id, std::uint16_t animationId) const; // M2Renderer's
     std::optional<glm::vec3> unitAttachmentBind(std::uint32_t id, std::uint32_t attachmentId) const;

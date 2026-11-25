@@ -180,8 +180,9 @@ public:
     // Whether the unit's current animation is a one-shot that has reached its end (it holds the last
     // frame then). False for a loop and for a unit without an animation.
     bool unitAnimationFinished(UnitId id) const;
-    // The BehaviorID of the animation the unit's model plays now, kNoBehavior without a model or animation (orig:
-    // AnimationData_BehaviorId over CGUnit_C_CurrentAnimation 0x00717260, which answers -1 without a model).
+    // The BehaviorID of the animation the unit's model plays now, kNoBehavior without a model or animation, or once a
+    // one-shot has played out (orig: AnimationData_BehaviorId over CGUnit_C_CurrentAnimation 0x00717260, which answers
+    // -1 without a model; the client's ended callback 0x0073B510 has moved on from a finished one by then).
     [[nodiscard]] std::uint32_t unitAnimationBehavior(UnitId id) const;
     // Whether the unit's model has this animation (AnimationData.dbc id) at all. Not every model
     // carries every one: Kobold.m2 has Attack1H but no Attack2H.
@@ -201,8 +202,9 @@ public:
     // CM2Model +0x180 and +0x178).
     void setUnitTint(UnitId id, const glm::vec4& tint);
     // Turns the unit's key bones 4 (SpineLow) and 6 (Head) about z by these angles (radians, counter-clockwise)
-    // on top of the animation: the upper body keeping to the facing while the legs lag (UnitModelYaw).
-    void setUnitKeyBoneTwist(UnitId id, float spine, float head);
+    // on top of the animation: the upper body keeping to the facing while the legs lag (UnitModelYaw), and key bone
+    // 4 about y by `spinePitch` (a vehicle's pitch, UnitModelYaw::Result::spinePitch).
+    void setUnitKeyBoneTwist(UnitId id, float spine, float head, float spinePitch = 0.0f);
     // The top (max z) of the unit's model over animation `animationId`'s first sequence, in model units (the
     // sequence's bounds, orig: 0x0082CED0); nullopt without that animation.
     std::optional<float> unitSequenceTop(UnitId id, std::uint16_t animationId) const;
@@ -281,6 +283,7 @@ private:
         bool zfill = true;
         bool mapEntity = false; // a game object: zfill set again from its size on each placement (setUnitTransform)
         float spineTwist = 0.0f, headTwist = 0.0f;          // setUnitKeyBoneTwist
+        float spinePitch = 0.0f;                            // setUnitKeyBoneTwist
         std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's name attachment this frame (unitNamePoint)
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
     };

@@ -137,6 +137,15 @@ tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xD38B04 1")'    # DayNight time of day
 tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xD250A0 32")'   # terrain VS constants c0..c7: view, projection
 ```
 
+`OWUNIT <guid> <offset> [count]` (T-0543) peeks the same way relative to the unit with that GUID
+(`ObjectManager_FindByGuid` `0x004D4DB0`, type mask 8), so a Lua OnUpdate can sample a unit's fields every frame
+(`tools/orig-lua.sh -q`, then wait for a marker line in `ow-result.txt`; docs/re/unit-motion.md):
+
+```sh
+tools/orig-lua.sh -q 'local f, n = CreateFrame("Frame"), 0 f:SetScript("OnUpdate", function() n = n + 1
+  if n <= 600 then ConsoleExec("OWUNIT 0xF1500072AE0044D3 0xA94 4") else ConsoleExec("OWRES DONE") f:SetScript("OnUpdate", nil) end end)'
+```
+
 ### Reproducing game-object right-clicks (`OWPOKE`, `OWUSE`, `OWCTM`, T-0374)
 
 The detour also answers three commands, so world interactions can be driven from the bridge without

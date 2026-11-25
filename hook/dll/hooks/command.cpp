@@ -22,7 +22,7 @@
 // (ptrace_scope 1) stops other processes from reading the client's memory. T-0374 adds
 // `OWPOKE <addr> <u64>` (set a global), `OWUSE <guid>` (call a game object's use path) and
 // `OWCTM <guid> <range>` (start its action-7 walk) so right-clicks can be reproduced without
-// driving the pointer.
+// driving the pointer. T-0543 adds `OWUNIT <guid> <offset> [count]`: OWPEEK relative to a unit.
 
 #include "hooks.hpp"
 #include "log.hpp"
@@ -86,6 +86,7 @@ constexpr std::string_view kPeekMarker = "OWPEEK ";
 constexpr std::string_view kPokeMarker = "OWPOKE ";
 constexpr std::string_view kUseMarker = "OWUSE ";
 constexpr std::string_view kWalkMarker = "OWCTM ";
+constexpr std::string_view kUnitPeekMarker = "OWUNIT ";
 constexpr unsigned long kMaxPeekDwords = 1024;
 constexpr DWORD kPollIntervalMs = 200;
 
@@ -124,6 +125,26 @@ void peek(std::string_view args) {
         std::memcpy(&raw, reinterpret_cast<const void*>(at), sizeof raw);
         out << std::format("{:#010x}\t{:08x}\t{}", at, raw, std::bit_cast<float>(raw)) << '\n';
     }
+}
+
+// T-0543 test tooling: "OWUNIT <guid> <offset> [count]" peeks `count` dwords at `offset` into the unit with this
+// GUID (ObjectManager_FindByGuid, type mask 8), so a script can sample a unit's fields every frame.
+void peekUnit(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uint64_t guid = std::strtoull(text.c_str(), &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWUNIT needs a numeric guid");
+        return;
+    }
+    const std::uintptr_t offset = std::strtoul(rest, &rest, 0);
+    void* unit = kFindByGuid(static_cast<std::uint32_t>(guid), static_cast<std::uint32_t>(guid >> 32), 8,
+                             ".\\Unit_C.cpp", 0x4C74);
+    if (unit == nullptr) {
+        appendResult(std::format("ERROR: unit {:#018x} not found", guid));
+        return;
+    }
+    peek(std::format("{} {}", reinterpret_cast<std::uintptr_t>(unit) + offset, rest));
 }
 
 // T-0374 test tooling: set a 64-bit global such as g_mouseoverGuid (0x00BD07A0) so a script can call
@@ -204,6 +225,10 @@ void __cdecl consoleExec(const char* command) {
     }
     if (line.starts_with(kUseMarker)) {
         useGameObject(line.substr(kUseMarker.size()));
+        return;
+    }
+    if (line.starts_with(kUnitPeekMarker)) {
+        peekUnit(line.substr(kUnitPeekMarker.size()));
         return;
     }
     if (line.starts_with(kWalkMarker)) {

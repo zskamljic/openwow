@@ -1237,11 +1237,12 @@ void M2Renderer::setUnitGhost(UnitId id, bool ghost) {
     }
 }
 
-void M2Renderer::setUnitKeyBoneTwist(UnitId id, float spine, float head) {
+void M2Renderer::setUnitKeyBoneTwist(UnitId id, float spine, float head, float spinePitch) {
     const auto it = m_units.find(id);
     if (it != m_units.end()) {
         it->second.spineTwist = spine;
         it->second.headTwist = head;
+        it->second.spinePitch = spinePitch;
     }
 }
 
@@ -1329,7 +1330,9 @@ std::uint32_t M2Renderer::unitAnimationBehavior(UnitId id) const {
         return kNoBehavior;
     }
     const auto playing = it->second.animator.animation();
-    if (!playing) {
+    // A one-shot that has played out is no longer current: the client's animation-ended callback (0x0073B510) has
+    // chosen the next one by then, and clears the +0xA38 bits its start set (JumpEnd, Birth, Submerge).
+    if (!playing || it->second.animator.finished()) {
         return kNoBehavior;
     }
     return m_animationMap != nullptr ? m_animationMap->behaviorId(*playing) : *playing;
@@ -1426,16 +1429,21 @@ std::int32_t M2Renderer::bonesFor(const gx::FrameContext& frame, const Instance&
         // orig: key bones 4 and 6 of CGUnit_C's model (0x0073DAB0 -> 0x008272F0)
         std::array<BoneRotation, 2> twist{};
         std::size_t twisted = 0;
-        const auto addTwist = [&](std::uint32_t keyBone, float angle) {
-            if (angle == 0.0f) {
+        const auto addTwist = [&](std::uint32_t keyBone, float angle, float pitch) {
+            if (angle == 0.0f && pitch == 0.0f) {
                 return;
             }
             if (const auto bone = m.anim.findKeyBone(keyBone)) {
-                twist[twisted++] = {.bone = *bone, .rotation = glm::angleAxis(angle, glm::vec3(0.0f, 0.0f, 1.0f))};
+                twist[twisted++] = {
+                    .bone = *bone,
+                    .rotation = glm::angleAxis(angle, glm::vec3(0.0f, 0.0f, 1.0f)) *
+                                glm::angleAxis(pitch, glm::vec3(0.0f, 1.0f, 0.0f)),
+                };
             }
         };
-        addTwist(kKeyBoneSpineLow, inst.spineTwist);
-        addTwist(kKeyBoneHead, inst.headTwist);
+        // A vehicle's pitch on bone 4 comes with no twist (its yaw is the facing): only one of the two is not zero.
+        addTwist(kKeyBoneSpineLow, inst.spineTwist, inst.spinePitch);
+        addTwist(kKeyBoneHead, inst.headTwist, 0.0f);
         return writeBones(frame, m, m.billboards ? &basis : nullptr, &inst.animator, std::span(twist).first(twisted));
     }
     if (m.billboards) {

@@ -99,8 +99,20 @@ bool hoverLike(std::uint32_t flags, const MotionState& state, std::uint32_t last
 
 } // namespace
 
-std::uint16_t idleAnimation(std::uint32_t flags, const MotionState& state) {
+// AnimationData BehaviorIDs CGUnit_C_PlayAnimation's 0x00737EF0 keeps in +0xA38 until the animation-ended callback
+// 0x0073B510 (or 0x0073BBD0) clears them: 39 JumpEnd 0x4, 127 Birth 0x8, 201 Submerge 0x400000. openwow reads the
+// animation the model plays instead of keeping the bits.
+constexpr std::uint32_t kBehaviorJumpEnd = 39, kBehaviorBirth = 127, kBehaviorSubmerge = 201;
+constexpr std::uint32_t kBehaviorSettle = 0x1D0; // 464 Settle
+
+std::optional<std::uint16_t> idleAnimation(std::uint32_t flags, const MotionState& state,
+                                           std::uint32_t currentBehavior) {
     using namespace moveFlag;
+    // +0xA38 & 0x800004: JumpEnd plays out (0x800000 is not kept: the flying JumpStart openwow does not play).
+    // Then 0x0071E340's argument 0 (CGUnit_C_ChooseAnimation's call): a playing Settle is the idle (0x0071E386).
+    if (currentBehavior == kBehaviorJumpEnd || currentBehavior == kBehaviorSettle) {
+        return std::nullopt;
+    }
     if ((flags & (kSwimming | kFlying)) != 0) {
         return anim::kSwimIdle;
     }
@@ -126,13 +138,26 @@ bool animationHoldsTurn(std::uint32_t behaviorId) {
     return std::ranges::contains(kEmotes, behaviorId) || std::ranges::contains(kCastsAndRanged, behaviorId);
 }
 
+// orig: VehicleKit_HoldsTurn 0x007571C0 (kit +0x58 & 0x4000000; the row's flags & 0x10000 with +0xA38 bit 10 or
+// +0xFA4 != -1).
+bool vehicleKitHoldsTurn(const MotionState& state) {
+    if (!state.vehicle) {
+        return false;
+    }
+    return state.vehicle->seatAnimation ||
+           ((state.vehicle->flags & vehicleFlag::kSpellHoldsTurn) != 0 && state.spellKit);
+}
+
 // orig: 0x0071E180 (the shuffle) and 0x0071DE90 (whether the unit turns in place; 0x0071C720 says no
-// for these flags).
+// for these flags, then the vehicle kit 0x007571C0, the current animation and +0xA38 & 0x40000C).
 std::optional<std::uint16_t> turnAnimation(std::uint32_t flags, TurnInPlace turn, const MotionState& state,
                                            std::uint32_t currentBehavior) {
     using namespace moveFlag;
     const bool turning = (flags & (kTurnLeft | kTurnRight)) != 0 || turn != TurnInPlace::None;
-    if (!turning || hoverLike(flags, state, kSwimming | kFlying | kHover) || animationHoldsTurn(currentBehavior)) {
+    const bool landing = currentBehavior == kBehaviorJumpEnd || currentBehavior == kBehaviorBirth ||
+                         currentBehavior == kBehaviorSubmerge;
+    if (!turning || hoverLike(flags, state, kSwimming | kFlying | kHover) || vehicleKitHoldsTurn(state) ||
+        animationHoldsTurn(currentBehavior) || landing) {
         return std::nullopt;
     }
     return (flags & kTurnLeft) != 0 || turn == TurnInPlace::Left ? anim::kShuffleLeft : anim::kShuffleRight;
@@ -160,7 +185,9 @@ void UnitModelYaw::spring(float target, float dt) {
 void UnitModelYaw::follow(const Input& in, bool strafing) {
     using namespace moveFlag;
     constexpr float kWeightRate = 2.5f; // 0x009EDCE8, per second
-    if (!in.alive || (in.flags & (kSwimming | kFlying)) != 0 || (!in.hasSpine && !in.hasHead)) {
+    // Also a passenger boarding or leaving, and a vehicle whose Vehicle.dbc flags have 0x200 or 0x1000.
+    const bool fixedYaw = in.boarding || (in.vehicleFlags & (vehicleFlag::kPitchSpine | vehicleFlag::kNoModelLag)) != 0;
+    if (!in.alive || fixedYaw || (in.flags & (kSwimming | kFlying)) != 0 || (!in.hasSpine && !in.hasHead)) {
         m_yaw = m_facing;
         m_velocity = 0.0f;
         m_weight = 0.0f;
@@ -242,6 +269,11 @@ UnitModelYaw::Result UnitModelYaw::update(const Input& in) {
         twist(in, delta, out);
     }
     out.yaw = m_yaw;
+    // After the twist: Vehicle flag 0x200 turns key bone 4 about y by minus the pitch (0x0073DAB0 at 0x0073E273). The
+    // client sets that override over the twist's; the yaw is the facing then, so there is no twist to replace.
+    if ((in.vehicleFlags & vehicleFlag::kPitchSpine) != 0) {
+        out.spinePitch = -in.pitch;
+    }
     // The facing setter 0x00735F60 runs for every unit every frame, after this update: Camera_Update
     // (0x00604490) for the camera's unit, the world frame's update (0x004FA5F0 -> 0x007395C0) for the rest.
     // Turning by keys or by the mouse holds the lag; otherwise it restarts the catch-up clock.

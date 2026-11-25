@@ -24,6 +24,10 @@ struct VehicleSeatVisual {
     std::optional<std::uint16_t> rideUpperAnimation;
 };
 
+// The Vehicle.dbc flags of a vehicle id (a vehicle kit's row +0xC, flags +4); empty when the id or the table is
+// unknown.
+[[nodiscard]] std::optional<std::uint32_t> vehicleFlags(const db::Database& db, std::uint32_t vehicleId);
+
 // Empty when Vehicle.dbc, VehicleSeat.dbc, the vehicle id, or the seat index is unknown.
 [[nodiscard]] std::optional<VehicleSeatVisual> vehicleSeatVisual(const db::Database& db, std::uint32_t vehicleId,
                                                                  std::uint8_t seatIndex);

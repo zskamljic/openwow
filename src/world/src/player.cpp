@@ -819,6 +819,8 @@ MotionState PlayerController::motionState() const {
         .flags2 = moverFlags2,
         .splineFlags = m_onServerPath ? serverSplineFlags : std::nullopt,
         .creeping = creeping,
+        .vehicle = std::nullopt, // our player's own vehicle kit is not read (docs/re/unit-motion.md "Not done")
+        .spellKit = m_spellAnimation.has_value(),
     };
 }
 
@@ -846,8 +848,10 @@ void PlayerController::updateAnimation(bool walk) {
     } else {
         // orig: the chooser's fallback 0x0071E340: SwimIdle (0x29) while the flags have Swimming or Flying
         // (0x2200000), so flying on foot hovers in it (moving, CGUnit_C_MoveAnimation gives the Swim set);
-        // StealthStand stealthed, Hover hovering (idleAnimation).
-        m_animation = idleAnimation(flags, state);
+        // StealthStand stealthed, Hover hovering (idleAnimation); a Settle or a JumpEnd still playing stays.
+        if (const auto idle = idleAnimation(flags, state, currentAnimationBehavior)) {
+            m_animation = *idle;
+        }
     }
 }
 

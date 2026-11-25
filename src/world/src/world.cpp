@@ -840,8 +840,8 @@ std::optional<float> World::unitSequenceTop(std::uint32_t id, std::uint16_t anim
 std::optional<glm::vec3> World::unitAttachmentBind(std::uint32_t id, std::uint32_t attachmentId) const {
     return m_m2s->unitAttachmentBind(id, attachmentId);
 }
-void World::setUnitKeyBoneTwist(std::uint32_t id, float spine, float head) {
-    m_m2s->setUnitKeyBoneTwist(id, spine, head);
+void World::setUnitKeyBoneTwist(std::uint32_t id, float spine, float head, float spinePitch) {
+    m_m2s->setUnitKeyBoneTwist(id, spine, head, spinePitch);
 }
 
 std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id, const Equipment* equipment) const {

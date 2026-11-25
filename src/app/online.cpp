@@ -61,6 +61,24 @@ template <typename Shown> void logStandState(std::uint64_t guid, const Shown& sh
     }
 }
 
+// The unit's pitch, CMovement +0x24 (vtable +0x14C), from its last MovementInfo; 0 when that carried none.
+float unitPitch(const object::Object& o) { return o.movement() ? o.movement()->pitch.value_or(0.0f) : 0.0f; }
+
+// orig: the chooser's fallback 0x0071E340: SwimIdle, StealthStand, Hover or Stand. A passenger seated with a ride
+// animation keeps it (`seatAnimation`, placeVehicleSeat's); a JumpEnd or a Settle keeps playing: the animation last
+// set (`shown`) stays, so the model is not asked again.
+std::uint16_t idleAnimation(std::uint16_t seatAnimation, std::uint16_t shown, std::uint32_t flags,
+                            const world::MotionState& motion, std::uint32_t behavior) {
+    constexpr std::uint16_t kNone = 0xFFFF;
+    if (seatAnimation != kNone) {
+        return seatAnimation;
+    }
+    if (const auto chosen = world::idleAnimation(flags, motion, behavior)) {
+        return *chosen;
+    }
+    return shown != kNone ? shown : world::anim::kStand;
+}
+
 } // namespace
 
 ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& shown, const world::World& world,
@@ -77,6 +95,8 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     }
     // The model's yaw lags the facing and turns towards a strafe; the spine and head keep to the facing.
     const auto standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
+    // Its vehicle kit's Vehicle.dbc row (SMSG_PLAYER_VEHICLE_DATA, or the create block's vehicle id).
+    const auto vehicle = m_session != nullptr ? vehicleFlags(*m_db, m_session->vehicleIdOf(o.guid())) : std::nullopt;
     const float dt = shown.modelMs == 0 ? 0.0f : static_cast<float>(now - shown.modelMs) / 1000.0f;
     shown.modelMs = std::max(now, 1u);
     const auto model = shown.modelYaw.update({
@@ -90,21 +110,32 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         .hasHead = world.unitHasKeyBone(shown.unit, world::kKeyBoneHead),
         .mounted = shown.mount.display() != 0,
         .standing = standState == world::stand::kStand,
+        .vehicleFlags = vehicle.value_or(0),
+        // openwow places a passenger on its seat at once: no boarding states (+0xF60 +0x14 2 and 5).
+        .boarding = false,
+        .pitch = unitPitch(o),
     });
     pose.rotation = glm::angleAxis(model.yaw, glm::vec3(0.0f, 0.0f, 1.0f));
     pose.spineTwist = model.spineTwist;
     pose.headTwist = model.headTwist;
+    pose.spinePitch = model.spinePitch;
     const auto speed = (e.flags & world::moveFlag::kWalking) != 0 ? o.speeds().walk : o.speeds().run;
     // Stealth's creep flag (UNIT_FIELD_BYTES_1 byte 2 & 0x02) and the animation the model plays (T-0396). A unit on
     // a server spline has no movement flags here, so the spline's own flags are not read for it.
+    const auto spell = m_spells.animationOf(o.guid(), now);
     world::MotionState motion;
     motion.creeping = object::isCreeping(o);
-    const auto turning = world::turnAnimation(e.flags, model.turn, motion, world.unitAnimationBehavior(shown.unit));
+    if (vehicle) {
+        motion.vehicle = world::VehicleKitState{.flags = *vehicle, .seatAnimation = false};
+    }
+    motion.spellKit = spell.has_value(); // a precast kit's or a cast kit's animation (+0xA38 0x400, +0xFA4)
+    const auto behavior = world.unitAnimationBehavior(shown.unit);
+    const auto turning = world::turnAnimation(e.flags, model.turn, motion, behavior);
     const auto chooseAnimation = [&] {
         if (object::isDead(o)) { // Feign Death too: the client shows it as death
             pose.animation = world::anim::kDeath;
             pose.loop = false;
-        } else if (const auto spell = m_spells.animationOf(o.guid(), now); spell && !e.moving && !attacking) {
+        } else if (spell && !e.moving && !attacking) {
             // A spell's animation (the precast loop, the cast one-shot); moving and swinging win.
             pose.animation = spell->first;
             pose.loop = spell->second;
@@ -135,8 +166,7 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
         pose.animation = seated->animation;
         pose.loop = seated->loop;
     } else if (idle && !object::isDead(o)) {
-        // orig: the chooser's fallback 0x0071E340: SwimIdle, StealthStand, Hover or Stand.
-        pose.animation = world::idleAnimation(e.flags, motion);
+        pose.animation = idleAnimation(shown.vehicleSeatAnimation, shown.animation, e.flags, motion, behavior);
     }
     return pose;
 }
@@ -641,7 +671,7 @@ void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Po
     }
     world.setUnitTransform(shown.unit, pose.position, pose.rotation, scale * shown.lookScale);
     if (object::isUnit(o)) {
-        world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist);
+        world.setUnitKeyBoneTwist(shown.unit, pose.spineTwist, pose.headTwist, pose.spinePitch);
     }
     // orig: a gameobject's M2 is a map entity (0x00783500), linked to what is below it whenever it is placed;
     // the original's player and other units get the same interior colour through their own model's lighting.

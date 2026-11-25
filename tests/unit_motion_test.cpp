@@ -270,3 +270,73 @@ TEST_CASE("unit motion: no catch-up shuffle for our player while looting") {
     d.in.facing = 2.0f;
     CHECK(d.step(1).turn == TurnInPlace::Left);
 }
+
+TEST_CASE("unit motion: Vehicle flags 0x200 and 0x1000 and a boarding passenger keep the yaw on the facing (T-0543)") {
+    // 0x0073DAB0's first test: no lag, no strafe turn, no twist, and so no catch-up shuffle.
+    for (const std::uint32_t flags : {vehicleFlag::kNoModelLag, vehicleFlag::kPitchSpine}) {
+        CAPTURE(flags);
+        Driver d;
+        d.in.vehicleFlags = flags;
+        d.in.flags = kStrafeLeft;
+        CHECK(d.step(30).yaw == 0.0f);
+        d.in.flags = 0;
+        d.in.facing = 1.0f;
+        const auto r = d.step(1);
+        CHECK(r.yaw == 1.0f);
+        CHECK(r.spineTwist == 0.0f);
+        CHECK(r.headTwist == 0.0f);
+        CHECK(r.turn == TurnInPlace::None);
+    }
+    Driver boarding;
+    boarding.in.boarding = true;
+    boarding.in.facing = 1.0f;
+    CHECK(boarding.step(1).yaw == 1.0f);
+    // Other Vehicle flags lag as any unit (Stampy's Vehicle 121: 0x4008E002).
+    Driver other;
+    other.in.vehicleFlags = 0x4008E002;
+    other.in.flags = kStrafeLeft;
+    CHECK(other.step(30).yaw > 1.0f);
+}
+
+TEST_CASE("unit motion: Vehicle flag 0x200 turns key bone 4 about y by minus the pitch (T-0543)") {
+    Driver d;
+    d.in.vehicleFlags = vehicleFlag::kPitchSpine;
+    d.in.pitch = 0.3f;
+    CHECK(d.step(1).spinePitch == doctest::Approx(-0.3f));
+    d.in.pitch = 0.0f;
+    CHECK(d.step(1).spinePitch == 0.0f);
+    d.in.vehicleFlags = vehicleFlag::kNoModelLag; // without 0x200 the pitch is not read
+    d.in.pitch = 0.3f;
+    CHECK(d.step(1).spinePitch == 0.0f);
+}
+
+TEST_CASE("unit motion: the vehicle kit and landing animations stop the shuffle (0x007571C0, T-0543)") {
+    MotionState kit;
+    kit.vehicle = VehicleKitState{.flags = vehicleFlag::kSpellHoldsTurn};
+    CHECK(turnAnimation(kTurnLeft, TurnInPlace::None, kit) == anim::kShuffleLeft); // no spell kit plays
+    kit.spellKit = true;
+    CHECK(vehicleKitHoldsTurn(kit));
+    CHECK_FALSE(turnAnimation(kTurnLeft, TurnInPlace::None, kit).has_value());
+    kit.vehicle->flags = vehicleFlag::kNoModelLag; // a spell kit holds only with 0x10000
+    CHECK_FALSE(vehicleKitHoldsTurn(kit));
+    kit.vehicle->seatAnimation = true; // a seat animation on the whole model holds with any flags
+    CHECK(vehicleKitHoldsTurn(kit));
+    MotionState noKit;
+    noKit.spellKit = true; // and without a kit nothing of it is read
+    CHECK_FALSE(vehicleKitHoldsTurn(noKit));
+    CHECK(turnAnimation(kTurnLeft, TurnInPlace::None, noKit) == anim::kShuffleLeft);
+    // +0xA38 & 0x40000C: JumpEnd 39, Birth 127, Submerge 201 playing.
+    for (const std::uint32_t b : {39U, 127U, 201U}) {
+        CAPTURE(b);
+        CHECK_FALSE(turnAnimation(kTurnRight, TurnInPlace::None, {}, b).has_value());
+    }
+    CHECK(turnAnimation(kTurnRight, TurnInPlace::None, {}, 38U) == anim::kShuffleRight); // Jump
+}
+
+TEST_CASE("unit motion: a playing JumpEnd or Settle stays when idle (0x0071E340, T-0543)") {
+    CHECK_FALSE(idleAnimation(0, {}, 39U).has_value());         // +0xA38 0x4
+    CHECK_FALSE(idleAnimation(0, {}, 0x1D0U).has_value());      // Settle is the idle itself
+    CHECK_FALSE(idleAnimation(kSwimming, {}, 39U).has_value()); // before the SwimIdle test
+    CHECK(idleAnimation(0, {}, 127U) == anim::kStand);          // Birth is not among them
+    CHECK(idleAnimation(kSwimming, {}, kNoBehavior) == anim::kSwimIdle);
+}

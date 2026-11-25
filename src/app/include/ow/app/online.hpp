@@ -169,6 +169,7 @@ private:
         std::uint16_t animation = 0;
         bool loop = true;
         float spineTwist = 0.0f, headTwist = 0.0f; // units: World::setUnitKeyBoneTwist
+        float spinePitch = 0.0f;                   // a vehicle's bone 4 pitch (UnitModelYaw::Result::spinePitch)
     };
     Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now, bool attacking,
                   std::optional<bool> offhand) const;
