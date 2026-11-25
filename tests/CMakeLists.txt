@@ -130,6 +130,7 @@ add_executable(ow_tests
     ui_quest_test.cpp
     ui_loot_test.cpp
     ui_minimap_test.cpp
+    tracking_test.cpp
     ui_stat_api_test.cpp
     ui_unit_api_test.cpp
     ui_unit_names_test.cpp

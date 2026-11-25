@@ -12,6 +12,7 @@
 #include "ow/app/companions.hpp"
 #include "ow/app/icons.hpp"
 #include "ow/app/minimap_map.hpp"
+#include "ow/app/tracking.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/app/ui_model.hpp"
 #include "ow/core/function_ref.hpp"
@@ -104,6 +105,8 @@ public:
     void collapseAllFactionHeaders() override;
     void expandAllFactionHeaders() override;
     [[nodiscard]] bool takeFactionUpdate() override;
+    [[nodiscard]] bool takeTrackingUpdate() const override { return m_trackingUpdate; }
+    void clearTrackingUpdate() override { m_trackingUpdate = false; }
     [[nodiscard]] std::vector<ui::FactionStandingEventView> takeFactionStandingEvents() override;
     [[nodiscard]] std::optional<Loot> loot() const override;
     [[nodiscard]] bool autoLoot() const override;
@@ -215,6 +218,7 @@ public:
     [[nodiscard]] bool equipmentSetsReceived() const override;
     [[nodiscard]] bool equipmentSetUsePending() const override;
     void setEquipmentManager(bool on) override { m_equipmentManager = on; }
+    // Minimap tracking (T-0531) is implemented out of line.
     ui::EquipmentSetSave saveEquipmentSet(std::string_view name, std::string_view icon,
                                           const std::array<std::uint64_t, net::kEquipmentSetSlots>& items) override;
     std::optional<ui::EquipmentSetSave>
@@ -229,6 +233,12 @@ public:
     [[nodiscard]] bool spellOn(std::uint32_t spellId) const override;
     void turnSpellOff(std::uint32_t spellId, int slot, bool tainted) override;
     void cancelShapeshiftForm(bool tainted) override;
+    // Minimap tracking (T-0531).
+    [[nodiscard]] int numTrackingTypes() const override;
+    [[nodiscard]] std::optional<ui::GameWorld::TrackingInfoView> trackingInfo(int index) const override;
+    void setTracking(int index) override;
+    [[nodiscard]] std::string trackingTexture() const override;
+    [[nodiscard]] std::optional<ui::GameWorld::TrackingSelection> trackingSelection() const override;
     [[nodiscard]] std::optional<VehicleSeatState> vehicleSeat(std::uint64_t unit) const override;
     [[nodiscard]] bool possessBarVisible() const override;
     [[nodiscard]] std::uint64_t activeMover() const override;
@@ -300,6 +310,7 @@ public:
 private:
     void syncReputation() const;
     void syncWatchedFaction() const;
+    void syncTracking() const;
 
     client::Session* m_session;      // never null; the name caches ask the server, so not const
     bool m_equipmentManager = false; // the equipmentManager CVar (setEquipmentManager)
@@ -328,7 +339,11 @@ private:
     mutable std::uint64_t m_reputationVersion = 0;
     mutable bool m_reputationLoaded = false;
     mutable bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents
-    bool m_quit = false;                  // forceQuit
+    mutable TrackingState m_tracking;
+    mutable std::uint64_t m_trackingKnownGeneration = 0;
+    mutable bool m_trackingBuilt = false;
+    mutable bool m_trackingUpdate = false; // MINIMAP_UPDATE_TRACKING since the last fireWorldEvents
+    bool m_quit = false;                   // forceQuit
 };
 
 class GameUi {

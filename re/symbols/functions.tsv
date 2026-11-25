@@ -1708,10 +1708,10 @@ address	name	status	signature	reimpl	notes
 0x0057E7F0	Minimap_DrawIndoorTile	reimpl		ow::app::MinimapMap::paintIndoorTiles	T-0528: half-texel UVs
 0x0057ED70	Script_PingLocation	named	void __cdecl(void* L)		Lua registration entry "PingLocation"; table 0x00acebb8
 0x0057EFE0	Script_GetPingPosition	named	void __cdecl(void* L)		Lua registration entry "GetPingPosition"; table 0x00acebb8
-0x0057F170	Script_GetNumTrackingTypes	named	void __cdecl(void* L)		Lua registration entry "GetNumTrackingTypes"; table 0x00acebb8
-0x0057F1B0	Script_GetTrackingInfo	named	void __cdecl(void* L)		Lua registration entry "GetTrackingInfo"; table 0x00acebb8
-0x0057F380	Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00acebb8
-0x0057F4F0	Script_GetTrackingTexture	named	void __cdecl(void* L)		Lua registration entry "GetTrackingTexture"; table 0x00acebb8
+0x0057F170	Script_GetNumTrackingTypes	named	void __cdecl(void* L)		Lua registration entry "GetNumTrackingTypes"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
+0x0057F1B0	Script_GetTrackingInfo	named	void __cdecl(void* L)		Lua registration entry "GetTrackingInfo"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
+0x0057F380	Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
+0x0057F4F0	Script_GetTrackingTexture	named	void __cdecl(void* L)		Lua registration entry "GetTrackingTexture"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
 0x0057F7F0	Minimap_TrackObjectVisitor	reimpl	int __cdecl(uint32 guidLo, uint32 guidHi, void* ctx)	ow::app::trackedMinimapBlips	T-0527: ObjectIcons cell per object (disassembly 0x0057F8CC..0x0057FABC); docs/re/minimap.md
 0x0057FF70	CGMinimapFrame_DrawPartyRaidBlips	understood	void __thiscall(void* frame, void* view)	ow::app::MinimapMap::paint	draws the two 0x28-byte blip arrays at 0x00BF809C/0x00BF80AC; icon +0x1C -> PartyRaidBlips cell: the 5-record party array at +4 uses icon-1, the 40-record raid array uses icon+15; UVs 0x00BF7BC8. T-0425 first slice. docs/re/minimap.md
 0x00580380	CGMinimapFrame_DrawTrackedBlips	understood	void __thiscall(void* frame, int source)	ow::app::MinimapMap::paint	14 arrays at 0x00BF80BC+i*0x10 (count/pointer, 0x28-byte records, x/y +8/+0xC, type byte +0x18 == source); ObjectIcons UV cell i+2 at 0x00BF7A08; source 0 white, source 1 0xB0B0B0FF. T-0492. docs/re/minimap.md

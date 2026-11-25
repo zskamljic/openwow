@@ -6,6 +6,7 @@
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/spell_rules.hpp"
 #include "ow/app/targeting.hpp"
+#include "ow/app/tracking.hpp"
 #include "ow/app/ui_input.hpp"
 #include "ow/client/interact.hpp"
 #include "ow/client/session.hpp"
@@ -645,6 +646,58 @@ bool HudWorld::takeFactionUpdate() {
     const bool update = m_factionUpdate;
     m_factionUpdate = false;
     return update;
+}
+
+void HudWorld::syncTracking() const {
+    const auto& known = m_session->spells().known();
+    const std::uint64_t gen = m_session->spells().knownGeneration();
+    if (m_trackingBuilt && gen == m_trackingKnownGeneration) {
+        return;
+    }
+    m_trackingKnownGeneration = gen;
+    m_trackingBuilt = true;
+    m_tracking.rebuild(m_hud->spellBar().book(), known, m_session->character().race);
+}
+
+int HudWorld::numTrackingTypes() const {
+    syncTracking();
+    return m_tracking.count();
+}
+
+std::optional<ui::GameWorld::TrackingInfoView> HudWorld::trackingInfo(int index) const {
+    syncTracking();
+    return m_tracking.info(index, m_hud->spellBar().book());
+}
+
+void HudWorld::setTracking(int index) {
+    syncTracking();
+    const auto beforeSpell = m_tracking.selectedSpellId;
+    const auto beforeStatic = m_tracking.selectedStatic;
+    m_tracking.set(index);
+    if (m_tracking.selectedSpellId == beforeSpell && m_tracking.selectedStatic == beforeStatic) {
+        return;
+    }
+    // orig: 0x0057F380: selecting a tracking spell casts it (CastSpellAsPlayer); selecting a static record
+    // turns off the active tracking spell and stores DAT_00BEBA64; 0 clears both.
+    if (m_tracking.selectedSpellId) {
+        if (beforeSpell && *beforeSpell != *m_tracking.selectedSpellId) {
+            m_hud->spellBar().turnSpellOff(*m_session, *beforeSpell, -1, false);
+        }
+        m_hud->castSpellNow(*m_session, *m_tracking.selectedSpellId);
+    } else if (beforeSpell) {
+        m_hud->spellBar().turnSpellOff(*m_session, *beforeSpell, -1, false);
+    }
+    m_trackingUpdate = true;
+}
+
+std::string HudWorld::trackingTexture() const {
+    syncTracking();
+    return m_tracking.texture(m_hud->spellBar().book());
+}
+
+std::optional<ui::GameWorld::TrackingSelection> HudWorld::trackingSelection() const {
+    syncTracking();
+    return m_tracking.selection();
 }
 
 std::vector<ui::FactionStandingEventView> HudWorld::takeFactionStandingEvents() {
@@ -2206,6 +2259,10 @@ void GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
     }
     if (m_world->takeFactionUpdate()) {
         script.fireEvent("UPDATE_FACTION");
+    }
+    if (m_world->takeTrackingUpdate()) {
+        m_world->clearTrackingUpdate();
+        script.fireEvent("MINIMAP_UPDATE_TRACKING");
     }
     // Standing changes (0x005D20A0): the client prints the two GlobalStrings lines, rebuilds the quest log
     // on a rank change, fires a newly set tutorial bit, and always signals UPDATE_FACTION above.

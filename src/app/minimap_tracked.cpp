@@ -165,11 +165,51 @@ std::optional<int> unitCell(const client::Session& session, const ui::GameWorld&
     return reaction > 1 ? kCellCreatureNeutral : kCellCreatureHostile;
 }
 
+// orig: the tracking menu's three static modes (DAT_00BEBA64 / FUN_0057E070): type 1 marks NPCs whose
+// UNIT_NPC_FLAGS match the record's flag (0x0071ACF0), type 2 marks game objects whose type matches (0x0070F850),
+// and type 3 marks low-level quest givers (0x0057BF30; quest status 2/4). Not done: unit field +0x94 (cell 13),
+// the transport and indoor-group split into the dimmed source 1 (0x0077F090 / 0x0077F160), and the vehicles the
+// draw adds itself.
+std::optional<int> trackedObjectCell(client::Session& session, const ui::GameWorld& world, const db::Database* db,
+                                     const object::Object& me, const object::Object& o,
+                                     std::span<const net::PartyMember> party,
+                                     const std::optional<ui::GameWorld::TrackingSelection>& tracking) {
+    const std::uint8_t status = session.questGiverStatus(o.guid());
+    const bool trivialQuest = tracking && tracking->type == 3 && (status == 2 || status == 4);
+    if (o.type() == net::ObjectTypeId::GameObject) {
+        if (const auto quest = questCell(status)) {
+            return quest;
+        }
+        if (trivialQuest) {
+            return kCellQuestAvailable; // low-level quest, shown by "TrivialQuests" tracking
+        }
+        if (tracking && tracking->type == 2 && tracking->value == o.byte(uf::GAMEOBJECT_BYTES_1, 1)) {
+            return kCellResource; // orig: 0x0070F850 files matching game objects under the resource cell
+        }
+        if (tracksResource(session, world, db, me, o)) {
+            return kCellResource;
+        }
+        return std::nullopt;
+    }
+    if (!object::isUnit(o)) {
+        return std::nullopt;
+    }
+    const bool member = std::ranges::any_of(party, [&](const net::PartyMember& m) { return m.guid == o.guid(); });
+    if (member) {
+        return std::nullopt;
+    }
+    if (trivialQuest) {
+        return kCellQuestAvailable;
+    }
+    if (tracking && tracking->type == 1 && (o.u32(uf::UNIT_NPC_FLAGS) & tracking->value) != 0) {
+        // orig: 0x0071ACF0 - NPC tracking marks a unit whose NPC flags match the selected record.
+        return kCellCreatureFriendly;
+    }
+    return unitCell(session, world, db, me, o);
+}
+
 } // namespace
 
-// Not done: the tracking menu's three modes (0x00BEBA64: an NPC flag, a game object type, low level quests; nothing
-// fills it while GetNumTrackingTypes answers 0), the units of +0x94 (cell 13), the transport and indoor-group split
-// into the dimmed source 1 (0x0077F090 / 0x0077F160), and the vehicles the draw adds itself.
 void trackedMinimapBlips(client::Session& session, const ui::GameWorld& world, const db::Database* db,
                          std::vector<ui::MinimapBlip>& out) {
     out.clear();
@@ -177,25 +217,13 @@ void trackedMinimapBlips(client::Session& session, const ui::GameWorld& world, c
     if (me == nullptr) {
         return;
     }
+    const auto tracking = world.trackingSelection();
     const auto party = world.partyMembers();
     session.objects().forEach([&](const object::Object& o) {
         if (o.guid() == me->guid()) {
             return;
         }
-        std::optional<int> cell;
-        if (o.type() == net::ObjectTypeId::GameObject) {
-            if (const auto quest = questCell(session.questGiverStatus(o.guid()))) {
-                cell = quest;
-            } else if (tracksResource(session, world, db, *me, o)) {
-                cell = kCellResource;
-            }
-        } else if (object::isUnit(o)) {
-            const bool member =
-                std::ranges::any_of(party, [&](const net::PartyMember& m) { return m.guid == o.guid(); });
-            if (!member) {
-                cell = unitCell(session, world, db, *me, o);
-            }
-        }
+        const auto cell = trackedObjectCell(session, world, db, *me, o, party, tracking);
         if (!cell) {
             return;
         }

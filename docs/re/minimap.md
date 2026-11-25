@@ -244,9 +244,11 @@ each kept object under ObjectIcons cell ESI (array 0x00BF8098 + cell * 0x10; dis
   player we can attack -> 2, else 4 on our side or 3 (race -> FactionTemplate group, 0x006D6E90); a creature by its
   reaction to us: 4+ -> 7, 2-3 -> 6, else 5.
 The record's source byte (dimmed 0xB0) is set for an object in another transport or indoor group (0x0077F160).
-openwow: `app::trackedMinimapBlips`. Not done: the tracking menu (GetNumTrackingTypes answers 0, so 0x00BEBA64 stays
-empty), the +0x94 units, the dimmed source and the vehicles. Checked against the original: Owbot with Track Beasts
-in Northshire, the same tracked dots.
+openwow: `app::trackedMinimapBlips` with `ui::GameWorld::trackingSelection()` / `app::TrackingState`. The tracking
+menu's three static modes are wired: type 1 marks NPCs whose `UNIT_NPC_FLAGS` match the selected record, type 2 marks
+game objects whose type matches, and type 3 marks low-level quest givers (quest giver status 2/4). Not done: the +0x94
+units (cell 13), the dimmed source 1 / indoor-group split, the vehicles the draw adds itself, and some per-cell draw
+details. Checked against the original: Owbot with Track Beasts in Northshire, the same tracked dots.
 
 **The dynamic POI slots**: slot 0 the quest log's selected quest (0x007F4930), slot 1 SMSG_GOSSIP_POI (0x007F4870,
 8 minutes), slot 2 our corpse (0x007F4990, "CORPSE_RED", POIIcons 8, importance -1, flag 0x2; its ring arrow comes at

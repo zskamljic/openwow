@@ -616,9 +616,43 @@ int getWorldPVPQueueStatus(lua_State* L) {
     pushZeros(L, 2);
     return 4;
 }
-// GetTrackingTexture() (orig: 0x0057F4F0): without a tracking spell, the default icon.
+// GetNumTrackingTypes() (orig: 0x0057F170): visible static tracking types plus known tracking spells.
+int getNumTrackingTypes(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    lua_pushnumber(L, world != nullptr ? world->numTrackingTypes() : 0);
+    return 1;
+}
+// GetTrackingInfo(index) (orig: 0x0057F1B0): (name, texture, active, category) for the 1-based index.
+int getTrackingInfo(lua_State* L) {
+    const GameWorld* world = lua::worldOf(L);
+    const int index = checkInt(L, 1, "Usage: GetTrackingInfo(index)");
+    const auto info = world != nullptr ? world->trackingInfo(index) : std::nullopt;
+    if (!info) {
+        return 0;
+    }
+    lua_pushstring(L, info->name.c_str());
+    lua_pushstring(L, info->texture.c_str());
+    if (info->active) {
+        lua_pushnumber(L, 1.0);
+    } else {
+        lua_pushnil(L);
+    }
+    lua_pushstring(L, info->category.c_str());
+    return 4;
+}
+// SetTracking(index) (orig: 0x0057F380): 1-based; 0/nil clears the selected static/spell tracking.
+int setTracking(lua_State* L) {
+    GameWorld* world = lua::worldOf(L);
+    const int index = (lua_gettop(L) < 1 || lua_isnil(L, 1)) ? 0 : checkInt(L, 1, "Usage: SetTracking(index)");
+    if (world != nullptr) {
+        world->setTracking(index);
+    }
+    return 0;
+}
+// GetTrackingTexture() (orig: 0x0057F4F0): the active spell/selected static tracking icon.
 int getTrackingTexture(lua_State* L) {
-    lua_pushstring(L, R"(Interface\Minimap\Tracking\None)");
+    const GameWorld* world = lua::worldOf(L);
+    lua_pushstring(L, world != nullptr ? world->trackingTexture().c_str() : R"(Interface\Minimap\Tracking\None)");
     return 1;
 }
 // IsBattlefieldArena() (orig: 0x0054BAE0): 1 when the battlefield the battlemaster offers (0x00BEA53C, a
@@ -1672,9 +1706,11 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsInInstance", .func = isInInstance},
     {.name = "SetMapToCurrentZone", .func = accept},              // orig: 0x00547C10
     {.name = "CanHearthAndResurrectFromArea", .func = returnNil}, // orig: 0x0054C810
-    {.name = "GetNumTrackingTypes", .func = returnZero},          // orig: 0x0057F170
-    {.name = "GetTrackingTexture", .func = getTrackingTexture},
-    {.name = "GetNumWorldStateUI", .func = returnZero}, // orig: 0x00548720
+    {.name = "GetNumTrackingTypes", .func = getNumTrackingTypes}, // orig: 0x0057F170
+    {.name = "GetTrackingInfo", .func = getTrackingInfo},         // orig: 0x0057F1B0
+    {.name = "SetTracking", .func = setTracking},                 // orig: 0x0057F380
+    {.name = "GetTrackingTexture", .func = getTrackingTexture},   // orig: 0x0057F4F0
+    {.name = "GetNumWorldStateUI", .func = returnZero},           // orig: 0x00548720
     {.name = "GetMirrorTimerInfo", .func = getMirrorTimerInfo},
     {.name = "GetBattlefieldStatus", .func = getBattlefieldStatus},
     {.name = "GetWorldPVPQueueStatus", .func = getWorldPVPQueueStatus},

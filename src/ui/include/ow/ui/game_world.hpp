@@ -418,6 +418,31 @@ public:
     [[nodiscard]] virtual ZoneTexts zoneTexts() const { return {}; }
     /// The server's hour and minute (SMSG_LOGIN_SETTIMESPEED); null before that packet arrives.
     [[nodiscard]] virtual std::optional<std::pair<int, int>> gameTime() const { return std::nullopt; }
+
+    // --- minimap tracking (T-0531; docs/re/minimap.md "Tracking") -----------------------------------------
+    struct TrackingInfoView {
+        std::string name;
+        std::string texture; ///< "Interface\\Minimap\\Tracking\\<name>"
+        bool active = false;
+        std::string category; ///< "spell" or "other"
+    };
+    struct TrackingSelection {
+        std::uint8_t type = 0;   ///< 0 none, 1 npc flag, 2 game object type, 3 trivial quests
+        std::uint32_t value = 0; ///< npc flag or game object type; 0 for type 3
+    };
+    /// GetNumTrackingTypes (orig: 0x0057F170): visible static types plus known tracking spells.
+    [[nodiscard]] virtual int numTrackingTypes() const { return 0; }
+    /// GetTrackingInfo(1-based index) (orig: 0x0057F1B0): name, texture, active, category.
+    [[nodiscard]] virtual std::optional<TrackingInfoView> trackingInfo(int /*index*/) const { return std::nullopt; }
+    /// SetTracking(1-based index, 0/nil clears) (orig: 0x0057F380).
+    virtual void setTracking(int /*index*/) {}
+    /// GetTrackingTexture (orig: 0x0057F4F0).
+    [[nodiscard]] virtual std::string trackingTexture() const { return R"(Interface\Minimap\Tracking\None)"; }
+    /// The active static tracking selection (orig: DAT_00BEBA64 record); empty when none.
+    [[nodiscard]] virtual std::optional<TrackingSelection> trackingSelection() const { return std::nullopt; }
+    /// MINIMAP_UPDATE_TRACKING (event 0xAA) since the last call.
+    [[nodiscard]] virtual bool takeTrackingUpdate() const { return false; }
+    virtual void clearTrackingUpdate() {}
     /// The unit's name as UnitName answers it (the name caches; asking the server the first time); empty
     /// while the answer is out.
     [[nodiscard]] virtual std::string_view name(const object::Object& unit) const = 0;
