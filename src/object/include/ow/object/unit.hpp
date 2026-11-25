@@ -16,6 +16,30 @@ inline constexpr std::uint32_t kDynamicFlagDead = 0x20;
 // A creature or a player: the objects that have unit fields.
 inline bool isUnit(const Object& o) { return o.type() == ObjectTypeId::Unit || o.type() == ObjectTypeId::Player; }
 
+inline bool isPlayer(const Object& o) { return o.type() == ObjectTypeId::Player; }
+
+// The player behind a unit (orig: CGUnit_C_GetControllingPlayer 0x00718B70): the unit if it is a player,
+// else the player behind CHARMEDBY (or CREATEDBY when that is 0), one step further at most. The app's
+// target checks and the UI's unit tokens share this one copy over their object stores (T-0496).
+inline const Object* controllingPlayer(const ObjectManager& objects, const Object& unit) {
+    const auto owner = [&objects](const Object& u) {
+        const std::uint64_t guid = u.u64(net::uf::UNIT_FIELD_CHARMEDBY);
+        return objects.find(guid != 0 ? guid : u.u64(net::uf::UNIT_FIELD_CREATEDBY));
+    };
+    const Object* first = &unit;
+    if (unit.u64(net::uf::UNIT_FIELD_CHARMEDBY) != 0 || unit.u64(net::uf::UNIT_FIELD_CREATEDBY) != 0) {
+        first = owner(unit);
+    }
+    if (first == nullptr || !isUnit(*first)) {
+        return nullptr;
+    }
+    if (isPlayer(*first)) {
+        return first;
+    }
+    const Object* second = owner(*first);
+    return second != nullptr && isPlayer(*second) ? second : nullptr;
+}
+
 // Dead as the client shows it: no health, or the dead dynamic flag on anyone but `self` (we know we
 // only feign). The client also sees through it for its pet and group members (0x0052D310); there are
 // no groups here yet. orig: Script_UnitIsDead @ 0x0060F480 -> 0x00512A30.

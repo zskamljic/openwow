@@ -245,8 +245,6 @@ bool isActivePlayer(lua_State* L, const object::Object& unit) {
     const GameWorld* world = lua::worldOf(L);
     return world != nullptr && unit.guid() == world->player();
 }
-bool isPlayer(const object::Object& unit) { return unit.type() == net::ObjectTypeId::Player; }
-
 int i32(const object::Object& o, std::uint16_t field) { return static_cast<std::int32_t>(o.u32(field)); }
 /// A signed field, negative as 0 (the client's `v & ((v < 0) - 1)`).
 int nonNegative(const object::Object& o, std::uint16_t field) { return std::max(0, i32(o, field)); }
@@ -332,7 +330,7 @@ bool isHunterPet(lua_State* L, const object::Object& unit) {
         return false;
     }
     const auto* owner = lua::worldOf(L)->objects().find(unit.u64(uf::UNIT_FIELD_CREATEDBY));
-    return owner != nullptr && isPlayer(*owner) && classId(*owner) == 3;
+    return owner != nullptr && object::isPlayer(*owner) && classId(*owner) == 3;
 }
 
 /// The test of the "...FromAgility" functions (0x0060E130 and friends): the active player (0x004CEE50) or a pet.
@@ -507,7 +505,7 @@ int unitAttackBothHands(lua_State* L) {
 // does not clamp the modifier here.
 int unitRangedAttack(lua_State* L) {
     const auto* unit = unitArg(L, "Usage: UnitRangedAttack(\"unit\")");
-    if (unit == nullptr || !isPlayer(*unit)) {
+    if (unit == nullptr || !object::isPlayer(*unit)) {
         pushZeros(L, 2);
         return 2;
     }
@@ -528,7 +526,7 @@ int unitAttackSpeed(lua_State* L) {
         return 2;
     }
     pushNumber(L, seconds(*unit, uf::UNIT_FIELD_BASEATTACKTIME));
-    if (isPlayer(*unit)) {
+    if (object::isPlayer(*unit)) {
         const auto* item = inventoryItem(L, *unit, kSlotOffHand);
         const auto row = item != nullptr ? itemRow(L, *item) : std::nullopt;
         if (row && row->getUInt32(schema::Item::kClass) == kItemClassWeapon) {
@@ -573,7 +571,7 @@ int unitRangedAttackPower(lua_State* L) {
 /// The damage bonuses of a school (orig: 0x00578210, 0x00578250, 0x00578290): the active player's
 /// PLAYER_FIELD_MOD_DAMAGE_DONE_POS, _NEG and _PCT; a unit that is no player has 0, 0 and 1.
 void pushDamageBonus(lua_State* L, const object::Object& unit, int school) {
-    if (!isPlayer(unit)) {
+    if (!object::isPlayer(unit)) {
         pushZeros(L, 2);
         lua_pushnumber(L, 1);
         return;
@@ -613,7 +611,7 @@ int unitRangedDamage(lua_State* L) {
     pushNumber(L, unit->f32(uf::UNIT_FIELD_MINRANGEDDAMAGE));
     pushNumber(L, unit->f32(uf::UNIT_FIELD_MINRANGEDDAMAGE + 1));
     int school = 0;
-    if (isPlayer(*unit)) {
+    if (object::isPlayer(*unit)) {
         const auto entry = static_cast<std::int32_t>(
             unit->u32(static_cast<std::uint16_t>(uf::PLAYER_VISIBLE_ITEM_1_ENTRYID + (kSlotRanged * 2))));
         const auto* item =
@@ -642,7 +640,7 @@ int unitDefense(lua_State* L) {
     int modifier = 0;
     const GameWorld* world = lua::worldOf(L);
     if (unit != nullptr && (isActivePlayer(L, *unit) || unit->u64(uf::UNIT_FIELD_SUMMONEDBY) == world->player())) {
-        if (isPlayer(*unit)) {
+        if (object::isPlayer(*unit)) {
             const StatTables* tables = tablesOf(L);
             const std::uint32_t skill =
                 tables != nullptr && tables->defenseSpell != 0 ? world->spellSkillLine(tables->defenseSpell) : 0;
@@ -669,7 +667,7 @@ int unitDefense(lua_State* L) {
 // profession points); 0 and 0 for any other unit or none.
 int unitCharacterPoints(lua_State* L) {
     const auto* unit = unitArg(L, "Usage: UnitCharacterPoints(\"unit\")");
-    if (unit == nullptr || !isPlayer(*unit)) {
+    if (unit == nullptr || !object::isPlayer(*unit)) {
         pushZeros(L, 2);
         return 2;
     }
@@ -682,7 +680,7 @@ int unitCharacterPoints(lua_State* L) {
 // client's row: the file's Flags).
 int unitHasRelicSlot(lua_State* L) {
     const auto* unit = unitArg(L, "Usage: UnitHasRelicSlot(\"unit\")");
-    const db::Database* db = unit != nullptr && isPlayer(*unit) ? lua::worldOf(L)->database() : nullptr;
+    const db::Database* db = unit != nullptr && object::isPlayer(*unit) ? lua::worldOf(L)->database() : nullptr;
     const auto classes = db != nullptr ? db->table<schema::ChrClasses>() : std::unexpected(std::string());
     const auto row = classes ? classes->get().find(static_cast<std::uint32_t>(classId(*unit))) : std::nullopt;
     return lua::pushFlag(L, row && (row->getUInt32(schema::ChrClasses::kFlags) & 8) != 0);
@@ -982,7 +980,7 @@ int hasWandEquipped(lua_State* L) {
 // hunter's (0x0071B630: it can gain experience); nil and nil otherwise.
 int hasPetUI(lua_State* L) {
     const auto* pet = petUnit(L);
-    if (pet == nullptr || isPlayer(*pet) || pet->u32(uf::UNIT_FIELD_PETNUMBER) == 0) {
+    if (pet == nullptr || object::isPlayer(*pet) || pet->u32(uf::UNIT_FIELD_PETNUMBER) == 0) {
         lua_pushnil(L);
         lua_pushnil(L);
         return 2;

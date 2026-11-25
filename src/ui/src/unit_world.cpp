@@ -308,27 +308,6 @@ bool creatureTypeFlag(const GameWorld& world, const object::Object& unit, std::u
     return record != nullptr && (record->typeFlags & flag) != 0;
 }
 
-/// The player that controls `unit` (orig: 0x00718B70): itself if a player, else the player behind its
-/// UNIT_FIELD_CHARMEDBY (or, when that is 0, UNIT_FIELD_CREATEDBY), or that unit's own controller one step on.
-const object::Object* controllingPlayer(const GameWorld& world, const object::Object& unit) {
-    const auto controller = [&](const object::Object& u) {
-        const std::uint64_t by = u.u64(uf::UNIT_FIELD_CHARMEDBY);
-        return world.objects().find(by != 0 ? by : u.u64(uf::UNIT_FIELD_CREATEDBY));
-    };
-    const object::Object* first = &unit;
-    if (unit.u64(uf::UNIT_FIELD_CHARMEDBY) != 0 || unit.u64(uf::UNIT_FIELD_CREATEDBY) != 0) {
-        first = controller(unit);
-    }
-    if (first == nullptr || !object::isUnit(*first)) {
-        return nullptr;
-    }
-    if (first->type() == object::ObjectTypeId::Player) {
-        return first;
-    }
-    const object::Object* second = controller(*first);
-    return second != nullptr && second->type() == object::ObjectTypeId::Player ? second : nullptr;
-}
-
 /// The unit's own dead test (vfunc +0x128: no health, or a player's ghost), the dead dynamic flag, or the dead
 /// stand state (vfunc +0x138 == 7): GameUI_TabFilter's mode 1 test, the name search's 10000-yard penalty.
 bool looksDead(const object::Object& unit) {
@@ -369,8 +348,8 @@ bool canAssist(const GameWorld& world, const object::Object& self, const object:
                creatureTypeFlag(world, target, kTypeFlagBit26);
     }
     // In a duel (the target's player has a PLAYER_DUEL_TEAM), only our own side of the same duel.
-    const auto* ours = controllingPlayer(world, self);
-    const auto* theirs = controllingPlayer(world, target);
+    const auto* ours = object::controllingPlayer(world.objects(), self);
+    const auto* theirs = object::controllingPlayer(world.objects(), target);
     if (ours != nullptr && theirs != nullptr && theirs->u32(uf::PLAYER_DUEL_TEAM) != 0 &&
         (ours->u64(uf::PLAYER_DUEL_ARBITER) != theirs->u64(uf::PLAYER_DUEL_ARBITER) ||
          ours->u32(uf::PLAYER_DUEL_TEAM) != theirs->u32(uf::PLAYER_DUEL_TEAM))) {

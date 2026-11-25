@@ -191,32 +191,10 @@ constexpr std::uint8_t kDuelFlagged = 0x2;
 constexpr std::uint8_t kFreeForAll = 0x4;
 constexpr std::uint8_t kSanctuary = 0x8;
 
-[[nodiscard]] bool isPlayer(const Object& o) { return o.type() == net::ObjectTypeId::Player; }
 [[nodiscard]] bool playerControlled(const Object& o) {
     return (o.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::PlayerControlled) != 0;
 }
 [[nodiscard]] std::uint8_t pvpFlags(const Object& o) { return o.byte(uf::UNIT_FIELD_BYTES_2, 1); }
-
-// The player behind a unit (orig: CGUnit_C_GetControllingPlayer 0x00718B70): the unit if it is a
-// player, else the player behind CHARMEDBY (or CREATEDBY when that is 0), one step further at most.
-[[nodiscard]] const Object* controllingPlayer(const client::Session& session, const Object& unit) {
-    const auto owner = [&session](const Object& u) {
-        const std::uint64_t guid = u.u64(uf::UNIT_FIELD_CHARMEDBY);
-        return session.objects().find(guid != 0 ? guid : u.u64(uf::UNIT_FIELD_CREATEDBY));
-    };
-    const Object* first = &unit;
-    if (unit.u64(uf::UNIT_FIELD_CHARMEDBY) != 0 || unit.u64(uf::UNIT_FIELD_CREATEDBY) != 0) {
-        first = owner(unit);
-    }
-    if (first == nullptr || !object::isUnit(*first)) {
-        return nullptr;
-    }
-    if (isPlayer(*first)) {
-        return first;
-    }
-    const Object* second = owner(*first);
-    return second != nullptr && isPlayer(*second) ? second : nullptr;
-}
 
 // The client's early refusals (0x00729740), before any reaction is asked. obj+0x1008 is the player
 // block: +8 is PLAYER_FLAGS. Bit 19 on the attacker and a ghost target refuse every attack, unless
@@ -226,10 +204,10 @@ constexpr std::uint8_t kSanctuary = 0x8;
 // state is not kept.
 [[nodiscard]] bool flagsAllowAttack(const Object& unit, const Object& target) {
     namespace flag = net::unit_flag;
-    if (isPlayer(unit) && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::CannotAttack) != 0) {
+    if (object::isPlayer(unit) && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::CannotAttack) != 0) {
         return false;
     }
-    if (isPlayer(target) && (target.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0) {
+    if (object::isPlayer(target) && (target.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0) {
         return false;
     }
     const std::uint32_t selfFlags = unit.u32(uf::UNIT_FIELD_FLAGS);
@@ -280,8 +258,8 @@ constexpr std::uint8_t kSanctuary = 0x8;
     if (unitReaction(factions, unit, target, session) >= kReactionFriendly) {
         return false;
     }
-    const Object* ours = controllingPlayer(session, unit);
-    const Object* theirs = controllingPlayer(session, target);
+    const Object* ours = object::controllingPlayer(session.objects(), unit);
+    const Object* theirs = object::controllingPlayer(session.objects(), target);
     if (ours == nullptr || theirs == nullptr) {
         return (pvpFlags(unit) & kSanctuary) == 0 && (pvpFlags(target) & kSanctuary) == 0;
     }
@@ -316,8 +294,8 @@ std::optional<int> twoPlayerReaction(const Factions& factions, const Object& uni
     if (!playerControlled(unit) || !playerControlled(other)) {
         return std::nullopt;
     }
-    const Object* ours = controllingPlayer(session, unit);
-    const Object* theirs = controllingPlayer(session, other);
+    const Object* ours = object::controllingPlayer(session.objects(), unit);
+    const Object* theirs = object::controllingPlayer(session.objects(), other);
     if (ours != nullptr && theirs != nullptr) {
         if (ours->guid() == theirs->guid()) {
             return kReactionFriendly;
