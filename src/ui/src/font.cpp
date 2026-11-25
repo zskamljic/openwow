@@ -680,15 +680,15 @@ bool canLayout(const FontSpec& spec, float pixelsPerUnit) {
 }
 
 template <typename Finish>
-std::size_t finishLine(const std::vector<TextPiece>& pieces, std::size_t at, std::size_t end, Finish finish) {
-    finish(end);
-    if (at < pieces.size() && pieces[at].kind == TextPiece::Kind::Newline) {
-        ++at;
-        if (at == pieces.size()) {
-            finish(end); // a trailing line break leaves an empty line, as before
+std::size_t finishLine(const std::vector<TextPiece>& pieces, std::size_t start, std::size_t end, Finish finish) {
+    finish(start, end);
+    if (end < pieces.size() && pieces[end].kind == TextPiece::Kind::Newline) {
+        ++end;
+        if (end == pieces.size()) {
+            finish(end, end); // a trailing line break leaves an empty line, as before
         }
     }
-    return at;
+    return end;
 }
 
 } // namespace
@@ -763,7 +763,7 @@ bool FontMeasure::layout(const FontSpec& spec, std::string_view text, float pixe
         };
         const LineScan scan = scanLine(pieces, at, limit, breakFlag, wordOnly, line, colors, bytes, m_candidate, width);
         if (!scan.overflow) {
-            at = finishLine(pieces, at, scan.end, [&](std::size_t end) { finish(at, end); });
+            at = finishLine(pieces, at, scan.end, finish);
             continue;
         }
         std::size_t end = scan.end;
