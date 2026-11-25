@@ -364,3 +364,16 @@ TEST_CASE("ui draw: an edit box scrolls its text to keep the cursor in view") {
     CHECK(scroll(10.0f, 100.0f, 25.0f) == 0.0f);  // off the left: clamp the 25% anchor at the start
     CHECK(ui::GlueRenderer::editScrollFromWidths(99.0f, 100.0f, 0.0f, 2.0f) == doctest::Approx(24.0f));
 }
+
+// T-0518: a short text fits without scrolling, but the login box's text rectangle begins at x=822.5.
+// Snapping the pen down to 822 and requiring the first glyph's whole bitmap inside that rectangle dropped
+// its `x`; the client cuts to whole bytes, so ink straddling the edge is still drawn.
+TEST_CASE("ui draw: an edit box keeps a fractional pen and draws straddling glyphs") {
+    const ui::Rect text{.x = 822.5f, .y = 350.0f, .w = 285.0f, .h = 16.0f};
+    CHECK(ui::GlueRenderer::linePenX(822.5f, false) == doctest::Approx(822.0f));
+    CHECK(ui::GlueRenderer::linePenX(822.5f, true) == doctest::Approx(822.5f));
+    CHECK(ui::GlueRenderer::glyphOverlapsClip(822.5f, 350.0f, 16.0f, 16.0f, text));
+    CHECK(ui::GlueRenderer::glyphOverlapsClip(822.0f, 350.0f, 16.0f, 16.0f, text));
+    CHECK_FALSE(ui::GlueRenderer::glyphOverlapsClip(806.0f, 350.0f, 16.0f, 16.0f, text));
+    CHECK_FALSE(ui::GlueRenderer::glyphOverlapsClip(1108.0f, 350.0f, 16.0f, 16.0f, text));
+}

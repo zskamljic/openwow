@@ -327,7 +327,7 @@ TEST_CASE("ui input: OnCursorChanged reports the caret's place") {
   <EditBox name="E"><Size x="100" y="20"/>)" +
                     box(0, 0) + R"(
     <Scripts>
-      <OnCursorChanged>CURSOR_COUNT = (CURSOR_COUNT or 0) + 1 CURSOR_OK = tostring(y == 0 and w == 1 and h &gt; 0)</OnCursorChanged>
+      <OnCursorChanged>CURSOR_COUNT = (CURSOR_COUNT or 0) + 1 CURSOR_OK = tostring(y == 0 and w == 4 and h &gt; 0)</OnCursorChanged>
     </Scripts>
     <FontString/>
   </EditBox>
@@ -335,8 +335,24 @@ TEST_CASE("ui input: OnCursorChanged reports the caret's place") {
     REQUIRE(ui.vm.run("E:SetText('abc')", "t"));
     REQUIRE(ui.vm.run("E:SetCursorPosition(1)", "t"));
     CHECK(ui.global("CURSOR_COUNT") == "2"); // SetText and SetCursorPosition both move the caret
-    CHECK(ui.global("CURSOR_OK") == "true"); // one line, one unit wide, a positive height
+    CHECK(ui.global("CURSOR_OK") == "true"); // one line, the cursor texture's four units, a positive height
     CHECK(errors(ui).empty());
+}
+
+// T-0518: the login screen's cursor region is 4 x 16 units in the original (GetWidth/GetHeight on
+// AccountLoginAccountEdit); ours was one unit wide. The handler above reads the same width.
+TEST_CASE("ui input: the edit caret has the client's four-unit width") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><EditBox name="E"><Size x="100" y="20"/>)" + box(0, 0) +
+                    R"(
+    <FontString/>
+  </EditBox>
+</Ui>)");
+    REQUIRE(ui.vm.run("E:SetText('abc') E:SetFocus()", "t"));
+    const ui::Region* cursor = frame(ui, "E").part("EditCursor");
+    REQUIRE(cursor != nullptr);
+    CHECK(cursor->layout.width == doctest::Approx(4.0f));
+    CHECK(cursor->layout.height > 0.0f);
 }
 
 TEST_CASE("ui input: without an edit box's focus, keys go to the top keyboard frame") {

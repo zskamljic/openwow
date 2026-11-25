@@ -334,6 +334,12 @@ float GlueRenderer::editScrollFromWidths(float prefixPixels, float boxWidthPixel
     return previousScroll;
 }
 
+float GlueRenderer::linePenX(float left, bool editText) { return editText ? left : std::floor(left); }
+
+bool GlueRenderer::glyphOverlapsClip(float left, float top, float w, float h, const Rect& clip) {
+    return left + w > clip.x && left < clip.x + clip.w && top + h > clip.y && top < clip.y + clip.h;
+}
+
 float GlueRenderer::editScrollPixels(const Frame& edit, const Region& shown, float pixelsPerUnit, float width) const {
     std::string_view prefix = shown.text;
     if (edit.edit.password) {
@@ -456,7 +462,8 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     };
     for (std::size_t i = 0; i < layout.lines.size(); ++i) {
         const TextLayout::Line& line = layout.lines[i];
-        const glm::vec2 pen{std::floor(lineLeft(spec, r, line.width)) - static_cast<float>(shadowPen) - scroll,
+        const float left = lineLeft(spec, r, line.width);
+        const glm::vec2 pen{linePenX(left, editText) - static_cast<float>(shadowPen) - scroll,
                             top + static_cast<float>(i * layout.lineStep) + ascent};
         const auto placed = all.subspan(line.first, line.count);
         if (hasShadow) {
@@ -488,8 +495,7 @@ void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Gl
             if (face != nullptr && clip.has_value()) {
                 const float left = x + face->x;
                 const float top = pen.y + face->y;
-                if (left < clip->x || left + face->w > clip->x + clip->w || top < clip->y ||
-                    top + face->h > clip->y + clip->h) {
+                if (!glyphOverlapsClip(left, top, face->w, face->h, *clip)) {
                     continue;
                 }
             }

@@ -64,6 +64,13 @@ public:
     [[nodiscard]] static float editScrollFromWidths(float prefixPixels, float boxWidthPixels, float previousScroll,
                                                     float pixelsPerUnit);
 
+    // A line's pen keeps the resolved position for an edit box (which can be fractional, 822.5 pixels on
+    // the login box at 1920x1200) and snaps to whole pixels for other FontStrings (T-0518).
+    [[nodiscard]] static float linePenX(float left, bool editText);
+    // The client cuts its text to a range of whole bytes, so a glyph whose ink straddles the visible
+    // rectangle is still drawn (T-0518). `left`/`top` are the glyph's quad, `w`/`h` its bitmap size.
+    [[nodiscard]] static bool glyphOverlapsClip(float left, float top, float w, float h, const Rect& clip);
+
 private:
     // A font string laid out, kept until what it was laid out from changes: text is laid out again only
     // when its text, font or wrap width does, so a steady frame allocates nothing.
@@ -112,7 +119,7 @@ private:
         int alpha = 255;
         int first = 0;
     };
-    // Glyphs whose quad falls outside `clip` are not submitted: the client draws a FontString's text inside
+    // Glyphs whose quad does not overlap `clip` are not submitted: the client draws a FontString's text inside
     // its rectangle (CSimpleEditBox's visible range, 0x00966710) and clips a scroll child to its scroll
     // frame (0x0096B610). An unset clip draws them all.
     void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint,

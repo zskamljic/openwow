@@ -766,8 +766,9 @@ runs. What it does, and where it comes from:
 - **Edit boxes** (orig: CSimpleEditBox LoadXML 0x00967290: letters, countInvisibleLetters, blinkSpeed, autoFocus,
   multiLine, numeric, password, ignoreArrows, historyLines, then `<FontString bytes=>`, HighlightColor,
   TextInsets): the text sits in the box less its `<TextInsets>`, from the left; a password shows one `*` a
-  character; the cursor is the box's OVERLAY texture, one unit wide, after the text before it, blinking half a
-  second each way while it has the focus. SetText puts the cursor at the end and runs OnTextChanged(false).
+  character; the cursor is the box's OVERLAY texture, four units wide and the font's height (4 x 16 on the
+  login screen, GetWidth/GetHeight on AccountLoginAccountEdit, T-0395/T-0518), after the text before it, blinking
+  half a second each way while it has the focus. SetText puts the cursor at the end and runs OnTextChanged(false).
   Moving the caret sets the layer flag `+0x2A4 & 4` (`FUN_00963350`, reached by `Script_SetCursorPosition`
   0x009769A0 and by every editing key); when the layer update 0x00967020 sees it, 0x00964A90 places the cursor
   and calls 0x009627E0, which runs `OnCursorChanged(x, y, w, h)` with the caret's prefix width, its negative
@@ -790,10 +791,14 @@ within the range does not scroll. Everything outside the range is clipped, inclu
 openwow resolves the same rule in a prepass of `GlueRenderer::draw` before the draw list is submitted (the caret
 is a texture added before the FontString, so it would otherwise use the previous frame's scroll). The prepass
 measures the text before the caret in the frame's effective scale, including a password's `*` characters, and
-slides the caret texture with the text; `drawGlyphs` skips glyphs whose bearing lies outside the resolved text
+slides the caret texture with the text; `drawGlyphs` skips glyphs whose ink does not overlap the resolved text
 rectangle. It keeps the 0.25/0.75 anchors and the 0.8-unit gap but not the original's byte-range cutting or
-multi-line wrapping. Verified from scripted screenshots: 40 `a`s in `AccountLoginAccountEdit` and 80 in
-`ChatFrame1EditBox` (a scaled frame) both leave the caret at 0.75 of the box and no changed pixels outside the
+multi-line wrapping. T-0518: the client positions edit-box glyphs at the resolved pen, which can be fractional
+(822.5 pixels on the login box at 1920x1200). Snapping that pen down to 822 and requiring the whole bitmap inside
+the rectangle dropped the first glyph of a short text, so `xšyéz Łł Žž` lost its `x`; the screenshot now starts at
+the original's x=825, and the four-unit caret ends at x=937. Verified from scripted screenshots: 40 `a`s in
+`AccountLoginAccountEdit` and 80 in `ChatFrame1EditBox` (a scaled frame) both leave the caret at 0.75 of the box
+and no changed pixels outside the
 box in the text's row band.
 - **XML booleans** are the client's (0x00815400): a first letter 1-9, T or Y is true, 0, F or N false, else "on"
   and "enabled" are true. GlueXML writes `password="1"`.

@@ -39,6 +39,10 @@ struct Handler {
 };
 constexpr std::string_view kDefaultFormat = "return function(self) %s end";
 
+// The edit box's cursor texture is 4 x 16 UI units on the login screen (GetWidth/GetHeight on the client's
+// AccountLoginAccountEdit, T-0395/T-0518); the client reports its own width to OnCursorChanged (0x009627E0).
+constexpr float kEditCursorWidth = 4.0f;
+
 // CScriptObject (orig: 0x00816830).
 constexpr auto kObjectHandlers =
     std::to_array<Handler>({{.name = "OnEvent", .format = "return function(self,event,...) %s end"}});
@@ -669,7 +673,7 @@ void FrameScript::editCursorChanged(Frame& edit) {
     const auto lines = static_cast<float>(std::ranges::count(std::string_view(edit.text()).substr(0, before), '\n'));
     lua_pushnumber(state(), editPrefixWidth(edit, *shown, edit.edit.cursor));
     lua_pushnumber(state(), -lines * height);
-    lua_pushnumber(state(), 1.0f);
+    lua_pushnumber(state(), kEditCursorWidth);
     lua_pushnumber(state(), height);
     run(edit, "OnCursorChanged", 4);
 }
@@ -749,7 +753,7 @@ float FrameScript::editPrefixWidth(const Frame& edit, const Region& shown, std::
     return size ? size->first : 0.0f;
 }
 
-// The cursor is the edit box's OVERLAY texture (the fifth region it makes, T-0218), one unit wide and the
+// The cursor is the edit box's OVERLAY texture (the fifth region it makes, T-0218), four units wide and the
 // font's height, at the end of the text before the cursor. A selection on the line is the first highlight texture
 // (0x00967020's layer update, seen in the original: LEFT to the FontString's LEFT at the width before the selection,
 // as wide as the selected text, the font's height; T-0395).
@@ -787,7 +791,7 @@ void FrameScript::updateEditLook(Frame& edit) const {
                                            .relativePoint = FramePoint::Left,
                                            .x = editPrefixWidth(edit, *shown, edit.edit.cursor),
                                        });
-    cursor->layout.width = 1.0f;
+    cursor->layout.width = kEditCursorWidth;
     cursor->layout.height = height;
 }
 
