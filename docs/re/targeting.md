@@ -9,6 +9,8 @@ the symbol DB has every function and global named here.
 The target lives in GameUI: `g_targetGuid` `0x00BD07B0`, the previous one in `g_lastTargetGuid` `0x00BD07B8`.
 `GameUI_SetTarget` `0x00524BF0` changes it (refused while Lua is tainted; 0 clears via `GameUI_ClearTarget`
 `0x005241B0`) and tells the server with **`CMSG_SET_SELECTION` (0x13D) `{u64 guid}`** (0 when cleared).
+It also fills `g_lastEnemy` `0x00BD07C0` and `g_lastFriend` `0x00BD07C8` from the *new* target: `FUN_00729A70`
+(hostility, which ends in `CGUnit_C__CanAttack` `0x00729740`) first, else `CGUnit_C__CanAssist` `0x007293D0`.
 AzerothCore answers by setting our own `UNIT_FIELD_TARGET`, which is how a test sees that the server took it
 (the HUD logs it at debug level: `hud: the server has our target as ...`).
 
@@ -18,6 +20,30 @@ A target that leaves the object manager (out of range, destroyed) is dropped; a 
 
 `Script_TargetNearestEnemy` `0x00525AD0` → `GameUI_TabTarget(reverse, mode = 1)` `0x00524FC0`
 (`TargetNearest` is mode 0, the friend/player variants 2..6; `GameUI_TabFilter` `0x00518E40`).
+
+The Lua globals use exactly this cycle, with no key event (T-0532): `TargetNearest` `0x00525A90`,
+`TargetNearestEnemy` `0x00525AD0`, `TargetNearestEnemyPlayer` `0x00525B10`, `TargetNearestFriend`
+`0x00525B50`, `TargetNearestFriendPlayer` `0x00525B90`, `TargetNearestPartyMember` `0x00525BD0` and
+`TargetNearestRaidMember` `0x00525C00` read their optional `reverse` with `FUN_00815500` `0x00815500`
+(nil/table/function false, boolean as-is, number truncated non-zero, string by `xmlTrue`) and call
+`GameUI_TabTarget(reverse, mode)`, `mode` being 0..6 in that order. `Script_TargetUnit` `0x00525A30`
+reads its optional `exact` the same way. The mode's filter (`GameUI_TabFilter`, mode in `EAX`):
+
+| mode | meaning |
+|---|---|
+| 0 | any unit (no filter) |
+| 1 | `CanAttack`, not dead/dynamic flag `0x20`/stand state 7 — the Tab key |
+| 2 | mode 1 and `OBJECT_FIELD_TYPE`'s player bit `0x10` |
+| 3 | `CanAssist(unit, 0)` and health ≥ 1 |
+| 4 | mode 3 and the player bit |
+| 5 | self or one of the four party slots (`0x0052C680`) |
+| 6 | party or raid (`0x00512A00`); openwow has no separate raid table |
+
+All but party/raid clear the running macro's bit `0x20` after the call. Since `GameUI_TabTarget` itself
+refuses tainted calls (`Script_SignalBlockedAction` with kind 0), these entries join the protected list in
+`src/ui/src/lua_helpers.hpp`. `TargetLastTarget` `0x00525D70`, `TargetLastEnemy` `0x00525DF0` and
+`TargetLastFriend` `0x00525E50` read the previous-target slots below; the last two only retarget a unit
+that is still known.
 
 **Candidates** (`GameUI_TabCollectCandidate` `0x00524440`, an object-manager visitor), measured from the active
 mover (the player, or its vehicle):

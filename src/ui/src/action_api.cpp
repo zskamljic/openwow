@@ -36,6 +36,7 @@ namespace {
 
 namespace uf = net::uf;
 
+using lua::flagArg;
 using lua::owner;
 
 constexpr std::size_t kSlots = 144;        // the action slots (0x90)
@@ -1184,20 +1185,6 @@ std::optional<std::size_t> formArg(lua_State* L, const char* usage) {
         return std::nullopt;
     }
     return static_cast<std::size_t>(index);
-}
-
-/// A flag argument as the client reads one (orig: 0x00815500): nil false, a boolean itself, a number truncated
-/// non-zero, a string by its first letter (StringToBOOL, xmlTrue), anything else false.
-bool flagArg(lua_State* L, int index) {
-    switch (lua_type(L, index)) {
-    case LUA_TBOOLEAN: return lua_toboolean(L, index) != 0;
-    case LUA_TNUMBER: return std::trunc(lua_tonumber(L, index)) != 0.0;
-    case LUA_TSTRING: {
-        const std::string text = lua_tostring(L, index);
-        return xmlTrue(&text);
-    }
-    default: return false;
-    }
 }
 
 // GetNumShapeshiftForms() (orig: 0x0053C0B0): the list's count.

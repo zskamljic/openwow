@@ -1377,6 +1377,10 @@ std::optional<ui::GameWorld::ItemPrompt> HudWorld::takeItemPrompt() {
 }
 bool HudWorld::clearTarget() { return m_hud->clearTarget(*m_session); }
 void HudWorld::setTarget(std::uint64_t guid) { m_hud->setTarget(*m_session, guid); }
+void HudWorld::targetNearest(int mode, bool reverse) { m_hud->tab(*m_session, reverse, mode); }
+void HudWorld::targetLastTarget() { m_hud->targetLastTarget(*m_session); }
+void HudWorld::targetLastEnemy() { m_hud->targetLastEnemy(*m_session); }
+void HudWorld::targetLastFriend() { m_hud->targetLastFriend(*m_session); }
 void HudWorld::clearTargetGuid(std::uint64_t guid) { (void)m_hud->clearTarget(*m_session, guid); }
 void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> token) {
     m_hud->follow(*m_session, text, token);

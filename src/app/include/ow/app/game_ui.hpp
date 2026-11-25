@@ -79,6 +79,11 @@ public:
     [[nodiscard]] const object::ObjectManager& objects() const override;
     [[nodiscard]] std::uint64_t player() const override;
     [[nodiscard]] std::uint64_t target() const override;
+    // The TargetNearest*/TargetLast* Lua globals reach the same cycle and target slots as the Tab key.
+    void targetNearest(int mode, bool reverse) override;
+    void targetLastTarget() override;
+    void targetLastEnemy() override;
+    void targetLastFriend() override;
     [[nodiscard]] std::uint64_t focus() const override { return 0; } // FocusUnit is not wired yet
     [[nodiscard]] std::uint64_t mouseover() const override;
     [[nodiscard]] ui::ZoneTexts zoneTexts() const override;

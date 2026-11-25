@@ -198,6 +198,14 @@ public:
     // The spell bar's view of a unit (hostile, friendly), as update() builds the target's; IsActionInRange's unit.
     [[nodiscard]] SpellBar::Target spellTargetFor(const client::Session& session, std::uint64_t guid) const;
     [[nodiscard]] std::uint64_t target() const { return m_target; }
+    // GameUI_TabTarget (0x00524FC0): `mode` is GameUI_TabFilter's (1 hostile, 0 any, 3 friendly, ...);
+    // the Tab key asks for 1, the TargetNearest* Lua globals for 0..6.
+    void tab(client::Session& session, bool reverse, int mode = 1);
+    // TargetLastTarget/TargetLastEnemy/TargetLastFriend (0x00525D70 / 0x00525DF0 / 0x00525E50), called by
+    // HudWorld's matching Lua globals through the same previous-target slots as GameUI_SetTarget.
+    void targetLastTarget(client::Session& session);
+    void targetLastEnemy(client::Session& session);
+    void targetLastFriend(client::Session& session);
     // FrameXML's ClearTarget (Escape's TOGGLEGAMEMENU), or GameUI_ClearTarget(guid) when `guid` is set:
     // the latter clears only when that unit is the target (0x005241B0); true when there was one.
     // GameUI_SetTarget (orig: 0x00524BF0): TargetUnit, a swing's target, a click.
@@ -217,6 +225,8 @@ public:
     // True when we may swing at `o`: the client's CanAttack (0x00729740) from our side, plus Tab's
     // living-unit filter. The full two-unit rule is app::canAttack.
     bool canAttack(const object::Object& o, const client::Session& session) const;
+    // GameUI_TabFilter (0x00518E40) for the TargetNearest* modes, from the active player's side.
+    bool tabFilter(const object::Object& o, const client::Session& session, int mode) const;
     // How we react to `o` (kReaction*): the viewer's side, as the client colours and filters.
     int reactionOf(const object::Object& o, const client::Session& session) const;
     // A view into the session's name cache (stable while the session lives): drawn every frame, never copied.
@@ -268,7 +278,6 @@ private:
     // orig: the client's world pick takes any object with a model, and a game object's +0xB0 is its use handler.
     std::uint64_t objectAt(float x, float y, const client::Session& session, const world::World& world,
                            const ObjectPresenter& presenter, const world::Camera& camera) const;
-    void tab(client::Session& session, bool reverse);
     // Starts attacking (or stops): turns the character to face the target, as the client does
     // before it asks the server for a swing.
     // `face`: turn to it at once (the interim attack); the client's right-click turns at its rate (rightClickAttack).
@@ -392,6 +401,8 @@ private:
     TabTargeting m_tab;
 
     std::uint64_t m_target = 0, m_mouseOver = 0;
+    // GameUI's three previous-target slots (0x00BD07B8, 0x00BD07C0, 0x00BD07C8), filled by GameUI_SetTarget.
+    std::uint64_t m_lastTarget = 0, m_lastEnemy = 0, m_lastFriend = 0;
     std::uint64_t m_serverTarget = 0; // our UNIT_FIELD_TARGET as the server last sent it
     std::uint64_t m_attacking = 0;    // the unit we asked the server to hit (ours)
     std::uint32_t m_lastSwingAsk = 0; // client clock of the last CMSG_ATTACKSWING for it

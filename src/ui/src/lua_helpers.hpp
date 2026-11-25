@@ -6,6 +6,7 @@
 #include "ow/core/cvar.hpp"
 #include "ow/net/query.hpp"
 #include "ow/ui/frame_script.hpp"
+#include "ow/ui/xml.hpp"
 
 #include "ow_lua.h"
 
@@ -33,6 +34,20 @@ namespace ow::ui::lua {
 inline FrameScript& owner(lua_State* L) { return *static_cast<FrameScript*>(lua_touserdata(L, lua_upvalueindex(1))); }
 inline GameWorld* worldOf(lua_State* L) { return owner(L).environment().world; }
 inline void pushString(lua_State* L, std::string_view text) { lua_pushlstring(L, text.data(), text.size()); }
+/// A flag argument as the client reads it (FUN_00815500 @ 0x00815500): nil/table/function false, a boolean
+/// itself, a number truncated non-zero, a string by its first letter (StringToBOOL, xmlTrue). TargetUnit's
+/// `exact`, the TargetNearest* `reverse` and the forms functions all use it.
+inline bool flagArg(lua_State* L, int index) {
+    switch (lua_type(L, index)) {
+    case LUA_TBOOLEAN: return lua_toboolean(L, index) != 0;
+    case LUA_TNUMBER: return std::trunc(lua_tonumber(L, index)) != 0.0;
+    case LUA_TSTRING: {
+        const std::string text = lua_tostring(L, index);
+        return xmlTrue(&text);
+    }
+    default: return false;
+    }
+}
 /// Pushes one event argument the way the client's format dispatch does, including a null string as nil.
 inline void pushArg(lua_State* L, const EventArg& arg) {
     if (const auto* text = std::get_if<std::string>(&arg)) {
@@ -164,7 +179,7 @@ struct ProtectedFunction {
     const char* name;
     int kind;
 };
-constexpr std::array<ProtectedFunction, 24> kProtectedFunctions{
+constexpr std::array<ProtectedFunction, 35> kProtectedFunctions{
     {
         // Every movement function of table 0x00AD1938 calls kind 0 (docs/re/bindings.md).
         {.name = "JumpOrAscendStart", .kind = 0},
@@ -192,6 +207,19 @@ constexpr std::array<ProtectedFunction, 24> kProtectedFunctions{
         // 0x00809EA0 and 0x00809E30 both call Script_CheckProtected(0).
         {.name = "SpellStopCasting", .kind = 0},
         {.name = "SpellStopTargeting", .kind = 0},
+        // The target functions reach the same protected target setter (GameUI_SetTarget 0x00524BF0):
+        // the nearest ones call GameUI_TabTarget 0x00524FC0, which checks taint with kind 0 itself.
+        {.name = "TargetUnit", .kind = 0},
+        {.name = "TargetNearest", .kind = 0},
+        {.name = "TargetNearestEnemy", .kind = 0},
+        {.name = "TargetNearestEnemyPlayer", .kind = 0},
+        {.name = "TargetNearestFriend", .kind = 0},
+        {.name = "TargetNearestFriendPlayer", .kind = 0},
+        {.name = "TargetNearestPartyMember", .kind = 0},
+        {.name = "TargetNearestRaidMember", .kind = 0},
+        {.name = "TargetLastTarget", .kind = 0},
+        {.name = "TargetLastEnemy", .kind = 0},
+        {.name = "TargetLastFriend", .kind = 0},
     },
 };
 inline int protectedKind(std::string_view name) {

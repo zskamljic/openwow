@@ -146,16 +146,19 @@ public:
     using Valid = std::function<bool(std::uint64_t)>;
 
     // The unit Tab (or Shift-Tab, `reverse`) selects; nullopt leaves the target as it is.
-    // `now` is a millisecond clock, `target` the current target (0 = none).
+    // `now` is a millisecond clock, `target` the current target (0 = none). `mode` is GameUI_TabFilter's:
+    // 1 hostile (Tab's default), 0 any, 2 hostile player, 3 friendly, 4 friendly player, 5 party, 6 group.
+    // A mode change rebuilds the list, as the client's g_tabMode check does (0x00524FC0).
     std::optional<std::uint64_t> next(bool reverse, std::uint32_t now, std::uint64_t target, const Collect& collect,
-                                      const Valid& valid);
+                                      const Valid& valid, int mode = 1);
 
 private:
-    void rebuild(std::uint32_t now, const Collect& collect);
+    void rebuild(std::uint32_t now, int mode, const Collect& collect);
 
     std::vector<TabCandidate> m_list;
     std::size_t m_index = 0;
     std::uint32_t m_builtAt = 0, m_lastTab = 0; // 0 = never
+    int m_mode = 1;
 };
 
 // --- screen <-> world --------------------------------------------------------------------------

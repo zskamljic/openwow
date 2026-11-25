@@ -29,6 +29,7 @@ namespace ow::ui {
 namespace {
 
 namespace uf = net::uf;
+using lua::flagArg;
 using lua::owner;
 
 InputControl& inputOf(lua_State* L) { return owner(L).environment().input; }
@@ -126,21 +127,57 @@ int flipCameraYaw(lua_State* L) {
 // (0x00573200).
 int targetUnit(lua_State* L) {
     GameWorld* world = lua::worldOf(L);
-    const char* text = lua_tostring(L, 1);
-    if (world == nullptr || text == nullptr) {
+    if (world == nullptr) {
         return 0;
     }
-    const bool exact = lua_toboolean(L, 2) != 0;
+    // Script_TargetUnit @ 0x00525A30: 0x0084E0E0 gives "" for a missing argument, and 0x00520190 resolves
+    // an empty token with emptyIsTarget=1 - so TargetUnit() with no name targets the current target.
+    const char* text = lua_tostring(L, 1);
+    const std::string_view name = text != nullptr ? text : "";
+    const bool exact = flagArg(L, 2);
     std::uint64_t guid = 0;
-    if (const UnitToken token = resolveUnit(*world, text); token.valid) {
+    if (const UnitToken token = resolveUnit(*world, name.empty() ? std::string_view("target") : name); token.valid) {
         guid = token.guid;
     } else {
-        guid = unitByName(*world, text, 0x8, 0, exact);
+        // The client passes type mask 8, Tab mode 0, FLT_MAX as the starting score and 1 for
+        // arenaFriendsOnly (not modelled: no arena state).
+        guid = unitByName(*world, name, 0x8, 0, exact);
     }
     const auto party = world->partyMembers();
     if (guid != 0 &&
         (world->objects().find(guid) != nullptr || std::ranges::contains(party, guid, &net::PartyMember::guid))) {
         world->setTarget(guid);
+    }
+    return 0;
+}
+
+// TargetNearest(0), TargetNearestEnemy(1), TargetNearestEnemyPlayer(2), TargetNearestFriend(3),
+// TargetNearestFriendPlayer(4), TargetNearestPartyMember(5), TargetNearestRaidMember(6) @ 0x00525A90..0x00525C00:
+// each reads its optional `reverse` flag and calls GameUI_TabTarget(reverse, mode) 0x00524FC0. The first six
+// also clear the running macro's 0x20 bit; our macros do not keep that bit (T-0101/T-0341).
+template <int Mode> int targetNearest(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->targetNearest(Mode, flagArg(L, 1));
+    }
+    return 0;
+}
+
+// TargetLastTarget/LastEnemy/LastFriend @ 0x00525D70/0x00525DF0/0x00525E50: the previous target slots.
+int targetLastTarget(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->targetLastTarget();
+    }
+    return 0;
+}
+int targetLastEnemy(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->targetLastEnemy();
+    }
+    return 0;
+}
+int targetLastFriend(lua_State* L) {
+    if (GameWorld* world = lua::worldOf(L)) {
+        world->targetLastFriend();
     }
     return 0;
 }
@@ -330,7 +367,17 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "IsFalling", .func = isFalling},
     {.name = "GetPlayerFacing", .func = getPlayerFacing},
     {.name = "FlipCameraYaw", .func = flipCameraYaw},
-    {.name = "TargetUnit", .func = targetUnit},
+    {.name = "TargetUnit", .func = targetUnit},                      // orig: 0x00525A30
+    {.name = "TargetNearest", .func = targetNearest<0>},             // orig: 0x00525A90
+    {.name = "TargetNearestEnemy", .func = targetNearest<1>},        // orig: 0x00525AD0
+    {.name = "TargetNearestEnemyPlayer", .func = targetNearest<2>},  // orig: 0x00525B10
+    {.name = "TargetNearestFriend", .func = targetNearest<3>},       // orig: 0x00525B50
+    {.name = "TargetNearestFriendPlayer", .func = targetNearest<4>}, // orig: 0x00525B90
+    {.name = "TargetNearestPartyMember", .func = targetNearest<5>},  // orig: 0x00525BD0
+    {.name = "TargetNearestRaidMember", .func = targetNearest<6>},   // orig: 0x00525C00
+    {.name = "TargetLastTarget", .func = targetLastTarget},          // orig: 0x00525D70
+    {.name = "TargetLastEnemy", .func = targetLastEnemy},            // orig: 0x00525DF0
+    {.name = "TargetLastFriend", .func = targetLastFriend},          // orig: 0x00525E50
     {.name = "Dismount", .func = dismount},
     {.name = "ReplaceEnchant", .func = replaceEnchant},
     {.name = "BindEnchant", .func = bindEnchant},

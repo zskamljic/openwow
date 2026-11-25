@@ -236,6 +236,22 @@ TEST_CASE("targeting: the Tab cycle (orig 0x00524FC0)") {
     now += 5000;
     world.clear();
     CHECK(press() == 50);
+
+    // TargetNearest* shares the cycle but a mode change rebuilds its list (g_tabMode, 0x00524FC0).
+    now += 100;
+    world = {{.guid = 60, .distanceSq = 1.0f, .inFront = true}};
+    const int before = collected;
+    const auto modePress = [&](int mode) {
+        if (const auto next = tab.next(false, now, target, collect, valid, mode)) {
+            target = *next;
+        }
+        return target;
+    };
+    CHECK(modePress(3) == 60);
+    CHECK(collected == before + 1);
+    now += 100;
+    CHECK(modePress(3) == 60); // the same mode keeps the list
+    CHECK(collected == before + 1);
 }
 
 TEST_CASE("targeting: clicking a unit's box and projecting names") {

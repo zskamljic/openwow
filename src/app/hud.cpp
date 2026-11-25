@@ -346,6 +346,18 @@ void Hud::setTarget(client::Session& session, std::uint64_t guid) {
     if (guid == m_target) {
         return;
     }
+    // GameUI_SetTarget (0x00524BF0): the outgoing target becomes the last one; a hostile incoming target
+    // also becomes the last enemy, a friendly one the last friend (0x00BD07B8/C0/C8).
+    m_lastTarget = m_target;
+    if (const auto* o = guid != 0 ? session.objects().find(guid) : nullptr) {
+        const auto* self = session.objects().find(session.playerGuid());
+        if (self != nullptr && o->guid() != self->guid() && app::canAttack(m_factions, *self, *o, session)) {
+            m_lastEnemy = guid;
+        } else if (self != nullptr && (m_nameWorld != nullptr ? ui::canAssist(*m_nameWorld, *self, *o)
+                                                              : reactionOf(*o, session) >= kReactionFriendly)) {
+            m_lastFriend = guid;
+        }
+    }
     m_target = guid;
     session.setSelection(guid);
     log::debug("hud: target {:#x}", guid);
@@ -449,7 +461,45 @@ const object::Object* Hud::nearestAttackable(const client::Session& session) con
     return best;
 }
 
-void Hud::tab(client::Session& session, bool reverse) {
+// GameUI_TabFilter (0x00518E40) for the modes the TargetNearest* globals pass. The candidate's type is
+// OBJECT_FIELD_TYPE's player bit (0x10), not UNIT_FIELD_FLAGS' PlayerControlled bit; party/raid use the
+// session's group list (0x0052C680, 0x00512A00).
+bool Hud::tabFilter(const object::Object& o, const client::Session& session, int mode) const {
+    const auto* self = session.objects().find(session.playerGuid());
+    if (self == nullptr || !isUnit(o) || o.guid() == self->guid()) {
+        return false;
+    }
+    switch (mode) {
+    case 1: // hostile and alive; 2 adds the player bit
+    case 2: {
+        if (mode == 2 && !object::isPlayer(o)) {
+            return false;
+        }
+        constexpr std::uint32_t kDeadDynamicFlag = 0x20;
+        constexpr std::uint8_t kDeadStandState = 7;
+        return canAttack(o, session) && (o.u32(uf::UNIT_DYNAMIC_FLAGS) & kDeadDynamicFlag) == 0 &&
+               o.byte(uf::UNIT_FIELD_BYTES_1, 0) != kDeadStandState;
+    }
+    case 3: // friendly and living; 4 adds the player bit
+    case 4: {
+        if (mode == 4 && !object::isPlayer(o)) {
+            return false;
+        }
+        if (static_cast<std::int32_t>(o.u32(uf::UNIT_FIELD_HEALTH)) < 1) {
+            return false;
+        }
+        return m_nameWorld != nullptr ? ui::canAssist(*m_nameWorld, *self, o)
+                                      : reactionOf(o, session) >= kReactionFriendly;
+    }
+    case 5: // party
+    case 6: // group (no separate raid table yet: SMSG_GROUP_LIST's slots are both)
+        return session.isGroupMember(o);
+    default: // mode 0: any unit
+        return true;
+    }
+}
+
+void Hud::tab(client::Session& session, bool reverse, int mode) {
     const auto* self = session.objects().find(session.playerGuid());
     if (self == nullptr) {
         return;
@@ -460,7 +510,7 @@ void Hud::tab(client::Session& session, bool reverse) {
     const auto collect = [&] {
         std::vector<TabCandidate> out;
         session.objects().forEach([&](const object::Object& o) {
-            if (!canAttack(o, session)) {
+            if (!tabFilter(o, session, mode)) {
                 return;
             }
             const auto p = o.estimate(session.now()).position;
@@ -472,15 +522,37 @@ void Hud::tab(client::Session& session, bool reverse) {
     };
     const auto valid = [&](std::uint64_t guid) {
         const auto* o = session.objects().find(guid);
-        return o && canAttack(*o, session);
+        return o != nullptr && tabFilter(*o, session, mode);
     };
-    if (const auto next = m_tab.next(reverse, session.now(), m_target, collect, valid)) {
+    if (const auto next = m_tab.next(reverse, session.now(), m_target, collect, valid, mode)) {
         if (const auto* o = session.objects().find(*next)) {
-            log::debug("hud: tab -> {:#x} (template {} vs our {}, reaction {})", *next,
+            log::debug("hud: tab -> {:#x} (mode {} template {} vs our {}, reaction {})", *next, mode,
                        o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), selfTemplate,
                        m_factions.reactionFromPlayer(selfTemplate, o->u32(uf::UNIT_FIELD_FACTIONTEMPLATE), session));
         }
         setTarget(session, *next);
+    }
+}
+
+void Hud::targetLastTarget(client::Session& session) {
+    // Script_TargetLastTarget (0x00525D70): the previous target comes back, or a lone target is cleared.
+    if (m_lastTarget != 0) {
+        setTarget(session, m_lastTarget);
+    } else if (m_target != 0) {
+        setTarget(session, 0);
+    }
+}
+
+// The client's last-enemy/friend slots only retarget a unit it still knows (0x00525DF0, 0x00525E50).
+void Hud::targetLastEnemy(client::Session& session) {
+    if (m_lastEnemy != 0 && (session.objects().find(m_lastEnemy) != nullptr || session.isGroupMember(m_lastEnemy))) {
+        setTarget(session, m_lastEnemy);
+    }
+}
+
+void Hud::targetLastFriend(client::Session& session) {
+    if (m_lastFriend != 0 && (session.objects().find(m_lastFriend) != nullptr || session.isGroupMember(m_lastFriend))) {
+        setTarget(session, m_lastFriend);
     }
 }
 

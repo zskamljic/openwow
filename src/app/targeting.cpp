@@ -410,27 +410,29 @@ void sortTabCandidates(std::span<TabCandidate> candidates) {
     });
 }
 
-void TabTargeting::rebuild(std::uint32_t now, const Collect& collect) {
+void TabTargeting::rebuild(std::uint32_t now, int mode, const Collect& collect) {
     m_list = collect();
     sortTabCandidates(m_list);
     m_index = 0;
+    m_mode = mode;
     m_builtAt = m_list.empty() ? 0 : std::max(now, 1u); // 0 means "no list"
 }
 
-// orig: 0x00524FC0. The list is rebuilt when it is missing or stale; otherwise a press moves one
-// step from the current target if that is still the listed one (a target picked some other way
-// leaves the index where it was). Then the first unit from the index on that is still valid wins.
+// orig: 0x00524FC0. The list is rebuilt when it is missing, stale or asked for another mode; otherwise a
+// press moves one step from the current target if that is still the listed one (a target picked some other
+// way leaves the index where it was). Then the first unit from the index on that is still valid wins.
 std::optional<std::uint64_t> TabTargeting::next(bool reverse, std::uint32_t now, std::uint64_t target,
-                                                const Collect& collect, const Valid& valid) {
-    const bool stale = m_builtAt == 0 || m_lastTab == 0 || now >= m_lastTab + kTabListLifetime || m_list.empty();
+                                                const Collect& collect, const Valid& valid, int mode) {
+    const bool stale =
+        m_builtAt == 0 || m_lastTab == 0 || now >= m_lastTab + kTabListLifetime || m_list.empty() || m_mode != mode;
     if (stale) {
-        rebuild(now, collect);
+        rebuild(now, mode, collect);
     } else if (m_index < m_list.size() && m_list[m_index].guid == target) {
         if (!reverse) {
             if (++m_index >= m_list.size()) {
                 m_index = 0;
                 if (now >= m_builtAt + kTabRebuildAfterWrap) {
-                    rebuild(now, collect); // a full turn: look again
+                    rebuild(now, mode, collect); // a full turn: look again
                 }
             }
         } else {

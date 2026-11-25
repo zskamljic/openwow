@@ -40,6 +40,7 @@ struct MoveWorld : ow::ui::GameWorld {
 
     std::map<std::uint64_t, std::string> names;
     std::map<std::uint64_t, int> reactions; // our reaction to a unit; friendly (4) when absent
+    std::vector<std::string> targetCalls;   // TargetNearest*/TargetLast* (T-0532)
 
     MoveWorld() {
         add(kPlayer, ow::net::ObjectTypeId::Player, kOrigin, "Me");
@@ -86,6 +87,12 @@ struct MoveWorld : ow::ui::GameWorld {
     float cameraTurn = 0.0f;
     void turnCamera(float radians) override { cameraTurn += radians; }
     void setTarget(std::uint64_t guid) override { targetGuid = guid; }
+    void targetNearest(int mode, bool reverse) override {
+        targetCalls.emplace_back("nearest " + std::to_string(mode) + (reverse ? " reverse" : " forward"));
+    }
+    void targetLastTarget() override { targetCalls.emplace_back("last target"); }
+    void targetLastEnemy() override { targetCalls.emplace_back("last enemy"); }
+    void targetLastFriend() override { targetCalls.emplace_back("last friend"); }
     void followUnit(std::string_view text, std::optional<std::uint64_t> token) override {
         done.push_back("follow " + std::string(text) + " " + (token ? std::to_string(*token) : "name"));
     }
@@ -202,6 +209,45 @@ TEST_CASE("targeting: TargetUnit takes a token or a name of a unit we have (0x00
     ui.world.targetGuid = 0;
     REQUIRE(ui.run("TargetUnit('nobody')"));
     CHECK(ui.world.targetGuid == 0);
+}
+
+TEST_CASE("targeting: TargetUnit finds a creature by name (0x00525A30, T-0532)") {
+    MoveUi ui;
+    ui.world.add(0x42, ow::net::ObjectTypeId::Unit, {.x = 2.0f, .y = 0.0f, .z = 0.0f}, "Stormwind Guard");
+    REQUIRE(ui.run("TargetUnit('Stormwind Guard')"));
+    CHECK(ui.world.targetGuid == 0x42);
+    // Its second argument goes through the client's FUN_00815500: strings are flags too.
+    ui.world.targetGuid = 0;
+    REQUIRE(ui.run("TargetUnit('Stormwind Guard', '1')"));
+    CHECK(ui.world.targetGuid == 0x42);
+    // With no name, the client resolves the empty token as "target".
+    ui.world.targetGuid = 0x42;
+    REQUIRE(ui.run("TargetUnit()"));
+    CHECK(ui.world.targetGuid == 0x42);
+}
+
+TEST_CASE("targeting: the TargetNearest* and TargetLast* globals (T-0532)") {
+    MoveUi ui;
+    REQUIRE(ui.run([&] {
+        std::string code;
+        for (const char* name :
+             {"TargetNearest", "TargetNearestEnemy", "TargetNearestEnemyPlayer", "TargetNearestFriend",
+              "TargetNearestFriendPlayer", "TargetNearestPartyMember", "TargetNearestRaidMember", "TargetLastTarget",
+              "TargetLastEnemy", "TargetLastFriend"}) {
+            code += name;
+            code += "() ";
+        }
+        return code;
+    }()));
+    CHECK(ui.world.targetCalls ==
+          std::vector<std::string>{"nearest 0 forward", "nearest 1 forward", "nearest 2 forward", "nearest 3 forward",
+                                   "nearest 4 forward", "nearest 5 forward", "nearest 6 forward", "last target",
+                                   "last enemy", "last friend"});
+    ui.world.targetCalls.clear();
+    // A number, a boolean and a string all count as reverse, as in FUN_00815500.
+    REQUIRE(ui.run("TargetNearestEnemy(1) TargetNearestFriend(true) TargetNearestRaidMember('yes')"));
+    CHECK(ui.world.targetCalls ==
+          std::vector<std::string>{"nearest 1 reverse", "nearest 3 reverse", "nearest 6 reverse"});
 }
 
 TEST_CASE("movement: ToggleRun walks a living player (0x005FAAE0)") {

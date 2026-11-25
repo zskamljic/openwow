@@ -884,6 +884,14 @@ public:
     virtual bool clearTarget() { return false; }
     /// GameUI_SetTarget (orig: 0x00524BF0): `guid` becomes the target (TargetUnit).
     virtual void setTarget(std::uint64_t /*guid*/) {}
+    /// GameUI_TabTarget (orig: 0x00524FC0): TargetNearest*'s shared cycle. `mode` is GameUI_TabFilter's
+    /// (0 any, 1 hostile/Tab, 2 hostile player, 3 friendly, 4 friendly player, 5 party, 6 group), `reverse`
+    /// Shift-Tab. The client's Lua entries call it directly, without a key event.
+    virtual void targetNearest(int /*mode*/, bool /*reverse*/) {}
+    /// TargetLastTarget / TargetLastEnemy / TargetLastFriend (0x00525D70 / 0x00525DF0 / 0x00525E50).
+    virtual void targetLastTarget() {}
+    virtual void targetLastEnemy() {}
+    virtual void targetLastFriend() {}
     /// GameUI_ClearTarget(guid): only clears when that member is the current target (0x005241B0).
     virtual void clearTargetGuid(std::uint64_t /*guid*/) {}
     /// FollowUnit: `text` as given and the unit it resolved to, as a token or by name (0x00520190; 0 for a token
