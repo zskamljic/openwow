@@ -1,7 +1,10 @@
 /// @file frame_draw.cpp
 #include "ow/ui/frame_draw.hpp"
 
+#include "ow/ui/frame_script.hpp"
 #include "ow/ui/widget.hpp"
+
+#include "ow_lua.h"
 
 #include <algorithm>
 #include <cmath>
@@ -83,15 +86,19 @@ std::optional<UiRect> scrollClip(const Frame& frame, const LayoutPass& layout) {
 
 } // namespace
 
-void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Frame* highlighted) {
+void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Frame* highlighted, FrameScript* script) {
     m_items.clear();
     m_frames.clear();
+    m_rangeChanged.clear();
     // The client works out a dirty scroll range in its frame render pass (0x0096B5A0), before any
-    // region of the frame is drawn. Do the same here so a resized child has its new range by the
-    // time the draw list is built.
+    // region of the frame is drawn, and fires OnScrollRangeChanged there (0x0096AFD0). Its Lua getter
+    // only reads the cached value, so the old answer survives until this pass. Hidden frames have no
+    // layer update: FrameXML resizes the QuestLog child while the frame is hidden and even a script
+    // asking one tick after Show() still sees the old range (T-0510).
     for (const auto& owned : registry.frames()) {
-        if (owned->scrollFrame.rangeDirty) {
-            updateScrollChildRect(*owned, screen);
+        if (owned->visible() && owned->scrollFrame.rangeDirty && updateScrollChildRect(*owned, screen)) {
+            m_rangeChanged.emplace_back(owned.get(), owned->scrollFrame.horizontalRange,
+                                        owned->scrollFrame.verticalRange);
         }
     }
     // The frames to draw, by strata, level and then the order they were made (the registry's).
@@ -112,6 +119,16 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
     const LayoutPass layout(screen);
     for (const auto& entry : m_frames) {
         addFrame(*entry.first, layout, highlighted);
+    }
+    // Handlers run after the list is built: a handler may create frames, which would invalidate the
+    // registry span iterated above. The arguments are the new ranges (the client converts them through
+    // DDC at 0x0096AFD0; our ranges are already in UI units).
+    if (script != nullptr) {
+        for (const auto& [frame, horizontal, vertical] : m_rangeChanged) {
+            lua_pushnumber(script->state(), horizontal);
+            lua_pushnumber(script->state(), vertical);
+            script->run(*frame, "OnScrollRangeChanged", 2);
+        }
     }
 }
 

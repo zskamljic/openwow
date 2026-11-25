@@ -3,6 +3,7 @@
 
 #include "ui_fixture.hpp"
 
+#include "ow/ui/frame_draw.hpp"
 #include "ow/ui/layout.hpp"
 #include "ow/ui/widget.hpp"
 
@@ -221,7 +222,9 @@ TEST_CASE("ui layout: a scroll frame pins its child's top left") {
 
 // 0x0096B4C0: range = max(0, child - frame) / frame scale. 0x0096B1C0: the child's TOPLEFT moves to
 // (-horizontal, +vertical), so a positive vertical offset lifts its overhang into view. The C++ setter's
-// 2^-20 dead zone (0x009F1224) and its lack of clamping are pinned too.
+// 2^-20 dead zone (0x009F1224) and its lack of clamping are pinned too. Lua's UpdateScrollChildRect
+// (0x009727B0) and the getters (0x009726F0/0x00972750) only write/read the cached values: the range
+// changes on the layer update (0x0096B5A0), as the quest log's 0-before-draw/17-after shows (T-0510).
 TEST_CASE("ui layout: scroll ranges and offsets from the child rect") {
     UiFixture ui;
     ui.files["UI\\T.toc"] = "T.xml\n";
@@ -230,6 +233,7 @@ TEST_CASE("ui layout: scroll ranges and offsets from the child rect") {
     <Size x="100" y="50"/>
     <Anchors><Anchor point="TOPLEFT"/></Anchors>
     <ScrollChild><Frame name="SChild"><Size x="140" y="70"/></Frame></ScrollChild>
+    <Scripts><OnScrollRangeChanged>RANGE_EVENT = string.format("%.2f %.2f", xrange, yrange)</OnScrollRangeChanged></Scripts>
   </ScrollFrame>
   <Script>
     local hr, vr = S:GetHorizontalScrollRange(), S:GetVerticalScrollRange()
@@ -249,7 +253,13 @@ TEST_CASE("ui layout: scroll ranges and offsets from the child rect") {
 </Ui>)";
     ui.load("UI\\T.toc", 0);
 
-    CHECK(ui.global("RANGE") == "40.00 20.00 40.00 20.00");
+    CHECK(ui.global("RANGE") == "0.00 0.00 0.00 0.00");
+    // The layer update consumes the flag the Lua call set; the answer is in the cached ranges then.
+    ow::ui::DrawList list;
+    list.collect(ui.registry, kScreen, nullptr, ui.script.get());
+    CHECK(lua(ui, "result = string.format('%.2f %.2f', S:GetHorizontalScrollRange(), "
+                  "S:GetVerticalScrollRange())") == "40.00 20.00");
+    CHECK(ui.global("RANGE_EVENT") == "40.00 20.00");
     CHECK(ui.global("SCROLL") == "10.00 5.00");
     CHECK(ui.global("POINT") == "TOPLEFT S TOPLEFT -10.00 5.00");
     CHECK(ui.global("TINY") == "5");

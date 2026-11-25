@@ -2144,34 +2144,20 @@ int getVerticalScroll(lua_State* L) {
     return 1;
 }
 
-// UpdateScrollChildRect (0x009727B0) only sets the flag at +0x29C; the range is worked out on the
-// frame's next layer update (0x0096B5A0). We consume it here too, so a script asking straight after
-// the call sees the same answer the following draw would give it.
+// UpdateScrollChildRect (0x009727B0) only sets the flag at +0x29C. The range is worked out on the
+// frame's next layer update (0x0096B5A0), which also fires OnScrollRangeChanged; the Lua call returns
+// nothing and the getters read the cached ranges (0x009726F0/0x00972750). Do not consume the flag here:
+// a script that asks for the range straight after FrameXML resizes the child sees the old answer.
 int scriptUpdateScrollChildRect(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    frame.scrollFrame.rangeDirty = true;
-    if (!updateScrollChildRect(frame, screenOf(L))) {
-        return 0;
-    }
-    lua_pushnumber(L, frame.scrollFrame.horizontalRange);
-    lua_pushnumber(L, frame.scrollFrame.verticalRange);
-    owner(L).run(frame, "OnScrollRangeChanged", 2);
+    frameSelf(L).scrollFrame.rangeDirty = true;
     return 0;
 }
 int getHorizontalScrollRange(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    if (frame.scrollFrame.rangeDirty) {
-        updateScrollChildRect(frame, screenOf(L));
-    }
-    lua_pushnumber(L, frame.scrollFrame.horizontalRange);
+    lua_pushnumber(L, frameSelf(L).scrollFrame.horizontalRange);
     return 1;
 }
 int getVerticalScrollRange(lua_State* L) {
-    Frame& frame = frameSelf(L);
-    if (frame.scrollFrame.rangeDirty) {
-        updateScrollChildRect(frame, screenOf(L));
-    }
-    lua_pushnumber(L, frame.scrollFrame.verticalRange);
+    lua_pushnumber(L, frameSelf(L).scrollFrame.verticalRange);
     return 1;
 }
 

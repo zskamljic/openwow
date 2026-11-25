@@ -16,6 +16,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,7 @@ namespace ow::ui {
 
 class FrameRegistry;
 class Frame;
+class FrameScript;
 class Region;
 
 // One region to draw: where on the screen (UI units, y up from the bottom) and how opaque.
@@ -94,7 +96,8 @@ public:
     // frame's HIGHLIGHT layer only counts for `highlighted` (the frame under the mouse). Recuts the
     // backdrops of the frames it visits for their current size, as the client does when a shown frame
     // is sized.
-    void collect(FrameRegistry& registry, const Screen& screen, const Frame* highlighted = nullptr);
+    void collect(FrameRegistry& registry, const Screen& screen, const Frame* highlighted = nullptr,
+                 FrameScript* script = nullptr); // fires OnScrollRangeChanged for ranges worked out here
     [[nodiscard]] std::span<const DrawItem> items() const { return m_items; }
 
 private:
@@ -105,7 +108,8 @@ private:
     void addCooldown(const Frame& frame, const LayoutPass& layout, float alpha, const std::optional<UiRect>& clip);
 
     std::vector<DrawItem> m_items;
-    std::vector<std::pair<Frame*, std::size_t>> m_frames; // the visible ones and their creation index
+    std::vector<std::pair<Frame*, std::size_t>> m_frames;         // the visible ones and their creation index
+    std::vector<std::tuple<Frame*, float, float>> m_rangeChanged; // kept warm; handlers run after the list
 };
 
 } // namespace ow::ui

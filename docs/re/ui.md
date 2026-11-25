@@ -386,8 +386,12 @@ It calls the range-changed handler when either answer differs from the old one b
 `updateScrollChildRect` works in UI units directly, so the DDC round trip (getters
 `0x009726F0`/`0x00972750`, setters `0x00972490`/`0x00972560`) is implicit. An XML `<ScrollChild>`
 sets the flag when it is loaded (`0x0096B961`); the draw collect consumes it as the layer update
-does, and the Lua getters also consume it after `UpdateScrollChildRect` so a script sees the new
-answer in the same tick.
+does. Neither Lua `UpdateScrollChildRect` nor the Lua getters consume it: the call only sets the
+flag and the getters only read the cached ranges (T-0510). A script that queries the range in the
+same tick as a child resize therefore sees the *previous* answer; a hidden frame has no layer
+update at all. FrameXML's `HybridScrollFrame_Update` resizes the child on `QuestLog_Update`, so
+opening the quest log with five entries reports range 0 in the original before its first drawn
+tick, then 17.00005 (child 352.0000157, frame 334.9999996).
 
 **The offsets.** `SetScrollChild` (`0x00972210` -> `0x0096B3A0`) reparents the child, calls
 ClearAllPoints (`0x0048A510`) and pins its TOPLEFT to the scroll frame's TOPLEFT with offsets
@@ -409,10 +413,10 @@ scroll frame's. Our `DrawItem::clip` carries the viewport-clamped rectangle in s
 the texture beneath the visible pixels, and drops glyphs whose quads fall outside it. FontStrings
 keep their full rectangle for wrapping and justification.
 
-**Not covered here:** the range-changed callback is fired from our `UpdateScrollChildRect` call
-rather than from the later draw pass, and the host's Minimap/Model painters are not clipped (no
-scroll frame in the shipped GlueXML uses one). The ranges and clipping are covered by doctests;
-they have **not** been compared against a running original client for this ticket.
+**Not covered here:** the host's Minimap/Model painters are not clipped (no scroll frame in the
+shipped GlueXML uses one). The ranges and clipping are covered by doctests; the range timing was
+compared against a running original for T-0510 (open quest log with five entries: 0 before the
+draw, 17 after), but the draw-time callback order has only been checked by static RE.
 
 ## Fonts (T-0217)
 

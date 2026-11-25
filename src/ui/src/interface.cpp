@@ -367,7 +367,7 @@ void Interface::startGlue(std::string_view screen) {
 
 const DrawList& Interface::layout(const Frame* highlighted) {
     m_script->layoutMessageLogs(); // the message frames' lines for their size, scroll and fading
-    m_drawList.collect(m_registry, screen(), highlighted);
+    m_drawList.collect(m_registry, screen(), highlighted, m_script.get());
     return m_drawList;
 }
 
