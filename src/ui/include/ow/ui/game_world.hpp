@@ -677,8 +677,11 @@ public:
     /// A line for the chat events the client makes itself (a game error: GameError_Show 0x005216F0); it comes back
     /// out of takeChatLines.
     virtual void postChatLine(const ChatLineView& /*line*/) {}
-    /// The non-chat effects of the item pushes since the last call, in packet order. A call takes them.
+    /// The non-chat effects of the item pushes since the last call, in packet order. A call takes them and resolves
+    /// their chat lines, which come out of takeChatLines.
     [[nodiscard]] virtual std::vector<ItemPushEffects> takeItemPushEffects() { return {}; }
+    /// Whether a resolved self push coalesced the original's second BAG_UPDATE round (T-0519); a call takes it.
+    [[nodiscard]] virtual bool takeItemPushBagRefresh() { return false; }
     /// orig: 0x00530840. Flags one tutorial: true when TUTORIAL_TRIGGER(index + 1) should be fired,
     /// false when it was already set or CMSG_TUTORIAL went out instead (showTutorials off). The caller
     /// must call confirmTutorial after the event: the client sets the bit only then.

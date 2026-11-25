@@ -1682,7 +1682,11 @@ std::optional<ui::AuraView> HudWorld::partyAura(std::uint64_t guid, const ui::Au
 
 std::span<const std::uint64_t> HudWorld::auraUpdates() const { return m_session->auraUpdates(); }
 
-std::vector<ui::ItemPushEffects> HudWorld::takeItemPushEffects() { return std::exchange(m_itemPushEffects, {}); }
+std::vector<ui::ItemPushEffects> HudWorld::takeItemPushEffects() {
+    resolveItemPushes();
+    return std::exchange(m_itemPushEffects, {});
+}
+bool HudWorld::takeItemPushBagRefresh() { return std::exchange(m_itemPushBagRefresh, false); }
 bool HudWorld::triggerTutorial(std::uint8_t index, bool showTutorials) {
     return m_session->triggerTutorial(index, showTutorials);
 }
@@ -1794,21 +1798,33 @@ std::vector<ui::ChatLineView> HudWorld::takeChatLines() {
                                                   });
         std::ranges::move(lines, std::back_inserter(out));
     }
-    // A push waits for its item's record as the client's (the callback 0x00512B60); one the server lacks is dropped.
+    // Item pushes were resolved before this frame's events (takeItemPushEffects), so their lines are already in
+    // m_postedLines above, ahead of the lines other APIs posted while the events were dispatched.
+    return out;
+}
+
+void HudWorld::resolveItemPushes() {
+    // A push waits for its item's record as the client's callback 0x00512B60; one the server lacks is dropped.
     auto pushes = std::exchange(m_waitingPushes, {});
     std::ranges::move(m_session->takeItemPushes(), std::back_inserter(pushes));
     for (const auto& push : pushes) {
-        if (auto lines = ui::itemPushLines(*this, push)) {
-            std::ranges::move(*lines, std::back_inserter(out));
-            // The item's record is here, so the same pass can do what the client's 0x00523900 does with it:
-            // ITEM_PUSH, the tutorials, the sound (recorded only) and the quest objective notification.
+        if (const auto lines = ui::itemPushLines(*this, push)) {
+            // The record is here: stage the line and the effects of 0x00523900 (ITEM_PUSH, tutorials, sound and
+            // the quest objective notification) before the frame's events so GameUi can put them in client order.
+            std::ranges::move(*lines, std::back_inserter(m_postedLines));
             m_itemPushEffects.push_back(ui::itemPushEffects(*this, push));
+            // A stacked create arrives as two update-object rounds (slot, then stack count). The original's second
+            // round fires BAG_UPDATE 0/-2/-4 after the push's chat line; ours polls the fields once a frame, so
+            // replay the round we coalesced away (T-0519).
+            if (!lines->empty() && push.player == m_session->playerGuid() && push.count > 1) {
+                m_itemPushBagRefresh = true;
+            }
         } else if (m_session->itemQueryPending(push.itemEntry)) {
             m_waitingPushes.push_back(push);
         }
     }
-    return out;
 }
+
 std::vector<ui::ChatChannelView> HudWorld::chatChannels() const {
     std::vector<ui::ChatChannelView> out;
     for (const auto& c : m_session->chatChannels()) {
@@ -2351,26 +2367,33 @@ void fireGroupLootEvents(ui::FrameScript& script, ui::GameWorld& world) {
     }
 }
 
-// An item push's non-chat effects (orig: 0x00523900 and 0x006D7DE0 -> 0x006D7C30), in the client's order. The
-// showTutorials lookup is the one at 0x00530840: off sends CMSG_TUTORIAL instead of firing TUTORIAL_TRIGGER.
-// Sound (0x004D0090) has no backend in openwow; only its display id is kept in ItemPushEffects.
-void fireItemPushEffects(ui::FrameScript& script, ui::GameWorld& world, ui::QuestLog& questLog) {
+// ITEM_PUSH (0x00523900's event 0xF8) is signalled before that function adds its 0x1B chat line, so it belongs
+// ahead of the chat pump, not after it (T-0519).
+std::vector<app::UiEvent> itemPushSignals(const std::vector<ui::ItemPushEffects>& effects) {
+    std::vector<app::UiEvent> out;
+    for (const auto& effect : effects) {
+        if (const auto event = app::itemPushSignalEvent(effect)) {
+            out.push_back(*event);
+        }
+    }
+    return out;
+}
+
+// What 0x00523900 does after Chat_AddLine: the tutorials (0x00530840; off sends CMSG_TUTORIAL instead of firing
+// TUTORIAL_TRIGGER), the sound (0x004D0090, no backend here) and the quest update (0x006D7DE0 -> 0x006D7C30).
+void fireItemPushPostChat(ui::FrameScript& script, ui::GameWorld& world, ui::QuestLog& questLog,
+                          const std::vector<ui::ItemPushEffects>& effects) {
     const auto* cvars = script.environment().cvars;
     const core::CVar* show = cvars != nullptr ? cvars->find("showTutorials") : nullptr;
     const bool showTutorials = show == nullptr || show->getInt() != 0;
-    for (const auto& effects : world.takeItemPushEffects()) {
-        if (effects.self) {
-            script.fireEvent("ITEM_PUSH",
-                             std::array{ui::EventArg(static_cast<double>(effects.bag)), ui::EventArg(effects.icon)});
-        }
-        for (const std::uint8_t index : effects.tutorials) {
+    for (const auto& push : effects) {
+        for (const std::uint8_t index : push.tutorials) {
             if (world.triggerTutorial(index, showTutorials)) {
                 script.fireEvent("TUTORIAL_TRIGGER", std::array{ui::EventArg(static_cast<double>(index) + 1.0)});
                 world.confirmTutorial(index); // 0x00530840 sets the bit after firing the event
             }
         }
-        // 0x006D7DE0 -> 0x006D7C30: one message and watch update for the first quest that needs the item.
-        if (const auto update = ui::questItemPushUpdate(world, effects, questLog)) {
+        if (const auto update = ui::questItemPushUpdate(world, push, questLog)) {
             world.postChatLine(update->line);
             script.fireEvent("QUEST_WATCH_UPDATE", std::array{ui::EventArg(static_cast<double>(update->index + 1))});
             // QuestFlags 0x10000 (0x006DF370): hand the completed quest in from the player's own guid.
@@ -2379,6 +2402,25 @@ void fireItemPushEffects(ui::FrameScript& script, ui::GameWorld& world, ui::Ques
             }
         }
     }
+}
+
+// A watched unit's event is just the token as arg1 (Script_SignalUnitEvent 0x0060BF10).
+std::vector<app::UiEvent> unitEvents(const std::vector<ui::UnitEventWatch::Event>& events) {
+    std::vector<app::UiEvent> out;
+    out.reserve(events.size());
+    for (const auto& e : events) {
+        out.push_back({.name = e.name, .args = {e.unit}});
+    }
+    return out;
+}
+
+std::vector<app::UiEvent> inventoryEvents(const std::vector<ui::InventoryWatch::Event>& events) {
+    std::vector<app::UiEvent> out;
+    out.reserve(events.size());
+    for (const auto& e : events) {
+        out.push_back({.name = e.name, .args = e.args});
+    }
+    return out;
 }
 
 } // namespace
@@ -2406,7 +2448,8 @@ void GameUi::postCombatLog(ui::FrameScript& script, ui::FrameScript::Environment
     }
 }
 
-void GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
+std::pair<std::vector<app::UiEvent>, std::vector<app::UiEvent>>
+GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
     auto& env = script.environment();
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };
 
@@ -2452,20 +2495,20 @@ void GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
     for (const std::uint64_t guid : m_world->takeGroupTargetClears()) {
         m_world->clearTargetGuid(guid);
     }
-    for (const auto& e : m_unitEvents.poll(*m_world)) {
-        script.fireEvent(e.name, std::span(&e.unit, 1));
-    }
+    const auto watchedUnits = unitEvents(m_unitEvents.poll(*m_world));
     // A successful move shows up as the bag/equipment field changing; that ends the in-flight lock of the item
     // that moved (Player_OnInventorySlotChanged 0x006DEDD0). Other items still in flight stay locked; a refusal's
     // two guids were unlocked in syncPacketState (T-0368).
-    const auto inventoryEvents = m_inventoryEvents.poll(*m_world);
-    if (std::ranges::any_of(inventoryEvents, [](const ui::InventoryWatch::Event& e) {
+    const auto watchedInventory = m_inventoryEvents.poll(*m_world);
+    if (std::ranges::any_of(watchedInventory, [](const ui::InventoryWatch::Event& e) {
             return e.name == "BAG_UPDATE" || e.name == "PLAYER_EQUIPMENT_CHANGED" ||
                    e.name == "PLAYERBANKSLOTS_CHANGED";
         })) {
         m_world->unlockMovedItems();
     }
-    fireAll(script, inventoryEvents);
+    // Returned, not fired: the captured item push puts BAG_UPDATE before the unit event and ITEM_PUSH after it,
+    // so fireWorldEvents chooses their order once it knows a push resolved this frame (T-0519).
+    return {inventoryEvents(watchedInventory), watchedUnits};
 }
 
 void GameUi::fireWorldEvents() {
@@ -2481,7 +2524,27 @@ void GameUi::fireWorldEvents() {
     for (const auto& event : m_world->takeGenericEvents()) {
         script.fireEvent(event);
     }
-    fireStandingPartyInventoryEvents(script);
+    // Resolving here stages the pushes' chat lines in the world, so their ITEM_PUSH can be fired before the chat
+    // pump and the coalesced second BAG_UPDATE round can follow it (T-0519).
+    const auto pushEffects = m_world->takeItemPushEffects();
+    const auto pushes = itemPushSignals(pushEffects);
+    auto [inventory, units] = fireStandingPartyInventoryEvents(script);
+    if (pushes.empty()) {
+        fireAll(script, units);
+        fireAll(script, inventory);
+    } else {
+        // The original's two update-object rounds fire BAG_UPDATE 0/-2/-4, then UNIT_INVENTORY_CHANGED, then
+        // 0x00523900's ITEM_PUSH; ours compares the fields once, so add the event the round would have given.
+        fireAll(script, app::orderItemPushEvents({
+                            .inventory = std::move(inventory),
+                            .unit = std::move(units),
+                            .push = {},
+                            .chat = {},
+                            .postChat = {},
+                            .refresh = {},
+                            .selfPush = true,
+                        }));
+    }
     fireVehicleEvents(script, *m_world, m_actionEvents);
     fireAll(script, env.loot.sync(*m_world), true);
     fireGroupLootEvents(script, *m_world);
@@ -2517,12 +2580,19 @@ void GameUi::fireWorldEvents() {
             m_world->postChatLine(ui::uiErrorLine("EQUIPMENT_MANAGER_BAGS_FULL"));
         }
     }
-    // Chat (T-0329): each line's events, as the client fires them while it reads the packet.
+    // Chat (T-0329): each line's events, as the client fires them while it reads the packet. 0x00523900 signals
+    // ITEM_PUSH immediately before adding its own line, so the push's signal comes ahead of the chat pump.
     fireCompanionEvents(script, *m_world, env.chat, globalText);
+    fireAll(script, pushes);
     for (const auto& line : m_world->takeChatLines()) {
         fireAll(script, env.chat.lineEvents(*m_world, line, globalText));
     }
-    fireItemPushEffects(script, *m_world, env.questLog);
+    fireItemPushPostChat(script, *m_world, env.questLog, pushEffects);
+    if (m_world->takeItemPushBagRefresh()) {
+        // The second update-object round arrived after SMSG_ITEM_PUSH_RESULT in the original capture; ours saw both
+        // rounds in one field comparison, so replay the BAG_UPDATEs its watcher would have given (T-0519).
+        fireAll(script, app::playerBagUpdateEvents());
+    }
     // An item spell's prompts (orig: 0x005210D0 signals 0x18A REPLACE_ENCHANT with both names, 0x189 BIND_ENCHANT,
     // 0x28D END_BOUND_TRADEABLE "itemenchant"; 0x0080C790 the last with "spellenchant").
     if (auto prompt = m_world->takeItemPrompt()) {

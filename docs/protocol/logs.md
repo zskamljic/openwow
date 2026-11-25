@@ -88,9 +88,13 @@ tests in `tests/ui_log_lines_test.cpp`).
   DisplayInfo's `groupSoundIndex`), then asks the quest log about the item (`0x006D7DE0`). The 0x2B tutorial is
   flagged for class 2/subclass 0x13 regardless of the player, or for inventory type 0xF/0x1A and
   `*(player + 0xD0 + 0x45) != 3`.
-  openwow fires ITEM_PUSH, the tutorials and the quest update after the chat line (the client signals ITEM_PUSH
-  before it), uses the conventional `Interface\Icons\` prefix for the icon (the directory table is filled at
-  runtime), and omits tutorials 10/11 and the inventory-type arm of 0x2B because neither player byte exists.
+  openwow uses the conventional `Interface\Icons\` prefix for the icon (the directory table is filled at runtime)
+  and omits tutorials 10/11 and the inventory-type arm of 0x2B because neither player byte exists. The client
+  signals ITEM_PUSH before Chat_AddLine; its 0x00523900 then flags tutorials, plays the sound and asks the quest
+  log, so openwow fires ITEM_PUSH before the chat pump and the other effects after it (T-0519). A stacked create
+  arrives in two update-object rounds; the original fires BAG_UPDATE 0/-2/-4, UNIT_INVENTORY_CHANGED(player),
+  ITEM_PUSH, the chat line, then BAG_UPDATE 0/-2/-4 again. openwow compares the fields once a frame, so it adds
+  the watched-unit event for a self push and replays the second bag round after the line.
   The sound has no audio backend: only its display id is recorded in `ItemPushEffects`. A tutorial with
   `showTutorials` off sets the bit and sends CMSG_TUTORIAL (0xFE, u32 index) instead of firing
   TUTORIAL_TRIGGER(index + 1); both happen only after SMSG_TUTORIAL_FLAGS (the client's `DAT_00BD1AE0`).

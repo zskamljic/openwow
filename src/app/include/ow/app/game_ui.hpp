@@ -11,6 +11,7 @@
 #include "ow/app/auras.hpp"
 #include "ow/app/companions.hpp"
 #include "ow/app/icons.hpp"
+#include "ow/app/item_push_events.hpp"
 #include "ow/app/minimap_map.hpp"
 #include "ow/app/tracking.hpp"
 #include "ow/app/ui_input.hpp"
@@ -40,6 +41,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 struct SDL_Window;
 union SDL_Event; // NOLINT(readability-identifier-naming) SDL's type
@@ -183,6 +186,8 @@ public:
     [[nodiscard]] std::string_view gameObjectName(std::uint32_t entry) const override;
     void postChatLine(const ui::ChatLineView& line) override { m_postedLines.push_back(line); }
     [[nodiscard]] std::vector<ui::ItemPushEffects> takeItemPushEffects() override;
+    /// Whether a resolved stacked self push needs the captured second BAG_UPDATE round (T-0519).
+    [[nodiscard]] bool takeItemPushBagRefresh() override;
     bool triggerTutorial(std::uint8_t index, bool showTutorials) override;
     void confirmTutorial(std::uint8_t index) override;
     [[nodiscard]] bool tutorialSet(std::uint8_t index) const override;
@@ -320,6 +325,8 @@ private:
     void syncReputation() const;
     void syncWatchedFaction() const;
     void syncTracking() const;
+    /// Resolves the pending item pushes and stages their chat lines in m_postedLines (0x00512B60's callback).
+    void resolveItemPushes();
 
     client::Session* m_session;      // never null; the name caches ask the server, so not const
     bool m_equipmentManager = false; // the equipmentManager CVar (setEquipmentManager)
@@ -335,6 +342,7 @@ private:
     std::vector<ui::ChatLineView> m_postedLines;        // postChatLine's, out with the next takeChatLines
     std::vector<net::ItemPushResult> m_waitingPushes;   // item pushes whose item's record has not come yet
     std::vector<ui::ItemPushEffects> m_itemPushEffects; // their effects, out with the next takeItemPushEffects
+    bool m_itemPushBagRefresh = false;                  // a stacked self push's second BAG_UPDATE round
     const db::DbcStore<db::schema::ItemDisplayInfo>* m_itemDisplays = nullptr;      // null without the table
     const db::DbcStore<db::schema::SpellItemEnchantment>* m_enchantments = nullptr; // an item's use-spell enchant
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;               // likewise
@@ -425,7 +433,9 @@ private:
     // update()'s part with a world: the events of what the world changed (target, units, items, NPC dialogs, chat).
     void postCombatLog(ui::FrameScript& script, ui::FrameScript::Environment& env);
     void fireWorldEvents();
-    void fireStandingPartyInventoryEvents(ui::FrameScript& script);
+    /// Fires the standing/target/group events and returns the bag then unit events for the item-push ordering.
+    [[nodiscard]] std::pair<std::vector<app::UiEvent>, std::vector<app::UiEvent>>
+    fireStandingPartyInventoryEvents(ui::FrameScript& script);
     // update()'s minimap mouse-over (T-0494; orig: CGMinimapFrame 0x0057C720): shows the hovered blip's name in
     // GameTooltip, anchored at the cursor, and hides it again once the mouse leaves that blip.
     void updateMinimapTooltip();
