@@ -14,6 +14,7 @@
 
 #include <cstring>
 #include <map>
+#include <string_view>
 #include <vector>
 
 using namespace ow::sound;
@@ -33,7 +34,7 @@ std::vector<std::uint8_t> wav(std::uint32_t rate, std::uint16_t channels, const 
         out.push_back(static_cast<std::uint8_t>(v));
         out.push_back(static_cast<std::uint8_t>(v >> 8));
     };
-    const auto tag = [&](const char* s) { out.insert(out.end(), s, s + 4); };
+    const auto tag = [&](std::string_view s) { out.insert(out.end(), s.begin(), s.end()); };
     const auto dataBytes = static_cast<std::uint32_t>(samples.size() * 2);
     tag("RIFF");
     put32(36 + dataBytes + 10);
@@ -72,12 +73,13 @@ public:
     }
     bool rewind() override {
         m_at = 0;
-        ++rewinds;
+        ++m_rewinds;
         return true;
     }
-    int rewinds = 0;
+    [[nodiscard]] int rewinds() const noexcept { return m_rewinds; }
 
 private:
+    int m_rewinds = 0;
     std::uint32_t m_rate;
     std::size_t m_frames;
     std::size_t m_at = 0;
@@ -129,8 +131,8 @@ TEST_CASE("sound: the mixer resamples, applies volumes and drops a voice at its 
 
 TEST_CASE("sound: fades are linear in time and a stop fades to nothing") {
     Mixer mixer;
-    const auto voice = mixer.play(std::make_unique<Constant>(kOutputRate, kOutputRate * 10, 1.0f),
-                                  VoiceParams{.fadeIn = 1.0f});
+    const auto voice =
+        mixer.play(std::make_unique<Constant>(kOutputRate, kOutputRate * 10, 1.0f), VoiceParams{.fadeIn = 1.0f});
     auto out = mixFrames(mixer, kOutputRate / 2);
     CHECK(out[0] == doctest::Approx(1.0f / kOutputRate).epsilon(0.01));
     CHECK(out.back() == doctest::Approx(0.5f).epsilon(0.01)); // half way through the second
@@ -153,10 +155,10 @@ TEST_CASE("sound: fades are linear in time and a stop fades to nothing") {
 TEST_CASE("sound: a looping voice starts its source over") {
     Mixer mixer;
     auto source = std::make_unique<Constant>(kOutputRate, 10, 0.25f);
-    auto* raw = source.get();
+    const auto* raw = source.get();
     const auto voice = mixer.play(std::move(source), VoiceParams{.loop = true});
     const auto out = mixFrames(mixer, 35);
-    CHECK(raw->rewinds >= 3);
+    CHECK(raw->rewinds() >= 3);
     CHECK(out[68] == doctest::Approx(0.25f));
     CHECK(mixer.playing(voice));
 }
@@ -166,6 +168,7 @@ TEST_CASE("sound: a kit's pick is a weighted shuffle bag that never repeats the 
     kit.files = {"a", "b", "c"};
     kit.weights = {1, 1, 1};
     kit.remaining = {1, 1, 1};
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp) a fixed seed: a repeatable test
     std::mt19937 random(7);
     std::map<std::size_t, int> seen;
     std::optional<std::size_t> previous;
@@ -205,12 +208,13 @@ TEST_CASE("sound: a kit's pick is a weighted shuffle bag that never repeats the 
 TEST_CASE("sound: zone ambience and music, by slot and day or night") {
     ZoneSounds zone;
     const ZoneSoundSwitches on;
-    ChannelState music;
+    const ChannelState music;
     zone.setAmbience(kSlotArea, AmbienceRow{.sound = {4183, 4184}});
-    zone.setMusic(kSlotArea, 1, ZoneMusicRow{.sound = {2523, 2524}, .silenceMin = {180000, 180000}, .silenceMax = {300000, 300000}},
+    zone.setMusic(kSlotArea, 1,
+                  ZoneMusicRow{.sound = {2523, 2524}, .silenceMin = {180000, 180000}, .silenceMax = {300000, 300000}},
                   0, on, music);
     CHECK(zone.chooseAmbience(on) == std::pair<std::int32_t, int>{4183, kSlotArea});
-    auto choice = zone.chooseMusic(0, on, music);
+    const auto choice = zone.chooseMusic(0, on, music);
     CHECK(choice.sound == 2523);
     CHECK(choice.slot == kSlotArea);
     zone.setNight(true);
@@ -232,9 +236,9 @@ TEST_CASE("sound: zone ambience and music, by slot and day or night") {
     CHECK(zone.chooseAmbience(off).second == kSlotDisabled);
 
     // Nothing in any slot: 0 on 0xD, which stops the channel.
-    ZoneSounds empty;
+    const ZoneSounds empty;
     CHECK(empty.chooseAmbience(on) == std::pair<std::int32_t, int>{0, kSlotNone});
-    const auto tick = empty.tick(0, on, music, ChannelState{}, false);
+    const auto tick = empty.tick(0, on, music, ChannelState(), false);
     REQUIRE(tick.music.has_value());
     CHECK(tick.music->slot == kSlotNone);
 }
@@ -243,10 +247,11 @@ TEST_CASE("sound: the tick plays what is chosen, and a track that ends leaves a 
     ZoneSounds zone;
     const ZoneSoundSwitches on;
     zone.setAmbience(kSlotArea, AmbienceRow{.sound = {4183, 4184}});
-    zone.setMusic(kSlotArea, 1, ZoneMusicRow{.sound = {2523, 2523}, .silenceMin = {1000, 1000}, .silenceMax = {2000, 2000}},
-                  0, on, ChannelState{});
+    zone.setMusic(kSlotArea, 1,
+                  ZoneMusicRow{.sound = {2523, 2523}, .silenceMin = {1000, 1000}, .silenceMax = {2000, 2000}}, 0, on,
+                  ChannelState());
 
-    auto tick = zone.tick(0, on, ChannelState{}, ChannelState{}, false);
+    auto tick = zone.tick(0, on, ChannelState(), ChannelState(), false);
     REQUIRE(tick.ambience.has_value());
     CHECK(tick.ambience->sound == 4183);
     CHECK(tick.ambience->fadeIn == 5.0f);
@@ -262,45 +267,49 @@ TEST_CASE("sound: the tick plays what is chosen, and a track that ends leaves a 
     CHECK_FALSE(tick.music.has_value());
 
     // PlayMusic holds the zone music, a cinematic too.
-    CHECK_FALSE(zone.tick(10, on, ChannelState{}, playingAmbience, true).music.has_value());
+    CHECK_FALSE(zone.tick(10, on, ChannelState(), playingAmbience, true).music.has_value());
     ZoneSoundSwitches held = on;
     held.held = true;
-    CHECK_FALSE(zone.tick(10, held, ChannelState{}, playingAmbience, false).music.has_value());
+    CHECK_FALSE(zone.tick(10, held, ChannelState(), playingAmbience, false).music.has_value());
 
     // The track ends at 5000 ms: the next waits 1000..1999 ms more.
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp) a fixed seed: a repeatable test
     std::mt19937 random(3);
-    zone.musicEnded(ZonePlay{.sound = 2523, .slot = kSlotArea, .silenceMin = 1000, .silenceMax = 2000}, 5000, on, random);
+    zone.musicEnded(ZonePlay{.sound = 2523, .slot = kSlotArea, .silenceMin = 1000, .silenceMax = 2000}, 5000, on,
+                    random);
     CHECK(zone.silenceUntil() >= 6000);
     CHECK(zone.silenceUntil() < 7000);
-    CHECK(zone.chooseMusic(5500, on, ChannelState{}).sound == kMusicWait);
-    CHECK_FALSE(zone.tick(5500, on, ChannelState{}, playingAmbience, false).music.has_value());
+    CHECK(zone.chooseMusic(5500, on, ChannelState()).sound == kMusicWait);
+    CHECK_FALSE(zone.tick(5500, on, ChannelState(), playingAmbience, false).music.has_value());
     ZoneSoundSwitches noDelay = on;
     noDelay.musicNoDelay = true;
-    CHECK(zone.chooseMusic(5500, noDelay, ChannelState{}).sound == 2523);
-    tick = zone.tick(7000, on, ChannelState{}, playingAmbience, false);
+    CHECK(zone.chooseMusic(5500, noDelay, ChannelState()).sound == 2523);
+    tick = zone.tick(7000, on, ChannelState(), playingAmbience, false);
     REQUIRE(tick.music.has_value());
     CHECK(tick.music->sound == 2523);
 
     // During the silence a new area's different music waits too; a screen effect's (slot 10) ends it.
-    zone.musicEnded(ZonePlay{.sound = 2523, .slot = kSlotArea, .silenceMin = 1000, .silenceMax = 1000}, 8000, on, random);
+    zone.musicEnded(ZonePlay{.sound = 2523, .slot = kSlotArea, .silenceMin = 1000, .silenceMax = 1000}, 8000, on,
+                    random);
     CHECK(zone.silenceUntil() == 9000);
-    zone.setMusic(kSlotArea, 2, ZoneMusicRow{.sound = {2524, 2524}}, 8100, on, ChannelState{});
+    zone.setMusic(kSlotArea, 2, ZoneMusicRow{.sound = {2524, 2524}}, 8100, on, ChannelState());
     CHECK(zone.silenceUntil() == 9000);
-    zone.setMusic(kSlotScreenEffect, 3, ZoneMusicRow{.sound = {5494, 5494}}, 8200, on, ChannelState{});
+    zone.setMusic(kSlotScreenEffect, 3, ZoneMusicRow{.sound = {5494, 5494}}, 8200, on, ChannelState());
     CHECK(zone.silenceUntil() == 0);
-    CHECK(zone.chooseMusic(8200, on, ChannelState{}).sound == 5494);
+    CHECK(zone.chooseMusic(8200, on, ChannelState()).sound == 5494);
 
     // A track that ends when other music is chosen leaves no silence.
-    zone.musicEnded(ZonePlay{.sound = 2523, .slot = kSlotArea, .silenceMin = 1000, .silenceMax = 1000}, 9000, on, random);
+    zone.musicEnded(ZonePlay{.sound = 2523, .slot = kSlotArea, .silenceMin = 1000, .silenceMax = 1000}, 9000, on,
+                    random);
     CHECK(zone.silenceUntil() == 0);
 }
 
 TEST_CASE("sound: an area's intro plays once, then waits its delay") {
     ZoneSounds zone;
     const ZoneSoundSwitches on;
-    zone.setMusic(kSlotArea, 1, ZoneMusicRow{.sound = {2523, 2523}}, 0, on, ChannelState{});
+    zone.setMusic(kSlotArea, 1, ZoneMusicRow{.sound = {2523, 2523}}, 0, on, ChannelState());
     zone.setIntro(kSlotAreaIntro, ZoneIntroRow{.sound = 2541, .minDelayMinutes = 1});
-    auto choice = zone.chooseMusic(0, on, ChannelState{});
+    const auto choice = zone.chooseMusic(0, on, ChannelState());
     CHECK(choice.sound == 2541);
     CHECK(choice.slot == kSlotAreaIntro);
     CHECK(choice.silenceMin == 1);
@@ -308,10 +317,11 @@ TEST_CASE("sound: an area's intro plays once, then waits its delay") {
     const ChannelState intro{.sound = 2541, .slot = kSlotAreaIntro, .playing = true};
     CHECK(zone.chooseMusic(10, on, intro).sound == 2541);
     // It ends at 30 s: the zone's music until a minute later.
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp) a fixed seed: a repeatable test
     std::mt19937 random(1);
     zone.musicEnded(ZonePlay{.sound = 2541, .slot = kSlotAreaIntro, .silenceMin = 1}, 30000, on, random);
-    CHECK(zone.chooseMusic(30000, on, ChannelState{}).sound == 2523);
-    CHECK(zone.chooseMusic(90000, on, ChannelState{}).sound == 2541);
+    CHECK(zone.chooseMusic(30000, on, ChannelState()).sound == 2523);
+    CHECK(zone.chooseMusic(90000, on, ChannelState()).sound == 2541);
 }
 
 TEST_CASE("sound: Elwynn, Goldshire and the Lion's Pride Inn on real data" * doctest::skip(!ow::test::clientDir())) {

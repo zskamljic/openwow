@@ -33,7 +33,8 @@ Placement placementToWorld(const std::array<float, 3>& position, const std::arra
 
 WmoCollision::WmoCollision(const formats::WmoRoot& root)
     : groupSlot(root.groupCount, -1), portalRefs(root.portalRefs), portals(root.portals),
-      portalVertices(root.portalVertices), fogs(root.fogs), ambientColor(root.ambientColor), wmoId(root.wmoId), rootFlags(root.flags) {}
+      portalVertices(root.portalVertices), fogs(root.fogs), ambientColor(root.ambientColor), wmoId(root.wmoId),
+      rootFlags(root.flags) {}
 
 void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     if (index >= groupSlot.size()) {
@@ -509,7 +510,12 @@ void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<Chunk> chunks(256);
     for (const auto& c : adt.chunks) {
         if (c.indexX < 16 && c.indexY < 16) {
-            chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes, .areaId = c.areaId};
+            chunks[c.indexY * 16 + c.indexX] = {
+                .position = c.position,
+                .heights = c.heights,
+                .holes = c.holes,
+                .areaId = c.areaId,
+            };
         }
     }
     const int key = formats::TileCoord{.tx = tx, .ty = ty}.key();

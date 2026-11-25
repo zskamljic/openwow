@@ -11,8 +11,8 @@
 
 #include "lua_helpers.hpp"
 #include "macro_facts.hpp"
-#include "sound_api.hpp"
 #include "ow/ui/bindings.hpp"
+#include "sound_api.hpp"
 
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
@@ -1706,10 +1706,10 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     // orig: 0x00516760: 1 while a cinematic plays (0x00BD07FC), else nil. No in-game cinematics here: nil.
     {.name = "InCinematic", .func = returnNil},
     {.name = "IsLinuxClient", .func = returnNil}, // the same function
-    {.name = "PlaySound", .func = sound_api::playSound},
-    {.name = "PlaySoundFile", .func = sound_api::playSoundFile},
-    {.name = "PlayMusic", .func = sound_api::playMusic},
-    {.name = "StopMusic", .func = sound_api::stopMusic},
+    {.name = "PlaySound", .func = soundlua::playSound},
+    {.name = "PlaySoundFile", .func = soundlua::playSoundFile},
+    {.name = "PlayMusic", .func = soundlua::playMusic},
+    {.name = "StopMusic", .func = soundlua::stopMusic},
     {.name = "TriggerTutorial", .func = triggerTutorial},
     // No key is held: the keyboard state is not wired to the UI yet (orig: 0x00514580, 0x005146D0, 0x00514820).
     {.name = "IsShiftKeyDown", .func = returnNil},

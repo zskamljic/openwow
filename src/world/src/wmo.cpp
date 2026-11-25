@@ -649,10 +649,12 @@ std::optional<WmoAreaLink> WmoRenderer::areaLink(const glm::dvec3& player) const
         return std::nullopt;
     }
     const auto& wmo = best->model->collision;
-    return WmoAreaLink{.wmoId = wmo.wmoId,
-                       .nameSet = best->nameSet,
-                       .groupId = wmo.groups[link->group].wmoGroupId,
-                       .interior = link->indoors};
+    return WmoAreaLink{
+        .wmoId = wmo.wmoId,
+        .nameSet = best->nameSet,
+        .groupId = wmo.groups[link->group].wmoGroupId,
+        .interior = link->indoors,
+    };
 }
 
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {

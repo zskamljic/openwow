@@ -86,6 +86,7 @@ private:
         bool primed = false;
     };
     static bool nextFrame(Voice& v, std::array<float, 2>& out);
+    static void mixVoice(Voice& v, std::span<float> out, float gain);
     Voice* find(VoiceId id);
     [[nodiscard]] const Voice* find(VoiceId id) const;
 

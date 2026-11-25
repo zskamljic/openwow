@@ -365,7 +365,7 @@ constexpr std::array<luaL_Reg, 49> kGlueGlobals{
     luaL_Reg{.name = "SetSavedAccountList", .func = setSavedAccountList},
     luaL_Reg{.name = "SetUsesToken", .func = setUsesToken},
     luaL_Reg{.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
-    luaL_Reg{.name = "PlaySound", .func = sound_api::playSound},
+    luaL_Reg{.name = "PlaySound", .func = soundlua::playSound},
     luaL_Reg{.name = "GetNumAddOns", .func = returnZero}, // no addons are loaded yet
     luaL_Reg{.name = "StopAllSFX", .func = accept},       // StopAllSFX(fade seconds): there is no sound yet
     // asks the realm for the account data times; none kept

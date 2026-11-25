@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <string_view>
 
 namespace ow::sound {
 namespace {
@@ -17,7 +18,7 @@ namespace {
 constexpr std::uint16_t kFormatPcm = 1;
 constexpr std::uint16_t kFormatExtensible = 0xFFFE;
 
-std::uint32_t fourcc(const char (&s)[5]) {
+constexpr std::uint32_t fourcc(std::string_view s) {
     return static_cast<std::uint32_t>(s[0]) | static_cast<std::uint32_t>(s[1]) << 8 |
            static_cast<std::uint32_t>(s[2]) << 16 | static_cast<std::uint32_t>(s[3]) << 24;
 }
@@ -30,8 +31,8 @@ public:
     std::size_t read(std::span<float> out) override {
         const std::size_t ch = m_pcm->channels;
         const std::size_t frames = std::min(out.size() / ch, m_pcm->frames() - m_frame);
-        const auto* in = m_pcm->samples.data() + (m_frame * ch);
-        for (std::size_t i = 0; i < frames * ch; ++i) {
+        const auto in = std::span(m_pcm->samples).subspan(m_frame * ch, frames * ch);
+        for (std::size_t i = 0; i < in.size(); ++i) {
             out[i] = static_cast<float>(in[i]) * (1.0f / 32768.0f);
         }
         m_frame += frames;
@@ -116,8 +117,8 @@ std::expected<Pcm, std::string> decodeWav(std::span<const std::uint8_t> bytes) {
         return std::unexpected(sawFormat ? "no data chunk" : "no fmt chunk");
     }
     if (format != kFormatPcm || (bits != 8 && bits != 16) || channels == 0 || channels > 2 || rate == 0) {
-        return std::unexpected(std::format("unsupported WAVE format {} ({} bits, {} channels, {} Hz)", format, bits,
-                                           channels, rate));
+        return std::unexpected(
+            std::format("unsupported WAVE format {} ({} bits, {} channels, {} Hz)", format, bits, channels, rate));
     }
     Pcm pcm{.rate = rate, .channels = channels, .samples = {}};
     const std::size_t frameBytes = static_cast<std::size_t>(channels) * (bits / 8);
@@ -133,7 +134,9 @@ std::expected<Pcm, std::string> decodeWav(std::span<const std::uint8_t> bytes) {
     return pcm;
 }
 
-std::unique_ptr<Source> pcmSource(std::shared_ptr<const Pcm> pcm) { return std::make_unique<PcmSource>(std::move(pcm)); }
+std::unique_ptr<Source> pcmSource(std::shared_ptr<const Pcm> pcm) {
+    return std::make_unique<PcmSource>(std::move(pcm));
+}
 
 std::expected<std::unique_ptr<Source>, std::string> mp3Source(std::vector<std::uint8_t> bytes) {
     auto source = std::make_unique<Mp3Source>(std::move(bytes));

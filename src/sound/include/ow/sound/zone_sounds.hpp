@@ -24,8 +24,8 @@ inline constexpr int kSlotAreaIntro = 5;
 inline constexpr int kSlotWorldStateIntro = 6;
 inline constexpr int kSlotChunkIntro = 7;
 inline constexpr int kSlotScreenEffect = 10;
-inline constexpr int kSlotNone = 13;     // 0xD: nothing chosen (a play on it stops the channel)
-inline constexpr int kSlotDisabled = 14; // 0xE: the CVars turned it off
+inline constexpr int kSlotNone = 13;               // 0xD: nothing chosen (a play on it stops the channel)
+inline constexpr int kSlotDisabled = 14;           // 0xE: the CVars turned it off
 inline constexpr std::int32_t kMusicWait = -0x457; // 0x004C88B0's "not yet": the silence between tracks lasts
 
 // ZoneMusic.dbc's row (0x004C8D80): [0] day, [1] night.
@@ -64,8 +64,8 @@ struct ZonePlay {
     std::int32_t sound = 0;
     int slot = kSlotNone;
     float fadeIn = 0.0f;
-    float fadeOut = 0.0f;    // the playing sound's, the new one keeps it for when it is replaced
-    float fadeOutOld = -1.0f; // the one being replaced fades over this; < 0: its own fadeOut
+    float fadeOut = 0.0f;                         // the playing sound's, the new one keeps it for when it is replaced
+    float fadeOutOld = -1.0f;                     // the one being replaced fades over this; < 0: its own fadeOut
     std::uint32_t silenceMin = 0, silenceMax = 0; // music: what 0x004C8AB0 gets when the track ends
 };
 
@@ -83,8 +83,8 @@ public:
     // orig: 0x004C8D80, `id` the ZoneMusic id asked for and `row` its row. A change of what is chosen ends the
     // silence before the next track, unless the area's slots are still waiting on it (a slot past 2 ends it either
     // way); so does a positive id the table lacks.
-    void setMusic(int slot, std::int32_t id, const std::optional<ZoneMusicRow>& row, std::uint32_t nowMs, const ZoneSoundSwitches& on,
-                  const ChannelState& music);
+    void setMusic(int slot, std::int32_t id, const std::optional<ZoneMusicRow>& row, std::uint32_t nowMs,
+                  const ZoneSoundSwitches& on, const ChannelState& music);
     // orig: 0x004C8CF0.
     void setIntro(int slot, const std::optional<ZoneIntroRow>& row);
     // 0 day, 1 night (0x00AC3878, which 0x004C9910 sets from 0x004C9850).
@@ -124,8 +124,7 @@ private:
         std::array<std::int32_t, 2> ambience{-1, -1};
     };
     [[nodiscard]] bool musicDelayOver(int slot, std::uint32_t nowMs, const ZoneSoundSwitches& on) const;
-    [[nodiscard]] bool introAllowed(std::int32_t sound, int slot, std::uint32_t nowMs,
-                                    const ChannelState& music) const;
+    [[nodiscard]] bool introAllowed(std::int32_t sound, int slot, std::uint32_t nowMs, const ChannelState& music) const;
 
     std::array<Slot, kZoneSlots> m_slots{};
     int m_night = 0;

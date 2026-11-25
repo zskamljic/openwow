@@ -11,6 +11,26 @@ namespace ow::sound {
 
 namespace sch = db::schema;
 
+namespace {
+
+// The file at `r` into the bag's counts, the last pick left out; it spends one of that file's.
+std::optional<std::size_t> drawFromBag(SoundKit& kit, std::int32_t count, std::int64_t r) {
+    for (std::int32_t i = 0; i < count; ++i) {
+        if (i == kit.last) {
+            continue;
+        }
+        r -= kit.remaining[static_cast<std::size_t>(i)];
+        if (r < 0) {
+            --kit.remaining[static_cast<std::size_t>(i)];
+            kit.last = i;
+            return static_cast<std::size_t>(i);
+        }
+    }
+    return std::nullopt; // unreachable: r is below the sum
+}
+
+} // namespace
+
 // orig: 0x004CBAC0 with mode 2 and no forced index. `tries` is the function's refill counter: the first empty bag
 // refills from the weights and keeps the last pick out; a second refill lets the last pick in again; a third gives
 // up (no file).
@@ -36,33 +56,21 @@ std::optional<std::size_t> pickKitFile(SoundKit& kit, std::mt19937& random) {
             }
         }
         if (sum > 0) {
-            std::int64_t r = std::uniform_int_distribution<std::int64_t>(0, sum - 1)(random);
-            for (std::int32_t i = 0; i < count; ++i) {
-                if (i == kit.last) {
-                    continue;
-                }
-                r -= kit.remaining[static_cast<std::size_t>(i)];
-                if (r < 0) {
-                    --kit.remaining[static_cast<std::size_t>(i)];
-                    kit.last = i;
-                    return static_cast<std::size_t>(i);
-                }
-            }
-            return std::nullopt; // unreachable: r < sum
+            return drawFromBag(kit, count, std::uniform_int_distribution<std::int64_t>(0, sum - 1)(random));
         }
         for (std::int32_t i = 0; i < count; ++i) {
-            kit.remaining[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(kit.weights[static_cast<std::size_t>(i)]);
+            kit.remaining[static_cast<std::size_t>(i)] =
+                static_cast<std::int32_t>(kit.weights[static_cast<std::size_t>(i)]);
         }
     }
 }
 
-SoundKits::SoundKits(const db::Database& db) {
-    const auto table = db.table<sch::SoundEntries>();
-    if (!table) {
-        log::warn("sound: no SoundEntries.dbc: {}", table.error());
-        return;
-    }
-    for (const auto& row : table->get()) {
+namespace {
+
+void loadKits(
+    const db::DbcStore<sch::SoundEntries>& store, std::unordered_map<std::uint32_t, SoundKit>& kits,
+    std::unordered_map<std::string, std::uint32_t, core::CaseInsensitiveHash, core::CaseInsensitiveEqual>& names) {
+    for (const auto& row : store) {
         SoundKit kit;
         kit.id = row.getUInt32(sch::SoundEntries::kId);
         kit.type = row.getUInt32(sch::SoundEntries::kSoundType);
@@ -85,10 +93,20 @@ SoundKits::SoundKits(const db::Database& db) {
         kit.minDistance = row.getFloat(sch::SoundEntries::kMinDistance);
         kit.distanceCutoff = row.getFloat(sch::SoundEntries::kDistanceCutoff);
         if (!kit.name.empty()) {
-            m_names.try_emplace(kit.name, kit.id);
+            names.try_emplace(kit.name, kit.id);
         }
         const auto id = kit.id;
-        m_kits.insert_or_assign(id, std::move(kit));
+        kits.insert_or_assign(id, std::move(kit));
+    }
+}
+
+} // namespace
+
+SoundKits::SoundKits(const db::Database& db) {
+    if (const auto table = db.table<sch::SoundEntries>()) {
+        loadKits(table->get(), m_kits, m_names);
+    } else {
+        log::warn("sound: no SoundEntries.dbc: {}", table.error());
     }
 }
 

@@ -1905,7 +1905,7 @@ struct SoundAmbience {
     static constexpr std::uint32_t kRecordSize = 12;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kDay = 4;   // SoundEntries id (0x004C8C90 reads +4 / +8)
+    static constexpr std::uint32_t kDay = 4; // SoundEntries id (0x004C8C90 reads +4 / +8)
     static constexpr std::uint32_t kNight = 8;
 };
 
@@ -1928,14 +1928,14 @@ struct SoundEntries {
 
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kSoundType = 4;
-    static constexpr std::uint32_t kName = 8;       // string: what PlaySound("name") finds (0x004CCAA0)
-    static constexpr std::uint32_t kFile0 = 12;     // 10 strings: file names under kDirectory
-    static constexpr std::uint32_t kFreq0 = 52;     // 10 ints: each file's weight in the pick (0x004CBAC0)
-    static constexpr std::uint32_t kDirectory = 92; // string
-    static constexpr std::uint32_t kVolume = 96;    // float
-    static constexpr std::uint32_t kFlags = 100;    // 0x200 loops (0x004C6A40)
-    static constexpr std::uint32_t kMinDistance = 104;      // float
-    static constexpr std::uint32_t kDistanceCutoff = 108;   // float
+    static constexpr std::uint32_t kName = 8;             // string: what PlaySound("name") finds (0x004CCAA0)
+    static constexpr std::uint32_t kFile0 = 12;           // 10 strings: file names under kDirectory
+    static constexpr std::uint32_t kFreq0 = 52;           // 10 ints: each file's weight in the pick (0x004CBAC0)
+    static constexpr std::uint32_t kDirectory = 92;       // string
+    static constexpr std::uint32_t kVolume = 96;          // float
+    static constexpr std::uint32_t kFlags = 100;          // 0x200 loops (0x004C6A40)
+    static constexpr std::uint32_t kMinDistance = 104;    // float
+    static constexpr std::uint32_t kDistanceCutoff = 108; // float
     static constexpr std::uint32_t kEaxDef = 112;
     static constexpr std::uint32_t kSoundEntriesAdvanced = 116;
 };
@@ -2812,14 +2812,14 @@ struct WmoAreaTable {
     static constexpr std::uint32_t kRecordSize = 112;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kWmoId = 4;    // field 1: root WMO's id
-    static constexpr std::uint32_t kNameSet = 8;  // field 2: MODF's nameSet
-    static constexpr std::uint32_t kGroupId = 12; // field 3: the group's numeric suffix
+    static constexpr std::uint32_t kWmoId = 4;       // field 1: root WMO's id
+    static constexpr std::uint32_t kNameSet = 8;     // field 2: MODF's nameSet
+    static constexpr std::uint32_t kGroupId = 12;    // field 3: the group's numeric suffix
     static constexpr std::uint32_t kAmbienceId = 24; // field 6: SoundAmbience (0x0078E9A0 reads row[6])
     static constexpr std::uint32_t kZoneMusic = 28;  // field 7: ZoneMusic
     static constexpr std::uint32_t kIntroSound = 32; // field 8: ZoneIntroMusicTable
-    static constexpr std::uint32_t kAreaId = 40;  // field 10: AreaTable id (FUN_0077fa00's row + 0x28)
-    static constexpr std::uint32_t kName = 44;    // field 11: the row's own localised name
+    static constexpr std::uint32_t kAreaId = 40;     // field 10: AreaTable id (FUN_0077fa00's row + 0x28)
+    static constexpr std::uint32_t kName = 44;       // field 11: the row's own localised name
 };
 
 /// WeaponImpactSounds.dbc — 30 records, 23 fields, 92 bytes/record.
@@ -2950,7 +2950,7 @@ struct ZoneIntroMusicTable {
     static constexpr std::uint32_t kRecordSize = 20;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kSoundId = 8;      // 0x004C8CF0 reads +8
+    static constexpr std::uint32_t kSoundId = 8;          // 0x004C8CF0 reads +8
     static constexpr std::uint32_t kMinDelayMinutes = 16; // +0x10: before it plays again (0x004C9080)
 };
 

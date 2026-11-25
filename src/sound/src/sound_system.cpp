@@ -42,7 +42,8 @@ std::optional<db::RecordView> wmoRow(const db::Database& db, std::uint32_t wmoId
         return std::nullopt;
     }
     for (const auto& row : table->get()) {
-        if (row.getUInt32(sch::WmoAreaTable::kWmoId) == wmoId && row.getUInt32(sch::WmoAreaTable::kNameSet) == nameSet &&
+        if (row.getUInt32(sch::WmoAreaTable::kWmoId) == wmoId &&
+            row.getUInt32(sch::WmoAreaTable::kNameSet) == nameSet &&
             row.getInt32(sch::WmoAreaTable::kGroupId) == groupId) {
             return row;
         }
@@ -107,9 +108,11 @@ AreaSounds areaSounds(const db::Database& db, std::uint32_t areaId, const std::o
         }
         return firstSet({{&area, areaField}, {&zone, areaField}});
     };
-    return AreaSounds{.ambience = pick(sch::WmoAreaTable::kAmbienceId, sch::AreaTable::kAmbienceId),
-                      .music = pick(sch::WmoAreaTable::kZoneMusic, sch::AreaTable::kZoneMusic),
-                      .intro = pick(sch::WmoAreaTable::kIntroSound, sch::AreaTable::kIntroSound)};
+    return AreaSounds{
+        .ambience = pick(sch::WmoAreaTable::kAmbienceId, sch::AreaTable::kAmbienceId),
+        .music = pick(sch::WmoAreaTable::kZoneMusic, sch::AreaTable::kZoneMusic),
+        .intro = pick(sch::WmoAreaTable::kIntroSound, sch::AreaTable::kIntroSound),
+    };
 }
 
 // The SDL3 output: a stream at the mixer's format whose callback mixes as much as the device asks for.
@@ -129,6 +132,26 @@ struct SoundSystem::Device {
             frames -= n;
         }
     }
+    // The default output, pulling from `mixer`; null (logged) when there is none.
+    static std::unique_ptr<Device> open(Mixer& mixer) {
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            log::warn("sound: no audio: {}", SDL_GetError());
+            return nullptr;
+        }
+        auto device = std::make_unique<Device>();
+        device->mixer = &mixer;
+        const SDL_AudioSpec spec{.format = SDL_AUDIO_F32, .channels = 2, .freq = static_cast<int>(kOutputRate)};
+        device->stream =
+            SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Device::feed, device.get());
+        if (device->stream == nullptr) {
+            log::warn("sound: cannot open the output device: {}", SDL_GetError());
+            return nullptr; // ~Device quits the subsystem
+        }
+        SDL_ResumeAudioStreamDevice(device->stream);
+        const char* driver = SDL_GetCurrentAudioDriver();
+        log::info("sound: output on the {} driver", driver != nullptr ? driver : "?");
+        return device;
+    }
     Device() = default;
     Device(const Device&) = delete;
     Device& operator=(const Device&) = delete;
@@ -144,51 +167,40 @@ struct SoundSystem::Device {
 
 SoundSystem::SoundSystem(const vfs::FileSystem& fs, const db::Database& db, const core::CVarRegistry& cvars)
     : m_fs(fs), m_db(db), m_kits(db), m_startTicks(SDL_GetTicks()) {
-    m_vars = Vars{.allSound = cvars.find("Sound_EnableAllSound"),
-                  .sfx = cvars.find("Sound_EnableSFX"),
-                  .music = cvars.find("Sound_EnableMusic"),
-                  .ambience = cvars.find("Sound_EnableAmbience"),
-                  .musicNoDelay = cvars.find("Sound_ZoneMusicNoDelay"),
-                  .master = cvars.find("Sound_MasterVolume"),
-                  .sfxVolume = cvars.find("Sound_SFXVolume"),
-                  .musicVolume = cvars.find("Sound_MusicVolume"),
-                  .ambienceVolume = cvars.find("Sound_AmbienceVolume")};
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        log::warn("sound: no audio: {}", SDL_GetError());
-        return;
-    }
-    auto device = std::make_unique<Device>();
-    device->mixer = &m_mixer;
-    const SDL_AudioSpec spec{.format = SDL_AUDIO_F32, .channels = 2, .freq = static_cast<int>(kOutputRate)};
-    device->stream =
-        SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Device::feed, device.get());
-    if (device->stream == nullptr) {
-        log::warn("sound: cannot open the output device: {}", SDL_GetError());
-        return; // ~Device quits the subsystem
-    }
-    SDL_ResumeAudioStreamDevice(device->stream);
-    log::info("sound: output on the {} driver", SDL_GetCurrentAudioDriver() != nullptr ? SDL_GetCurrentAudioDriver() : "?");
-    m_device = std::move(device);
+    m_vars = Vars{
+        .allSound = cvars.find("Sound_EnableAllSound"),
+        .sfx = cvars.find("Sound_EnableSFX"),
+        .music = cvars.find("Sound_EnableMusic"),
+        .ambience = cvars.find("Sound_EnableAmbience"),
+        .musicNoDelay = cvars.find("Sound_ZoneMusicNoDelay"),
+        .master = cvars.find("Sound_MasterVolume"),
+        .sfxVolume = cvars.find("Sound_SFXVolume"),
+        .musicVolume = cvars.find("Sound_MusicVolume"),
+        .ambienceVolume = cvars.find("Sound_AmbienceVolume"),
+    };
+    m_device = Device::open(m_mixer);
 }
 
 SoundSystem::~SoundSystem() = default;
 
 std::uint32_t SoundSystem::nowMs() const { return static_cast<std::uint32_t>(SDL_GetTicks() - m_startTicks); }
 
-float SoundSystem::cvarFloat(const core::CVar* cvar, float fallback) const {
+float SoundSystem::cvarFloat(const core::CVar* cvar, float fallback) {
     return cvar != nullptr ? cvar->getFloat() : fallback;
 }
 
-bool SoundSystem::cvarBool(const core::CVar* cvar, bool fallback) const {
+bool SoundSystem::cvarBool(const core::CVar* cvar, bool fallback) {
     return cvar != nullptr ? cvar->getBool() : fallback;
 }
 
 ZoneSoundSwitches SoundSystem::switches() const {
-    return ZoneSoundSwitches{.allSound = cvarBool(m_vars.allSound, true),
-                             .music = cvarBool(m_vars.music, true),
-                             .ambience = cvarBool(m_vars.ambience, true),
-                             .musicNoDelay = cvarBool(m_vars.musicNoDelay, false),
-                             .held = false};
+    return ZoneSoundSwitches{
+        .allSound = cvarBool(m_vars.allSound, true),
+        .music = cvarBool(m_vars.music, true),
+        .ambience = cvarBool(m_vars.ambience, true),
+        .musicNoDelay = cvarBool(m_vars.musicNoDelay, false),
+        .held = false,
+    };
 }
 
 std::unique_ptr<Source> SoundSystem::open(const std::string& path) {
@@ -249,11 +261,12 @@ VoiceId SoundSystem::playKit(std::uint32_t id, Category category, float fadeIn, 
     if (source == nullptr) {
         return {};
     }
-    return m_mixer.play(std::move(source),
-                        VoiceParams{.category = category,
-                                    .volume = kit->volume,
-                                    .fadeIn = fadeIn,
-                                    .loop = loop.value_or((kit->flags & kKitLoops) != 0)});
+    return m_mixer.play(std::move(source), VoiceParams{
+                                               .category = category,
+                                               .volume = kit->volume,
+                                               .fadeIn = fadeIn,
+                                               .loop = loop.value_or((kit->flags & kKitLoops) != 0),
+                                           });
 }
 
 void SoundSystem::playUiKit(std::uint32_t id) { (void)playKit(id, Category::Sfx, 0.0f, false); }
@@ -266,15 +279,16 @@ bool SoundSystem::playFile(std::string_view path, Category category) {
     if (source == nullptr) {
         return false;
     }
-    const auto voice = m_mixer.play(
-        std::move(source), VoiceParams{.category = category, .volume = 1.0f, .loop = category != Category::ScriptSound});
+    const auto voice =
+        m_mixer.play(std::move(source),
+                     VoiceParams{.category = category, .volume = 1.0f, .loop = category != Category::ScriptSound});
     if (voice && category == Category::ScriptMusic) {
         // orig: 0x004C9110 sets 0x00B4AAA4 and stops the zone music (0x004C6450).
         if (m_scriptMusic) {
             m_mixer.stop(m_scriptMusic, 0.0f); // one script music handle (0x00B4AC3C)
         }
         m_scriptMusic = voice;
-        auto& cur = m_music.entries[m_music.current];
+        const auto& cur = m_music.entries[m_music.current];
         m_mixer.stop(cur.voice, cur.play.fadeOut);
     }
     return static_cast<bool>(voice);
@@ -314,7 +328,8 @@ void SoundSystem::playOnChannel(Channel& channel, const ZonePlay& play, Category
         channel.current = 1 - channel.current;
         return;
     }
-    const auto voice = playKit(static_cast<std::uint32_t>(play.sound), category, play.fadeIn, loop ? std::optional(true) : std::nullopt);
+    const auto voice = playKit(static_cast<std::uint32_t>(play.sound), category, play.fadeIn,
+                               loop ? std::optional(true) : std::nullopt);
     if (!voice) {
         return; // orig: a failed play leaves the channel as it was
     }
@@ -338,15 +353,19 @@ void SoundSystem::setAreaSounds(const AreaSounds& sounds) {
     std::optional<AmbienceRow> ambience;
     if (const auto table = m_db.table<sch::SoundAmbience>()) {
         if (const auto row = table->get().find(static_cast<std::uint32_t>(sounds.ambience))) {
-            ambience = AmbienceRow{.sound = {row->getInt32(sch::SoundAmbience::kDay), row->getInt32(sch::SoundAmbience::kNight)}};
+            ambience = AmbienceRow{
+                .sound = {row->getInt32(sch::SoundAmbience::kDay), row->getInt32(sch::SoundAmbience::kNight)},
+            };
         }
     }
     m_zone.setAmbience(kSlotArea, ambience);
     std::optional<ZoneIntroRow> intro;
     if (const auto table = m_db.table<sch::ZoneIntroMusicTable>()) {
         if (const auto row = table->get().find(static_cast<std::uint32_t>(sounds.intro))) {
-            intro = ZoneIntroRow{.sound = row->getInt32(sch::ZoneIntroMusicTable::kSoundId),
-                                 .minDelayMinutes = row->getUInt32(sch::ZoneIntroMusicTable::kMinDelayMinutes)};
+            intro = ZoneIntroRow{
+                .sound = row->getInt32(sch::ZoneIntroMusicTable::kSoundId),
+                .minDelayMinutes = row->getUInt32(sch::ZoneIntroMusicTable::kMinDelayMinutes),
+            };
         }
     }
     m_zone.setIntro(kSlotAreaIntro, intro);
@@ -355,8 +374,17 @@ void SoundSystem::setAreaSounds(const AreaSounds& sounds) {
         if (const auto row = table->get().find(static_cast<std::uint32_t>(sounds.music))) {
             zoneMusic = ZoneMusicRow{
                 .sound = {row->getInt32(sch::ZoneMusic::kSoundDay), row->getInt32(sch::ZoneMusic::kSoundNight)},
-                .silenceMin = {row->getUInt32(sch::ZoneMusic::kSilenceMinDay), row->getUInt32(sch::ZoneMusic::kSilenceMinNight)},
-                .silenceMax = {row->getUInt32(sch::ZoneMusic::kSilenceMaxDay), row->getUInt32(sch::ZoneMusic::kSilenceMaxNight)}};
+                .silenceMin =
+                    {
+                        row->getUInt32(sch::ZoneMusic::kSilenceMinDay),
+                        row->getUInt32(sch::ZoneMusic::kSilenceMinNight),
+                    },
+                .silenceMax =
+                    {
+                        row->getUInt32(sch::ZoneMusic::kSilenceMaxDay),
+                        row->getUInt32(sch::ZoneMusic::kSilenceMaxNight),
+                    },
+            };
         }
     }
     m_zone.setMusic(kSlotArea, sounds.music, zoneMusic, nowMs(), on, music);
@@ -370,7 +398,9 @@ void SoundSystem::setScreenEffectSounds(std::uint32_t ambience, std::uint32_t mu
     std::optional<AmbienceRow> amb;
     if (const auto table = m_db.table<sch::SoundAmbience>(); table && ambience != 0) {
         if (const auto row = table->get().find(ambience)) {
-            amb = AmbienceRow{.sound = {row->getInt32(sch::SoundAmbience::kDay), row->getInt32(sch::SoundAmbience::kNight)}};
+            amb = AmbienceRow{
+                .sound = {row->getInt32(sch::SoundAmbience::kDay), row->getInt32(sch::SoundAmbience::kNight)},
+            };
         }
     }
     m_zone.setAmbience(kSlotScreenEffect, amb);
@@ -379,11 +409,21 @@ void SoundSystem::setScreenEffectSounds(std::uint32_t ambience, std::uint32_t mu
         if (const auto row = table->get().find(music)) {
             zoneMusic = ZoneMusicRow{
                 .sound = {row->getInt32(sch::ZoneMusic::kSoundDay), row->getInt32(sch::ZoneMusic::kSoundNight)},
-                .silenceMin = {row->getUInt32(sch::ZoneMusic::kSilenceMinDay), row->getUInt32(sch::ZoneMusic::kSilenceMinNight)},
-                .silenceMax = {row->getUInt32(sch::ZoneMusic::kSilenceMaxDay), row->getUInt32(sch::ZoneMusic::kSilenceMaxNight)}};
+                .silenceMin =
+                    {
+                        row->getUInt32(sch::ZoneMusic::kSilenceMinDay),
+                        row->getUInt32(sch::ZoneMusic::kSilenceMinNight),
+                    },
+                .silenceMax =
+                    {
+                        row->getUInt32(sch::ZoneMusic::kSilenceMaxDay),
+                        row->getUInt32(sch::ZoneMusic::kSilenceMaxNight),
+                    },
+            };
         }
     }
-    m_zone.setMusic(kSlotScreenEffect, static_cast<std::int32_t>(music), zoneMusic, nowMs(), switches(), state(m_music));
+    m_zone.setMusic(kSlotScreenEffect, static_cast<std::int32_t>(music), zoneMusic, nowMs(), switches(),
+                    state(m_music));
 }
 
 void SoundSystem::leaveWorld() {
@@ -396,7 +436,7 @@ void SoundSystem::leaveWorld() {
     m_mixer.stop(m_scriptMusic, kScriptMusicFade);
     m_scriptMusic = {};
     m_zone.endSilence();
-    m_area = AreaSounds{-1, -1, -1};
+    m_area = AreaSounds{.ambience = -1, .music = -1, .intro = -1};
 }
 
 void SoundSystem::tick(bool inWorld, std::optional<std::pair<int, int>> gameTime, bool held) {

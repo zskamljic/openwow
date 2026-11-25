@@ -21,8 +21,6 @@
 #include "ow/app/game_ui.hpp"
 #include "ow/app/glue_screen.hpp"
 #include "ow/app/hud.hpp"
-#include "ow/app/sound_feed.hpp"
-#include "ow/sound/sound_system.hpp"
 #include "ow/app/input.hpp"
 #include "ow/app/minimap_party.hpp"
 #include "ow/app/minimap_poi.hpp"
@@ -31,6 +29,7 @@
 #include "ow/app/options.hpp"
 #include "ow/app/saved_camera.hpp"
 #include "ow/app/scene.hpp"
+#include "ow/app/sound_feed.hpp"
 #include "ow/app/test_script.hpp"
 #include "ow/client/session.hpp"
 #include "ow/core/log.hpp"
@@ -39,6 +38,7 @@
 #include "ow/gx/renderer.hpp"
 #include "ow/net/account_data.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/sound/sound_system.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/world.hpp"
 
@@ -957,6 +957,18 @@ private:
         return true;
     }
 
+    // The sound's frame: in the world the area and screen effect under the player (SoundFeed), then the tick.
+    void updateSound() const {
+        auto& scene = *m_scene;
+        const auto& session = *m_session;
+        const bool inWorld = *m_glue == nullptr && session != nullptr;
+        if (const auto* player = scene.player(); inWorld && player != nullptr && scene.world() != nullptr) {
+            m_soundFeed->update(*m_sound, *m_db, *scene.world(), player->position(), session->mapId(),
+                                scene.screenEffectId());
+        }
+        m_sound->tick(inWorld, m_ui->world != nullptr ? m_ui->world->gameTime() : std::nullopt, false);
+    }
+
     bool render(const ow::app::Frame& frame, std::uint64_t frames, bool settled, FramePhases& phases) const {
         auto& options = *m_options;
         auto& gpu = *m_gpu;
@@ -1011,10 +1023,6 @@ private:
                                  std::move(atCharacters));
             }
             scene.updateScreenEffect(frame.dt, options.camera, m_config->cvars());
-            if (const auto* player = scene.player(); player != nullptr && scene.world() != nullptr && session != nullptr) {
-                m_soundFeed->update(*m_sound, *m_db, *scene.world(), player->position(), session->mapId(),
-                                    scene.screenEffectId());
-            }
             faceScripted(scene, script.face);
             step = step.and_then([&] {
                 return phases.time(FramePhases::Phase::Render, [&] {
@@ -1022,8 +1030,7 @@ private:
                 });
             });
         }
-        const bool inWorld = *m_glue == nullptr && session != nullptr;
-        m_sound->tick(inWorld, ui.world != nullptr ? ui.world->gameTime() : std::nullopt, false);
+        updateSound();
         if (!step) {
             ow::log::error("{}", step.error());
         }

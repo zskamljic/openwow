@@ -117,48 +117,49 @@ bool Mixer::nextFrame(Voice& v, std::array<float, 2>& out) {
             return false;
         }
     }
-    const float* f = v.buffer.data() + (v.bufferAt * channels);
-    out = {f[0], channels > 1 ? f[1] : f[0]};
+    const std::size_t at = v.bufferAt * channels;
+    out = {v.buffer[at], channels > 1 ? v.buffer[at + 1] : v.buffer[at]};
     ++v.bufferAt;
     return true;
 }
 
+// One voice's next out.size() / 2 frames added into `out`, at `gain` before its fade.
+void Mixer::mixVoice(Voice& v, std::span<float> out, float gain) {
+    if (!v.primed) {
+        v.primed = true;
+        if (!nextFrame(v, v.current) || !nextFrame(v, v.next)) {
+            v.next = {};
+        }
+    }
+    const std::size_t frames = out.size() / 2;
+    for (std::size_t i = 0; i < frames && !v.ended; ++i) {
+        if (v.fadeStep != 0.0f) {
+            v.fade = std::clamp(v.fade + v.fadeStep, 0.0f, 1.0f);
+            if (v.fade == 1.0f && v.fadeStep > 0.0f) {
+                v.fadeStep = 0.0f;
+            } else if (v.fade == 0.0f && v.fadeStep < 0.0f) {
+                v.ended = true; // only a stop fades to silence
+                break;
+            }
+        }
+        const auto t = static_cast<float>(v.frac);
+        const float g = gain * v.fade;
+        out[(i * 2)] += (v.current[0] + ((v.next[0] - v.current[0]) * t)) * g;
+        out[(i * 2) + 1] += (v.current[1] + ((v.next[1] - v.current[1]) * t)) * g;
+        v.frac += v.step;
+        while (v.frac >= 1.0 && !v.ended) {
+            v.frac -= 1.0;
+            v.current = v.next;
+            v.ended = !nextFrame(v, v.next);
+        }
+    }
+}
+
 void Mixer::mix(std::span<float> out) {
     std::ranges::fill(out, 0.0f);
-    const std::size_t frames = out.size() / 2;
     const std::scoped_lock lock(m_mutex);
     for (auto& v : m_voices) {
-        if (!v.primed) {
-            v.primed = true;
-            if (!nextFrame(v, v.current) || !nextFrame(v, v.next)) {
-                v.next = {};
-            }
-        }
-        const float gain = v.volume * m_master * m_categoryVolume[static_cast<std::size_t>(v.category)];
-        for (std::size_t i = 0; i < frames && !v.ended; ++i) {
-            if (v.fadeStep != 0.0f) {
-                v.fade = std::clamp(v.fade + v.fadeStep, 0.0f, 1.0f);
-                if (v.fade == 1.0f && v.fadeStep > 0.0f) {
-                    v.fadeStep = 0.0f;
-                } else if (v.fade == 0.0f && v.fadeStep < 0.0f) {
-                    v.ended = true; // only a stop fades to silence
-                    break;
-                }
-            }
-            const auto t = static_cast<float>(v.frac);
-            const float g = gain * v.fade;
-            out[(i * 2)] += (v.current[0] + ((v.next[0] - v.current[0]) * t)) * g;
-            out[(i * 2) + 1] += (v.current[1] + ((v.next[1] - v.current[1]) * t)) * g;
-            v.frac += v.step;
-            while (v.frac >= 1.0) {
-                v.frac -= 1.0;
-                v.current = v.next;
-                if (!nextFrame(v, v.next)) {
-                    v.ended = true;
-                    break;
-                }
-            }
-        }
+        mixVoice(v, out, v.volume * m_master * m_categoryVolume[static_cast<std::size_t>(v.category)]);
     }
     std::erase_if(m_voices, [](const Voice& v) { return v.ended; });
 }

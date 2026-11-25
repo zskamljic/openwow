@@ -64,8 +64,7 @@ struct AreaSounds {
 // From the area's AreaTable row, each field falling back to its parent zone's when 0 (0x0078EEB0); in a WMO, the
 // group's WMOAreaTable row and then the WMO's own (group -1) row first, and outdoors (MOGP 0x8) the area's after
 // them when neither has the field (0x0078E9A0 with its interior flag clear).
-[[nodiscard]] AreaSounds areaSounds(const db::Database& db, std::uint32_t areaId,
-                                    const std::optional<WmoAreaKey>& wmo);
+[[nodiscard]] AreaSounds areaSounds(const db::Database& db, std::uint32_t areaId, const std::optional<WmoAreaKey>& wmo);
 
 class SoundSystem {
 public:
@@ -123,19 +122,20 @@ private:
     [[nodiscard]] std::unique_ptr<Source> open(const std::string& path);
     [[nodiscard]] ZoneSoundSwitches switches() const;
     [[nodiscard]] std::uint32_t nowMs() const;
-    [[nodiscard]] float cvarFloat(const core::CVar* cvar, float fallback) const;
-    [[nodiscard]] bool cvarBool(const core::CVar* cvar, bool fallback) const;
+    [[nodiscard]] static float cvarFloat(const core::CVar* cvar, float fallback);
+    [[nodiscard]] static bool cvarBool(const core::CVar* cvar, bool fallback);
 
     const vfs::FileSystem& m_fs;
     const db::Database& m_db;
     Mixer m_mixer;
     SoundKits m_kits;
     ZoneSounds m_zone;
-    std::mt19937 m_random{0}; // the client's CRandom (0x00B4AD00, seeded 0) is not reproduced
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp) the client seeds its CRandom 0 too
+    std::mt19937 m_random{0}; // the client's CRandom (0x00B4AD00, seeded 0) is not reproduced, only its seed
     std::unique_ptr<Device> m_device;
     Channel m_music, m_ambience;
     VoiceId m_scriptMusic;
-    AreaSounds m_area{-1, -1, -1};
+    AreaSounds m_area{.ambience = -1, .music = -1, .intro = -1};
     std::pair<std::uint32_t, std::uint32_t> m_screenEffect{0, 0};
     std::unordered_map<std::string, bool> m_failed; // a file that would not open, logged once
 

@@ -119,10 +119,12 @@ ZoneSounds::MusicChoice ZoneSounds::chooseMusic(std::uint32_t nowMs, const ZoneS
             return {.sound = kMusicWait, .slot = 12};
         }
         if (introAllowed(sound, slot, nowMs, music)) {
-            return {.sound = sound,
-                    .slot = slot,
-                    .silenceMin = s.silenceMin[static_cast<std::size_t>(m_night)],
-                    .silenceMax = s.silenceMax[static_cast<std::size_t>(m_night)]};
+            return {
+                .sound = sound,
+                .slot = slot,
+                .silenceMin = s.silenceMin[static_cast<std::size_t>(m_night)],
+                .silenceMax = s.silenceMax[static_cast<std::size_t>(m_night)],
+            };
         }
     }
     return {.sound = 0, .slot = kSlotNone};
@@ -138,12 +140,14 @@ ZoneTick ZoneSounds::tick(std::uint32_t nowMs, const ZoneSoundSwitches& on, cons
     const auto choice = chooseMusic(nowMs, on, music);
     if (!scriptMusic && (!music.playing || choice.sound != music.sound) && choice.sound != kMusicWait && !on.held) {
         // orig: type 1 MUSIC, in over 0.01 s when nothing plays else 4 s, and out over 4 s when replaced.
-        out.music = ZonePlay{.sound = choice.sound,
-                             .slot = choice.slot,
-                             .fadeIn = music.playing ? kMusicFade : kMusicFirstFade,
-                             .fadeOut = kMusicFade,
-                             .silenceMin = choice.silenceMin,
-                             .silenceMax = choice.silenceMax};
+        out.music = ZonePlay{
+            .sound = choice.sound,
+            .slot = choice.slot,
+            .fadeIn = music.playing ? kMusicFade : kMusicFirstFade,
+            .fadeOut = kMusicFade,
+            .silenceMin = choice.silenceMin,
+            .silenceMax = choice.silenceMax,
+        };
     }
     return out;
 }
@@ -164,7 +168,8 @@ void ZoneSounds::musicEnded(const ZonePlay& ended, std::uint32_t nowMs, const Zo
         return;
     }
     if (ended.silenceMin < ended.silenceMax) {
-        const auto extra = std::uniform_int_distribution<std::uint32_t>(0, ended.silenceMax - ended.silenceMin - 1)(random);
+        const auto extra =
+            std::uniform_int_distribution<std::uint32_t>(0, ended.silenceMax - ended.silenceMin - 1)(random);
         m_silenceUntil = nowMs + ended.silenceMin + extra;
     } else {
         m_silenceUntil = nowMs + ended.silenceMax;

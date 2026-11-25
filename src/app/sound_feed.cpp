@@ -22,7 +22,11 @@ void SoundFeed::update(sound::SoundSystem& sound, const db::Database& db, const 
     std::optional<sound::WmoAreaKey> wmo;
     if (const auto link = world.wmoAreaLink(player)) {
         wmo = sound::WmoAreaKey{
-            .wmoId = link->wmoId, .nameSet = link->nameSet, .groupId = link->groupId, .interior = link->interior};
+            .wmoId = link->wmoId,
+            .nameSet = link->nameSet,
+            .groupId = link->groupId,
+            .interior = link->interior,
+        };
     }
     // orig: 0x0077FA00 drops a segment from just above the player to the WMO or the terrain; the WMO group the
     // player links to and the terrain chunk under it stand in for that (a WMO's area wins when it names one).

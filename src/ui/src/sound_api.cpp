@@ -8,7 +8,7 @@
 
 #include "ow/sound/sound_system.hpp"
 
-namespace ow::ui::sound_api {
+namespace ow::ui::soundlua {
 namespace {
 
 sound::SoundSystem* soundOf(lua_State* L) { return lua::owner(L).environment().sound; }
@@ -59,4 +59,4 @@ int stopMusic(lua_State* L) {
     return 0;
 }
 
-} // namespace ow::ui::sound_api
+} // namespace ow::ui::soundlua
