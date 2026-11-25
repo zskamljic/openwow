@@ -41,6 +41,21 @@ Slider's `IsEnabled` (`0x00972050`), and the success answer of `SetTexture` (`0x
 file load returns nil). `IsProtected` (`0x0049CAD0`) pushes two such flags. The Lua push helpers are
 `0x0084E2A0` (number) and `0x0084E280` (nil).
 
+**T-0508: the flags these getters read.** `IsProtected`'s first flag is the object's bit `0x10000`,
+set by `0x00489690` from XML `protected="true"` (and inherited from `SecureFrameTemplate`); its second
+is the time manager's `+0x60` bit `0x10000`, which we do not model. `CanChangeProtectedState`
+(`0x0049CB60`) is 1 unless a protected frame is called from secure code. `IsMovable`/`IsResizable`
+(`0x004A0850`/`0x004A09D0`) read the frame's `+0xB4` bits `0x100`/`0x200`, which the XML attributes and
+`SetMovable`/`SetResizable` (`0x004A0800`/`0x004A0980`) set; `CSimpleFrame_LoadXML` (`0x004932C0`)
+reads the attributes in that order. FontString `GetFont` (`0x0048D510`) pushes an empty C string, not
+nil, when no outline flag is set. `GetTextColor` (`0x0048D890` -> `0x004A3CA0`) multiplies each packed
+colour byte by `_kByteToUnit` (float32 `0x3B80806E` at `0x009EAD78`), so 255 reads `0.99999780301005`,
+not 1. `IsDressableItem` (`0x00517530`) accepts an item whose cache record's `+0x28` (inventory type) is
+nonzero and otherwise checks the five spells for LEARN_SPELL 36 / CREATE_ITEM 24. `IsSwimming`/
+`IsFalling` (`0x006124A0`/`0x00612430`) read the active player's movement flags `0x200000` and `0x1000`
+(the latter only when not rooted, `0x800`); `GetPlayerFacing` (`0x0060A490`) is the active camera unit's
+facing, or camera `+0x11C` without one.
+
 There are real exceptions, verified in the same decompiles: `IsMouseOver` (`0x0049E100`),
 `IsDragging` (`0x0049E0B0`), `IsPlaying` (`0x004A5060`, `0x004A7AA0`) and the edit box's `HasFocus`
 (`0x00976490`) push a Lua boolean via `0x0084E4D0`; the Button's `IsEnabled` (`0x00977170`) pushes

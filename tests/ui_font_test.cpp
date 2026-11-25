@@ -135,6 +135,9 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
   <Font name="WideFont" inherits="BaseFont" spacing="2" justifyH="LEFT" virtual="true"/>
   <Font name="LostFont" inherits="NoSuchFont" virtual="true"/>
   <Font name="NoHeight" font="Fonts\ARIALN.TTF" virtual="true"/>
+  <Font name="PlainFont" font="Fonts\ARIALN.TTF" virtual="true">
+    <FontHeight><AbsValue val="12"/></FontHeight>
+  </Font>
   <Font font="Fonts\ARIALN.TTF"/>
 </Ui>)";
     ui.files["Frames.xml"] = R"(<Ui>
@@ -142,6 +145,7 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
     <Layers><Layer>
       <FontString name="Label" inherits="WideFont" text="Hello"/>
       <FontString name="Empty" inherits="BaseFont"/>
+      <FontString name="Plain" inherits="PlainFont"/>
     </Layer></Layers>
   </Frame>
   <Button name="Push" text="Go">
@@ -162,6 +166,8 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
         R4 = Empty:GetWidth() .. "x" .. Empty:GetHeight()
         local sx, sy = WideFont:GetShadowOffset()
         R5 = WideFont:GetObjectType() .. "|" .. WideFont:GetSpacing() .. "|" .. sx .. "," .. sy
+        -- orig: Script_FontString_GetFont 0x0048D510 pushes an empty C string for no flags, not nil.
+        R9 = select(3, Plain:GetFont()) .. "|" .. select(3, Label:GetFont())
         Label:SetFontObject("BaseFont")
         R6 = Label:GetFontObject():GetName() .. "|" .. Label:GetJustifyH()
         R7 = Push:GetTextWidth() .. "|" .. select(2, PushText:GetFont())
@@ -177,6 +183,7 @@ TEST_CASE("ui fonts: <Font> objects, inheritance and the client's warnings") {
     CHECK(ui.global("R5") == "Font|2|1,-1");
     CHECK(ui.global("R6") == "BaseFont|CENTER");
     CHECK(ui.global("R7") == "4|12"); // the button's text= and NormalFont reach its ButtonText
+    CHECK(ui.global("R9") == "|OUTLINE");
     CHECK(ui.global("R8").contains("Label:SetFontObject(): Couldn't find font named NoSuchFont"));
 }
 

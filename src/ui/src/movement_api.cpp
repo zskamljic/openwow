@@ -12,6 +12,7 @@
 #include "lua_helpers.hpp"
 
 #include "ow/net/update_fields.hpp"
+#include "ow/net/update_object.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/input_control.hpp"
@@ -159,6 +160,31 @@ int dismount(lua_State* L) {
     return 0;
 }
 
+// IsSwimming/IsFalling (orig: 0x006124A0 / 0x00612430): the active player's movement flags
+// 0x200000 (swimming) and 0x1000 (falling, unless rooted, 0x800); 1 or nil.
+int isSwimming(lua_State* L) {
+    const object::Object* player = playerOf(L);
+    const auto movement = player != nullptr ? player->movement() : std::nullopt;
+    lua::pushFlag(L, movement.has_value() && (movement->flags & net::movement_flag::Swimming) != 0);
+    return 1;
+}
+int isFalling(lua_State* L) {
+    const object::Object* player = playerOf(L);
+    const auto movement = player != nullptr ? player->movement() : std::nullopt;
+    const bool falling = movement.has_value() && (movement->flags & net::movement_flag::Falling) != 0 &&
+                         (movement->flags & net::movement_flag::Root) == 0;
+    lua::pushFlag(L, falling);
+    return 1;
+}
+
+// GetPlayerFacing (orig: 0x0060A490): the active camera's unit facing, or the camera's own +0x11c
+// when it has no unit. Ours takes the local player's last movement orientation, or 0 without one.
+int getPlayerFacing(lua_State* L) {
+    const object::Object* player = playerOf(L);
+    lua_pushnumber(L, player != nullptr ? player->orientation() : 0.0);
+    return 1;
+}
+
 // SpellIsTargeting() (orig: 0x007FDCD0): 1 while a cast waits for its target (g_spellPendingCast), else nil.
 int spellIsTargeting(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
@@ -300,6 +326,9 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "SpellStopTargeting", .func = spellStopTargeting},
     {.name = "SpellIsTargeting", .func = spellIsTargeting},
     {.name = "IsMounted", .func = isMounted},
+    {.name = "IsSwimming", .func = isSwimming},
+    {.name = "IsFalling", .func = isFalling},
+    {.name = "GetPlayerFacing", .func = getPlayerFacing},
     {.name = "FlipCameraYaw", .func = flipCameraYaw},
     {.name = "TargetUnit", .func = targetUnit},
     {.name = "Dismount", .func = dismount},

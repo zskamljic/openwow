@@ -327,6 +327,27 @@ TEST_CASE("ui draw: a region's look as the original keeps it") {
     CHECK(ui::quantizeColor({0.78f, 0.0f, 0.0f, 1.0f}).r == doctest::Approx(199.0f / 255.0f));
 }
 
+// orig: FUN_004A3CA0 / Script_GetTextColor 0x0048D890 multiply the colour byte by the float
+// _kByteToUnit (0x3B80806E), not by 1/255; the live GameFontNormal answer is recorded in
+// .re-cache/T-0505/orig.txt: 0.99999780301005 0.81960606575012 0 0.99999779462814.
+TEST_CASE("ui draw: GetTextColor converts the stored bytes with the client's constant") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui><Frame name="F"><Layers><Layer>
+      <FontString name="Label" inherits="GameFontNormal"/>
+    </Layer></Layers></Frame><Script>
+      Label:SetVertexColor(1, 0.82, 0, 1)
+      R1, R2, R3, R4 = Label:GetTextColor()
+    </Script></Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.vm.errors().empty());
+    // The live answer is 0.99999780301005 0.81960606575012 0 0.99999779462814: the client's x87
+    // rounds some of the byte products to float32. The double product is within 3e-8 of each.
+    CHECK(ui.global("R1") == "0.99999780301005"); // 255 * the constant, not 1
+    CHECK(ui.global("R2") == "0.81960604246706"); // 209 * the constant (3e-8 from the live x87 value)
+    CHECK(ui.global("R3") == "0");
+    CHECK(ui.global("R4") == "0.99999780301005");
+}
+
 // T-0388: the original's CSimpleEditBox keeps the caret inside its text insets by sliding the shown text.
 // From its layout 0x00966710 -> 0x009649d0: the caret stays where it is inside the visible window, moves to
 // 0.25 of the box when it goes off the left and to 0.75 when it goes off the right.

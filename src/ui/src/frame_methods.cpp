@@ -27,7 +27,7 @@ namespace ow::ui {
 
 namespace {
 
-using lua::accept, lua::owner, lua::returnFalse, lua::returnNil, lua::returnOne;
+using lua::accept, lua::owner, lua::returnFalse, lua::returnNil;
 using lua::self, lua::frameSelf, lua::regionSelf, lua::displayName;
 
 // Defined with the other animation methods below; the object table installs them too (T-0337).
@@ -143,12 +143,22 @@ int isVisible(lua_State* L) {
     lua::pushFlag(L, visible);
     return 1;
 }
-// IsProtected (orig: Script_IsProtected @ 0x0049CAD0) answers two 1-or-nil flags: the region's
-// protection and a taint bit. We keep neither state, so our regions answer nil, nil (T-0451).
+// IsProtected (orig: Script_IsProtected @ 0x0049CAD0) answers two 1-or-nil flags: the object's
+// protected flag (FUN_00489BB0 reads object bits 0x100/0x200, set by 0x00489690 from XML
+// `protected="true"`) and the global taint/timer flag at timer+0x60 bit 0x10000. We do not model the
+// latter, so the second answer stays nil as in the original outside a protected state (T-0508).
 int isProtected(lua_State* L) {
-    lua_pushnil(L);
+    const Frame* frame = asFrame(&self(L));
+    lua::pushFlag(L, frame != nullptr && frame->protectedState);
     lua_pushnil(L);
     return 2;
+}
+// CanChangeProtectedState (orig: 0x0049CB60): 1 unless the frame is protected and the caller is secure.
+// The client's taint bit is g_simpleTop+0x124c; ours is ow_taint_get (T-0101).
+int canChangeProtectedState(lua_State* L) {
+    const Frame* frame = asFrame(&self(L));
+    lua::pushFlag(L, frame == nullptr || !frame->protectedState || ow_taint_get(L) != OW_TAINT_SECURE);
+    return 1;
 }
 int setAlpha(lua_State* L) {
     ScriptObject& object = self(L);
@@ -462,9 +472,7 @@ constexpr std::array<luaL_Reg, 35> kObjectMethods{
     luaL_Reg{.name = "GetAlpha", .func = getAlpha},
     luaL_Reg{.name = "SetParent", .func = setParent},
     luaL_Reg{.name = "IsProtected", .func = isProtected},
-    // orig: Script_CanChangeProtectedState @ 0x0049CB60: 1 while unprotected or tainted, nil otherwise.
-    // We keep no protected state; unprotected frames answer 1 (T-0451).
-    luaL_Reg{.name = "CanChangeProtectedState", .func = returnOne},
+    luaL_Reg{.name = "CanChangeProtectedState", .func = canChangeProtectedState},
     luaL_Reg{.name = "SetPoint", .func = setPoint},
     luaL_Reg{.name = "ClearAllPoints", .func = clearAllPoints},
     luaL_Reg{.name = "SetAllPoints", .func = setAllPoints},
@@ -515,8 +523,13 @@ glm::vec4 colorArguments(lua_State* L, int first) {
          static_cast<float>(luaL_checknumber(L, first + 2)), static_cast<float>(luaL_optnumber(L, first + 3, 1.0))});
 }
 int pushColor(lua_State* L, const glm::vec4& color) {
+    // The client's Lua getters multiply the stored byte by _kByteToUnit (float 0.00392156 @
+    // 0x009EAD78), not by the float 1/255: 1 reads 0.9999978 and 0.82 reads 0.8196061 (T-0508).
+    constexpr double kByteToUnit = 0.003921560011804104; // float32 0x3B80806E read as an x87 double
     for (int i = 0; i < 4; ++i) {
-        lua_pushnumber(L, color[i]);
+        const double scaled = std::clamp(static_cast<double>(color[i]), 0.0, 1.0) * 255.0;
+        const auto byte = static_cast<double>(std::lround(scaled));
+        lua_pushnumber(L, byte * kByteToUnit);
     }
     return 4;
 }
@@ -712,7 +725,9 @@ int getFont(lua_State* L) {
     }
     pushString(L, spec.file);
     lua_pushnumber(L, spec.height);
-    pushString(L, outlineFlags(spec));
+    // orig: Script_FontString_GetFont 0x0048D510 pushes FUN_008151E0's C string: "" when no flag is
+    // set, not nil (T-0508). The local pushString turns an empty string into nil, so push it directly.
+    lua::pushString(L, outlineFlags(spec));
     return 3;
 }
 // SetFont(file, height[, flags]) (orig: 0x0048D5B0): flags as GetFont gives them back.
@@ -1172,6 +1187,24 @@ int isToplevel(lua_State* L) {
     lua::pushFlag(L, frameSelf(L).toplevel);
     return 1;
 }
+// SetMovable/SetResizable and their getters (orig: 0x004A0800/0x004A0850 and
+// 0x004A0980/0x004A09D0) only touch the frame flags 0x100/0x200; the getters push 1 or nil.
+int setMovable(lua_State* L) {
+    frameSelf(L).movable = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int getMovable(lua_State* L) {
+    lua::pushFlag(L, frameSelf(L).movable);
+    return 1;
+}
+int setResizable(lua_State* L) {
+    frameSelf(L).resizable = lua_toboolean(L, 2) != 0;
+    return 0;
+}
+int getResizable(lua_State* L) {
+    lua::pushFlag(L, frameSelf(L).resizable);
+    return 1;
+}
 int setClampedToScreen(lua_State* L) {
     frameSelf(L).clampedToScreen = lua_toboolean(L, 2) != 0;
     return 0;
@@ -1406,7 +1439,7 @@ int getDepth(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 63> kFrameMethods{
+constexpr std::array<luaL_Reg, 65> kFrameMethods{
     luaL_Reg{.name = "SetClampRectInsets", .func = setClampRectInsets},
     luaL_Reg{.name = "GetClampRectInsets", .func = getClampRectInsets},
     luaL_Reg{.name = "IgnoreDepth", .func = ignoreDepth},
@@ -1444,7 +1477,7 @@ constexpr std::array<luaL_Reg, 63> kFrameMethods{
     luaL_Reg{.name = "IsKeyboardEnabled", .func = getFrameFlag<&Frame::keyboardEnabled>},
     // orig: Script_IsUserPlaced @ 0x004A0D00: 1 or nil, so our static "no" is nil (T-0451).
     luaL_Reg{.name = "IsUserPlaced", .func = returnNil},
-    // Stacking, input and backdrop; moving and sizing are accepted and do nothing yet.
+    // Stacking, input and backdrop; moving and sizing flags are kept, the frames do not move or resize yet.
     luaL_Reg{.name = "SetFrameLevel", .func = setFrameLevel},
     luaL_Reg{.name = "SetFrameStrata", .func = setFrameStrata},
     luaL_Reg{.name = "SetScale", .func = setScale},
@@ -1456,8 +1489,10 @@ constexpr std::array<luaL_Reg, 63> kFrameMethods{
     luaL_Reg{.name = "GetBackdropColor", .func = getBackdropColor<false>},
     luaL_Reg{.name = "SetBackdropBorderColor", .func = setBackdropColor<true>},
     luaL_Reg{.name = "GetBackdropBorderColor", .func = getBackdropColor<true>},
-    luaL_Reg{.name = "SetMovable", .func = accept},
-    luaL_Reg{.name = "SetResizable", .func = accept},
+    luaL_Reg{.name = "SetMovable", .func = setMovable},
+    luaL_Reg{.name = "IsMovable", .func = getMovable},
+    luaL_Reg{.name = "SetResizable", .func = setResizable},
+    luaL_Reg{.name = "IsResizable", .func = getResizable},
     luaL_Reg{.name = "RegisterForDrag", .func = accept},
     luaL_Reg{.name = "SetToplevel", .func = setToplevel},
     luaL_Reg{.name = "IsToplevel", .func = isToplevel},

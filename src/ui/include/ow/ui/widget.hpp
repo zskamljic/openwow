@@ -354,6 +354,13 @@ public:
     int level = 0;                            ///< change it with setLevel, likewise
     bool toplevel = false;                    ///< raised over its strata when clicked
     bool clampedToScreen = false;
+    /// The client's frame flags (orig: +0xB4 bit 0x100/0x200, Script_IsMovable 0x004A0850 /
+    /// Script_IsResizable 0x004A09D0); XML `movable=`/`resizable=` and SetMovable/SetResizable set them.
+    bool movable = false;
+    bool resizable = false;
+    /// XML `protected="true"` (orig: 0x00489690 sets the object flag bit 0x10000 that
+    /// Script_IsProtected 0x0049CAD0 reads through FUN_00489BB0).
+    bool protectedState = false;
     std::array<float, 4> hitRectInsets{}; ///< left, right, top, bottom
     std::optional<Backdrop> backdrop;     ///< set through FrameScript::setBackdrop, which makes its pieces
     bool pushed = false;                  ///< a button's SetButtonState("PUSHED")

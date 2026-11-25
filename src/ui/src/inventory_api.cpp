@@ -3,6 +3,7 @@
 /// (T-0332), over the objects (inventory.hpp) and FrameScript::Environment::cursor. docs/re/ui.md "Bags".
 
 #include "lua_helpers.hpp"
+#include "trainer_rules.hpp"
 
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
@@ -989,6 +990,44 @@ int getItemCooldown(lua_State* L) {
     return entry != 0 && world != nullptr ? pushCooldown(L, world->itemCooldown(entry)) : pushNoCooldown(L);
 }
 
+// IsDressableItem (orig: Script_IsDressableItem 0x00517530): an item with an inventory type (the
+// record's +0x28) is 1. Without one, the client walks the item's five spells: a LEARN_SPELL effect
+// (36) whose taught spell has a CREATE_ITEM effect (24) also makes it dressable.
+bool teachesDressableItem(const GameWorld& world, const net::ItemStats& stats) {
+    for (const auto& spell : stats.spells) {
+        if (spell.id == 0) {
+            continue;
+        }
+        const auto first = trainer::spellRecord(world, spell.id);
+        if (!first || trainer::effect(*first, 0) != 36) { // LEARN_SPELL
+            continue;
+        }
+        std::uint32_t taught = trainer::triggerSpell(*first, 0);
+        if (taught == 0) {
+            // The client falls back to the item's spell whose trigger is 6 (ON_EQUIP).
+            for (const auto& candidate : stats.spells) {
+                if (candidate.trigger == 6) {
+                    taught = candidate.id;
+                    break;
+                }
+            }
+        }
+        const auto second = trainer::spellRecord(world, taught);
+        if (second && trainer::effect(*second, 0) == 24) { // CREATE_ITEM
+            return true;
+        }
+    }
+    return false;
+}
+int isDressableItem(lua_State* L) {
+    const std::uint32_t entry = itemArg(L, "", false);
+    const GameWorld* world = lua::worldOf(L);
+    const net::ItemStats* stats = entry != 0 && world != nullptr ? world->cachedItem(entry) : nullptr;
+    const bool dressable = stats != nullptr && (stats->inventoryType != 0 || teachesDressableItem(*world, *stats));
+    lua::pushFlag(L, dressable);
+    return 1;
+}
+
 /// ItemClass.dbc's name for an item class, and ItemSubClass.dbc's for a subclass of it - the verbose one when it has
 /// one, else the display name (in 0x00516C60); empty without the row or the tables.
 std::string_view itemClassName(const GameWorld& world, std::uint32_t itemClass) {
@@ -1299,6 +1338,7 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "EquipPendingItem", .func = equipPendingItem},
     {.name = "CancelPendingEquip", .func = cancelPendingEquip},
     {.name = "GetItemCooldown", .func = getItemCooldown},
+    {.name = "IsDressableItem", .func = isDressableItem}, // orig: 0x00517530
     {.name = "GetItemInfo", .func = getItemInfo},
     {.name = "PutItemInBackpack", .func = putItemInBackpack},
     {.name = "PutItemInBag", .func = putItemInBag},

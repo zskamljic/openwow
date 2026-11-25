@@ -836,3 +836,30 @@ E = tostring(ok2) .. "|" .. tostring(err2)
     CHECK(ui.global("E").contains("T0480Errors:CreateTexture(): Recursively inherited node \"T0480Loop\""));
     CHECK(ui.vm.errors().empty());
 }
+
+// orig: Script_IsProtected 0x0049CAD0, Script_IsMovable 0x004A0850 and Script_IsResizable
+// 0x004A09D0; the flags come from the XML attributes read by 0x004932C0 and the Set* methods.
+TEST_CASE("frame methods: protected, movable and resizable flags") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <Frame name="SecureTemplate" protected="true" virtual="true"/>
+  <Frame name="P" inherits="SecureTemplate" movable="true" resizable="true"/>
+  <Frame name="Q"/>
+  <Script>
+    A = select('#', P:IsProtected()) .. ':' .. tostring(P:IsProtected()) .. '|' ..
+        tostring(P:IsMovable()) .. '|' .. tostring(P:IsResizable())
+    B = select('#', Q:IsProtected()) .. ':' .. tostring(Q:IsProtected()) .. '|' ..
+        tostring(Q:IsMovable()) .. '|' .. tostring(Q:IsResizable())
+    Q:SetMovable(true) Q:SetResizable(true)
+    C = tostring(Q:IsMovable()) .. '|' .. tostring(Q:IsResizable())
+    P:SetMovable(false) P:SetResizable(false)
+    D = tostring(P:IsMovable()) .. '|' .. tostring(P:IsResizable())
+  </Script>
+</Ui>)");
+    INFO(errors(ui));
+    CHECK(ui.vm.errors().empty());
+    CHECK(ui.global("A") == "2:1|1|1");
+    CHECK(ui.global("B") == "2:nil|nil|nil");
+    CHECK(ui.global("C") == "1|1");
+    CHECK(ui.global("D") == "nil|nil");
+}

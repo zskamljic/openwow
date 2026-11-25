@@ -837,6 +837,18 @@ void FrameXmlLoader::loadStacking(Frame& frame, const XmlNode& node, LoadLog& lo
     if (const auto* clamped = nonEmpty(node.attribute("clampedToScreen"))) {
         frame.clampedToScreen = xmlTrue(clamped);
     }
+    // orig: CSimpleFrame_LoadXML 0x004932C0 reads these three into the frame flags (movable 0x100,
+    // resizable 0x200, protected 0x10000 through 0x00489690); templates are loaded first, so inheriting
+    // SecureFrameTemplate makes a frame protected as the client's does.
+    if (const auto* value = nonEmpty(node.attribute("movable"))) {
+        frame.movable = xmlTrue(value);
+    }
+    if (const auto* value = nonEmpty(node.attribute("resizable"))) {
+        frame.resizable = xmlTrue(value);
+    }
+    if (const auto* value = nonEmpty(node.attribute("protected")); value != nullptr && xmlTrue(value)) {
+        frame.protectedState = true;
+    }
     if (const XmlNode* insets = node.child("HitRectInsets")) {
         const XmlNode* abs = insets->child("AbsInset");
         const XmlNode& from = abs != nullptr ? *abs : *insets;

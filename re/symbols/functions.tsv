@@ -126,7 +126,7 @@ address	name	status	signature	reimpl	notes
 0x0048D730	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00ac1118
 0x0048D780	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ac1118
 0x0048D800	Script_SetFormattedText	named	void __cdecl(void* L)		Lua registration entry "SetFormattedText"; table 0x00ac1118
-0x0048D890	Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00ac1118
+0x0048D890	Script_GetTextColor	reimpl	void __cdecl(void* L)	ow::ui (pushColor)	Lua registration entry "GetTextColor"; table 0x00ac1118 FUN_004A3CA0 multiplies each packed colour byte by _kByteToUnit (float32 0x3B80806E @0x009EAD78), not 1/255; T-0508.
 0x0048D970	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00ac1118
 0x0048D9E0	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00ac1118
 0x0048DAB0	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00ac1118
@@ -176,8 +176,8 @@ address	name	status	signature	reimpl	notes
 0x00495880	CSimpleTop_RegisterEvent	named	void __thiscall(CSimpleTop* this, CSimpleFrame* frame, int type, int unk, int priority)		priority -1: the frame level (+0xD4); allocates the {frame, priority} node (CSimpleTop.cpp) and inserts it (0x00495670)
 0x00495DE0	CFrameStrata_AddFrame	named	void __thiscall(void* strata, CSimpleFrame* frame)		grows the level nodes (0x11C bytes, 0x00495BD0) up to the frame's level (+0xD4) and, when the frame is not linked (+0x298), links it at the tail of that level's list (0x006DED60). Called from 0x004960D0 (strata, level, becoming visible 0x004918F0). T-0399. T-0401: during a walk (level+0x18 != 0) the tail is the side list at level+0xC; hide 0x00491830 unlinks first via 0x00493F30, so a Show after a Hide is a fresh tail append.
 0x00497070	CSimpleFont_LoadXML	reimpl	void __thiscall(CSimpleFont* this, float scale, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadFont	inherits ("Couldn't find inherited font: %s"), font + FontHeight ("Font %s: Missing font height in %s element"), outline NORMAL/THICK, monochrome, spacing, justifyV/H, nonspacewrap, indented, Color, Shadow (Color, Offset)
-0x0049CAD0	Script_IsProtected	named	void __cdecl(void* L)		Lua registration entry "IsProtected"; table 0x00ac1480
-0x0049CB60	Script_CanChangeProtectedState	named	void __cdecl(void* L)		Lua registration entry "CanChangeProtectedState"; table 0x00ac1480
+0x0049CAD0	Script_IsProtected	reimpl	void __cdecl(void* L)	ow::ui (isProtected)	Lua registration entry "IsProtected"; table 0x00ac1480 FUN_00489BB0 reads object flag bit 0x10000 (set by 0x00489690 from XML protected="true"); timer+0x60 bit 0x10000 not modelled; T-0508.
+0x0049CB60	Script_CanChangeProtectedState	reimpl	void __cdecl(void* L)	ow::ui (canChangeProtectedState)	Lua registration entry "CanChangeProtectedState"; table 0x00ac1480 1 unless a protected frame is called from secure code (taint); T-0508.
 0x0049CBD0	Script_SetParent	reimpl	void __cdecl(void* L)	ow::ui::setParent	Lua registration entry "SetParent"; table 0x00ac1480. Walks up from the new parent (+0x94) and raises "%s:SetParent(): Would create a loop parenting to %s" (0x009EC368) via luaL_error 0x0084F280 when it meets the frame; nil parent refused for fonts/textures only. docs/re/ui.md. FontStrings/Textures: moved to the new frame (Region::reparent); nil raises "Cannot set a 'nil' parent for fonts or textures" (T-0473)
 0x0049CE50	Script_GetRect	named	void __cdecl(void* L)		Lua registration entry "GetRect"; table 0x00ac1480
 0x0049CF90	Script_GetCenter	named	void __cdecl(void* L)		Lua registration entry "GetCenter"; table 0x00ac1480
@@ -247,12 +247,12 @@ address	name	status	signature	reimpl	notes
 0x004A0520	Script_SetMinResize	named	void __cdecl(void* L)		Lua registration entry "SetMinResize"; table 0x00ac1550
 0x004A0640	Script_GetMaxResize	named	void __cdecl(void* L)		Lua registration entry "GetMaxResize"; table 0x00ac1550
 0x004A06E0	Script_SetMaxResize	named	void __cdecl(void* L)		Lua registration entry "SetMaxResize"; table 0x00ac1550
-0x004A0800	Script_SetMovable	named	void __cdecl(void* L)		Lua registration entry "SetMovable"; table 0x00ac1550
-0x004A0850	Script_IsMovable	named	void __cdecl(void* L)		Lua registration entry "IsMovable"; table 0x00ac1550
+0x004A0800	Script_SetMovable	reimpl	void __cdecl(void* L)	ow::ui (setMovable)	Lua registration entry "SetMovable"; table 0x00ac1550 Sets frame flag +0xB4 bit 0x100; T-0508.
+0x004A0850	Script_IsMovable	reimpl	void __cdecl(void* L)	ow::ui (getMovable)	Lua registration entry "IsMovable"; table 0x00ac1550 Reads frame flag +0xB4 bit 0x100, 1 or nil; T-0508.
 0x004A08C0	Script_SetDontSavePosition	named	void __cdecl(void* L)		Lua registration entry "SetDontSavePosition"; table 0x00ac1550
 0x004A0910	Script_GetDontSavePosition	named	void __cdecl(void* L)		Lua registration entry "GetDontSavePosition"; table 0x00ac1550
-0x004A0980	Script_SetResizable	named	void __cdecl(void* L)		Lua registration entry "SetResizable"; table 0x00ac1550
-0x004A09D0	Script_IsResizable	named	void __cdecl(void* L)		Lua registration entry "IsResizable"; table 0x00ac1550
+0x004A0980	Script_SetResizable	reimpl	void __cdecl(void* L)	ow::ui (setResizable)	Lua registration entry "SetResizable"; table 0x00ac1550 Sets frame flag +0xB4 bit 0x200; T-0508.
+0x004A09D0	Script_IsResizable	reimpl	void __cdecl(void* L)	ow::ui (getResizable)	Lua registration entry "IsResizable"; table 0x00ac1550 Reads frame flag +0xB4 bit 0x200, 1 or nil; T-0508.
 0x004A0A40	Script_StartMoving	named	void __cdecl(void* L)		Lua registration entry "StartMoving"; table 0x00ac1550
 0x004A0B10	Script_StartSizing	named	void __cdecl(void* L)		Lua registration entry "StartSizing"; table 0x00ac1550
 0x004A0C20	Script_StopMovingOrSizing	named	void __cdecl(void* L)		Lua registration entry "StopMovingOrSizing"; table 0x00ac1550
@@ -965,7 +965,7 @@ address	name	status	signature	reimpl	notes
 0x005171F0	Script_IsHelpfulItem	named	void __cdecl(void* L)		Lua registration entry "IsHelpfulItem"; table 0x00ac80b0
 0x005172E0	Script_IsHarmfulItem	named	void __cdecl(void* L)		Lua registration entry "IsHarmfulItem"; table 0x00ac80b0
 0x005173E0	Script_IsConsumableItem	named	void __cdecl(void* L)		Lua registration entry "IsConsumableItem"; table 0x00ac80b0
-0x00517530	Script_IsDressableItem	named	void __cdecl(void* L)		Lua registration entry "IsDressableItem"; table 0x00ac80b0
+0x00517530	Script_IsDressableItem	reimpl	void __cdecl(void* L)	ow::ui (isDressableItem)	Lua registration entry "IsDressableItem"; table 0x00ac80b0 ItemStats+0x28 (inventoryType) is dressable; without it the five spells are checked for LEARN_SPELL 36 / CREATE_ITEM 24; T-0508.
 0x00517740	ItemClassMatchesName	understood	int __cdecl(Item* item, const char* name)	ow::ui::macroFacts (macro_facts.cpp)	T-0509: [equipped]/[worn] name check: item class name table 0x00AD3DA4, subclass names 0x00AD3F60 and a third name table 0x00AD3F3C; case-insensitive. Ours reads ItemClass.dbc/ItemSubClass.dbc through GameWorld. 0x005176F0 checks InventoryType at record +0x28.
 0x00517890	Script_GetFrameCPUUsage	named	void __cdecl(void* L)		Lua registration entry "GetFrameCPUUsage"; table 0x00ac80b0
 0x005179B0	Script_GetAddOnDependencies	named	void __cdecl(void* L)		Lua registration entry "GetAddOnDependencies"; table 0x00ac80b0
@@ -2879,7 +2879,7 @@ address	name	status	signature	reimpl	notes
 0x00608760	Script_GetItemStatDelta	named	void __cdecl(void* L)		Lua registration entry "GetItemStatDelta"; table 0x00ad21d8
 0x00608880	FrameScript_InitGameEventNames	understood	void __cdecl(void)	ow::ui (kFieldEvents, first 0x8E)	fills the game event name table 0x00C24EB0 (+4*id); ids < 0x8E are unit-relative field indices (UNIT_HEALTH 18) (T-0327)
 0x0060A450	Script_IsLoggedIn	named	void __cdecl(void* L)		Lua registration entry "IsLoggedIn"; table 0x00ad21d8
-0x0060A490	Script_GetPlayerFacing	named	void __cdecl(void* L)		Lua registration entry "GetPlayerFacing"; table 0x00ad21d8
+0x0060A490	Script_GetPlayerFacing	reimpl	void __cdecl(void* L)	ow::ui (getPlayerFacing)	Lua registration entry "GetPlayerFacing"; table 0x00ad21d8 Camera unit facing (or camera+0x11C without a unit); ours is the local player movement orientation; T-0508.
 0x0060A510	Script_FillLocalizedClassList	named	void __cdecl(void* L)		Lua registration entry "FillLocalizedClassList"; table 0x00ad21d8
 0x0060A630	Script_UnitTokenByName	reimpl	bool __cdecl(const char** token, uint64_t* guid)	ow::ui::resolveUnit (byName)	A name (<= 0x30 chars before "-target"/"-pet" suffixes) matched against player, partyN/raidN/arenaN names, then pet names (T-0327)
 0x0060AAA0	Script_UnitTokenSuffixes	reimpl	bool __cdecl(const char* rest, uint64_t* guid, CGPlayer_C* player)	ow::ui::resolveUnit (applySuffixes)	"target" (the player: g_targetGuid; others UNIT_FIELD_TARGET) and "pet" (only self/group or GM flag) repeated, optional "-" before each (T-0327)
@@ -3003,8 +3003,8 @@ address	name	status	signature	reimpl	notes
 0x00612300	Script_IsIndoors	named	void __cdecl(void* L)		Lua registration entry "IsIndoors"; table 0x00ad21d8
 0x00612360	Script_IsOutdoors	named	void __cdecl(void* L)		Lua registration entry "IsOutdoors"; table 0x00ad21d8
 0x006123C0	Script_IsOutOfBounds	named	void __cdecl(void* L)		Lua registration entry "IsOutOfBounds"; table 0x00ad21d8
-0x00612430	Script_IsFalling	named	void __cdecl(void* L)		Lua registration entry "IsFalling"; table 0x00ad21d8
-0x006124A0	Script_IsSwimming	named	void __cdecl(void* L)		Lua registration entry "IsSwimming"; table 0x00ad21d8; the player's own object + 0xA30, bit 0x200000 means swimming (the field is not mapped yet; the server's own hint is UNIT_FLAG_SWIMMING 0x8000 in UNIT_FIELD_FLAGS)
+0x00612430	Script_IsFalling	reimpl	void __cdecl(void* L)	ow::ui (isFalling)	Lua registration entry "IsFalling"; table 0x00ad21d8 Player movement flag 0x1000 (Falling) without 0x800 (Root); T-0508.
+0x006124A0	Script_IsSwimming	reimpl	void __cdecl(void* L)	ow::ui (isSwimming)	Lua registration entry "IsSwimming"; table 0x00ad21d8; the player's own object + 0xA30, bit 0x200000 means swimming (the field is not mapped yet; the server's own hint is UNIT_FLAG_SWIMMING 0x8000 in UNIT_FIELD_FLAGS) Player movement flag 0x200000 (Swimming); T-0508.
 0x00612500	Script_IsFlying	named	void __cdecl(void* L)		Lua registration entry "IsFlying"; table 0x00ad21d8
 0x006125A0	Script_IsMounted	reimpl	void __cdecl(void* L)	ow::ui movement_api.cpp isMounted	Lua registration entry "IsMounted"; table 0x00ad21d8; 1 while +0x9C0 > 0 and not +0xA30 0x10000000 (T-0517)
 0x00612610	Script_IsStealthed	named	void __cdecl(void* L)		Lua registration entry "IsStealthed"; table 0x00ad21d8

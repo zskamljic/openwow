@@ -6,6 +6,7 @@
 
 #include "ow/core/cvar.hpp"
 #include "ow/db/database.hpp"
+#include "ow/net/movement.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/ui/game_world.hpp"
@@ -223,6 +224,38 @@ struct MacroWorld : ow::ui::GameWorld {
 };
 
 } // namespace
+
+// orig: Script_IsDressableItem 0x00517530 reads the item record's +0x28 (inventory type).
+TEST_CASE("game API: IsDressableItem answers from the item's inventory type") {
+    GameUi ui;
+    MacroWorld world;
+    ui.script->environment().world = &world;
+    CHECK(ui.eval(R"(out = tostring(IsDressableItem(100)) .. '|' .. tostring(IsDressableItem(101)) .. '|' ..
+                         tostring(IsDressableItem(999)) .. '|' .. tostring(IsDressableItem('item:100')))") ==
+          "1|1|nil|1");
+}
+
+// orig: Script_IsSwimming 0x006124A0 (movement flag 0x200000), Script_IsFalling 0x00612430 (0x1000
+// unless rooted 0x800) and Script_GetPlayerFacing 0x0060A490 (the camera's unit facing).
+TEST_CASE("game API: swimming, falling and the player's facing read the movement state") {
+    GameUi ui;
+    MacroWorld world;
+    ui.script->environment().world = &world;
+    ow::object::Object* player = world.manager.find(world.player());
+    REQUIRE(player != nullptr);
+    ow::net::MovementInfo movement;
+    movement.flags = ow::net::movement_flag::Swimming | ow::net::movement_flag::Falling;
+    movement.orientation = 1.25f;
+    player->applyMovement(movement, 1000);
+    CHECK(ui.eval(R"(out = tostring(IsSwimming()) .. '|' .. tostring(IsFalling()) .. '|' ..
+                         string.format('%.4f', GetPlayerFacing()))") == "1|1|1.2500");
+    movement.flags |= ow::net::movement_flag::Root; // rooted in the air: the client says not falling
+    player->applyMovement(movement, 1000);
+    CHECK(ui.eval(R"(out = tostring(IsSwimming()) .. '|' .. tostring(IsFalling()))") == "1|nil");
+    movement.flags = 0;
+    player->applyMovement(movement, 1000);
+    CHECK(ui.eval(R"(out = tostring(IsSwimming()) .. '|' .. tostring(IsFalling()))") == "nil|nil");
+}
 
 // T-0509: the 35 answers the original client gave in .re-cache/T-0505/orig.txt. Each is the (value, unit)
 // pair Script_SecureCmdOptionParse 0x00564AE0 pushes.
