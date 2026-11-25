@@ -21,6 +21,7 @@ add_library(ow_ui STATIC
     src/game_api.cpp
     src/game_methods.cpp
     src/glue_api.cpp
+    src/sound_api.cpp
     src/glue_characters.cpp
     src/glue_renderer.cpp
     src/input.cpp
@@ -70,7 +71,7 @@ add_library(ow_ui STATIC
 add_library(ow::ui ALIAS ow_ui)
 target_include_directories(ow_ui PUBLIC include)
 # gx for the 2D layer's pipeline/atlas (T-0117); FreeType rasterises the glyphs.
-target_link_libraries(ow_ui PUBLIC ow::core ow::vfs ow::gx ow::lua51 ow::object PRIVATE ow::db ow::formats EXPAT::EXPAT Freetype::Freetype)
+target_link_libraries(ow_ui PUBLIC ow::core ow::vfs ow::gx ow::lua51 ow::object PRIVATE ow::db ow::formats ow::sound EXPAT::EXPAT Freetype::Freetype)
 openwow_add_shaders(ow_ui
     shaders/ui.vert
     shaders/ui.frag)

@@ -86,7 +86,7 @@ public:
     // PlaySoundFile (ScriptSound, once) and PlayMusic (ScriptMusic, looped; holds the zone music until StopMusic)
     // (0x004C9110); false when it cannot.
     bool playFile(std::string_view path, Category category);
-    // StopMusic (0x004C93B0): PlayMusic's tune out over 0.5 s and the zone music free again.
+    // StopMusic (0x004C8680): PlayMusic's tune out over 0.5 s and the zone music free again.
     void stopScriptMusic();
     // StopAllSFX and the like.
     void stopCategory(Category category, float seconds) { m_mixer.stopCategory(category, seconds); }
@@ -95,9 +95,13 @@ public:
     void setAreaSounds(const AreaSounds& sounds);
     // The screen effect's (0x004C8FA0 into slot 10): SoundAmbience and ZoneMusic ids, 0 for none.
     void setScreenEffectSounds(std::uint32_t ambience, std::uint32_t music);
-    // Once a frame: the volumes from their CVars, day or night from the game time (hour, minute), and the tick
-    // (0x004C9910). `held`: a cinematic or the glue screens hold the zone music.
-    void tick(std::optional<std::pair<int, int>> gameTime, bool held);
+    // Once a frame: the volumes from their CVars, and in the world day or night from the game time (hour, minute)
+    // and the zone tick (0x004C9910, which entering the world registers, 0x004C9BD0). `held`: a cinematic holds the
+    // zone music.
+    void tick(bool inWorld, std::optional<std::pair<int, int>> gameTime, bool held);
+    // Leaving the world (World_LeaveToGlue 0x00406510 -> 0x004C9BF0): the zone channels stop and the silence ends
+    // (0x004C93B0); the next area is set anew.
+    void leaveWorld();
 
     [[nodiscard]] const ZoneSounds& zone() const noexcept { return m_zone; }
     [[nodiscard]] Mixer& mixer() noexcept { return m_mixer; }

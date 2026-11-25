@@ -11,6 +11,7 @@
 
 #include "lua_helpers.hpp"
 #include "macro_facts.hpp"
+#include "sound_api.hpp"
 #include "ow/ui/bindings.hpp"
 
 #include "ow/core/cvar.hpp"
@@ -174,8 +175,6 @@ int getCursorPosition(lua_State* L) {
     lua_pushnumber(L, std::max(environment.mouseY, 0.0f));
     return 2;
 }
-// PlaySound("sound") (orig: 0x009858B0): a SoundEntries name; there is no sound yet (T-0127).
-int playSound(lua_State* L) { return lua::acceptString(L, 1, "Usage: PlaySound(\"sound\")"); }
 // TriggerTutorial("tutorial") (orig: 0x005308D0): tutorials are not shown.
 int triggerTutorial(lua_State* L) {
     checkString(L, 1, "Usage: Trigger(\"tutorial\")");
@@ -1707,7 +1706,10 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     // orig: 0x00516760: 1 while a cinematic plays (0x00BD07FC), else nil. No in-game cinematics here: nil.
     {.name = "InCinematic", .func = returnNil},
     {.name = "IsLinuxClient", .func = returnNil}, // the same function
-    {.name = "PlaySound", .func = playSound},
+    {.name = "PlaySound", .func = sound_api::playSound},
+    {.name = "PlaySoundFile", .func = sound_api::playSoundFile},
+    {.name = "PlayMusic", .func = sound_api::playMusic},
+    {.name = "StopMusic", .func = sound_api::stopMusic},
     {.name = "TriggerTutorial", .func = triggerTutorial},
     // No key is held: the keyboard state is not wired to the UI yet (orig: 0x00514580, 0x005146D0, 0x00514820).
     {.name = "IsShiftKeyDown", .func = returnNil},

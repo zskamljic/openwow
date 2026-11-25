@@ -5,6 +5,7 @@
 /// as the client does before it has connected; the character screen's are in glue_characters.cpp.
 
 #include "lua_helpers.hpp"
+#include "sound_api.hpp"
 
 #include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
@@ -220,9 +221,6 @@ int playGlueMusic(lua_State* L) {
     return 0;
 }
 
-// PlaySound("sound"): a SoundEntries name; there is no sound yet (T-0127).
-int playSound(lua_State* L) { return lua::acceptString(L, 1, "Usage: PlaySound(\"sound\")"); }
-
 // PlayGlueAmbience("sound name"[, fade in time]); there is no glue sound yet.
 int playGlueAmbience(lua_State* L) {
     if (lua_isstring(L, 1) == 0) {
@@ -367,7 +365,7 @@ constexpr std::array<luaL_Reg, 49> kGlueGlobals{
     luaL_Reg{.name = "SetSavedAccountList", .func = setSavedAccountList},
     luaL_Reg{.name = "SetUsesToken", .func = setUsesToken},
     luaL_Reg{.name = "GetUsesToken", .func = returnNil}, // no authenticator token (SetUsesToken keeps none)
-    luaL_Reg{.name = "PlaySound", .func = playSound},
+    luaL_Reg{.name = "PlaySound", .func = sound_api::playSound},
     luaL_Reg{.name = "GetNumAddOns", .func = returnZero}, // no addons are loaded yet
     luaL_Reg{.name = "StopAllSFX", .func = accept},       // StopAllSFX(fade seconds): there is no sound yet
     // asks the realm for the account data times; none kept

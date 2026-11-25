@@ -95,6 +95,7 @@ public:
     // The player's ScreenEffect.dbc row (app::playerScreenEffect; 0 none): its full-screen effect over the world and
     // its LightParams slot for the world's light (orig: 0x004F7020, app::worldScreenEffect). Looked up when it changes.
     void setScreenEffect(std::uint32_t id);
+    [[nodiscard]] std::uint32_t screenEffectId() const noexcept { return m_screenEffectId; }
     // This frame's full-screen effect: the row's, moved on by `dt` (the nether world's field and fade, the special
     // effect's noise row and fade), or the glow
     // with nothing to add when the row's effect is switched off by its CVar (screenEffectCVar).

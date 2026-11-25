@@ -112,7 +112,7 @@ public:
     // slot's silenceMin).
     void musicEnded(const ZonePlay& ended, std::uint32_t nowMs, const ZoneSoundSwitches& on, std::mt19937& random);
 
-    // StopMusic ends the silence (0x004C93B0 clears 0x00B4AAA0).
+    // Leaving the world ends the silence (0x004C93B0 clears 0x00B4AAA0).
     void endSilence() noexcept { m_silenceUntil = 0; }
     // The time the silence ends (0x00B4AAA0); 0 for none.
     [[nodiscard]] std::uint32_t silenceUntil() const noexcept { return m_silenceUntil; }

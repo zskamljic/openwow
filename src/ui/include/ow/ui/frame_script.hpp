@@ -38,6 +38,9 @@ struct lua_State;
 namespace ow::core {
 class CVarRegistry;
 }
+namespace ow::sound {
+class SoundSystem;
+}
 
 namespace ow::ui {
 
@@ -414,6 +417,9 @@ public:
         /// The world the unit functions read (game_world.hpp); a non-owning observer, null before the game
         /// has one (FrameXML's load) or in tests: every unit is then missing.
         GameWorld* world = nullptr;
+        /// The client's sound (PlaySound and friends, sound_api.cpp); a non-owning observer, null in tests and
+        /// before the host makes it: they then play nothing.
+        sound::SoundSystem* sound = nullptr;
         /// The key bindings GetBindingKey reads (bindings.hpp); a non-owning observer, null until the host loads
         /// them (the glue screens and tests have none: every command is then unbound).
         const Bindings* bindings = nullptr;

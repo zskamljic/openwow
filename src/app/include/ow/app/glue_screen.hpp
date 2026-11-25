@@ -76,6 +76,8 @@ public:
     bool runLua(std::string_view code);
     // The UI asked to quit (QuitGame), from an event or a script's input.
     [[nodiscard]] bool quitAsked() const { return m_quit; }
+    // The GlueXML interface (the host gives its environment the sound system).
+    [[nodiscard]] ui::Interface& interface() { return *m_ui; }
     // Once a frame, before draw(): the input's frame (the mouse's frame, the cursor's blink) and the login.
     void update(float elapsed);
     void draw(const gx::FrameContext& frame);

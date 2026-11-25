@@ -22,7 +22,7 @@ namespace sch = db::schema;
 namespace {
 
 constexpr std::size_t kCacheBudget = 16UZ * 1024 * 1024; // Sound_MaxCacheSizeInBytes' default
-constexpr float kScriptMusicFade = 0.5f;                 // kHalf, 0x004C93B0
+constexpr float kScriptMusicFade = 0.5f;                 // kHalf, 0x004C8680
 constexpr int kDayStart = (5 * 60) + 30;                 // 0x004C9850: 5:30 ...
 constexpr int kDayEnd = 21 * 60;                         // ... to 21:00
 
@@ -271,7 +271,7 @@ bool SoundSystem::playFile(std::string_view path, Category category) {
     if (voice && category == Category::ScriptMusic) {
         // orig: 0x004C9110 sets 0x00B4AAA4 and stops the zone music (0x004C6450).
         if (m_scriptMusic) {
-            m_mixer.stop(m_scriptMusic, 0.0f);
+            m_mixer.stop(m_scriptMusic, 0.0f); // one script music handle (0x00B4AC3C)
         }
         m_scriptMusic = voice;
         auto& cur = m_music.entries[m_music.current];
@@ -280,10 +280,10 @@ bool SoundSystem::playFile(std::string_view path, Category category) {
     return static_cast<bool>(voice);
 }
 
+// orig: Script_StopMusic 0x00985A10 -> 0x004C8680.
 void SoundSystem::stopScriptMusic() {
     m_mixer.stop(m_scriptMusic, kScriptMusicFade);
     m_scriptMusic = {};
-    m_zone.endSilence();
 }
 
 ChannelState SoundSystem::state(const Channel& channel) const {
@@ -295,7 +295,11 @@ ChannelState SoundSystem::state(const Channel& channel) const {
 void SoundSystem::playOnChannel(Channel& channel, const ZonePlay& play, Category category, bool loop) {
     auto& cur = channel.entries[channel.current];
     auto& other = channel.entries[1 - channel.current];
+    const char* kind = category == Category::Music ? "music" : "ambience";
     if (play.slot >= kZoneSlots) {
+        if (m_mixer.playing(cur.voice)) {
+            log::info("sound: {} {} stops (slot {})", kind, cur.play.sound, play.slot);
+        }
         m_mixer.stop(cur.voice, cur.play.fadeOut); // the playing one's own fade
         cur.play = ZonePlay{.sound = 0, .slot = play.slot};
         return;
@@ -314,6 +318,9 @@ void SoundSystem::playOnChannel(Channel& channel, const ZonePlay& play, Category
     if (!voice) {
         return; // orig: a failed play leaves the channel as it was
     }
+    const auto* kit = m_kits.find(static_cast<std::uint32_t>(play.sound));
+    log::info("sound: {} {} \"{}\" from slot {} (in {:.2f} s, the old out over {:.2f} s)", kind, play.sound,
+              kit != nullptr ? kit->name : "", play.slot, play.fadeIn, oldFade);
     m_mixer.stop(other.voice, 0.0f);
     m_mixer.stop(cur.voice, oldFade);
     other = Channel::Entry{.voice = voice, .play = play};
@@ -325,6 +332,7 @@ void SoundSystem::setAreaSounds(const AreaSounds& sounds) {
         return;
     }
     m_area = sounds;
+    log::debug("sound: area sounds: ambience {}, music {}, intro {}", sounds.ambience, sounds.music, sounds.intro);
     const auto on = switches();
     const auto music = state(m_music);
     std::optional<AmbienceRow> ambience;
@@ -378,12 +386,31 @@ void SoundSystem::setScreenEffectSounds(std::uint32_t ambience, std::uint32_t mu
     m_zone.setMusic(kSlotScreenEffect, static_cast<std::int32_t>(music), zoneMusic, nowMs(), switches(), state(m_music));
 }
 
-void SoundSystem::tick(std::optional<std::pair<int, int>> gameTime, bool held) {
+void SoundSystem::leaveWorld() {
+    for (auto* channel : {&m_music, &m_ambience}) {
+        for (auto& entry : channel->entries) {
+            m_mixer.stop(entry.voice, 0.0f);
+            entry = Channel::Entry{};
+        }
+    }
+    m_mixer.stop(m_scriptMusic, kScriptMusicFade);
+    m_scriptMusic = {};
+    m_zone.endSilence();
+    m_area = AreaSounds{-1, -1, -1};
+}
+
+void SoundSystem::tick(bool inWorld, std::optional<std::pair<int, int>> gameTime, bool held) {
     m_mixer.setMasterVolume(cvarFloat(m_vars.master, 1.0f));
     m_mixer.setCategoryVolume(Category::Sfx, cvarFloat(m_vars.sfxVolume, 1.0f));
     m_mixer.setCategoryVolume(Category::Music, cvarFloat(m_vars.musicVolume, 0.4f));
     m_mixer.setCategoryVolume(Category::ScriptMusic, cvarFloat(m_vars.musicVolume, 0.4f));
     m_mixer.setCategoryVolume(Category::Ambience, cvarFloat(m_vars.ambienceVolume, 0.6f));
+    if (m_scriptMusic && !m_mixer.audible(m_scriptMusic)) {
+        m_scriptMusic = {};
+    }
+    if (!inWorld) {
+        return;
+    }
     if (gameTime) {
         const int t = (gameTime->first * 60) + gameTime->second;
         m_zone.setNight(t < kDayStart || t >= kDayEnd);
@@ -399,9 +426,6 @@ void SoundSystem::tick(std::optional<std::pair<int, int>> gameTime, bool held) {
             m_zone.musicEnded(cur.play, now, on, m_random);
         }
         cur.voice = {};
-    }
-    if (m_scriptMusic && !m_mixer.audible(m_scriptMusic)) {
-        m_scriptMusic = {};
     }
     const auto out = m_zone.tick(now, on, state(m_music), state(m_ambience), static_cast<bool>(m_scriptMusic));
     if (out.ambience) {

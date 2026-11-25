@@ -21,6 +21,8 @@
 #include "ow/app/game_ui.hpp"
 #include "ow/app/glue_screen.hpp"
 #include "ow/app/hud.hpp"
+#include "ow/app/sound_feed.hpp"
+#include "ow/sound/sound_system.hpp"
 #include "ow/app/input.hpp"
 #include "ow/app/minimap_party.hpp"
 #include "ow/app/minimap_poi.hpp"
@@ -134,6 +136,7 @@ struct WorldUi {
     std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
     mutable ow::app::MinimapPois pois;        // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
     float since = 0.0f;                       // when it came up: a test script counts from there
+    ow::sound::SoundSystem* sound = nullptr;  // what FrameXML's PlaySound and friends play through
     ow::app::HeldKeys held;                   // the movement keys a test script holds (hold/unhold)
 
     // The HUD now; FrameXML once the player's object is in (framesReady). False (logged) when the HUD cannot be made.
@@ -180,6 +183,7 @@ struct WorldUi {
         pending.reset();
         if (frames != nullptr) {
             session->setGameUiInWorld(); // GameUI_EnterWorld's flag (0x00BD0792)
+            frames->interface().script().environment().sound = sound;
             hud->setAutoLootDefault(frames->interface().cvars().find("autoLootDefault"));
             hud->setAutoInteract(frames->interface().cvars().find("autoInteract"));
             hud->setAutoStand(frames->interface().cvars().find("autoStand"));
@@ -604,7 +608,7 @@ std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Sce
 // the world after a logout) its character screen; false (logged) when it cannot be made.
 bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
                const ow::db::Database& db, const ow::app::Options& o, ow::app::ClientConfig& config,
-               std::unique_ptr<ow::app::GlueScreen>& glue,
+               std::unique_ptr<ow::app::GlueScreen>& glue, ow::sound::SoundSystem* sound,
                std::unique_ptr<ow::client::Session> existingSession = nullptr) {
     // The local server unless --server says otherwise (LoginOptions' default; realmList is not read, T-0393).
     auto created = ow::app::GlueScreen::create(window, gpu.device(), gpu.colorFormat(), fs, db, config,
@@ -614,6 +618,7 @@ bool startGlue(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::F
         return false;
     }
     glue = std::move(*created);
+    glue->interface().script().environment().sound = sound; // GlueXML's PlaySound
     return true;
 }
 
@@ -857,6 +862,8 @@ struct FrameLoop {
     ow::app::ClientConfig* m_config;
     float* m_wheel;
     std::vector<float>* m_frameTimes;
+    ow::sound::SoundSystem* m_sound;
+    ow::app::SoundFeed* m_soundFeed;
 
     bool run() {
         const auto& options = *m_options;
@@ -969,7 +976,7 @@ private:
         }
         // Without --map the glue screens come up on the first frame, unless the script's first step logged in.
         if (frames == 1 && *m_glue == nullptr && session == nullptr && options.glueScreens() &&
-            !startGlue(m_window, gpu, *m_fs, *m_db, options, *m_config, *m_glue)) {
+            !startGlue(m_window, gpu, *m_fs, *m_db, options, *m_config, *m_glue, m_sound)) {
             return false;
         }
         std::expected<void, std::string> step;
@@ -992,6 +999,7 @@ private:
                     saveConfigCaches(*session, m_config->cvars(), scene.player());
                 }
                 ui.stop();
+                m_sound->leaveWorld();
                 presenter.clear();
                 auto atCharacters = session->leaveWorld();
                 session.reset();
@@ -999,9 +1007,14 @@ private:
                     script.quit = true;
                     return true;
                 }
-                return startGlue(m_window, gpu, *m_fs, *m_db, options, *m_config, *m_glue, std::move(atCharacters));
+                return startGlue(m_window, gpu, *m_fs, *m_db, options, *m_config, *m_glue, m_sound,
+                                 std::move(atCharacters));
             }
             scene.updateScreenEffect(frame.dt, options.camera, m_config->cvars());
+            if (const auto* player = scene.player(); player != nullptr && scene.world() != nullptr && session != nullptr) {
+                m_soundFeed->update(*m_sound, *m_db, *scene.world(), player->position(), session->mapId(),
+                                    scene.screenEffectId());
+            }
             faceScripted(scene, script.face);
             step = step.and_then([&] {
                 return phases.time(FramePhases::Phase::Render, [&] {
@@ -1009,6 +1022,8 @@ private:
                 });
             });
         }
+        const bool inWorld = *m_glue == nullptr && session != nullptr;
+        m_sound->tick(inWorld, ui.world != nullptr ? ui.world->gameTime() : std::nullopt, false);
         if (!step) {
             ow::log::error("{}", step.error());
         }
@@ -1038,9 +1053,14 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
     }
     ow::app::ObjectPresenter presenter(db);
 
+    // The sound: before the UIs, which play through it, so it outlives them.
+    ow::sound::SoundSystem sound(fs, db, config.cvars());
+    ow::app::SoundFeed soundFeed;
+
     std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens: FrameLoop starts them on frame 1
 
     WorldUi hud; // the HUD and FrameXML once we play online: declared after the renderer, like the scene
+    hud.sound = &sound;
     std::unique_ptr<ow::client::Session> session; // from the glue screens or a test script's login()
 
     float wheel = 0.0f;
@@ -1060,6 +1080,8 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
         .m_config = &config,
         .m_wheel = &wheel,
         .m_frameTimes = &frameTimes,
+        .m_sound = &sound,
+        .m_soundFeed = &soundFeed,
     };
     if (!loop.run()) {
         return 1;
