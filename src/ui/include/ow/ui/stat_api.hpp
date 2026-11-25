@@ -11,12 +11,12 @@ struct WeaponSkill {
     int modifier = 0;
 };
 
-/// Combine the skill's value, its temporary bonus and the ratings' whole points. The both-hands function clamps the
-/// base so base + modifier is never negative (orig: 0x00610450); the ranged function does not (0x006107D0).
+/// Combine the skill's value, its temporary bonus and the ratings' whole points. The both-hands function raises the
+/// modifier to -base when base + modifier is negative (orig: 0x00610450); the ranged function does not (0x006107D0).
 [[nodiscard]] constexpr WeaponSkill weaponSkillValues(int skill, int temporary, int ratingPoints, int handRatingPoints,
                                                       bool clamp) noexcept {
     const int modifier = temporary + ratingPoints + handRatingPoints;
-    return WeaponSkill{.base = clamp && skill + modifier < 0 ? -modifier : skill, .modifier = modifier};
+    return WeaponSkill{.base = skill, .modifier = clamp && skill + modifier < 0 ? -skill : modifier};
 }
 
 } // namespace ow::ui

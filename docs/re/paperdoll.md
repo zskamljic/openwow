@@ -57,28 +57,30 @@ The client's Lua entries are `Script_UnitAttackBothHands` (0x00610450; Lua table
 
 | Function | Address | Reads |
 |---|---|---|
-| UnitAttackBothHands | 0x00610450 -> vtable +0x144 | for the active player, or a unit whose UNIT_FIELD_SUMMONEDBY is the active player: calls the slot twice (hands 0 and 1), clamps each base so base + modifier is not negative, and pushes **modifier, base** twice; 0 four times otherwise |
-| Player_GetAttackBothHands | 0x006E0C30 | vtable +0x12C (0x006E04D0) gives the item in the hand: byte 0 is its class, byte 1 its subclass, or 0x006337C0's unarmed subclass when empty. 0x00C9EB50[subclass] is the skill's spell; SkillLineAbility_Find (0x00812410) with the unit's race and class (+0x44/+0x45 of its fields) gives the skill line in the row at +4; 0x006DC230 gives its slot value and temporary bonus (the latter only for the active player). The modifier adds the whole points of ratings 0 and 20 (hand 0) / 21 (hand 1) |
+| UnitAttackBothHands | 0x00610450 -> vtable +0x144 | for the active player, or a unit whose UNIT_FIELD_SUMMONEDBY is the active player: calls the slot twice (hands 0 and 1), raises each modifier to -base so base + modifier is not negative, and pushes **base, modifier** twice; 0 four times otherwise |
+| Player_GetAttackBothHands | 0x006E0C30 | vtable +0x12C (0x006E04D0) gives the item in the hand: byte 0 is its class, byte 1 its subclass, or 0x006337C0's unarmed index when empty. 0x00C9EB50[subclass] is the skill's spell; SkillLineAbility_Find (0x00812410) with the unit's race and class (+0x44/+0x45 of its fields) gives the skill line in the row at +4; 0x006DC230 gives its slot value and temporary bonus (the latter only for the active player). The modifier adds the whole points of ratings 0 and 20 (hand 0) / 21 (hand 1) |
 | UnitAttackBothHands, non-player | 0x00734FA0 (generic unit vtable +0x144, beside 0x00734F70's defense) | level * 5 and 0, once per hand |
 | UnitRangedAttack | 0x006107D0 -> 0x0071B740 -> 0x006E0D30 | only when bit 4 (TYPE_PLAYER) of OBJECT_FIELD_TYPE is set, else 0, 0; pushes **base, modifier**, without the clamp |
 | Player_GetRangedAttack | 0x006E0D30 | the same skill lookup for hand 2 (0x006E04D0's slot 2), plus the whole points of ratings 0 and 22 |
 
 0x006E0340 (`Player_InitSkillSpells`) fills 0x00C9EB50 by walking Spell.dbc **backwards**: a passive spell
 (Attributes 0x40) with EquippedItemClass 2 and exactly one bit in EquippedItemSubClassMask is stored for that
-subclass, the last row winning; the index is bounded by ItemSubClass.dbc's highest weapon subclass + 1
-(0x00C9EB4C, 0x006D3010). 0x006DC230 calls CGPlayer_C_FindSkillSlot/GetSkillSlotValue and reads the signed low
+subclass, the first row (seen last when walking backwards) winning; the index is bounded by ItemSubClass.dbc's
+highest weapon subclass + 1 (0x00C9EB4C, 0x006D3010). 0x006DC230 calls CGPlayer_C_FindSkillSlot/GetSkillSlotValue and reads the signed low
 short of the slot's bonus field for the active player. Both vtable methods turn each rating bonus into whole
 points with `(int)round((float)Player_GetRatingBonus(rating) - 0.5f)` (0.5f is 0x00AD9F58), so the ratings are
 rounded separately, not after summing.
 
 Ours: `StatTables::weaponSpells` builds the same table, `ow::ui::weaponSkill` resolves the spell, skill slot and
 ratings, and `ow::ui::weaponSkillValues` in `src/ui/include/ow/ui/stat_api.hpp` adds them with the both-hands-only
-clamp. `UnitRangedAttack` moved from the `zeros2` placeholder in `game_api.cpp` to `stat_api.cpp`. No live
-comparison with the original was made for this ticket: the arithmetic and conditions come from the decompiles and
-the doctests. The unarmed fallback uses subclass 0 as in the stock DBC (0x006337C0 reads its subclass from that
-DBC row), the disarm check in 0x006E04D0 is not modelled, and `GameWorld::spellSkillLine` uses the active player's
-race and class while the client's 0x00812410 takes them from the unit asked about (only visible for another
-player's ranged skill).
+clamp (T-0506: the clamp raises the **modifier**, and each hand is pushed base then modifier). `UnitRangedAttack`
+moved from the `zeros2` placeholder in `game_api.cpp` to `stat_api.cpp`. The empty-hand index comes from
+0x00634CC0's weapon-class ItemSubClass.dbc row with flag 4 in its byte-16 field; 0x006337C0 returns that row's
+**subclass id** (13 in the stock DBC, spell 203 / Unarmed), not the field value 5 and not subclass 0. Live check
+(T-0506, Owcastbar): the original and ours both answer `UnitAttackBothHands("player") = 28 0 1 0` and
+`UnitRangedAttack("player") = 1 0`. Remaining gaps: the disarm check in 0x006E04D0 is not modelled, and
+`GameWorld::spellSkillLine` uses the active player's race and class while the client's 0x00812410 takes them from
+the unit asked about (only visible for another player's ranged skill).
 
 ## The Pets tab
 

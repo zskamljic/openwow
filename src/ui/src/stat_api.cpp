@@ -59,6 +59,8 @@ struct StatTables {
     std::vector<std::uint32_t> dualWieldSpells; ///< spells whose first effect is DUAL_WIELD (40)
     /// The weapon skill's spell by Item.dbc subclass (orig: 0x00C9EB50, filled by 0x006E0340).
     std::array<std::uint32_t, 32> weaponSpells{};
+    /// The weapon-spell index for an empty hand (orig: 0x006337C0: ItemSubClass.dbc's unarmed row, field 4).
+    std::size_t unarmedWeaponIndex = 0;
     const db::Database* from = nullptr;
 
     /// The value at `column` of row `row` (orig: 0x007F6990 -> 0x007F69B0, or 0x007F69E0 for the two-field
@@ -149,6 +151,19 @@ void loadSkillSpells(const db::Database& db, StatTables& out) {
     const auto* file = spells ? spells->get().file() : nullptr;
     if (file == nullptr) {
         return;
+    }
+    // 0x00634CC0 picks the weapon-class ItemSubClass.dbc row whose field 16 has flag 4, and 0x006337C0 returns
+    // that row's subclass (byte offset 4) as the index into the weapon-spell table for an empty hand.
+    constexpr std::uint32_t kUnarmedField = 16;
+    constexpr std::uint32_t kUnarmedFlag = 0x4;
+    const auto subclasses = db.table<schema::ItemSubClass>();
+    if (subclasses) {
+        for (const auto row : subclasses->get()) {
+            if (row.getUInt32(schema::ItemSubClass::kClassId) == kWeaponClass &&
+                (row.getUInt32(kUnarmedField) & kUnarmedFlag) != 0) {
+                out.unarmedWeaponIndex = row.getUInt32(schema::ItemSubClass::kSubClassId);
+            }
+        }
     }
     for (std::uint32_t i = file->recordCount(); i-- > 0;) {
         const auto row = file->record(i);
@@ -355,8 +370,8 @@ std::uint32_t weaponSpell(lua_State* L, const object::Object& player, int slot) 
     if (tables == nullptr) {
         return 0;
     }
-    // An empty slot uses 0x006337C0's unarmed subclass; an item of another class has no weapon spell at all.
-    std::size_t subclass = 0;
+    // An empty slot uses 0x006337C0's unarmed index; an item of another class has no weapon spell at all.
+    std::size_t subclass = tables->unarmedWeaponIndex;
     const auto* item = inventoryItem(L, player, slot);
     const auto row = item != nullptr ? itemRow(L, *item) : std::nullopt;
     if (item != nullptr) {
@@ -466,8 +481,8 @@ int unitResistance(lua_State* L) {
 
 // UnitAttackBothHands("unit") (orig: 0x00610450): for the active player or a unit it summoned, the client asks its
 // vtable +0x144 twice (hand 0 and 1): the player's 0x006E0C30 reads the weapon's skill and the whole points of
-// ratings 0 and 20/21; another unit's 0x00734FA0 answers level * 5, 0. Each hand is pushed as modifier, base, and
-// a negative sum is clamped by raising the base. 0 four times for any other unit or none.
+// ratings 0 and 20/21; another unit's 0x00734FA0 answers level * 5, 0. Each hand is pushed as base, modifier, and
+// a negative sum is clamped by raising the modifier. 0 four times for any other unit or none.
 int unitAttackBothHands(lua_State* L) {
     const auto* unit = unitArg(L, "Usage: UnitAttackBothHands(\"unit\")");
     const GameWorld* world = lua::worldOf(L);
@@ -481,8 +496,8 @@ int unitAttackBothHands(lua_State* L) {
         const WeaponSkill skill = self ? weaponSkill(L, *unit, kSlotMainHand + hand,
                                                      hand == 0 ? kRatingMainHandSkill : kRatingOffHandSkill, true)
                                        : WeaponSkill{.base = level(*unit) * 5, .modifier = 0};
-        pushNumber(L, skill.modifier);
         pushNumber(L, skill.base);
+        pushNumber(L, skill.modifier);
     }
     return 4;
 }

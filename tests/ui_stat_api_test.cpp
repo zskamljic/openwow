@@ -36,6 +36,7 @@ struct FakeWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
     const ow::db::Database* db = nullptr;
     std::uint32_t weaponSkillLine = 0; // what SkillLineAbility_Find would answer for a weapon's spell
+    std::unordered_map<std::uint32_t, std::uint32_t> skillLines; // a DBC test's per-spell skill lines
     std::unordered_map<std::uint32_t, ow::net::ItemStats> items; // the item cache TryOn reads
     std::vector<std::string> errors;                             // UI_ERROR_MESSAGE keys
 
@@ -71,7 +72,10 @@ struct FakeWorld : ow::ui::GameWorld {
     bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
     const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
     const ow::db::Database* database() const override { return db; }
-    std::uint32_t spellSkillLine(std::uint32_t) const override { return weaponSkillLine; }
+    std::uint32_t spellSkillLine(std::uint32_t spell) const override {
+        const auto it = skillLines.find(spell);
+        return it != skillLines.end() ? it->second : weaponSkillLine;
+    }
     const ow::net::ItemStats* item(std::uint32_t entry) const override {
         const auto it = items.find(entry);
         return it == items.end() ? nullptr : &it->second;
@@ -153,10 +157,10 @@ TEST_CASE("stats: weapon skill values add the skill, temporary bonus and rating 
     const auto both = weaponSkillValues(300, 5, 20, 21, true);
     CHECK(both.base == 300);
     CHECK(both.modifier == 46);
-    // Only UnitAttackBothHands raises the base when the sum is negative (0x00610450).
+    // Only UnitAttackBothHands raises the modifier to -base when the sum is negative (0x00610450).
     const auto clamped = weaponSkillValues(-10, 5, 0, 0, true);
-    CHECK(clamped.base == -5);
-    CHECK(clamped.modifier == 5);
+    CHECK(clamped.base == -10);
+    CHECK(clamped.modifier == 10);
     const auto unclamped = weaponSkillValues(-10, 5, 0, 0, false);
     CHECK(unclamped.base == -10);
     CHECK(unclamped.modifier == 5);
@@ -170,15 +174,15 @@ TEST_CASE("stats: UnitAttackBothHands and UnitRangedAttack read the skill slot")
     w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1, 162);
     w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1 + 1, 290);
     w.set(kPlayer, uf::PLAYER_SKILL_INFO_1_1 + 2, (10u << 16) | 5u);
-    // The modifiers come before the bases, once per hand (0x00610450); the ranged one is base, modifier.
-    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('player')}, ',')") == "5,300,5,300");
+    // Both hands push base then modifier (0x00610450), as does the ranged one (0x006107D0).
+    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('player')}, ',')") == "300,5,300,5");
     CHECK(ui.eval("out = table.concat({UnitRangedAttack('player')}, ',')") == "300,5");
     // An unrelated unit has no weapon skill; a unit we summoned answers level * 5 in the both-hands vtable,
     // but UnitRangedAttack requires a player.
     CHECK(ui.eval("out = table.concat({UnitAttackBothHands('target')}, ',')") == "0,0,0,0");
     CHECK(ui.eval("out = table.concat({UnitRangedAttack('target')}, ',')") == "0,0");
     w.setGuid(kWolf, uf::UNIT_FIELD_SUMMONEDBY, kPlayer);
-    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('target')}, ',')") == "0,60,0,60");
+    CHECK(ui.eval("out = table.concat({UnitAttackBothHands('target')}, ',')") == "60,0,60,0");
     CHECK(ui.eval("out = table.concat({UnitRangedAttack('target')}, ',')") == "0,0");
     CHECK(ui.eval("UnitAttackBothHands()").find("Usage: UnitAttackBothHands") != std::string::npos);
     CHECK(ui.eval("UnitRangedAttack()").find("Usage: UnitRangedAttack") != std::string::npos);
@@ -221,6 +225,42 @@ TEST_CASE("stats: HasPetUI answers for a pet with a pet number, twice for a hunt
     CHECK(ui.eval("local a, b = HasPetUI() out = tostring(a) .. ',' .. tostring(b)") == "1,nil"); // a warrior's
     w.set(kPlayer, uf::UNIT_FIELD_BYTES_0, 1u | (3u << 8) | (2u << 24));                          // a hunter
     CHECK(ui.eval("local a, b = HasPetUI() out = tostring(a) .. ',' .. tostring(b)") == "1,1");
+}
+
+TEST_CASE("stats: weapon skills with a weapon in each hand, against the client's DBC" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    StatUi ui;
+    auto& w = ui.world;
+    w.db = &db;
+    // Spell.dbc's first passive weapon rows: 201 (sword, skill 43) and 196 (axe, skill 44); 203 (unarmed,
+    // skill 162) is what ItemSubClass.dbc's flag-4 row gives an empty hand (0x006337C0).
+    w.skillLines = {{201, 43}, {196, 44}, {203, 162}};
+    const auto setSkill = [&](int slot, std::uint32_t skill, std::uint32_t value, std::uint32_t temporary) {
+        w.set(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + slot * 3), skill);
+        w.set(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + slot * 3 + 1), value);
+        w.set(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_SKILL_INFO_1_1 + slot * 3 + 2), temporary);
+    };
+    setSkill(0, 43, 300, 5);
+    setSkill(1, 44, 150, 0);
+    setSkill(2, 162, 1, 0);
+    const auto both = [&] { return ui.eval("out = table.concat({UnitAttackBothHands('player')}, ',')"); };
+    // Empty hands and an empty ranged slot all use the unarmed spell's skill line (spell 203, line 162).
+    CHECK(both() == "1,0,1,0");
+    CHECK(ui.eval("out = table.concat({UnitRangedAttack('player')}, ',')") == "1,0");
+    // Item 25 is a sword (class 2, subclass 7 -> spell 201); item 37 an axe (subclass 0 -> spell 196).
+    constexpr std::uint64_t kSword = 0xFF00000000000044ull;
+    constexpr std::uint64_t kAxe = 0xFF00000000000055ull;
+    w.add(kSword, ow::net::ObjectTypeId::Item);
+    w.set(kSword, uf::OBJECT_FIELD_ENTRY, 25);
+    w.add(kAxe, ow::net::ObjectTypeId::Item);
+    w.set(kAxe, uf::OBJECT_FIELD_ENTRY, 37);
+    w.setGuid(kPlayer, uf::PLAYER_FIELD_INV_SLOT_HEAD + 15 * 2, kSword);
+    w.setGuid(kPlayer, uf::PLAYER_FIELD_INV_SLOT_HEAD + 16 * 2, kAxe);
+    CHECK(both() == "300,5,150,0");
+    CHECK(ui.eval("out = table.concat({UnitRangedAttack('player')}, ',')") == "1,0");
 }
 
 TEST_CASE("stats: ratings and chances through the game tables, as the original answers" *
