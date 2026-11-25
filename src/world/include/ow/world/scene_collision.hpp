@@ -67,6 +67,7 @@ struct WmoCollision {
     std::vector<formats::WmoFog> fogs;
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f}; // of every group's vertices
     std::uint32_t ambientColor = 0;              // MOHD (BGRA)
+    std::uint32_t wmoId = 0;                     // MOHD +0x20, WMOAreaTable's field 1
     std::uint16_t rootFlags = 0;                 // MOHD
 
     WmoCollision() = default;
@@ -93,6 +94,14 @@ struct WmoEntityLink {
     std::uint32_t groupFlags = 0; // its MOGP flags
 };
 std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placement& at, const glm::dvec3& start);
+
+// The WMOAreaTable key of a linked group (WmoRenderer::areaLink).
+struct WmoAreaLink {
+    std::uint32_t wmoId = 0;   // MOHD +0x20
+    std::uint32_t nameSet = 0; // MODF's
+    std::int32_t groupId = 0;  // MOGP +0x38
+    bool interior = false;     // MOGP 0x8 clear
+};
 
 // Reads a WMO root and its groups for collision alone.
 std::expected<WmoCollision, std::string> loadWmoCollision(const vfs::FileSystem& fs, std::string_view path);
@@ -149,6 +158,9 @@ public:
     [[nodiscard]] bool hasTileAt(double x, double y) const;
     // The terrain surface at world (x, y); nullopt in a hole or where no tile is loaded.
     [[nodiscard]] std::optional<double> height(double x, double y) const;
+    // The AreaTable id of the chunk under world (x, y) (MCNK +0x34), nullopt where no tile is loaded (orig: the
+    // terrain answer of 0x0077FA00, through 0x007A0490).
+    [[nodiscard]] std::optional<std::uint32_t> areaAt(double x, double y) const;
     // The cells of the chunks under the box [lo, hi] around `origin`, four triangles each around the
     // cell's inner vertex (as formats::terrainHeight splits them), facing up.
     void collisionTriangles(const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
@@ -165,6 +177,7 @@ private:
         std::array<float, 3> position;
         std::array<float, formats::kChunkVertices> heights;
         std::uint16_t holes;
+        std::uint32_t areaId;
     };
     std::map<int, std::vector<Chunk>> m_tiles; // by TileCoord::key; 256 chunks, row-major (indexY, indexX)
     std::map<int, formats::AdtFile::FlightBounds> m_flightBounds; // by TileCoord::key, the tiles with MFBO

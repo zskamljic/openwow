@@ -55,3 +55,6 @@ endif()
 
 # --- Lua 5.1.5: vendored, because we patch it (see third_party/lua51/README.md) ----
 add_subdirectory(third_party/lua51)
+
+# --- dr_mp3: vendored single-header MP3 decoder (third_party/dr_libs/README.md; the user's choice, T-0127) ---
+add_subdirectory(third_party/dr_libs)

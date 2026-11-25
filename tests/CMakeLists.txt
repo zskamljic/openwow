@@ -2,6 +2,7 @@
 # and are skipped when it is unset, so the suite always runs on a bare checkout.
 add_executable(ow_tests
     main.cpp
+    sound_test.cpp
     item_rules_test.cpp
     item_use_test.cpp
     item_query_test.cpp
@@ -151,6 +152,6 @@ add_executable(ow_tests
     # SpellBar and its icon cache live in the executable, but the pet bar's cooldown rules are tested here.
     ../src/app/spell_bar.cpp
     ../src/app/icons.cpp)
-target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::client ow::formats ow::world ow::app ow::ui ow::lua51 storm doctest::doctest ZLIB::ZLIB)
+target_link_libraries(ow_tests PRIVATE ow::core ow::vfs ow::db ow::net ow::object ow::client ow::formats ow::world ow::app ow::ui ow::sound ow::lua51 storm doctest::doctest ZLIB::ZLIB)
 openwow_target_warnings(ow_tests)
 add_test(NAME ow_tests COMMAND ow_tests)

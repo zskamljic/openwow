@@ -115,6 +115,10 @@ public:
     // The WMOAreaTable lookup key under `player` (group index, placement's nameSet), nullopt outdoors; the same
     // link indoorMinimap uses (orig: FUN_0077fa00 @ 0x0077fa00, whose row lookup takes those two fields).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
+    // The WMOAreaTable key of the group `player` links to, indoors or out (MOHD's WMO id, the placement's nameSet,
+    // MOGP's group id; orig: 0x0077F160 -> 0x007A18D0, the rows 0x00990560 compares), and whether that group is
+    // interior (CMapEntityLink_IsInterior 0x007A1480); nullopt when it links to none.
+    [[nodiscard]] std::optional<WmoAreaLink> areaLink(const glm::dvec3& player) const;
     // Changes whenever a placement is added, removed or moved (a game object's link is redone then).
     std::uint64_t revision() const { return m_revision; }
     // Appends the collision triangles inside the box [lo, hi] around `origin` (World::collisionTriangles).

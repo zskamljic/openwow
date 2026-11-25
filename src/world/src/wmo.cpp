@@ -635,6 +635,26 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> WmoRenderer::zoneKey(cons
     return std::pair{static_cast<std::uint32_t>(link->group), best->nameSet};
 }
 
+std::optional<WmoAreaLink> WmoRenderer::areaLink(const glm::dvec3& player) const {
+    const Instance* best = nullptr;
+    std::optional<WmoEntityLink> link;
+    for (const auto& inst : m_instances) {
+        if (const auto l = wmoEntityLink(inst.model->collision, inst.placement, player);
+            l && (!link || l->z > link->z)) {
+            link = l;
+            best = &inst;
+        }
+    }
+    if (best == nullptr || !link) {
+        return std::nullopt;
+    }
+    const auto& wmo = best->model->collision;
+    return WmoAreaLink{.wmoId = wmo.wmoId,
+                       .nameSet = best->nameSet,
+                       .groupId = wmo.groups[link->group].wmoGroupId,
+                       .interior = link->indoors};
+}
+
 std::optional<double> WmoRenderer::floorBelow(const glm::dvec3& point) const {
     std::optional<double> best;
     for (const auto& inst : m_instances) {

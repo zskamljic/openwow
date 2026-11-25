@@ -234,6 +234,8 @@ public:
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
     // WMOAreaTable key under `player` (group, nameSet), nullopt outdoors (WmoRenderer::zoneKey).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
+    // The WMOAreaTable key of the WMO group under `player`, indoors or out (WmoRenderer::areaLink).
+    [[nodiscard]] std::optional<WmoAreaLink> wmoAreaLink(const glm::dvec3& player) const;
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const;          // M2Renderer::unitAnimationFinished
     std::uint32_t unitAnimationBehavior(std::uint32_t id) const; // M2Renderer::unitAnimationBehavior
@@ -337,6 +339,8 @@ public:
                                                    float maxDistance) const;
     // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
     std::optional<double> terrainHeight(double x, double y) const;
+    // The terrain chunk's AreaTable id at (x, y); nullopt where no tile is loaded (TerrainCollision::areaAt).
+    [[nodiscard]] std::optional<std::uint32_t> terrainAreaId(double x, double y) const { return m_ground.areaAt(x, y); }
     // The water surface under (x, y) - ADT MH2O and WMO MLIQ - `has == false` when there is none. The
     // player controller asks this every frame (T-0125).
     [[nodiscard]] LiquidSurface liquidSurfaceAt(const glm::dvec2& xz) const { return m_liquidGrid.surfaceAt(xz); }

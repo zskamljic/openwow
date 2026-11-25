@@ -9,6 +9,7 @@ add_subdirectory(client)
 add_subdirectory(formats)
 add_subdirectory(gx)
 add_subdirectory(world)
+add_subdirectory(sound)
 add_subdirectory(ui)
 add_subdirectory(app)
 

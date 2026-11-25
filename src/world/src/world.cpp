@@ -821,6 +821,8 @@ bool World::indoorMinimap(const glm::dvec3& player, float radius, std::vector<Wm
     return m_wmos->indoorMinimap(player, radius, out);
 }
 
+std::optional<WmoAreaLink> World::wmoAreaLink(const glm::dvec3& player) const { return m_wmos->areaLink(player); }
+
 std::optional<std::pair<std::uint32_t, std::uint32_t>> World::zoneKey(const glm::dvec3& player) const {
     return m_wmos->zoneKey(player);
 }

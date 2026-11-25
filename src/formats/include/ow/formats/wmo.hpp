@@ -112,6 +112,7 @@ struct WmoPortal {
 struct WmoRoot {
     std::uint32_t groupCount = 0;
     std::uint32_t ambientColor = 0; // BGRA
+    std::uint32_t wmoId = 0;        // MOHD +0x20: WMOAreaTable's field 1
     std::uint16_t flags = 0;
     std::vector<WmoMaterial> materials;
     std::vector<WmoGroupInfo> groups;
@@ -180,6 +181,7 @@ struct WmoGroup {
     std::vector<std::uint16_t> indices;
     std::vector<WmoBatch> batches;
     std::uint32_t groupLiquid = 0; // MOGP +0x34, see wmoLiquidType()
+    std::int32_t wmoGroupId = 0;   // MOGP +0x38: WMOAreaTable's field 3
     std::optional<WmoLiquid> liquid;
     std::uint16_t portalStart = 0, portalCount = 0; // range of WmoRoot::portalRefs
     std::array<std::uint8_t, 4> fogIds{};           // MOGP: WmoRoot::fogs this group blends in (0: none)

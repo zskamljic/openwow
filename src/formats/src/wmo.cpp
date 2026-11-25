@@ -240,6 +240,7 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
         } else if (c.magic == fourcc("MOHD")) {
             root.groupCount = core::readAt<std::uint32_t>(c.data, 4);
             root.ambientColor = core::readAt<std::uint32_t>(c.data, 28);
+            root.wmoId = core::readAt<std::uint32_t>(c.data, 32);
             root.flags = core::readAt<std::uint16_t>(c.data, 60);
             sawHeader = true;
         } else if (c.magic == fourcc("MOTX")) {
@@ -302,6 +303,7 @@ void readGroupHeader(WmoGroup& g, std::span<const std::uint8_t> d) {
         g.fogIds[k] = core::readAt<std::uint8_t>(d, 48 + k);
     }
     g.groupLiquid = core::readAt<std::uint32_t>(d, 52);
+    g.wmoGroupId = core::readAt<std::int32_t>(d, 56);
 }
 
 // MOBN: 16 bytes per BSP node.

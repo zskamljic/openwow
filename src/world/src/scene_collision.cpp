@@ -33,7 +33,7 @@ Placement placementToWorld(const std::array<float, 3>& position, const std::arra
 
 WmoCollision::WmoCollision(const formats::WmoRoot& root)
     : groupSlot(root.groupCount, -1), portalRefs(root.portalRefs), portals(root.portals),
-      portalVertices(root.portalVertices), fogs(root.fogs), ambientColor(root.ambientColor), rootFlags(root.flags) {}
+      portalVertices(root.portalVertices), fogs(root.fogs), ambientColor(root.ambientColor), wmoId(root.wmoId), rootFlags(root.flags) {}
 
 void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     if (index >= groupSlot.size()) {
@@ -49,6 +49,7 @@ void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     c.portalStart = group.portalStart;
     c.portalCount = group.portalCount;
     c.fogIds = group.fogIds;
+    c.wmoGroupId = group.wmoGroupId;
     c.positions = std::move(group.positions);
     c.indices = std::move(group.indices);
     c.bspNodes = std::move(group.bspNodes);
@@ -508,7 +509,7 @@ void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<Chunk> chunks(256);
     for (const auto& c : adt.chunks) {
         if (c.indexX < 16 && c.indexY < 16) {
-            chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes};
+            chunks[c.indexY * 16 + c.indexX] = {.position = c.position, .heights = c.heights, .holes = c.holes, .areaId = c.areaId};
         }
     }
     const int key = formats::TileCoord{.tx = tx, .ty = ty}.key();
@@ -615,6 +616,15 @@ std::optional<double> TerrainCollision::height(double x, double y) const {
     const auto& c = it->second[at.index()];
     const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
     return h ? std::optional<double>(*h) : std::nullopt;
+}
+
+std::optional<std::uint32_t> TerrainCollision::areaAt(double x, double y) const {
+    const auto at = formats::TileCoord::chunkAt(x, y);
+    const auto it = m_tiles.find(at.tile.key());
+    if (it == m_tiles.end()) {
+        return std::nullopt;
+    }
+    return it->second[at.index()].areaId;
 }
 
 namespace {
