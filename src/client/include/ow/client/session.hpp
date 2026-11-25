@@ -570,6 +570,8 @@ public:
     static constexpr std::size_t kPartySlots = 4;
     /// The four slots at 0x00BD1948: empty entries have guid 0. The array itself outlives every call.
     [[nodiscard]] std::span<const net::PartyMember> partyMembers() const { return m_party; }
+    /// SMSG_GROUP_LIST's raid flag, kept for the duplicate filter (the group macro conditions read it).
+    [[nodiscard]] bool partyIsRaid() const { return m_groupListWasRaid; }
     [[nodiscard]] std::size_t partyCount() const;
     [[nodiscard]] const net::PartyMember* partyMember(std::uint64_t guid) const;
     /// A member's record from SMSG_PARTY_MEMBER_STATS(_FULL) (orig: the group record 0x00513C30 the handler

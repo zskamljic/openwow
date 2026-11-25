@@ -135,6 +135,7 @@ public:
     void inviteToGroup(std::string_view name, std::uint32_t flags) override;
     void acceptGroup(std::uint32_t flags) override;
     [[nodiscard]] std::span<const net::PartyMember> partyMembers() const override;
+    [[nodiscard]] bool partyIsRaid() const override;
     [[nodiscard]] std::uint64_t partyLeader() const override;
     [[nodiscard]] std::uint8_t partyLootMethod() const override;
     [[nodiscard]] std::uint64_t partyLootMaster() const override;
@@ -199,6 +200,8 @@ public:
     [[nodiscard]] std::uint32_t cooldownChanges() const override;
     [[nodiscard]] std::uint32_t proficiency(std::uint8_t itemClass) const override;
     [[nodiscard]] const net::ItemStats* cachedItem(std::uint32_t entry) const override;
+    [[nodiscard]] std::string_view itemClassName(std::uint32_t itemClass) const override;
+    [[nodiscard]] std::string_view itemSubClassName(std::uint32_t itemClass, std::uint32_t subClass) const override;
     // Spells and action bars (T-0328): the HUD's SpellBar (its checks, cooldowns and spellbook) and the session.
     [[nodiscard]] double seconds(std::uint32_t clockMs) const override;
     [[nodiscard]] double combatLogTime(std::uint32_t clockMs) const override;
@@ -215,6 +218,7 @@ public:
     [[nodiscard]] bool petHasActionBar() const override;
     [[nodiscard]] int actionPage() const override;
     [[nodiscard]] int bonusBarOffset() const override;
+    [[nodiscard]] std::uint32_t movementFlags() const override;
     [[nodiscard]] std::uint32_t autoRepeatSpell() const override;
     [[nodiscard]] std::uint32_t autoRangedPending() const override;
     [[nodiscard]] std::optional<ui::MacroView> macro(std::uint32_t id) const override;

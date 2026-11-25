@@ -8,6 +8,7 @@
 #include "ow/ui/chat.hpp"
 #include "ow/ui/combat_log.hpp"
 #include "ow/ui/gossip_frame.hpp"
+#include "ow/ui/input.hpp"
 #include "ow/ui/input_control.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/loot_frame.hpp"
@@ -400,6 +401,10 @@ public:
         std::vector<PendingEquip> pendingEquips;
         /// The movement keys the bindings press (input_control.hpp, movement_api.cpp); the host's player reads them.
         InputControl input;
+        /// The modifier keys currently held (0x005EF040's keyboard state) and the last mouse button pressed
+        /// (0x005EF0D0's g_simpleTop +0x1234 / DAT_00BEAF48), read by the macro conditions.
+        KeyModifiers modifiers;
+        MouseButton lastButton = MouseButton::Left;
         /// The minimap's settings (minimap.hpp, docs/re/minimap.md): the outdoor and indoor zooms (orig: 0x00AF4E4C,
         /// 0x00AF4E50, the minimapZoom and minimapInsideZoom CVars' at world load), whether we are indoors (orig:
         /// 0x00D39434, set by the host each frame) and the mask every Minimap draws through (orig: 0x00BEBA30,

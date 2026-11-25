@@ -51,6 +51,8 @@ public:
     // button goes NORMAL again and clicks when the mouse is still on it. `doubleClick`: the second click of a
     // double click (OnDoubleClick when it has one). True when a frame held the mouse or is under it.
     bool mouseUp(MouseButton button, bool doubleClick = false);
+    // The modifiers the host's keyboard state holds now, as the macro conditions read them (0x005EF040).
+    void setModifiers(KeyModifiers modifiers);
     // A key by the client's name ("ENTER", "TAB", "ESCAPE", "BACKSPACE", "LEFT", "A", ...) with the modifiers
     // held. True when a frame took it; an edit box with ignoreArrows leaves an arrow pressed without Alt.
     bool keyDown(std::string_view key, KeyModifiers modifiers = {});

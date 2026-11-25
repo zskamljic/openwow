@@ -190,12 +190,26 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
     parses its leading digits and the function's value is compared with that number; without one, a nonzero value
     passes. All records must pass (the loop stops at the first failure); zero records pass. The unit range is
     returned for the action's +0x578/+0x57C.
-  - **Ours** (`macro::compileConditions`/`macro::conditionTest`): all names, aliases, units, arguments, negation
-    and the AND are implemented with doctests. Only the `combat` fact is answered, from the player's or its pet's
-    UNIT_FIELD_FLAGS 0x80000 (0x005EF710; the pet is our charm else summon guid); every other condition stays
-    Unknown and leaves the icon's question mark as before. Follow-ups: the remaining 32 table functions' facts,
-    `SecureCmdOptionParse`'s second Lua result (the unit, 0x00564AE0: `value, unit` or `nil`), and passing the
-    option's unit into Macro_Resolve's +0x578/+0x57C.
+  - **Ours** (`macro::compileConditions`/`macro::conditionTest`, `macro_facts.cpp`, T-0509): all names, aliases,
+    units, arguments, negation and the AND are implemented with doctests. `macroFacts()` answers the table's
+    conditions from the state the client's functions read: combat from the player's/pet's UNIT_FIELD_FLAGS
+    0x80000 (0x005EF710); exists/help/harm/dead from the resolved unit's object and `canAssist`/`canAttack`
+    (0x005EED70/0x005EF7B0/0x005EF830/0x005EF8B0); party/raid/group from SMSG_GROUP_LIST's party and raid flag
+    (0x005EEDE0/0x005EEE20/0x005EEED0); indoors/outdoors from the minimap's indoor flag (0x005EF980/0x005EF9E0);
+    swimming/flying/mounted/stealth from the mover's flags, UNIT_FIELD_FLAGS and UNIT_FIELD_BYTES_1 byte 2's creep
+    bit (0x005EFA40/0x005EFAA0/0x005EFB00/0x005EFB70); stance/form from the active form (0x005EEFB0); pet from
+    the charm/summon's display name (0x005EFBD0); modifier/button from the host's keyboard and last click
+    (0x005EF040/0x005EF0D0); actionbar from the 1-based action page (0x005EF200); bonusbar from the bonus offset
+    (0x005EF270); equipped/worn from the worn items' class/subclass names (0x005EFD70 -> 0x00517740; the
+    equipment-location names at g_equipLocationNames 0x00AC7FD8); channeling from the player's channel
+    (0x005EFEB0); spec from the active talent spec + 1 (0x005EF2E0, DAT_00C20FF4); vehicleui/unithasvehicleui
+    from VehicleSeat.dbc flag 0x20000000 (0x005EF430/0x005EF470); cursor from the cursor's type (0x005EF490).
+    Numeric arguments compare as 0x005EEB00's leading digits. Facts whose source is not modelled (e.g. zone
+    flyable) stay false where the client's state is absent; no condition is guessed true. `Script_SecureCmdOptionParse`
+    (0x00564AE0) is registered and returns `(value, unit)` — `nil` for an absent unit, no results when nothing
+    picks — with 0x005EF5C0's outUnit copied only by an all-pass test. The 35 answers in
+    `.re-cache/T-0505/orig.txt` are a doctest fixture. Still not modelled: passing the option's unit into
+    Macro_Resolve's +0x578/+0x57C.
   - **The target** (0x005650C0; +0x568 item, +0x564 spell, +0x56C the spell is the pet's, +0x578/+0x57C the
     option's unit; returns whether they changed): the first kept line whose option picks something non-empty (a
     line without '[' always does) decides. /castrandom takes the first of its comma list; /castsequence asks the

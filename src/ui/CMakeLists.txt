@@ -46,6 +46,7 @@ add_library(ow_ui STATIC
     src/merchant_frame.cpp
     src/minimap.cpp
     src/macro_resolve.cpp
+    src/macro_facts.cpp
     src/script_vm.cpp
     src/quest_text.cpp
     src/spell_text.cpp

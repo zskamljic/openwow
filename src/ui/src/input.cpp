@@ -146,7 +146,10 @@ void InputRouter::mouseMove(float x, float y) {
 // orig: CSimpleTop_OnMouseDown @ 0x00495470, CSimpleButton_OnMouseDown @ 0x0096FA80 (docs/re/ui.md): the frame
 // holding the mouse takes every press until all buttons are up, else the mouse's frame comes to hold it; a
 // button pushes and clicks only with the mouse on it, so a second press moved off the button does neither.
+void InputRouter::setModifiers(KeyModifiers modifiers) { m_script->environment().modifiers = modifiers; }
+
 bool InputRouter::mouseDown(MouseButton button) {
+    m_script->environment().lastButton = button;
     m_held |= buttonBit(button);
     Frame* frame = m_pressed != nullptr ? m_pressed : m_hovered;
     if (frame == nullptr) {
@@ -222,6 +225,7 @@ void InputRouter::click(Frame& button, MouseButton mouse, bool down, bool double
 }
 
 bool InputRouter::keyDown(std::string_view key, KeyModifiers modifiers) {
+    setModifiers(modifiers);
     if (Frame* edit = m_script->focus()) {
         return editKey(*edit, key, modifiers);
     }

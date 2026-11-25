@@ -9,6 +9,7 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/input.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/ui/load_log.hpp"
 #include "ow/ui/widget.hpp"
@@ -16,6 +17,7 @@
 
 #include <doctest/doctest.h>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -136,6 +138,130 @@ TEST_CASE("game API: the pure functions") {
     // from 1, and %F is %f.
     CHECK(ui.eval(R"(out = string.format("%2$s-%1$s %s|%5.2F|%d", "a", "b", 3.14159, 7))") == "b-a b| 3.14|7");
     CHECK(ui.eval(R"(out = format("%1$d%%", 42))") == "42%");
+}
+
+namespace {
+
+namespace uf = ow::net::uf;
+
+// The captured character (T-0509): no target, group, form or pet, a staff and a cloth chest equipped,
+// outdoors, in the first talent spec. ItemClass/ItemSubClass names are the DBC rows 0x00517740 reads.
+struct MacroWorld : ow::ui::GameWorld {
+    static constexpr std::uint64_t kPlayer = 0x11, kStaff = 0x4000000000000101ull,
+                                   kCloth = 0x4000000000000102ull;
+    ow::object::ObjectManager manager;
+    std::map<std::uint32_t, ow::net::ItemStats> cache;
+
+    MacroWorld() {
+        auto add = [this](std::uint64_t guid, ow::net::ObjectTypeId type) {
+            ow::net::UpdateBlock create;
+            create.type = ow::net::UpdateType::CreateObject2;
+            create.guid = guid;
+            create.objectType = type;
+            manager.apply(create);
+        };
+        auto set = [this](std::uint64_t guid, std::uint16_t field, std::uint32_t value) {
+            manager.find(guid)->setField(field, value);
+        };
+        auto setGuid = [set](std::uint64_t guid, std::uint16_t field, std::uint64_t value) {
+            set(guid, field, static_cast<std::uint32_t>(value));
+            set(guid, static_cast<std::uint16_t>(field + 1), static_cast<std::uint32_t>(value >> 32));
+        };
+        add(kPlayer, ow::net::ObjectTypeId::Player);
+        set(kPlayer, uf::UNIT_FIELD_HEALTH, 100);
+        add(kStaff, ow::net::ObjectTypeId::Item);
+        add(kCloth, ow::net::ObjectTypeId::Item);
+        set(kStaff, uf::OBJECT_FIELD_ENTRY, 100);
+        set(kCloth, uf::OBJECT_FIELD_ENTRY, 101);
+        setGuid(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + (2 * 15)), kStaff);
+        setGuid(kPlayer, static_cast<std::uint16_t>(uf::PLAYER_FIELD_INV_SLOT_HEAD + (2 * 4)), kCloth);
+        auto item = [this](std::uint32_t entry, std::uint32_t itemClass, std::uint32_t subClass,
+                           std::uint32_t inventoryType) {
+            ow::net::ItemStats stats;
+            stats.entry = entry;
+            stats.found = true;
+            stats.itemClass = itemClass;
+            stats.subClass = subClass;
+            stats.inventoryType = inventoryType;
+            cache[entry] = stats;
+        };
+        item(100, 2, 10, 17); // a staff: weapon / staves / INVTYPE_2HWEAPON
+        item(101, 4, 0, 5);   // a cloth chest: armor / cloth / INVTYPE_CHEST
+    }
+    [[nodiscard]] const ow::object::ObjectManager& objects() const override { return manager; }
+    [[nodiscard]] std::uint64_t player() const override { return kPlayer; }
+    [[nodiscard]] std::uint64_t target() const override { return 0; }
+    [[nodiscard]] std::uint64_t focus() const override { return 0; }
+    [[nodiscard]] std::uint64_t mouseover() const override { return 0; }
+    [[nodiscard]] std::string_view name(const ow::object::Object&) const override { return {}; }
+    [[nodiscard]] int reaction(const ow::object::Object&, const ow::object::Object&) const override { return 4; }
+    [[nodiscard]] bool canAttack(const ow::object::Object&, const ow::object::Object&) const override {
+        return false;
+    }
+    [[nodiscard]] const ow::net::CreatureName* creature(const ow::object::Object&) const override {
+        return nullptr;
+    }
+    [[nodiscard]] int talentSpec() const override { return 0; } // "[spec:1]" passes
+    [[nodiscard]] const ow::net::ItemStats* cachedItem(std::uint32_t entry) const override {
+        const auto it = cache.find(entry);
+        return it != cache.end() ? &it->second : nullptr;
+    }
+    [[nodiscard]] std::string_view itemClassName(std::uint32_t itemClass) const override {
+        return itemClass == 2 ? "Weapon" : itemClass == 4 ? "Armor" : "";
+    }
+    [[nodiscard]] std::string_view itemSubClassName(std::uint32_t itemClass, std::uint32_t subClass) const override {
+        return itemClass == 2 && subClass == 10 ? "Staves" : itemClass == 4 && subClass == 0 ? "Cloth" : "";
+    }
+};
+
+} // namespace
+
+// T-0509: the 35 answers the original client gave in .re-cache/T-0505/orig.txt. Each is the (value, unit)
+// pair Script_SecureCmdOptionParse 0x00564AE0 pushes.
+TEST_CASE("game API: SecureCmdOptionParse answers the client's captured conditions") {
+    GameUi ui;
+    MacroWorld world;
+    ui.script->environment().world = &world;
+    const std::pair<std::string_view, std::string_view> captured[]{
+        {"[combat]", "b nil"},       {"[nocombat]", "a nil"},
+        {"[mod:shift]", "b nil"},    {"[target=player]", "a player"},
+        {"[@player,dead]", "b nil"}, {"[harm]", "b nil"},
+        {"[help]", "b nil"},         {"[exists]", "b nil"},
+        {"[stance:0]", "a nil"},     {"[mounted]", "b nil"},
+        {"[swimming]", "b nil"},     {"[flying]", "b nil"},
+        {"[indoors]", "b nil"},      {"[outdoors]", "a nil"},
+        {"[group]", "b nil"},        {"[pet]", "b nil"},
+        {"[equipped:Staves]", "a nil"}, {"[channeling]", "b nil"},
+        {"[stealth]", "b nil"},      {"[button:2]", "b nil"},
+        {"[actionbar:1]", "a nil"},  {"[bar:2]", "b nil"},
+        {"[spec:1]", "a nil"},       {"[unithasvehicleui]", "b nil"},
+        {"[vehicleui]", "b nil"},    {"[form:1]", "b nil"},
+        {"[nomod]", "a nil"},        {"[modifier]", "b nil"},
+        {"[party]", "b nil"},        {"[raid]", "b nil"},
+        {"[dead]", "b nil"},         {"[flyable]", "b nil"},
+        {"[worn:Cloth]", "a nil"},   {"[]", "a nil"},
+        {"", "a nil"},
+    };
+    for (const auto& [condition, expected] : captured) {
+        CAPTURE(condition);
+        const std::string code = "local a, b = SecureCmdOptionParse('" + std::string(condition) +
+                                 " a; b') out = tostring(a) .. ' ' .. tostring(b)";
+        CHECK(ui.eval(code) == expected);
+    }
+    // The keyboard and the last click are the only two facts the host feeds from its input (0x005EF040/0x005EF0D0).
+    ui.script->environment().modifiers = {.shift = true};
+    ui.script->environment().lastButton = ow::ui::MouseButton::Right;
+    CHECK(ui.eval("local a, b = SecureCmdOptionParse('[mod:shift] a; b') out = tostring(a) .. ' ' .. tostring(b)") ==
+          "a nil");
+    CHECK(ui.eval("local a, b = SecureCmdOptionParse('[button:2] a; b') out = tostring(a) .. ' ' .. tostring(b)") ==
+          "a nil");
+    CHECK(ui.eval("local a, b = SecureCmdOptionParse('[mod:shift][button:2] a; b') out = tostring(a) .. ' ' "
+                  ".. tostring(b)") == "a nil");
+    // No option picks: the client's function returns no results, so both locals are nil.
+    CHECK(ui.eval("local a, b = SecureCmdOptionParse('[exists] a; [help] b') out = tostring(a) .. ' ' "
+                  ".. tostring(b)") == "nil nil");
+    CHECK(ui.eval(R"(out = tostring(select(2, pcall(SecureCmdOptionParse, {}))))")
+              .find(R"(Usage: SecureCmdOptionParse("options"))") != std::string::npos);
 }
 
 TEST_CASE("game API: GetText uses the client's suffix lookup order (orig 0x0081B720)") {

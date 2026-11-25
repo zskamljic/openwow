@@ -76,6 +76,14 @@ std::optional<ui::MouseButton> uiMouseButton(std::uint8_t button) {
 }
 
 bool feedUi(ui::InputRouter& input, SDL_Window* window, const ui::Screen& screen, const SDL_Event& event) {
+    // The macro's modifier condition reads the key state even when the frame does not take the event.
+    if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+        input.setModifiers({
+            .shift = (event.key.mod & SDL_KMOD_SHIFT) != 0,
+            .ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0,
+            .alt = (event.key.mod & SDL_KMOD_ALT) != 0,
+        });
+    }
     switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION: {
         // Window coordinates, y down, into UI units, y up.

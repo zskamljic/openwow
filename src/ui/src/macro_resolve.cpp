@@ -256,11 +256,11 @@ int numericArgument(std::span<const std::string_view> arguments) {
     return arguments.empty() ? 0 : number(arguments.front());
 }
 
-ConditionTest conditionTest(const ConditionFacts& facts) {
+UnitConditionTest conditionTestWithUnit(const ConditionFacts& facts) {
     return [facts](std::string_view conditions) {
         const std::optional<Conditions> compiled = compileConditions(conditions);
         if (!compiled) {
-            return Test::Unknown;
+            return TestResult{}; // GameError 0x23E: the client never gets here
         }
         for (const ConditionTerm& term : compiled->terms) {
             if (term.condition == Condition::Always) {
@@ -269,14 +269,20 @@ ConditionTest conditionTest(const ConditionFacts& facts) {
             const std::optional<bool> value =
                 facts(term.condition, compiled->unit, std::span<const std::string_view>(term.arguments));
             if (!value) {
-                return Test::Unknown;
+                return TestResult{.value = Test::Unknown, .unit = compiled->unit};
             }
             if (*value == term.negated) {
-                return Test::False;
+                return TestResult{.value = Test::False, .unit = compiled->unit};
             }
         }
-        return Test::True;
+        // 0x005EF5C0 copies the unit range to outUnit also with zero conditions.
+        return TestResult{.value = Test::True, .unit = compiled->unit};
     };
+}
+
+ConditionTest conditionTest(const ConditionFacts& facts) {
+    const UnitConditionTest withUnit = conditionTestWithUnit(facts);
+    return [withUnit](std::string_view conditions) { return withUnit(conditions).value; };
 }
 
 // orig: 0x00565C40 (docs/re/action-bar.md "A macro's spell and item").
@@ -306,15 +312,17 @@ Parsed parse(std::string_view body, const CommandOf& commandOf) {
 }
 
 // orig: 0x005F0DF0. `start` is where the option's value begins: the option's start, or just after its last ']'.
-Pick selectOption(std::string_view text, const ConditionTest& test) {
+template <typename TestFn> Pick selectOptionImpl(std::string_view text, const TestFn& test) {
     std::size_t start = 0;
     bool groups = false; // the option has a "[...]" group
     bool passed = false; // one of its groups passed (the rest are not tested)
     std::size_t at = 0;
+    // 0x00564AE0 gives CmdOption_Select one outUnit range for the whole string: every group it tests overwrites it.
+    std::string_view unit;
     while (true) {
         if (at >= text.size() || text[at] == ';') {
             if (!groups || passed) {
-                return {.value = trim(text.substr(start, at - start))};
+                return Pick{.unknown = false, .value = trim(text.substr(start, at - start)), .unit = unit};
             }
             if (at >= text.size()) {
                 return {};
@@ -337,16 +345,31 @@ Pick selectOption(std::string_view text, const ConditionTest& test) {
             ++close;
         }
         if (!passed) {
-            switch (test(trim(text.substr(open, close - open)))) {
-            case Test::True: passed = true; break;
+            const TestResult result = test(trim(text.substr(open, close - open)));
+            switch (result.value) {
+            case Test::True:
+                // 0x005EF5C0 writes outUnit only when every condition passes; a failing group leaves it alone.
+                unit = result.unit;
+                passed = true;
+                break;
             case Test::False: break;
-            case Test::Unknown: return {.unknown = true, .value = std::nullopt};
+            case Test::Unknown: return Pick{.unknown = true, .value = std::nullopt, .unit = unit};
             }
         }
         start = std::min(close + 1, text.size()); // past the end without a ']': an empty value
         groups = true;
         at = start;
     }
+}
+
+Pick selectOptionWithUnit(std::string_view text, const UnitConditionTest& test) {
+    return selectOptionImpl(text, test);
+}
+
+Pick selectOption(std::string_view text, const ConditionTest& test) {
+    return selectOptionImpl(text, [&test](std::string_view conditions) {
+        return TestResult{.value = test(conditions), .unit = {}};
+    });
 }
 
 // orig: 0x005650C0.

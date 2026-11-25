@@ -10,6 +10,7 @@
 /// exists), so do we, through FrameScript::Environment::character. docs/re/ui.md "The in-game API".
 
 #include "lua_helpers.hpp"
+#include "macro_facts.hpp"
 #include "ow/ui/bindings.hpp"
 
 #include "ow/core/cvar.hpp"
@@ -1657,6 +1658,23 @@ int expandAllFactionHeaders(lua_State* L) {
     return 0;
 }
 
+// orig: 0x00564AE0. The value and the group's unit (0x005F0DF0's two ranges), or no results when no option picks.
+int secureCmdOptionParse(lua_State* L) {
+    const char* options = lua::checkString(L, 1, R"(Usage: SecureCmdOptionParse("options"))");
+    const auto facts = macroFacts(owner(L), lua::worldOf(L));
+    const macro::Pick pick = macro::selectOptionWithUnit(options, macro::conditionTestWithUnit(facts));
+    if (pick.unknown || !pick.value) {
+        return 0;
+    }
+    lua::pushString(L, *pick.value);
+    if (pick.unit.empty()) {
+        lua_pushnil(L);
+    } else {
+        lua::pushString(L, pick.unit);
+    }
+    return 2;
+}
+
 constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "InviteUnit", .func = inviteUnit},
     {.name = "AcceptGroup", .func = acceptGroup},
@@ -1667,6 +1685,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "ForceQuit", .func = forceQuit},
     // the client
     {.name = "GetText", .func = getText}, // orig: 0x0081B720
+    {.name = "SecureCmdOptionParse", .func = secureCmdOptionParse}, // orig: 0x00564AE0
     {.name = "GetCVar", .func = getCVar},
     {.name = "GetCVarBool", .func = getCVarBool},
     {.name = "GetCVarDefault", .func = getCVarDefault},

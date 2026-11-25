@@ -50,7 +50,13 @@ using CommandOf = std::function<std::optional<Command>(std::string_view word)>;
 
 /// What a "[conditions]" group's test gives (orig: 0x005EF5C0 over the conditions table 0x00AD1560).
 enum class Test : std::uint8_t { False, True, Unknown };
+/// The test and the group's unit range (0x005EF5C0's outUnit, kept even when no condition asks a fact).
+struct TestResult {
+    Test value = Test::Unknown;
+    std::string_view unit;
+};
 using ConditionTest = std::function<Test(std::string_view conditions)>;
+using UnitConditionTest = std::function<TestResult(std::string_view conditions)>;
 
 /// The condition functions of the table 0x00AD1560, indexed by the names at 0x00AD14D8. Aliases share an entry,
 /// as they do in the client (mod/modifier, btn/button, bar/actionbar, worn/equipped, form/stance).
@@ -114,6 +120,8 @@ using ConditionFacts = std::function<std::optional<bool>(Condition condition, st
 /// orig: 0x005EF5C0. The facts behind a ConditionTest: AND over the terms, each flipped by its "no"; False and
 /// Unknown stop the test where the client's does. An empty group passes without asking the facts.
 [[nodiscard]] ConditionTest conditionTest(const ConditionFacts& facts);
+/// The same as conditionTest, also returning the group's unit as 0x005EF5C0's outUnit does.
+[[nodiscard]] UnitConditionTest conditionTestWithUnit(const ConditionFacts& facts);
 
 /// orig: 0x005F0DF0. The option `text` picks: options split at ';', each "[a] [b] value" or a bare value; the first
 /// whose groups have one that passes (or that has none) gives its value, trimmed. nullopt when none does - and when
@@ -121,8 +129,11 @@ using ConditionFacts = std::function<std::optional<bool>(Condition condition, st
 struct Pick {
     bool unknown = false;
     std::optional<std::string_view> value;
+    std::string_view unit; ///< the selected group's outUnit; empty for an option without a group
 };
 [[nodiscard]] Pick selectOption(std::string_view text, const ConditionTest& test);
+/// As selectOption, keeping the outUnit that Script_SecureCmdOptionParse pushes as its second result.
+[[nodiscard]] Pick selectOptionWithUnit(std::string_view text, const UnitConditionTest& test);
 
 /// The lookups 0x005650C0 makes.
 struct Lookups {

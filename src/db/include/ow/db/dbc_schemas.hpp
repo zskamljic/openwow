@@ -1055,6 +1055,7 @@ struct ItemClass {
     static constexpr std::uint32_t kRecordSize = 80;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4; ///< localised name (17 uint32 fields)
 };
 
 /// ItemCondExtCosts.dbc — 1163 records, 4 fields, 16 bytes/record.
@@ -1197,6 +1198,7 @@ struct ItemSubClass {
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kClassId = 0;
     static constexpr std::uint32_t kSubClassId = 4;
+    static constexpr std::uint32_t kName = 8; ///< localised name (17 uint32 fields)
     static constexpr std::uint32_t kDisplayFlags = 20; ///< 0x4: a bag counting what it holds (soul bag, quiver, pouch)
 };
 

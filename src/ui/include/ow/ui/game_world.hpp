@@ -521,6 +521,12 @@ public:
     [[nodiscard]] virtual const net::ItemStats* item(std::uint32_t /*entry*/) const { return nullptr; }
     /// The item cache's record without asking the server for a missing one (GetItemInfo).
     [[nodiscard]] virtual const net::ItemStats* cachedItem(std::uint32_t /*entry*/) const { return nullptr; }
+    /// ItemClass.dbc / ItemSubClass.dbc's localized names (0x00517740, the [equipped]/[worn] conditions).
+    [[nodiscard]] virtual std::string_view itemClassName(std::uint32_t /*itemClass*/) const { return {}; }
+    [[nodiscard]] virtual std::string_view itemSubClassName(std::uint32_t /*itemClass*/,
+                                                            std::uint32_t /*subClass*/) const {
+        return {};
+    }
     /// ItemDisplayInfo's inventory icon for `displayId` ("INV_Misc_Pelt_Wolf_01"); empty for none.
     [[nodiscard]] virtual std::string itemIcon(std::uint32_t /*displayId*/) const { return {}; }
     /// CMSG_LOOT_MONEY / CMSG_AUTOSTORE_LOOT_ITEM (the server's table slot) / CMSG_LOOT_RELEASE.
@@ -569,6 +575,8 @@ public:
     [[nodiscard]] virtual std::uint8_t partyLootMethod() const { return 3; }
     [[nodiscard]] virtual std::uint64_t partyLootMaster() const { return 0; }
     [[nodiscard]] virtual std::uint8_t partyLootThreshold() const { return 2; }
+    /// SMSG_GROUP_LIST's raid flag (0x005EEED0's group condition; Session's groupListWasRaid).
+    [[nodiscard]] virtual bool partyIsRaid() const { return false; }
     [[nodiscard]] virtual std::vector<net::GroupEvent> takeGroupEvents() { return {}; }
     [[nodiscard]] virtual std::vector<std::uint64_t> takeGroupTargetClears() { return {}; }
     /// SMSG_LOOT_LIST's looters of a unit (unit +0xC40, +0xC48); nullopt when none arrived for it.
@@ -736,6 +744,12 @@ public:
     /// The action page (1..6) and the bonus bar offset (the form's, 0 for none); setActionPage takes 1..6.
     [[nodiscard]] virtual int actionPage() const { return 1; }
     [[nodiscard]] virtual int bonusBarOffset() const { return 0; }
+    /// The mover's flags (orig: 0x005EFA40 reads +0xA30's Swimming bit, 0x005EFAA0 reads the mover +0x44's
+    /// Flying bit); the host's local mover until the other units' movers are modelled.
+    [[nodiscard]] virtual std::uint32_t movementFlags() const { return 0; }
+    /// The active talent spec's 0-based index (orig: DAT_00C20FF4 in 0x005EF2E0); -1 before talent data
+    /// is loaded, so the condition answers 0 and no "[spec:1]" picks until then.
+    [[nodiscard]] virtual int talentSpec() const { return -1; }
     /// The macro with this id (an action of type 0x40 names it), nothing for one we don't have.
     [[nodiscard]] virtual std::optional<MacroView> macro(std::uint32_t /*id*/) const { return std::nullopt; }
     /// The auto-repeat spell we are shooting (Auto Shot, Shoot), 0 for none (orig: 0x00D397D0).

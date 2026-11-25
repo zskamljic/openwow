@@ -319,6 +319,7 @@ std::vector<ui::LootRollNoticeView> HudWorld::takeLootRollNotices() {
 void HudWorld::inviteToGroup(std::string_view name, std::uint32_t flags) { m_session->inviteToGroup(name, flags); }
 void HudWorld::acceptGroup(std::uint32_t flags) { m_session->acceptGroup(flags); }
 std::span<const net::PartyMember> HudWorld::partyMembers() const { return m_session->partyMembers(); }
+bool HudWorld::partyIsRaid() const { return m_session->partyIsRaid(); }
 std::uint64_t HudWorld::partyLeader() const { return m_session->partyLeader(); }
 std::uint8_t HudWorld::partyLootMethod() const { return m_session->partyLootMethod(); }
 std::uint64_t HudWorld::partyLootMaster() const { return m_session->partyLootMaster(); }
@@ -788,6 +789,36 @@ std::uint32_t HudWorld::proficiency(std::uint8_t itemClass) const {
     return it != known.end() ? it->second : 0;
 }
 const net::ItemStats* HudWorld::cachedItem(std::uint32_t entry) const { return m_session->cachedItemStats(entry); }
+
+// orig: 0x00517740's localized item class and subclass names, used by [equipped]/[worn] (T-0509).
+std::string_view HudWorld::itemClassName(std::uint32_t itemClass) const {
+    if (m_db == nullptr) {
+        return {};
+    }
+    const auto classes = m_db->table<db::schema::ItemClass>();
+    if (!classes) {
+        return {};
+    }
+    const auto row = classes->get().find(itemClass);
+    return row ? row->getLocString(db::schema::ItemClass::kName) : std::string_view{};
+}
+std::string_view HudWorld::itemSubClassName(std::uint32_t itemClass, std::uint32_t subClass) const {
+    if (m_db == nullptr) {
+        return {};
+    }
+    const auto subclasses = m_db->table<db::schema::ItemSubClass>();
+    if (!subclasses) {
+        return {};
+    }
+    for (const auto& row : subclasses->get()) {
+        if (row.getUInt32(db::schema::ItemSubClass::kClassId) == itemClass &&
+            row.getUInt32(db::schema::ItemSubClass::kSubClassId) == subClass) {
+            return row.getLocString(db::schema::ItemSubClass::kName);
+        }
+    }
+    return {};
+}
+
 void HudWorld::autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) {
     m_session->autoStoreBagItem(srcBag, srcSlot, dstBag);
 }
@@ -1031,6 +1062,8 @@ bool HudWorld::petHasActionBar() const {
 
 int HudWorld::actionPage() const { return m_hud->spellBar().page(); }
 int HudWorld::bonusBarOffset() const { return m_hud->spellBar().bonusOffset(); }
+// orig: 0x005EFA40 (+0xA30 Swimming) and 0x005EFAA0 (the mover +0x44 Flying): both read our local mover.
+std::uint32_t HudWorld::movementFlags() const { return m_session->moverFlags(); }
 std::uint32_t HudWorld::autoRepeatSpell() const { return m_session->autoRepeat(); }
 std::uint32_t HudWorld::autoRangedPending() const { return m_session->autoRangedPending(); }
 
