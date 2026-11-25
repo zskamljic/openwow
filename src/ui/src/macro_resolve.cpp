@@ -311,6 +311,8 @@ Parsed parse(std::string_view body, const CommandOf& commandOf) {
     return parsed;
 }
 
+namespace {
+
 // orig: 0x005F0DF0. `start` is where the option's value begins: the option's start, or just after its last ']'.
 template <typename TestFn> Pick selectOptionImpl(std::string_view text, const TestFn& test) {
     std::size_t start = 0;
@@ -362,14 +364,13 @@ template <typename TestFn> Pick selectOptionImpl(std::string_view text, const Te
     }
 }
 
-Pick selectOptionWithUnit(std::string_view text, const UnitConditionTest& test) {
-    return selectOptionImpl(text, test);
-}
+} // namespace
+
+Pick selectOptionWithUnit(std::string_view text, const UnitConditionTest& test) { return selectOptionImpl(text, test); }
 
 Pick selectOption(std::string_view text, const ConditionTest& test) {
-    return selectOptionImpl(text, [&test](std::string_view conditions) {
-        return TestResult{.value = test(conditions), .unit = {}};
-    });
+    return selectOptionImpl(
+        text, [&test](std::string_view conditions) { return TestResult{.value = test(conditions), .unit = {}}; });
 }
 
 // orig: 0x005650C0.

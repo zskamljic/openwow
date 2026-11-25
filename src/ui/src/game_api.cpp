@@ -1684,7 +1684,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "ForceLogout", .func = forceLogout},
     {.name = "ForceQuit", .func = forceQuit},
     // the client
-    {.name = "GetText", .func = getText}, // orig: 0x0081B720
+    {.name = "GetText", .func = getText},                           // orig: 0x0081B720
     {.name = "SecureCmdOptionParse", .func = secureCmdOptionParse}, // orig: 0x00564AE0
     {.name = "GetCVar", .func = getCVar},
     {.name = "GetCVarBool", .func = getCVarBool},
