@@ -168,17 +168,20 @@ struct MoveState {
     // This frame the ascend key was let go that had jumped out of the water and was held through the fall back in:
     // the original's AscendStop still sends MSG_MOVE_STOP_ASCEND (capture 2026-11-02-204223, 306.2 s).
     bool ascendReleased = false;
+    // This frame a rising jump met a ceiling and its fall started over (CMovement_FallMove 0x007612B0's restart): the
+    // client sends CMSG_MOVE_FALL_RESET when the server last heard of us falling (0x0071F2C0).
+    bool fallReset = false;
     float pitch = 0.0f;
 };
 
 // How deep the player is in the water (T-0125). The server's own hint is UNIT_FLAG_SWIMMING (0x8000 in
 // UNIT_FIELD_FLAGS, AC's Unit::SetSwim). The depth test is the client's (0x00730D10, T-0236): swimming starts when
-// the water over the feet is deeper than 0.75 of the unit's height and stops 1/36 yard shallower; the character
-// floats with its head at the surface (player.cpp).
+// the water over the feet is deeper than 0.75 of the unit's height and stops 1/36 yard shallower; a swimmer stays at
+// its depth, under the surface's ceiling 0.75 of its height down (player.cpp).
 enum class SwimState : std::uint8_t {
     Land,    // no liquid under us
     Wade,    // the surface above the feet, shallow enough to walk in it
-    Surface, // swimming, at the surface: SwimIdle, bobbing
+    Surface, // swimming within a third of a yard of the surface's ceiling, where rising jumps out
     Under,   // swimming, below the surface
 };
 
@@ -381,14 +384,12 @@ public:
     [[nodiscard]] bool ghost() const { return m_ghost; }
 
     [[nodiscard]] const MoveState& moveState() const { return m_move; }
-    // Swimming (T-0125): the state, the surface height it is compared against, and the bob the
-    // client applies at the surface.
+    // Swimming (T-0125): the state and the surface height it is compared against.
     [[nodiscard]] SwimState swimState() const { return m_swim; }
     [[nodiscard]] bool swimming() const { return m_swim == SwimState::Surface || m_swim == SwimState::Under; }
     // Flying (MovementFlag Flying 0x2000000): taken off with canFly (CMovement_StartFlying 0x00989890).
     [[nodiscard]] bool flying() const { return m_flying; }
     [[nodiscard]] std::optional<float> liquidHeight() const { return m_liquidHeight; }
-    [[nodiscard]] float swimBob() const { return m_swimBob; }
     // The pitch we swim along (radians, positive up): the view's while steering with the mouse, level at the
     // surface while the view looks less than 18 degrees down (cameraDive).
     [[nodiscard]] float swimPitch() const { return m_swimPitch; }
@@ -447,8 +448,8 @@ private:
     // moveOnGround()'s cut of a rising sub-move at the step height while climbing (`z` where it starts); nothing
     // when too little is left, which ends the climb.
     [[nodiscard]] std::optional<float> capAtStepHeight(double z, const glm::vec3& move, float remaining) const;
-    // updateSwim()'s part in water deep enough to swim: speeds, pitch, the surface's settle and bob, the move flags.
-    void swimStep(float dt, PlayerInput& in, glm::vec2& velocity, float surface);
+    // updateSwim()'s part in water deep enough to swim: speeds, pitch, the move flags.
+    void swimStep(PlayerInput& in, glm::vec2& velocity, float surface);
     // update()'s parts: closing on a combat target out of reach, and taking off or ending a flight.
     void chaseCombatTarget(const glm::dvec3& target, PlayerInput& in);
     void updateFlying(const PlayerInput& in);
@@ -473,7 +474,7 @@ private:
     void updateModelYaw(float dt, const PlayerInput& in);
     // The water: work out how deep we are and the vertical speed that floats us at the surface or
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).
-    void updateSwim(float dt, PlayerInput& in, glm::vec2& velocity);
+    void updateSwim(PlayerInput& in, glm::vec2& velocity);
     void updateSwimPitch(const PlayerInput& in);
     void updateFlight(const PlayerInput& in, float fwd, float side, glm::vec2& velocity);
     // The camera and the water (orig 0x006049C0): none, the unit at the surface (camera flag 0x100000) or
@@ -500,6 +501,8 @@ private:
     [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion, float dt);
     void turnAirMomentum(const glm::vec2& slid);
+    // moveInAir()'s restart when a rising jump meets a ceiling; `z` is where it starts falling from.
+    void restartFall(double z);
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi);
     // Water-walking query flag 0x10000: appends the flag-4 liquids (turned face-up) to this frame's ground triangles.
@@ -539,11 +542,12 @@ private:
     glm::vec2 m_airVelocity{0.0f};
     MoveState::Motion m_airMotion;
     double m_fallStartZ = 0.0;
-    // Swimming: the state, the surface under us (none on land), the bob phase. While swimming,
+    bool m_fallReset = false; // moveInAir() restarted the fall this frame (MoveState::fallReset)
+    // Swimming: the state and the surface under us (none on land). While swimming,
     // m_verticalSpeed is the swim's vertical speed (downward positive, like the packets).
     SwimState m_swim = SwimState::Land;
     std::optional<float> m_liquidHeight;
-    float m_swimBob = 0.0f, m_swimTime = 0.0f, m_swimPitch = 0.0f;
+    float m_swimPitch = 0.0f;
     LiquidFn m_liquid;
     LiquidTrianglesFn m_liquidTriangles, m_liquidCollision, m_waterWalkCollision, m_flightBounds;
     // The liquid surfaces around this frame's swim move, facing down (the client's cache 0x00ADBA54), and the shape

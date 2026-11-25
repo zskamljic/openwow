@@ -36,6 +36,7 @@ struct MoverState {
     bool flying = false;
     bool rising = false, sinking = false;
     bool ascendReleased = false; // the ascend key let go while not ascending: MSG_MOVE_STOP_ASCEND alone
+    bool fallReset = false;      // a rising jump met a ceiling this frame: CMSG_MOVE_FALL_RESET (world::MoveState)
     float pitch = 0;
     bool jumped = false; // the airborne phase started with a jump
     // Where our jump began: MSG_MOVE_JUMP's position (world::MoveState::takeoffPosition).

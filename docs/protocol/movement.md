@@ -101,11 +101,27 @@ the motion's bits in the flags while airborne and derives the pending bits from 
 **FallingFar 0x2000** (FUN_0075CF80 for a free fall, 0x007617EA in the collision fall step): a fall without a jump
 (zSpeed 0: walked off, teleported) once it has lasted 500 ms; a jump once it is more than 1/9 yard (0x00A1EA9C)
 below where it started. Sticky until the landing. A teleport 60 yards up: heartbeats `0x3000` from fall time 500,
-`FALL_LAND 0x0` at 2489. Not done: 0x007617AB (in `CMovement_FallMove` 0x007612B0) also sets it and restarts the fall
-(fall time 0, zSpeed 0, start z = here) when `CMovement_FallSweep` 0x00760FC0 hits a walkable triangle the unit is
-over (`CMovement_IsWalkableContactUnder` 0x0075D340: normal z above the walkable threshold and
-`CMovement_IsOverTriangle`). When that happens in a real fall, and what the landing packet then carries, is not
-captured yet (T-0319).
+`FALL_LAND 0x0` at 2489.
+
+**A rising jump that meets a ceiling restarts its fall** (T-0319). `CMovement_FallSweep` 0x00760FC0 has two out
+flags: a walkable triangle the unit is over (`CMovement_IsWalkableContactUnder` 0x0075D340) lands it
+(`CMovement_Land`), and the other restarts the fall: the motion going up, the time left to the jump's top
+(`CMovement_TimeToJumpTop` 0x00986E80, zSpeed × −1/19.2911, less the fall time) not negative, the contact no further
+than that time at the horizontal speed (+0x8C), and one of the sweep's contact planes the shape's top face
+(`Collide_HasTopContactPlane` 0x0075DE40, n.z within 2^-20 of 1). `CMovement_FallMove` 0x007612B0 then (0x007617AB)
+sets FallingFar, fall time 0, zSpeed 0 and the fall's start z here, drops the rest of the frame, keeps the
+horizontal momentum, and sends `CMSG_MOVE_FALL_RESET` 0x2CA (0x006E9270 → `CGUnit_C_SendFallReset` 0x0071F2C0) when
+the last movement packet it built had Falling (`+0xA30 & 0x80`, kept by `CGUnit_C_BuildMovePacket` 0x0071EF80) -
+always the case after a jump or a knockback's ack. The original, 0.21 s and 4.5 yards up into a `.cast self 55473`
+knockback under Northshire Abbey's entrance (capture 2026-11-10-095148, 77.213 s): flags 0x7001, fall time 0, the
+jump block zSpeed 0, (−0.996, −0.091), 50; the next heartbeat 500 ms later, `FALL_LAND` at fall time 683. openwow
+(2026-11-25, same spot and facing 3.233): the reset 0.17 s in at z 93.96 (93.82), 0x7001, fall time 0, zSpeed 0, the
+heartbeat at 504, `FALL_LAND` at 715, z 89.32 (89.31); its momentum was already turned by a slide, (−0.914, 0.407) at
+35.9 - the paths differ (T-0354). A rising jump into a **wall** goes on: two running jumps into the abbey's wall
+landed after the whole 0.81 s without a reset. Our sweep lists the top face against a wall too (an edge-on touch the
+client's doesn't count, T-0544), so ours also asks for a contact pushing back down. openwow:
+`PlayerController::moveInAir` / `restartFall`, `MoveState::fallReset`, `MovementSender` (sent after the jump
+packets of the frame, and the heartbeat waits 500 ms after it).
 
 **A turn starts from the facing before it**: `START_TURN_*` carries the facing the key was pressed at, `STOP_TURN`
 the one reached.
@@ -284,8 +300,8 @@ bytes, 0x5001, the server's floats), heartbeats with 0x5001 and the jump block, 
 time 400 (as the original's 50 yd/s, 25 up, gravity 19.29), FALL_LAND flags 0. Not done: a knockback for a unit
 we do not control (the client makes it the active mover first, 0x00729010: vehicles); the forced pending stop
 while forward is held (ours keeps running on landing, the client's stops; untested on the original); the click-to-
-move stop (we have none). The fall restart the original showed against a wall (FallingFar, zSpeed 0, xySpeed 0)
-is T-0319; ours stalling against the abbey's side wall is T-0354.
+move stop (we have none). The fall restart the original showed there was a ceiling's
+(above, T-0319); ours stalling against the abbey's side wall is T-0354.
 
 ## Placing remote units between packets
 
@@ -322,15 +338,14 @@ answer:
 |---|---|
 | `Land` | no liquid, or the surface below the feet (a bridge over a lake) |
 | `Wade` | the surface above the feet, but less than 1.9 yards above them (slower the deeper it is) |
-| `Surface` | deeper: swimming, settling towards `kSwimDepth` 1.6 yards below the surface, plus a small bob; the surface itself stops the body 0.75 H under it (below) |
+| `Surface` | deeper: swimming, within 1/3 yard of the surface's ceiling (0.75 H under it, below), where rising jumps out |
 | `Under` | swimming deeper (Space rises and the crouch key sinks, both at the swim speed, 4.72 y/s) |
 
 Entering and leaving swimming use the client's two thresholds (0x00730D10, T-0236): with `depth` the liquid level
 above the feet and `H` the unit's height (+0x854; we use the collision height, 2.031 for a human), swimming starts
 at `depth > 0.75 H` (0x009E9EE4; 1.523) and stops at `depth < 0.75 H - 1/36` (0x00A3F854; 1.495). Starting calls
 0x00721210, stopping 0x00721290 (not while flying, 0x2000000); crossing `0.4 H` (0x009F98D8) plays the splash
-(0x0071CBA0 sound 0xC9). Our floating depth, 1.6, is above both, so a character that logs in floating where the
-server put it (1.6 deep in Lake Everstill) swims at once instead of sinking to the old 1.9 yard threshold.
+(0x0071CBA0 sound 0xC9). A swimmer then stays at the depth it has: there is no floating depth (T-0319, below).
 
 **The packets.** `MovementInfo` carries `Swimming` (0x200000), `Ascending` (0x400000) and `Descending`
 (0x800000) - AC's bits, `UnitDefines.h:378` - and, while swimming, the pitch float (radians, positive up).
@@ -353,7 +368,10 @@ drops the motion's z. `PlayerController::moveSwimming` does the same, so the lak
 a swimmer. There is no lower depth limit: a dive ends on the bottom. There is no buoyancy either: the swim step
 moves vertically only for Ascending/Descending and the pitch (forward along `(cos p cos f, cos p sin f,
 sin p)`, `CMovement_ComputeDirection` @ 0x00987E30), so with no key held a swimmer stays
-at its depth. We settle the body at the floating depth only near the surface.
+at its depth, near the surface too. The original (2026-11-25, Owcastbar in Lake Everstill, level 56.16) idled 3 s at
+54.09 after rising there and 4 s at 54.56 after falling back in from a jump out (`START_SWIM` at 54.56), and swam on
+at the same z both times; openwow now does the same (54.56 through 5 s and 3 s idle). Until T-0319 we settled a
+swimmer near the surface 1.6 yards under it and computed a bob that nothing drew.
 
 **The surface is a ceiling, and rising into it jumps out** (T-0318). While Swimming, `CMovement_GatherCollision`
 0x0075F0A0 and `CMovement_GatherMoveCollision` 0x0075FF90 fill a second triangle cache (0x00ADBA54) with the world
@@ -381,8 +399,7 @@ openwow: `PlayerController::updateSwim` (the third-of-a-yard jump, no swim start
 `moveSwimming` (the ceiling, `World::liquidCollisionTriangles`), `swimJump`; `MovementSender` (the jump out is
 `MSG_MOVE_JUMP` alone, the fall back in `MSG_MOVE_START_SWIM` alone, `ascendReleased`).
 
-**What is ours.** The 1.6 yard floating depth, the bob, the 3 / 5 y/s vertical speeds, the wading slowdown and the
-camera lift. The swim test itself is the client's (above). `Script_IsSwimming` @ 0x006124A0 reads the flag the test
+**What is ours.** The wading slowdown and the camera lift. The swim test itself is the client's (above). `Script_IsSwimming` @ 0x006124A0 reads the flag the test
 sets, at `Player_C + 0xA30` (0x00730D10 writes it at `+0xA30`, `[0x28C]`). The two agree on the packets, which is
 what the server sees. The server side is `UNIT_FLAG_SWIMMING` = 0x8000 in `UNIT_FIELD_FLAGS` (AC's
 `Unit::SetSwim`), which we do not read yet - our depth is computed locally.
@@ -428,7 +445,10 @@ same 100 ms interval.
 **openwow online** (2026-11-03, `--keys` on land at Lakeshire, Owtwo, relwithdebinfo): the same take-off
 (`SET_FLY` 0x03000000 + `START_ASCEND` 0x03400000 at one time), 7.0 up, 7.0 forward, 4.4-4.5 backward, the
 descend/forward starts and the stop order as above. Our descent ends on the ground (66.18, where an offline player
-lands); the original's stopped 0.59 above it (T-0319). The mouse cadence is the sender's (unit tests), not run
+lands), as the original's does: the 0.59 yards T-0203 noted were water. At (965.92, 8500.92) in Zangarmarsh the
+original's descent stopped at 18.27 still descending, and after `.gm fly off` it fell to 17.37: the MH2O there is
+at 18.3, and a flier's query takes the liquids as floors (`CMovement_CollisionQueryFlags` 0x0075E3D0 | 0x20000,
+T-0081/T-0465; T-0319). The mouse cadence is the sender's (unit tests), not run
 online with a mouse.
 
 openwow: `PlayerController::updateFlight` (canFly from the session, the flight and swim speeds from the server),
@@ -439,7 +459,8 @@ openwow: `PlayerController::updateFlight` (canFly from the session, the flight a
 - `CMSG_MOVE_TIME_SKIPPED` (0x2CE): the original sends it every second under Wine (frame hitches);
   we don't.
 - Swimming and flying are in (see above), with the jump out at the surface and the flying animations (T-0318).
-  Left: the swim animation choice and the surface bob against the original's frames, the 0.59 yards the original's
-  descent stopped above the ground (ours touches it), and what the fall step's restart is for (T-0319).
+  The swim animations are the decompile's (T-0318, `CGUnit_C_MoveAnimation` 0x00717050); the original's frames at
+  Lake Everstill show the upright SwimIdle at the surface, but its playing animation is behind the model
+  (`CGUnit_C_CurrentAnimation` 0x00717260) and was not read back.
 - Transports for our own mover (T-0355); vehicles: docs/re/vehicles.md (T-0359). Knockback and our own mover following a server spline
   (Charge, a flight path) are in (above).

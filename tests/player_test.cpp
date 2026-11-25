@@ -546,6 +546,63 @@ TEST_CASE("player: a ceiling ends a jump, standing still never climbs") {
     CHECK(still.position().z == doctest::Approx(0.0).epsilon(0.01));
 }
 
+// CMovement_FallMove 0x007612B0's restart (T-0319): a running jump whose head meets a ceiling while still rising starts
+// its fall over there - FallingFar, fall time 0, zSpeed 0 - and keeps going at its horizontal speed.
+TEST_CASE("player: a rising jump that meets a ceiling restarts its fall (T-0319)") {
+    TestWorld low;
+    low.floor(0.0);
+    low.block({-50, -50, 2.6}, {50, 50, 4}); // the 2.03-yard player has 0.57 yards of room
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    PlayerInput in = forward();
+    in.jump = true;
+    const auto collide = low.collide();
+    bool reset = false;
+    for (int i = 0; i < 30 && !reset; ++i) {
+        pc.update(1.0f / 60.0f, in, collide);
+        in.jump = false;
+        reset = pc.moveState().fallReset;
+    }
+    REQUIRE(reset);
+    const auto& m = pc.moveState();
+    CHECK(m.airborne);
+    CHECK(m.fallingFar);
+    CHECK(m.airTime == 0.0f);
+    REQUIRE(m.launch.has_value());
+    CHECK(m.launch->zSpeed == 0.0f);
+    CHECK(m.launch->cosAngle == doctest::Approx(1.0f));
+    CHECK(m.launch->xySpeed == doctest::Approx(PlayerController::kRunSpeed));
+    CHECK(pc.position().z == doctest::Approx(2.6 - pc.shape().height).epsilon(0.01));
+    // From there it falls (no more rising) and lands, still going forward.
+    const double x = pc.position().x;
+    pc.update(1.0f / 60.0f, in, collide);
+    CHECK_FALSE(pc.moveState().fallReset);
+    CHECK(pc.position().z <= 2.6 - pc.shape().height + 1e-4);
+    CHECK(pc.position().x > x);
+    run(pc, in, low, 1.0f);
+    CHECK_FALSE(pc.airborne());
+}
+
+// The original doesn't restart a jump that meets a wall still rising: two running jumps into Northshire Abbey's wall
+// went the whole arc without CMSG_MOVE_FALL_RESET (T-0319; see T-0544 for why ours needs the contact to push down).
+TEST_CASE("player: a rising jump into a wall goes on rising (T-0319)") {
+    TestWorld room;
+    room.floor(0.0);
+    room.block({1, -50, 0}, {2, 50, 10});
+    PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
+    PlayerInput in = forward();
+    in.jump = true;
+    const auto collide = room.collide();
+    double peak = 0.0;
+    for (int i = 0; i < 120; ++i) {
+        pc.update(1.0f / 60.0f, in, collide);
+        in.jump = false;
+        CHECK_FALSE(pc.moveState().fallReset);
+        peak = std::max(peak, pc.position().z);
+    }
+    // The whole jump: v^2 / 2g = 1.64 yards.
+    CHECK(peak == doctest::Approx(1.64).epsilon(0.03));
+}
+
 TEST_CASE("player: standing exactly on the ground far from the origin stays on it") {
     // Northshire, where the start used to fall through: a resting shape sits a rounding error inside
     // the surface, which must count as contact rather than as "started inside, let it leave".
@@ -845,7 +902,7 @@ TEST_CASE("player: logging in afloat stays afloat, by the client's swim test (T-
 
 TEST_CASE("player: water decides between wading, floating at the surface and diving (T-0125)") {
     // Flat ground at z = 0 and a water surface over it: wading until the surface is more than the
-    // wading height above the feet, then swimming with the body kSwimDepth below the surface.
+    // swim height (0.75 H) above the feet, then swimming at the depth it started at.
     TestWorld world;
     world.floor(0.0);
     const auto collide = world.collide();
@@ -885,23 +942,20 @@ TEST_CASE("player: water decides between wading, floating at the surface and div
     CHECK_FALSE(vertical); // no key is held, so no direction is reported
     CHECK(player.position().z == doctest::Approx(0.0).epsilon(0.01));
 
-    // Space takes us up, and near the surface we settle at the floating depth and stay there.
+    // Space takes us up; let go, we stay where we are, near the surface too: the client has no floating depth (the
+    // original idled 3 and 4 s in Lake Everstill without moving, T-0319).
     PlayerInput up;
     up.jump = true;
-    for (int i = 0; i < 90; ++i) {
+    for (int i = 0; i < 28; ++i) { // 0.45 s at 4.72 yards/s: 2.1 up, below the jump-out depth (4 - 1.52 - 1/3)
         player.update(0.016f, up, collide);
     }
-    for (int i = 0; i < 60; ++i) {
+    const double risen = player.position().z;
+    CHECK(risen == doctest::Approx(28 * 0.016 * PlayerController::kSwimSpeed).epsilon(0.02));
+    for (int i = 0; i < 200; ++i) {
         player.update(0.016f, kNoKeys, collide);
     }
-    CHECK(player.swimState() == SwimState::Surface);
-    // Floating: the head stays out, so the feet are below the surface by roughly the swim depth and
-    // never climb above it.
-    const double feet = player.position().z;
-    CHECK(feet < *surface);
-    CHECK(*surface - feet < 2.5);
-    // And the bob is a small oscillation around that, not a jump.
-    CHECK(std::abs(player.swimBob()) < 0.5f);
+    CHECK(player.swimming());
+    CHECK(player.position().z == risen);
 
     // Space swims up; the crouch key swims down.
     PlayerInput down;

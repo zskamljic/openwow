@@ -255,16 +255,13 @@ constexpr float kGatherMargin = 0.5f;
 constexpr float kHoverRate = 3.5f; // yards/s: how fast a hover closes on its height (orig: 0x00A37F90)
 // Water. The client's swim test (0x00730D10, T-0236): with depth = the liquid's level above the feet, a unit starts
 // swimming when depth > its height (+0x854, the collision height) times kSwimStart (0x009E9EE4) and stops when depth
-// falls below that less kSwimStop (0x00A3F854). For a human (2.031) that is 1.523 and 1.495. The rest are our
-// values (T-0125), chosen to look right: the swim depth is how far the body sits below the surface, which keeps the
-// head out of the water while floating; the bob is the small rise and fall at the surface.
+// falls below that less kSwimStop (0x00A3F854). For a human (2.031) that is 1.523 and 1.495. A swimmer has no
+// floating depth: it stays where swimming started (T-0319: the original idled 4 s at 54.56 after falling back into
+// Lake Everstill, and 3 s at 54.09 after rising there; the surface is a ceiling 0.75 H under it, moveSwimming).
 constexpr float kSwimStart = 0.75f;
 constexpr float kSwimStop = 1.0f / 36.0f;
-constexpr float kSwimDepth = 1.6f;
-constexpr float kSwimBobAmplitude = 0.12f, kSwimBobPeriod = 3.2f;
-// How fast a swimmer near the surface settles onto its floating depth (ours; the client's rise and sink are the
-// swim speed, below).
-constexpr float kSwimSettleSpeed = 3.0f;
+// Within this of the ceiling, rising jumps out (CGUnit_C_UpdateSwimState 0x00730D10, 0x00A12098).
+constexpr float kSwimJumpDepth = 1.0f / 3.0f;
 // The camera's collision (orig: 0x00605D60, docs/re/camera.md). Its pivot never drops below
 // kCameraMinHeight above the feet (0x00A1E324, 5/6 yard), and it keeps kCameraMargin from what it
 // hit, both above the pivot and along the view (0x00A1E354, 1/9 yard).
@@ -404,7 +401,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     if (m_flying) {
         updateFlight(in, fwd, side, velocity);
     } else {
-        updateSwim(dt, in, velocity);
+        updateSwim(in, velocity);
     }
     const MoveState::Motion keys{
         .forward = fwd > 0.0f,
@@ -447,20 +444,17 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
 
 // Water. We ask the terrain for the surface under the character and then:
 //   - deeper than the client's swim height (kSwimStart of the unit's height) above the feet: we swim, with gravity off,
-//   Space rising and the crouch
-//     key sinking, and staying at our depth with neither; near the surface the body settles kSwimDepth
-//     below it (so the head is out of it), with a small bob. The motion itself is move()'s swept swim step, so the
-//     lake bed and the walls stop it;
+//     Space rising and the crouch key sinking, and staying at our depth with neither (the client has no buoyancy,
+//     T-0319). The motion itself is move()'s swept swim step, so the lake bed, the walls and the surface stop it;
 //   - shallower: we wade - walking as usual, slowed a little with the water over our legs;
 //   - no liquid under us: nothing changes.
 // The state machine and its thresholds are ours; the client's swim *motion* is CMovement_SwimStep.
 // The swim bits the movement packets need are set here too (MoveState), and so is the swim pitch
 // (swimPitch()), along which forward and backward take us. `velocity` is the frame's ground velocity; swimming
 // tilts its forward part along the pitch and wading slows it.
-void PlayerController::swimStep(float dt, PlayerInput& in, glm::vec2& velocity, float surface) {
-    // "At the surface" means the body is at its floating depth, so the head is out of the water. The
-    // settling stops exactly there, so the test needs a little slack or the state flips on rounding.
-    const bool atSurface = static_cast<float>(m_position.z) > surface - kSwimDepth * 1.25f;
+void PlayerController::swimStep(PlayerInput& in, glm::vec2& velocity, float surface) {
+    // "At the surface" (a label only): where rising would jump out, within kSwimJumpDepth of the ceiling.
+    const bool atSurface = surface - static_cast<float>(m_position.z) - m_shape.height * kSwimStart < kSwimJumpDepth;
     m_swim = atSurface ? SwimState::Surface : SwimState::Under;
     // Downward positive, like the packets and like the jump speed the client sends.
     const bool rise = in.jump && !m_ascendKeyUsed;
@@ -479,15 +473,7 @@ void PlayerController::swimStep(float dt, PlayerInput& in, glm::vec2& velocity, 
     velocity -= facing * (ahead * (1.0f - std::cos(m_swimPitch)));
     m_verticalSpeed -= ahead * std::sin(m_swimPitch);
     // With neither key held nor a pitched stroke we stay at our depth: the client's swim step moves
-    // vertically only for the ascend/descend flags and the pitch (CMovement_SwimStep has no buoyancy). Only
-    // at the surface do we settle onto the floating depth, which keeps the head out of the water. Downward
-    // is positive, so rising towards the surface is negative here.
-    if (!rise && !sink && atSurface && m_verticalSpeed == 0.0f) {
-        m_verticalSpeed = std::clamp(-(surface - kSwimDepth - static_cast<float>(m_position.z)) / dt, -kSwimSettleSpeed,
-                                     kSwimSettleSpeed);
-    }
-    m_swimBob =
-        atSurface ? kSwimBobAmplitude * std::sin(2.0f * std::numbers::pi_v<float> * m_swimTime / kSwimBobPeriod) : 0.0f;
+    // vertically only for the ascend/descend flags and the pitch (CMovement_SwimStep has no buoyancy).
     // Nothing here caps the rise: the surface is a ceiling to the swim move (moveSwimming), and rising into it
     // jumps out (updateSwim).
     m_airborne = m_jumped = false; // no gravity, no fall time, while swimming
@@ -510,8 +496,7 @@ void PlayerController::updateAscendKey(const PlayerInput& in) {
     }
 }
 
-void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity) {
-    m_swimTime += dt;
+void PlayerController::updateSwim(PlayerInput& in, glm::vec2& velocity) {
     m_liquidHeight = m_liquid ? m_liquid({m_position.x, m_position.y}) : std::nullopt;
     const float depth = m_liquidHeight ? *m_liquidHeight - static_cast<float>(m_position.z) : 0.0f;
 
@@ -520,7 +505,6 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
     // (kOneThird 0x00A12098) below the depth swimming starts at, the active mover jumps (CGUnit_C_Jump 0x0072EB80:
     // CGUnit_QueueJump's move event 10, CMovement_Jump at the swim jump speed). Ascending is last frame's flag, as
     // the client tests it after the frame's move.
-    constexpr float kSwimJumpDepth = 1.0f / 3.0f;
     if (m_liquidHeight && swimming() && m_move.rising && depth - swimHeight < kSwimJumpDepth) {
         if (velocity != glm::vec2(0.0f)) {
             velocity = glm::normalize(velocity) * (in.backward && !in.forward ? swimBackSpeed : swimSpeed);
@@ -533,13 +517,12 @@ void PlayerController::updateSwim(float dt, PlayerInput& in, glm::vec2& velocity
     // of zSpeed / -gravity): the jump out at the surface starts below the swimming depth.
     const bool rising = m_airborne && m_verticalSpeed > 0.0f;
     if (m_liquidHeight && depth > (swimming() ? swimHeight - kSwimStop : swimHeight) && !rising) {
-        swimStep(dt, in, velocity, *m_liquidHeight);
+        swimStep(in, velocity, *m_liquidHeight);
         return;
     }
 
     // Liquid somewhere under us is not wading: on a bridge 15 yards above a lake we are on land.
     m_swim = m_liquidHeight && depth > 0.0f ? SwimState::Wade : SwimState::Land;
-    m_swimBob = 0.0f;
     m_move.flying = false;
     m_move.swimming = m_move.swimBackward = false;
     m_move.rising = m_move.sinking = false;
@@ -711,6 +694,7 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
 // (the client gathers them the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
 void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& collide) {
     m_transportContact = {};
+    m_fallReset = false;
     const float reach = glm::length(step) + m_shape.radius + kGatherMargin;
     // While swimming there is no gravity and no ground to follow: one swept move along the frame's
     // whole motion, horizontal and vertical (updateSwim's speed, downward positive), as the client's
@@ -794,7 +778,13 @@ void PlayerController::updateMoveState(const PlayerInput& in, const MoveState::M
             m_move.airTime = 0.0f;
         }
     }
-    if (wasAirborne) {
+    // The fall restarted by a ceiling counts from there, and the restart's frame adds no time (0x007612B0 skips
+    // its +0x80 update when the restart flag is set).
+    m_move.fallReset = m_fallReset;
+    m_fallReset = false;
+    if (m_move.fallReset) {
+        m_move.airTime = 0.0f;
+    } else if (wasAirborne) {
         m_move.airTime += dt; // includes the landing frame; kept after landing (the last fall's time)
     }
     m_move.airborne = m_airborne;
@@ -1530,6 +1520,14 @@ void PlayerController::turnAirMomentum(const glm::vec2& slid) {
 // wedged between two steep faces comes to stand (T-0475: the Mudsprocket lab's door sill). Ours measures a contact's
 // time as its share of the frame's motion; the client converts the drop to time (FUN_0075EB00), and slides
 // horizontally out of the contact (FUN_0075E9C0) where ours slides along its plane (T-0450).
+//
+// A jump still rising that meets a ceiling restarts its fall instead (CMovement_FallSweep 0x00760FC0's last out flag,
+// FallMove's 0x007617AB; T-0319): the motion going up, the time left to the jump's top (zSpeed * -1/gravity,
+// 0x00986E80, less the fall time at the sweep's start) not negative, the contact no further than that time at the
+// horizontal speed (+0x8C), and one of the contact planes the shape's top (n.z within 2^-20 of 1, 0x0075DE40). Then
+// FallingFar, fall time 0, zSpeed 0, the fall starts here, and the rest of the frame's motion and time are dropped;
+// the horizontal momentum is kept. The original did that 4.5 yards into a knockback under the abbey's entrance
+// (capture 2026-11-10-095148, 77.21 s: CMSG_MOVE_FALL_RESET 0x7001, fall time 0, zSpeed 0, xySpeed 50).
 void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
     constexpr float kNoProgress = 0.0005f; // 0x00A25098, seconds
     constexpr int kStuckContacts = 6;
@@ -1541,6 +1539,8 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
     const float secondsPerYard = total > kCameraPullInMin ? dt / total : 0.0f;
     int stuck = 0;
     bool straightDown = false;
+    float travelled = 0.0f;
+    const float riseLeftAtStart = m_verticalSpeed / kGravity + dt; // seconds to the top at the frame's start
     for (int i = 0; i < kMaxContacts; ++i) {
         const float length = glm::length(motion);
         if (length < kCameraPullInMin) {
@@ -1554,6 +1554,8 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
         }
         p += dir * hit->distance;
         motion = dir * (length - hit->distance);
+        const float riseLeft = riseLeftAtStart - travelled * secondsPerYard;
+        travelled += hit->distance;
         const auto& n = hit->normal;
         if (m_verticalSpeed <= 0.0f && n.z > 0.05f && walkable(m_triangles[hit->triangle])) {
             land();
@@ -1561,6 +1563,19 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
             if (m_triangles[hit->triangle].owner != 0) {
                 m_transportContact.ground = m_triangles[hit->triangle].owner;
             }
+            break;
+        }
+        // Ours also lists the top face when its edge only grazes a wall the side face meets (faceTimeOfImpact counts an
+        // edge-on touch); the client's doesn't: two running jumps into Northshire Abbey's wall, touching it still
+        // rising, landed after the whole 0.81 s arc without a reset (2026-11-25, T-0319). So the top face counts only
+        // for a contact that pushes back down, which a vertical wall doesn't (T-0544: the client's edge-on rule).
+        const bool headOnCeiling =
+            hit->normal.z < 0.0f && std::ranges::any_of(
+                                        std::span(hit->planes).first(hit->planeCount),
+                                        [](const auto& c) { return std::abs(c.normal.z - 1.0f) < kCameraPullInMin; });
+        if (dir.z > 0.0f && riseLeft >= 0.0f && hit->distance <= riseLeft * glm::length(m_airVelocity) &&
+            headOnCeiling) {
+            restartFall(m_position.z + p.z); // p is the frame's move so far, which move() adds
             break;
         }
         if (hit->distance * secondsPerYard > kNoProgress) {
@@ -1578,10 +1593,24 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
         }
         motion -= glm::dot(motion, n) * n;
         turnAirMomentum(glm::vec2(motion));
-        if (n.z < -0.5f && m_verticalSpeed > 0.0f) {
-            m_verticalSpeed = 0.0f;
-        }
     }
+}
+
+// orig: CMovement_FallMove 0x007612B0 at 0x007617AB: FallingFar (+0x44 | 0x2000), fall time +0x80 = 0, zSpeed +0xB8 =
+// 0, fall start z +0x84 = here. The packets from now on carry zSpeed 0 and the momentum (+0x70/+0x74, +0x8C) as it is.
+void PlayerController::restartFall(double z) {
+    m_verticalSpeed = 0.0f;
+    m_fallStartZ = z;
+    m_fallReset = true;
+    m_move.fallingFar = true; // sticky until the landing (updateMoveState)
+    const float speed = glm::length(m_airVelocity);
+    const float angle = speed > 0.0f ? std::atan2(m_airVelocity.y, m_airVelocity.x) : m_move.takeoffAngle;
+    m_move.launch = MoveState::Launch{
+        .zSpeed = 0.0f,
+        .cosAngle = std::cos(angle),
+        .sinAngle = std::sin(angle),
+        .xySpeed = speed,
+    };
 }
 
 // orig: CMovement_CollisionQueryFlags 0x0075E3D0: for Flying it returns base | 0x200 when MovementFlags2 0x4000

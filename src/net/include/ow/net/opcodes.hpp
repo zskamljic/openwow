@@ -286,6 +286,8 @@ inline constexpr std::uint32_t MSG_MOVE_WATER_WALK = 0x2B1;
 inline constexpr std::uint32_t SMSG_INIT_WORLD_STATES = 0x2C2;
 inline constexpr std::uint32_t SMSG_UPDATE_WORLD_STATE = 0x2C3;
 inline constexpr std::uint32_t CMSG_MOVE_SPLINE_DONE = 0x2C9; // our own mover reached a server spline's end
+// A rising jump stopped by a ceiling restarts its fall (CMovement_FallMove 0x007612B0, sent by 0x0071F2C0).
+inline constexpr std::uint32_t CMSG_MOVE_FALL_RESET = 0x2CA;
 inline constexpr std::uint32_t CMSG_MOVE_WATER_WALK_ACK = 0x2D0;
 inline constexpr std::uint32_t CMSG_MOVE_NOT_ACTIVE_MOVER = 0x2D1; // packed guid + MovementInfo (0x00729010)
 inline constexpr std::uint32_t SMSG_FORCE_WALK_SPEED_CHANGE = 0x2DA;

@@ -230,6 +230,7 @@ client::MoverState moverState(const world::PlayerController& player, const Passe
     s.rising = m.rising;
     s.sinking = m.sinking;
     s.ascendReleased = m.ascendReleased;
+    s.fallReset = m.fallReset;
     s.pitch = m.pitch;
     return s;
 }

@@ -90,6 +90,38 @@ TEST_CASE("movement sender: forward to backward is one packet; strafes and turns
     CHECK((p[0].movement.flags & mf::Walking) != 0);
 }
 
+// orig: 0x0071F2C0 from CMovement_FallMove's restart (T-0319); the original's after a knockback met the abbey's
+// entrance (capture 2026-11-10-095148, 77.213 s): flags 0x7001, fall time 0, zSpeed 0, the momentum kept, and the next
+// heartbeat 500 ms after it.
+TEST_CASE("movement sender: a ceiling's fall restart sends CMSG_MOVE_FALL_RESET (T-0319)") {
+    Harness h;
+    MoverState s;
+    s.forward = true;
+    (void)h.step(s, 0);
+    s.airborne = s.jumped = true;
+    s.motionForward = true;
+    s.takeoffSpeed = 7.0f;
+    REQUIRE(h.step(s, 100).size() == 1); // MSG_MOVE_JUMP
+    s.airTimeMs = 0;
+    s.fallingFar = true;
+    s.fallReset = true;
+    s.launch = net::MovementInfo::Jump{.zSpeed = 0.0f, .cosAngle = 1.0f, .sinAngle = 0.0f, .xySpeed = 7.0f};
+    auto p = h.step(s, 300);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::CMSG_MOVE_FALL_RESET);
+    CHECK(p[0].movement.flags == (mf::Forward | mf::Falling | mf::FallingFar));
+    CHECK(p[0].movement.fallTime == 0);
+    REQUIRE(p[0].movement.jump.has_value());
+    CHECK(p[0].movement.jump->zSpeed == 0.0f);
+    CHECK(p[0].movement.jump->xySpeed == doctest::Approx(7.0f));
+    s.fallReset = false;
+    s.airTimeMs = 400;
+    CHECK(h.step(s, 700).empty());
+    p = h.step(s, 800);
+    REQUIRE(p.size() == 1);
+    CHECK(p[0].opcode == op::MSG_MOVE_HEARTBEAT);
+}
+
 TEST_CASE("movement sender: a running jump and the landing") {
     Harness h;
     MoverState s;

@@ -268,6 +268,14 @@ void MovementSender::update(const MoverState& s, std::uint32_t time, std::vector
         send(MSG_MOVE_STOP_ASCEND, s, time, out);
     }
     sendJumpAndSwim(p, s, time, out);
+    // orig: 0x0071F2C0 sends it only when the last movement packet built had Falling (CGUnit_C_BuildMovePacket
+    // 0x0071EF80 keeps that in +0xA30 & 0x80). The restart needs a rising jump, and each of ours has told the server
+    // already (MSG_MOVE_JUMP, the knockback's ack, the jump out of the water), so the test always passes here. It
+    // stands for a packet like any other: the next heartbeat is 500 ms after it (capture 2026-11-10-095148, 77.21 s
+    // then 77.71 s).
+    if (s.fallReset && s.airborne) {
+        send(CMSG_MOVE_FALL_RESET, s, time, out);
+    }
     if (out.size() == before) {
         sendUnchanged(s, time, out);
     }
