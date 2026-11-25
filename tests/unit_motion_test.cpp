@@ -38,6 +38,23 @@ struct Driver {
     }
 };
 
+// MotionState with one field set (T-0396).
+MotionState spline(std::uint32_t flags) {
+    MotionState s;
+    s.splineFlags = flags;
+    return s;
+}
+MotionState flags2(std::uint16_t flags) {
+    MotionState s;
+    s.flags2 = flags;
+    return s;
+}
+MotionState stealthed() {
+    MotionState s;
+    s.creeping = true;
+    return s;
+}
+
 } // namespace
 
 TEST_CASE("unit motion: the movement animation the flags pick") {
@@ -78,11 +95,18 @@ TEST_CASE("unit motion: a strafe turns the model towards it, the spine and head 
     CHECK(r.headTwist == doctest::Approx(-kPi / 4.0f).epsilon(1e-3));
     CHECK(r.turn == TurnInPlace::None); // moving
 
-    d.in.flags = kForward | kStrafeRight; // an eighth right; our player's spine takes all of it
+    // An eighth right. 0x0073DAB0 halves the spine's share unless the unit is the active player (0x00CA1238) and
+    // g_clickToMoveAction is not 0xD (none): our player's spine takes all of it only on a click-to-move.
+    d.in.flags = kForward | kStrafeRight;
     r = d.step(60);
     CHECK(r.yaw == doctest::Approx(-kPi / 4.0f).epsilon(1e-3));
+    CHECK(r.spineTwist == doctest::Approx(kPi / 8.0f).epsilon(1e-3));
+    CHECK(r.headTwist == doctest::Approx(kPi / 8.0f).epsilon(1e-3));
+    d.in.clickToMove = true;
+    r = d.step(1);
     CHECK(r.spineTwist == doctest::Approx(kPi / 4.0f).epsilon(1e-3));
     CHECK(r.headTwist == doctest::Approx(0.0f).epsilon(1e-3));
+    d.in.clickToMove = false;
 
     d.in.flags = kBackward | kStrafeLeft; // backwards-left: the model's back to the motion, an eighth right
     r = d.step(60);
@@ -119,8 +143,10 @@ TEST_CASE("unit motion: a new facing while standing: the legs catch up, shufflin
     auto r = d.step(1);
     CHECK(r.turn == TurnInPlace::Left); // a frame's 17 ms * 0.001 * pi * 8 = 0.43 rad
     CHECK(r.yaw == doctest::Approx(0.4273f).epsilon(1e-3));
-    CHECK(r.spineTwist == doctest::Approx(0.5727f).epsilon(1e-3)); // the upper body is already there
-    r = d.step(1);                                                 // as much again: the clock restarts every frame
+    // The upper body is already there: the spine half of the 0.5727 lag (no click-to-move), the head the rest.
+    CHECK(r.spineTwist == doctest::Approx(0.5727f / 2.0f).epsilon(1e-3));
+    CHECK(r.spineTwist + r.headTwist == doctest::Approx(0.5727f).epsilon(1e-3));
+    r = d.step(1); // as much again: the clock restarts every frame
     CHECK(r.turn == TurnInPlace::Left);
     CHECK(r.yaw == doctest::Approx(0.8545f).epsilon(1e-3));
     r = d.step(1); // the rest
@@ -174,4 +200,73 @@ TEST_CASE("unit motion: released, the legs catch up the frame after, shuffling")
     CHECK(r.turn == TurnInPlace::Left);
     r = d.step(4);
     CHECK(std::abs(wrapped(d.in.facing - r.yaw)) < 1e-4f);
+}
+
+TEST_CASE("unit motion: a flying spline, stealth and the hover idle (T-0396)") {
+    const MotionState flyingSpline = spline(splineFlag::kFlying);
+    const MotionState creeping = stealthed();
+    // 0x00717050: after the swim set, a spline with Flying (not NoSpline, 0x004F5290) plays Fly.
+    CHECK(moveAnimation(kForward, kRun, kWalk, flyingSpline) == anim::kFly);
+    CHECK(moveAnimation(kBackward, kRun, kWalk, flyingSpline) == anim::kFly); // before the backward test
+    CHECK(moveAnimation(kSwimming | kForward, 0.0f, 0.0f, flyingSpline) == anim::kSwim);
+    const MotionState noSpline = spline(splineFlag::kFlying | splineFlag::kNoSpline);
+    CHECK(moveAnimation(kForward, kRun, kWalk, noSpline) == anim::kRun);
+    CHECK(moveAnimation(kForward, kRun, kWalk, spline(0)) == anim::kRun);
+    CHECK_FALSE(moveAnimation(0, kRun, kWalk, flyingSpline).has_value()); // still only with movement flags
+    // Stealthed: StealthWalk after the backward test, at any speed.
+    CHECK(moveAnimation(kForward, kRun, kWalk, creeping) == anim::kStealthWalk);
+    CHECK(moveAnimation(kForward, 12.0f, kWalk, creeping) == anim::kStealthWalk);
+    CHECK(moveAnimation(kBackward, kRun, kWalk, creeping) == anim::kWalkBackwards);
+
+    // 0x0071E340's tail with 0x0071C6C0.
+    CHECK(idleAnimation(0) == anim::kStand);
+    CHECK(idleAnimation(kSwimming) == anim::kSwimIdle);
+    CHECK(idleAnimation(kFlying, creeping) == anim::kSwimIdle);
+    CHECK(idleAnimation(0, creeping) == anim::kStealthStand);
+    CHECK(idleAnimation(kHover) == anim::kHover);
+    CHECK(idleAnimation(kDisableGravity) == anim::kHover);
+    CHECK(idleAnimation(0, flags2(0x4)) == anim::kHover);
+    CHECK(idleAnimation(0, flyingSpline) == anim::kHover);
+    // A falling spline skips the flags2 and DisableGravity tests; only Hover is left.
+    const MotionState fallingSpline = spline(splineFlag::kFalling);
+    CHECK(idleAnimation(kDisableGravity, fallingSpline) == anim::kStand);
+    CHECK(idleAnimation(kHover, fallingSpline) == anim::kHover);
+}
+
+TEST_CASE("unit motion: what stops the shuffle (0x0071DE90, 0x0071C720)") {
+    CHECK_FALSE(turnAnimation(kTurnLeft | kHover, TurnInPlace::None).has_value());
+    CHECK_FALSE(turnAnimation(kTurnLeft | kDisableGravity, TurnInPlace::None).has_value());
+    CHECK_FALSE(turnAnimation(kTurnLeft, TurnInPlace::None, flags2(0x4)).has_value());
+    CHECK_FALSE(turnAnimation(kTurnLeft, TurnInPlace::None, spline(splineFlag::kFlying)).has_value());
+    // A falling spline: DisableGravity no longer stops it, swimming still does.
+    const MotionState fallingSpline = spline(splineFlag::kFalling);
+    CHECK(turnAnimation(kTurnLeft | kDisableGravity, TurnInPlace::None, fallingSpline) == anim::kShuffleLeft);
+    CHECK_FALSE(turnAnimation(kTurnLeft | kSwimming, TurnInPlace::None, fallingSpline).has_value());
+    // The playing animation's BehaviorID: emotes, spell casts, ranged loads/holds/attacks.
+    for (const std::uint32_t b : {
+             60U, 74U, 76U,  84U,  113U, 136U, 178U, 195U, 2U,   32U,  53U,
+             54U, 46U, 105U, 109U, 49U,  106U, 110U, 107U, 111U, 112U,
+         }) {
+        CAPTURE(b);
+        CHECK(animationHoldsTurn(b));
+        CHECK_FALSE(turnAnimation(kTurnRight, TurnInPlace::None, {}, b).has_value());
+    }
+    for (const std::uint32_t b : {0U, 4U, 5U, 11U, 12U, 75U, 79U, 51U, 108U, kNoBehavior}) {
+        CAPTURE(b);
+        CHECK_FALSE(animationHoldsTurn(b));
+    }
+    CHECK(turnAnimation(kTurnRight, TurnInPlace::None, {}, kNoBehavior) == anim::kShuffleRight);
+}
+
+TEST_CASE("unit motion: no catch-up shuffle for our player while looting") {
+    Driver d;
+    d.step(10);
+    d.in.looting = true;
+    d.in.facing = 1.0f;
+    const auto r = d.step(1);
+    CHECK(r.turn == TurnInPlace::None);
+    CHECK(r.yaw == doctest::Approx(0.4273f).epsilon(1e-3)); // the legs still catch up
+    d.in.self = false;                                      // another unit's loot state is not read
+    d.in.facing = 2.0f;
+    CHECK(d.step(1).turn == TurnInPlace::Left);
 }

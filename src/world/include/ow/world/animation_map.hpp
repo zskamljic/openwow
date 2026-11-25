@@ -30,6 +30,10 @@ public:
     [[nodiscard]] std::optional<std::uint16_t> map(std::uint16_t animation, std::uint8_t tier,
                                                    core::FunctionRef<bool(std::uint16_t)> has) const;
 
+    // The animation's AnimationData BehaviorID (+0x18), kNoBehavior (0x1FA) without a row (orig:
+    // AnimationData_BehaviorId 0x007176B0); an empty map answers the animation itself.
+    [[nodiscard]] std::uint32_t behaviorId(std::uint32_t animation) const;
+
     struct Row {
         std::uint32_t id = 0, fallback = 0, behaviorId = 0, behaviorTier = 0;
     };

@@ -3,6 +3,7 @@
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/world/unit_motion.hpp"
 
 #include <array>
 #include <bitset>
@@ -39,6 +40,15 @@ AnimationMap AnimationMap::load(const db::Database& db) {
         });
     }
     return AnimationMap(std::move(rows));
+}
+
+// orig: AnimationData_BehaviorId 0x007176B0
+std::uint32_t AnimationMap::behaviorId(std::uint32_t animation) const {
+    if (m_rows.empty()) {
+        return animation;
+    }
+    const Row* row = find(animation);
+    return row != nullptr ? row->behaviorId : kNoBehavior;
 }
 
 const AnimationMap::Row* AnimationMap::find(std::uint32_t id) const {

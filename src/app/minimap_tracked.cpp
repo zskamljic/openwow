@@ -68,14 +68,12 @@ int team(const db::Database* db, const object::Object& player) {
 // one whose creature type's bit (type - 1) PLAYER_TRACK_CREATURES has. Not done: its first test, the unit's vtable
 // +0x128.
 bool tracksCreature(const ui::GameWorld& world, const object::Object& me, const object::Object& unit) {
-    constexpr std::uint8_t kUntrackable = 0x4;
-    constexpr std::uint8_t kStealthed = 0x2;
     const std::uint8_t visibility = unit.byte(uf::UNIT_FIELD_BYTES_1, 2);
-    if ((visibility & kUntrackable) != 0) {
+    if ((visibility & object::kVisFlagUntrackable) != 0) {
         return false;
     }
     if ((unit.u32(uf::UNIT_DYNAMIC_FLAGS) & 0x2U) != 0 ||
-        ((visibility & kStealthed) != 0 && (me.byte(uf::PLAYER_FIELD_BYTES, 0) & 0x2U) != 0)) {
+        ((visibility & object::kVisFlagCreep) != 0 && (me.byte(uf::PLAYER_FIELD_BYTES, 0) & 0x2U) != 0)) {
         return true;
     }
     const std::uint32_t type = ui::creatureType(world, unit);

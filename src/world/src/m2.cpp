@@ -1323,6 +1323,18 @@ std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {
     return it->second.animator.duration();
 }
 
+std::uint32_t M2Renderer::unitAnimationBehavior(UnitId id) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return kNoBehavior;
+    }
+    const auto playing = it->second.animator.animation();
+    if (!playing) {
+        return kNoBehavior;
+    }
+    return m_animationMap != nullptr ? m_animationMap->behaviorId(*playing) : *playing;
+}
+
 bool M2Renderer::unitAnimationFinished(UnitId id) const {
     const auto it = m_units.find(id);
     if (it == m_units.end()) {

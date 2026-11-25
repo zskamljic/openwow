@@ -1728,6 +1728,12 @@ void Hud::startFollow(client::Session& session, const world::PlayerController& p
 }
 
 void Hud::clickToMove(client::Session& session, world::PlayerController& player, world::PlayerInput& input) {
+    clickToMoveStep(session, player, input);
+    // orig: 0x0073DAB0 reads g_clickToMoveAction (0x00CA11F4) for the spine twist: not 0xD (none), ours takes it all.
+    player.clickToMove = m_clickToMove.active();
+}
+
+void Hud::clickToMoveStep(client::Session& session, world::PlayerController& player, world::PlayerInput& input) {
     // orig: 0x007413F0 - after a stop that leaves us standing (MovementFlags & 0xC010FF clear) the pending
     // action runs (0x0071B1E0). An arrival that stopped nothing (we were not walking) waits for the next stop.
     const bool moving = (session.moverMovementFlags() & client::Session::kNoLootWhileFlags) != 0;

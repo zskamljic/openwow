@@ -53,6 +53,10 @@ public:
     void advance(double dtMs);
 
     [[nodiscard]] bool isPlaying() const { return m_anim.has_value(); }
+    // The animation it plays (the mapped one), nullopt before the first.
+    [[nodiscard]] std::optional<std::uint16_t> animation() const {
+        return m_anim ? std::optional(m_anim->animation) : std::nullopt;
+    }
     [[nodiscard]] std::size_t sequence() const { return m_anim ? m_anim->sequence : 0; }
     [[nodiscard]] double time() const { return m_anim ? m_anim->time : 0.0; }
     [[nodiscard]] bool isLooping() const { return m_anim && m_anim->loop; }

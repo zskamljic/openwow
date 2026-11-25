@@ -95,7 +95,11 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     pose.spineTwist = model.spineTwist;
     pose.headTwist = model.headTwist;
     const auto speed = (e.flags & world::moveFlag::kWalking) != 0 ? o.speeds().walk : o.speeds().run;
-    const auto turning = world::turnAnimation(e.flags, model.turn);
+    // Stealth's creep flag (UNIT_FIELD_BYTES_1 byte 2 & 0x02) and the animation the model plays (T-0396). A unit on
+    // a server spline has no movement flags here, so the spline's own flags are not read for it.
+    world::MotionState motion;
+    motion.creeping = object::isCreeping(o);
+    const auto turning = world::turnAnimation(e.flags, model.turn, motion, world.unitAnimationBehavior(shown.unit));
     const auto chooseAnimation = [&] {
         if (object::isDead(o)) { // Feign Death too: the client shows it as death
             pose.animation = world::anim::kDeath;
@@ -106,7 +110,8 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
             pose.loop = spell->second;
         } else if (swing(pose, o, shown, now, attacking, offhand)) {
             // the swing animation is one-shot and keeps the last frame until the next one
-        } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk); e.moving && moving) {
+        } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk, motion);
+                   e.moving && moving) {
             pose.animation = *moving; // by its flags (the client's choice, as for our player)
         } else if (e.moving) {
             pose.animation = splineAnimation(e);
@@ -129,6 +134,9 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     if (const auto seated = shown.stand.update(standState, idle, world.unitAnimationFinished(shown.unit))) {
         pose.animation = seated->animation;
         pose.loop = seated->loop;
+    } else if (idle && !object::isDead(o)) {
+        // orig: the chooser's fallback 0x0071E340: SwimIdle, StealthStand, Hover or Stand.
+        pose.animation = world::idleAnimation(e.flags, motion);
     }
     return pose;
 }
@@ -690,8 +698,7 @@ namespace {
 bool fadesIn(const object::Object& o, const object::ObjectManager& objects) {
     namespace uf = net::uf;
     if ((o.u32(uf::UNIT_FIELD_FLAGS_2) & 0x20) != 0 ||
-        (o.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::NonAttackable) != 0 ||
-        (o.byte(uf::UNIT_FIELD_BYTES_1, 2) & 0x2) != 0) {
+        (o.u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::NonAttackable) != 0 || object::isCreeping(o)) {
         return false;
     }
     const auto& seat = o.vehicleSeat();
@@ -970,6 +977,17 @@ std::optional<Scene::PlayerVehicleSeat> ownVehicleSeat(const client::Session& se
     };
 }
 
+// What the animation choice reads besides the keys (T-0396): stealth's creep flag (UNIT_FIELD_BYTES_1 byte 2,
+// UNIT_VIS_FLAGS_CREEP; orig: unit fields +0x112), the server spline's flags, the playing animation's BehaviorID and
+// the loot window's guid (player +0x18E0).
+void publishAnimationState(const client::Session& session, const world::World& world, std::uint32_t unit,
+                           const object::Object* self, world::PlayerController& player) {
+    player.creeping = self != nullptr && object::isCreeping(*self);
+    player.serverSplineFlags = session.onServerSpline() ? std::optional(session.serverSplineFlags()) : std::nullopt;
+    player.currentAnimationBehavior = world.unitAnimationBehavior(unit);
+    player.looting = session.lootGuid() != 0;
+}
+
 } // namespace
 
 void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book) {
@@ -986,6 +1004,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // and is drawn translucent. The server sends the ghost's speeds in the next update block.
     player->setDead(session.dead());
     player->setStandState(session.standState(), world->unitAnimationFinished(scene.playerUnit()));
+    publishAnimationState(session, *world, scene.playerUnit(), self, *player);
     player->setGhost(session.ghost());
     player->setModel(world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneSpineLow),
                      world->unitHasKeyBone(scene.playerUnit(), world::kKeyBoneHead), mount != 0);

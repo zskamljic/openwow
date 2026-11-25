@@ -826,6 +826,7 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> World::zoneKey(const glm:
 }
 
 bool World::unitAnimationFinished(std::uint32_t id) const { return m_m2s->unitAnimationFinished(id); }
+std::uint32_t World::unitAnimationBehavior(std::uint32_t id) const { return m_m2s->unitAnimationBehavior(id); }
 
 bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const {
     return m_m2s->unitHasAnimation(id, animationId);

@@ -269,3 +269,25 @@ TEST_CASE("unit animator: pending async key loading starts on ready") {
     CHECK(animator.rate() == 1.5f);
     CHECK_FALSE(animator.isLooping());
 }
+
+// T-0396: AnimationData_BehaviorId 0x007176B0: a row's +0x18, 0x1FA without one. From the client's table: the
+// flying variants answer their ground animation (FlySpellCast 261 -> SpellCast 32, FlyEmoteTalk 289 -> EmoteTalk 60).
+TEST_CASE("animation map: the BehaviorID of an animation") {
+    const ow::world::AnimationMap rows(
+        {{.id = 32, .behaviorId = 32}, {.id = 261, .behaviorId = 32, .behaviorTier = 3}});
+    CHECK(rows.behaviorId(32) == 32);
+    CHECK(rows.behaviorId(261) == 32);
+    CHECK(rows.behaviorId(7) == ow::world::kNoBehavior);
+    CHECK(ow::world::AnimationMap().behaviorId(7) == 7); // no table: every animation is its own
+}
+
+TEST_CASE("animation map: the client's flying variants keep their behaviour" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    const auto map = ow::world::AnimationMap::load(db);
+    CHECK(map.behaviorId(261) == 32);  // FlySpellCast
+    CHECK(map.behaviorId(289) == 60);  // FlyEmoteTalk
+    CHECK(map.behaviorId(119) == 119); // StealthWalk
+    CHECK(map.behaviorId(9999) == ow::world::kNoBehavior);
+}

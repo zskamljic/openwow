@@ -317,6 +317,7 @@ private:
     void startFollow(client::Session& session, const world::PlayerController& player, std::uint64_t guid);
     // Queues AUTOFOLLOW_END when click-to-move's follow ended since the last call (orig: 0x007272C0).
     void noteFollowEnd();
+    void clickToMoveStep(client::Session& session, world::PlayerController& player, world::PlayerInput& input);
     void finishClickToMoveArrival(client::Session& session, world::PlayerController& player, bool moving);
     [[nodiscard]] std::optional<glm::vec3> clickToMoveTargetPosition(client::Session& session) const;
     // The skinning branch of a right-click (orig: 0x00731260): the spell for the creature's kind, the skill it

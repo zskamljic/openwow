@@ -744,6 +744,7 @@ void Session::onMonsterMove(const net::WorldPacket& p, std::uint32_t now) {
     m_objects.applyMonsterMove(*move, now);
     if (move->guid == playerGuid()) {
         m_selfSpline = move->splineId; // a later one replaces it (Charge sends two)
+        m_selfSplineFlags = move->flags;
     }
 }
 

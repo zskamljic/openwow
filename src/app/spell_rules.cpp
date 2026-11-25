@@ -5,6 +5,7 @@
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
+#include "ow/object/unit.hpp"
 
 #include <glm/geometric.hpp>
 
@@ -575,7 +576,7 @@ UnitState unitState(const object::Object& o) {
     u.dynamicFlags = o.u32(uf::UNIT_DYNAMIC_FLAGS);
     u.auraState = o.u32(uf::UNIT_FIELD_AURASTATE);
     u.form = o.byte(uf::UNIT_FIELD_BYTES_2, 3);
-    u.stealthed = (o.byte(uf::UNIT_FIELD_BYTES_1, 2) & 0x02) != 0;
+    u.stealthed = object::isCreeping(o);
     u.standState = o.byte(uf::UNIT_FIELD_BYTES_1, 0);
     u.mounted = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0;
     u.combatReach = o.f32(uf::UNIT_FIELD_COMBATREACH);

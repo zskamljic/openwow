@@ -26,4 +26,9 @@ inline bool isDead(const Object& o, std::uint64_t self = 0) {
     return (o.u32(net::uf::UNIT_DYNAMIC_FLAGS) & kDynamicFlagDead) != 0 && o.guid() != self;
 }
 
+// UNIT_FIELD_BYTES_1 byte 2, the visibility flags (orig: unit fields +0x112): 0x02 the stealth's creep
+// (AzerothCore's UNIT_VIS_FLAGS_CREEP; StealthWalk/StealthStand, 0x00717050 and 0x0071E340), 0x04 untrackable.
+inline constexpr std::uint8_t kVisFlagCreep = 0x02, kVisFlagUntrackable = 0x04;
+inline bool isCreeping(const Object& o) { return (o.byte(net::uf::UNIT_FIELD_BYTES_1, 2) & kVisFlagCreep) != 0; }
+
 } // namespace ow::object

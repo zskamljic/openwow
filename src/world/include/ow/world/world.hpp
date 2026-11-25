@@ -231,7 +231,8 @@ public:
     // WMOAreaTable key under `player` (group, nameSet), nullopt outdoors (WmoRenderer::zoneKey).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
-    bool unitAnimationFinished(std::uint32_t id) const; // M2Renderer::unitAnimationFinished
+    bool unitAnimationFinished(std::uint32_t id) const;          // M2Renderer::unitAnimationFinished
+    std::uint32_t unitAnimationBehavior(std::uint32_t id) const; // M2Renderer::unitAnimationBehavior
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.
     bool unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const;
     // The melee swing animations for this unit. With a player's `equipment`, the client's weapon rules

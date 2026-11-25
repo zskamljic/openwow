@@ -180,6 +180,9 @@ public:
     // Whether the unit's current animation is a one-shot that has reached its end (it holds the last
     // frame then). False for a loop and for a unit without an animation.
     bool unitAnimationFinished(UnitId id) const;
+    // The BehaviorID of the animation the unit's model plays now, kNoBehavior without a model or animation (orig:
+    // AnimationData_BehaviorId over CGUnit_C_CurrentAnimation 0x00717260, which answers -1 without a model).
+    [[nodiscard]] std::uint32_t unitAnimationBehavior(UnitId id) const;
     // Whether the unit's model has this animation (AnimationData.dbc id) at all. Not every model
     // carries every one: Kobold.m2 has Attack1H but no Attack2H.
     bool unitHasAnimation(UnitId id, std::uint16_t animationId) const;

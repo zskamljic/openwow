@@ -23,21 +23,56 @@ inline constexpr std::uint32_t kFlying = 0x2000000, kHover = 0x40000000;
 // The M2 key bones a unit twists (UnitModelYaw::Result).
 inline constexpr std::uint32_t kKeyBoneSpineLow = 4, kKeyBoneHead = 6;
 
+// The movement animation ids these functions answer besides the anim:: ones in player.hpp (AnimationData.dbc).
+namespace anim {
+inline constexpr std::uint16_t kStealthWalk = 119, kStealthStand = 120, kFly = 135, kHover = 193;
+}
+
+// MoveSpline flags the animation choice reads (CMovement +0xBC's +0x20; AzerothCore's MoveSplineFlag names).
+namespace splineFlag {
+inline constexpr std::uint32_t kFalling = 0x200, kNoSpline = 0x400, kFlying = 0x2000;
+}
+
+// What the animation choice reads of a unit besides its movement flags.
+struct MotionState {
+    std::uint16_t flags2 = 0;                 // MovementFlags2 (CMovement +0x48); 0x4 is read
+    std::optional<std::uint32_t> splineFlags; // the server spline moving it (CMovement +0xBC), its flags
+    bool creeping = false;                    // UNIT_FIELD_BYTES_1 byte 2 & 0x02 (UNIT_VIS_FLAGS_CREEP): stealthed
+};
+
 // The movement animation for these flags (AnimationData ids), nullopt when the unit does not move
 // by its flags (orig: 0x00717050). `speed` is the speed it moves at now (CMovement_CurrentSpeed),
-// `walkSpeed` its walk speed: a strafe, straight or diagonal, plays the run or walk animation (the
-// model turns towards it, UnitModelYaw); backwards plays WalkBackwards; swimming plays the swim
-// direction. Not done: the two cases for a vehicle seat (135) and movement +0x112 bit 2 (119).
-std::optional<std::uint16_t> moveAnimation(std::uint32_t flags, float speed, float walkSpeed);
+// `walkSpeed` its walk speed: swimming or flying plays the swim direction; a flying server spline
+// plays Fly; backwards plays WalkBackwards; stealthed, StealthWalk; else a strafe, straight or
+// diagonal, plays the run or walk animation (the model turns towards it, UnitModelYaw).
+std::optional<std::uint16_t> moveAnimation(std::uint32_t flags, float speed, float walkSpeed,
+                                           const MotionState& state = MotionState());
+
+// The idle animation when nothing else plays (orig: the tail of CGUnit_C_IdleAnimation 0x0071E340 with
+// 0x0071C6C0): SwimIdle swimming or flying, StealthStand stealthed, Hover for a hovering or gravity-free unit
+// or one on a flying spline, else Stand. The vehicle pose before it and the current animation's BehaviorID
+// 0x1D0 mapping (behind +0xA38 & 0x800004) are not done.
+std::uint16_t idleAnimation(std::uint32_t flags, const MotionState& state = MotionState());
+
+// AnimationData BehaviorID of an animation with no row, and of a unit with no model (orig: 0x007176B0's 0x1FA).
+inline constexpr std::uint32_t kNoBehavior = 0x1FA;
+
+// Whether the animation the model plays (its BehaviorID) keeps the unit from turning in place (orig: the five
+// tests in 0x0071DE90): the emotes (0x0071D940), the spell casts (0x0071D380) and the thrown, bow and rifle
+// attack/load/hold animations (0x0071DA20, 0x0071DA60, 0x0071DAA0).
+bool animationHoldsTurn(std::uint32_t behaviorId);
 
 // Which way the unit turns in place this frame: from its turn flags (keyboard turning) or from its
 // model catching up with the facing (UnitModelYaw::Result::turn).
 enum class TurnInPlace : std::uint8_t { None, Left, Right };
 
 // The shuffle animation for a unit turning in place, nullopt when it does not (orig: 0x0071E180 with
-// 0x0071DE90): rooted-in-the-air, swimming, flying and hovering units don't shuffle. Not done: the
-// vehicle and movement-flags2 cases of 0x0071C720 and the current-animation checks of 0x0071DE90.
-std::optional<std::uint16_t> turnAnimation(std::uint32_t flags, TurnInPlace turn);
+// 0x0071DE90 and 0x0071C720): rooted-in-the-air (or flags2 0x4), swimming, flying and hovering units and units on
+// a flying spline don't shuffle, nor while the model plays an animation animationHoldsTurn names
+// (`currentBehavior`). Not done: 0x0071DE90's vehicle-kit test (0x007571C0) and its +0xA38 & 0x40000C bits.
+std::optional<std::uint16_t> turnAnimation(std::uint32_t flags, TurnInPlace turn,
+                                           const MotionState& state = MotionState(),
+                                           std::uint32_t currentBehavior = kNoBehavior);
 
 // The model's yaw and the spine/head twist of one unit, per frame (orig: the model-facing part of
 // the unit update 0x0073DAB0, the spring 0x00719660 and the facing setter 0x00735F60; CGUnit_C
@@ -54,7 +89,9 @@ public:
         bool alive = true;
         bool hasSpine = false, hasHead = false; // the model has key bone 4 / 6 (+0xA38 0x80 / 0x100)
         bool mounted = false;                   // no spine twist on a mount
-        bool self = false;                      // our player: the spine takes the whole lag, others half of it
+        bool self = false;                      // our player (with clickToMove: the spine takes the whole lag)
+        bool clickToMove = false;               // our player has a click-to-move action (not 0xD, none)
+        bool looting = false;                   // our player has a loot window's guid (+0x18E0): no catch-up shuffle
         bool steering = false;                  // our player turning with the right mouse button (0x005FA6B0)
         bool standing = true;                   // stand state 0: only then does catching up count as turning
     };

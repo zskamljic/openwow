@@ -3,6 +3,7 @@
 #include "ow/world/player.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -37,11 +38,21 @@ float near(float a, float near) {
     return a;
 }
 
+// The server spline's flags, when it has one that moves the unit (not NoSpline): the tests 0x004F5290, 0x0071C720
+// and 0x0071C6C0 share.
+std::optional<std::uint32_t> movingSpline(const MotionState& state) {
+    if (!state.splineFlags || (*state.splineFlags & splineFlag::kNoSpline) != 0) {
+        return std::nullopt;
+    }
+    return state.splineFlags;
+}
+
 } // namespace
 
 // orig: 0x00717050. The client tests the strafe bits only for the swim direction: on the ground a
 // strafe is run or walk, and the model yaw (UnitModelYaw) turns it towards the motion.
-std::optional<std::uint16_t> moveAnimation(std::uint32_t flags, float speed, float walkSpeed) {
+std::optional<std::uint16_t> moveAnimation(std::uint32_t flags, float speed, float walkSpeed,
+                                           const MotionState& state) {
     using namespace moveFlag;
     if ((flags & (kForward | kBackward | kStrafeLeft | kStrafeRight)) == 0) {
         return std::nullopt;
@@ -52,8 +63,14 @@ std::optional<std::uint16_t> moveAnimation(std::uint32_t flags, float speed, flo
         }
         return (flags & kStrafeLeft) != 0 ? anim::kSwimLeft : anim::kSwimRight;
     }
+    if (const auto spline = movingSpline(state); spline && (*spline & splineFlag::kFlying) != 0) {
+        return anim::kFly; // 0x004F5290
+    }
     if ((flags & kBackward) != 0) {
         return anim::kWalkBackwards;
+    }
+    if (state.creeping) {
+        return anim::kStealthWalk;
     }
     constexpr float kSprintSpeed = 11.0f; // 0x00A34B20
     if (speed > kSprintSpeed) {
@@ -62,12 +79,60 @@ std::optional<std::uint16_t> moveAnimation(std::uint32_t flags, float speed, flo
     return speed > walkSpeed + walkSpeed ? anim::kRun : anim::kWalk;
 }
 
+namespace {
+
+// orig: 0x0071C720 (`last` 0x42200000: swimming, flying or hovering stops a turn) and 0x0071C6C0 (`last`
+// 0x40000000: hovering idles in Hover). A falling spline skips the flags2 and DisableGravity tests.
+bool hoverLike(std::uint32_t flags, const MotionState& state, std::uint32_t last) {
+    const auto spline = movingSpline(state);
+    if (!spline || (*spline & splineFlag::kFalling) == 0) {
+        if (spline && (*spline & splineFlag::kFlying) != 0) {
+            return true;
+        }
+        constexpr std::uint16_t kFlags2NoGravityChecks = 0x4; // AzerothCore's MOVEMENTFLAG2_UNK3
+        if ((state.flags2 & kFlags2NoGravityChecks) != 0 || (flags & moveFlag::kDisableGravity) != 0) {
+            return true;
+        }
+    }
+    return (flags & last) != 0;
+}
+
+} // namespace
+
+std::uint16_t idleAnimation(std::uint32_t flags, const MotionState& state) {
+    using namespace moveFlag;
+    if ((flags & (kSwimming | kFlying)) != 0) {
+        return anim::kSwimIdle;
+    }
+    if (state.creeping) {
+        return anim::kStealthStand;
+    }
+    return hoverLike(flags, state, kHover) ? anim::kHover : anim::kStand;
+}
+
+// orig: 0x0071D940 (the emotes), 0x0071D380 (the spell casts), 0x0071DA20 (thrown), 0x0071DA60 (bow) and 0x0071DAA0
+// (rifle), each over AnimationData_BehaviorId 0x007176B0.
+bool animationHoldsTurn(std::uint32_t behaviorId) {
+    static constexpr std::array<std::uint16_t, 31> kEmotes{
+        60, 61, 62, 63, 64, 65, 66, 67,  68,  69,  70,  71,  72,  73,  74,  76,
+        77, 78, 80, 81, 82, 83, 84, 113, 136, 137, 138, 178, 185, 186, 195,
+    };
+    static constexpr std::array<std::uint16_t, 14> kCastsAndRanged{
+        2,   32,  33,  53, 54, // Spell .. SpellCastOmni
+        107, 111, 112,         // thrown attack, hold, load
+        46,  105, 109,         // bow
+        49,  106, 110,         // rifle
+    };
+    return std::ranges::contains(kEmotes, behaviorId) || std::ranges::contains(kCastsAndRanged, behaviorId);
+}
+
 // orig: 0x0071E180 (the shuffle) and 0x0071DE90 (whether the unit turns in place; 0x0071C720 says no
 // for these flags).
-std::optional<std::uint16_t> turnAnimation(std::uint32_t flags, TurnInPlace turn) {
+std::optional<std::uint16_t> turnAnimation(std::uint32_t flags, TurnInPlace turn, const MotionState& state,
+                                           std::uint32_t currentBehavior) {
     using namespace moveFlag;
     const bool turning = (flags & (kTurnLeft | kTurnRight)) != 0 || turn != TurnInPlace::None;
-    if (!turning || (flags & (kDisableGravity | kSwimming | kFlying | kHover)) != 0) {
+    if (!turning || hoverLike(flags, state, kSwimming | kFlying | kHover) || animationHoldsTurn(currentBehavior)) {
         return std::nullopt;
     }
     return (flags & kTurnLeft) != 0 || turn == TurnInPlace::Left ? anim::kShuffleLeft : anim::kShuffleRight;
@@ -146,7 +211,8 @@ void UnitModelYaw::twist(const Input& in, float delta, Result& out) const {
     }
     float left = rest;
     if (in.hasSpine && !in.mounted) {
-        const float spine = std::min(in.self ? rest : rest * 0.5f, kQuarterPi);
+        // Half the rest unless our player is on a click-to-move (g_clickToMoveAction not 0xD, none).
+        const float spine = std::min(in.self && in.clickToMove ? rest : rest * 0.5f, kQuarterPi);
         out.spineTwist = std::copysign(spine, delta);
         left = rest - spine;
     }
@@ -184,11 +250,12 @@ UnitModelYaw::Result UnitModelYaw::update(const Input& in) {
         m_facingMs = in.nowMs;
     }
     // 0x0073DAB0's end: the yaw catching up while the unit stands counts as turning in place (+0xA38
-    // 0x800 left, 0x1000 right).
+    // 0x800 left, 0x1000 right); not for our player while a loot window is open (its guid at +0x18E0). The
+    // client also asks vtable +0x138, not read.
     constexpr std::uint32_t kMoving = kForward | kBackward | kStrafeLeft | kStrafeRight | kFalling | kSwimming |
                                       kAscending | kDescending | kFlying; // 0x02E0100F
     constexpr float kMinTurn = 1e-5f;
-    if ((in.flags & kMoving) == 0 && in.standing && std::abs(step) > kMinTurn) {
+    if ((in.flags & kMoving) == 0 && in.standing && !(in.self && in.looting) && std::abs(step) > kMinTurn) {
         out.turn = step > 0.0f ? TurnInPlace::Left : TurnInPlace::Right;
     }
     return out;

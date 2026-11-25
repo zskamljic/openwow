@@ -336,6 +336,15 @@ public:
     // MovementFlags2 0x2 (NoJumping) on the active mover, e.g. a vehicle: the client's CMovement_Jump 0x009883F0
     // refuses the jump key's jump with it, so no Falling flag, jump block or MSG_MOVE_JUMP is sent (T-0462).
     bool noJumping = false;
+    // What the animation choice reads besides the keys (T-0396, docs/re/unit-motion.md): stealth's creep flag
+    // (UNIT_FIELD_BYTES_1 byte 2 & 0x02), the server spline's flags while one moves us (followServerPath), the
+    // BehaviorID of the animation our model plays (World::unitAnimationBehavior), whether a click-to-move action
+    // is on (the spine then takes the whole lag), and whether a loot window is open (no catch-up shuffle).
+    bool creeping = false;
+    std::optional<std::uint32_t> serverSplineFlags;
+    std::uint32_t currentAnimationBehavior = kNoBehavior;
+    bool clickToMove = false;
+    bool looting = false;
     // NOLINTEND(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
 
     // Dead (our own UNIT_FIELD_HEALTH reached 0): we lie where we fell and no input moves us. The
@@ -459,6 +468,8 @@ private:
     void updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
                          bool wasAirborne, bool airStart, float dt);
     void updateAnimation(bool walk);
+    [[nodiscard]] MotionState motionState() const; // what moveAnimation/turnAnimation read besides the flags
+    [[nodiscard]] std::uint16_t serverPathAnimation() const;
     void updateModelYaw(float dt, const PlayerInput& in);
     // The water: work out how deep we are and the vertical speed that floats us at the surface or
     // lets the keys take us down. Returns the factor the horizontal velocity is scaled by (wading).

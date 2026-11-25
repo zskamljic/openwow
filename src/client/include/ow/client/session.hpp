@@ -253,6 +253,8 @@ public:
     // The app has put us at the spline's end: CMSG_MOVE_SPLINE_DONE and MSG_MOVE_STOP from `state` (falling,
     // as the client starts a fall there), and the movement stream resumes from it.
     void finishServerSpline(const MoverState& state);
+    // The MoveSpline flags of the server spline moving us (SMSG_MONSTER_MOVE), while onServerSpline().
+    [[nodiscard]] std::uint32_t serverSplineFlags() const { return m_selfSplineFlags; }
     // SMSG_MOVE_KNOCK_BACK for our mover, waiting for the app: throw the player (PlayerController::knockBack),
     // then call finishKnockBack with the result. Taking it does not answer it.
     [[nodiscard]] std::optional<net::KnockBack> takeKnockBack() { return std::exchange(m_knockBack, std::nullopt); }
@@ -1240,6 +1242,7 @@ private:
     // The transport block of our latest own create block (a map change, a teleport onto a ship, or login on one).
     std::optional<net::TransportInfo> m_serverTransport;
     std::optional<std::uint32_t> m_selfSpline; // the id of the server spline moving us
+    std::uint32_t m_selfSplineFlags = 0;       // and its flags
     // The trajectory watermark's counter (0x00D3F4EC): our player's guid's low dword when the client creates our player
     // object (CGPlayer_C ctor 0x006E6B40 -> 0x007FE510), one more per trajectory cast.
     std::uint32_t m_trajectoryCounter = 0;

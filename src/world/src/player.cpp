@@ -370,7 +370,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     if (m_onServerPath) {
         updateMoveState(kNoKeys, kNoMotion, glm::vec2(0.0f), false, false, dt);
         updateModelYaw(dt, {});
-        m_animation = anim::kRun;
+        m_animation = serverPathAnimation();
         updateCombat(dt);
         return;
     }
@@ -640,6 +640,8 @@ void PlayerController::updateModelYaw(float dt, const PlayerInput& in) {
         .hasHead = m_hasHead,
         .mounted = m_mounted,
         .self = true,
+        .clickToMove = clickToMove,
+        .looting = looting,
         .steering = in.steer,
         .standing = m_standState == stand::kStand,
     });
@@ -806,10 +808,25 @@ void PlayerController::updateMoveState(const PlayerInput& in, const MoveState::M
 
 // orig: the movement cases of CGUnit_C_ChooseAnimation 0x00724500: moving (0x00717050) before turning in
 // place (0x0071E180); the jump and fall come first here, the stand state and spells after.
+// orig: 0x00717050 on a spline: Fly when its flags have Flying (0x004F5290); otherwise ours runs.
+std::uint16_t PlayerController::serverPathAnimation() const {
+    const auto moving = moveAnimation(moveFlag::kForward, m_runSpeed, m_walkSpeed, motionState());
+    return moving == anim::kFly ? anim::kFly : anim::kRun;
+}
+
+MotionState PlayerController::motionState() const {
+    return {
+        .flags2 = moverFlags2,
+        .splineFlags = m_onServerPath ? serverSplineFlags : std::nullopt,
+        .creeping = creeping,
+    };
+}
+
 void PlayerController::updateAnimation(bool walk) {
-    const auto flags = movementFlags();
-    const auto moving = moveAnimation(flags, walk ? m_walkSpeed : m_runSpeed, m_walkSpeed);
-    const auto turning = turnAnimation(flags, m_modelPose.turn);
+    const auto flags = movementFlags() | (hover ? moveFlag::kHover : 0u);
+    const auto state = motionState();
+    const auto moving = moveAnimation(flags, walk ? m_walkSpeed : m_runSpeed, m_walkSpeed, state);
+    const auto turning = turnAnimation(flags, m_modelPose.turn, state, currentAnimationBehavior);
     if (m_airborne) {
         if (!m_jumped) {
             m_animation = anim::kFall;
@@ -828,8 +845,9 @@ void PlayerController::updateAnimation(bool walk) {
         m_animation = m_standAnimation->animation;
     } else {
         // orig: the chooser's fallback 0x0071E340: SwimIdle (0x29) while the flags have Swimming or Flying
-        // (0x2200000), so flying on foot hovers in it; moving, CGUnit_C_MoveAnimation gives the Swim set.
-        m_animation = m_flying ? anim::kSwimIdle : anim::kStand;
+        // (0x2200000), so flying on foot hovers in it (moving, CGUnit_C_MoveAnimation gives the Swim set);
+        // StealthStand stealthed, Hover hovering (idleAnimation).
+        m_animation = idleAnimation(flags, state);
     }
 }
 
