@@ -67,13 +67,18 @@ TEST_CASE("ribbons: a ring edge lives for the full lifetime before the head adva
         emitter.update(params, glm::mat4{1.0f}, {0, 0, 0}, true);
     }
     REQUIRE_EQ(emitter.edges().size(), 4);
-    CHECK_EQ(emitter.edges()[0].age, doctest::Approx(0.75f));
+    CHECK_EQ(emitter.edges()[0].age, doctest::Approx(1.0f));
     CHECK_EQ(emitter.edges()[3].age, doctest::Approx(0.25f));
 
+    // The client checks the head at the start of the next tick: the expired edge is dropped as
+    // the new one is written, so the ring stays full instead of briefly showing one extra edge.
     emitter.update(params, glm::mat4{1.0f}, {0, 0, 0}, true);
     REQUIRE_EQ(emitter.edges().size(), 4);
     CHECK_EQ(emitter.edges()[0].age, doctest::Approx(1.0f));
     CHECK_EQ(emitter.edges()[3].age, doctest::Approx(0.25f));
+    emitter.update(params, glm::mat4{1.0f}, {0, 0, 0}, true);
+    REQUIRE_EQ(emitter.edges().size(), 4);
+    CHECK_EQ(emitter.edges()[0].age, doctest::Approx(1.0f));
 }
 
 TEST_CASE("ribbons: strip endpoints follow the posed attachment and heights") {
@@ -96,7 +101,7 @@ TEST_CASE("ribbons: gravity accelerates each edge as it ages") {
 
     emitter.update(params, glm::mat4{1.0f}, {0, 0, 0}, true);
     emitter.update(params, glm::mat4{1.0f}, {0, 0, 0}, true);
-    REQUIRE_EQ(emitter.edges().size(), 1);
+    REQUIRE_EQ(emitter.edges().size(), 2);
     CHECK_EQ(emitter.edges()[0].age, doctest::Approx(0.5f));
     // orig: 0x00980090 applies gravity * step * (age/2 + step) to each edge every tick.
     CHECK_EQ(emitter.edges()[0].top.y, doctest::Approx(0.5f - 0.625f));

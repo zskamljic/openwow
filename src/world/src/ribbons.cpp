@@ -40,18 +40,20 @@ T sampleRibbonTrack(const formats::M2Track<T>& track, AnimTime t, std::span<cons
     }
     const auto next = static_cast<std::size_t>(std::ranges::upper_bound(keys.times, time) - keys.times.begin());
     const std::size_t prev = next - 1;
-    const float span = static_cast<float>(keys.times[next] - keys.times[prev]);
+    const auto span = static_cast<float>(keys.times[next] - keys.times[prev]);
     const float f = span > 0.0f ? static_cast<float>(time - keys.times[prev]) / span : 0.0f;
     using V = std::remove_cvref_t<T>;
     if constexpr (std::is_same_v<V, formats::M2Vec3> || std::is_same_v<V, glm::vec3> ||
                   std::is_same_v<V, std::array<float, 3>>) {
-        return {keys.values[prev][0] + (keys.values[next][0] - keys.values[prev][0]) * f,
-                keys.values[prev][1] + (keys.values[next][1] - keys.values[prev][1]) * f,
-                keys.values[prev][2] + (keys.values[next][2] - keys.values[prev][2]) * f};
+        return {
+            keys.values[prev][0] + (keys.values[next][0] - keys.values[prev][0]) * f,
+            keys.values[prev][1] + (keys.values[next][1] - keys.values[prev][1]) * f,
+            keys.values[prev][2] + (keys.values[next][2] - keys.values[prev][2]) * f,
+        };
     } else if constexpr (std::is_integral_v<V>) {
-        return static_cast<V>(std::lround(static_cast<float>(keys.values[prev]) +
-                                          (static_cast<float>(keys.values[next]) - static_cast<float>(keys.values[prev])) *
-                                              f));
+        return static_cast<V>(
+            std::lround(static_cast<float>(keys.values[prev]) +
+                        (static_cast<float>(keys.values[next]) - static_cast<float>(keys.values[prev])) * f));
     } else {
         return keys.values[prev] + (keys.values[next] - keys.values[prev]) * f;
     }
@@ -67,11 +69,11 @@ template std::uint16_t sampleRibbonTrack(const formats::M2Track<std::uint16_t>&,
 
 RibbonParams sampleRibbon(const formats::M2Ribbon& ribbon, const AnimTime& time,
                           std::span<const std::uint32_t> globalLoops) {
-    const auto rgb = detail::sampleRibbonTrack<formats::M2Vec3>(ribbon.color, time, globalLoops,
-                                                                formats::M2Vec3{1.0f, 1.0f, 1.0f});
-    const float alpha = detail::sampleRibbonTrack<float>(ribbon.alpha, time, globalLoops, 1.0f);
+    const auto rgb =
+        detail::sampleRibbonTrack<formats::M2Vec3>(ribbon.color, time, globalLoops, formats::M2Vec3{1.0f, 1.0f, 1.0f});
+    const auto alpha = detail::sampleRibbonTrack<float>(ribbon.alpha, time, globalLoops, 1.0f);
     return {
-        .color = {rgb.r, rgb.g, rgb.b, alpha},
+        .color = {rgb[0], rgb[1], rgb[2], alpha},
         .heightAbove = detail::sampleRibbonTrack<float>(ribbon.heightAbove, time, globalLoops, 0.0f),
         .heightBelow = detail::sampleRibbonTrack<float>(ribbon.heightBelow, time, globalLoops, 0.0f),
         .gravity = ribbon.gravity,
@@ -83,8 +85,7 @@ RibbonEmitterState::RibbonEmitterState(const formats::M2Ribbon& ribbon) {
     // orig: 0x009808A0: ceil() the rate, clamp the lifetime, then round(lifetime * rate + 1).
     const float rate = std::ceil(ribbon.edgesPerSecond);
     m_lifetime = std::max(ribbon.edgeLifetime, 0.01f);
-    const std::size_t capacity =
-        static_cast<std::size_t>(std::lround(m_lifetime * std::max(rate, 1.0f) + 1.0f));
+    const std::size_t capacity = static_cast<std::size_t>(std::lround(m_lifetime * std::max(rate, 1.0f) + 1.0f));
     m_step = std::min(std::max(rate, 1.0f) > 0.0f ? 1.0f / std::max(rate, 1.0f) : m_lifetime, m_lifetime);
     m_edges.resize(capacity);
     m_ages.assign(capacity, 0.0f);

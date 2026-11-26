@@ -25,8 +25,9 @@ namespace detail {
 // Samples a ribbon's M2Track with the same sequence/global-sequence fallback as the other M2
 // tracks (m2_animation.cpp). The client's ribbon proxies use step interpolation for visibility
 // and linear interpolation for the rest (0x0097F5F0 / 0x0097FB60 / 0x0097FBA0).
-template <typename T> T sampleRibbonTrack(const formats::M2Track<T>& track, AnimTime t,
-                                          std::span<const std::uint32_t> globalLoops, T fallback);
+template <typename T>
+T sampleRibbonTrack(const formats::M2Track<T>& track, AnimTime t, std::span<const std::uint32_t> globalLoops,
+                    T fallback);
 
 } // namespace detail
 
@@ -75,7 +76,6 @@ private:
     std::vector<float> m_ages;
     std::size_t m_head = 0, m_tail = 0, m_count = 0;
     float m_step = 0.0f, m_lifetime = 0.0f;
-    bool m_empty = true;
 };
 
 } // namespace ow::world
