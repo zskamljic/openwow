@@ -606,8 +606,14 @@ under the mouse or one with LockHighlight.
 **Text** (`ow::ui::GlueRenderer`) is laid out by `FontMeasure::layout`, the same rules as the measurement
 (above): the glyphs are drawn from the outline's start, without the shadow offset the pen positions count;
 the shadow goes underneath at its offset, an outline is the glyph in black one pixel around (two for THICK).
-The baseline is 0.85 of the pixel height below the line's top (measured: 14 pixels at 16, 16 at 19), not at
-the face's ascender. Against the original's capture every label on the login screen lands within a pixel.
+The vertical pen is not a face ascender: `CSimpleFontString_Layout` 0x006C7B10 passes the font string's y
+through for `justifyV="MIDDLE"` and `FUN_006C6CD0` 0x006C6CD0 places a glyph at pen + `HeightToPixels` +
+2 (shadow, font +0x180 bit 1) or +4 (outline, bit 8), matching `CGxFont_SetPixelSize` 0x006C22F0's +0x178.
+Our atlas bakes the outline's top padding in, so outlined login fonts keep the measured 0.85*px fit (14 at
+16, 16 at 19), while a plain CharacterFrame font uses the full height less one shadow pixel (T-0501).
+MIDDLE snaps the block top to the nearest pixel: `CharacterNameText`'s 18.75 px box holds a 17 px line and
+the original puts it on r.y, not r.y-1. Against the original's CharacterFrame capture the title, level,
+stat and tab rows land on the same pixels.
 The outline is rasterised into the glyph atlas as a font of its own (`GlyphAtlas::FontOptions::outline`): each
 texel is the glyph's coverage at every offset up to the outline's width but its own, composited, which is what
 eight black draws of the glyph left, so a glyph costs three quads (shadow, outline, glyph), not ten (T-0246; the

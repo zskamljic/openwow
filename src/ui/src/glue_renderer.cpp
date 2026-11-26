@@ -26,17 +26,6 @@ float fontScale(const Region& region) {
     return scale > 0.0f ? scale : 1.0f;
 }
 
-// The top of the text block in its rectangle by justifyV (MIDDLE when it is neither TOP nor BOTTOM).
-float blockTop(const FontSpec& spec, const Rect& r, int height) {
-    if (core::iequals(spec.justifyV, "TOP")) {
-        return r.y;
-    }
-    if (core::iequals(spec.justifyV, "BOTTOM")) {
-        return r.y + r.h - static_cast<float>(height);
-    }
-    return r.y + std::floor((r.h - static_cast<float>(height)) * 0.5f);
-}
-
 // A line's left edge in its rectangle by justifyH (CENTER when it is neither LEFT nor RIGHT).
 float lineLeft(const FontSpec& spec, const Rect& r, int width) {
     if (core::iequals(spec.justifyH, "LEFT")) {
@@ -108,6 +97,30 @@ std::optional<ClippedTexture> cutTextured(const Rect& r, const Rect& clip, const
 }
 
 } // namespace
+
+// The top of the text block in its rectangle by justifyV (MIDDLE when it is neither TOP nor BOTTOM).
+float GlueRenderer::blockTop(const FontSpec& spec, const Rect& r, int height) {
+    if (core::iequals(spec.justifyV, "TOP")) {
+        return r.y;
+    }
+    if (core::iequals(spec.justifyV, "BOTTOM")) {
+        return r.y + r.h - static_cast<float>(height);
+    }
+    // The client's middle justification snaps to the nearest pixel (the title box is 16.875 px tall for
+    // a 17 px line: the text sits on r.y, not r.y-1 as a floor would give). T-0501.
+    return r.y + std::round((r.h - static_cast<float>(height)) * 0.5f);
+}
+
+// The glyph baseline inside one line. FUN_006C6CD0 adds GxuFont_HeightToPixels (plus 2 for a shadow,
+// 4 for an outline, from CGxFont_SetPixelSize's +0x178) to the pen; the login screen's outlined fonts
+// fit the original at 0.85*px because our atlas already bakes the outline's top padding, while a
+// plain CharacterFrame font needs the full height less the shadow pixel (T-0501).
+int GlueRenderer::textBaseline(int px, FontOutline outline) {
+    if (outline != FontOutline::None) {
+        return static_cast<int>(std::lround(0.85f * static_cast<float>(px)));
+    }
+    return px - 1;
+}
 
 std::expected<void, std::string> GlueRenderer::clearFonts() {
     m_texts.clear(); // their Font pointers are into m_rasterised
@@ -442,7 +455,7 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     const TextLayout& layout = laid->layout;
     const Font& glyphs = *laid->glyphs;
     const Font* outline = laid->outlined;
-    const float top = std::floor(blockTop(spec, r, layout.height));
+    const float top = std::floor(GlueRenderer::blockTop(spec, r, layout.height));
     const glm::vec4 color(glm::vec3(spec.color), spec.color.a * item.alpha);
     const glm::vec4 shadow(glm::vec3(spec.shadowColor), spec.shadowColor.a * item.alpha);
     const glm::vec2 shadowOffset(spec.shadowX * fontPerUnit, -spec.shadowY * fontPerUnit);
@@ -450,9 +463,10 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
     // The pen positions count the shadow's x offset in (the measured width does), but the glyphs are drawn
     // from the outline's start; the shadow goes on top of that.
     const int shadowPen = spec.shadowX > 0.0f ? static_cast<int>(std::lround(spec.shadowX * fontPerUnit)) : 0;
-    // Measured on the original's login screen at 16 and 19 pixels: the baseline sits 0.85 of the pixel
-    // height below the line's top (14 and 16 pixels), not at the face's ascender (16 and 19).
-    const float ascent = std::round(0.85f * static_cast<float>(layout.px));
+    // Height-in-units FontStrings have flags bit 7 clear: FUN_006C6CD0 adds GxuFont_HeightToPixels
+    // to the glyph's y, with the client's one-pixel correction. The old 0.85*px login-screen fit left
+    // CharacterFrame's text 1-3 px high (T-0501).
+    const auto ascent = static_cast<float>(textBaseline(layout.px, spec.outline));
     const std::span all(layout.glyphs);
     // SetAlphaGradient fades the glyphs' vertices; the shadow and the outline fade with them here (not checked).
     GlyphGradient gradient{

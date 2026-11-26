@@ -64,6 +64,11 @@ public:
     [[nodiscard]] static float editScrollFromWidths(float prefixPixels, float boxWidthPixels, float previousScroll,
                                                     float pixelsPerUnit);
 
+    // A FontString's block position by justifyV and its baseline inside a line, both in pixels
+    // (T-0501). Public so the client's vertical placement can be tested without a GPU.
+    [[nodiscard]] static float blockTop(const FontSpec& spec, const Rect& r, int height);
+    [[nodiscard]] static int textBaseline(int px, FontOutline outline);
+
     // A line's pen keeps the resolved position for an edit box (which can be fractional, 822.5 pixels on
     // the login box at 1920x1200) and snaps to whole pixels for other FontStrings (T-0518).
     [[nodiscard]] static float linePenX(float left, bool editText);

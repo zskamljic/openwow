@@ -3,6 +3,7 @@
 
 #include "ow/core/bytes.hpp"
 #include "ow/ui/font.hpp"
+#include "ow/ui/glue_renderer.hpp"
 #include "ow/ui/interface.hpp"
 #include "ow/vfs/filesystem.hpp"
 
@@ -200,6 +201,23 @@ TEST_CASE("ui fonts: the raster size follows the region's effective scale") {
     const ui::FontSpec huge{.file = "Fonts\\FRIZQT__.TTF", .height = 22.0f};
     CHECK(ui::fontPixelSize(huge, kPpu) == 32);        // the glyph cache's cap
     CHECK(ui::fontPixelSize(huge, kPpu * 0.9f) == 31); // under the cap at 0.9
+}
+
+// CharacterNameText's box is 16.875 px tall for a 17 px line at 1920x1200: the client centres that
+// text on r.y, while a floor put ours a pixel high. The 10 px GameFontNormalSmall lines have a whole
+// number of pixels in their box, so both rules agree there. T-0501.
+TEST_CASE("ui fonts: vertical placement rounds the middle, baseline loses a pixel") {
+    ui::FontSpec spec;
+    const ui::Rect box{.x = 0.0f, .y = 100.0f, .w = 300.0f, .h = 16.875f};
+    CHECK(ui::GlueRenderer::blockTop(spec, box, 17) == doctest::Approx(100.0f));
+    CHECK(ui::GlueRenderer::blockTop(spec, ui::Rect{.y = 100.0f, .h = 14.0f}, 14) == doctest::Approx(100.0f));
+    spec.justifyV = "TOP";
+    CHECK(ui::GlueRenderer::blockTop(spec, box, 17) == doctest::Approx(100.0f));
+    spec.justifyV = "BOTTOM";
+    CHECK(ui::GlueRenderer::blockTop(spec, box, 17) == doctest::Approx(99.875f));
+    CHECK(ui::GlueRenderer::textBaseline(14, ui::FontOutline::None) == 13);
+    CHECK(ui::GlueRenderer::textBaseline(17, ui::FontOutline::None) == 16);
+    CHECK(ui::GlueRenderer::textBaseline(23, ui::FontOutline::Normal) == 20); // the login buttons
 }
 
 // The host's textSize callback measures at pixelsPerUnit * scale, so its UI-unit answer is the
