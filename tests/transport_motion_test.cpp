@@ -127,7 +127,7 @@ TEST_CASE("transport: elevator keyframes interpolate and turn by the parent rota
         },
         {});
     CHECK(anim.period() == 3000);
-    CHECK(anim.loopTime(4500) == 1500);
+    CHECK(anim.loopTime(4500, 0, 0) == 1500);
     const glm::quat none(1, 0, 0, 0);
     auto const up = anim.at(500, none);
     CHECK(up.offset.z == doctest::Approx(5.0f));
@@ -141,6 +141,86 @@ TEST_CASE("transport: elevator keyframes interpolate and turn by the parent rota
     auto const turned = anim.at(2000, quarter);
     CHECK(turned.offset.x == doctest::Approx(0.0f).epsilon(0.0001));
     CHECK(turned.offset.y == doctest::Approx(5.0f));
+}
+
+namespace {
+
+// A four-leg animation: 0..2000 out, 2000..4000 back. A level of 2000 makes it stop-driven.
+TransportAnimation stopElevator() {
+    return TransportAnimation(
+        {
+            {.time = 0, .offset = {0, 0, 0}, .sequence = 0},
+            {.time = 1000, .offset = {0, 0, 10}, .sequence = 1},
+            {.time = 2000, .offset = {0, 0, 20}, .sequence = 2},
+            {.time = 3000, .offset = {0, 0, 10}, .sequence = 1},
+            {.time = 4000, .offset = {0, 0, 0}, .sequence = 0},
+        },
+        {});
+}
+
+} // namespace
+
+TEST_CASE("transport: a stop-driven elevator starts from the server's progress") {
+    TransportAnimation anim = stopElevator();
+    REQUIRE(anim.period() == 4000);
+    constexpr std::uint32_t kLevel = 2000;
+
+    // 0x007105D0: state 1's leg is 4000-2000 = 2000 ms. Progress 65535 puts the clock at that leg's
+    // end, which 0x00710640 reports as key 0; it waits there until the state changes.
+    anim.initStop(10000, 1, kLevel, 65535);
+    CHECK(anim.stopState().state == 1);
+    CHECK(anim.stopState().base == 8000);
+    CHECK(anim.stopState().resume == 0);
+    CHECK(anim.loopTime(10000, 1, kLevel) == 0);
+    CHECK(anim.loopTime(11000, 1, kLevel) == 0);
+
+    // Half progress starts half way through that leg, the animation's second half: key 3000 travelling
+    // to 4000, which wraps to 0.
+    anim.initStop(10000, 1, kLevel, 32768);
+    CHECK(anim.stopState().base == 9000);
+    CHECK(anim.loopTime(10000, 1, kLevel) == 3000);
+    CHECK(anim.loopTime(10500, 1, kLevel) == 3500);
+    CHECK(anim.loopTime(11000, 1, kLevel) == 0);
+
+    // State 0 waits at the stop: a new clock with no progress stays there once the level is reached.
+    anim.initStop(10000, 0, kLevel, 0);
+    CHECK(anim.stopState().base == 10000);
+    CHECK(anim.loopTime(10000, 0, kLevel) == 0);
+    CHECK(anim.loopTime(11000, 0, kLevel) == 1000);
+    CHECK(anim.loopTime(12500, 0, kLevel) == kLevel);
+}
+
+TEST_CASE("transport: a state change early in a leg reverses the time already travelled") {
+    TransportAnimation anim = stopElevator();
+    constexpr std::uint32_t kLevel = 2000;
+    anim.initStop(10000, 0, kLevel, 0);
+    CHECK(anim.loopTime(11000, 0, kLevel) == 1000); // half of the state-0 leg
+
+    // 0x00710820/0x00710780: ratio 0.5 < 0.95, so the clock restarts at 11000 with a 1000 ms resume.
+    // The state stored for the clock stays 0, and 0x00710640 counts back down from the resume.
+    CHECK(anim.poseTime(11000, 1, kLevel) == 1000);
+    CHECK(anim.stopState().state == 0);
+    CHECK(anim.stopState().resume == 1000);
+    CHECK(anim.poseTime(11100, 1, kLevel) == 900);
+
+    // 0x0070DA40: reaching 0 ends the change at the near end, where state 1 then waits.
+    CHECK(anim.poseTime(12000, 1, kLevel) == 0);
+    CHECK(anim.stopState().state == 1);
+    CHECK(anim.stopState().resume == 0);
+    CHECK(anim.stopState().base == 10000);
+    CHECK(anim.loopTime(12100, 1, kLevel) == 0);
+}
+
+TEST_CASE("transport: a state change late in a leg starts the new state's leg now") {
+    TransportAnimation anim = stopElevator();
+    constexpr std::uint32_t kLevel = 2000;
+    anim.initStop(10000, 0, kLevel, 0);
+
+    // Ratio 0.95 at 19000: 0x00A0FF44's threshold, so the clock keeps no resume and stores state 1.
+    CHECK(anim.poseTime(11900, 1, kLevel) == 2000);
+    CHECK(anim.stopState().state == 1);
+    CHECK(anim.stopState().resume == 0);
+    CHECK(anim.loopTime(12000, 1, kLevel) == 2100);
 }
 
 // The server's create blocks for the ships and zeppelins in our captures (`owtool pkt gameobjects`
@@ -319,4 +399,23 @@ TEST_CASE("transport: elevator keyframes in the client data" * doctest::skip(!ow
     constexpr float kBaseZ = 14.7f;
     CHECK(kBaseZ + highest == doctest::Approx(55.4f).epsilon(0.01));
     CHECK(kBaseZ + lowest == doctest::Approx(-40.8f).epsilon(0.01));
+
+    // Ulduar's Tram (194675) is the one transport in the server data that is created with a level:
+    // its spawn guid 34057 sends state 1, time 0, level 66000 and dynamic 0xffff0000 (our capture
+    // /tmp/opencode/t0360/tram.owpk, map 603). Its animation is 128333 ms long, 66000 of which is
+    // the stop; the far end of the leg is at local time 66000.
+    TransportAnimation tram = ow::world::transportAnimation(translation, rotation, 194675);
+    REQUIRE(tram.period() == 128333);
+    tram.initStop(0, 1, 66000, 65535);
+    CHECK(tram.stopState().base == 0u - (128333u - 66000u));
+    CHECK(tram.loopTime(0, 1, 66000) == 0);
+    CHECK(tram.loopTime(33000, 1, 66000) == 0); // waiting at the near end
+    // Activating it changes the state to 0, which starts the 66000 ms leg to the far end.
+    CHECK(tram.poseTime(0, 0, 66000) == 0);
+    CHECK(tram.stopState().state == 0);
+    CHECK(tram.loopTime(33000, 0, 66000) == 33000);
+    CHECK(tram.loopTime(66000, 0, 66000) == 66000);
+    const glm::quat none2(1, 0, 0, 0);
+    CHECK(tram.at(0, none2).offset.y == doctest::Approx(0.0f));
+    CHECK(tram.at(66000, none2).offset.y == doctest::Approx(2294.1997f));
 }

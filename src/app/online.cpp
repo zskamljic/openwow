@@ -242,7 +242,11 @@ bool ObjectPresenter::elevatorPose(const object::Object& o, Shown& shown, std::u
     namespace uf = net::uf;
     // orig: Transport_Place @ 0x007139E0 (docs/re/transports.md): the position plus the animation's offset; the
     // rotation keys' rotation, or the gameobject's own (`pose` as it comes in) with fewer than two keys.
-    // Not done: the 250 ms step back for passengers, the stop-driven mode (GAMEOBJECT_LEVEL != 0).
+    // Not done: the 250 ms step back for passengers.
+    const auto state = o.byte(uf::GAMEOBJECT_BYTES_1, 0);
+    const auto level = o.u32(uf::GAMEOBJECT_LEVEL);
+    // GAMEOBJECT_DYNAMIC is one TWO_SHORT field; the high one is the server's progress through the leg.
+    const auto progress = static_cast<std::uint16_t>(o.u32(uf::GAMEOBJECT_DYNAMIC) >> 16);
     if (std::holds_alternative<std::monostate>(shown.transport)) {
         const auto entry = o.u32(uf::OBJECT_FIELD_ENTRY);
         const auto tables = m_db->tables<db::schema::TransportAnimation, db::schema::TransportRotation>();
@@ -252,17 +256,23 @@ bool ObjectPresenter::elevatorPose(const object::Object& o, Shown& shown, std::u
             return false;
         }
         shown.transport = world::transportAnimation(std::get<0>(*tables), std::get<1>(*tables), entry);
-        log::debug("transport {:#x} (entry {}): animation, period {} ms", o.guid(), entry,
-                   std::get<world::TransportAnimation>(shown.transport).period());
+        // orig: Transport_Init @ 0x00711F20 starts the stop's clock at creation, from the create block's
+        // state, level and progress.
+        std::get<world::TransportAnimation>(shown.transport).initStop(time, state, level, progress);
+        log::debug("transport {:#x} (entry {}): animation, period {} ms, level {}", o.guid(), entry,
+                   std::get<world::TransportAnimation>(shown.transport).period(), level);
     }
-    const auto* anim = std::get_if<world::TransportAnimation>(&shown.transport);
+    auto* anim = std::get_if<world::TransportAnimation>(&shown.transport);
     if (anim == nullptr || anim->period() == 0) {
         return false; // no keys: an ordinary gameobject
     }
     const glm::quat parent(o.f32(uf::GAMEOBJECT_PARENTROTATION + 3), o.f32(uf::GAMEOBJECT_PARENTROTATION),
                            o.f32(uf::GAMEOBJECT_PARENTROTATION + 1), o.f32(uf::GAMEOBJECT_PARENTROTATION + 2));
-    shown.transportOwnTime = anim->loopTime(time);
-    const auto at = anim->at(shown.transportOwnTime, parent);
+    // Both read the current GO state: the pose (TransportAnimation_Pose @ 0x007106D0) and the frame's
+    // time (Transport_LocalTime @ 0x00713990, slot +0xA4). poseTime applies state changes first.
+    const auto local = anim->poseTime(time, state, level);
+    shown.transportOwnTime = anim->loopTime(time, state, level);
+    const auto at = anim->at(local, parent);
     pose.position += glm::dvec3(at.offset);
     if (at.rotation) {
         pose.rotation = *at.rotation;

@@ -150,14 +150,35 @@ public:
         std::uint32_t sequence = 0;
     };
 
+    // The type-11 handler's clock at +0x38/+0x5C/+0x60, kept per gameobject rather than per entry.
+    // `resume` is non-zero while a state change retimes a leg that was already under way.
+    struct StopState {
+        std::uint8_t state = 0;
+        std::uint32_t base = 0;
+        std::uint32_t resume = 0;
+    };
+
     TransportAnimation(std::vector<TransportAnimationKey> translation, std::vector<TransportRotationKey> rotation);
 
     // The last translation key's time, the loop's length (0 without keys).
     [[nodiscard]] std::uint32_t period() const;
-    // orig: TransportAnimation_LocalTime @ 0x00710640, the GAMEOBJECT_LEVEL == 0 case: the time
-    // looped by the period. The other case (a stop-driven elevator, GAMEOBJECT_LEVEL the stop's time
-    // and GAMEOBJECT_DYNAMIC's high half the progress) is not done.
-    [[nodiscard]] std::uint32_t loopTime(std::uint32_t timeMs) const;
+    // orig: Transport_Init @ 0x00711F20 and FUN_007105D0 @ 0x007105D0. The client runs this once when
+    // the gameobject is created: the stop's level (GAMEOBJECT_LEVEL) and the progress its dynamic field's
+    // high half says the server has already reached put the clock part way into the leg.
+    void initStop(std::uint32_t timeMs, std::uint8_t state, std::uint32_t level, std::uint16_t progress);
+    // orig: FUN_00710820 @ 0x00710820 with FUN_00710780 @ 0x00710780, the type-11 state-change callback
+    // (vtable 0x00A34838 slot +0x30). Early in a leg it reverses it and keeps the elapsed fraction;
+    // late in it (ratio >= 0.95) it starts the new state's leg now.
+    void stateChanged(std::uint32_t now, std::uint8_t oldState, std::uint8_t newState, std::uint32_t level);
+    // orig: TransportAnimation_LocalTime @ 0x00710640. `state` is GAMEOBJECT_BYTES_1 byte 0 and `level`
+    // GAMEOBJECT_LEVEL: with level 0 the time loops by the period, otherwise state 0 waits at the
+    // stop and any other state runs for `level`..lastKeyTime, relative to the clock above.
+    [[nodiscard]] std::uint32_t loopTime(std::uint32_t timeMs, std::uint8_t state, std::uint32_t level) const;
+    // orig: TransportAnimation_Pose @ 0x007106D0 and FUN_0070DA40 @ 0x0070DA40. Observes the gameobject's
+    // current state (the client's callback is event-driven, ours sees the field change on the next
+    // frame), then returns the local time for Offset/Rotation, ending a change once it reaches its end.
+    std::uint32_t poseTime(std::uint32_t timeMs, std::uint8_t state, std::uint32_t level);
+    [[nodiscard]] const StopState& stopState() const { return m_stop; }
     // orig: TransportAnimation_Offset @ 0x0070DAA0 and TransportAnimation_Rotation @ 0x0070DC10 at a
     // looped time: linear between the translation keys, turned by the gameobject's parent rotation
     // (GAMEOBJECT_PARENTROTATION), and a slerp between the rotation keys. The client searches forward
@@ -169,8 +190,13 @@ public:
     [[nodiscard]] std::span<const TransportAnimationKey> translation() const { return m_translation; }
 
 private:
+    // orig: FUN_00710570 @ 0x00710570: the length of `state`'s leg, in ms.
+    [[nodiscard]] std::uint32_t legMs(std::uint8_t state, std::uint32_t level) const;
+
     std::vector<TransportAnimationKey> m_translation;
     std::vector<TransportRotationKey> m_rotation;
+    StopState m_stop;
+    std::uint8_t m_observedState = 0xFF; // the GO state the last state-change callback accounted for
 };
 
 // The rows of TransportAnimation.dbc and TransportRotation.dbc for a gameobject entry (lower-bound

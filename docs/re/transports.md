@@ -131,8 +131,8 @@ entry, +8 time ms, +0xC xyz offset, +0x18 sequence) and TransportRotation.dbc ro
 every entry's keys start at 0 and rise (82 entries), and both files are sorted by entry.
 
 - Time (`TransportAnimation_LocalTime` 0x00710640): with GAMEOBJECT_LEVEL 0, `time % last key time`. With
-  any other value it is a stop-driven elevator: GAMEOBJECT_LEVEL a stop time, GAMEOBJECT_DYNAMIC's high
-  u16 / 65535 the progress (0x007105D0, 0x0070DA40, 0x00710570). That mode is **not reimplemented**.
+  any other value it is a stop-driven elevator (T-0360, reimplemented): GAMEOBJECT_LEVEL is the stop's
+  time and GAMEOBJECT_DYNAMIC's high u16 / 65535 the progress the server has already reached.
 - Offset (`TransportAnimation_Offset` 0x0070DAA0): linear between the keys spanning the time (the search
   goes forward from the key used last, +0x48), turned by GAMEOBJECT_PARENTROTATION (`Matrix3_FromQuaternion`
   0x004C5100, rows the rotated axes). A new key's sequence starts that animation on the model.
@@ -140,10 +140,43 @@ every entry's keys start at 0 and rise (82 entries), and both files are sorted b
   slerp (0x00982460) between keys, where a key wrapping to key 0 ends at the translation's period. The
   call passes the parent rotation as a fifth argument the slerp does not read; unconfirmed.
 - `Transport_Place` puts the gameobject at its position plus the offset. When more than 250 ms passed
-  since the last frame it also places it 250 ms back first, for the passengers' collision.
+  since the last frame it also places it 250 ms back first, for the passengers' collision (still not done).
+
+### Stop-driven elevators (T-0360)
+
+A type-11 gameobject with a nonzero GAMEOBJECT_LEVEL waits at one end of the animation and moves only
+when its GO state changes. The type-11 handler keeps three fields: `+0x38` the state its clock was
+started for, `+0x5C` the transport time of that start, and `+0x60` a nonzero resume while a change is
+under way.
+
+- `Transport_Init` 0x00711F20 stores the create state at `+0x38`, then `FUN_007105D0` 0x007105D0 sets
+  `+0x5C = time − ROUND(progress / 65535 × legTime(state))`, progress being GAMEOBJECT_DYNAMIC's high
+  u16. `FUN_00710570` 0x00710570 gives `legTime`: 0 without keys, the last key time with level 0,
+  `level` in state 0, and `lastKeyTime − level` otherwise (u32 wrap). A negative leg time has 2^32
+  added before the float multiply (`0x009E23AC`, `0x00A339E0`).
+- `TransportAnimation_LocalTime` 0x00710640: with `t = time − +0x5C`, add `+0x60` when the current
+  state equals `+0x38`, otherwise use `+0x60 − t` when `t < +0x60` and 0 when it is not. State 0 clamps
+  to `level` (the far end); other states add `level` and zero the time at the last key (the near end).
+  Each resting state therefore holds an end of the animation.
+- The state-change callback `FUN_00710820` 0x00710820 (type-11 vtable 0x00A34838, slot +0x30) measures
+  how much of the old leg has run via `FUN_00710780` 0x00710780. Below 0.95 (`0x00A0FF44`) it keeps
+  `+0x38`, sets `+0x5C = now` and `+0x60 = ROUND(legTime × fraction − 0.5)` (`0x00ADA96C`), running
+  that part of the leg back; from 0.95 it starts the new state's leg at `now`.
+- `TransportAnimation_Pose` 0x007106D0 sees the reversed leg reach its end (local time `level` in state
+  0, 0 otherwise) and calls `FUN_0070DA40` 0x0070DA40: it stores the new state at `+0x38`, clears
+  `+0x60` and rests the clock at that end.
+
+`Transport_LocalTime` 0x00713990 (slot +0xA4) passes the current GO state to the local-time function;
+that is the time our movement packets carry while riding.
+
+Reachable instance: Ulduar's Tram, entry 194675 (spawn guid 34057, map 603). Its template pauses for
+66000 ms, its DBC animation lasts 128333 ms (the far end at local 66000), and the create block captured
+2026-11-26 sends state 1, transport time 0, level 66000, dynamic 0xffff0000. Full progress rests it at
+key 0; activating it (state 0) starts the 66000 ms leg to the far end. `tests/transport_motion_test.cpp`
+checks the arithmetic with synthetic keys and the tram's create values against the client data.
 
 Undercity's elevator 20649 (create z 14.7) runs from z −40.8 to 55.7, the city's two floors where the
-server places the other cars.
+server places the other cars; its create blocks use level 0, so it takes the looping branch above.
 
 ## Drawing them (T-0357)
 

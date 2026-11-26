@@ -395,12 +395,122 @@ TransportAnimation::TransportAnimation(std::vector<TransportAnimationKey> transl
 
 std::uint32_t TransportAnimation::period() const { return m_translation.empty() ? 0 : m_translation.back().time; }
 
-std::uint32_t TransportAnimation::loopTime(std::uint32_t timeMs) const {
-    const std::uint32_t p = period();
+namespace {
+
+// The client adds 2^32 to a negative signed value before feeding it to the x87 (0x009E23AC), keeping
+// an unsigned leg length through its float arithmetic.
+float unsignedAsFloat(std::uint32_t v) {
+    const auto signedV = static_cast<std::int32_t>(v);
+    return static_cast<float>(signedV < 0 ? static_cast<double>(v) : static_cast<double>(signedV));
+}
+
+std::uint32_t rounded(float v) { return static_cast<std::uint32_t>(std::lround(v)); }
+
+} // namespace
+
+std::uint32_t TransportAnimation::legMs(std::uint8_t state, std::uint32_t level) const {
+    if (m_translation.empty()) {
+        return 0;
+    }
+    if (level == 0) {
+        return period();
+    }
+    return state == 0 ? level : period() - level; // 0x00710570: unsigned wrap for a level past the period
+}
+
+void TransportAnimation::initStop(std::uint32_t timeMs, std::uint8_t state, std::uint32_t level,
+                                  std::uint16_t progress) {
+    m_stop.state = state;
+    m_stop.resume = 0;
+    m_observedState = state;
+    if (level == 0 || m_translation.empty()) {
+        return;
+    }
+    // 0x007105D0: progress is the high half of GAMEOBJECT_DYNAMIC, /65535 (0x00A339E0) of the leg.
+    const float elapsed = static_cast<float>(progress) * (1.0f / 65535.0f) * unsignedAsFloat(legMs(state, level));
+    m_stop.base = timeMs - rounded(elapsed);
+}
+
+void TransportAnimation::stateChanged(std::uint32_t now, std::uint8_t oldState, std::uint8_t newState,
+                                      std::uint32_t level) {
+    if (level == 0 || m_translation.empty() || m_stop.state == newState) {
+        return;
+    }
+    // 0x00710780: how far along its leg the old state was. For the other state its clock was started
+    // for, 0x00710640's result starts at `level`; the ratio is over the old state's leg.
+    std::uint32_t local = loopTime(now, oldState, level);
+    if (oldState != 0) {
+        if (local == 0) {
+            local = period();
+        }
+        local -= level;
+    }
+    const float leg = unsignedAsFloat(legMs(oldState, level));
+    const float ratio = unsignedAsFloat(local) / leg;
+    m_stop.base = now;
+    if (ratio < 0.95f) { // 0x00A0FF44: part way through, so run that part of the leg backwards
+        // 0x00710891 stores the product as a float before subtracting 0.5 (0x00ADA96C).
+        m_stop.resume = rounded(leg * ratio - 0.5f);
+    } else {
+        m_stop.state = newState;
+        m_stop.resume = 0;
+    }
+}
+
+std::uint32_t TransportAnimation::loopTime(std::uint32_t timeMs, std::uint8_t state, std::uint32_t level) const {
     if (m_translation.empty()) {
         return timeMs;
     }
-    return p == 0 ? 0 : timeMs % p; // the client divides by zero for a single key at time 0
+    if (level == 0) {
+        const std::uint32_t p = period();
+        return p == 0 ? 0 : timeMs % p; // the client divides by zero for a single key at time 0
+    }
+    std::uint32_t t = timeMs - m_stop.base;
+    if (state == m_stop.state) {
+        t += m_stop.resume;
+    } else if (t < m_stop.resume) {
+        t = m_stop.resume - t;
+    } else {
+        t = 0;
+    }
+    if (m_stop.state == 0) {
+        if (level < t) {
+            return level; // waiting at the stop until the state changes
+        }
+    } else {
+        t += level;
+        if (period() <= t) {
+            t = 0;
+        }
+    }
+    return t;
+}
+
+std::uint32_t TransportAnimation::poseTime(std::uint32_t timeMs, std::uint8_t state, std::uint32_t level) {
+    if (m_observedState == 0xFF) {
+        m_observedState = state; // no callback before the first observation (initStop did the work)
+    } else if (state != m_observedState) {
+        stateChanged(timeMs, m_observedState, state, level);
+        m_observedState = state;
+    }
+    std::uint32_t local = loopTime(timeMs, state, level);
+    if (m_stop.resume != 0) {
+        // 0x007106D0: a reversed leg ends at the stop in state 0, at key 0 in any other state; then
+        // 0x0070DA40 starts the new state's leg at that time.
+        const bool finished = m_stop.state == state && state == 0 ? local == level : local == 0;
+        if (finished) {
+            m_stop.state = state;
+            m_stop.resume = 0;
+            if (state == 0) {
+                m_stop.base = timeMs - level;
+                local = level;
+            } else {
+                m_stop.base = level - period() + timeMs;
+                local = 0;
+            }
+        }
+    }
+    return local;
 }
 
 namespace {
