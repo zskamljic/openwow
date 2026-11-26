@@ -76,6 +76,29 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
     CHECK_FALSE(lib->creature(0xFFFFFF).has_value());
 }
 
+// The original's 11-id loop at FUN_00730100 0x007301ca maps CreatureDisplayInfoExtra +0x20 + 4*i to component
+// slot i; slot 0 is the head. This is one real row, not a synthetic display id: CreatureDisplayInfo 1278 ->
+// CreatureDisplayInfoExtra 46 (Scourge male), whose NPCItemDisplay0 is ItemDisplayInfo 15911.
+TEST_CASE("character: NPCItemDisplay0 hangs a real helm on a baked-body NPC" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lib = CharacterLibrary::load(db);
+    REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
+
+    auto look = lib->creature(1278);
+    REQUIRE_MESSAGE(look.has_value(), (look ? "" : look.error()));
+    CHECK(look->bakedBody.ends_with("CreatureDisplayExtra-00046.blp"));
+    CHECK(look->body.empty());
+    REQUIRE(look->attachments.size() == 1);
+    CHECK(look->attachments[0].attachment == AttachmentPoint::Helm);
+    CHECK(look->attachments[0].model == R"(Item\ObjectComponents\Head\Helm_Robe_C_01_ScM.mdx)");
+    CHECK(look->attachments[0].texture == R"(Item\ObjectComponents\Head\Helm_Robe_C_01Purple.blp)");
+    CHECK(fs.read("Item\\ObjectComponents\\Head\\Helm_Robe_C_01_ScM.m2").has_value());
+    CHECK(fs.read(look->attachments[0].texture).has_value());
+}
+
 // What World's unit loader prepares on its thread (T-0398): the files realizeLook and M2Renderer::addUnit load, by
 // the keys they take them by, and nothing the renderers hold already.
 TEST_CASE("character: prepareLook prepares a unit's files" * doctest::skip(!ow::test::clientDir())) {

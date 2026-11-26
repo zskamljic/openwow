@@ -377,7 +377,15 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
             .hairColor = byte(CreatureDisplayInfoExtra::kHairColorId),
             .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId),
         };
-        auto base = character(a);
+        // orig: FUN_00730100 @ 0x00730100 (instruction 0x007301ca; the same loop is in FUN_00730290 at
+        // 0x007302ca). It reads CreatureDisplayInfoExtra +0x20 + 4*i for i = 0..10 and calls
+        // CCharacterComponent_SetItemByDisplay(i, id, 0) (0x004F2830 -> 0x004F2640): id 0 is component slot 0,
+        // the head. docs/re/character.md. This first narrow case applies only that helm's model and geosets;
+        // the NPC's body texture is baked with the other items' textures, and their attachments are not added yet.
+        Equipment npcEquipment;
+        npcEquipment.displayIds[std::to_underlying(EquipmentSlot::Head)] =
+            extra->getUInt32(CreatureDisplayInfoExtra::kNpcItemDisplay0);
+        auto base = character(a, npcEquipment);
         if (!base) {
             return std::unexpected(base.error());
         }
@@ -387,7 +395,6 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
             look.bakedBody = std::format("Textures\\BakedNpcTextures\\{}", bake);
             look.body.clear();
         }
-        // TODO(T-0038 follow-up): NPC item geosets and attachments (kNpcItemDisplay0..).
     }
     look.model = formats::m2Path(modelData->getString(CreatureModelData::kModelName));
     const auto dir = directoryOf(look.model);

@@ -90,7 +90,36 @@ Humanoid NPCs have `extendedDisplayInfo` → CreatureDisplayInfoExtra:
 - Race, sex, skin, face, hair style/colour and facial hair are used for hair and geosets.
 - `bakeName` @80 is a pre-composited body texture under `Textures\BakedNpcTextures\`, used instead of
   compositing.
-- The 11 NPCItemDisplay ids @32 are not applied yet (equipment geosets and attachments: T-0056).
+
+### NPC item displays (T-0077)
+`CGUnit_C_ResolveDisplay` (0x0072D940) looks up `CreatureDisplayInfo +0xC` and stores the resulting
+CreatureDisplayInfoExtra record on the unit at `+0x96C`. When that unit has a character component at
+`+0xB4C` and no player visible-item path, `FUN_00730100` at **0x007301CA** loops:
+
+```
+uVar3 = 0x20; i = 0;
+do {
+  id = *(uint*)(extra + uVar3);
+  if (id != 0) CCharacterComponent_SetItemByDisplay(i, id, 0);  // 0x004F2830
+  uVar3 += 4; i += 1;
+} while (uVar3 < 0x4C);
+```
+
+The identical loop is in the creature-cached packet handler `FUN_00730290` at **0x007302CA**.
+So the 11 ids at `CreatureDisplayInfoExtra +0x20` are component slots 0..10 in order: head, shoulder,
+shirt, chest, belt, legs, feet, wrist, hands, tabard, cape (the client's component-slot array at +0x428).
+`0x004F2830` ignores id 0, copies the ItemDisplayInfo record with `0x004CFD90`, and passes it to
+`CCharacterComponent_SetItem` 0x004F2640, so an NPC head id takes the same helm-model and
+HelmetGeosetVisData path as a player's (see "Equipment" below).
+
+A real row: `CreatureDisplayInfo` id 1278 -> extra id 46 (Scourge male): NPCItemDisplay0 15911, bake
+`CreatureDisplayExtra-00046.blp`. ItemDisplayInfo 15911 has model `Helm_Robe_C_01.mdx`, texture
+`Helm_Robe_C_01Purple`, and helmet vis ids 265/265. The model and texture exist in the client MPQs as
+`Item\ObjectComponents\Head\Helm_Robe_C_01_ScM.m2` and `...\Helm_Robe_C_01Purple.blp`.
+
+openwow: `CharacterLibrary::creature` applies only NPCItemDisplay0 (slot 0, the helm) through
+`character(a, equipment)`; the baked body replaces the composited body as before. The other ten ids are
+not applied yet (T-0077), so no shoulder/cape attachment or unbaked item geoset is claimed.
 
 ## Equipment (T-0056)
 Implementation: `src/world/src/equipment.cpp`, used by `CharacterLibrary::character(appearance, equipment)`.
