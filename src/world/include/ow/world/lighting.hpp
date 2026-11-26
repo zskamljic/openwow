@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ow::db {
@@ -79,14 +80,14 @@ struct LightState {
     float cloudDensity = 1.0f;
     // LightParams: river shallow/deep and ocean shallow/deep surface opacity.
     std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
-    float glow = 0.0f;                      // LightParams glow: strength of the full-screen glow (gx::Glow)
+    float glow = 0.0f; // LightParams glow: strength of the full-screen glow (gx::Glow)
     std::array<SkyboxSlot, kSkyboxSlotCount> skyboxes{}; // LightSkybox id + opacity, slot 0 = main
-    glm::vec3 sunDirection{0, 0, 1};        // towards the sun disc (sky only)
-    glm::vec3 moonDirection{0, 0, -1};      // towards the moon
-    glm::vec3 moon2Direction{0, 0, -1};     // towards the second moon (moon02.blp)
-    float sunSize = 1.0f, moonSize = 1.75f; // sprite sizes at 12 units from the camera
-    float moon2Size = 1.0f;                 // its own size band × 1.0, not g_moonSize
-    glm::vec3 lightDirection{0, 0, 1};      // towards the light that shades the world (lightDirection())
+    glm::vec3 sunDirection{0, 0, 1};                     // towards the sun disc (sky only)
+    glm::vec3 moonDirection{0, 0, -1};                   // towards the moon
+    glm::vec3 moon2Direction{0, 0, -1};                  // towards the second moon (moon02.blp)
+    float sunSize = 1.0f, moonSize = 1.75f;              // sprite sizes at 12 units from the camera
+    float moon2Size = 1.0f;                              // its own size band × 1.0, not g_moonSize
+    glm::vec3 lightDirection{0, 0, 1};                   // towards the light that shades the world (lightDirection())
 
     [[nodiscard]] glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
 };
@@ -158,6 +159,9 @@ private:
     };
 
     LightState evaluateParams(std::uint32_t paramsId, std::uint32_t halfMinutes) const;
+    void accumulateSkyboxes(LightState& out, std::uint32_t defaultParams,
+                            const std::vector<std::pair<std::uint32_t, float>>& locals,
+                            std::uint32_t halfMinutes) const;
 
     std::unordered_map<std::uint32_t, std::vector<Light>> m_lights; // per map; default light (radius 0) included
     std::unordered_map<std::uint32_t, Params> m_params;

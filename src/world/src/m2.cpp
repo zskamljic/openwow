@@ -1801,7 +1801,7 @@ void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& i
     // 0x80|0x20000 with model +0x48) before drawing and clears them after: the skybox is a background
     // sphere seen from inside, with no depth test or write. In our flag space that is two-sided + no
     // depth test + no depth write, so terrain drawn later covers it by order, not by depth.
-    const std::uint32_t skyFlags = inst.skybox ? (kTwoSided | kNoDepthTest | kNoDepthWrite) : 0;
+    const int skyFlags = inst.skybox ? (kTwoSided | kNoDepthTest | kNoDepthWrite) : 0;
     const auto flags = std::bit_cast<std::int32_t>(
         static_cast<std::uint32_t>(b.flags | skyFlags | (inst.ghost ? kGhostFlag : 0) |
                                    (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |

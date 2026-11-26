@@ -382,6 +382,7 @@ private:
     [[nodiscard]] std::optional<ModelLight> entityLightAt(const glm::dvec3& start, double depth) const;
     // This frame's ground circle triangles, handed to m_spellShadow.
     void drawScene(const gx::FrameContext& frame, const Camera& camera, const LightState& light, bool outdoor);
+    void updateSkybox(const Camera& camera, const LightState& light, bool outdoor); // LightSkybox main slot, T-0110
     void prepareGroundCircle(const gx::FrameContext& frame, const glm::dvec3& cameraPosition);
 
     const gx::Device& m_device;

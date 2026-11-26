@@ -1180,20 +1180,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
                    camera.position.z);
         m_outdoor = outdoor;
     }
-    // LightSkybox slot 0 (T-0110): the client loads the M2 named by the evaluated LightParams' skybox id and
-    // draws it at the camera as the sky background (DayNight_UpdateLight 0x007F3230 -> FUN_007F30C0,
-    // Sky_DrawSkyboxes 0x007F09B0). The row's flags and the other three slots are not rendered yet. An
-    // uploader is needed only on the frame the row changes; setSkybox returns without uploading otherwise.
-    {
-        gx::Uploader uploader(m_device);
-        const auto def = outdoor && m_lights && light.skyboxes[0].id != 0
-                             ? m_lights->skybox(light.skyboxes[0].id)
-                             : std::nullopt;
-        const std::string path = def ? formats::m2Path(def->model) : std::string{};
-        m_m2s->setSkybox(path, uploader);
-        uploader.flush();
-        m_m2s->setSkyboxFrame(def ? light.skyboxes[0].opacity : 0.0f, camera.position);
-    }
+    updateSkybox(camera, light, outdoor);
     // Prepare before the light uniforms: an M2's own lights reach the scene's light manager when it is prepared
     // (CM2Scene_Prepare 0x00821A20 -> FUN_00828A00/FUN_00831AF0), at this frame's animation time and pose.
     const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
@@ -1269,6 +1256,19 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     m_uniforms->update(frame.frameSlot, u);
 
     drawScene(frame, camera, light, outdoor);
+}
+
+// orig: DayNight_UpdateLight 0x007F3230 loads the main skybox model with FUN_007F30C0 @ 0x007F30C0 and
+// Sky_DrawSkyboxes 0x007F09B0 draws it at the camera. The other three slots, the flags and the 0.99 threshold
+// are not rendered by this case (T-0110). An uploader is only used on the frame the row changes.
+void World::updateSkybox(const Camera& camera, const LightState& light, bool outdoor) {
+    gx::Uploader uploader(m_device);
+    const auto def =
+        outdoor && m_lights && light.skyboxes[0].id != 0 ? m_lights->skybox(light.skyboxes[0].id) : std::nullopt;
+    const std::string path = def ? formats::m2Path(def->model) : std::string{};
+    m_m2s->setSkybox(path, uploader);
+    uploader.flush();
+    m_m2s->setSkyboxFrame(def ? light.skyboxes[0].opacity : 0.0f, camera.position);
 }
 
 // draw's passes once the frame's uniforms are up: sky, terrain, opaque WMOs and models, the ground circle, details,

@@ -128,8 +128,10 @@ SkyboxAnimation skyboxAnimation(std::uint32_t durationMs, std::uint64_t timeMs) 
     constexpr double kFramePerMs = 1.0 / 1440.0;
     constexpr double kRateScale = 1.0 / 86400.0;
     const double frame = std::round(static_cast<double>(timeMs) * kFramePerMs * static_cast<double>(durationMs));
-    return {.frame = static_cast<std::uint32_t>(frame),
-            .rate = static_cast<float>(static_cast<double>(durationMs) * kRateScale)};
+    return {
+        .frame = static_cast<std::uint32_t>(frame),
+        .rate = static_cast<float>(static_cast<double>(durationMs) * kRateScale),
+    };
 }
 
 namespace {
@@ -323,8 +325,10 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
 
     using S = db::schema::LightSkybox;
     for (auto const row : skyboxes) {
-        sys.m_skyboxes.emplace(row.getUInt32(S::kId),
-                               SkyboxDef{row.getString(S::kModelPath), row.getUInt32(S::kFlags)});
+        sys.m_skyboxes.emplace(row.getUInt32(S::kId), SkyboxDef{
+                                                          .model = std::string(row.getString(S::kModelPath)),
+                                                          .flags = row.getUInt32(S::kFlags),
+                                                      });
     }
     log::debug("lighting: {} lights, {} parameter sets, {} skyboxes", lights.size(), sys.m_params.size(),
                sys.m_skyboxes.size());
@@ -391,6 +395,18 @@ std::optional<SkyboxDef> LightSystem::skybox(std::uint32_t id) const {
     return it->second;
 }
 
+// orig: DayNight_UpdateLight 0x007F3230 keeps the map default's LightParams skybox in slot 0 and FUN_007ED4C0
+// @ 0x007ED4C0 adds each local light's id to a matching or empty slot with its weight (capped at 1).
+void LightSystem::accumulateSkyboxes(LightState& out, std::uint32_t defaultParams,
+                                     const std::vector<std::pair<std::uint32_t, float>>& locals,
+                                     std::uint32_t halfMinutes) const {
+    out.skyboxes = evaluateParams(defaultParams, halfMinutes).skyboxes;
+    for (const auto& [params, w] : locals) {
+        const auto s = evaluateParams(params, halfMinutes);
+        addSkybox(out, s.skyboxes[0].id, w);
+    }
+}
+
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
                                  std::optional<std::size_t> paramsSlot, float weatherIntensity, float dayCount) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
@@ -445,13 +461,8 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         }
         out.glow += s.glow * w;
     }
-    // Skyboxes start with the map's default LightParams slot even when local lights cover the point. Each local
-    // light then adds its own id to a matching or empty slot with its weight (0x007F1360 -> 0x007ED4C0).
-    out.skyboxes = evaluateParams(defaultParams, now).skyboxes;
-    for (const auto& [localParams, w] : localWeights) {
-        const auto s = evaluateParams(localParams, now);
-        addSkybox(out, s.skyboxes[0].id, w);
-    }
+    // The default's LightParams skybox stays in slot 0 even where local lights cover the point.
+    accumulateSkyboxes(out, defaultParams, localWeights, now);
     // orig: DayNight_UpdateLight 0x007F3230 evaluates the default light (*0x00D3900C[0]) in slot 0, then while
     // *0x00D38B88 > 0 re-evaluates it in slot 2 and fades it in with FUN_007EC220 before 0x007F1360 adds the local
     // lights. Only the default's share changes; a fully covered point has no weather contribution.
