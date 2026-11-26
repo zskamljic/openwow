@@ -30,6 +30,21 @@ Gameobject data ids go through `FUN_00746190(type, id)`: for type 15, 0x23 is da
 data1 (speed, yd/s), 0x2B data2 (acceleration, yd/s²), 0x63 data5 (TransportPhysics row), 0x80 data8
 (can be stopped).
 
+## The gameobject stats query at create (T-0520)
+
+Every created gameobject asks for its `GameObjectStats.dbc` record, not just transports.
+`ClntObjMgr_PostInitObject` (`0x004D63B0`) case 5 dispatches to `CGGameObject_C_PostInit` (`0x00712F30`),
+which calls the gameobject cache `FUN_0067BD40` (`0x0067BD40`) with `OBJECT_FIELD_ENTRY` and the create
+block's guid; `CGGameObject_C_ResolveStats` (`0x00713130`) repeats it on activation when `GO+0x1A4` is
+unset. The cache is the same pattern as the creature cache (`DBCache_GetRecord` `0x0067D0D0`): an entry
+already read returns its record, a missing one gets `CMSG_GAMEOBJECT_QUERY` through
+`DBCache_SendQueryWithGuid` (`0x00668A20`), and later objects of that entry only add callbacks
+(`FUN_00712AE0`, storing the answer at `GO+0x1A4` through `FUN_00712400`). So a create batch sends one
+query per distinct entry, in block order, naming the guid of the first object of that entry. The
+Lakeshire login capture has 39 such queries: 17 transports plus 22 ordinary gameobjects. Ours now does
+the same in `Session::askForCreatedObject`; `tests/query_cache_test.cpp` covers the batch order and
+cache dedup.
+
 ## Ships and zeppelins (type 15): TransportPath
 
 `MoTransport_Setup` calls `TransportPath_Init` (0x007F92F0: path id, speed, acceleration, physics row),

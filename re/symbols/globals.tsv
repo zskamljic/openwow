@@ -763,6 +763,8 @@ address	name	status	type	notes
 0x00BE8E4C	g_summonEntries	named	int*	creature entries the player's spells summon, count 0x00BE8E48 (SpellBook_AddSpell; 0x0053D750) (T-0345)
 0x00BEA570	g_activeBattlefieldInstanceType	named	int32_t	Map.dbc InstanceType (+8) of the active battlefield (status 3 in 0x0054AE40); 4 = arena (IsActiveBattlefieldArena 0x00549AD0, no ghost screen effect in 0x004F88B0) (T-0407)
 0x00BEAE20	g_macroList	understood	uint32[72]	the macro ids in list order: account 0..35, character 36..71, each sorted by name (0x00566240). T-0432
+0x00BEB1F4	g_stationeryCount	understood	uint32	Stationery.dbc row count, written by Mail_LoadStationery 0x00572210 (T-0520, docs/re/mail.md)
+0x00BEB1F8	g_stationeryInfo	understood	struct {uint32 itemEntry; uint32 unk; uint32 showFlag; uint64 ownedItemGuid;}*	0x18-byte MailStationeryInfo records in DBC order; itemEntry is row +4. Filled by 0x00572210, sorted by 0x0056FC80 and asked of the item cache by 0x00571530 (T-0520)
 0x00BEB608	g_raidMemberCount	named	uint32	Nonzero while the raid table is active; the party handler uses it to detect a raid and 0x006D8FF8 fills it. T-0467
 0x00BEB9A0	g_bankerGuid	understood	uint64	the open bank's banker; 0 none (bank slots and bags need it) (T-0332)
 0x00BF90F8	g_merchantBuyback	reimpl	int[12]	buyback inventory slots by sale time; count 0x00BFA3F4 (T-0336)

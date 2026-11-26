@@ -73,6 +73,7 @@ struct Created {
     std::uint32_t entry;
     std::uint32_t typeFlags = 9; // OBJECT_FIELD_TYPE of a creature: OBJECT | UNIT
     ow::net::ObjectTypeId type = ow::net::ObjectTypeId::Unit;
+    std::uint32_t bytes1 = 0; // GAMEOBJECT_BYTES_1: byte 1 is the gameobject type
 };
 
 // One SMSG_UPDATE_OBJECT carrying all the create blocks, as on entering the world. Without movement:
@@ -95,6 +96,9 @@ void createBatch(ow::test::SessionFixture& f, const std::vector<Created>& create
         if (c.entry != 0) {
             fields.emplace(ow::net::uf::OBJECT_FIELD_ENTRY, c.entry);
         }
+        if (c.bytes1 != 0) {
+            fields.emplace(ow::net::uf::GAMEOBJECT_BYTES_1, c.bytes1);
+        }
         ow::test::writeValues(w, fields);
     }
     f.deliver(ow::net::opcode::SMSG_UPDATE_OBJECT, std::move(w).data());
@@ -116,6 +120,35 @@ std::vector<CreatureQuery> creatureQueries(const ow::test::SessionFixture& f) {
             return {};
         }
         out.push_back({.entry = *entry, .guid = *guid});
+    }
+    return out;
+}
+
+std::vector<CreatureQuery> gameObjectQueries(const ow::test::SessionFixture& f) {
+    std::vector<CreatureQuery> out;
+    for (const auto& bytes : f.sent(ow::net::opcode::CMSG_GAMEOBJECT_QUERY)) {
+        ow::core::ByteReader r(bytes);
+        const auto entry = r.get<std::uint32_t>();
+        const auto guid = r.get<std::uint64_t>();
+        if (!entry || !guid) {
+            REQUIRE_MESSAGE(false, "truncated CMSG_GAMEOBJECT_QUERY");
+            return {};
+        }
+        out.push_back({.entry = *entry, .guid = *guid});
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> itemQueries(const ow::test::SessionFixture& f) {
+    std::vector<std::uint32_t> out;
+    for (const auto& bytes : f.sent(ow::net::opcode::CMSG_ITEM_QUERY_SINGLE)) {
+        ow::core::ByteReader r(bytes);
+        const auto entry = r.get<std::uint32_t>();
+        if (!entry) {
+            REQUIRE_MESSAGE(false, "truncated CMSG_ITEM_QUERY_SINGLE");
+            return {};
+        }
+        out.push_back(*entry);
     }
     return out;
 }
@@ -270,4 +303,93 @@ TEST_CASE("client: one creature query per entry until its answer arrives") {
     queries = creatureQueries(f);
     REQUIRE(queries.size() == 2);
     CHECK(queries[1].entry == 0x2a2);
+}
+
+TEST_CASE("client: gameobject queries leave with the create batch, one per entry") {
+    using namespace ow;
+    test::SessionFixture f;
+    auto& session = f.session();
+    f.transport().clearSent();
+    constexpr std::uint64_t kChest = 0xF040000000000201ull;
+    constexpr std::uint64_t kDoor = 0xF040000000000202ull;
+    constexpr std::uint64_t kSecondChest = 0xF040000000000203ull;
+    constexpr std::uint64_t kNoEntry = 0xF040000000000204ull;
+    constexpr std::uint64_t kWolf = 0xF130000000000205ull;
+    constexpr std::uint32_t kMoTransport = static_cast<std::uint32_t>(net::uf::kGoTypeMoTransport) << 8;
+
+    createBatch(f, {
+                       {
+                           .guid = kChest,
+                           .entry = 0x50aa,
+                           .typeFlags = 0x21,
+                           .type = net::ObjectTypeId::GameObject,
+                           .bytes1 = (2U << 8) | 1U,
+                       },
+                       {
+                           .guid = kDoor,
+                           .entry = 0x50ab,
+                           .typeFlags = 0x21,
+                           .type = net::ObjectTypeId::GameObject,
+                           .bytes1 = (8U << 8) | 1U,
+                       },
+                       {
+                           .guid = kSecondChest,
+                           .entry = 0x50aa,
+                           .typeFlags = 0x21,
+                           .type = net::ObjectTypeId::GameObject,
+                           .bytes1 = (2U << 8) | 1U,
+                       },
+                       {.guid = kNoEntry, .entry = 0, .typeFlags = 0x21, .type = net::ObjectTypeId::GameObject},
+                       {.guid = kWolf, .entry = 0x17e},
+                   });
+    // Every gameobject type asks, not just MoTransports; cache misses send one query per distinct entry,
+    // in block order, naming the guid of the first object of that entry (T-0520).
+    auto queries = gameObjectQueries(f);
+    REQUIRE(queries.size() == 2);
+    CHECK(queries[0].entry == 0x50aa);
+    CHECK(queries[0].guid == kChest);
+    CHECK(queries[1].entry == 0x50ab);
+    CHECK(queries[1].guid == kDoor);
+
+    // A MoTransport still asks for the fields its path needs.
+    createBatch(f, {
+                       {
+                           .guid = kChest + 0x20,
+                           .entry = 0x50ac,
+                           .typeFlags = 0x21,
+                           .type = net::ObjectTypeId::GameObject,
+                           .bytes1 = kMoTransport | 1U,
+                       },
+                   });
+    queries = gameObjectQueries(f);
+    REQUIRE(queries.size() == 3);
+    CHECK(queries[2].entry == 0x50ac);
+
+    f.deliver(net::opcode::SMSG_GAMEOBJECT_QUERY_RESPONSE, gameObjectResponse());
+    createBatch(f, {
+                       {
+                           .guid = kChest + 0x30,
+                           .entry = 0x50aa,
+                           .typeFlags = 0x21,
+                           .type = net::ObjectTypeId::GameObject,
+                           .bytes1 = (2U << 8) | 1U,
+                       },
+                   });
+    CHECK(gameObjectQueries(f).size() == 3); // cached entry: no second query
+    CHECK(session.gameObjectStats(0x50aa, kChest) != nullptr);
+}
+
+TEST_CASE("client: entering the world asks for Stationery.dbc item entries") {
+    using namespace ow;
+    test::SessionFixture f;
+    f.transport().clearSent();
+    constexpr std::array<std::uint32_t, 7> kStationery{8164, 9311, 18154, 21140, 22058, 34171, 46830};
+
+    f.session().setStationeryItems(kStationery);
+    f.session().setGameUiInWorld();
+    CHECK(itemQueries(f) == std::vector<std::uint32_t>(kStationery.begin(), kStationery.end()));
+
+    // Entering again asks nothing: the original's item cache also keeps one query per entry.
+    f.session().setGameUiInWorld();
+    CHECK(itemQueries(f).size() == kStationery.size());
 }

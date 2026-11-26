@@ -623,9 +623,12 @@ void Session::askForCreatedObject(const net::UpdateBlock& block) {
     if (object->u32(net::uf::OBJECT_FIELD_TYPE) == 9) {
         (void)creatureName(object->u32(net::uf::OBJECT_FIELD_ENTRY), block.guid);
     }
-    // A transport asks for its data fields (TaxiPath id, speed, acceleration) to build its path.
-    if (object->type() == net::ObjectTypeId::GameObject &&
-        object->byte(net::uf::GAMEOBJECT_BYTES_1, 1) == net::uf::kGoTypeMoTransport) {
+    // A gameobject asks for its data fields as it is made: ClntObjMgr_PostInitObject 0x004D63B0 dispatches type 5
+    // to CGGameObject_C_PostInit 0x00712F30, which gets OBJECT_FIELD_ENTRY's record from the gameobject cache
+    // 0x0067BD40 (also 0x00713130 on activation). The first get for an entry sends CMSG_GAMEOBJECT_QUERY, later
+    // ones only add a waiter. MoTransports use its TaxiPath, speed and acceleration; the other types have their
+    // own data fields, but ask for the same record (T-0520).
+    if (object->type() == net::ObjectTypeId::GameObject) {
         (void)gameObjectStats(object->u32(net::uf::OBJECT_FIELD_ENTRY), block.guid);
     }
     // A quest giver asks for its "!"/"?" as it is made (vtable +0x50: 0x00729F40 for units, 0x007111A0 for

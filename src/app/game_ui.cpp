@@ -126,6 +126,25 @@ std::string bindingKeyName(const SDL_KeyboardEvent& key) {
 void fireCompanionEvents(ui::FrameScript& script, ui::GameWorld& world, ui::ChatState& chat,
                          core::FunctionRef<std::string(std::string_view)> globalText);
 
+// MailInfo.cpp's loader (0x00572210) keeps Stationery.dbc's ItemIDs from startup; entering the world asks
+// the item cache for all of them (0x00571530). Feed them to the session before setGameUiInWorld().
+void provideStationeryItems(client::Session& session, const db::Database* db) {
+    if (db == nullptr) {
+        return;
+    }
+    const auto table = db->table<db::schema::Stationery>();
+    if (!table) {
+        log::warn("game ui: no stationery items: {}", table.error());
+        return;
+    }
+    std::vector<std::uint32_t> items;
+    items.reserve(table->get().size());
+    for (const auto row : table->get()) {
+        items.push_back(row.getUInt32(4)); // Stationery.dbc field +4: ItemID
+    }
+    session.setStationeryItems(items);
+}
+
 } // namespace
 
 HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
@@ -165,6 +184,7 @@ HudWorld::HudWorld(client::Session& session, Hud& hud, const db::Database* db)
         [db](std::uint32_t index, std::uint8_t race, std::uint8_t cls) -> std::optional<std::int32_t> {
             return db != nullptr ? reputationBase(*db, index, race, cls) : std::nullopt;
         });
+    provideStationeryItems(session, db);
     if (db != nullptr) {
         if (const auto table = db->table<db::schema::ItemDisplayInfo>()) {
             m_itemDisplays = &table->get();

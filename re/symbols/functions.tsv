@@ -430,7 +430,7 @@ address	name	status	signature	reimpl	notes
 0x004D4DB0	ObjectManager_FindByGuid	named	int __cdecl(uint64 guid, void* a, int b, char* file, int line)		object lookup by GUID, called from NetClient_HandleMove; asserts in .\Unit_C.cpp:0x515 on failure
 0x004D5150	ClntObjMgr_DispatchFieldHandlers	understood	void __cdecl(void* list, uint32 guidLo, uint32 guidHi, void* obj)	ow::ui::UnitEventWatch	per field in the update mask: calls each CMirrorHandler whose bytes differ from the snapshot (memcmp), or always with its +0x2E flag (T-0327)
 0x004D5BA0	CGObject_C_RegisterFieldCallback	guess	void __cdecl(int typeIndex, uint byteOffset, uint size, void* callback, int, int, int)		registers an update-field callback: type index (0 object, 3 unit), the field's byte offset within that type's block (unit: (field - OBJECT_END) * 4), its size in bytes; 0x004D5C40 unregisters (T-0474)
-0x004D63B0	ClntObjMgr_PostInitObject	understood	int __thiscall(void* ds, void* packedGuid)		Second pass, create blocks: reads guid, type and the movement block again; a fading-out unit (state 0x20000) has its movement reset (0x0073C260); state 0x40000 (already post-initialised) -> 0x004D5550, else the per-type PostInitObject. docs/protocol/update-object.md
+0x004D63B0	ClntObjMgr_PostInitObject	understood	int __thiscall(void* ds, void* packedGuid)		Second pass, create blocks: reads guid, type and the movement block again; a fading-out unit (state 0x20000) has its movement reset (0x0073C260); state 0x40000 (already post-initialised) -> 0x004D5550, else the per-type PostInitObject. docs/protocol/update-object.md T-0520: case 5 dispatches CGGameObject_C_PostInit 0x00712F30, whose cache get sends CMSG_GAMEOBJECT_QUERY for each created entry.
 0x004D6C00	ClntObjMgr_ReadCreateObjectBlock	understood	int __cdecl(void*, void*)		CREATE_OBJECT / CREATE_OBJECT2 block reader (updateType 2/3). docs/protocol/update-object.md
 0x004D6E80	ClntObjMgr_ReadValuesBlock	named	int __cdecl(void*)		VALUES block reader (updateType 0). docs/protocol/update-object.md
 0x004D6F40	ClntObjMgr_ReadNearObjectsBlock	named	int __cdecl(void*)		NEAR_OBJECTS block reader (updateType 5). docs/protocol/update-object.md
@@ -1136,7 +1136,7 @@ address	name	status	signature	reimpl	notes
 0x00527360	GameUI_OnWorldClick	named	int __cdecl(int* worldHit)	ow::app::Hud (targeting clicks)	Left button: Spell_C_TargetLocation first; else clears the target; any other button: the hit point (object-local on a transport, Passenger_WorldToLocal) to 0x0072B6D0, click-to-move to a place (T-0372)
 0x005277B0	GameUI_InteractUnit	understood	int __cdecl(uint64 guid)		InteractUnit: targets the object, then calls its vtable +0xB0 (the right-click). Unit/player 0x00731260, corpse 0x00706010 (T-0330)
 0x00527F00	Script_InteractUnit	named	void __cdecl(void* L)		Lua registration entry "InteractUnit"; table 0x00ac80b0
-0x00528010	GameUI_EnterWorld	named	void __cdecl()	ow::ui::Interface::enterWorld	PLAYER_LOGIN 0xFD (once), PLAYER_ENTERING_WORLD 0xFF, then 0x005D6E60 (pet info cleared: PET_BAR_UPDATE) (T-0348, docs/re/paperdoll.md)
+0x00528010	GameUI_EnterWorld	named	void __cdecl()	ow::ui::Interface::enterWorld	PLAYER_LOGIN 0xFD (once), PLAYER_ENTERING_WORLD 0xFF, then 0x005D6E60 (pet info cleared: PET_BAR_UPDATE) (T-0348, docs/re/paperdoll.md) T-0520: calls 0x00571530, which asks the item cache for every Stationery.dbc entry (docs/re/mail.md).
 0x00528920	Script_LoadAddOn	named	void __cdecl(void* L)		Lua registration entry "LoadAddOn"; table 0x00ac80b0
 0x00528F00	CGGameUI_Shutdown	guess	void __cdecl(void)		leaving the world: clears the target, signals events 0x99/0xFE, saves the account (0x10) and character (0x20) config-cache groups through 0x00512890, then ConsoleVar_SaveConfig (T-0391)
 0x0052AF40	CGGameUI_UpdateTimers	guess	int __cdecl(void)		per-frame in-world update: billing nag (BILLING_NAG_WARNING), afk/idle: logs out with IDLE_MESSAGE via ClientServices::Logout when OsGetAsyncTimeMs()-g_lastInputEventTime >= 1800000 ms
@@ -1629,7 +1629,7 @@ address	name	status	signature	reimpl	notes
 0x0056D610	Script_SetSendMailCOD	named	void __cdecl(void* L)		Lua registration entry "SetSendMailCOD"; table 0x00ace610
 0x0056D690	Script_GetSendMailCOD	named	void __cdecl(void* L)		Lua registration entry "GetSendMailCOD"; table 0x00ace610
 0x0056D6D0	Script_GetInboxNumItems	named	void __cdecl(void* L)		Lua registration entry "GetInboxNumItems"; table 0x00ace610
-0x0056DF80	Script_GetStationeryInfo	named	void __cdecl(void* L)		Lua registration entry "GetStationeryInfo"; table 0x00ace610
+0x0056DF80	Script_GetStationeryInfo	named	void __cdecl(void* L)		Lua registration entry "GetStationeryInfo"; table 0x00ace610 T-0520: reads the MailStationeryInfo array at 0x00BEB1F8 and the item cache for its name (docs/re/mail.md).
 0x0056E0E0	Script_SelectStationery	named	void __cdecl(void* L)		Lua registration entry "SelectStationery"; table 0x00ace610
 0x0056E170	Script_GetSelectedStationeryTexture	named	void __cdecl(void* L)		Lua registration entry "GetSelectedStationeryTexture"; table 0x00ace610
 0x0056E1E0	Script_GetNumPackages	named	void __cdecl(void* L)		Lua registration entry "GetNumPackages"; table 0x00ace610
@@ -1648,6 +1648,7 @@ address	name	status	signature	reimpl	notes
 0x0056F350	Script_HasNewMail	named	void __cdecl(void* L)		Lua registration entry "HasNewMail"; table 0x00ace610
 0x0056F3A0	Script_GetLatestThreeSenders	named	void __cdecl(void* L)		Lua registration entry "GetLatestThreeSenders"; table 0x00ace610
 0x0056F410	Script_RespondMailLockSendItem	named	void __cdecl(void* L)		Lua registration entry "RespondMailLockSendItem"; table 0x00ace610
+0x0056FC80	Mail_SortStationery	understood	void __cdecl()		Finds owned stationery items with Inventory_FindByEntry 0x00754A20, asks their item cache records and sorts DAT_00BEB1F8; called by 0x00571530 (T-0520)
 0x00570550	Script_ClickSendMailItemButton	named	void __cdecl(void* L)		Lua registration entry "ClickSendMailItemButton"; table 0x00ace610
 0x005706C0	Script_SetSendMailMoney	named	void __cdecl(void* L)		Lua registration entry "SetSendMailMoney"; table 0x00ace610
 0x00570750	Script_GetSendMailItem	named	void __cdecl(void* L)		Lua registration entry "GetSendMailItem"; table 0x00ace610
@@ -1658,9 +1659,11 @@ address	name	status	signature	reimpl	notes
 0x00571350	Script_ComplainInboxItem	named	void __cdecl(void* L)		Lua registration entry "ComplainInboxItem"; table 0x00ace610
 0x005713C0	Script_CanComplainInboxItem	named	void __cdecl(void* L)		Lua registration entry "CanComplainInboxItem"; table 0x00ace610
 0x00571450	Script_AutoLootMailItem	named	void __cdecl(void* L)		Lua registration entry "AutoLootMailItem"; table 0x00ace610
+0x00571530	Mail_OnEnterWorld	understood	void __cdecl()	ow::client::Session::setGameUiInWorld	Called by GameUI_EnterWorld 0x00528010: clears mail state, calls 0x0056FC80, then DBCache_ItemStats_GetRecord for every Stationery.dbc item; a missing record sends CMSG_ITEM_QUERY_SINGLE (T-0520, docs/re/mail.md)
 0x00571A40	Script_CloseMail	named	void __cdecl(void* L)		Lua registration entry "CloseMail"; table 0x00ace610
-0x00571AB0	Script_GetNumStationeries	named	void __cdecl(void* L)		Lua registration entry "GetNumStationeries"; table 0x00ace610
+0x00571AB0	Script_GetNumStationeries	named	void __cdecl(void* L)		Lua registration entry "GetNumStationeries"; table 0x00ace610 T-0520: the count is Stationery.dbc row count (0x00BEB1F4), loaded by 0x00572210.
 0x00571B00	Script_GetSendMailPrice	named	void __cdecl(void* L)		Lua registration entry "GetSendMailPrice"; table 0x00ace610
+0x00572210	Mail_LoadStationery	understood	void __cdecl()		Copies Stationery.dbc rows from DAT_00AD4AF8/B0C into 0x18-byte MailStationeryInfo records at DAT_00BEB1F8 (count DAT_00BEB1F4); row +4 is the item entry (T-0520)
 0x005727B0	Raid_FindMemberStats	guess	void* __cdecl(uint64* guid)		40 pointers at 0x00BEB568, each guid at +0, record at +0x10 (T-0344)
 0x00572AB0	Script_GetRaidTargetIndex	named	void __cdecl(void* L)		Lua registration entry "GetRaidTargetIndex"; table 0x00ace790
 0x00572B40	Script_GetNumRaidMembers	named	void __cdecl(void* L)		Lua registration entry "GetNumRaidMembers"; table 0x00ace790
@@ -3160,9 +3163,11 @@ address	name	status	signature	reimpl	notes
 0x006359E0	NetClient_HandleGuildQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onGuildQueryResponse	SMSG_GUILD_QUERY_RESPONSE; reads guild information through reader 0x0075B3E0
 0x00637C50	WowClientDB_AreaTable_Load	understood	void __thiscall(WowClientDB* this, const char* srcFile, int srcLine)		checks magic WDBC, column count 0x24 and row size 0x90 (fatal 0x85100079 on mismatch), allocates the string table, calls vtable+0xC (0x006593F0) for the records, then reads the strings. One generated copy per DB class. docs/formats/dbc.md
 0x006593F0	WowClientDB_AreaTable_LoadRecords	understood	void __thiscall(WowClientDB* this, void* file, const char* srcFile, int srcLine)		allocates recordCount x 0x50-byte in-memory records, reads each with AreaTableRec_Read (0x008A9C60), tracks min/max id and builds the id-indexed pointer table (WowClientDB.h:0x1C7). docs/formats/dbc.md
+0x00668A20	DBCache_SendQueryWithGuid	understood	void __thiscall(DBCache* this, Entry* e)		Sibling of DBCache_SendQuery 0x00668C30: opcode (+0x3C), id (+0xB8), and when +0x44 set the first waiter's guid; used by the gameobject cache 0x0067BD40 (T-0520)
 0x00668C30	DBCache_SendQuery	understood	void __thiscall(DBCache* this, Entry* e)	ow::net::buildNpcTextQuery	opcode (+0x3C), id, and (+0x44 set) the first waiter's guid (T-0334)
 0x0067B840	DBCache_Creature_HandleResponse	guess	void __thiscall(DBCache* this, CDataStore* msg, char single)		reads u32 entry (bit 31 = unknown), finds/creates the record, reads it with 0x0098D4C0, runs the waiting callbacks
-0x0067CA30	DBCache_ItemStats_GetRecord	understood	ItemStats* __thiscall(DBCache* this, int id, uint64* guid, cb, void* arg, char once)	ow::client::Session::itemStats	id 0: null; missing: queues CMSG_ITEM_QUERY_SINGLE with the callback (none without cb); cached (+0x220): the record (+0x18) (T-0078)
+0x0067BD40	DBCache_GameObjectStats_GetRecord	understood	void* __thiscall(DBCache* this, int id, uint64* guid, cb, void* arg, char once)	ow::client::Session::gameObjectStats	id 0: null; missing: queue CMSG_GAMEOBJECT_QUERY with the callback; cached (+0x18): the record. Called by CGGameObject_C_PostInit 0x00712F30 and CGGameObject_C_ResolveStats 0x00713130 (T-0520)
+0x0067CA30	DBCache_ItemStats_GetRecord	understood	ItemStats* __thiscall(DBCache* this, int id, uint64* guid, cb, void* arg, char once)	ow::client::Session::itemStats	id 0: null; missing: queues CMSG_ITEM_QUERY_SINGLE with the callback (none without cb); cached (+0x220): the record (+0x18) (T-0078) T-0520: 0x00571530 asks it for all seven Stationery.dbc item ids on entering the world (docs/re/mail.md).
 0x0067D0D0	DBCache_GetRecord	understood	void* __thiscall(DBCache* this, int id, uint64* guid, cb, arg, char)	ow::client::Session::npcText	id 0: null; missing: queue a query with the callback; cached (+0x15C): record (+0x18) (T-0334)
 0x0067D270	DBCache_HandleUpdate	understood	void __thiscall(DBCache* this, CDataStore* ds, char count)	ow::client::Session::onNpcTextUpdate	per record: u32 id (high bit: drop it, callbacks with 0), else read (vtable) and callbacks with 1 (T-0334)
 0x00681090	ItemSubClass_FindByClass	understood	void* __cdecl(uint cls, uint sub)	ow::app::SpellBar::wrongEnchantTarget	T-0524: per-class ItemSubClass arrays (0x00C5DEAC); 0x005210D0 calls (7, EffectMiscValueB)
@@ -3486,8 +3491,11 @@ address	name	status	signature	reimpl	notes
 0x007116C0	CGGameObject_C_UseDefault	understood	int __fastcall(void* typeHandler)	ow::net::buildGameObjUse	per-type game-object handler slot 9 (vtables from 0x00A33618, 0xC8 apart): lock/spell checks, else CMSG_GAMEOBJ_USE(guid) (T-0330)
 0x00711B50	MoTransport_Setup	understood	void __fastcall(TransportHandler* self)	ow::world::TransportPath::TransportPath	type-15 handler slot 30: data0 path, data1 speed, data2 accel, data5 TransportPhysics -> 0x007F92F0; period = GAMEOBJECT_LEVEL 0x007F7FC0 (T-0355)
 0x00711F20	Transport_Init	understood	void __fastcall(TransportHandler* self)		type-11: places the gameobject at GO position + offset at GO+0x200 + now (T-0355)
+0x00712400	CGGameObject_C_OnStatsCached	understood	void __thiscall(CGGameObject_C* self, GameObjectStats* stats)		Stores the stats at GO+0x1A4, creates the model from the record's display id and calls 0x00711210; callback of 0x0067BD40 from 0x00712AE0 (T-0520)
 0x00712E90	CGGameObject_C_Contains	understood	bool __fastcall(CGGameObject_C* self, Vec3* local)		GO vtable +0xF0: its type handler's slot +0x6C (T-0358)
 0x00712EE0	CGGameObject_C_GetWorldMatrix	understood	void __thiscall(CGGameObject_C* self, float* out4x4)		vtable +0xC4: copies GO+0x1A8 (T-0355)
+0x00712F30	CGGameObject_C_PostInit	understood	int __thiscall(CGGameObject_C* self, void* movement, CDataStore* ds)	ow::client::Session::askForCreatedObject	ClntObjMgr_PostInitObject 0x004D63B0 case 5; sets up the model and gets gameobject stats by OBJECT_FIELD_ENTRY and the create guid through 0x0067BD40 (T-0520, docs/re/transports.md)
+0x00713130	CGGameObject_C_ResolveStats	understood	void __fastcall(CGGameObject_C* self)	ow::client::Session::askForCreatedObject	CGGameObject_C vtable +0xC (0x00A3464C): with GO+0x1A4 unset, gets the entry's stats through 0x0067BD40 and calls 0x00712400 when they arrive (T-0520)
 0x007134A0	MoTransport_Place	understood	void __thiscall(TransportHandler* self, int now, int)	ow::world::TransportPath::at	type-15 slot 35: path pose at GO+0x200 + now; other map than ours: nothing moves; matrix = translate, rotate z facing, physics pitch/roll; model animation (T-0355) Drawn by ow::app::ObjectPresenter::transportPose (T-0357); on another map the last pose stays.
 0x00713820	Transport_Ctor	understood	TransportHandler* __thiscall(TransportHandler* self, CGGameObject_C* go)		type-11 handler, vtable 0x00A34808; TransportAnimation rows +0x40/+0x44, TransportRotation +0x4C/+0x50 (T-0355)
 0x00713990	Transport_LocalTime	understood	uint __thiscall(TransportHandler* self, uint time)	ow::app::ObjectPresenter::transportFrame	type-11 slot +0xA4: TransportAnimation_LocalTime(GAMEOBJECT_LEVEL, time) (T-0358)

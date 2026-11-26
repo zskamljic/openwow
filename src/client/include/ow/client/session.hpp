@@ -359,11 +359,20 @@ public:
     void setUnitReactionLookup(UnitReactionLookup lookup) { m_unitReaction = std::move(lookup); }
     // SkillLine.dbc's category (row +4) of a skill line, nullopt for none: a profession's (11) or a secondary
     // skill's (9) value changing asks the givers again (0x006DA4A0). Unset, a skill change asks nothing.
+    // Stationery.dbc's ItemIDs (row +4), in file order. MailInfo.cpp's loader (0x00572210) keeps them from
+    // startup; GameUI_EnterWorld (0x00528010) asks the item cache for each one so the send-mail stationery
+    // icons have their names (0x00571530 -> DBCache_ItemStats_GetRecord 0x0067CA30, docs/re/mail.md).
+    void setStationeryItems(std::span<const std::uint32_t> items) {
+        m_stationeryItems.assign(items.begin(), items.end());
+    }
     // The game UI entered the world (GameUI_EnterWorld 0x00528010 sets 0x00BD0792): from now on an item of ours
     // made or destroyed that a quest in the log needs asks the givers again (Item_AddToNameTable's 0x005E1250).
     void setGameUiInWorld() {
         m_gameUiInWorld = true;
         computeReputationBases(); // GameUI_EnterWorld's 0x005D2BC0
+        for (const std::uint32_t entry : m_stationeryItems) {
+            (void)itemStats(entry);
+        }
     }
     using SkillCategoryLookup = std::function<std::optional<std::uint32_t>(std::uint32_t skillLine)>;
     void setSkillCategoryLookup(SkillCategoryLookup lookup) { m_skillCategory = std::move(lookup); }
@@ -1309,6 +1318,7 @@ private:
     std::array<std::optional<std::int32_t>, net::kFactionCount> m_reputationBases{};
     std::uint64_t m_reputationVersion = 0;
     std::vector<FactionStandingNoticePacket> m_factionStandingNotices; // takeFactionStandingNotices
+    std::vector<std::uint32_t> m_stationeryItems;                      // Stationery.dbc row +4, in file order
     bool m_gameUiInWorld = false;
     // Melee: attacker -> what it attacks, from SMSG_ATTACKSTART/STOP; and this frame's swings and
     // refused swings, drained by the app.

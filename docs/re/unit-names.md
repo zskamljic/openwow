@@ -150,4 +150,5 @@ batch carries one query per new entry, in block order, with that block's guid (T
 has 13 queries for 13 distinct entries in the create frame; an owbot capture of 42 unit creates with 8 distinct
 entries has 8, each naming the guid of the first unit of its entry. Ours does the same in
 `Session::askForCreatedObject`; `tests/query_cache_test.cpp` covers the batch order and the dedup until an answer
-arrives.
+arrives. Gameobjects use the same cache pattern at create (`docs/re/transports.md`), and entering the world
+also asks for the seven Stationery.dbc item entries (`docs/re/mail.md`, T-0520).
