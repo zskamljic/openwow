@@ -23,7 +23,9 @@
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/skills.hpp"
+#include "ow/sound/sound_system.hpp"
 #include "ow/ui/emotes.hpp"
+#include "ow/ui/game_error_sounds.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/layout.hpp"
 #include "ow/ui/log_lines.hpp"
@@ -2648,6 +2650,16 @@ void GameUi::fireWorldEvents() {
     fireAll(script, pushes);
     std::vector<app::UiEvent> chatEvents;
     for (const auto& line : m_world->takeChatLines()) {
+        // orig: GameError_Show 0x005216F0: when the error row's speech id is 0x44, its +8 sound name is
+        // resolved as a SoundEntries kit (0x004CCAA0) and played as SFX (0x004C74A0 -> 0x004C6A40), before
+        // the error text is shown. Rows with another speech id play character speech instead (not done).
+        if (line.origin == ui::ChatLineView::Origin::ChatError) {
+            if (const auto name = ui::gameErrorSound(line.notice); !name.empty()) {
+                if (auto* sound = env.sound) {
+                    sound->playUiKit(sound->kitId(name));
+                }
+            }
+        }
         for (auto& event : env.chat.lineEvents(*m_world, line, globalText)) {
             chatEvents.push_back({.name = std::move(event.name), .args = std::move(event.args)});
         }

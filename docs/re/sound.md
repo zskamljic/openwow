@@ -3,7 +3,7 @@
 Implementation: `src/sound/` (`ow::sound`), `src/app/sound_feed.cpp`, `src/ui/src/sound_api.cpp`; tests
 `tests/sound_test.cpp`. T-0127. All addresses are from the 12340 binary. T-0150 adds spell kit sounds:
 `SpellKitData::soundId` -> `SpellVisuals::playKit` -> `SoundSystem::playGameKit`; see
-docs/re/spell-visuals.md "A kit's sound".
+docs/re/spell-visuals.md "A kit's sound". T-0547 adds the game errors' UI sounds below.
 
 ## Data
 
@@ -76,6 +76,49 @@ docs/re/spell-visuals.md "A kit's sound".
 0x004C8FC0. `PlayMusic` 0x00985950 / `PlaySoundFile` 0x009859B0 go to 0x004C9110 as script music/sound and
 always answer 1. `StopMusic` 0x00985A10 goes to 0x004C8680.
 
+## Game errors (T-0547)
+
+`GameError_Show @ 0x005216F0` rejects ids >= 0x2DA and reads one 0x14-byte row of the table at 0x00AC8AF0:
+GlobalStrings key +0, display kind +4 (0 SYSTEM, 1 UI_INFO_MESSAGE, 2 UI_ERROR_MESSAGE, 3 the 0x00765360
+path), **UI sound name +8**, speech id +0xC, chat type +0x10 (kind 0). The name is a pointer; 726 of the
+730 rows point at the literal string `"NONE"` at 0x009EB604. `FUN_0076E780` is a `__strnicmp` wrapper: only
+when the name differs from `"NONE"` does `FUN_004C74A0` resolve it through `SoundEntries_IdByName`
+(0x004CCAA0) and call `SoundInterface2_PlaySoundKit(id,0,0,0,0,0,1,0)` — a no-handle kit with the default
+category 0 (SFX) from `SoundPlayParams_Init` 0x004C5990. The four rows with a name (extracted from Wow.exe's
+`.data` with `re/scripts/pe.py`, checked against the Ghidra decompile) are:
+
+| Row | Key | Kind | Sound name | Speech id | Kit id / file (`SoundEntries.dbc`) |
+|---|---|---|---|---|---|
+| 0x29 | `ERR_RECEIVE_ITEM_S` | 0 | `ITEMGENERICSOUND` | 0x44 | 123 / `Sound\Interface\MouseOverTarget.wav` |
+| 0x4C | `ERR_DECLINE_GROUP_S` | 0 | `igPlayerInviteDecline` | 0x44 | 882 / `Sound\Interface\uEscapeScreenOpen.wav` |
+| 0x56 | `ERR_GUILD_CREATE_S` | 0 | `LEVELUP` | 0x44 | 888 / `Sound\Spells\LevelUp.wav` |
+| 0x58 | `ERR_INVITED_TO_GUILD_SSS` | 0 | `LEVELUP` | 0x44 | 888 / `Sound\Spells\LevelUp.wav` |
+
+The kit ids and file names were read with `owtool dbc dump SoundEntries.dbc --csv` and checked again through
+our own `SoundKits` reader in `tests/sound_test.cpp` (data test, skipped without `OPENWOW_CLIENT_DIR`).
+
+Ours: `ow::ui::gameErrorSound` holds exactly those four key/name pairs, and `GameUi::fireWorldEvents` plays
+each posted `ChatError` line's name through `SoundSystem::kitId` + `playUiKit` before its chat event. The
+client plays the sound before it formats or displays the text, so the line's kind (SYSTEM versus
+UI_ERROR_MESSAGE) does not gate it; neither does the text being empty.
+
+Error speech (not implemented) is the other branch. When the row's +0xC is **not** 0x44,
+`Sound_PlayErrorSpeech @ 0x00986D00` plays a kit only with `Sound_EnableErrorSpeech` on, speech id < 0x44 and
+`FUN_004C5BE0(&0x00DCEC08)` false. Its voice-file choice was derived before deciding scope:
+0x00DCEAF8 is a runtime table of 0x44 u32 kit ids, cleared and filled by `FUN_00986C90` from 0x1C-byte
+records at 0x00AD4E24 (count 0x00AD4E10): record +0 is the speech id (< 0x44), +4 the race, +8 the male
+kit id and +0xC the female kit id (the world-entry caller 0x006E7F50 passes the race byte of the player's
++0xD0 record and the gender byte at `param_1[0x402] + 0x1C`). The play uses category 7 (one of the SFX
+categories at 0x009F2010) and, for a Death Knight (the player record's +0x45 byte == 6), sets params +0x60
+and passes the string built by 0x004CDA20, `"Death Knight <race> <Male/Female>"`, in +0x64;
+`SoundInterface2_PlaySoundKit` registers the callback 0x004CE250, which walks the kit's file list and
+overrides its file name (it also writes 3.5f to the runtime kit's +0x28). We cannot reproduce that branch:
+the 0x00DCEAF8 table is filled at runtime from records we have no loader for, our `SoundSystem` has no
+race/gender file-name override callback, and `Sound_EnableErrorSpeech` (registered with default 1 by our
+client) is deliberately not consulted while no speech is played. No hook/headless waveform comparison with
+the original was made: the four keys are not emitted by our client's current call sites, so the evidence is
+the static table extraction plus kit-name lookup and unit tests.
+
 ## What we implement, and what is left out
 
 `ow::sound` opens one SDL3 audio stream at 44.1 kHz stereo and mixes every voice into it: WAVs are parsed from
@@ -84,9 +127,10 @@ from memory through the vendored dr_mp3 v0.7.5 (`third_party/dr_libs`). Decoded 
 client's 16 MiB default; MP3s are not cached, matching the client's streaming split. The mixer has the
 seven category volumes under the master, linear fades and linear resampling. `ZoneSounds` is the pure chooser
 (slots, day/night, silences, intro delay, CVars); `SoundSystem` runs the channels and the end callbacks.
-`SoundFeed` asks every tenth frame for the area under the player and the screen effect's sounds.
+`SoundFeed` asks every tenth frame for the area under the player and the screen effect's sounds. The four named
+game errors above are played as UI kits at the chat pump.
 
-Not implemented: positional 3D sound, distance rolloff and the listener (the SoundEntries distance fields are
+Not implemented: error speech and its race/gender voice files (see "Game errors"), positional 3D sound, distance rolloff and the listener (the SoundEntries distance fields are
 kept on the kit but unused), per-category voice caps, SoundEntriesAdvanced, the random volume/pitch flags
 (0x800, 0x400), EAX/DSP providers (AreaTable's SoundProviderPref), WorldStateZoneSounds (slot 1),
 WorldChunkSounds (slot 2), and glue sounds (`PlayGlueMusic`, `PlayGlueAmbience`). The audio is a software mix,

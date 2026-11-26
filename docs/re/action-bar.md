@@ -398,8 +398,9 @@ Owcastbar's Fireball without a target fires `UI_ERROR_MESSAGE "You have no targe
 
 The rest of an entry (GameError_Show, T-0432): +0xC below 0x44 is an error speech line (0x00986D00: the character's
 voice, `Sound_EnableErrorSpeech`), 0x44 none, and then +8 names a UI sound to play unless empty (0x004C74A0); +0x10
-is the chat type for kind 0. Kind 3 goes to 0x00765360. Error 0xB also triggers tutorial 0x39 (0x00530840). We
-play no sounds yet (T-0127 has the note).
+is the chat type for kind 0. Kind 3 goes to 0x00765360. Error 0xB also triggers tutorial 0x39 (0x00530840).
+Only four of the 0x2DA rows name a sound (T-0547, docs/re/sound.md "Game errors"): those UI kits now play at
+the chat pump; the other rows either say `NONE` or ask for error speech, which we do not reproduce.
 
 ## Auto-repeat (Auto Shot, Shoot; T-0432)
 

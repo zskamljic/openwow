@@ -19,6 +19,7 @@ add_library(ow_ui STATIC
     src/frame_script.cpp
     src/frame_xml.cpp
     src/game_api.cpp
+    src/game_error_sounds.cpp
     src/game_methods.cpp
     src/glue_api.cpp
     src/sound_api.cpp

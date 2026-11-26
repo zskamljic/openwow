@@ -12,6 +12,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cstring>
 #include <map>
 #include <string_view>
@@ -359,6 +360,27 @@ TEST_CASE("sound: Elwynn, Goldshire and the Lion's Pride Inn on real data" * doc
     CHECK(day->files[0] == "Sound\\Music\\ZoneMusic\\Forest\\DayForest01.mp3");
     CHECK(day->volume == doctest::Approx(0.4f));
     CHECK(kits.idByName("zone-forest day") == 2523);
+
+    // The four UI sound names in the game error table (T-0547) name real kits. The ids and file names come from
+    // `owtool dbc dump SoundEntries.dbc --csv` and agree with SoundKits' own row reader.
+    struct ErrorKit {
+        const char* name;
+        std::uint32_t id;
+        const char* file;
+    };
+    constexpr std::array<ErrorKit, 3> kErrorKits{{
+        {"ITEMGENERICSOUND", 123, "Sound\\Interface\\MouseOverTarget.wav"},
+        {"igPlayerInviteDecline", 882, "Sound\\Interface\\uEscapeScreenOpen.wav"},
+        {"LEVELUP", 888, "Sound\\Spells\\LevelUp.wav"},
+    }};
+    for (const auto& expected : kErrorKits) {
+        const auto id = kits.idByName(expected.name);
+        REQUIRE(id == expected.id);
+        const auto* kit = kits.find(id);
+        REQUIRE(kit != nullptr);
+        REQUIRE_FALSE(kit->files.empty());
+        CHECK(kit->files[0] == expected.file);
+    }
 
     // A real MP3 and WAV open.
     auto mp3 = fs.read(day->files[0]);

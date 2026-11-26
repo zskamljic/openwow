@@ -211,7 +211,7 @@ address	name	status	type	notes
 0x00AC7FD8	g_equipLocationNames	named	char*[29]	by inventory type: "", INVTYPE_HEAD, ... INVTYPE_RELIC; GetItemInfo's ninth value (T-0349)
 0x00AC80A8	g_uiVisible	named	int	Script_SetUIVisibility writes it; names and raid icons read it; docs/re/unit-names.md (T-0373)
 0x00AC8570	GameScriptFunctions_entry	guess	{const char* name; lua_CFunction fn;}[]	in-game Lua API registration table (one of several); exact bounds TBD
-0x00AC8AF0	g_gameErrors	named	struct[0x2DA] (0x14 bytes)	the game error table: GlobalStrings key, sound, ...
+0x00AC8AF0	g_gameErrors	named	struct[0x2DA] (0x14 bytes)	the game error table: GlobalStrings key, sound, ... T-0547: extracted all 0x2DA rows from Wow.exe: +0 GlobalStrings key, +4 kind, +8 sound-name pointer ("NONE" for 726 rows), +0xC speech id (0x44 = no speech), +0x10 chat type.
 0x00ACC3FC	typeid_CGWorldFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGWorldFrame@@
 0x00ACC418	typeid_CGMinimapFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGMinimapFrame@@
 0x00ACC438	typeid_CGQuestPOIFrame	named	class TypeDescriptor	RTTI type descriptor .?AVCGQuestPOIFrame@@
@@ -360,6 +360,7 @@ address	name	status	type	notes
 0x00AD2ED8	typeid_NetClient_HELDMESSAGE	named	struct TypeDescriptor	RTTI type descriptor .?AUHELDMESSAGE@NetClient@@
 0x00AD2EFC	typeid_NETCLIENTNODE	named	struct TypeDescriptor	RTTI type descriptor .?AUNETCLIENTNODE@@
 0x00AD2F6C	typeid_NETEVENTQUEUENODE	named	struct TypeDescriptor	RTTI type descriptor .?AUNETEVENTQUEUENODE@@
+0x00AD4E24	g_errorSpeechVoiceRecords	guess	struct[?] (0x1C bytes)	Records read by 0x00986C90: +0 speech id, +4 race, +8 male kit id, +0xC female kit id; count at 0x00AD4E10. T-0547
 0x00AD5148	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
 0x00AD51B0	typeid_?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UREVERSEENTRY@?$DBCache@VCreatureStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
 0x00AD5218	typeid_?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDBCACHEHASH@?$DBCache@VGameObjectStats_C@@HVHASHKEY_INT@@@@$0?CCCCCCCD@@@ (not demangled)
@@ -892,3 +893,4 @@ address	name	status	type	notes
 0x00D45780	g_activeScreenEffect	understood	void*	the active full-screen effect (glow, death, ...), 0x008C02E0 (T-0406)
 0x00D45810	g_ffxQuarterA	named	FFXTexture	quarter-size FFX target (0x008C15F0); glow Gauss, nether blur output (T-0410)
 0x00D4582C	g_ffxQuarterB	named	FFXTexture	quarter-size FFX target (0x008C15F0); glow Gauss, nether blur intermediate (T-0410)
+0x00DCEAF8	g_errorSpeechKits	named	uint32_t[0x44]	Runtime kit ids by speech id (garbage in the file, filled at world entry by 0x00986C90); read by Sound_PlayErrorSpeech 0x00986D00. T-0547
