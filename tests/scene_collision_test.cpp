@@ -251,11 +251,22 @@ TEST_CASE("scene collision: a knockback into Northshire Abbey's side door slides
         likeForLike.update(1.0f / 60.0f, noKeys, collide);
     }
     const auto moved = likeForLike.position() - start;
+    // The original's same-packet capture (2026-11-26-161001.owpk) has only three positions after the knockback.
+    // Decoded from the packets' MovementInfo payloads (byte 13, byte 17 in the ACK), not from our client:
+    // 274.991 s ACK (-8848.5400, -189.9000, 89.3100), 276.001 s FALL_RESET (-8848.6318, -190.1281, 89.9654),
+    // 277.011 s FALL_LAND (-8851.7754, -189.2930, 89.3144). There is no packet at the six-frame mark: the
+    // original lands only 3.29 yd from the start, with y +0.61, so `moved.y < -3` and `length > 4` were T-0354's
+    // own six-frame output (our live T-0354 capture landed at (-8861.84, -194.67)), not the client's.
+    // Instead bound the six-frame state by the decoded FALL_RESET point using the original's own subsequent
+    // reset-to-land travel, 3.317 yd (rounded up to 3.32 for the packets' float precision); T-0354's slide
+    // was ~10.5 yd from that point. The signs are those of the original's reset delta (-0.09, -0.23, +0.66).
+    // This is a regression bound, not a claim that our path matches: the missing FallSweep restart is in
+    // docs/protocol/movement.md.
     CHECK(likeForLike.airborne());
-    CHECK(moved.x < -1.0);
-    CHECK(moved.y < -3.0);
-    CHECK(moved.z > 1.0);
-    CHECK(glm::length(glm::dvec2(moved.x, moved.y)) > 4.0);
+    CHECK(moved.x < 0.0);
+    CHECK(moved.y < 0.0);
+    CHECK(moved.z > 0.0);
+    CHECK(glm::length(likeForLike.position() - glm::dvec3(-8848.631836, -190.128052, 89.965424)) <= 3.32);
 }
 
 TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::skip(!ow::test::clientDir())) {

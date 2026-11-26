@@ -249,6 +249,15 @@ its `-normal.z >= cos50` guard rejects the contact (normal.z +0.001), so no `CMS
 FallSweep's restart (0x00760FC0) has no such normal test; that divergence is left for a separate task rather than
 tuned here.
 
+T-0450 decoded that capture's MovementInfo payloads directly (ACK at byte 17, FALL_RESET and FALL_LAND at byte 13):
+(-8848.5400, -189.9000, 89.3100), (-8848.6318, -190.1281, 89.9654) and (-8851.7754, -189.2930, 89.3144). The
+original lands 3.29 yd from the start with y +0.61 and has no packet at the six-frame mark, so the T-0354 test's
+`moved.y < -3` / `length > 4` were tuned to our own six-frame output, not to the client's. That test now bounds the
+six-frame state by 3.32 yd from the decoded FALL_RESET point (the original's own reset-to-land travel is 3.317 yd)
+and keeps the reset delta's signs: T-0450 is 2.74 yd from that point, T-0354's slide about 10.5 yd. This is a
+regression bound, not a claim of a match: T-0450's full offline knockback still lands at (-8857.17, -197.69,
+89.31), 10.9 yd from the original's landing, and the FallSweep restart gap above remains open.
+
 ## Water walking (T-0464)
 
 `CMovement_CollisionQueryFlags` (0x0075E3D0) adds query flag 0x10000 to the ground collision query when
