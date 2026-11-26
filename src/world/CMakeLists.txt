@@ -15,6 +15,7 @@ add_library(ow_world STATIC
     src/m2_lighting.cpp
     src/model_prep.cpp
     src/particles.cpp
+    src/ribbons.cpp
     src/player.cpp
     src/scene_collision.cpp
     src/sphere_grid.cpp
