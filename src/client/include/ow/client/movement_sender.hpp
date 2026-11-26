@@ -15,7 +15,7 @@
 
 namespace ow::client {
 
-// The MovementInfo flags the server imposes on our mover (Session::m_moverFlags).
+// The MovementInfo flags the server imposes on our mover (VehicleState::moverFlags).
 inline constexpr std::uint32_t kServerMoverFlags = net::movement_flag::Root | net::movement_flag::PendingRoot |
                                                    net::movement_flag::CanFly | net::movement_flag::WaterWalking |
                                                    net::movement_flag::Hover;
@@ -51,7 +51,7 @@ struct MoverState {
     // keys; key changes against them are sent as pending bits (movementInfo).
     bool motionForward = false, motionBackward = false, motionStrafeLeft = false, motionStrafeRight = false;
     bool fallingFar = false; // MovementFlag 0x2000 (world::MoveState::fallingFar)
-    // Flags the server imposed on our mover (Session::moverFlags): Root, CanFly, WaterWalking, Hover.
+    // Flags the server imposed on our mover (VehicleState::moverFlags): Root, CanFly, WaterWalking, Hover.
     // Merged into every MovementInfo we send, whatever the app's own state says.
     std::uint32_t serverFlags = 0;
     // MovementFlags2 the mover carries from its server state (a vehicle's NoJumping 0x2 and the like, from its create

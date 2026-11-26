@@ -18,7 +18,8 @@ add_library(ow_client STATIC
     src/spells.cpp
     src/stand_state.cpp
     src/transport.cpp
-    src/vehicle.cpp)
+    src/vehicle.cpp
+    src/vehicle_state.cpp)
 add_library(ow::client ALIAS ow_client)
 target_include_directories(ow_client PUBLIC include)
 target_link_libraries(ow_client PUBLIC ow::core ow::net ow::object)

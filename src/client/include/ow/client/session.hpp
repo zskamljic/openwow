@@ -18,6 +18,7 @@
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/spells.hpp"
 #include "ow/client/transport.hpp"
+#include "ow/client/vehicle_state.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
@@ -261,55 +262,47 @@ public:
     // CMSG_MOVE_KNOCK_BACK_ACK from `state` (airborne with the knockback's jump block), and the movement stream
     // resumes from it: the original sends no MSG_MOVE_JUMP for a knockback.
     void finishKnockBack(const MoverState& state);
-    // Imposed by the server on our mover (SMSG_FORCE_*_SPEED_CHANGE, root/unroot).
-    const net::MoveSpeeds& moverSpeeds() const { return m_moverSpeeds; }
-    bool moverRooted() const { return (m_moverFlags & net::movement_flag::Root) != 0; }
+    // Imposed by the server on our mover (SMSG_FORCE_*_SPEED_CHANGE, root/unroot). VehicleState owns this
+    // beside the parked movers' state (T-0484); these accessors stay for the app.
+    const net::MoveSpeeds& moverSpeeds() const { return m_vehicleState.moverSpeeds(); }
+    bool moverRooted() const { return (m_vehicleState.moverFlags() & net::movement_flag::Root) != 0; }
     // The rest of the state the server imposed on our mover: CanFly, WaterWalking and Hover (plus
     // Root, see moverRooted). A mover that may fly still has to be moved in the air by the app.
-    std::uint32_t moverFlags() const { return m_moverFlags; }
-    bool moverCanFly() const { return (m_moverFlags & net::movement_flag::CanFly) != 0; }
+    std::uint32_t moverFlags() const { return m_vehicleState.moverFlags(); }
+    bool moverCanFly() const { return (m_vehicleState.moverFlags() & net::movement_flag::CanFly) != 0; }
     // The last collision height SMSG_MOVE_SET_COLLISION_HGT gave us (the client's CMovement +0xCC, camera pivot
     // floor and swim depth; 0x006E9600). Null until the server sends one.
     [[nodiscard]] const std::optional<float>& collisionHeight() const { return m_collisionHeight; }
-    bool moverWaterWalk() const { return (m_moverFlags & net::movement_flag::WaterWalking) != 0; }
-    bool moverHover() const { return (m_moverFlags & net::movement_flag::Hover) != 0; }
+    bool moverWaterWalk() const { return (m_vehicleState.moverFlags() & net::movement_flag::WaterWalking) != 0; }
+    bool moverHover() const { return (m_vehicleState.moverFlags() & net::movement_flag::Hover) != 0; }
     // MovementFlags2 0x4000 (SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, T-0465).
-    std::uint16_t moverFlags2() const { return m_moverFlags2; }
+    std::uint16_t moverFlags2() const { return m_vehicleState.moverFlags2(); }
     bool moverCanTransitionSwimFly() const {
-        return (m_moverFlags2 & net::movement_flag::CanTransitionSwimAndFly2) != 0;
+        return (m_vehicleState.moverFlags2() & net::movement_flag::CanTransitionSwimAndFly2) != 0;
     }
     // MovementFlags2 0x2 (NoJumping), carried by a vehicle the server set it on (T-0462): the client's
     // CMovement_Jump 0x009883F0 refuses the jump key's jump with it.
-    bool moverNoJumping() const { return (m_moverFlags2 & net::movement_flag::NoJumping2) != 0; }
+    bool moverNoJumping() const { return (m_vehicleState.moverFlags2() & net::movement_flag::NoJumping2) != 0; }
 
     // Vehicles and the active mover (docs/re/vehicles.md). The unit our controls move (the client's DAT_00CA1238):
     // our player, a vehicle we drive, or none (0). The state updateMover is handed is this unit's, the packets carry
-    // its GUID, and moverSpeeds/moverFlags are its own.
-    [[nodiscard]] std::uint64_t activeMover() const { return m_activeMover; }
+    // its GUID, and moverSpeeds/moverFlags are its own. VehicleState keeps that state (T-0484); Session keeps the
+    // packet handlers and these accessors for the app.
+    using VehicleSeat = VehicleState::Seat;
+    using VehicleTransition = VehicleState::Transition;
+    using VehicleTransitionView = VehicleState::TransitionView;
+    [[nodiscard]] std::uint64_t activeMover() const { return m_vehicleState.activeMover(); }
     // Whether we control `guid` (SMSG_CLIENT_CONTROL_UPDATE; the unit's +0xA30 bit 10, 0x0071C930).
-    [[nodiscard]] bool controls(std::uint64_t guid) const { return m_controlled.contains(guid); }
+    [[nodiscard]] bool controls(std::uint64_t guid) const { return m_vehicleState.controls(guid); }
     // Our player's seat on a vehicle: the transport block a SMSG_MONSTER_MOVE_TRANSPORT put us on.
-    struct VehicleSeat {
-        std::uint64_t vehicle = 0;
-        std::uint8_t seat = 0;
-        net::Vec3 local; // in the vehicle's frame
-        float facing = 0;
-        std::uint32_t time = 0;
-    };
-    [[nodiscard]] const std::optional<VehicleSeat>& vehicleSeat() const { return m_seat; }
+    [[nodiscard]] const std::optional<VehicleSeat>& vehicleSeat() const { return m_vehicleState.seat(); }
     // The passenger-state transitions that fire the four vehicle events (FUN_00749FB0 0x00749FB0 and
     // FUN_00749650 0x00749650; docs/re/vehicles.md), queued as packets change the seat and drained per frame.
-    enum class VehicleTransition : std::uint8_t { Entering, Entered, Exiting, Exited };
-    struct VehicleTransitionView {
-        VehicleTransition kind = VehicleTransition::Entering;
-        std::uint64_t vehicle = 0;
-        std::uint8_t seat = 0;
-    };
     [[nodiscard]] std::vector<VehicleTransitionView> takeVehicleTransitions() {
-        return std::exchange(m_vehicleTransitions, {});
+        return m_vehicleState.takeTransitions();
     }
     // The Vehicle.dbc id a unit is (UPDATEFLAG_VEHICLE, SMSG_PLAYER_VEHICLE_DATA); 0 when none.
-    [[nodiscard]] std::uint32_t vehicleIdOf(std::uint64_t guid) const;
+    [[nodiscard]] std::uint32_t vehicleIdOf(std::uint64_t guid) const { return m_vehicleState.vehicleIdOf(guid); }
     // VehicleExit (0x005FB660 -> 0x0074C7F0): leave the active mover. Driving the vehicle we sit on, with
     // `seatFlags` (VehicleSeat.dbc flags of our seat) allowing it (0x02000000), the dismiss
     // (CMSG_DISMISS_CONTROLLED_VEHICLE, 0x005D46F0); otherwise CMSG_REQUEST_VEHICLE_EXIT.
@@ -1208,7 +1201,7 @@ private:
     void firstLifeCheck(bool isDead, bool isGhost);
     void askWhereOurCorpseIs(bool isGhost);
     void findOwnCorpse();
-    // The MovementInfo our mover sends now: the app's state with m_moverFlags merged in. Every ack
+    // The MovementInfo our mover sends now: the app's state with VehicleState's mover flags merged in. Every ack
     // for a server-imposed state change answers with this.
     [[nodiscard]] net::MovementInfo moverInfo(std::uint32_t time);
     // Vehicles (vehicle.cpp, docs/re/vehicles.md).
@@ -1235,10 +1228,6 @@ private:
     [[nodiscard]] std::uint64_t moverGuid() const;
     // Our seat as a MovementInfo transport block.
     [[nodiscard]] std::optional<net::TransportInfo> seatBlock() const;
-    // The server's flags and speeds for a unit we move: the active mover's, else what it keeps while parked.
-    std::uint32_t& serverFlagsOf(std::uint64_t guid);
-    std::uint16_t& serverFlags2Of(std::uint64_t guid);
-    net::MoveSpeeds& speedsOf(std::uint64_t guid);
 
     std::chrono::milliseconds m_timeout;
     std::unique_ptr<Transport> m_world;
@@ -1252,13 +1241,11 @@ private:
     MovementSender m_mover;
     MoverState m_moverState;
     std::vector<MovementSender::Packet> m_movePackets; // reused every frame
-    net::MoveSpeeds m_moverSpeeds = net::kDefaultMoveSpeeds;
-    // The MovementInfo flags the server imposed on our mover (Root, CanFly, WaterWalking, Hover):
-    // SMSG_FORCE_MOVE_[UN]ROOT, SMSG_MOVE_SET/UNSET_CAN_FLY, SMSG_MOVE_WATER_WALK/LAND_WALK and
-    // SMSG_MOVE_SET/UNSET_HOVER set and clear them, and our own create block replaces the whole set
-    // after a map change (docs/protocol/movement.md). Merged into every packet our mover sends.
-    // 0x33E/0x33F do the same to MovementFlags2 0x4000 in m_moverFlags2 (T-0465).
-    std::uint32_t m_moverFlags = 0;
+    // The server-imposed flags and speeds of our mover and of the units parked while we drive another live in
+    // VehicleState, beside the control, camera, far-sight, vehicle-id and seat state (T-0484).
+    VehicleState m_vehicleState;
+    // The last collision height SMSG_MOVE_SET_COLLISION_HGT gave us (the client's CMovement +0xCC): the app's
+    // camera pivot and collision code read it; it is not part of the mover's packet state.
     std::optional<float> m_collisionHeight; // SMSG_MOVE_SET_COLLISION_HGT (0x516)
     std::optional<Teleport> m_teleport;
     // The transport block of our latest own create block (a map change, a teleport onto a ship, or login on one).
@@ -1269,37 +1256,8 @@ private:
     // object (CGPlayer_C ctor 0x006E6B40 -> 0x007FE510), one more per trajectory cast.
     std::uint32_t m_trajectoryCounter = 0;
     core::StormHashTable m_stormHash = core::fallbackStormHashTable();
-    // Vehicles (docs/re/vehicles.md): the units we control, a control for a unit not created yet (0x00716060,
-    // DAT_00CA1248), the active mover, the unit the camera follows (camera +0x88), the far sight bit (player
-    // +0x1858 & 1) and the field value last seen, the server state of controlled units that are not the active
-    // mover, the vehicle ids, our seat and the transport spline that seats us.
-    std::unordered_set<std::uint64_t> m_controlled;
-    std::optional<net::ClientControl> m_pendingControl;
-    std::uint64_t m_activeMover = 0;
-    std::uint64_t m_cameraUnit = 0;
-    bool m_farSightOn = false;
-    std::uint64_t m_farSight = 0;
-    // A far-sight change while a transport spline is still seating us: the original sends the spline's acks
-    // before it applies the later update block's far sight and active mover switch (docs/re/vehicles.md).
-    std::optional<std::uint64_t> m_pendingFarSight;
-    struct ParkedMover {
-        std::uint32_t flags = 0;
-        std::uint16_t flags2 = 0;
-        net::MoveSpeeds speeds = net::kDefaultMoveSpeeds;
-    };
-    std::unordered_map<std::uint64_t, ParkedMover> m_parkedMovers;
-    std::uint16_t m_moverFlags2 = 0;
-    std::unordered_map<std::uint64_t, std::uint32_t> m_vehicleIds;
-    std::optional<VehicleSeat> m_seat;
-    struct Boarding {
-        std::uint32_t splineId = 0;
-        std::uint32_t startedAt = 0, endsAt = 0;
-        VehicleSeat seat;
-    };
-    std::optional<Boarding> m_boarding;
-    std::vector<VehicleTransitionView> m_vehicleTransitions; // the enter/exit events the app drains per frame
-    std::optional<net::KnockBack> m_knockBack;               // SMSG_MOVE_KNOCK_BACK not yet taken by the app
-    std::optional<std::uint32_t> m_knockBackCounter;         // its counter, until finishKnockBack acks it
+    std::optional<net::KnockBack> m_knockBack;       // SMSG_MOVE_KNOCK_BACK not yet taken by the app
+    std::optional<std::uint32_t> m_knockBackCounter; // its counter, until finishKnockBack acks it
     std::uint32_t m_lastPing = 0, m_pingSerial = 0;
     // The name caches; an entry without a value is a query still in flight.
     std::unordered_map<std::uint64_t, std::optional<net::PlayerName>> m_playerNames;

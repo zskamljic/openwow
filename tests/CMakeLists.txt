@@ -42,6 +42,7 @@ add_executable(ow_tests
     server_spline_test.cpp
     knockback_test.cpp
     vehicle_test.cpp
+    vehicle_state_test.cpp
     session_handlers_test.cpp
     session_chat_test.cpp
     session_test.cpp
