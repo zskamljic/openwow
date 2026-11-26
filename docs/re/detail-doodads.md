@@ -61,7 +61,8 @@ the algorithm working, but the clutter lands in different places.
 ## Drawing (DetailDoodad.cpp, `Shaders\*\DetailDoodad.bls`)
 
 The ARB programs in the MPQs are readable text.
-- Vertices are rotated about z and uniformly scaled.
+`CDetailDoodad_BuildVertices` (0x7B1B50) tests byte 8 of the instance's `GroundEffectDoodad` DBC row.
+- With bit 0 clear, vertices are rotated about z (`cos`/`sin` of instance +0x14) and uniformly scaled.
 - Every vertex takes the **terrain triangle's normal**. Lighting is
   `min(ambient + direct * sat(n·l), 1) * colour`.
 - Pixel: `tex.rgb * colour * (0.7 + 0.3*shadowAlpha)`.
@@ -69,12 +70,25 @@ The ARB programs in the MPQs are readable text.
   `groundEffectDist`. The alpha test reference is 0x80 (default at 0x00781048).
 - Models live in `World\NoDXT\Detail\`. The DBC names end in `.mdl`, and the matching files are `.m2`.
 
+### The `flags & 1` path (T-0046)
+
+When DBC byte 8 bit 0 is set, the z-rotation is replaced by a terrain-aligned transform. Each instance carries
+the plane normal at +0x1c/+0x20/+0x24 and the terrain triangle index at +2. The triangle index is split into
+`tri & 0xfc` (which shared normal group) and `tri & 3` (one of four cached 3×3 matrices). Changing the group
+invalidates all four. A cache miss builds a horizontal basis from the normal (normalised by
+`1/sqrt(n.z*n.z + n.y*n.y)`, with the constant at 0x009E418C), then calls a helper at 0x007B1000 to fold in the
+instance's rotation and a z-scale term `(1-cos)*n.z*n.z + cos`. Every model vertex is transformed by that matrix
+instead of the simple z-rotation. This changes the doodad's orientation on steep ground, not its placement;
+our `detail.vert` still uses the plain rotation, so this remains a rendering gap, not a generator one.
+
 ## Status
 
 - The generator is implemented as described above. `tests/detail_test.cpp` checks the bounds and
   determinism of every placement on Elwynn 32_48.
-- Visually, the result matches the original's density and distribution at Northshire.
-- Per-instance positions have **not** been compared against the original yet (that needs a hook
-  dump of 0x7B31E0's arguments).
-- Doodads with `GroundEffectDoodad.flags & 1` take a different path in 0x7B1B50 that hasn't been
-  reverse-engineered yet. They are treated like the others.
+- Per-instance comparison (T-0046): with `OW_TRACE_DETAIL=1`, the `detail` hook group logged 3945
+  `CDetailDoodad_AddInstance` calls at density 64 in ten Elwynn 32_48 chunks (514/776 through 518/779).
+  All 3945 matched `generateDetailDoodads` in id, position, rotation, scale, normal and colour. The first
+  16 calls in chunk 515/778 are embedded in `tests/detail_test.cpp`; no generator change was needed.
+- Doodads with `GroundEffectDoodad.flags & 1` take the terrain-aligned vertex path described above.
+  That path is reverse-engineered but **not** reimplemented: it changes orientation, not placement,
+  and the per-instance comparison found no placement difference to fix.

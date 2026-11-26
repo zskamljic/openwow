@@ -48,7 +48,10 @@ int __fastcall detour(void* self, void* edx, int arg) { return s_original(self, 
 hooks::attach("CFoo::Bar", 0x00412340, &detour, &s_original);
 ```
 
-Get the argument count right (check the `RET n` / the caller's pushes). A wrong count corrupts the stack.
+The dummy `edx` is **not** a stack argument: every explicit argument starts at `[EBP+8]`. A detour for
+`__thiscall(void* self, int id, ...)` must take `(void* self, void* edx, int id, ...)`; omitting `id` shifts every
+later read and crashes the game (T-0046: `CDetailDoodad_AddInstance` detoured without the id faulted at
+`0x007B335A` on the first instance). Get the argument count right (check the `RET n` / the caller's pushes).
 
 Every address you hook must also be in `re/symbols/functions.tsv`.
 
@@ -62,6 +65,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 | capture | `IDirect3DDevice9::Present` (vtable slot 17 of a throwaway device; DXVK 1.10.3 in the prefix) | on `ow-capture.req`, writes the back buffer as PPM. Use `tools/orig-capture.sh out.png` |
 | trajectory | `Spell_C_WatermarkTrajectory` `0x7FE520`, the solve `0x6FCD60` (only with `OW_TRACE_TRAJECTORY`) | logs the missile-trajectory casts (T-0260) |
 | movement | `CMovement_GroundStep` `0x7620F0`, `CMovement_FallStep` `0x7618B0` (only with `OW_TRACE_MOVE`) | logs each ground and fall step of every unit the client moves (T-0317; see the switches below) |
+| detail | `CDetailDoodad_AddInstance` `0x7B31E0` (only with `OW_TRACE_DETAIL`) | logs one `detail` line per generated ground clutter instance: batch, chunk, seed coords, density, id, position, rotation, scale, normal, tri and colour (T-0046) |
 
 ## Driving the original client without a GUI
 
@@ -238,6 +242,7 @@ now refreshes `g_lastInputEventTime` on every poll. It was found by logging a st
 | `OW_CAPTURE_DIR` | where `.owpk` captures go (run-original.sh sets `<repo>/captures`) |
 | `OW_TRACE_TRAJECTORY=1` | the `trajectory` group detours `Spell_C_WatermarkTrajectory` (0x007FE520: a `wmark` line with the counter and the raw bits of pitch, speed, source, destination before and after) and the solve 0x006FCD60 (a `tsolve` line: spell, noRandom, the caster's CMovement position, pitch, speed, source, destination, time; while an aiming vehicle is driven it runs every frame with noRandom 1). T-0260 |
 | `OW_TRACE_MOVE=1` | the `movement` group detours `CMovement_GroundStep` (0x007620F0) and `CMovement_FallStep` (0x007618B0) and logs one `gstep`/`fstep` line per call: the CMovement pointer, ms, length, position, flags (+0x44) and climb start (+0x88) before and after (fall: the fall time +0x80). Every unit the client moves goes through them: pick the player's pointer by its run speed (T-0317) |
+| `OW_TRACE_DETAIL=1` | the `detail` group detours `CDetailDoodad_AddInstance` (0x007B31E0) and logs one `detail` line per generated ground clutter instance: batch and chunk pointers, the chunk's seed coords (+0x34/+0x38), `groundEffectDensity`, id, position, rotation, scale, terrain normal, triangle index and colour (a D3DCOLOR word: `00ffffff` is white with alpha 0, not RGBA bytes) (T-0046). It changes no game state |
 | `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) |
 
 ### Pitfall: the stack scan used to crash the client (fixed 2026-10-13)
