@@ -264,6 +264,12 @@ public:
     // Opaque pass (opaque + alpha-keyed batches) or transparent pass (alpha, then additive) of the
     // instances prepare() selected.
     void draw(const gx::FrameContext& frame, const Camera& camera, bool transparent) const;
+    // A camera-centred LightSkybox M2. setSkybox loads/replaces it (only on a path change); setSkyboxFrame
+    // updates its position and opacity every frame. drawSkybox draws it in the sky pass, before the world.
+    // An empty path removes it. orig: DayNight_UpdateLight 0x007F3230 / Sky_DrawSkyboxes 0x007F09B0 (T-0110).
+    void setSkybox(const std::string& path, gx::Uploader& uploader);
+    void setSkyboxFrame(float opacity, const glm::dvec3& position);
+    void drawSkybox(const gx::FrameContext& frame, const Camera& camera) const;
 
     std::size_t instanceCount() const { return m_instances.size(); }
     std::size_t particleCount() const { return m_particles ? m_particles->particleCount() : 0; }
@@ -292,7 +298,8 @@ private:
         bool ghost = false;             // a spirit at the graveyard: drawn translucent (units only)
         std::optional<std::size_t> lightSlot = std::nullopt; // lit with a unit light (setUnitOwnLight)
         std::optional<ModelLight> mapLight = std::nullopt;   // setUnitMapLight
-        glm::vec4 tint{1.0f};                                // setUnitTint
+        glm::vec4 tint{1.0f};                                // setUnitTint / the skybox's opacity
+        bool skybox = false;                                 // the dedicated LightSkybox instance
         // orig: CM2Model +0x10 bit 0x40 (set by the constructor 0x0082BE60): its blended batches that write depth
         // fill the depth buffer first (docs/re/m2-scene.md "The depth prepass"). A doodad under 15 yards loses it.
         bool zfill = true;
@@ -338,8 +345,10 @@ private:
     // animations whose keys are now there.
     void applyAnimFiles();
     // The client's scene order (CM2Scene, 0x00821A20): opaque batches, then every blended batch back to front.
-    void drawOpaque(const gx::FrameContext& frame, const Camera& camera) const;
-    void drawBlended(const gx::FrameContext& frame, const Camera& camera) const;
+    // `skyboxPass` picks which half of this frame's visible list to draw: false = the world, true = the
+    // dedicated LightSkybox instance (drawn in its own pass before the terrain).
+    void drawOpaque(const gx::FrameContext& frame, const Camera& camera, bool skyboxPass = false) const;
+    void drawBlended(const gx::FrameContext& frame, const Camera& camera, bool skyboxPass = false) const;
     // `stateFlags`: the material flags (0x4 two-sided, 0x8 no depth test, 0x10 no depth write) the command buffer's
     // cull and depth state were last set for (-1: not yet in this pass).
     void drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& inst, std::size_t i, std::int32_t boneOffset,
@@ -365,6 +374,11 @@ private:
     vk::raii::Pipeline m_depthPipeline{nullptr}; // the zfill prepass: depth only (BlendedKey::depthOnly)
     std::unordered_map<std::string, std::unique_ptr<Model>> m_models; // nullptr = failed to load
     std::unordered_set<std::uint32_t> m_placedIds;
+    // The camera-centred LightSkybox M2 (T-0110). Kept apart from m_instances: tile loads and remove() must
+    // never touch it, and it is drawn in its own pass before the world. m_skyboxPath is the normalised key
+    // that was loaded, so setSkybox only reloads when the LightSkybox.dbc row changes.
+    std::optional<Instance> m_skybox;
+    std::string m_skyboxPath;
     std::vector<Instance> m_instances;
     // The instances with a collision mesh, by its world sphere, for floorBelow and collisionTriangles.
     // Indices into m_instances, which add and remove shift, so they only mark it stale and the next

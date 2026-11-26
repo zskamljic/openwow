@@ -62,6 +62,16 @@ enum class LightFloat : std::uint8_t {
 };
 inline constexpr std::size_t kLightFloatCount = 6;
 
+// The client keeps four skybox id/opacity pairs in the DayNight light at +0x7C..+0x98. Slot 0 comes straight
+// from LightParams (byte offset 8) with opacity 1; local lights add their own skybox to the first matching or
+// empty slot with their blend weight (orig: FUN_007ED4C0 @ 0x007ED4C0). The optional params-slot override is
+// separate at 0x00D38B5C/0x00D38B60 (docs/re/lighting.md, T-0110).
+struct SkyboxSlot {
+    std::uint32_t id = 0;
+    float opacity = 0.0f;
+};
+inline constexpr std::size_t kSkyboxSlotCount = 4;
+
 struct LightState {
     std::array<glm::vec3, kLightColorCount> colors{};
     float fogEnd = 500.0f;   // yards
@@ -70,6 +80,7 @@ struct LightState {
     // LightParams: river shallow/deep and ocean shallow/deep surface opacity.
     std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
     float glow = 0.0f;                      // LightParams glow: strength of the full-screen glow (gx::Glow)
+    std::array<SkyboxSlot, kSkyboxSlotCount> skyboxes{}; // LightSkybox id + opacity, slot 0 = main
     glm::vec3 sunDirection{0, 0, 1};        // towards the sun disc (sky only)
     glm::vec3 moonDirection{0, 0, -1};      // towards the moon
     glm::vec3 moon2Direction{0, 0, -1};     // towards the second moon (moon02.blp)
@@ -87,6 +98,20 @@ struct FogOverride {
     float end = 150.0f;       // yards, clipped to the far plane
     float startScalar = 0.7f; // start = end * startScalar
 };
+
+// A LightSkybox.dbc row. The path is an M2 (the DBC still uses the 1.x `.mdx` suffix).
+struct SkyboxDef {
+    std::string model;
+    std::uint32_t flags = 0;
+};
+
+// The client's skybox animation clock: frame = round(timeMs / 1440 * durationMs), rate = durationMs / 86400
+// (orig: FUN_007ECF20 @ 0x007ECF20, constants at 0x009F9878 and 0x00A24884). Only flags bit 0 uses it.
+struct SkyboxAnimation {
+    std::uint32_t frame = 0;
+    float rate = 0.0f;
+};
+[[nodiscard]] SkyboxAnimation skyboxAnimation(std::uint32_t durationMs, std::uint64_t timeMs);
 
 class LightSystem {
 public:
@@ -109,6 +134,8 @@ public:
                         float dayCount = 0.0f) const;
     // One LightParams row's light at `timeOfDay` (0..1); nullopt when there is no such row.
     std::optional<LightState> params(std::uint32_t paramsId, float timeOfDay) const;
+    // A LightSkybox.dbc row (model path and flags), nullopt for an id without a row.
+    std::optional<SkyboxDef> skybox(std::uint32_t id) const;
 
 private:
     struct Band {
@@ -121,6 +148,7 @@ private:
         std::array<Band, kLightFloatCount> floats;
         std::array<float, 4> waterAlpha{0.5f, 1.0f, 0.75f, 1.0f};
         float glow = 0.0f;
+        std::uint32_t skyboxId = 0; // LightParams byte offset 8: LightSkybox.dbc id
     };
     struct Light {
         std::uint32_t id;
@@ -133,6 +161,7 @@ private:
 
     std::unordered_map<std::uint32_t, std::vector<Light>> m_lights; // per map; default light (radius 0) included
     std::unordered_map<std::uint32_t, Params> m_params;
+    std::unordered_map<std::uint32_t, SkyboxDef> m_skyboxes;
     std::unordered_map<std::string, std::uint32_t> m_mapIds; // lower-case directory -> id
 };
 

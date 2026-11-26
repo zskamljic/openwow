@@ -1358,6 +1358,8 @@ struct LightSkybox {
     static constexpr std::uint32_t kRecordSize = 12;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kModelPath = 4; // string offset, byte offset in the record
+    static constexpr std::uint32_t kFlags = 8;     // bit 0: animate the model's Stand sequence
 };
 
 /// LiquidMaterial.dbc — 3 records, 3 fields, 12 bytes/record.

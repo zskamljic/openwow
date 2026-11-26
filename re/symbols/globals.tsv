@@ -592,6 +592,9 @@ address	name	status	type	notes
 0x00AF48F4	typeid_SWorldTextIcon	named	struct TypeDescriptor	RTTI type descriptor .?AUSWorldTextIcon@@
 0x00AF4938	g_specialFogClear	understood	int	set by 0x007E7FE0; 0x007E92A0 clears the fog target and resets it (T-0411)
 0x00AF4940	g_netherCombineColor	named	float[4]	PassNetherCombine c0: (0.6, 0.6, 0.78, alpha) (T-0410)
+0x00AF49A4	g_lightSkyboxLast	understood	LightSkyboxRec*	last row of the LightSkybox.dbc table; with 0x00AF49A8 bounds the id lookup in DayNight_UpdateLight 0x007F3829 (T-0110)
+0x00AF49A8	g_lightSkyboxFirst	understood	LightSkyboxRec*	first row of LightSkybox.dbc; the 0x00AF49B8 pointer table maps id - first to a row (T-0110)
+0x00AF49B8	g_lightSkyboxRows	understood	LightSkyboxRec**	id-indexed row pointers, indexed by (id - 0x00AF49A8)/4 in 0x007F384E (T-0110)
 0x00AF4A4C	typeid_LightRef	named	struct TypeDescriptor	RTTI type descriptor .?AULightRef@@
 0x00AF4D1C	typeid_LightRec	named	class TypeDescriptor	RTTI type descriptor .?AVLightRec@@
 0x00AF4D34	typeid_AreaLightOverride	named	struct TypeDescriptor	RTTI type descriptor .?AUAreaLightOverride@@
@@ -872,7 +875,13 @@ address	name	status	type	notes
 0x00D38B08	g_dayCount	understood	float	day counter driving the second moon's 1.7-day clock; read at 0x007EF3A1/0x007EF3DF, set to 0 by Sky_Init 0x007F2790 (T-0109)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position
 0x00D38B58	g_lightParamsSlot	named	int32_t	LightParams slot of the light rows (0..7, -1 none), 0x007ECEC0 (T-0406)
+0x00D38B5C	g_skyboxModel	understood	CM2Model*	main LightSkybox M2, loaded by Skybox_LoadM2 in the params-slot override path 0x007F3563 (T-0110)
+0x00D38B60	g_skyboxAlpha	understood	float	main skybox opacity; 1.0f in the params-slot override (T-0110)
+0x00D38B64	g_skyboxSecondaryModels	understood	CM2Model*[3]	local/slot skyboxes resolved at 0x007F3894; drawn when no main or main alpha < 0.99 (T-0110)
+0x00D38B70	g_skyboxSecondaryAlphas	understood	float[3]	one alpha per secondary skybox, written at 0x007F389B (T-0110)
+0x00D38B7C	g_skyboxSecondaryFlags	understood	uint32_t[3]	one LightSkybox flags word per secondary, written at 0x007F38A2 (T-0110)
 0x00D38BD4	g_dayNightLight	named	DayNightLight (0x9C bytes)	the current light: 18 colours, fog, glow (+0x58 = DayNight+0x12C), water alphas; written by 0x007F3230 (T-0407)
+0x00D38C50	g_skyboxSlots	understood	struct{int id; float alpha}[4]	DayNightLight +0x7C: slot 0 from the evaluated LightParams, local lights add slots 1..3 (0x007ED4C0); the 0x007F3829..0x007F38B8 resolver reads three of them (T-0110)
 0x00D38E28	g_sunPosition	understood	float[3]	xyz; written by Sky_UpdateSunMoonPosition as g_sunAnchor + normalised direction. Mirrored to g_sunDirection at 0x00D38EB4
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize

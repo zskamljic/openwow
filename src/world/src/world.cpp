@@ -1180,6 +1180,20 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
                    camera.position.z);
         m_outdoor = outdoor;
     }
+    // LightSkybox slot 0 (T-0110): the client loads the M2 named by the evaluated LightParams' skybox id and
+    // draws it at the camera as the sky background (DayNight_UpdateLight 0x007F3230 -> FUN_007F30C0,
+    // Sky_DrawSkyboxes 0x007F09B0). The row's flags and the other three slots are not rendered yet. An
+    // uploader is needed only on the frame the row changes; setSkybox returns without uploading otherwise.
+    {
+        gx::Uploader uploader(m_device);
+        const auto def = outdoor && m_lights && light.skyboxes[0].id != 0
+                             ? m_lights->skybox(light.skyboxes[0].id)
+                             : std::nullopt;
+        const std::string path = def ? formats::m2Path(def->model) : std::string{};
+        m_m2s->setSkybox(path, uploader);
+        uploader.flush();
+        m_m2s->setSkyboxFrame(def ? light.skyboxes[0].opacity : 0.0f, camera.position);
+    }
     // Prepare before the light uniforms: an M2's own lights reach the scene's light manager when it is prepared
     // (CM2Scene_Prepare 0x00821A20 -> FUN_00828A00/FUN_00831AF0), at this frame's animation time and pose.
     const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
@@ -1263,6 +1277,9 @@ void World::drawScene(const gx::FrameContext& frame, const Camera& camera, const
     if (m_skyVisible) {
         m_sky->draw(frame, light);
     }
+    // The M2 skybox is a background around the camera: after the gradient sky, before all world geometry
+    // (orig: Sky_DrawSkyboxes 0x007F09B0, T-0110).
+    m_m2s->drawSkybox(frame, camera);
     if (outdoor) {
         m_terrain->draw(frame, camera);
     }

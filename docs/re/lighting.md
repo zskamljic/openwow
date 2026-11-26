@@ -293,7 +293,8 @@ start scalar 0.1, so a ghost's world is blue and foggy before the ffxDeath effec
 openwow: `LightSystem::evaluate(map, position, time, slot, weatherIntensity)`, set by `World::setLightParamsSlot`
 from the player's ScreenEffect row (`app::worldScreenEffect`) and `World::setWeatherIntensity` from `Session`'s
 SMSG_WEATHER intensity (`publishPlayer`). Not modelled: underwater slot 3, highlight sky, float bands 3..5,
-skyboxes. Fog start scalars are clamped to [0, 1] like LightParams_Evaluate 0x007EBFF0.
+skyboxes apart from the one main instance described below. Fog start scalars are clamped to [0, 1] like
+LightParams_Evaluate 0x007EBFF0.
 
 ### Weather fade (T-0491)
 
@@ -447,3 +448,44 @@ and `M2Renderer::setUnitMapLight` gives attached items the parent's light. The c
 went from RGB (157, 123, 74) gold to (45, 43, 91) blue against the original's (30, 30, 64); the whole scene is
 still brighter than the original (walls ~34 vs ~9), which is separate from this ticket. The M2 scene-light slice
 adds no lights at this spot in either client (both nearest-four lists were empty), so it does not explain the door.
+
+## LightSkybox M2 skyboxes (T-0110)
+
+`LightSkybox.dbc` is loaded by `FUN_007EB2F0` (`0x007EB2F0`, registered at `0x00A419C4`; 3 columns / 12-byte rows).
+Row layout: `+0` id, `+4` M2 path string (still the 1.x `.mdx` suffix; the VFS opens `.m2` case-insensitively),
+`+8` flags (bit 0: animate the Stand sequence, bit 1: secondary-slot selection). `LightParams.dbc`'s skybox id is
+byte offset `8` (T-0407), copied to the evaluated DayNightLight at `+0x7C` with opacity `1.0f` at `+0x80` by
+`LightParams_Evaluate` (`0x007EBFF0`); local lights add their skybox to the first matching or empty `+0x7C..+0x9C`
+slot with their blend weight via `FUN_007ED4C0` (`0x007ED4C0`). The slot array is the global at `0x00D38C50`
+(`g_dayNightLight 0x00D38BD4 + 0x7C`).
+
+`DayNight_UpdateLight` (`0x007F3230`) resolves the slots after the weather/local-light blends:
+
+- The params-slot override (`g_lightParamsSlot` set by `0x007ECEC0`) passes the override row's flags (`row +8`) and
+  path (`row +4`, hidden in EDI) to `FUN_007F30C0` (`0x007F30C0`) at `0x007F3563`, storing the loaded model at
+  `0x00D38B5C` and opacity `1.0f` at `0x00D38B60`. Raw `0x007F34FA..0x007F35C8` also copies the blended light's
+  other slot fields into `0x00D38C50..0x00D38C6C`.
+- The resolver loop at `0x007F3809..0x007F38B8` walks three evaluated slots at `0x00D38C50/58/60`: id must be
+  nonzero, within `0x00AF49A8..0x00AF49A4`, with a nonnull pointer in the table at `0x00AF49B8`, and alpha > 0.
+  It calls `FUN_007F30C0` (which hashes/loads the path and writes `flags` to model `+0x24`) and stores the first
+  three models, alphas and flags at `0x00D38B64/70/7C`. An alpha > `0.99` (`0x009E2FF4`) makes a new id replace
+  slot 0 unless its own flags contain bit 1.
+
+`Sky_DrawSkyboxes` (`FUN_007F09B0` @ `0x007F09B0`) calls `FUN_007ECF20` (`0x007ECF20`) on every model, draws the
+secondary slots when there is no main model or main alpha `< 0.99`, then the main when alpha `> 0`. `FUN_007F08C0`
+(`0x007F08C0`) sets the model's render flags to `8|0x10000` (or `0x80|0x20000` when model `+0x48`), writes alpha
+at model `+0x178`, calls `CM2Scene_Prepare` and `CM2Scene_Draw(0)/(1)`, then clears the flags. `FUN_007ECF20`
+animates only with `flags & 1`, duration `model +0x1C > 0`, and `abs(timeMs - model +0x20) >= 2`; the frame is
+`ROUND(timeMs * *0x009F9878 * duration)` with `*0x009F9878 = 1/1440`, the speed `*0x00A24884 * duration` with
+`*0x00A24884 = 1/86400`, and it ends in `CM2Model_SetAnimation(0xffffffff, 0, 0xffffffff, frame, speed, 1, 1)`.
+When duration is 0 it derives one from `FUN_008266B0(0xffffffff, ...)`. `Sky_Init` (`0x007F2790`) loads no M2;
+`FUN_007F1D30` (`0x007F1D30`) clears the globals at shutdown.
+
+**Implemented case (T-0110):** the main skybox from the params-slot override — Azeroth light 1's death slot
+(LightParams 4) names `LightSkybox` row 90, `ENVIRONMENTS\Stars\DeathSkybox.mdx`, flags `0` (unanimated). openwow
+parses the row (byte offsets 4/8), carries slot 0 through `LightState`, loads the M2 through `LightSystem::skybox`
+and draws it centred on the camera after the gradient sky and before terrain (`M2Renderer::setSkybox`,
+`setSkyboxFrame`, `drawSkybox`). Flags-bit-0 animation math (`skyboxAnimation`) is reproduced and unit-tested but
+is not applied to an instance; the other three slots, the `0.99` threshold and the flags-1 secondary selection
+are recorded but not rendered. Outland zones with a slot-0 skybox (e.g. LightParams 384 -> LightSkybox 7,
+`HellfireSkyBox.mdx`, flags 0) flow through the same slot-0 path. No live parity comparison was made.

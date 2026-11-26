@@ -72,6 +72,25 @@ void fadeWeather(LightState& out, const LightState& clear, const LightState& sto
     }
 }
 
+// orig: FUN_007ED4C0 @ 0x007ED4C0's tail: a local light's skybox goes into the first slot with the same id,
+// or the first empty one, and its opacity accumulates up to 1. A zero id is not a skybox.
+void addSkybox(LightState& out, std::uint32_t id, float weight) {
+    if (id == 0 || weight <= 0.0f) {
+        return;
+    }
+    for (auto& slot : out.skyboxes) {
+        if (slot.id == id) {
+            slot.opacity = std::min(1.0f, slot.opacity + weight);
+            return;
+        }
+        if (slot.id == 0) {
+            slot.id = id;
+            slot.opacity = std::min(1.0f, weight);
+            return;
+        }
+    }
+}
+
 // Keyframe interpolation over a circular day. Returns {index a, index b, t}.
 struct Lerp {
     std::size_t a = 0, b = 0;
@@ -102,6 +121,16 @@ std::uint32_t skyClockTicks(float value) {
 }
 
 } // namespace
+
+SkyboxAnimation skyboxAnimation(std::uint32_t durationMs, std::uint64_t timeMs) {
+    // orig: FUN_007ECF20 @ 0x007ECF20: ROUND(timeMs * *0x009F9878 * duration), with *0x009F9878 = 1/1440,
+    // then CM2Model_SetAnimation(..., frame, *0x00A24884 * duration, 1, 1) with *0x00A24884 = 1/86400.
+    constexpr double kFramePerMs = 1.0 / 1440.0;
+    constexpr double kRateScale = 1.0 / 86400.0;
+    const double frame = std::round(static_cast<double>(timeMs) * kFramePerMs * static_cast<double>(durationMs));
+    return {.frame = static_cast<std::uint32_t>(frame),
+            .rate = static_cast<float>(static_cast<double>(durationMs) * kRateScale)};
+}
 
 namespace {
 
@@ -227,11 +256,11 @@ glm::vec3 lightDirection(float t) {
 
 std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db) {
     auto t = db.tables<db::schema::Light, db::schema::LightParams, db::schema::LightIntBand, db::schema::LightFloatBand,
-                       db::schema::Map>();
+                       db::schema::Map, db::schema::LightSkybox>();
     if (!t) {
         return std::unexpected(t.error());
     }
-    const auto& [lights, params, ints, floats, maps] = *t;
+    const auto& [lights, params, ints, floats, maps, skyboxes] = *t;
 
     LightSystem sys;
     for (auto const row : maps) {
@@ -288,9 +317,17 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
             row.getFloat(P::kOceanDeepAlpha),
         };
         p.glow = row.getFloat(P::kGlow);
+        p.skyboxId = row.getUInt32(P::kLightSkyboxId);
         sys.m_params.emplace(id, std::move(p));
     }
-    log::debug("lighting: {} lights, {} parameter sets", lights.size(), sys.m_params.size());
+
+    using S = db::schema::LightSkybox;
+    for (auto const row : skyboxes) {
+        sys.m_skyboxes.emplace(row.getUInt32(S::kId),
+                               SkyboxDef{row.getString(S::kModelPath), row.getUInt32(S::kFlags)});
+    }
+    log::debug("lighting: {} lights, {} parameter sets, {} skyboxes", lights.size(), sys.m_params.size(),
+               sys.m_skyboxes.size());
     return sys;
 }
 
@@ -332,6 +369,8 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t hal
     s.cloudDensity = value(LightFloat::CloudDensity, 1.0f);
     s.waterAlpha = p.waterAlpha;
     s.glow = p.glow;
+    // orig: LightParams_Evaluate 0x007EBFF0 copies row +8 to out +0x7C and writes 1.0f at +0x80.
+    s.skyboxes[0] = {.id = p.skyboxId, .opacity = p.skyboxId != 0 ? 1.0f : 0.0f};
     return s;
 }
 
@@ -344,6 +383,14 @@ std::optional<LightState> LightSystem::params(std::uint32_t paramsId, float time
     return evaluateParams(paramsId, now);
 }
 
+std::optional<SkyboxDef> LightSystem::skybox(std::uint32_t id) const {
+    auto const it = m_skyboxes.find(id);
+    if (it == m_skyboxes.end()) {
+        return std::nullopt;
+    }
+    return it->second;
+}
+
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
                                  std::optional<std::size_t> paramsSlot, float weatherIntensity, float dayCount) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
@@ -353,6 +400,7 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
     const Light* defaultLight = nullptr;
     // Weighted local lights: full weight inside the inner radius, fading to 0 at the outer one.
     std::vector<std::pair<std::uint32_t, float>> weighted;
+    std::vector<std::pair<std::uint32_t, float>> localWeights; // same order, for the skybox slots
     float total = 0;
     if (it != m_lights.end()) {
         for (const auto& l : it->second) {
@@ -371,6 +419,7 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
                 continue;
             }
             weighted.emplace_back(l.params[0], w);
+            localWeights.emplace_back(l.params[0], w);
             total += w;
         }
     }
@@ -396,6 +445,13 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         }
         out.glow += s.glow * w;
     }
+    // Skyboxes start with the map's default LightParams slot even when local lights cover the point. Each local
+    // light then adds its own id to a matching or empty slot with its weight (0x007F1360 -> 0x007ED4C0).
+    out.skyboxes = evaluateParams(defaultParams, now).skyboxes;
+    for (const auto& [localParams, w] : localWeights) {
+        const auto s = evaluateParams(localParams, now);
+        addSkybox(out, s.skyboxes[0].id, w);
+    }
     // orig: DayNight_UpdateLight 0x007F3230 evaluates the default light (*0x00D3900C[0]) in slot 0, then while
     // *0x00D38B88 > 0 re-evaluates it in slot 2 and fades it in with FUN_007EC220 before 0x007F1360 adds the local
     // lights. Only the default's share changes; a fully covered point has no weather contribution.
@@ -407,7 +463,8 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
     }
     // orig: 0x007F3230 evaluates the default light's (*0x00D3900C[0]) params in slot *0x00D38B58 straight into the
     // DayNight state and copies back from the blended result only the glow (+0x58), the water alphas (+0x6C..+0x78)
-    // and what follows them (skybox, cloud type: not modelled). A slot without a LightParams row changes nothing.
+    // and what follows them (skybox, cloud type: not modelled here). A slot without a LightParams row changes
+    // nothing. The slot's own LightSkybox replaces the evaluated one, as in FUN_007F30C0's main instance.
     if (paramsSlot && *paramsSlot < 8 && defaultLight != nullptr &&
         m_params.contains(defaultLight->params[*paramsSlot])) {
         const auto s = evaluateParams(defaultLight->params[*paramsSlot], now);
@@ -415,6 +472,8 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         out.fogEnd = s.fogEnd;
         out.fogStart = s.fogStart;
         out.cloudDensity = s.cloudDensity;
+        // The slot's own LightSkybox replaces the evaluated one (DayNight_UpdateLight 0x007F3552..0x007F3568).
+        out.skyboxes[0] = s.skyboxes[0];
     }
     const auto bodies = skyBodies(timeOfDay, dayCount);
     out.sunDirection = bodies.sun;

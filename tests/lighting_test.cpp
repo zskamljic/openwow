@@ -17,6 +17,51 @@
 
 using namespace ow::world;
 
+TEST_CASE("lighting: skybox animation uses the client's 1/1440 and 1/86400") {
+    // FUN_007ECF20 0x007ECF20: frame = round(timeMs * *0x009F9878 * duration), speed = *0x00A24884 * duration.
+    // Both constants are floats (1/1440 and 1/86400); the frame is ROUND-ed to an i32, not truncated.
+    const auto a = skyboxAnimation(320000, 1440);
+    CHECK(a.frame == 320000u);
+    CHECK(a.rate == doctest::Approx(320000.0f / 86400.0f));
+    CHECK(skyboxAnimation(320000, 720).frame == 160000u);
+    CHECK(skyboxAnimation(320000, 1).frame == 222u); // 320000/1440 = 222.22, rounded up
+    CHECK(skyboxAnimation(0, 999999).frame == 0u);
+    CHECK(skyboxAnimation(0, 999999).rate == 0.0f);
+}
+
+TEST_CASE("lighting: skybox DBC rows and the death slot (T-0110)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lights = LightSystem::load(db);
+    REQUIRE_MESSAGE(lights.has_value(), (lights ? "" : lights.error()));
+
+    // LightSkybox.dbc row 90 is the 3-column, 12-byte row ENVIRONMENTS\Stars\DeathSkybox.mdx, flags 0:
+    // the client does not animate it (FUN_007ECF20 needs flags bit 0). LightParams row 4 is Azeroth light 1's
+    // death slot (+0x2C), which is the params-slot override that becomes the main skybox at 0x00D38B5C.
+    const auto def = lights->skybox(90);
+    REQUIRE(def.has_value());
+    CHECK(def->model == R"(ENVIRONMENTS\Stars\DeathSkybox.mdx)");
+    CHECK(def->flags == 0u);
+    CHECK_FALSE(lights->skybox(99999).has_value());
+    const auto params = lights->params(4, 0.5f);
+    REQUIRE(params.has_value());
+    CHECK(params->skyboxes[0].id == 90u);
+    CHECK(params->skyboxes[0].opacity == 1.0f);
+    const auto override = lights->evaluate(0, {-8990.0, -100.0, 95.0}, 0.5f, 4);
+    CHECK(override.skyboxes[0].id == 90u); // copied from the override row, not from the default's slot
+    CHECK(override.skyboxes[0].opacity == 1.0f);
+    // The normal Azeroth path has no skybox in slot 0.
+    const auto clear = lights->evaluate(0, {-8990.0, -100.0, 95.0}, 0.5f);
+    CHECK(clear.skyboxes[0].id == 0u);
+
+    //.flags 1 is the Outland Nagrand skybox; it is not animated by this case but its row is parsed.
+    const auto nag = lights->skybox(12);
+    REQUIRE(nag.has_value());
+    CHECK(nag->flags == 1u);
+    CHECK(nag->model == R"(Environments\Stars\NagrandSkyBox.mdx)");
+}
+
 TEST_CASE("lighting: sun and moon follow the client's tables") {
     const auto noon = skyBodies(0.5f);
     const auto midnight = skyBodies(0.0f);

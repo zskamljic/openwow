@@ -69,6 +69,9 @@ constexpr std::uint16_t kNoDepthWrite = 0x10;
 constexpr std::uint16_t kNoDepthTest = 0x8;
 constexpr std::uint16_t kTwoSided = 0x4;
 
+// A LightSkybox instance is not an ADT/WMO doodad; no remove() call can collide with this owner.
+constexpr std::uint64_t kSkyboxOwner = std::numeric_limits<std::uint64_t>::max();
+
 } // namespace
 
 namespace detail {
@@ -1661,6 +1664,11 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
             }
         }
     }
+    // The skybox is camera-centred and in view by construction; drawSkybox picks its entries back out of
+    // these lists so no extra bone/blend bookkeeping is needed (T-0110).
+    if (m_skybox) {
+        visit(*m_skybox, m_skybox->position);
+    }
     sortBlended();
     if (m_particles) {
         m_particles->prepare(frame, camera);
@@ -1771,7 +1779,9 @@ void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& i
     const auto& b = inst.model->batches[i];
     // orig: CM2Scene_SetBatchState 0x0081FE90 sets render states 0x11 (culling) = !(flags & 0x4), 0xD (depth test) =
     // !(flags & 0x8) and 0xF (depth write) = !(flags & 0x10) for every element, opaque or blended.
-    if (const int want = b.flags & (kTwoSided | kNoDepthTest | kNoDepthWrite); want != stateFlags) {
+    const int want = (b.flags | (inst.skybox ? (kTwoSided | kNoDepthTest | kNoDepthWrite) : 0)) &
+                     (kTwoSided | kNoDepthTest | kNoDepthWrite);
+    if (want != stateFlags) {
         cmd.setCullMode((want & kTwoSided) != 0 ? vk::CullModeFlags(vk::CullModeFlagBits::eNone)
                                                 : vk::CullModeFlags(vk::CullModeFlagBits::eBack));
         cmd.setDepthTestEnable((want & kNoDepthTest) == 0 ? vk::True : vk::False);
@@ -1787,8 +1797,13 @@ void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& i
     const bool translucent = inst.tint.a < 1.0f;
     // 0x1000 of our own: draw this batch as a spirit (the shader tints and fades it).
     const std::uint32_t mapLight = lightOffset >= 0 ? static_cast<std::uint32_t>(lightOffset + 1) << kMapLightShift : 0;
+    // orig: Sky_DrawSkyboxes' FUN_007F08C0 @ 0x007F08C0 sets the model's render flags to 8|0x10000 (or
+    // 0x80|0x20000 with model +0x48) before drawing and clears them after: the skybox is a background
+    // sphere seen from inside, with no depth test or write. In our flag space that is two-sided + no
+    // depth test + no depth write, so terrain drawn later covers it by order, not by depth.
+    const std::uint32_t skyFlags = inst.skybox ? (kTwoSided | kNoDepthTest | kNoDepthWrite) : 0;
     const auto flags = std::bit_cast<std::int32_t>(
-        static_cast<std::uint32_t>(b.flags | (inst.ghost ? kGhostFlag : 0) |
+        static_cast<std::uint32_t>(b.flags | skyFlags | (inst.ghost ? kGhostFlag : 0) |
                                    (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
                                    (translucent ? kTranslucentFlag : 0)) |
         mapLight);
@@ -1825,7 +1840,7 @@ glm::mat4 instanceMatrix(const glm::mat3& rotationScale, const glm::dvec3& posit
 // The opaque list is chosen by the material's first layer, but each batch draws with its own layer's blend mode:
 // a blended layer over an opaque base (ui_human.m2's batch 22) stays here and keeps its blend.
 // orig: 0x008203B0 takes the batch's own material (materialIndex, M2Batch +0xA); 0x0081FE90 sets its blend.
-void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera) const {
+void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera, bool skyboxPass) const {
     const auto& cmd = frame.cmd;
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_layout, 0,
                            {m_uniforms.set(frame.frameSlot), m_textures.set(), *m_boneFrames[frame.frameSlot].set}, {});
@@ -1833,6 +1848,9 @@ void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera)
     int stateFlags = -1;
     for (const auto& [instPtr, boneOffset, lightOffset] : m_visible) {
         const auto& inst = *instPtr;
+        if (inst.skybox != skyboxPass) {
+            continue;
+        }
         const glm::mat4 model = instanceMatrix(inst.rotationScale, inst.position, camera.position);
         bool bound = false;
         for (std::size_t i = 0; i < inst.model->batches.size(); ++i) {
@@ -1855,7 +1873,7 @@ void M2Renderer::drawOpaque(const gx::FrameContext& frame, const Camera& camera)
 
 // The blended batches of every visible model in one list, back to front (sortBlended); an opaque material
 // drawn blended (a ghost, a faded model) takes the alpha pipeline.
-void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera) const {
+void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera, bool skyboxPass) const {
     const auto& cmd = frame.cmd;
     glm::mat4 model{1.0f};
     int boundPass = -1;
@@ -1863,6 +1881,9 @@ void M2Renderer::drawBlended(const gx::FrameContext& frame, const Camera& camera
     const Instance* boundInst = nullptr;
     for (const auto& e : m_blended) {
         const auto& inst = *e.instance;
+        if (inst.skybox != skyboxPass) {
+            continue;
+        }
         const auto& b = inst.model->batches[e.sort.batch];
         // orig: CM2Scene_SetBatchState 0x0081FE90: a depth-only element writes no colour and is not blended (alpha
         // keyed for blend mode 1, as the shader does). Pass 3 is ours for that pipeline.
@@ -1896,6 +1917,63 @@ void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool 
             m_particles->draw(frame);
         }
     }
+}
+
+// orig: DayNight_UpdateLight 0x007F3230's params-slot override calls FUN_007F30C0 @ 0x007F30C0 to hash and
+// load the LightSkybox.dbc model path; the same table lookup feeds the four slots at 0x00D38C50. We keep one
+// instance and only reload it when the row's path changes.
+void M2Renderer::setSkybox(const std::string& path, gx::Uploader& uploader) {
+    const std::string key = path.empty() ? std::string{} : core::toLowerAscii(formats::m2Path(path));
+    if (key == m_skyboxPath) {
+        return;
+    }
+    if (m_skybox) {
+        m_residency.release(m_skybox->model->path, m_device.frame());
+        m_skybox.reset();
+    }
+    m_skyboxPath.clear();
+    if (key.empty()) {
+        return;
+    }
+    Model* m = model(key, uploader);
+    if (m == nullptr) {
+        return; // a failed model is cached; the path stays empty so it is not retried every frame
+    }
+    m_skyboxPath = key;
+    m_residency.acquire(m->path);
+    m_skybox = Instance{
+        .model = m,
+        .position = glm::dvec3(0.0),
+        .rotationScale = glm::mat3(1.0f),
+        .centre = glm::dvec3(0.0),
+        .radius = glm::length(m->boundsMax - m->boundsMin) * 0.5,
+        .outdoor = false,
+        .owner = kSkyboxOwner,
+        .appearance = nullptr,
+        .animator = {}, // slot 0's implemented case (flags 0) is not animated by the client
+        .id = m_nextInstanceId++,
+        .skybox = true,
+        .zfill = false, // background: never a depth prepass
+    };
+}
+
+void M2Renderer::setSkyboxFrame(float opacity, const glm::dvec3& position) {
+    if (!m_skybox) {
+        return;
+    }
+    m_skybox->position = position;
+    m_skybox->centre = position; // cameracentric: instanceMatrix uses position - camera
+    m_skybox->tint = glm::vec4(1.0f, 1.0f, 1.0f, std::clamp(opacity, 0.0f, 1.0f));
+}
+
+// orig: Sky_DrawSkyboxes 0x007F09B0 draws the secondary slots, then the main one; the implemented case is
+// slot 0 only. Drawn after the gradient sky and before the terrain so everything else covers it by order.
+void M2Renderer::drawSkybox(const gx::FrameContext& frame, const Camera& camera) const {
+    if (!m_skybox) {
+        return;
+    }
+    drawOpaque(frame, camera, true);
+    drawBlended(frame, camera, true);
 }
 
 } // namespace ow::world
