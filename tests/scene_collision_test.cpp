@@ -3,6 +3,7 @@
 // of the same geometry (every BSP face, every triangle), not against itself.
 #include "ow/formats/adt.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/player.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "test_env.hpp"
 
@@ -183,6 +184,61 @@ TEST_CASE("scene collision: the walls and floor around a point in the abbey" * d
     std::vector<CollisionTriangle> none;
     collisionTriangles(*abbey, at, feet + glm::dvec3(500.0, 0.0, 0.0), {-1.0f, -1.0f, -0.5f}, {1.0f, 1.0f, 2.0f}, none);
     CHECK(none.empty());
+}
+
+TEST_CASE("scene collision: a knockback into Northshire Abbey's side door slides instead of stalling (T-0354)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto abbey = loadWmoCollision(fs, kAbbey);
+    REQUIRE(abbey);
+
+    // MODF of ADT 32_48: NSABBEY.WMO, rotation -201.5 degrees, placement position (17244.963, 80.067, 25963.666).
+    const auto at = placementToWorld({17244.963f, 80.067f, 25963.666f}, {0.0f, -201.5f, 0.0f});
+    CHECK(at.position.x == doctest::Approx(-8897.0).epsilon(1e-4));
+    CHECK(at.position.y == doctest::Approx(-178.297).epsilon(1e-4));
+    CHECK(at.position.z == doctest::Approx(80.067).epsilon(1e-4));
+    // The repro point (outside the side door), and the knockback as SMSG_MOVE_KNOCK_BACK sent it: the temporary
+    // caster at (-8851.60, -194.06) gives cos 0.5918, sin 0.8058, xy 50, z -15 (up).
+    const glm::dvec3 start(-8848.54, -189.90, 89.31);
+    const glm::vec3 dir(0.5918f, 0.8058f, 0.0f);
+    const auto floor = floorBelow(*abbey, at, start);
+    REQUIRE(floor);
+    CHECK(*floor == doctest::Approx(88.512).epsilon(1e-3));
+
+    std::vector<CollisionTriangle> near;
+    collisionTriangles(*abbey, at, start, {-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 3.0f}, near);
+    REQUIRE_FALSE(near.empty());
+    // The shape already touches the wall: the sweep's first contact is at distance zero, and its normal points
+    // back out of the wall. The old projection of the remaining motion onto this plane pressed into it again.
+    const auto hit = sweep(ConvexShape::unit({}), {0.0f, 0.0f, 0.0f}, dir, 1.0f, near);
+    REQUIRE(hit);
+    CHECK(hit->distance == doctest::Approx(0.0).epsilon(1e-5));
+    CHECK(close(hit->normal, {-0.930423f, 0.366486f, -0.001314f}, 1e-3f));
+    const auto slide = fallSlide(*hit, near, dir, hit->distance, 1.0f, {0.0f, 0.0f, 0.0f});
+    CHECK(slide.z == doctest::Approx(0.0));
+    CHECK(slide.x < 0.0f);
+    CHECK(slide.y > 0.0f);
+    CHECK(glm::length(glm::vec2(slide)) == doctest::Approx(0.2567).epsilon(0.01));
+
+    // Six frames of the packet's knockback: the slide carries us several yards clear of the wall and upwards,
+    // where the old port stayed at the first zero-distance contact and landed where it began.
+    PlayerController player(start, 5.829f);
+    player.knockBack({0.5918f, 0.8058f}, 50.0f, -15.0f);
+    const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                             std::vector<CollisionTriangle>& out) {
+        collisionTriangles(*abbey, at, origin, lo, hi, out);
+        return true;
+    };
+    for (int i = 0; i < 6; ++i) {
+        player.update(1.0f / 60.0f, {}, collide);
+    }
+    const auto delta = player.position() - start;
+    CHECK(player.airborne());
+    CHECK(delta.x > 1.0);
+    CHECK(delta.y > 3.0);
+    CHECK(delta.z > 1.0);
+    CHECK(glm::length(glm::dvec2(delta.x, delta.y)) > 4.0);
 }
 
 TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::skip(!ow::test::clientDir())) {

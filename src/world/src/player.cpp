@@ -1518,8 +1518,8 @@ void PlayerController::turnAirMomentum(const glm::vec2& slid) {
 // (+0x8C) and goes on straight down with what is left of the motion; six more, or none of the motion horizontal by
 // then (CMovement_TimeLeft), and it lands where it is (0x00988490 clears Falling and FallingFar). That is how a unit
 // wedged between two steep faces comes to stand (T-0475: the Mudsprocket lab's door sill). Ours measures a contact's
-// time as its share of the frame's motion; the client converts the drop to time (FUN_0075EB00), and slides
-// horizontally out of the contact (FUN_0075E9C0) where ours slides along its plane (T-0450).
+// time as its share of the frame's motion; the client converts the drop to time (FUN_0075EB00). The slide is now the
+// client's too: out of the contact by the remaining penetration plus 1/720 yard (FUN_0075E9C0, T-0450, T-0354).
 //
 // A jump still rising that meets a ceiling restarts its fall instead (CMovement_FallSweep 0x00760FC0's last out flag,
 // FallMove's 0x007617AB; T-0319): the motion going up, the time left to the jump's top (zSpeed * -1/gravity,
@@ -1530,11 +1530,15 @@ void PlayerController::turnAirMomentum(const glm::vec2& slid) {
 // (capture 2026-11-10-095148, 77.21 s: CMSG_MOVE_FALL_RESET 0x7001, fall time 0, zSpeed 0, xySpeed 50).
 void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
     constexpr float kNoProgress = 0.0005f; // 0x00A25098, seconds
+    constexpr float kSlideExitZFactor = 1.18666613f; // 0x00A37F84, CMovement_FallMove's slide exit
     constexpr int kStuckContacts = 6;
     // Each contact either spends 0.5 ms of the frame or counts towards the twelve stuck ones, so this bound is never
     // reached; it only keeps rounding from looping forever.
     constexpr int kMaxContacts = 256;
     m_transportContact.airStep = true;
+    const glm::vec2 frameStart(p);
+    const float startHorizontal = glm::length(glm::vec2(motion));
+    const float startVertical = std::abs(motion.z);
     const float total = glm::length(motion);
     const float secondsPerYard = total > kCameraPullInMin ? dt / total : 0.0f;
     int stuck = 0;
@@ -1552,6 +1556,7 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
             p += motion;
             break;
         }
+        const glm::vec3 from = p;
         p += dir * hit->distance;
         motion = dir * (length - hit->distance);
         const float riseLeft = riseLeftAtStart - travelled * secondsPerYard;
@@ -1570,7 +1575,7 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
         // rising, landed after the whole 0.81 s arc without a reset (2026-11-25, T-0319). So the top face counts only
         // for a contact that pushes back down, which a vertical wall doesn't (T-0544: the client's edge-on rule).
         const bool headOnCeiling =
-            hit->normal.z < 0.0f && std::ranges::any_of(
+            -hit->normal.z >= kWalkableNormalZ && std::ranges::any_of(
                                         std::span(hit->planes).first(hit->planeCount),
                                         [](const auto& c) { return std::abs(c.normal.z - 1.0f) < kCameraPullInMin; });
         if (dir.z > 0.0f && riseLeft >= 0.0f && hit->distance <= riseLeft * glm::length(m_airVelocity) &&
@@ -1591,7 +1596,26 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
             motion = glm::vec3(0.0f, 0.0f, motion.z);
             continue;
         }
-        motion -= glm::dot(motion, n) * n;
+        // orig: CMovement_FallSlide @ 0x0075E9C0 (called by FallSweep 0x0076128B): slide horizontally out of the
+        // contact by what is left of the move into it plus 1/720 yard, leaving the z motion alone. Projecting the
+        // rest of the move onto the contact plane (the old port) presses a unit that starts a fall touching a wall
+        // against it: every frame's first contact is at 0, no frame's time is spent, and the fall ends where it began
+        // (T-0354, Northshire Abbey's side door).
+        const auto fs = fallSlide(*hit, m_triangles, dir, hit->distance, length, from);
+        motion += fs;
+        // orig: CMovement_FallMove 0x007614FA..0x0076157D. From the second contact on, if the slide has already
+        // carried the unit further horizontally than the frame's own motion (and further than 1.1867 * |dz|),
+        // the client stops and lands instead of chasing the next wall.
+        if (i > 0) {
+            const glm::vec2 displaced = glm::vec2(p) - frameStart + glm::vec2(motion);
+            const float distance2 = glm::dot(displaced, displaced);
+            const float horizontal = startHorizontal + kCameraPullInMin;
+            const float vertical = startVertical * kSlideExitZFactor;
+            if (distance2 > horizontal * horizontal && distance2 > vertical * vertical) {
+                land();
+                break;
+            }
+        }
         turnAirMomentum(glm::vec2(motion));
     }
 }

@@ -8,6 +8,41 @@
 
 namespace ow::world {
 
+namespace {
+
+constexpr float kAngleEpsilon = 0x1p-22f; // Math_FloatsDiffer's floor, 0x009EA27C
+
+// orig: FUN_0075DB00. The triangle edge nearest `point` (the sweep's start plus the move so far), and the outward
+// normal of that edge. The client tests the three edges v1-v0, v2-v1 and v0-v2 as infinite lines, normalises each,
+// keeps the one with the least squared distance, crosses it with the face normal, and turns it against `dir`.
+glm::vec3 faceSlideNormal(const CollisionTriangle& t, const glm::vec3& point, const glm::vec3& dir) {
+    const std::array<glm::vec3, 3> starts{t.v[0], t.v[1], t.v[2]};
+    const std::array<glm::vec3, 3> ends{t.v[1], t.v[2], t.v[0]};
+    float best = std::numeric_limits<float>::max();
+    glm::vec3 bestEdge{};
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        const glm::vec3 edge = ends[i] - starts[i];
+        const float length = glm::length(edge);
+        if (!(length > kAngleEpsilon)) {
+            continue;
+        }
+        const glm::vec3 unit = edge / length;
+        const glm::vec3 off = point - starts[i] - unit * glm::dot(point - starts[i], unit);
+        const float distance = glm::dot(off, off);
+        if (distance < best) {
+            best = distance;
+            bestEdge = unit;
+        }
+    }
+    glm::vec3 n = glm::cross(bestEdge, t.normal);
+    if (glm::dot(n, dir) < 0.0f) {
+        n = -n;
+    }
+    return n;
+}
+
+} // namespace
+
 std::optional<CollisionTriangle> CollisionTriangle::make(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
     const glm::vec3 n = glm::cross(b - a, c - a);
     const float length = glm::length(n);
@@ -435,6 +470,37 @@ std::optional<glm::vec3> pyramidContactNormal(const SweepHit& hit) {
     }
     default: return glm::vec3(0.0f);
     }
+}
+
+glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir, float moved,
+                    float length, const glm::vec3& from) {
+    if (hit.triangle >= triangles.size()) {
+        return glm::vec3(0.0f);
+    }
+    const auto& tri = triangles[hit.triangle];
+    // FUN_0075D2D0: a walkable contact face goes to FUN_0075DB00's edge normal; the steep ones go to
+    // FUN_0075E760, whose pyramid/edge cases pick a shape plane and whose fallback is the contact normal.
+    glm::vec3 n = hit.normal;
+    if (const auto pyramid = pyramidContactNormal(hit)) {
+        n = *pyramid;
+    } else if (tri.normal.z > kWalkableNormalZ) {
+        n = faceSlideNormal(tri, from + dir * moved, dir);
+    }
+    glm::vec2 out(n);
+    const float out2 = glm::dot(out, out);
+    if (out2 <= kAngleEpsilon) {
+        return glm::vec3(0.0f);
+    }
+    out /= std::sqrt(out2);
+    // CMovement_FallSlide's last three instructions: the remaining penetration along the normal, divided by the
+    // part of the normal the horizontal out direction has, then the 1/720-yard push-off (0x009E1134).
+    float push = (length - moved) * -glm::dot(n, dir);
+    const float across = glm::dot(out, glm::vec2(n));
+    if (std::abs(across) >= kAngleEpsilon) {
+        push /= across;
+    }
+    push += kCollisionSkin;
+    return {out * push, 0.0f};
 }
 
 } // namespace ow::world
