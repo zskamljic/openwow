@@ -1148,12 +1148,17 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     if (m_sceneLight) {
         light = *m_sceneLight;
     } else if (m_lights) {
-        light = m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot, m_weatherIntensity);
+        light = m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot, m_weatherIntensity,
+                                   m_dayCount);
     } else { // fallback: neutral daylight
         light.colors.fill(glm::vec3(0.6f));
-        const auto bodies = skyBodies(m_timeOfDay);
+        const auto bodies = skyBodies(m_timeOfDay, m_dayCount);
         light.sunDirection = bodies.sun;
         light.moonDirection = bodies.moon;
+        light.moon2Direction = bodies.moon2;
+        light.sunSize = bodies.sunSize;
+        light.moonSize = bodies.moonSize;
+        light.moon2Size = bodies.moon2Size;
         light.lightDirection = lightDirection(m_timeOfDay);
     }
     // Which WMO groups the camera is in and sees through their portals; outdoors only when a way out is in view

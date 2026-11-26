@@ -2,17 +2,19 @@
 #extension GL_GOOGLE_include_directive : require
 // Sky gradient from the zone light's five sky colours by elevation, plus the sun and moon sprites
 // where the original places them (Sky_UpdateSunMoonPosition, docs/re/lighting.md): each is a square
-// of side `size` at 12 units from the camera, facing it. The elevation stops approximate the
-// original's sky dome bands (TODO: verify against captures).
+// of side `size` at 12 units from the camera, facing it. The second moon uses moon02.blp and its own
+// 1.7-day clock (T-0109). The elevation stops approximate the original's sky dome bands
+// (TODO: verify against captures).
 #include "scene.glsl"
 
 layout(location = 0) in vec2 vNdc;
 layout(location = 0) out vec4 outColor;
 
 layout(push_constant) uniform Push {
-    vec4 sun;  // xyz towards the sun, w sprite size
-    vec4 moon; // xyz towards the moon, w sprite size
-    ivec4 sprites; // texture slots: sun, moon
+    vec4 sun;   // xyz towards the sun, w sprite size
+    vec4 moon;  // xyz towards the moon, w sprite size
+    vec4 moon2; // xyz towards the second moon, w sprite size
+    ivec4 sprites; // texture slots: sun, moon, moon2
 } pc;
 
 const float kDistance = 12.0; // orig: the sun/moon distance constant of 0x007EECC0
@@ -50,6 +52,8 @@ void main() {
     color += scene.sunHaloColor.rgb * pow(s, 64.0) * 0.6; // halo
     vec4 moon = sprite(dir, normalize(pc.moon.xyz), pc.moon.w, pc.sprites.y);
     color = mix(color, moon.rgb, moon.a);
+    vec4 moon2 = sprite(dir, normalize(pc.moon2.xyz), pc.moon2.w, pc.sprites.z);
+    color = mix(color, moon2.rgb, moon2.a);
     vec4 sun = sprite(dir, normalize(pc.sun.xyz), pc.sun.w, pc.sprites.x);
     color += sun.rgb * sun.a * scene.sunColor.rgb;
     outColor = vec4(color, 1.0);

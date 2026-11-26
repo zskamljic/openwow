@@ -35,6 +35,27 @@ TEST_CASE("lighting: sun and moon follow the client's tables") {
     CHECK(t.sun.z == doctest::Approx(expected.z).epsilon(1e-3));
 }
 
+TEST_CASE("lighting: the second moon keeps its own 1.7-day clock") {
+    // Sky_UpdateSunMoonPosition 0x007EECC0, fixed-point clock at 0x007EF3A1..0x007EF44C: ticks are
+    // round(t*65536 - 0.5), and the period is the float 1.7 at 0x00A241A0 (T-0109). Two days are not
+    // two cycles: day 2 starts 0.17647 into the third cycle, and 1.7 days wraps to phase 0.
+    CHECK(secondMoonPhase(0.0f, 0.0f) == doctest::Approx(0.0f));
+    CHECK(secondMoonPhase(0.0f, 0.5f) == doctest::Approx(0.29411764f).epsilon(1e-5));
+    CHECK(secondMoonPhase(1.0f, 0.0f) == doctest::Approx(0.58823528f).epsilon(1e-5));
+    CHECK(secondMoonPhase(2.0f, 0.0f) == doctest::Approx(0.17647238f).epsilon(1e-5));
+    CHECK(secondMoonPhase(1.7f, 0.0f) == doctest::Approx(0.0f).epsilon(1e-5));
+
+    // The moon02 sprite (Sky_Init 0x007F2790) uses the moon's phi table, its own 135/150/165-degree
+    // azimuth table 0x00D39148 and size band 0x00D39108 × 1.0 (not g_moonSize's 1.75).
+    const auto midnight = skyBodies(0.0f);
+    CHECK(midnight.moon2.x == doctest::Approx(-midnight.moon2.y).epsilon(1e-2)); // 135 degrees
+    CHECK(midnight.moon2Size == doctest::Approx(1.0f));
+    const auto rising = skyBodies(0.28333334f); // phase 0.16666: 150 degrees, size 1.5
+    CHECK(rising.moon2Size == doctest::Approx(1.5f).epsilon(1e-2));
+    CHECK(rising.moon2.y / rising.moon2.x == doctest::Approx(-0.57735f).epsilon(2e-2));
+    CHECK(skyBodies(0.0f, 3.4f).moonSize == doctest::Approx(midnight.moonSize)); // the first moon is daily
+}
+
 TEST_CASE("lighting: world light direction matches the original") {
     // Read from the running original (hook OWPEEK, 2026-10-14): at DayNight time 0.5255567 the
     // client's light travels along (-0.549869, -0.549869, -0.557630) (0x00D38C9C, unnormalised).

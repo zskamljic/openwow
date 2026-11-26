@@ -1,9 +1,9 @@
 #pragma once
 
 // Sky: a fullscreen pass drawn first, shading each pixel's view direction with the zone
-// light's five sky colours, plus the sun and moon sprites (Textures\sunCenter.blp, moon.blp)
-// where the original places them (skyBodies()). TODO: LightSkybox M2 skyboxes, clouds, stars,
-// the second moon.
+// light's five sky colours, plus the sun and moon sprites (Textures\sunCenter.blp, moon.blp,
+// moon02.blp) where the original places them (skyBodies()). TODO: LightSkybox M2 skyboxes,
+// clouds, stars.
 
 #include "ow/gx/renderer.hpp"
 #include "ow/world/lighting.hpp"
@@ -22,7 +22,7 @@ public:
 private:
     const FrameUniforms& m_uniforms;
     const TextureCache& m_textures;
-    TextureRef m_sunTexture, m_moonTexture;
+    TextureRef m_sunTexture, m_moonTexture, m_moon2Texture;
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
 };

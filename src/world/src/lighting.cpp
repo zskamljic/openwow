@@ -20,6 +20,14 @@ constexpr double kMapHalf = 32.0 * 1600.0 / 3.0; // 17066.67: centre of the 64x6
 constexpr double kUnitsPerYard = 36.0;           // Light.dbc and LightFloatBand distances
 constexpr std::uint32_t kDayHalfMinutes = 2880;
 
+// The second moon's clock (Sky_UpdateSunMoonPosition 0x007EECC0, raw disasm 0x007EF3A1..0x007EF44C).
+// The client turns days and the time of day into 16.16 fixed-point ticks: *0x009EBE2C = 65536.0,
+// then a x87 FISTP of (ticks - 0.5) rounds to the nearest integer. Its period is *0x00D38E84,
+// set by Sky_Init 0x007F2790 from the float 1.7 at 0x00A241A0.
+constexpr float kSkyClockTicksPerDay = 65536.0f;
+constexpr float kSkyClockTickScale = 1.0f / kSkyClockTicksPerDay; // *0x00A41C5C = 1/65536
+constexpr float kSecondMoonPeriod = 1.7f;
+
 // Band record: ID, key count, 16 times, 16 values (u32 colour 0xRRGGBB or float).
 constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
 
@@ -87,6 +95,12 @@ Lerp keyframes(const std::vector<std::uint32_t>& times, std::uint32_t now) {
     return {.a = a, .b = b, .t = span == 0 ? 0.0f : static_cast<float>(into) / static_cast<float>(span)};
 }
 
+// The x87 store at 0x007EF3BE/0x007EF3DC/0x007EF41D: round(ticks - 0.5) to an i32, read back as u32.
+std::uint32_t skyClockTicks(float value) {
+    const float shifted = value * kSkyClockTicksPerDay - 0.5f;
+    return static_cast<std::uint32_t>(static_cast<std::int64_t>(std::nearbyint(shifted)));
+}
+
 } // namespace
 
 namespace {
@@ -137,9 +151,23 @@ glm::vec3 spherical(float phi, float theta) {
 
 } // namespace
 
+// orig: Sky_UpdateSunMoonPosition 0x007EECC0 (docs/re/lighting.md "Sun and moon"), the clock at
+// 0x007EF3A1..0x007EF44C: elapsed ticks in the current period, divided by the period. The elapsed
+// ticks are the day counter's plus today's, minus the ticks at the start of the current period;
+// like the client the subtraction is on wrapping 32-bit fixed-point values.
+float secondMoonPhase(float dayCount, float timeOfDay) {
+    const std::uint32_t total = skyClockTicks(dayCount) + skyClockTicks(timeOfDay);
+    const double cycles = std::floor((static_cast<double>(dayCount) + static_cast<double>(timeOfDay)) /
+                                     static_cast<double>(kSecondMoonPeriod));
+    const std::uint32_t periodStart =
+        skyClockTicks(static_cast<float>(cycles * static_cast<double>(kSecondMoonPeriod)));
+    const std::uint32_t elapsed = periodStart <= total ? total - periodStart : 0;
+    return static_cast<float>(elapsed) * kSkyClockTickScale / kSecondMoonPeriod;
+}
+
 // orig: Sky_UpdateSunMoonPosition 0x007EECC0 (docs/re/lighting.md "Sun and moon"): keyframed polar
 // angles, a fixed azimuth of 45° (north-west), positions 12 units from the camera.
-SkyBodies skyBodies(float t) {
+SkyBodies skyBodies(float t, float dayCount) {
     static constexpr auto kSunPhi = std::to_array<Key>({
         {.time = 0.2291667f, .value = 1.7453293f},
         {.time = 0.4965278f, .value = 0.0872665f},
@@ -160,14 +188,25 @@ SkyBodies skyBodies(float t) {
         {.time = 0.9166667f, .value = 1.5f},
         {.time = 0.9993056f, .value = 1.0f},
     });
+    // Second moon: same phi table at 0x00D39160 and the same size table at 0x00D39108, but its own
+    // azimuth table 0x00D39148 (135/150/165 degrees) and size multiplier 0x00D38E80 = 1.0.
+    static constexpr auto kMoon2Theta = std::to_array<Key>({
+        {.time = 0.0f, .value = 2.3561945f},
+        {.time = 0.1666667f, .value = 2.6179938f},
+        {.time = 0.9166667f, .value = 2.8797934f},
+    });
     constexpr float kTheta = 0.7853982f; // 0x009EA28C, every key of both azimuth tables
     constexpr float kSunSize = 1.0f;     // g_sunSize, Sky_Init 0x007F2790
     constexpr float kMoonSize = 1.75f;   // g_moonSize (0x00A1EA74)
+    constexpr float kMoon2SizeMultiplier = 1.0f; // *0x00D38E80, Sky_Init 0x007F2790
     SkyBodies b;
     b.sun = glm::normalize(spherical(sampleDay(kSunPhi, t), kTheta));
     b.moon = glm::normalize(spherical(sampleDay(kMoonPhi, t), kTheta));
     b.sunSize = kSunSize;
     b.moonSize = kMoonSize * sampleDay(kMoonSizeKeys, t);
+    const float phase = secondMoonPhase(dayCount, t);
+    b.moon2 = glm::normalize(spherical(sampleDay(kMoonPhi, phase), sampleDay(kMoon2Theta, phase)));
+    b.moon2Size = kMoon2SizeMultiplier * sampleDay(kMoonSizeKeys, phase);
     return b;
 }
 
@@ -306,7 +345,8 @@ std::optional<LightState> LightSystem::params(std::uint32_t paramsId, float time
 }
 
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
-                                 std::optional<std::size_t> paramsSlot, float weatherIntensity) const {
+                                 std::optional<std::size_t> paramsSlot, float weatherIntensity,
+                                 float dayCount) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
                      kDayHalfMinutes;
     auto const it = m_lights.find(mapId);
@@ -377,11 +417,13 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
         out.fogStart = s.fogStart;
         out.cloudDensity = s.cloudDensity;
     }
-    const auto bodies = skyBodies(timeOfDay);
+    const auto bodies = skyBodies(timeOfDay, dayCount);
     out.sunDirection = bodies.sun;
     out.moonDirection = bodies.moon;
+    out.moon2Direction = bodies.moon2;
     out.sunSize = bodies.sunSize;
     out.moonSize = bodies.moonSize;
+    out.moon2Size = bodies.moon2Size;
     out.lightDirection = lightDirection(timeOfDay);
     return out;
 }

@@ -353,8 +353,13 @@ public:
     [[nodiscard]] float timeOfDay() const noexcept { return m_timeOfDay; }
     void setTimeOfDay(float timeOfDay) noexcept { m_timeOfDay = timeOfDay; }
 
+    // The client's day counter (*0x00D38B08) drives the second moon's 1.7-day clock. No server feed is
+    // modelled yet, so it stays 0; the setter lets a time source use the decoded clock (T-0109).
+    void setDayCount(float dayCount) noexcept { m_dayCount = dayCount; }
+
 private:
     float m_timeOfDay = 0.5f;
+    float m_dayCount = 0.0f;
     // Builds everything downstream of the three fallible GPU resources, which create() has already
     // made: from here on the renderers only create pipelines (Vulkan errors are caught in the app).
     World(const gx::Device& device, const vfs::FileSystem& fs, const db::Database& db, vk::Format colorFormat,

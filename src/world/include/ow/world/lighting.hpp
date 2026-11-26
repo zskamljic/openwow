@@ -72,7 +72,9 @@ struct LightState {
     float glow = 0.0f;                      // LightParams glow: strength of the full-screen glow (gx::Glow)
     glm::vec3 sunDirection{0, 0, 1};        // towards the sun disc (sky only)
     glm::vec3 moonDirection{0, 0, -1};      // towards the moon
+    glm::vec3 moon2Direction{0, 0, -1};     // towards the second moon (moon02.blp)
     float sunSize = 1.0f, moonSize = 1.75f; // sprite sizes at 12 units from the camera
+    float moon2Size = 1.0f;                 // its own size band × 1.0, not g_moonSize
     glm::vec3 lightDirection{0, 0, 1};      // towards the light that shades the world (lightDirection())
 
     [[nodiscard]] glm::vec3 color(LightColor c) const { return colors[static_cast<std::size_t>(c)]; }
@@ -100,8 +102,11 @@ public:
     // ScreenEffect row's, the ghost's 4) the colours, fog and cloud density come from the map's default light's
     // params in that slot instead, unblended, when it has a row there; the glow and the water stay the blended ones
     // (DayNight_SetLightParamsSlot's *0x00D38B58, docs/re/lighting.md "Light params slots").
+    // `dayCount` is the client's day counter (*0x00D38B08), which drives the second moon's 1.7-day clock;
+    // our world keeps 0 until a server day feed is modelled (T-0109).
     LightState evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
-                        std::optional<std::size_t> paramsSlot = std::nullopt, float weatherIntensity = 0.0f) const;
+                        std::optional<std::size_t> paramsSlot = std::nullopt, float weatherIntensity = 0.0f,
+                        float dayCount = 0.0f) const;
     // One LightParams row's light at `timeOfDay` (0..1); nullopt when there is no such row.
     std::optional<LightState> params(std::uint32_t paramsId, float timeOfDay) const;
 
@@ -131,14 +136,18 @@ private:
     std::unordered_map<std::string, std::uint32_t> m_mapIds; // lower-case directory -> id
 };
 
-// Where the sky draws the sun and the moon at a time of day (0..1), as the original computes them:
+// Where the sky draws the sun and the moons at a time of day (0..1), as the original computes them:
 // directions from the camera and sprite sizes at 12 units. Only the sky uses these; the world is
 // lit from lightDirection(), which is not the sun.
 struct SkyBodies {
-    glm::vec3 sun{0, 0, 1}, moon{0, 0, -1};
-    float sunSize = 1.0f, moonSize = 1.75f;
+    glm::vec3 sun{0, 0, 1}, moon{0, 0, -1}, moon2{0, 0, -1};
+    float sunSize = 1.0f, moonSize = 1.75f, moon2Size = 1.0f;
 };
-SkyBodies skyBodies(float timeOfDay);
+SkyBodies skyBodies(float timeOfDay, float dayCount = 0.0f);
+
+// The second moon's position in its own 1.7-day cycle, from the client's fixed-point clock at
+// 0x007EF3A1..0x007EF44C (orig: Sky_UpdateSunMoonPosition 0x007EECC0, `*0x00D38B08`/`*0x00D38E84`).
+[[nodiscard]] float secondMoonPhase(float dayCount, float timeOfDay);
 
 // Direction towards the world's directional light (terrain, models, WMO exteriors), unit length.
 // It is not the sun: the light stays above the horizon all day, always from the north-west
