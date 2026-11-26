@@ -82,6 +82,10 @@ public:
     [[nodiscard]] std::uint32_t kitId(std::string_view name) const { return m_kits.idByName(name); }
     // A UI sound: the kit on no channel, never looping (0x004C8FC0 -> 0x004C6A40 with no handle).
     void playUiKit(std::uint32_t id);
+    // A kit from the game world (a spell kit through 0x006F7E40): SFX on no channel, with the SoundEntries
+    // 0x200 loop flag deciding whether it repeats. There is no listener position yet, so the client's switch
+    // to the AMBIENCE category when the listener is at the sound's source (0x006F7F56) is not made.
+    void playGameKit(std::uint32_t id);
     // PlaySoundFile (ScriptSound, once) and PlayMusic (ScriptMusic, looped; holds the zone music until StopMusic)
     // (0x004C9110); false when it cannot.
     bool playFile(std::string_view path, Category category);

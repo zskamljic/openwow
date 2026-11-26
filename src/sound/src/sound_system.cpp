@@ -271,6 +271,8 @@ VoiceId SoundSystem::playKit(std::uint32_t id, Category category, float fadeIn, 
 
 void SoundSystem::playUiKit(std::uint32_t id) { (void)playKit(id, Category::Sfx, 0.0f, false); }
 
+void SoundSystem::playGameKit(std::uint32_t id) { (void)playKit(id, Category::Sfx, 0.0f, std::nullopt); }
+
 bool SoundSystem::playFile(std::string_view path, Category category) {
     if (!cvarBool(m_vars.allSound, true) || (category == Category::ScriptMusic && !cvarBool(m_vars.music, true))) {
         return false;

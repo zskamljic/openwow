@@ -139,6 +139,7 @@ const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
         }
     }
     k.worldEffect = effectModel(row->getUInt32(schema::SpellVisualKit::kWorldEffect));
+    k.soundId = row->getUInt32(schema::SpellVisualKit::kSoundId);
     constexpr std::uint32_t kProcColor = 1;
     constexpr std::uint32_t kProcAlpha = 14;
     constexpr std::uint32_t kProcs = 4;
@@ -290,6 +291,12 @@ std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uin
             }
             keep(id);
         }
+    }
+    // orig: CGUnit_C_PlayKitAnimAndProcs 0x0073B140, CALL 0x006F7E40 at 0x0073B4C2: after the kit's effects
+    // and CharProcs, if flag 0x400 is clear and kit +0x3C is a SoundEntries id. Our kits are all placed at the
+    // unit here (the alternate-position path that sets 0x400 is not implemented), so no flag test is needed.
+    if (k.soundId != 0 && m_playKitSound) {
+        m_playKitSound(k.soundId);
     }
     return placed;
 }

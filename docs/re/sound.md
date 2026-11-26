@@ -1,7 +1,9 @@
 # Sound: kits, zone music and ambience (original client)
 
 Implementation: `src/sound/` (`ow::sound`), `src/app/sound_feed.cpp`, `src/ui/src/sound_api.cpp`; tests
-`tests/sound_test.cpp`. T-0127. All addresses are from the 12340 binary.
+`tests/sound_test.cpp`. T-0127. All addresses are from the 12340 binary. T-0150 adds spell kit sounds:
+`SpellKitData::soundId` -> `SpellVisuals::playKit` -> `SoundSystem::playGameKit`; see
+docs/re/spell-visuals.md "A kit's sound".
 
 ## Data
 

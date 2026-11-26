@@ -41,6 +41,8 @@ argument. The ids are the attachment table's own (`HumanMale.m2` has 0..22, 26..
 | SpecialEffect[0..2] (+0x2C..+0x34) | 23, 24, 25 | Special1..3 |
 | WorldEffect (+0x38) | - | a model placed in the world at the unit (`0x006F7C40`) |
 | Left/RightWeaponEffect (+0x24/+0x28) | ? | through a virtual call (vtable +0x100), not read yet |
+| SoundId (+0x3C) | - | a SoundEntries id, played when the kit is placed (below) |
+| ShakeId (+0x40) | - | a camera-shake id (`0x007FA620`), not implemented |
 
 The kit's `AnimId` (+8) is the animation the unit plays: for Fireball (visual 67) the precast kit
 30 has 51 (ReadySpellDirected) and `Fire_Precast_Hand` on both hands; the cast kit 38 has 53
@@ -51,6 +53,29 @@ The kit's `AnimId` (+8) is the animation the unit plays: for Fireball (visual 67
 **Most effect models have no geometry**: `Fire_Precast_Hand.m2` and its kind have an empty skin (48
 bytes) and only particle emitters. A loader that drops meshless models silently shows nothing at all,
 which is what ours did before T-0126.
+
+## A kit's sound (T-0150)
+
+- `CGUnit_C_PlaySpellVisualKit` `0x00745230` reads `SpellVisualKit +0x3C` and passes it through
+  `FUN_004C5BF0` `0x004C5BF0`: `FUN_004CC180(soundId) != 0 && *(runtime + 0x3C) & 0x200` (SoundEntries'
+  loop-on-a-channel flag) sets kit flag `0x1` before the vtable +0xFC call. `ShakeId (+0x40) > 0` sets `0x10`.
+- `CGUnit_C_PlayKitAnimAndProcs` `0x0073B140` (vtable +0xFC) hangs the effects, applies the CharProcs and
+  only then, after testing `flags & 0x400` and `kit + 0x3C`, calls `FUN_006F7E40` at `0x0073B4C2`. The
+  disassembly there gives the stack as (sound id, 0, kit flags, explicit position or 0, unit, caller param).
+  `0x00745230` sets `0x400` for an effect placed at an explicit position (`0x006F7C40`), which suppresses
+  the sound and the shake at that site.
+- `FUN_006F7E40` `0x006F7E40` links a sound-play object onto the unit (`+0x2A`), stores the unit's position,
+  and calls `SoundInterface2_PlaySoundKit` `0x004C6A40` at `0x006F7F97` with the SoundEntries id, that
+  position and a play-params struct initialised by `FUN_004C5990` `0x004C5990` (category `0` = SFX, file
+  pick mode 2, volume 1). When the listener position matches the sound's x/y (`0x006F7F56`..`0x006F7F75`)
+  the category becomes `2` (AMBIENCE) and a play-params field becomes `0x6E`; the reason for that field was
+  not decompiled.
+- openwow reads `soundId` into `SpellKitData` and calls it from `SpellVisuals::playKit` only when the kit is
+  actually placed (a kit waiting for its models is silent); `main.cpp` binds the callback to
+  `SoundSystem::playGameKit`, which uses the client's SoundEntries loop flag. Not reproduced: positional
+  sound, rolloff, the listener category switch, and the explicit-position `0x400` suppression. `MissileSound`
+  (`SpellVisual +0x2C`) is a separate item: `Spell_C_HandleSpellGo` `0x0080E1B0` and
+  `Unit_GetMissileCastPoint` `0x00720BF0` read other fields, but no playback site for `+0x2C` was identified.
 
 ## What we do, and what is left out
 
@@ -69,9 +94,9 @@ waits that long is skipped and its impact plays). `SMSG_SPELL_START` asks for al
 and its missile, so a cast-time spell has them read before it goes off. Live with Fireball: the first
 precast waited 161 ms, the first cast/impact kit 33 ms, later casts not at all.
 
-Not done yet: sounds (`SoundID`, `MissileSound`), camera shakes, the character procs (glows and
-colour changes, `CharProc`/`CharParam*`; only CharProc 14 of state kits, below), the weapon effects, the state
-kits' models and animations, channel/area kits, missile
+Kit `SoundID` is played through `ow::sound` (above); `MissileSound`, camera shakes, the character procs
+(glows and colour changes, `CharProc`/`CharParam*`; only CharProc 14 of state kits, below), the weapon
+effects, the state kits' models and animations, channel/area kits, missile
 arcs (`SpellMissile`/`SpellMissileMotion`), the missile's start at the hand bones (ours starts at
 the caster's chest height), and `MissileCastOffset`/`ImpactOffset`.
 

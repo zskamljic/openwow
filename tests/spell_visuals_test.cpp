@@ -153,6 +153,7 @@ void step(SpellVisuals& visuals, ModelHost& world, std::vector<client::SpellEven
 struct Setup {
     FakeCatalog catalog;
     FakeModelHost world;
+    std::vector<std::uint32_t> sounds; // the kit SoundIds that reached the sound system
 
     Setup() {
         catalog.visuals[101] = [] {
@@ -187,7 +188,11 @@ struct Setup {
         world.chestOfUnit[kTargetUnit] = {0.0, 20.0, 30.0}; // 20 yards away: 2 s of flight
     }
 
-    SpellVisuals make() { return SpellVisuals(catalog); }
+    SpellVisuals make() {
+        SpellVisuals v(catalog);
+        v.setKitSound([this](std::uint32_t id) { sounds.push_back(id); });
+        return v;
+    }
     SpellVisualData& visual() { return catalog.visuals.at(101); }
 };
 
@@ -218,6 +223,36 @@ TEST_CASE("spell visuals: ready() asks for every model of a kit, and a ready kit
     CHECK(s.world.removed.empty());
     v.update({}, s.world, {}, kUnitOf, 1700);
     CHECK_EQ(s.world.removed.size(), 4);
+}
+
+TEST_CASE("spell visuals: a kit's SoundId plays when the kit is placed, not when it is asked for") {
+    Setup s;
+    s.visual().speed = 0; // no missile: the impact kit is tried in the same update
+    s.catalog.kits[6].soundId = 206;
+    s.catalog.kits[7].soundId = 307;
+    auto v = s.make();
+
+    step(v, s.world, {goCast(kCaster, kTarget, 101)}, 1000);
+    // Neither kit's models are read yet: the client's sound call is made by the kit player, so there
+    // is no sound while the kit is only waiting (0x0073B4C2 inside 0x0073B140).
+    CHECK(s.sounds.empty());
+
+    s.world.ready = {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"};
+    step(v, s.world, {}, 1010);
+    const std::vector<std::uint32_t> expected{206, 307}; // cast kit, then impact kit
+    CHECK(s.sounds == expected);
+}
+
+TEST_CASE("spell visuals: a kit dropped before its models arrive stays silent") {
+    Setup s;
+    s.visual().speed = 0;
+    s.catalog.kits[6].soundId = 206;
+    auto v = s.make();
+
+    step(v, s.world, {goCast(kCaster, kTarget, 101)}, 1000);
+    step(v, s.world, {}, 2500); // past kMaxWaitMs: the kit is dropped rather than shown late
+    CHECK(s.sounds.empty());
+    CHECK_EQ(s.world.placed(kCasterUnit, "FireHand.m2"), 0);
 }
 
 TEST_CASE("spell visuals: the precast waits for its models while the cast lasts, and goes at Go") {

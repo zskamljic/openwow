@@ -1063,6 +1063,8 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
     // The sound: before the UIs, which play through it, so it outlives them.
     ow::sound::SoundSystem sound(fs, db, config.cvars());
     ow::app::SoundFeed soundFeed;
+    // Spell kits play their SoundId through the same sound system (T-0150).
+    presenter.spells().setKitSound([&sound](std::uint32_t id) { sound.playGameKit(id); });
 
     std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens: FrameLoop starts them on frame 1
 

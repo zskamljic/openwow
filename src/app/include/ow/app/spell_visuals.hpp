@@ -7,7 +7,8 @@
 // the impact kit plays where it lands (a burst on the chest, the victim's CombatWound).
 //
 // The kit player is the client's FUN_00745230: each effect of a kit is a SpellVisualEffectName model
-// hung on one M2 attachment point (docs/re/spell-visuals.md has the table). Left out for now: sounds,
+// hung on one M2 attachment point (docs/re/spell-visuals.md has the table). A kit's SoundId is played
+// through the game's SoundSystem when the kit is placed (T-0150). Left out for now: MissileSound,
 // camera shakes, the character procs (glows), area kits, missile arcs (SpellMissileMotion) and the
 // missile's start at the hand bones - the missile starts at the caster's chest height instead.
 
@@ -59,6 +60,9 @@ struct SpellKitData {
     std::optional<std::uint16_t> animation;
     std::vector<std::pair<std::uint32_t, std::string>> effects; // attachment id, model
     std::string worldEffect;
+    // SpellVisualKit +0x3C: a SoundEntries id played by CGUnit_C_PlayKitAnimAndProcs 0x0073B140 after the
+    // kit's effects (CALL 0x006F7E40 at 0x0073B4C2), unless flag 0x400 suppresses it. 0: none.
+    std::uint32_t soundId = 0;
     // The model's colour and alpha the kit sets (CharProc 1: CharParamZero as a packed 0xRRGGBB; CharProc 14: its
     // alpha, held to 0..1; orig: 0x004E2CE0's loop over the four CharProcs). Not applied by SpellVisuals yet.
     std::optional<glm::vec3> modelColor;
@@ -147,6 +151,9 @@ public:
     using UnitOf = std::function<std::uint32_t(std::uint64_t guid)>;
     // Whether a unit's cast is still running (session.spells().castOf(guid) != null).
     using CastingOf = std::function<bool(std::uint64_t guid)>;
+    // Plays a kit's SoundEntries id through the game's sound system (0x006F7E40); unset: stay silent.
+    using KitSound = std::function<void(std::uint32_t soundId)>;
+    void setKitSound(KitSound play) { m_playKitSound = std::move(play); }
 
     // Once per frame after the units were placed: starts the kits of this frame's spell events,
     // moves the missiles, and ends what has run its course. `casting` says which casts are still
@@ -194,6 +201,7 @@ private:
     static std::optional<glm::dvec3> chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf);
 
     VisualCatalog& m_catalog;
+    KitSound m_playKitSound;
     std::unordered_map<std::uint32_t, const SpellVisualData*> m_visuals; // by spell id
     std::unordered_map<std::uint32_t, const SpellKitData*> m_kits;
 
