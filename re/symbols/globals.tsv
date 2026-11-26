@@ -39,6 +39,7 @@ address	name	status	type	notes
 0x00A1EA74	kCameraFrustumScale	understood	float	1.75: the near-plane quad is tested at 1.0 and this scale (Camera_FrustumPullIn)
 0x00A1EA78	kCameraFadeSteepScale	understood	float	-2.6043: the steep-pitch stretch of the fade start (Camera_Update, T-0420)
 0x00A1EA7C	kCameraFadeSteepPitch	understood	float	-68 degrees (client sign): below it, looking up, the fade start stretches (Camera_Update, T-0420)
+0x00A25098	kFallStuckSeconds	understood	float	0.0005 s: a fall contact spending no more than this counts as stuck (CMovement_FallMove 0x007612B0 / T-0475)
 0x00A2E868	kWmoFogPortalRange	understood	float	25: portals farther than this do not count for the WMO fog depth (0x007D77C0)
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
@@ -54,6 +55,8 @@ address	name	status	type	notes
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units
 0x00A37F14	g_collisionSkin	understood	float	1/720 yard: collision distances are kept this far apart
 0x00A37F78	g_stepProbe	understood	float	tan 50 = 1.1918: a step-up probes step height * this forward
+0x00A37F88	kTenDegreesCos	understood	float	0.9848077297: cos(10 degrees), CMovement_StepLandingCarriesOn 0x007619C0's fall-direction test
+0x00A37F8C	kGravityReciprocal	understood	float	0.05183736 = 1/g; fall time from a step landing's drop is round(sqrt(2 drop / g) * 1000) ms (0x007619C0)
 0x00A39538	g_stormHashTable	understood	uint32[16]	SStrHash 0x0076F340 nibble table; read from Wow.exe at runtime (core::loadStormHashTable) (T-0260)
 0x00A3E6E8	kCameraGroupRay	understood	float	1760: how far down 0x00795D40's ray from the camera looks for the WMO it is in. docs/formats/wmo.md#portals
 0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
@@ -698,6 +701,7 @@ address	name	status	type	notes
 0x00B2D630	typeid_CSortableParticleRecord	named	struct TypeDescriptor	RTTI type descriptor .?AUCSortableParticleRecord@@
 0x00B2D65C	typeid_CGxVertexPCT0	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPCT0@@
 0x00B2D6DC	typeid_CParticle	named	class TypeDescriptor	RTTI type descriptor .?AVCParticle@@
+0x00B2D9E8	kFallTerminalSpeed	understood	float	60.1480026 (float 0x4270978e): the cap on the fall's initial vertical speed in FUN_00988280, called by CMovement_FallContactTime 0x0075EB00 (T-0450)
 0x00B2DA50	typeid_CGSimpleHealthBar	named	class TypeDescriptor	RTTI type descriptor .?AVCGSimpleHealthBar@@
 0x00B2EB84	typeid_LightningJoint	named	struct TypeDescriptor	RTTI type descriptor .?AULightningJoint@@
 0x00B2F044	g_pendingWorldFacing	named	float	written by NetClient_HandleLoginVerifyWorld / NetClient_HandleNewWorld

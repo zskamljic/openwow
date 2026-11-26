@@ -499,7 +499,7 @@ private:
     [[nodiscard]] bool landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const;
     [[nodiscard]] float stepHeightLeft(double z) const;
     [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const;
-    void moveInAir(glm::vec3& p, glm::vec3 motion, float dt);
+    void moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float verticalAtStart);
     void turnAirMomentum(const glm::vec2& slid);
     // moveInAir()'s restart when a rising jump meets a ceiling; `z` is where it starts falling from.
     void restartFall(double z);

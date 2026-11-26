@@ -140,7 +140,10 @@ openwow does all of this (`PlayerController::moveOnGround`, `stepUpProbe`, `walk
   height takes (rounded to ms), moving one yard along the move direction meanwhile, through
   `CMovement_FallMove`, and accepts a fall that ends at least a radius from the start within 10° of the move.
   A plain sweep-and-slide stand-in for FallMove put the T-0216 route further from the original (max 0.92
-  against 0.55 yards), so the approximation stays until FallSweep's slide is read (T-0450);
+  against 0.55 yards). T-0450 built the faithful simulation (ms from `sqrt(2 drop / g)`, scratch
+  FallMove with FallSweep/FallSlide contacts and the 0.5 ms/6-contact stuck rule, no state changes): with
+  it the 200 fps T-0216 route diverged by 57 yards, while the downhill approximation stays within 0.65,
+  so the approximation is kept. FallMove's slide and fall-time accounting were ported instead;
 - the step-up's landing is the client's: nothing below, a walkable **triangle** (`Collide_TriangleIsSteep`
   0x0075B690 reads only the triangle's normal), or a steep landing that carries on;
 - a climb that got nowhere horizontally in a frame ends in a fall. The original falls there too (the rock
@@ -188,6 +191,30 @@ stayed airborne at (-4600.0, -3173.9, 38.4) for good at most frame rates. With t
 slide is still the plane projection on those pyramid faces; for box faces, T-0354 ports the client's
 `CMovement_FallSlide` (0x0075E9C0), which pushes out horizontally only and keeps the fall's z (T-0450). Still different afterwards: walking on, the original climbs onto the side of the
 inner stairs at (-4619.67, -3175.78) and stays there; ours slides past it.
+
+T-0450 replaced both approximations: `CMovement_FallContactTime` 0x0075EB00 gets a contact's time from the
+drop below the fall start (`FUN_00988280`, 0x00988280; terminal speed 0x00B2D9E8 = 60.1480026) with the
+horizontal share of the frame's time as its floor. T-0354's port of `CMovement_FallSlide` 0x0075E9C0
+pushes out horizontally on box contacts, keeping the fall's z; on its steep contacts the crossed-plane normal
+can have no horizontal part at all (the hill's wall face at `-8945.98 -119.04`, planes 2, normal
+`0.061 -0.998 -0.009`), which pins the fall for the rest of the 200 fps trace. T-0450 falls back there to the
+hit triangle's face normal; pyramid faces keep T-0354's projection so the sill still lands. With the sweep's
+separating axis instead of the face, both T-0317 routes get worse and the doorway's plinth pins the fall.
+`FallMove`'s momentum turn uses the whole post-slide horizontal motion (`LAB_007614be`) less the 0.001-yard
+penetration correction; using only the push-out lost the doorway's ~2 yd/s +x momentum at 200 fps, while
+including the correction creeps a wall slide 0.07 yard off the wall (T-0317 wall test).
+
+The abbey door at 200 fps is still outside T-0450's 0.3 yard tolerance: max 0.776 yard, p95 0.726
+(60 fps max 0.154); the T-0216 hill is 0.401 / 0.749 yards at 60 / 200 fps. These measurements are of
+the branch's T-0450 code *on top of* T-0354's exact `collision.cpp::fallSlide`, `fallContactSlide`,
+`slideCarriedTooFar` and triangle-normal landing rule (`e4b23c9`): without them, the door's local face-normal
+slide reaches 0.697 but the Mudsprocket sill and the T-0317 wall test fail. If the parent resolves the
+collision/player.cpp overlap any other way, all four T-0317 traces must be rerun. The residual is a
+ground-step distinction, not the fall slide: our `CMovement_IsWalkable` 0x0075D1C0 `stoppedClimb` rule
+falls where the original keeps a walkable contact, and `CMovement_StepUp` 0x00761B00 starts a climb the
+original does not flag (0x4000000). GroundStep's `+0x88 + StepHeight` cap and `BeginFall(0)`/`StartJump(0)`
+exits (0x007620F0) explain the rock at y = -119, but removing our `climbGotNowhere` fall makes the 200 fps
+hill diverge by 64 yards, so it stays.
 
 ### Porting the client's fall slide (T-0354)
 
