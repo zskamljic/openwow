@@ -54,6 +54,21 @@ The chest's one-shots are 667 ms, so they finished before the first sample. The 
 is long enough to show the one-shot and the following held state; its timing matches the M2 duration
 above. Screenshots are in `/tmp/opencode/t0100-frames/original/` (session scratch, not committed).
 
+The native client was then run against the same server states with:
+
+```sh
+OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal build/debug/src/app/openwow \
+  --size 1280x800 --novsync --script /tmp/opencode/t0100-frames/native/compare.lua
+```
+
+`compare.lua` logs in as Owdk, teleports to the same door/chest positions, faces the door, sets states
+through `.gobject set state`, and captures `screenshot`/`shot_every(1, ...)` PPMs under
+`/tmp/opencode/t0100-frames/native/`. A centre-crop diff (x 220..1060, y 100..620, ignoring the HUD)
+shows the door changing during both one-shots (mean abs diff 0.17→11.05 over six Open frames, 1.37→11.72
+over six Close frames) and between the held poses; the chest's smaller lid changes show a smaller but
+nonzero diff. The views were not pixel-aligned, so this establishes state-driven poses on both clients,
+not pixel equality.
+
 ## Conclusion
 
 The `146/147/148/149/150/151` ids, the one-shot-then-held flow, and the use of the sequence duration
