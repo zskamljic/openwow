@@ -368,11 +368,13 @@ TEST_CASE("sound: Elwynn, Goldshire and the Lion's Pride Inn on real data" * doc
         std::uint32_t id;
         const char* file;
     };
-    constexpr std::array<ErrorKit, 3> kErrorKits{{
-        {"ITEMGENERICSOUND", 123, "Sound\\Interface\\MouseOverTarget.wav"},
-        {"igPlayerInviteDecline", 882, "Sound\\Interface\\uEscapeScreenOpen.wav"},
-        {"LEVELUP", 888, "Sound\\Spells\\LevelUp.wav"},
-    }};
+    constexpr std::array<ErrorKit, 3> kErrorKits{
+        {
+            {.name = "ITEMGENERICSOUND", .id = 123, .file = "Sound\\Interface\\MouseOverTarget.wav"},
+            {.name = "igPlayerInviteDecline", .id = 882, .file = "Sound\\Interface\\uEscapeScreenOpen.wav"},
+            {.name = "LEVELUP", .id = 888, .file = "Sound\\Spells\\LevelUp.wav"},
+        },
+    };
     for (const auto& expected : kErrorKits) {
         const auto id = kits.idByName(expected.name);
         REQUIRE(id == expected.id);
