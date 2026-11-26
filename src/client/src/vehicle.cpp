@@ -7,6 +7,8 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 
+#include <cmath>
+
 namespace ow::client {
 
 namespace opcode = net::opcode;
@@ -134,9 +136,50 @@ void Session::setActiveMover(std::uint64_t guid) {
         m_moverFlags = o->movement() ? (o->movement()->flags & kServerMoverFlags) : 0;
         m_moverFlags2 = o->movement() ? o->movement()->flags2 : std::uint16_t{0};
     }
+    // orig 0x00729010 -> 0x006EE870 -> 0x006ECCF0 queues move event 9 for every new mover. 0x006EF860 case 9
+    // sends HEARTBEAT with the Falling flag, and 0x006EB0B0 -> 0x0073D4A0 ends that fall with FALL_LAND. Entering
+    // a vehicle we drive is the observed case (docs/re/vehicles.md).
+    if (m_seat && guid == m_seat->vehicle && guid != playerGuid()) {
+        // Build the two packets from the vehicle, not from m_moverState: on this switch the app's state still
+        // holds our player's position and seat transport block. The original's HEARTBEAT is Falling alone with
+        // the vehicle's flags2, and FALL_LAND has no flags or transport block (95.237/95.239 s in the capture).
+        net::MovementInfo landing;
+        landing.time = now;
+        if (const auto* vehicle = m_objects.find(guid); vehicle != nullptr) {
+            landing.position = vehicle->position();
+            landing.orientation = vehicle->orientation();
+            landing.flags2 = vehicle->movement() ? vehicle->movement()->flags2 : std::uint16_t{0};
+        } else {
+            landing = moverInfo(now);
+            landing.transport.reset();
+            landing.pitch.reset();
+            landing.splineElevation.reset();
+            landing.jump.reset();
+        }
+        landing.flags = 0;
+        landing.fallTime = 0;
+        auto falling = landing;
+        falling.flags = net::movement_flag::Falling;
+        falling.jump = net::MovementInfo::Jump{
+            .zSpeed = 0.0f,
+            .cosAngle = std::cos(landing.orientation),
+            .sinAngle = std::sin(landing.orientation),
+            .xySpeed = 0.0f,
+        };
+        send(opcode::MSG_MOVE_HEARTBEAT, net::buildMovePacket(guid, falling));
+        send(opcode::MSG_MOVE_FALL_LAND, net::buildMovePacket(guid, landing));
+        m_stats.moveSent += 2;
+    }
 }
 
 void Session::farSightChanged(std::uint64_t farSight) {
+    // The original processes the transport spline's move event before the later update block that changes
+    // PLAYER_FARSIGHT: its CHNG_TRANSPORT/SPLINE_DONE go out first (95.231 s in the Stampy capture). Ours drains
+    // a whole frame of packets before finishBoarding, so hold this until the seat's acks are on the wire.
+    if (m_boarding) {
+        m_pendingFarSight = farSight;
+        return;
+    }
     m_farSight = farSight;
     const auto me = playerGuid();
     const auto* unit = farSight != 0 ? m_objects.find(farSight) : nullptr;
@@ -237,6 +280,11 @@ void Session::finishBoarding(std::uint32_t now) {
     // orig: the 1→3 passenger state fires UNIT_ENTERED_VEHICLE (0x24C) once we are seated.
     queueVehicleTransition(VehicleTransition::Entered, seat);
     log::debug("session: seated on {:#x} seat {}", seat.vehicle, seat.seat);
+    if (m_pendingFarSight) {
+        const auto farSight = *m_pendingFarSight;
+        m_pendingFarSight.reset();
+        farSightChanged(farSight); // FAR_SIGHT, NOT_ACTIVE_MOVER, SET_ACTIVE_MOVER and the new mover's fall
+    }
 }
 
 net::MovementInfo Session::infoOf(std::uint64_t guid, std::uint32_t time) {

@@ -395,6 +395,7 @@ void Session::addItemStateHandlers(std::flat_map<std::uint32_t, Handler>& handle
 void Session::addMovementStateHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
     handlers.emplace(opcode::SMSG_FORCE_MOVE_ROOT, &Session::onForcedRoot);
     handlers.emplace(opcode::SMSG_FORCE_MOVE_UNROOT, &Session::onForcedRoot);
+    handlers.emplace(opcode::SMSG_MOVE_SET_COLLISION_HGT, &Session::onCollisionHeight);
     handlers.emplace(opcode::SMSG_MOVE_KNOCK_BACK, &Session::onKnockBack);
     for (const auto op : net::kForcedFlagOpcodes) {
         handlers.emplace(op, &Session::onForcedFlagChange);
@@ -1265,6 +1266,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_controlled.clear(); // a pending control update may name a guid we never created
     m_auraUpdates.clear();
     m_pendingControl.reset();
+    m_pendingFarSight.reset();
     m_seat.reset();
     m_boarding.reset();
     m_vehicleTransitions.clear();
@@ -1286,6 +1288,22 @@ void Session::onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now) 
     }
     send(speedAckOpcode(p.opcode),
          net::buildSpeedChangeAck(forced->guid, forced->counter, infoOf(forced->guid, now), *forced->speed));
+}
+
+void Session::onCollisionHeight(const net::WorldPacket& p, std::uint32_t now) {
+    auto forced = net::parseForcedMove(p.opcode, p.payload);
+    if (!forced || !forced->height) {
+        parseError(p, "collision height", forced ? "no height" : forced.error());
+        return;
+    }
+    // orig 0x007307A0 -> CGUnit_QueueCollisionHeight 0x006EE760: move event 0x3A stores it in CMovement +0xCC
+    // (0x006E9600, the camera pivot floor and the swim depth) and CGUnit_C_OnMoveEvent sends 0x517 with the same
+    // layout as a speed-change ack (0x006EF860 case 0x3A). We keep the height on Session for future consumers;
+    // the camera pivot and collision code still use their own constants (T-0521 is wire parity). The wire packet
+    // is the same for a mounted vehicle and for our player.
+    m_collisionHeight = forced->height;
+    send(opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK,
+         net::buildSpeedChangeAck(forced->guid, forced->counter, infoOf(forced->guid, now), *forced->height));
 }
 
 void Session::onForcedRoot(const net::WorldPacket& p, std::uint32_t now) {
@@ -2829,14 +2847,19 @@ void Session::finishServerSpline(const MoverState& state) {
     const auto& spline = *m_selfSpline;
     m_moverState = state;
     // orig: the 3→0 passenger state fires UNIT_EXITED_VEHICLE (0x24E) once the seat is gone.
+    const bool leavingVehicle = m_seat.has_value();
     if (m_seat) {
         queueVehicleTransition(VehicleTransition::Exited, *m_seat);
     }
     m_seat.reset(); // the spline off a vehicle seat (docs/re/vehicles.md); its acks still carried the seat
     const auto info = moverInfo(now());
     send(opcode::CMSG_MOVE_SPLINE_DONE, net::buildSplineDone(playerGuid(), info, spline));
-    send(opcode::MSG_MOVE_STOP, net::buildMovePacket(playerGuid(), info));
-    m_stats.moveSent += 2;
+    // The original's exit sends only SPLINE_DONE here, then the landing (0x0073D4A0) as FALL_LAND;
+    // MSG_MOVE_STOP is what a normal server spline ends with (docs/re/vehicles.md).
+    if (!leavingVehicle) {
+        send(opcode::MSG_MOVE_STOP, net::buildMovePacket(playerGuid(), info));
+    }
+    m_stats.moveSent += leavingVehicle ? 1 : 2;
     m_selfSpline.reset();
     resetMover(state);
 }

@@ -67,6 +67,34 @@ test::Fields farSight(std::uint64_t guid) {
     };
 }
 
+// The captured 1 ms transport spline (below), with a longer duration so a far-sight update can arrive
+// while we are still boarding, as it does in the original's packet stream.
+std::vector<std::uint8_t> boardingMove(std::uint32_t durationMs) {
+    std::vector<std::uint8_t> move{
+        0x03, 0xeb, 0x03, 0xdb, 0x22, 0x76, 0x34, 0x6f, 0x50, 0xf1, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0xc6, 0xbb, 0x00, 0x04, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+    move[37] = static_cast<std::uint8_t>(durationMs);
+    move[38] = static_cast<std::uint8_t>(durationMs >> 8);
+    move[39] = static_cast<std::uint8_t>(durationMs >> 16);
+    move[40] = static_cast<std::uint8_t>(durationMs >> 24);
+    return move;
+}
+
+// A normal SMSG_MONSTER_MOVE for our player (the server spline that takes us off a vehicle seat).
+std::vector<std::uint8_t> playerSpline(std::uint32_t splineId) {
+    core::ByteWriter w;
+    net::writePackedGuid(w, SessionFixture::kSelf);
+    w.put(std::uint8_t{0});
+    w.put(0.0f).put(0.0f).put(0.0f);
+    w.put(splineId);
+    w.put(std::uint8_t{0}).put(std::uint32_t{0}).put(std::uint32_t{450}).put(std::uint32_t{1});
+    w.put(10.0f).put(0.0f).put(0.0f);
+    return std::move(w).data();
+}
+
 // In the vehicle as the original got there: control of the vehicle, then PLAYER_FARSIGHT naming it.
 void enter(SessionFixture& f) {
     f.create(kVehicle, net::ObjectTypeId::Unit, {{net::uf::UNIT_FIELD_HEALTH, 100}});
@@ -172,6 +200,69 @@ TEST_CASE("vehicles: the transport spline seats us; its end sends CMSG_MOVE_CHNG
     REQUIRE(f.session().vehicleSeat());
     CHECK(f.session().vehicleSeat()->vehicle == kVehicle);
     CHECK_FALSE(f.session().onServerSpline()); // nothing for the app to follow
+}
+
+TEST_CASE("vehicles: the enter acks precede the far-sight switch, then fall to the vehicle (T-0521)") {
+    // Original enter (captures/2026-11-23-170059.owpk, 95.231-95.239 s): CHNG_TRANSPORT, SPLINE_DONE,
+    // FAR_SIGHT, NOT_ACTIVE_MOVER, SET_ACTIVE_MOVER, HEARTBEAT, FALL_LAND. The far-sight update reaches us
+    // while the 1 ms spline is pending, so the switch must wait for the seat's two acks.
+    SessionFixture f;
+    f.create(kVehicle, net::ObjectTypeId::Unit, {{net::uf::UNIT_FIELD_HEALTH, 100}});
+    f.deliver(op::SMSG_CLIENT_CONTROL_UPDATE, clientControl(kVehicle, true));
+    f.deliver(op::SMSG_MONSTER_MOVE_TRANSPORT, boardingMove(200));
+    f.setValues(SessionFixture::kSelf, farSight(kVehicle));
+    CHECK(f.session().activeMover() == SessionFixture::kSelf); // still on foot until the seat acks go out
+    f.transport().clearSent();
+    for (int i = 0; i < 200 && f.sent(op::MSG_MOVE_FALL_LAND).empty(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        f.session().update();
+    }
+    std::vector<std::uint32_t> order;
+    for (const auto& s : f.transport().sent()) {
+        order.push_back(s.opcode);
+    }
+    CHECK(order == std::vector<std::uint32_t>{op::CMSG_MOVE_CHNG_TRANSPORT, op::CMSG_MOVE_SPLINE_DONE,
+                                              op::CMSG_FAR_SIGHT, op::CMSG_MOVE_NOT_ACTIVE_MOVER,
+                                              op::CMSG_SET_ACTIVE_MOVER, op::MSG_MOVE_HEARTBEAT,
+                                              op::MSG_MOVE_FALL_LAND});
+    CHECK(f.session().activeMover() == kVehicle);
+    const auto heartbeat = f.sent(op::MSG_MOVE_HEARTBEAT);
+    const auto landing = f.sent(op::MSG_MOVE_FALL_LAND);
+    REQUIRE(heartbeat.size() == 1);
+    REQUIRE(landing.size() == 1);
+    CHECK(packedGuidAt(heartbeat[0]) == kVehicle);
+    CHECK(packedGuidAt(landing[0]) == kVehicle);
+    // The captured sizes: a packed guid, MovementInfo with a jump block for the heartbeat, none for the landing,
+    // and no seat transport block on either (the app's mover state still has ours at this instant).
+    CHECK(heartbeat[0].size() == 53);
+    CHECK(landing[0].size() == 37);
+    CHECK(infoOf(heartbeat[0]).flags == mf::Falling);
+    CHECK_FALSE(infoOf(heartbeat[0]).transport);
+    CHECK(infoOf(landing[0]).flags == 0);
+    CHECK_FALSE(infoOf(landing[0]).transport);
+}
+
+TEST_CASE("vehicles: the spline off a seat ends with SPLINE_DONE, not MSG_MOVE_STOP (T-0521)") {
+    // Original exit (captures/2026-11-23-170059.owpk, 102.710 s): FAR_SIGHT, SET_ACTIVE_MOVER, SPLINE_DONE,
+    // then the movement stream's FALL_LAND. The extra STOP is only for a normal server spline.
+    SessionFixture f;
+    enter(f);
+    f.deliver(op::SMSG_MONSTER_MOVE_TRANSPORT, boardingMove(0));
+    f.session().update();
+    REQUIRE(f.session().vehicleSeat());
+    f.setValues(SessionFixture::kSelf, farSight(0)); // the server's far-sight clear gives us back the mover
+    REQUIRE(f.session().activeMover() == SessionFixture::kSelf);
+    f.deliver(op::SMSG_MONSTER_MOVE, playerSpline(99));
+    REQUIRE(f.session().onServerSpline());
+    f.transport().clearSent();
+
+    client::MoverState state;
+    state.position = {.x = 10.0f, .y = 0.0f, .z = 0.0f};
+    state.airborne = true;
+    f.session().finishServerSpline(state);
+    CHECK(f.sent(op::CMSG_MOVE_SPLINE_DONE).size() == 1);
+    CHECK(f.sent(op::MSG_MOVE_STOP).empty());
+    CHECK_FALSE(f.session().vehicleSeat());
 }
 
 TEST_CASE("vehicles: the seat transition queue keeps the captured enter and exit times") {

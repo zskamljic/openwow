@@ -13,19 +13,24 @@ Entering (a right-click on a unit with `UNIT_NPC_FLAGS & 0x01000000`):
 | Dir | Packet | Payload |
 |---|---|---|
 | C | `CMSG_SPELLCLICK` 0x3F8 | u64 the unit (`0x006D2740`, from `CGPlayer_C_InteractNpc` `0x006DDBB0`) |
+| S | `SMSG_MOVE_SET_COLLISION_HGT` 0x516 | packed guid, u32 counter, f32 height (95.230 s in the 2026-11-23 capture, 2.031 for the dismounting player) |
+| S | `SMSG_FORCE_RUN_SPEED_CHANGE` 0x0E2 | packed guid, counter, f32 speed |
 | S | `SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA` 0x49D | empty |
 | S | `SMSG_CLIENT_CONTROL_UPDATE` 0x159 | packed guid (the vehicle), u8 1 |
 | S | `SMSG_PET_SPELLS` | the vehicle's bar (guid = the vehicle) |
 | S | `SMSG_FORCE_MOVE_ROOT` | our player |
 | S | `SMSG_MONSTER_MOVE_TRANSPORT` | our player onto the vehicle, seat 0, flag `0x00800000` (TransportEnter), 1 ms, the seat's attachment offset |
+| C | `CMSG_MOVE_SET_COLLISION_HGT_ACK` 0x517 | packed guid, counter, MovementInfo, height: 41 bytes (0x006EF860 move event 0x3A) |
+| C | `CMSG_FORCE_RUN_SPEED_CHANGE_ACK` 0x0E3 | the same layout with the speed in place of the height |
 | C | `CMSG_FORCE_MOVE_ROOT_ACK` | our MovementInfo, flags `0x800` |
 | C | `CMSG_MOVE_CHNG_TRANSPORT` 0x38D | our MovementInfo with flags `0xA00` and the seat's transport block |
 | C | `CMSG_MOVE_SPLINE_DONE` | the same, the spline id |
-| S | `SMSG_UPDATE_OBJECT` | our `PLAYER_FARSIGHT` = the vehicle, ... |
+| S | `SMSG_UPDATE_OBJECT` | our `PLAYER_FARSIGHT` = the vehicle, ... (45 ms after the seat acks in this capture) |
 | C | `CMSG_FAR_SIGHT` 0x27A | u8 1 |
 | C | `CMSG_MOVE_NOT_ACTIVE_MOVER` 0x2D1 | our packed guid and MovementInfo (still `0xA00`, the seat block) |
 | C | `CMSG_SET_ACTIVE_MOVER` 0x26A | u64 the vehicle |
-| C | `MSG_MOVE_HEARTBEAT`, `MSG_MOVE_FALL_LAND` | the vehicle's guid, flags2 `0x0002` |
+| C | `MSG_MOVE_HEARTBEAT` 0x0EE | the vehicle's guid, Falling `0x1000`, flags2 `0x0002`, jump block (53 bytes) |
+| C | `MSG_MOVE_FALL_LAND` 0x0C9 | the vehicle's guid, flags 0, flags2 2, no jump block (37 bytes) |
 
 Driving: `MSG_MOVE_*` with the vehicle's packed GUID and its MovementInfo (flags2 `0x0002`, which AzerothCore
 sets for the vehicle; a jump key sent nothing).
@@ -177,11 +182,13 @@ party slots stand in for a raid (openwow has no separate raid table).
 
 openwow as Owcastbar at Brill, `.npc add temp 28468`, `interact("Stampy")`: CMSG_SPELLCLICK, the vehicle became the
 mover, Lua `1 1 true 1 Stampy`; held forward 2 s: Stampy went 16 yards with `MSG_MOVE_*` naming it (flags2 `0x2`);
-`VehicleExit()`: the dismiss, our player the mover again, Lua `nil false nil`. Differences left from the original's
-stream: our far sight switch went out before the seat's `CMSG_MOVE_CHNG_TRANSPORT` (the update arrived in the same
-frame; the original's came 45 ms later), so our `CMSG_MOVE_NOT_ACTIVE_MOVER` had no seat block; an extra
-`MSG_MOVE_STOP` after the exit spline; no `CMSG_STANDSTATECHANGE 0` after the unroot; no heartbeat and fall land for
-the vehicle as it becomes the mover; the transport time.
+`VehicleExit()`: the dismiss, our player the mover again, Lua `nil false nil`. T-0521 rechecked the same path with
+a mount first (so the server sends the collision-height and speed changes at entry), `.re-cache/T-0521/ours-mounted.owpk`
+against `captures/2026-11-23-170059.owpk`: ours now acks both 0x516s, sends the seat's `CMSG_MOVE_CHNG_TRANSPORT`
+and `CMSG_MOVE_SPLINE_DONE` before `CMSG_FAR_SIGHT`/`CMSG_MOVE_NOT_ACTIVE_MOVER`/`CMSG_SET_ACTIVE_MOVER`, sends the
+vehicle's heartbeat and fall land (53 and 37 bytes, flags `0x1000`/`0` and flags2 2), and no longer sends
+`MSG_MOVE_STOP` after the exit spline. Still different: no `CMSG_STANDSTATECHANGE 0` after the unroot and the
+transport time.
 
 ## Spells
 
@@ -296,12 +303,10 @@ only kept), seat changes, a knockback for a vehicle we drive, and the placement 
 
 ### Follow-ups from T-0462 (needs its own evidence / RE)
 
-Each item below is a distinct leftover from the ticket; none is implemented here:
+T-0521 closed the enter heartbeat/fall-land and exit-spline differences above (the client's call site is
+`CGUnit_C_SetActiveMover` 0x00729010 -> move event 9 at 0x006ECCF0 -> 0x006EF860; the FALL_LAND sender is
+0x0073D4A0). Each item below is a distinct leftover; none is implemented here:
 
-- **Enter heartbeat / fall land**: the original sent `MSG_MOVE_HEARTBEAT` (falling) and `MSG_MOVE_FALL_LAND` for the
-  vehicle as it became the mover. Need the client's call site (a move event on the mover switch?) before adding
-  packets; ours currently sends none.
-- **Exit spline**: ours sends an extra `MSG_MOVE_STOP` from `finishServerSpline`; the original's stream has none.
 - **`CMSG_STANDSTATECHANGE` 0** after the unroot, which ours omits.
 - **Transport time 4** in the seat block (ours sends the spline's milliseconds); what the client counts is unknown.
 - **Controller collision shape** for the vehicle's model.

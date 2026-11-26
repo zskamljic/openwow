@@ -43,6 +43,20 @@ in that order, which is backwards: a heartbeat from the original client while fa
 `time` is the client's millisecond clock, the same one `CMSG_TIME_SYNC_RESP` reports (the original
 uses `OsGetAsyncTimeMs`, time since boot; any monotonic clock works as long as both agree).
 
+### Forced collision height (T-0521)
+
+`SMSG_MOVE_SET_COLLISION_HGT` (0x516) is a forced move like a speed change: packed guid, u32 counter, f32 height.
+`Unit_HandleForcedMove` (`0x007307A0`) queues move event 0x3A (`0x006EE760`), `CGUnit_ApplyMoveEvent` stores it in
+`CMovement +0xCC` (`0x006E9600`, the camera pivot floor and swim depth) and the event sends
+`CMSG_MOVE_SET_COLLISION_HGT_ACK` (0x517): the same 41-byte layout as a speed ack — packed guid, counter,
+`MovementInfo`, height. Ours keeps the height on `Session` and builds that ack with `buildSpeedChangeAck`; the
+camera and collision code still use their own constants.
+
+A vehicle becoming the active mover also sends `MSG_MOVE_HEARTBEAT` with Falling `0x1000`, flags2 2 and a zero-speed
+jump block, then `MSG_MOVE_FALL_LAND` with flags 0 (`CGUnit_C_SetActiveMover` 0x00729010 -> move event 9
+0x006ECCF0 -> 0x006EF860; the landing is 0x0073D4A0). Both name the vehicle, not our player, and carry no seat
+transport block: 53 and 37 bytes in the Stampy capture.
+
 ### Compared with the original client (2026-10-13)
 
 The original was driven through the hook's Lua channel (`MoveForwardStart()`, `JumpOrAscendStart()`,

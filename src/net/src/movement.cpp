@@ -168,6 +168,7 @@ std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t op, std::sp
     case opcode::SMSG_FORCE_RUN_BACK_SPEED_CHANGE:
     case opcode::SMSG_FORCE_SWIM_SPEED_CHANGE:
     case opcode::SMSG_FORCE_WALK_SPEED_CHANGE: f.speed = r.getOr<float>(0); break;
+    case opcode::SMSG_MOVE_SET_COLLISION_HGT: f.height = r.getOr<float>(0); break;
     case opcode::SMSG_MOVE_KNOCK_BACK: f.knockBack = readKnockBack(r); break;
     default: break;
     }

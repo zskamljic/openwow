@@ -66,7 +66,9 @@ ours +0.886 (saddle 1.8657, Stand top 2.1292, Mount top 1.1494).
 The camera's pivot also keeps at least 0.75 times the unit's collision height (`+0x854` = CMovement (`+0x788`)
 `+0xCC`), which `SMSG_MOVE_SET_COLLISION_HGT` (0x516) sets: `Unit_HandleForcedMove` reads a packed guid, u32 counter
 and float, queues move event 0x3A (`0x006EE760`); `CGUnit_ApplyMoveEvent` stores it (`0x006E9600`) and acks with
-`CMSG_MOVE_SET_COLLISION_HGT_ACK` (0x517). Not handled by ours yet (T-0521).
+`CMSG_MOVE_SET_COLLISION_HGT_ACK` (0x517), the speed-ack layout with the height in place of the speed. Ours stores
+the last height on `Session` and sends that 41-byte ack (T-0521); the camera pivot and collision code still use
+their existing constants rather than this value.
 
 ## Dismounting
 

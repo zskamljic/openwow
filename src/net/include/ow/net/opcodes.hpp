@@ -388,6 +388,11 @@ inline constexpr std::uint32_t SMSG_EQUIPMENT_SET_USE_RESULT = 0x4D6; // 0x005AF
 inline constexpr std::uint32_t SMSG_WORLD_STATE_UI_TIMER_UPDATE = 0x4F7;
 inline constexpr std::uint32_t SMSG_LOOT_SLOT_CHANGED = 0x4FD;
 inline constexpr std::uint32_t CMSG_READY_FOR_ACCOUNT_DATA_TIMES = 0x4FF;
+// packed guid, u32 counter, float collision height (0x007307A0 -> CGUnit_QueueCollisionHeight 0x006EE760).
+inline constexpr std::uint32_t SMSG_MOVE_SET_COLLISION_HGT = 0x516;
+// The same layout as the other forced-move acks (packed guid, counter, MovementInfo, the new height;
+// CGUnit_RunMoveEvents move event 0x3A @ 0x006EF860 -> CGUnit_C_OnMoveEvent).
+inline constexpr std::uint32_t CMSG_MOVE_SET_COLLISION_HGT_ACK = 0x517;
 
 // Every opcode the client registers with NetClient_HandleMove @ 0x00741B60: its payload is a
 // packed GUID plus a MovementInfo (docs/protocol/movement.md).

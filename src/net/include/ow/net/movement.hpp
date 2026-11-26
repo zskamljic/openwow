@@ -107,13 +107,14 @@ struct PathPosition {
 
 // Server messages to our own mover that must be acknowledged (handler 0x00732450 ->
 // FUN_007307A0): packed GUID, u32 counter, then per opcode a MovementInfo (MSG_MOVE_TELEPORT_ACK),
-// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first), a knockback or nothing (root,
-// hover, water walk and can-transition-between-swim-and-fly 0x33E/0x33F, T-0465).
+// a speed (SMSG_FORCE_*_SPEED_CHANGE; the run speed one has an extra u8 first), a float height (0x516),
+// a knockback or nothing (root, hover, water walk and can-transition-between-swim-and-fly 0x33E/0x33F, T-0465).
 struct ForcedMove {
     std::uint64_t guid = 0;
     std::uint32_t counter = 0;
     std::optional<MovementInfo> movement; // MSG_MOVE_TELEPORT_ACK
     std::optional<float> speed;           // the speed changes
+    std::optional<float> height;          // SMSG_MOVE_SET_COLLISION_HGT
     std::optional<KnockBack> knockBack;   // SMSG_MOVE_KNOCK_BACK
 };
 [[nodiscard]] std::expected<ForcedMove, std::string> parseForcedMove(std::uint32_t opcode,

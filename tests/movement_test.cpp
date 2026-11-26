@@ -206,6 +206,35 @@ TEST_CASE("move: teleport ack and speed change from the server") {
     CHECK(s->speed.value() == doctest::Approx(14.0f));
 }
 
+TEST_CASE("move: SMSG_MOVE_SET_COLLISION_HGT carries a height, sent back as a speed-style ack") {
+    // Stampy's enter (captures/2026-11-23-170059.owpk, 95.230 s): packed guid, counter, f32 height.
+    const std::vector<std::uint8_t> set = {0x03, 0x32, 0x04, 0x03, 0x00, 0x00, 0x00, 0xe7, 0xfb, 0x01, 0x40};
+    auto forced = parseForcedMove(opcode::SMSG_MOVE_SET_COLLISION_HGT, set);
+    REQUIRE(forced.has_value());
+    CHECK(forced->guid == 0x432);
+    CHECK(forced->counter == 3);
+    REQUIRE(forced->height.has_value());
+    CHECK(*forced->height == doctest::Approx(2.031f));
+
+    // The captured ack (95.230 s) is exactly the same layout as the forced-speed acks, with the height in
+    // place of the speed: packed guid, counter, MovementInfo, f32.
+    const std::vector<std::uint8_t> ack = {
+        0x03, 0x32, 0x04, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xef,
+        0x08, 0x9b, 0x06, 0x00, 0x60, 0x0b, 0xc6, 0x00, 0x00, 0xf0, 0xc2, 0x31, 0x2e, 0xa4,
+        0x42, 0xdb, 0x0f, 0xc9, 0x3f, 0x04, 0x00, 0x00, 0x00, 0xe7, 0xfb, 0x01, 0x40,
+    };
+    core::ByteReader r(ack);
+    const auto guid = readPackedGuid(r);
+    const auto counter = r.getOr<std::uint32_t>(0);
+    const auto movement = readMovementInfo(r);
+    const auto height = r.getOr<float>(0);
+    CHECK(r.ok());
+    CHECK(guid == forced->guid);
+    CHECK(counter == forced->counter);
+    CHECK(height == *forced->height);
+    CHECK(buildSpeedChangeAck(guid, counter, movement, height) == ack);
+}
+
 TEST_CASE("move: the forced state packets name one flag change and their own ack") {
     // SMSG_MOVE_SET_CAN_FLY from captures/2026-10-11-185601.owpk (1112.063 s): packed guid,
     // u32 counter, nothing else - the state is the opcode itself.

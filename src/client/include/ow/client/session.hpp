@@ -268,6 +268,9 @@ public:
     // Root, see moverRooted). A mover that may fly still has to be moved in the air by the app.
     std::uint32_t moverFlags() const { return m_moverFlags; }
     bool moverCanFly() const { return (m_moverFlags & net::movement_flag::CanFly) != 0; }
+    // The last collision height SMSG_MOVE_SET_COLLISION_HGT gave us (the client's CMovement +0xCC, camera pivot
+    // floor and swim depth; 0x006E9600). Null until the server sends one.
+    [[nodiscard]] const std::optional<float>& collisionHeight() const { return m_collisionHeight; }
     bool moverWaterWalk() const { return (m_moverFlags & net::movement_flag::WaterWalking) != 0; }
     bool moverHover() const { return (m_moverFlags & net::movement_flag::Hover) != 0; }
     // MovementFlags2 0x4000 (SMSG_MOVE_SET_CAN_TRANSITION_BETWEEN_SWIM_AND_FLY, T-0465).
@@ -1049,6 +1052,7 @@ private:
     void onTransferPending(const net::WorldPacket& p, std::uint32_t now);
     void onNewWorld(const net::WorldPacket& p, std::uint32_t now);
     void onForcedSpeedChange(const net::WorldPacket& p, std::uint32_t now);
+    void onCollisionHeight(const net::WorldPacket& p, std::uint32_t now);
     void onForcedRoot(const net::WorldPacket& p, std::uint32_t now);
     void onKnockBack(const net::WorldPacket& p, std::uint32_t now);
     void onForcedFlagChange(const net::WorldPacket& p, std::uint32_t now);
@@ -1246,6 +1250,7 @@ private:
     // after a map change (docs/protocol/movement.md). Merged into every packet our mover sends.
     // 0x33E/0x33F do the same to MovementFlags2 0x4000 in m_moverFlags2 (T-0465).
     std::uint32_t m_moverFlags = 0;
+    std::optional<float> m_collisionHeight; // SMSG_MOVE_SET_COLLISION_HGT (0x516)
     std::optional<Teleport> m_teleport;
     // The transport block of our latest own create block (a map change, a teleport onto a ship, or login on one).
     std::optional<net::TransportInfo> m_serverTransport;
@@ -1265,6 +1270,9 @@ private:
     std::uint64_t m_cameraUnit = 0;
     bool m_farSightOn = false;
     std::uint64_t m_farSight = 0;
+    // A far-sight change while a transport spline is still seating us: the original sends the spline's acks
+    // before it applies the later update block's far sight and active mover switch (docs/re/vehicles.md).
+    std::optional<std::uint64_t> m_pendingFarSight;
     struct ParkedMover {
         std::uint32_t flags = 0;
         std::uint16_t flags2 = 0;

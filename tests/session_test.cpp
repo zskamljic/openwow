@@ -185,6 +185,29 @@ TEST_CASE("session: the server unroots us as it rooted us, ack included") {
     CHECK(a.remaining() == 0);
 }
 
+TEST_CASE("session: a collision height is stored and answered with the captured ack layout") {
+    SessionFixture f;
+    const auto& s = f.session();
+    CHECK_FALSE(s.collisionHeight().has_value());
+
+    // SMSG_MOVE_SET_COLLISION_HGT: packed guid, u32 counter, f32 height (0x007307A0).
+    ow::core::ByteWriter w;
+    ow::net::writePackedGuid(w, SessionFixture::kSelf);
+    w.put(std::uint32_t{7}).put(2.031f);
+    f.deliver(opcode::SMSG_MOVE_SET_COLLISION_HGT, std::move(w).data());
+    REQUIRE(s.collisionHeight().has_value());
+    CHECK(*s.collisionHeight() == doctest::Approx(2.031f));
+
+    const auto acks = f.sent(opcode::CMSG_MOVE_SET_COLLISION_HGT_ACK);
+    REQUIRE(acks.size() == 1);
+    ow::core::ByteReader a(acks[0]);
+    CHECK(ow::net::readPackedGuid(a) == SessionFixture::kSelf);
+    CHECK(a.get<std::uint32_t>() == 7); // the counter, echoed
+    (void)ow::net::readMovementInfo(a);
+    CHECK(a.get<float>() == doctest::Approx(2.031f));
+    CHECK(a.remaining() == 0);
+}
+
 TEST_CASE("session: a forced speed change is applied to our mover and answered") {
     SessionFixture f;
     const auto& s = f.session();
