@@ -869,12 +869,16 @@ address	name	status	type	notes
 0x00D38154	g_propagateFogTaps	understood	float[8]	(-1,1),(0,1),(1,1),(0,2): PassPropagateFog tap offsets in texels, set in 0x007EA5F0 (T-0411)
 0x00D38AD0	g_fogOverrideActive	named	int	set by DayNight_OverrideFog 0x007ED870, cleared by 0x007ED820; 0x007F16F0 then takes the override fog (T-0410)
 0x00D38B00	g_dayNight	named	DayNight	DayNight state (returned by 0x007ECEF0): +0x04 time of day 0..1, +0x19C world light direction (direction the light travels, unnormalised) (T-0103)
+0x00D38B08	g_dayCount	understood	float	day counter driving the second moon's 1.7-day clock; read at 0x007EF3A1/0x007EF3DF, set to 0 by Sky_Init 0x007F2790 (T-0109)
 0x00D38B18	g_sunAnchor	guess	float[3]	xyz at +0/+4/+8; the sun/moon direction is normalised to kSunDistance and added to this, so it is most likely the camera position
 0x00D38B58	g_lightParamsSlot	named	int32_t	LightParams slot of the light rows (0..7, -1 none), 0x007ECEC0 (T-0406)
 0x00D38BD4	g_dayNightLight	named	DayNightLight (0x9C bytes)	the current light: 18 colours, fog, glow (+0x58 = DayNight+0x12C), water alphas; written by 0x007F3230 (T-0407)
 0x00D38E28	g_sunPosition	understood	float[3]	xyz; written by Sky_UpdateSunMoonPosition as g_sunAnchor + normalised direction. Mirrored to g_sunDirection at 0x00D38EB4
 0x00D38E40	g_sunSize	named	float	set to 1.0f by Sky_Init next to the sunCenter.blp load; scaled against the phase in Sky_UpdateSunMoonPosition to give g_sunRadius 0x00D38E3C
 0x00D38E60	g_moonSize	named	float	set by Sky_Init next to the moon.blp load; the moon counterpart of g_sunSize
+0x00D38E68	g_moon2Position	understood	float[3]	xyz at +0/+4/+8; written by Sky_UpdateSunMoonPosition as g_sunAnchor + 12*dir (T-0109)
+0x00D38E80	g_moon2SizeScale	named	float	set to 1.0 by Sky_Init 0x007F2790 beside the moon02.blp load; multiplies the size band at 0x00D39108 (T-0109)
+0x00D38E84	g_moon2Period	named	float	set from the 1.7f at 0x00A241A0 by Sky_Init 0x007F2790; period in days of the second moon clock (T-0109)
 0x00D397B4	g_playerSpellFamily	named	uint32_t	the player's class SpellFamilyName; 0x007FD970 applies spell modifiers only to spells of this family. docs/re/spell-rules.md
 0x00D397CC	g_autoRangedPending	understood	uint32	the ranged auto attack the auto-ranged-combat switch waits on (0x007FE140/0x007FE180). T-0432
 0x00D397D0	g_autoRepeatSpell	understood	uint32	the auto-repeat spell being shot (0x00800A00 sets, 0x00807560 clears, 0x007FE130 reads). T-0432

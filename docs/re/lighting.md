@@ -302,7 +302,7 @@ cubic cosine. Angles are radians, times fractions of the day:
 |---|---|---|---|
 | Sun (`0x00D38E28`) | 05:30 100°, 11:55–12:05 5°, 21:30 100° (`0x00D391E0`) | 45° (`0x00D391C8`) | 1 × `g_sunSize` 1.0 |
 | Moon (`0x00D38E48`) | 23:55–00:05 35°, 04:00 100°, 22:00 100° (`0x00D391A0`) | 45° (`0x00D39188`) | 1 → 1.5 near the horizon × `g_moonSize` 1.75 |
-| Second moon (`0x00D38E68`) | as the moon (`0x00D39160`) | 135°→150°→165° (`0x00D39148`) | moon's × 1.0; own clock from a day counter, period 1.7 |
+| Second moon (`0x00D38E68`) | as the moon (`0x00D39160`) | 135°→150°→165° (`0x00D39148`) | moon's × 1.0 (`*0x00D38E80`); own clock from `*0x00D38B08`, period 1.7 days |
 
 - The azimuth 45° is north-west (+x north, +y west), the same as the world light's; the sun moves in one
   vertical plane and nearly reaches the zenith at noon.
@@ -310,15 +310,27 @@ cubic cosine. Angles are radians, times fractions of the day:
   it was misnamed `Math_Sincosf`. With negative angles (the sun near the zenith) a truncating split is wrong.
 - Sprites: `Textures\sunCenter.blp` (sun, with its glow) and `Textures\moon.blp`, `moon02.blp` (Sky_Init
   `0x007F2790`).
+- **Second moon clock (T-0109):** at `0x007EF3A1..0x007EF44C` the counter `*0x00D38B08` and the time
+  `*0x00D38B04` are each multiplied by `*0x009EBE2C` = 65536, shifted by −0.5 and stored as i32 by x87
+  `FISTP` (16.16 day ticks). The phase is the ticks elapsed in the current period:
+  `(dayTicks + timeTicks − floor((day + t)/period)·period·65536) / 65536 / period`, with the subtraction
+  taking the smaller of the wrapped u32 values first. The period is `*0x00D38E84`, set by `Sky_Init` from
+  the float 1.7 at `0x00A241A0`; `Sky_Init` also sets the moon2 size multiplier `*0x00D38E80` = 1.0. The
+  phase feeds the moon's own phi table (the same values as `0x00D391A0`, loaded at `0x00D39160`) and the
+  second moon's azimuth table `0x00D39148` `{0: 2.3561945, 1/6: 2.6179938, 11/12: 2.8797934}`; its size
+  reuses `0x00D39108` but × 1.0 instead of the first moon's × 1.75. openwow mirrors the clock in
+  `secondMoonPhase`/`skyBodies` and draws `moon02.blp`; this is static RE plus doctests, not a live match.
 - **Verified live:** at time 0.6272525 the original's sun sat at camera + (4.7247, 4.7247, 9.9701);
   `ow::world::skyBodies` gives the same direction to 1e-3 (`tests/lighting_test.cpp`).
-- openwow draws the sun (added, tinted by the Sun light colour) and the moon (alpha) as camera-facing squares of
-  side `size` at 12 units; the exact sprite size and blending are not yet compared (the capture had the
-  character in front of the sun). The second moon is not drawn yet (its clock is not decoded).
+- openwow draws the sun (added, tinted by the Sun light colour), the moon (alpha) and, since T-0109, the second
+  moon (`moon02.blp`, alpha) as camera-facing squares of side `size` at 12 units; the exact sprite size and
+  blending are not yet compared (the capture had the character in front of the sun). The day counter has no
+  server feed in openwow yet, so the second moon uses day 0.
 
 ## Not yet verified (T-0039)
-- Sun and moon directions are solved ([Sun and moon](#sun-and-moon-verified-t-0039)); sprite sizes and the second
-  moon are not compared yet.
+- Sun, moon and second-moon directions are solved ([Sun and moon](#sun-and-moon-verified-t-0039)); the last one
+  only from the decoded clock and tables (T-0109). Sprite sizes and blending have not been compared against the
+  original at a like-for-like camera.
 - **Terrain specular and MCCV (T-0106)**: both are implemented from the client's own programs and data, and
   the specular term's shape/mask were measured in A/B renders, but neither has been compared against the
   original at an equivalent camera — Northshire (where the side-by-sides were done) has neither MCCV nor an
@@ -326,7 +338,8 @@ cubic cosine. Angles are radians, times fractions of the day:
   Also unverified: whether the `_s.blp` fallback (a map without `_s` siblings) should leave the highlight at
   full strength as it does now.
 - How the original combines overlapping lights (ordering, caps).
-- The sky dome's band elevations (`sky.frag` stops), clouds (T-0109), the LightSkybox M2 skyboxes (T-0110), stars.
+- The sky dome's band elevations (`sky.frag` stops), clouds, the LightSkybox M2 skyboxes (T-0110), stars.
+  T-0109 covered only the second moon's clock and sprite.
 - Exact first-person camera matching (the original's first-person camera looked straight down; `MoveViewUpStart`
   had no effect; the third-person default was used instead).
 
