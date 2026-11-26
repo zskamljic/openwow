@@ -7,6 +7,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
+#include <span>
 
 namespace ow::world {
 
@@ -292,6 +293,46 @@ constexpr float kCameraSurfacePitch = 0.0f;
 // The client's float tolerances: 2^-22 (Math_FloatsDiffer @ 0x00482900) and 2^-20 (0x009F1224).
 constexpr float kAngleEpsilon = 0x1p-22f;
 constexpr float kMoveEpsilon = 0x1p-20f;
+
+// FUN_0075E760's one-plane branch negates a pyramid contact plane: that face is the unit's climbing toe. The
+// abbey's side door instead touches the box sides (two or five non-pyramid planes, T-0354), where FallSlide pushes
+// out of the face. A wedge of pyramid faces stays with the old projection and FallMove's stuck exit (T-0475).
+bool noPyramidPlanes(const SweepHit& hit) {
+    if (hit.planeCount == 0) {
+        return false;
+    }
+    for (std::uint8_t i = 0; i < hit.planeCount; ++i) {
+        if (hit.planes[i].pyramid) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A contact's follow-up motion: CMovement_FallSlide (0x0075E9C0) on a box face, the old plane projection on a
+// pyramid face. The full port there would replace the climb's toe with a horizontal push and break the step and
+// climb tests (T-0238); keeping the projection on those contacts and using the port on the abbey wall passes both.
+glm::vec3 fallContactSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir,
+                           float moved, float length, const glm::vec3& from, const glm::vec3& motion) {
+    if (noPyramidPlanes(hit)) {
+        return fallSlide(hit, triangles, dir, moved, length, from);
+    }
+    return -glm::dot(motion, hit.normal) * hit.normal;
+}
+
+// FallMove 0x007614FA: from the second contact on, a slide that has carried the unit further than both the frame's
+// own horizontal motion and 1.18666613 times its vertical motion lands it (0x00A37F84, bytes ad e4 97 3f).
+bool slideCarriedTooFar(int contact, const glm::vec2& frameStart, const glm::vec2& at, const glm::vec2& next,
+                        float startHorizontal, float startVertical) {
+    if (contact == 0) {
+        return false;
+    }
+    const glm::vec2 displaced = at - frameStart + next;
+    const float distance2 = glm::dot(displaced, displaced);
+    const float horizontal = startHorizontal + kCameraPullInMin;
+    const float vertical = startVertical * 1.18666613f;
+    return distance2 > horizontal * horizontal && distance2 > vertical * vertical;
+}
 
 // Pulls `length` in to a hit along a probe, keeping `margin` from it, as the client does: only when the
 // hit shortened the probe (by at least kAngleEpsilon, 2^-22: Math_FloatsDiffer @ 0x00482900), and never
@@ -1530,7 +1571,6 @@ void PlayerController::turnAirMomentum(const glm::vec2& slid) {
 // (capture 2026-11-10-095148, 77.21 s: CMSG_MOVE_FALL_RESET 0x7001, fall time 0, zSpeed 0, xySpeed 50).
 void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
     constexpr float kNoProgress = 0.0005f; // 0x00A25098, seconds
-    constexpr float kSlideExitZFactor = 1.18666613f; // 0x00A37F84, CMovement_FallMove's slide exit
     constexpr int kStuckContacts = 6;
     // Each contact either spends 0.5 ms of the frame or counts towards the twelve stuck ones, so this bound is never
     // reached; it only keeps rounding from looping forever.
@@ -1556,13 +1596,14 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
             p += motion;
             break;
         }
-        const glm::vec3 from = p;
         p += dir * hit->distance;
         motion = dir * (length - hit->distance);
         const float riseLeft = riseLeftAtStart - travelled * secondsPerYard;
         travelled += hit->distance;
-        const auto& n = hit->normal;
-        if (m_verticalSpeed <= 0.0f && n.z > 0.05f && walkable(m_triangles[hit->triangle])) {
+        // orig: CMovement_IsWalkableContactUnder 0x0075D340: the client lands when the contact *triangle's* normal
+        // is above g_walkableNormalZ (cos 50) and the unit is over that triangle (ours: the sweep's first contact).
+        // It does not look at the separating axis found by the sweep or at the sign of the vertical speed.
+        if (m_triangles[hit->triangle].normal.z > kWalkableNormalZ) {
             land();
             // orig: CMovement_FallMove 0x007612B0 hands the landing's GUID on only when it is not 0.
             if (m_triangles[hit->triangle].owner != 0) {
@@ -1575,9 +1616,9 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
         // rising, landed after the whole 0.81 s arc without a reset (2026-11-25, T-0319). So the top face counts only
         // for a contact that pushes back down, which a vertical wall doesn't (T-0544: the client's edge-on rule).
         const bool headOnCeiling =
-            -hit->normal.z >= kWalkableNormalZ && std::ranges::any_of(
-                                        std::span(hit->planes).first(hit->planeCount),
-                                        [](const auto& c) { return std::abs(c.normal.z - 1.0f) < kCameraPullInMin; });
+            -hit->normal.z >= kWalkableNormalZ &&
+            std::ranges::any_of(std::span(hit->planes).first(hit->planeCount),
+                                [](const auto& c) { return std::abs(c.normal.z - 1.0f) < kCameraPullInMin; });
         if (dir.z > 0.0f && riseLeft >= 0.0f && hit->distance <= riseLeft * glm::length(m_airVelocity) &&
             headOnCeiling) {
             restartFall(m_position.z + p.z); // p is the frame's move so far, which move() adds
@@ -1600,21 +1641,13 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt) {
         // contact by what is left of the move into it plus 1/720 yard, leaving the z motion alone. Projecting the
         // rest of the move onto the contact plane (the old port) presses a unit that starts a fall touching a wall
         // against it: every frame's first contact is at 0, no frame's time is spent, and the fall ends where it began
-        // (T-0354, Northshire Abbey's side door).
-        const auto fs = fallSlide(*hit, m_triangles, dir, hit->distance, length, from);
-        motion += fs;
-        // orig: CMovement_FallMove 0x007614FA..0x0076157D. From the second contact on, if the slide has already
-        // carried the unit further horizontally than the frame's own motion (and further than 1.1867 * |dz|),
-        // the client stops and lands instead of chasing the next wall.
-        if (i > 0) {
-            const glm::vec2 displaced = glm::vec2(p) - frameStart + glm::vec2(motion);
-            const float distance2 = glm::dot(displaced, displaced);
-            const float horizontal = startHorizontal + kCameraPullInMin;
-            const float vertical = startVertical * kSlideExitZFactor;
-            if (distance2 > horizontal * horizontal && distance2 > vertical * vertical) {
-                land();
-                break;
-            }
+        // (T-0354, Northshire Abbey's side door). The helper keeps that projection for pyramid/climb contacts.
+        motion += fallContactSlide(*hit, m_triangles, dir, hit->distance, length, p - dir * hit->distance, motion);
+        // orig: CMovement_FallMove 0x007614FA..0x0076157D: stop chasing the next wall once the slide has carried
+        // the unit past the frame's own motion (helper above).
+        if (slideCarriedTooFar(i, frameStart, glm::vec2(p), glm::vec2(motion), startHorizontal, startVertical)) {
+            land();
+            break;
         }
         turnAirMomentum(glm::vec2(motion));
     }

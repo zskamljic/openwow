@@ -472,19 +472,42 @@ std::optional<glm::vec3> pyramidContactNormal(const SweepHit& hit) {
     }
 }
 
-glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir, float moved,
-                    float length, const glm::vec3& from) {
+// FUN_0075E760, the steep-contact normal of FallSlide. For one contact plane on the unit's pyramid it is the
+// plane's negated normal; for two non-pyramid planes it is their intersection (the triangle edge the client picks,
+// approximated here by the crossed planes, oriented against the first). Two pyramid planes and all other cases
+// fall through to the contact triangle's normal. Do not use Collide_PyramidContactNormal here: that helper is for a
+// climb and returns the *sum* of two pyramid faces, which pushes a falling unit into a crease (T-0354).
+namespace {
+
+glm::vec3 steepSlideNormal(const SweepHit& hit, const CollisionTriangle& tri) {
+    constexpr float kOnAxis = 0x1p-20f; // kCameraPullInMin
+    if (hit.planeCount == 1 && hit.planes[0].pyramid) {
+        return -hit.planes[0].normal;
+    }
+    if (hit.planeCount == 2 && !hit.planes[0].pyramid && !hit.planes[1].pyramid) {
+        const glm::vec3 cross = glm::cross(hit.planes[0].normal, hit.planes[1].normal);
+        if (std::abs(cross.z) >= kOnAxis && std::abs(glm::dot(cross, tri.normal)) >= kOnAxis) {
+            return glm::dot(cross, hit.planes[0].normal) <= 0.0f ? cross : -cross;
+        }
+    }
+    return tri.normal;
+}
+
+} // namespace
+
+glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir,
+                    float moved, float length, const glm::vec3& from) {
     if (hit.triangle >= triangles.size()) {
         return glm::vec3(0.0f);
     }
     const auto& tri = triangles[hit.triangle];
-    // FUN_0075D2D0: a walkable contact face goes to FUN_0075DB00's edge normal; the steep ones go to
-    // FUN_0075E760, whose pyramid/edge cases pick a shape plane and whose fallback is the contact normal.
+    // FUN_0075D2D0: a walkable contact face or a ceiling goes to FUN_0075DB00's edge normal; the steep ones go
+    // to FUN_0075E760 above.
     glm::vec3 n = hit.normal;
-    if (const auto pyramid = pyramidContactNormal(hit)) {
-        n = *pyramid;
-    } else if (tri.normal.z > kWalkableNormalZ) {
+    if (tri.normal.z > kWalkableNormalZ || -tri.normal.z >= kWalkableNormalZ) {
         n = faceSlideNormal(tri, from + dir * moved, dir);
+    } else {
+        n = steepSlideNormal(hit, tri);
     }
     glm::vec2 out(n);
     const float out2 = glm::dot(out, out);

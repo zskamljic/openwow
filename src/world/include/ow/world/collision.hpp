@@ -113,10 +113,10 @@ std::optional<glm::vec3> pyramidContactNormal(const SweepHit& hit);
 // orig: CMovement_FallSlide @ 0x0075E9C0. The horizontal offset a fall adds after a contact at `moved` of a move
 // `length` long: out of the contact by the penetration the rest of the move would make, plus 1/720 yard. `dir` is the
 // move's unit direction and `from` its start, both in the triangles' coordinates; z is deliberately untouched.
-// The normal is the contact face's nearest edge (FUN_0075DB00) on a walkable face, a shape edge on a pyramid contact,
-// and the sweep's contact normal otherwise (FUN_0075E760).
-glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir, float moved,
-                    float length, const glm::vec3& from);
+// The normal is the contact face's nearest edge (FUN_0075DB00) on a walkable face or ceiling. On a steep face
+// FUN_0075E760 negates a single pyramid plane, crosses two non-pyramid planes, or falls back to the contact normal.
+glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir,
+                    float moved, float length, const glm::vec3& from);
 
 // Moves `shape` from `from` along unit vector `direction` for up to `length` and returns the first
 // triangle it touches. Exact for linear motion: the separating-axis time of impact of two convex

@@ -185,9 +185,42 @@ in short falls to the floor (34.81 at x -4616.8). Ours slid from one face to the
 stayed airborne at (-4600.0, -3173.9, 38.4) for good at most frame rates. With the stuck exit
 (`PlayerController::moveInAir`) it lands on the sill and reaches the floor at 34.815 by x -4616.6
 (tests/mudsprocket_lab_test.cpp). A contact's time is ours approximated as its share of the frame's motion, and the
-slide is still along the contact plane: the client's (`CMovement_FallSlide` 0x0075E9C0) pushes out horizontally
-only, keeping the fall's z (T-0450). Still different afterwards: walking on, the original climbs onto the side of the
+slide is still the plane projection on those pyramid faces; for box faces, T-0354 ports the client's
+`CMovement_FallSlide` (0x0075E9C0), which pushes out horizontally only and keeps the fall's z (T-0450). Still different afterwards: walking on, the original climbs onto the side of the
 inner stairs at (-4619.67, -3175.78) and stays there; ours slides past it.
+
+### Porting the client's fall slide (T-0354)
+
+Our old slide projected the rest of a fall onto the contact plane. At Northshire Abbey's side door the shape starts
+a frame already touching a wall (contact at distance 0, normal (-0.9304, 0.3665, -0.0013)), so that projection
+pressed straight back into it: every frame spent no fall time, and the landing packet came from where the knockback
+began. `CMovement_FallSlide` (0x0075E9C0) instead picks a normal and pushes **horizontally** out of the contact:
+
+- `FUN_0075D2D0` sends a walkable contact (n.z > cos50) or a ceiling to `FUN_0075DB00`, which takes the nearest of
+  the triangle's three infinite edge lines, crosses it with the face normal and flips it to face the motion.
+- Steep faces go to `FUN_0075E760`: one pyramid contact plane is negated, two non-pyramid planes are crossed and
+  oriented against the first; two pyramid planes and other counts fall back to the contact normal. `FUN_004C4DF0`
+  is a two-float copy, not a normalise.
+- The offset is `normalize(n.xy) * ((length - moved) * (-n . dir) / (n.xy . normalize(n.xy)) + 0.001)`, with
+  0.001 = `0x009E1134`. The fall's z motion is untouched.
+
+`ow::world::fallSlide` now ports that formula and is checked directly by `tests/scene_collision_test.cpp`.
+`moveInAir` lands on `CMovement_IsWalkableContactUnder`'s rule (0x0075D340: the contact **triangle's** normal above
+cos 50, not the sweep's separating axis or the sign of the vertical speed) and then calls the port for contacts whose
+planes are all box faces. The abbey door's contacts have two or five non-pyramid planes (traced from the regression);
+the V of steep faces in T-0475 and the pyramid climb in T-0238 touch pyramid faces, and keep the old plane
+projection plus FallMove's stuck exit — substituting the port there pushed a climbing unit off its toe. The abbey
+regression runs both knockback directions from live captures; without the port's horizontal push-off the old slide
+stayed at the first zero-distance contact, with it the unit clears the door. `moveInAir` also has FallMove's other
+exit (0x007614FA): from the second contact on, if the frame's slide has carried the unit further than both the
+frame's horizontal motion and 1.18666613 times its vertical motion (0x00A37F84), it lands.
+
+Live like-for-like (docs/protocol/movement.md, 2026-11-26): with the same knockback packet the original resets its
+fall at z 89.97 and lands at (-8851.78, -189.29); ours now slides past the door and lands at (-8861.84, -194.67)
+instead of stalling at the first contact. Our trace shows an upward contact at z 92.51 with a shape top plane, but
+its `-normal.z >= cos50` guard rejects the contact (normal.z +0.001), so no `CMSG_MOVE_FALL_RESET` is sent.
+FallSweep's restart (0x00760FC0) has no such normal test; that divergence is left for a separate task rather than
+tuned here.
 
 ## Water walking (T-0464)
 

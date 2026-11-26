@@ -315,7 +315,22 @@ time 400 (as the original's 50 yd/s, 25 up, gravity 19.29), FALL_LAND flags 0. N
 we do not control (the client makes it the active mover first, 0x00729010: vehicles); the forced pending stop
 while forward is held (ours keeps running on landing, the client's stops; untested on the original); the click-to-
 move stop (we have none). The fall restart the original showed there was a ceiling's
-(above, T-0319); ours stalling against the abbey's side wall is T-0354.
+(above, T-0319); our abbey side-wall stall was T-0354.
+
+Like-for-like repro (2026-11-26, T-0354): keep GM on (casts at an NPC work; casts at a player fail with
+`SPELL_FAILED_BM_OR_INVISGOD`), teleport a temp creature to (-8849.51, -186.02, 89.31), target it, pin it with
+`.npc set movetype stay`, stand at (-8848.54, -189.90, 89.31), re-target it and cast `.cast back 26230` (no `trig`;
+`.revive` first if the character is a ghost). Both clients sent the same `SMSG_MOVE_KNOCK_BACK` floats, cos `8d 4a 78 3e` = 0.2425 and sin
+`4e 5c 78 bf` = -0.9701, xy 50, z -15 (up). The original (capture `captures-orig/2026-11-26-161001.owpk`, 274.990 s)
+sent `CMSG_MOVE_FALL_RESET` at 276.001 s from (-8848.63, -190.13, 89.97) and landed at 277.011 s at
+(-8851.78, -189.29, 89.31). Our fixed client (capture `ours-pyramid.owpk`, knockback at 27.259 s) slides past the
+door instead of stalling: heartbeat at 28.015 s (-8860.60, -195.12, 90.09), land at 28.091 s (-8861.84, -194.67,
+89.31).
+The old projection slide ended at the first zero-distance contact. The remaining gap is the ceiling contact: ours
+never sends `CMSG_MOVE_FALL_RESET`, while the original resets at 276.001 s. Our guard requires -normal.z >= cos50
+for a top-plane contact; the client's FallSweep (0x00760FC0) has no normal test, only the top-plane, rise-time and
+contact-distance checks (trace: a top face at z 92.51 with normal.z +0.001). That divergence is left for a separate
+task rather than tuned here.
 
 ## Placing remote units between packets
 

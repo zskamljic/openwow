@@ -223,6 +223,8 @@ TEST_CASE("scene collision: a knockback into Northshire Abbey's side door slides
 
     // Six frames of the packet's knockback: the slide carries us several yards clear of the wall and upwards,
     // where the old port stayed at the first zero-distance contact and landed where it began.
+    // Named (not `{}` inline): readability-trailing-comma misreads an empty braced argument before a comma.
+    const PlayerInput noKeys{};
     PlayerController player(start, 5.829f);
     player.knockBack({0.5918f, 0.8058f}, 50.0f, -15.0f);
     const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
@@ -231,7 +233,7 @@ TEST_CASE("scene collision: a knockback into Northshire Abbey's side door slides
         return true;
     };
     for (int i = 0; i < 6; ++i) {
-        player.update(1.0f / 60.0f, {}, collide);
+        player.update(1.0f / 60.0f, noKeys, collide);
     }
     const auto delta = player.position() - start;
     CHECK(player.airborne());
@@ -239,6 +241,21 @@ TEST_CASE("scene collision: a knockback into Northshire Abbey's side door slides
     CHECK(delta.y > 3.0);
     CHECK(delta.z > 1.0);
     CHECK(glm::length(glm::dvec2(delta.x, delta.y)) > 4.0);
+
+    // The like-for-like repro: a temp caster at (-8849.51, -186.02) sends the same knockback with
+    // cos 0.2425 / sin -0.9701 (both clients' captures, 2026-11-26). Its first wall contact sends us along -x/-y
+    // instead of into the second wall; six frames clear the door rather than ending at the contact.
+    PlayerController likeForLike(start, 5.829f);
+    likeForLike.knockBack({0.2425f, -0.9701f}, 50.0f, -15.0f);
+    for (int i = 0; i < 6; ++i) {
+        likeForLike.update(1.0f / 60.0f, noKeys, collide);
+    }
+    const auto moved = likeForLike.position() - start;
+    CHECK(likeForLike.airborne());
+    CHECK(moved.x < -1.0);
+    CHECK(moved.y < -3.0);
+    CHECK(moved.z > 1.0);
+    CHECK(glm::length(glm::dvec2(moved.x, moved.y)) > 4.0);
 }
 
 TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::skip(!ow::test::clientDir())) {
