@@ -612,7 +612,7 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
 } // namespace
 
 std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes) {
-    if (bytes.size() < 0x130 || core::readAt<std::uint32_t>(bytes, 0) != 0x3032444D) { // "MD20"
+    if (bytes.size() < 0x138 || core::readAt<std::uint32_t>(bytes, 0) != 0x3032444D) { // "MD20"
         return std::unexpected("not an M2 (MD20) file");
     }
     M2Model m;
@@ -649,6 +649,7 @@ std::expected<M2Model, std::string> parseM2(std::span<const std::uint8_t> bytes)
     m.texCoordLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x88));
     m.transparencyLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x90));
     m.textureTransformLookup = readArray<std::int16_t>(bytes, arrayAt(bytes, 0x98));
+    m.textureCombinerCombos = readArray<std::uint16_t>(bytes, arrayAt(bytes, 0x130));
     TrackReader tracks(bytes, m.sequences);
     if (auto r = readAnimated(m, bytes, tracks); !r) {
         return std::unexpected(r.error());

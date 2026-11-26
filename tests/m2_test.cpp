@@ -22,6 +22,57 @@ TEST_CASE("m2: anim paths") {
     CHECK(m2AnimPath("Foo.m2", 143, 12) == "Foo0143-12.anim");
 }
 
+TEST_CASE("m2: two-texture Mod_Mod2x selection (T-0299)") {
+    M2Model m;
+    m.globalFlags = 0x18; // global flag 0x8: the blend map at 0x130 replaces material[+1]
+    m.materials.push_back({.flags = 0x11, .blendMode = 4});
+    m.textures.resize(22); // the login model's first two layers point at slots 20 and 21
+    m.textureLookup = {20, 21};
+    m.texCoordLookup = {0, 1};
+    m.textureTransformLookup = {-1, -1};
+    m.textureCombinerCombos = {1, 1, 1, 4}; // signed-off login batch: raw shader 2 -> Mod, Mod2x
+    M2Batch b;
+    b.shaderId = 2;
+    b.materialIndex = 0;
+    b.textureCount = 2;
+    b.textureComboIndex = 0;
+    b.textureCoordComboIndex = 0;
+    b.textureTransformComboIndex = 0;
+
+    const auto selected = ow::world::detail::selectTwoTexture(m, b);
+    REQUIRE(selected.has_value());
+    CHECK(selected->firstTexture == 20);
+    CHECK(selected->secondTexture == 21);
+    CHECK(selected->combiner == ow::world::detail::TwoTextureCombiner::ModMod2x);
+
+    // Neither env mapping nor a second-layer animation is part of the implemented case.
+    m.textureTransformLookup = {-1, 2};
+    CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    m.textureTransformLookup = {-1, -1};
+    m.texCoordLookup = {0, -1};
+    CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    m.texCoordLookup = {0, 1};
+    m.materials[0].blendMode = 0; // the client forces layer 0 to Opaque here
+    CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    m.materials[0].blendMode = 4;
+    m.globalFlags = 0x10;
+    CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+}
+
+TEST_CASE("m2: Northrend login sky's two layers" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    constexpr auto kPath = R"(Interface\Glues\Models\UI_MainMenu_Northrend\UI_MainMenu_Northrend.m2)";
+    const auto m = parseM2(*fs.read(kPath));
+    REQUIRE_MESSAGE(m.has_value(), kPath, ": ", (m ? "" : m.error()));
+    const auto skin = parseM2Skin(*fs.read(m2SkinPath(kPath, 0)));
+    REQUIRE(skin.has_value());
+    REQUIRE(skin->batches.size() > 33);
+    const auto selected = ow::world::detail::selectTwoTexture(*m, skin->batches[33]);
+    REQUIRE(selected.has_value());
+    CHECK(selected->combiner == ow::world::detail::TwoTextureCombiner::ModMod2x);
+}
+
 TEST_CASE("m2: animation data of Elwynn doodads" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

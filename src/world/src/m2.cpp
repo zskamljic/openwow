@@ -39,10 +39,12 @@ using Vertex = M2Vertex;
 
 // 128 bytes, the guaranteed minimum push constant size.
 struct PushConstants {
-    glm::mat4 model;   // camera-relative
-    glm::ivec4 params; // x: texture slot, y: blend mode, z: material flags, w: first bone matrix (-1 = bind pose)
-    glm::vec4 color;   // colour track * transparency
-    glm::vec4 uvRow0;  // texture transform rows: u' = dot(row0.xyz, (u, v, 1))
+    glm::mat4 model; // camera-relative
+    // x: low 16 = texture slot, high 16 = second slot (0xffff = none); y: low 16 = blend mode, high 16 =
+    // TwoTextureCombiner; z: material flags; w: first bone matrix (-1 = bind pose).
+    glm::ivec4 params;
+    glm::vec4 color;  // colour track * transparency
+    glm::vec4 uvRow0; // texture transform rows: u' = dot(row0.xyz, (u, v, 1))
     glm::vec4 uvRow1;
 };
 static_assert(sizeof(PushConstants) == 128);
@@ -92,6 +94,45 @@ float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags,
     centre += dir * ((batchFlags & 1u) != 0 ? -radius : radius);
     distance = glm::dot(centre, centre);
     return glm::dot(centre, forward) < 0.0f ? -distance : distance;
+}
+
+// orig: CM2Shared 0x00836980/0x00836600. A model with global flag 0x8 takes both layer modes from the header's
+// blend map at 0x130, indexed by the batch's raw shaderId; layer 0 becomes Opaque when the first material is opaque.
+// We implement only Mod_Mod2x: its second layer has uv1 (no env map) and no texture transform. Anything else
+// keeps the one-texture path rather than guessing a combiner. docs/re/m2-combiners.md (T-0299).
+std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2, const formats::M2Batch& b) {
+    if ((m2.globalFlags & 8u) == 0 || b.textureCount != 2) {
+        return std::nullopt;
+    }
+    const auto lookup = [](const std::vector<std::int16_t>& table, std::size_t i) {
+        return i < table.size() && table[i] >= 0 ? static_cast<int>(table[i]) : -1;
+    };
+    const int first = lookup(m2.textureLookup, b.textureComboIndex);
+    const int second = lookup(m2.textureLookup, std::size_t{b.textureComboIndex} + 1);
+    const int uvFirst = lookup(m2.texCoordLookup, b.textureCoordComboIndex);
+    const int uvSecond = lookup(m2.texCoordLookup, std::size_t{b.textureCoordComboIndex} + 1);
+    const int transformSecond = lookup(m2.textureTransformLookup, std::size_t{b.textureTransformComboIndex} + 1);
+    if (first < 0 || second < 0 || uvFirst < 0 || uvFirst > 1 || uvSecond < 0 || uvSecond > 1 || transformSecond >= 0 ||
+        std::cmp_greater_equal(first, m2.textures.size()) || std::cmp_greater_equal(second, m2.textures.size()) ||
+        m2.textures[static_cast<std::size_t>(first)].type != 0 ||
+        m2.textures[static_cast<std::size_t>(second)].type != 0) {
+        return std::nullopt;
+    }
+    const auto& material =
+        b.materialIndex < m2.materials.size() ? m2.materials[b.materialIndex] : formats::M2Material{};
+    const auto mode = [&](std::size_t layer) {
+        const std::size_t index = std::size_t{b.shaderId} + layer;
+        const std::uint16_t raw = index < m2.textureCombinerCombos.size() ? m2.textureCombinerCombos[index] : 0;
+        return (layer == 0 && material.blendMode == 0) ? 0 : (raw & 7u);
+    };
+    if (mode(0) != 1 || mode(1) != 4) { // Combiners_Mod_Mod2x
+        return std::nullopt;
+    }
+    return TwoTextureSelection{
+        .firstTexture = first,
+        .secondTexture = second,
+        .combiner = TwoTextureCombiner::ModMod2x,
+    };
 }
 
 // orig: CMapEntity_ModelBounds 0x007BDB10: the model's box (header +0xA0) through the placement, its longest side
@@ -178,6 +219,8 @@ struct M2Renderer::Model {
     struct Batch {
         std::uint32_t firstIndex = 0, indexCount = 0;
         int texture = 0;
+        int texture2 = -1; // sampled with uv1 when combiner is not None
+        detail::TwoTextureCombiner combiner = detail::TwoTextureCombiner::None;
         std::uint16_t blendMode = 0, flags = 0;
         int pass = 0;
         int color = -1, transparency = -1, transform = -1; // indices into the model's tracks
@@ -404,6 +447,12 @@ void M2Renderer::createPipelines(vk::Format colorFormat, vk::Format depthFormat)
             .offset = offsetof(Vertex, uv),
         },
         vk::VertexInputAttributeDescription{
+            .location = 5,
+            .binding = 0,
+            .format = vk::Format::eR32G32Sfloat,
+            .offset = offsetof(Vertex, uv1),
+        },
+        vk::VertexInputAttributeDescription{
             .location = 3,
             .binding = 0,
             .format = vk::Format::eR8G8B8A8Uint,
@@ -517,6 +566,34 @@ int lookupIndex(const std::vector<std::int16_t>& table, std::size_t i, std::size
     return static_cast<int>(table[i]);
 }
 
+// orig: 0x00821A20 takes the blend mode of the batch's first material layer.
+std::uint16_t baseBlendOf(const formats::M2Model& m2, const formats::M2Batch& b, const formats::M2Material& material) {
+    if (b.materialLayer <= b.materialIndex) {
+        const std::size_t base = std::size_t{b.materialIndex} - b.materialLayer;
+        if (base < m2.materials.size()) {
+            return m2.materials[base].blendMode;
+        }
+    }
+    return material.blendMode;
+}
+
+int colorIndexOf(const formats::M2Model& m2, const formats::M2Batch& b) {
+    if (b.colorIndex >= 0 && std::cmp_less(b.colorIndex, m2.colors.size())) {
+        return b.colorIndex;
+    }
+    return -1;
+}
+
+SamplerMode samplerModeOf(const formats::M2Texture& tex) {
+    return static_cast<SamplerMode>((((tex.flags & 1u) != 0u) ? 0 : 1) | (((tex.flags & 2u) != 0u) ? 0 : 2));
+}
+
+int acquireTextureSlot(const formats::M2Texture& tex, TextureCache& cache, gx::Uploader& uploader,
+                       std::vector<TextureRef>& textures) {
+    textures.push_back(cache.acquire(tex.filename, uploader, samplerModeOf(tex)));
+    return static_cast<int>(textures.back().slot());
+}
+
 } // namespace
 
 // One draw batch per skin batch, sorted by pass: opaque first, then alpha, then additive; within a
@@ -536,13 +613,7 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
         batch.blendMode = material.blendMode;
         batch.flags = material.flags;
         batch.pass = detail::passOf(material.blendMode);
-        // orig: 0x00821A20 takes the blend mode of the batch's first material layer
-        if (const std::size_t base = std::size_t{b.materialIndex} - b.materialLayer;
-            b.materialLayer <= b.materialIndex && base < m2.materials.size()) {
-            batch.baseBlend = m2.materials[base].blendMode;
-        } else {
-            batch.baseBlend = material.blendMode;
-        }
+        batch.baseBlend = baseBlendOf(m2, b, material);
         batch.materialLayer = b.materialLayer;
         batch.priorityPlane = b.priorityPlane;
         batch.batchFlags = b.flags;
@@ -551,19 +622,21 @@ void M2Renderer::addBatches(Model& model, const formats::M2Model& m2, const form
         batch.sortRadius = section.sortRadius;
         batch.texture = static_cast<int>(TextureCache::kFallbackSlot);
         batch.section = section.id;
+        const auto two = detail::selectTwoTexture(m2, b);
         if (const int texIndex = lookupIndex(m2.textureLookup, b.textureComboIndex, m2.textures.size());
             texIndex >= 0) {
             const auto& tex = m2.textures[static_cast<std::size_t>(texIndex)];
             batch.textureType = tex.type;
             if (tex.type == 0) { // replaceable textures come from the instance's ModelAppearance
-                const auto mode =
-                    static_cast<SamplerMode>((((tex.flags & 1) != 0u) ? 0 : 1) | (((tex.flags & 2) != 0u) ? 0 : 2));
-                model.textures.push_back(m_textures.acquire(tex.filename, uploader, mode));
-                batch.texture = static_cast<int>(model.textures.back().slot());
+                batch.texture = acquireTextureSlot(tex, m_textures, uploader, model.textures);
             }
         }
-        batch.color =
-            b.colorIndex >= 0 && static_cast<std::size_t>(b.colorIndex) < m2.colors.size() ? b.colorIndex : -1;
+        if (two.has_value()) {
+            batch.texture2 = acquireTextureSlot(m2.textures[static_cast<std::size_t>(two->secondTexture)], m_textures,
+                                                uploader, model.textures);
+            batch.combiner = two->combiner;
+        }
+        batch.color = colorIndexOf(m2, b);
         batch.transparency = lookupIndex(m2.transparencyLookup, b.transparencyComboIndex, m2.transparency.size());
         batch.transform =
             lookupIndex(m2.textureTransformLookup, b.textureTransformComboIndex, m2.textureTransforms.size());
@@ -1722,7 +1795,15 @@ void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& i
     const auto& st = inst.model->state[i];
     PushConstants pc{};
     pc.model = model;
-    pc.params = glm::ivec4(texture, b.blendMode, flags, boneOffset);
+    // The push constants are the 128-byte minimum: pack the second texture and the combiner into the unused
+    // high halves of the first two ivecs instead of growing them (docs/re/m2-combiners.md, T-0299).
+    const auto texture2 = b.combiner == detail::TwoTextureCombiner::None || b.texture2 < 0
+                              ? 0xffffu
+                              : static_cast<std::uint32_t>(b.texture2);
+    const std::uint32_t packedTextures = (static_cast<std::uint32_t>(texture) & 0xffffu) | (texture2 << 16);
+    const std::uint32_t packedModes =
+        (static_cast<std::uint32_t>(b.blendMode) & 0xffffu) | (static_cast<std::uint32_t>(b.combiner) << 16);
+    pc.params = glm::ivec4(std::bit_cast<int>(packedTextures), std::bit_cast<int>(packedModes), flags, boneOffset);
     pc.color = st.color * inst.tint;
     pc.uvRow0 = st.uvRow0;
     pc.uvRow1 = st.uvRow1;

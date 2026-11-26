@@ -67,6 +67,7 @@ std::optional<std::vector<M2Vertex>> skinVertices(const formats::M2Model& m2, co
             .pos = {v.position[0], v.position[1], v.position[2]},
             .normal = {v.normal[0], v.normal[1], v.normal[2]},
             .uv = {v.uv0[0], v.uv0[1]},
+            .uv1 = {v.uv1[0], v.uv1[1]},
             .bones = {},
             .weights = {},
         };

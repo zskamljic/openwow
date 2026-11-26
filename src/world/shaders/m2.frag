@@ -9,10 +9,11 @@ layout(location = 0) in vec3 vNormal;
 layout(location = 1) in vec2 vUv;
 layout(location = 2) in float vDistance;
 layout(location = 3) in vec3 vViewPosition;
+layout(location = 4) in vec2 vUv1;
 
 layout(push_constant) uniform Push {
     mat4 model;
-    ivec4 params;
+    ivec4 params; // x/y carry the packed slots and combiner (see m2.cpp's PushConstants)
     vec4 color;
     vec4 uvRow0;
     vec4 uvRow1;
@@ -37,12 +38,23 @@ const vec3 kGhostTint = vec3(0.42, 0.52, 0.72);
 const float kGhostAlpha = 0.42;
 
 void main() {
-    vec4 tex = texture(textures[pc.params.x], vUv);
-    int blendMode = pc.params.y;
-    int flags = pc.params.z;
+    const int texture0 = int(uint(pc.params.x) & 0xffffu);
+    const int texture1 = int((uint(pc.params.x) >> 16) & 0xffffu);
+    const int combiner = int((uint(pc.params.y) >> 16) & 0xffffu);
+    const int blendMode = pc.params.y & 0xffff;
+    const int flags = pc.params.z;
+    vec4 tex = texture(textures[texture0], vUv);
     if (blendMode == 1 && tex.a < 0.878) discard; // alpha key: reference 224/255
 
     vec3 color = tex.rgb * pc.color.rgb;
+    // orig: Combiners_Mod_Mod2x.bls: out.rgb = in.rgb*tex0.rgb*tex1.rgb*2; out.a = in.a*tex0.a*tex1.a*2.
+    // The second layer is the mask in uv1, with no texture animation (T-0299).
+    float alpha = blendMode >= 2 ? tex.a * pc.color.a : ((flags & 0x8000) != 0 ? pc.color.a : 1.0);
+    if (combiner == 1 && texture1 != 0xffff) {
+        const vec4 tex1 = texture(textures[texture1], vUv1);
+        color = tex.rgb * tex1.rgb * pc.color.rgb * 2.0;
+        alpha = tex.a * tex1.a * pc.color.a * 2.0;
+    }
     if ((flags & 0x1) == 0) { // lit
         // two-sided materials: light back faces with the flipped normal
         vec3 n = normalize(vNormal);
@@ -72,6 +84,5 @@ void main() {
         return;
     }
     // 0x8000: a translucent unit (M2Renderer::setUnitTint): its opaque batches blend by the tint's alpha too.
-    const float alpha = blendMode >= 2 ? tex.a * pc.color.a : ((flags & 0x8000) != 0 ? pc.color.a : 1.0);
     outColor = vec4(color, alpha);
 }

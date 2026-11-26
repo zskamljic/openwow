@@ -1,6 +1,7 @@
 // owtool m2 — inspect M2 particle emitters and ribbons from the client archives.
 //
 //   owtool [--client DIR] m2 particles <mpq-path>   dump one model's emitters and ribbons
+//   owtool [--client DIR] m2 batches <mpq-path>     dump the skin batches' shader/lookup fields
 //   owtool [--client DIR] m2 scan <mask>             parse every match; check the emitter fields are sane
 //                                                     and histogram the ones whose meaning is still open
 //
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <format>
 #include <map>
+#include <optional>
 #include <print>
 #include <string>
 #include <string_view>
@@ -143,6 +145,66 @@ template <typename Emitter> void countEmitter(std::map<std::string, std::size_t>
     ++histogram[std::format("colour keys {}", p.color.times.size())];
 }
 
+// T-0299: the raw skin batch fields CM2Shared uses to choose a texture combiner (0x00836C90).
+int runBatches(const ow::vfs::FileSystem& fs, const std::string& path) {
+    const auto data = fs.read(path);
+    if (!data) {
+        std::println(stderr, "cannot read {}", path);
+        return 1;
+    }
+    const auto m = fmt::parseM2(*data);
+    if (!m) {
+        std::println(stderr, "{}: {}", path, m.error());
+        return 1;
+    }
+    const auto skinData = fs.read(fmt::m2SkinPath(path, 0));
+    if (!skinData) {
+        std::println(stderr, "cannot read {}", fmt::m2SkinPath(path, 0));
+        return 1;
+    }
+    const auto skin = fmt::parseM2Skin(*skinData);
+    if (!skin) {
+        std::println(stderr, "{}: {}", fmt::m2SkinPath(path, 0), skin.error());
+        return 1;
+    }
+    const auto lookup = [](const std::vector<std::int16_t>& table, std::uint16_t index) -> std::optional<int> {
+        if (index < table.size() && table[index] >= 0) {
+            return table[index];
+        }
+        return std::nullopt;
+    };
+    const auto show = [](std::optional<int> value) { return value ? std::to_string(*value) : std::string("-"); };
+    const auto texture = [&](std::uint16_t index) {
+        const auto i = lookup(m->textureLookup, index);
+        if (!i.has_value()) {
+            return std::string("-");
+        }
+        const auto slot = static_cast<std::size_t>(*i);
+        return slot < m->textures.size() ? m->textures[slot].filename : std::string("?");
+    };
+    const auto combo = [](const std::vector<std::uint16_t>& table, std::uint16_t index, std::size_t layer) {
+        return index + layer < table.size() ? table[index + layer] : 0u;
+    };
+    std::println("{}: flags {:#x}, {} combos, {} batches", path, m->globalFlags, m->textureCombinerCombos.size(),
+                 skin->batches.size());
+    for (std::size_t i = 0; i < skin->batches.size(); ++i) {
+        const auto& b = skin->batches[i];
+        const auto material = b.materialIndex < m->materials.size() ? m->materials[b.materialIndex] : fmt::M2Material{};
+        std::println("batch {:3}: shader {:#06x} texCount {} mat {} layer {} blend {} flags {:#x} alpha[{}]={}", i,
+                     b.shaderId, b.textureCount, b.materialIndex, b.materialLayer, material.blendMode, material.flags,
+                     b.transparencyComboIndex, show(lookup(m->transparencyLookup, b.transparencyComboIndex)));
+        for (std::size_t layer = 0; layer < std::min<std::size_t>(b.textureCount, 2); ++layer) {
+            std::println(
+                "      layer {}: tex[{}]={} coord[{}]={} transform[{}]={} blendMap[{}]={}", layer,
+                b.textureComboIndex + layer, texture(b.textureComboIndex + layer), b.textureCoordComboIndex + layer,
+                show(lookup(m->texCoordLookup, b.textureCoordComboIndex + layer)), b.textureTransformComboIndex + layer,
+                show(lookup(m->textureTransformLookup, b.textureTransformComboIndex + layer)), b.shaderId + layer,
+                combo(m->textureCombinerCombos, b.shaderId, layer));
+        }
+    }
+    return 0;
+}
+
 int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::size_t models = 0;
     std::size_t failed = 0;
@@ -200,9 +262,12 @@ int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "particles") {
         return runParticles(fs, args[1]);
     }
+    if (args.size() == 2 && args[0] == "batches") {
+        return runBatches(fs, args[1]);
+    }
     if (args.size() == 2 && args[0] == "scan") {
         return runModelScan(fs, args[1]);
     }
-    std::println(stderr, "usage: owtool m2 (particles <mpq-path> | scan <mask>)");
+    std::println(stderr, "usage: owtool m2 (batches <mpq-path> | particles <mpq-path> | scan <mask>)");
     return 2;
 }

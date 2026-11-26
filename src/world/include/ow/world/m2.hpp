@@ -40,6 +40,7 @@ namespace ow::vfs {
 class FileSystem;
 }
 namespace ow::formats {
+struct M2Batch;
 struct M2Model;
 struct M2Skin;
 } // namespace ow::formats
@@ -76,6 +77,20 @@ namespace detail {
 
 // Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
 int passOf(std::uint16_t blendMode);
+
+// The one two-texture combiner implemented so far (T-0299). The client's name and pixel shader are in
+// docs/re/m2-combiners.md; its second layer is sampled with uv1 and multiplied by 2.
+enum class TwoTextureCombiner : std::uint8_t { None = 0, ModMod2x = 1 };
+
+// What `CM2Shared` selects for a two-layer batch: the texture-lookup indices of both layers and the combiner.
+// Only the evidenced `Mod_Mod2x` case with no second-layer texture transform or env mapping is returned;
+// everything else is nullopt and keeps the single-texture path.
+struct TwoTextureSelection {
+    int firstTexture = -1, secondTexture = -1;
+    TwoTextureCombiner combiner = TwoTextureCombiner::None;
+};
+[[nodiscard]] std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2,
+                                                                  const formats::M2Batch& batch);
 
 // What the client's scene sorts a blended batch by (orig: CM2Scene prepare 0x00821A20, comparator 0x0081EF30;
 // docs/re/m2-scene.md).

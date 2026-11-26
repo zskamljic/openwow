@@ -34,10 +34,11 @@ struct M2Vertex {
     float pos[3];
     float normal[3];
     float uv[2];
+    float uv1[2]; // second UV set, used by the M2 two-texture combiner (T-0299)
     std::uint8_t bones[4];
     std::uint8_t weights[4];
 };
-static_assert(sizeof(M2Vertex) == 40);
+static_assert(sizeof(M2Vertex) == 48);
 
 // The vertex layout of wmo.vert.
 struct WmoVertex {

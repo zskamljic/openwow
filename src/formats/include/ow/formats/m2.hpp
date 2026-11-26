@@ -222,6 +222,8 @@ struct M2Model {
     std::vector<std::int16_t> texCoordLookup;         // batch textureCoordComboIndex -> uv set (-1 = env map)
     std::vector<std::int16_t> transparencyLookup;     // batch transparencyComboIndex -> transparency
     std::vector<std::int16_t> textureTransformLookup; // batch textureTransformComboIndex -> transform (-1 none)
+    // 0x130: blend map used instead of material[textureIndex+1] when globalFlags & 0x8 (orig: 0x00836980).
+    std::vector<std::uint16_t> textureCombinerCombos;
 
     // Index of the sequence that holds `sequence`'s data, following the 0x40 alias chain.
     [[nodiscard]] std::size_t dataSequence(std::size_t sequence) const;
