@@ -42,6 +42,9 @@ struct Look {
     world::Equipment equipment;           // Character
     // Character: the PLAYER_VISIBLE_ITEM_n_ENTRYID each equipment slot was read from (0 for a corpse's).
     std::array<std::uint32_t, world::kEquipmentSlots> itemEntries{};
+    // Character: UNIT_FIELD_BYTES_2 byte 0 (field block +0x1D0, copied into CGUnit_C +0x2D7 by 0x0073F660).
+    // 0 sheathed, 1 melee drawn, 2 ranged drawn; the weapon attachment reads it (0x0072DBC0, 0x004EACD0).
+    std::uint8_t sheathState = 1;
     std::uint32_t displayId = 0; // Creature, a gameobject's Model
     std::string model;           // Model
 
@@ -72,10 +75,11 @@ public:
     // A player's visible equipment: PLAYER_VISIBLE_ITEM_n_ENTRYID holds item entries, whose display ids, inventory
     // types (a shield hangs on its own attachment point), item class and subclass come from the item cache's record,
     // else from Item.dbc's row (orig: 0x00758E50 display id, 0x00758DD0 inventory type, 0x00758D30 class,
-    // 0x00758D80 subclass: DBCache<ItemStats> 0x0067CA30, which asks the server for a missing record, then the
-    // Item.dbc row). An item in neither stays undrawn until the look is read again after the answer came (the
-    // client's query callback, 0x005EEB70, does nothing; the slot is applied again on the next change of its field,
-    // 0x006E1E10). The class and subclass are what chooses a melee swing animation (T-0459).
+    // 0x00758D80 subclass, 0x00758F50 sheathe type: DBCache<ItemStats> 0x0067CA30, which asks the server for a
+    // missing record, then the Item.dbc row). An item in neither stays undrawn until the look is read again after
+    // the answer came (the client's query callback, 0x005EEB70, does nothing; the slot is applied again on the next
+    // change of its field, 0x006E1E10). The class and subclass choose a melee swing animation (T-0459); the sheathe
+    // type and UNIT_FIELD_BYTES_2 byte 0 choose the weapon's attachment point (T-0076).
     [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o, ItemLookup* items = nullptr) const;
     // The same display ids and inventory types from item entries in equipment-slot order (a DressUpModel's
     // overridden slots); 0 leaves the slot empty.
@@ -92,7 +96,8 @@ public:
     // slot's next change.
     static void keepAppliedItems(Look& look, const Look& applied);
     // Whether `look` draws what `built` (our unit as the scene made it from the character list, Scene::builtLook) does:
-    // the list carries no item entries, so those are not compared (ObjectPresenter::syncSelf).
+    // the list carries no item entries and no sheath state, so those are not compared here (ObjectPresenter::syncSelf;
+    // later field changes are compared with the full Look, including both).
     [[nodiscard]] static bool drawsAsBuilt(const Look& look, const Look& built) {
         return look.kind == built.kind && look.character == built.character && look.equipment == built.equipment &&
                look.displayId == built.displayId && look.model == built.model;

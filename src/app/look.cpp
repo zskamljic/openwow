@@ -57,12 +57,15 @@ world::Equipment LookResolver::equipmentForItems(std::span<const std::uint32_t> 
             equipment.inventoryTypes[slot] = static_cast<std::uint8_t>(stats->inventoryType);
             equipment.itemClasses[slot] = static_cast<std::uint8_t>(stats->itemClass);
             equipment.itemSubclasses[slot] = static_cast<std::uint8_t>(stats->subClass);
+            equipment.sheatheTypes[slot] = static_cast<std::uint8_t>(stats->sheath);
         } else if (const auto row = (m_items != nullptr) ? m_items->find(entry) : std::nullopt) {
             equipment.displayIds[slot] = row->getUInt32(db::schema::Item::kDisplayInfoId);
             equipment.inventoryTypes[slot] =
                 static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kInventoryType));
             equipment.itemClasses[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kClass));
             equipment.itemSubclasses[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kSubclass));
+            equipment.sheatheTypes[slot] =
+                static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kSheatheType));
         }
     }
     return equipment;
@@ -97,6 +100,7 @@ void applyDressItems(Look& look, std::span<const std::optional<std::uint32_t>> i
         look.equipment.inventoryTypes[slot] = equipment.inventoryTypes[slot];
         look.equipment.itemClasses[slot] = equipment.itemClasses[slot];
         look.equipment.itemSubclasses[slot] = equipment.itemSubclasses[slot];
+        look.equipment.sheatheTypes[slot] = equipment.sheatheTypes[slot];
         look.itemEntries[slot] = *entry;
     }
 }
@@ -111,6 +115,7 @@ void LookResolver::keepAppliedItems(Look& look, const Look& applied) {
             look.equipment.inventoryTypes[slot] = applied.equipment.inventoryTypes[slot];
             look.equipment.itemClasses[slot] = applied.equipment.itemClasses[slot];
             look.equipment.itemSubclasses[slot] = applied.equipment.itemSubclasses[slot];
+            look.equipment.sheatheTypes[slot] = applied.equipment.sheatheTypes[slot];
         }
     }
 }
@@ -158,6 +163,9 @@ Look LookResolver::unitLook(const object::Object& o, ItemLookup* items) const {
         for (std::size_t slot = 0; slot < look.itemEntries.size(); ++slot) {
             look.itemEntries[slot] = o.u32(visibleItemField(slot));
         }
+        // orig: 0x0073F660 copies UNIT_FIELD_BYTES_2 byte 0 (unit field block +0x1D0) into CGUnit_C +0x2D7;
+        // the callback 0x00737AA0 -> 0x00736D30 applies it to the weapons (0x0072DBC0).
+        look.sheathState = o.byte(uf::UNIT_FIELD_BYTES_2, 0);
     } else {
         look.kind = Look::Kind::Creature;
         look.displayId = display;
@@ -262,7 +270,7 @@ std::optional<std::string> LookResolver::bonesModel(std::uint8_t race, std::uint
 std::expected<world::CharacterLook, std::string> LookResolver::resolve(const Look& look,
                                                                        const world::CharacterLibrary& library) {
     switch (look.kind) {
-    case Look::Kind::Character: return library.character(look.character, look.equipment);
+    case Look::Kind::Character: return library.character(look.character, look.equipment, look.sheathState);
     case Look::Kind::Creature: return library.creature(look.displayId);
     case Look::Kind::Model: { // its textures come with the model
         world::CharacterLook model;

@@ -55,6 +55,9 @@ struct Equipment {
     // these as bytes through its visible-item struct (0x00758D30/0x00758D80) when it chooses a melee
     // swing animation (0x00755130). 0 means the slot has no item record (T-0459).
     std::array<std::uint8_t, kEquipmentSlots> itemClasses{}, itemSubclasses{};
+    // Item.dbc sheathe type (@28), or the item cache record's @0x198 (0x00758F50): the client reads it for every
+    // visible item, including the ranged slot (17), and passes it to the weapon attachment (0x004EACD0).
+    std::array<std::uint8_t, kEquipmentSlots> sheatheTypes{};
     // The four bag slots (19..22); the last whose display has a model hangs on the back as the quiver or ammo
     // pouch (the character screen's, orig: 0x004E3CD0 -> 0x004F2640 component slot 11). Empty in the world.
     std::array<std::uint32_t, 4> bagDisplayIds{};
@@ -63,6 +66,7 @@ struct Equipment {
     [[nodiscard]] std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
     [[nodiscard]] std::uint8_t itemClass(EquipmentSlot s) const { return itemClasses[std::to_underlying(s)]; }
     [[nodiscard]] std::uint8_t itemSubclass(EquipmentSlot s) const { return itemSubclasses[std::to_underlying(s)]; }
+    [[nodiscard]] std::uint8_t sheatheType(EquipmentSlot s) const { return sheatheTypes[std::to_underlying(s)]; }
 
     bool operator==(const Equipment&) const = default;
 };
@@ -119,7 +123,7 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& dressed, std::uint8_t 
 std::string capeTexture(const Dressed& dressed);
 
 // M2 attachment point ids (the M2 attachment table's `id`; wowdev names). The sheathed points by
-// sheathe type are in docs/re/character.md (not drawn yet, T-0076).
+// sheathe type are in docs/re/character.md; only the main-hand type 3 point is drawn so far (T-0076).
 enum class AttachmentPoint : std::uint8_t {
     Shield = 0,
     HandRight = 1, // main hand
@@ -127,7 +131,8 @@ enum class AttachmentPoint : std::uint8_t {
     ShoulderRight = 5,
     ShoulderLeft = 6,
     Helm = 11,
-    Quiver = 26, // orig: 0x004EF3B0
+    Quiver = 26,           // orig: 0x004EF3B0
+    SheathedMainType3 = 32, // orig: FUN_004EACD0, slot 15, sheathe type 3
 };
 
 // A model hung on the character: M2 attachment point, model path, its texture (type 2).
@@ -143,13 +148,17 @@ struct HeldItems {
     const ItemDisplay* offHand = nullptr;
     bool offHandIsShield = false;
     const ItemDisplay* quiver = nullptr; // a bag with a model (Equipment::bagDisplayIds)
+    // UNIT_FIELD_BYTES_2 byte 0: 0 sheathed, 1 melee drawn, 2 ranged drawn (0x0073F660, 0x00736D30). 1 keeps the
+    // character screen's weapons in hand; only state 0 with a main-hand sheathe type 3 is placed so far.
+    std::uint8_t sheathState = 1;
+    std::uint8_t mainHandSheatheType = 0; // Item.dbc @28 / item cache @0x198 (0x00758F50)
 };
 
 // The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands
 // (a shield on its own point) and the quiver on the back as the character select shows them. `racePrefix` is ChrRaces'
 // client prefix ("Hu"). orig: helm path FUN_004E7800, shoulders FUN_004EF4B0/FUN_004EF840, quiver 0x004EF250/0x004EF3B0
 // ("Quiver\\" + model 0 on point 26, its texture 0), weapons FUN_004EACD0 (whose sheathed attachment ids by sheathe
-// type are documented in docs/re/character.md, not used yet).
+// type are documented in docs/re/character.md; T-0076 uses the main-hand type 3 point when sheathed).
 std::vector<ItemModel> equipmentModels(const Dressed& dressed, const HeldItems& held, std::string_view racePrefix,
                                        std::uint8_t gender);
 

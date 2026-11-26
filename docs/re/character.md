@@ -172,10 +172,24 @@ is texture type 2.
   scalp cap), facial groups 1/2/3 (→ x01), ears (→ 701), groups 16/17 (→ x01).
 - Shoulders (`FUN_004EF4B0`, attached by `FUN_004EF840`): model 0 + texture 0 on point **6**, model 1 +
   texture 1 on point **5**, under `Shoulder\`.
-- Weapons (`FUN_004EACD0`, `Weapon\`; a shield uses `Shield\` and point 0). In hand: main hand point 1,
-  off hand 2. Sheathed, by Item.dbc sheathe type: main hand 1→26, 2→30, 3→32, 4→28; off hand (and ranged)
-  1→27, 2→31, 3→33, 4→28. openwow draws them in hand, as the character select does; sheathing in the world
-  is not done yet.
+- Weapons (`FUN_004EACD0` 0x004EACD0, `Weapon\`; a shield uses `Shield\` and point 0). In hand: main hand point 1,
+  off hand 2. Sheathed, by sheathe type (the visible item's `+5`, from the item cache via 0x00758F50, else
+  Item.dbc `+0x1C`): main hand 1→26, 2→30, 3→32, 4→28; off hand 1→27, 2→31, 3→33, 4→28. Slot 17 uses the off-hand
+  table unless the item's inventory type is 25/26 (`param_7` in `FUN_004EACD0` jumps to the main-hand branch):
+  a bow or gun in hand hangs on point 1, and sheathed uses 26/30/32/28, not 27/31/33/28. The earlier wording
+  "off hand (and ranged)" applied only to non-bow/gun items in slot 17.
+- **Sheath state** (`UNIT_FIELD_BYTES_2` byte 0, unit-field block `+0x1D0`): 0 sheathed, 1 melee drawn, 2 ranged
+  drawn. `CGUnit_C_Ctor` 0x0073F660 copies the byte into `CGUnit_C +0x2D7`; the field callback at `0x00741D00`
+  (`0x00737AA0`) sends it through `0x00736D30`, which sets `+0x2D7` and calls the weapon refresh `0x0072DBC0`
+  (slots 15/16/17 through `Player_ApplyVisibleItem` 0x006E08C0). For state 0 every weapon uses its sheathed
+  point; state 2 sheaths the melee weapons while the ranged one is drawn. The client's field block starts after
+  the six object dwords, so update-field index `0x7A` maps to `0x7A*4 - 0x18 = 0x1D0` (byte 1 `+0x1D1` is PvP,
+  byte 3 `+0x1D3` the shapeshift form).
+- **openwow (T-0076, first narrow case):** `LookResolver::visibleEquipment` reads the item entry of every visible
+  slot, including 17, and `Look::sheathState` carries byte 0. With sheath state 0 and a main-hand sheathe type 3
+  (Worn Dagger, entry 2092, display 6442, sheath 3), `equipmentModels` hangs the dagger on point **32** instead of
+  in hand. Other sheathe types, the off hand and the ranged slot still use the character screen's placement;
+  extending them needs the same explicit evidence from `FUN_004EACD0`.
 
 Verified against the original's character select (Owbot): the rogue starting gear (shirt 9906, legs 9913,
 feet 9915, daggers 6442 in both hands), and with a hood (15339), shoulders (20715) and a cape (23061) added

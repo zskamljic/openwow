@@ -106,9 +106,12 @@ public:
 
     // Player-style character. Unknown style/colour values fall back to 0 (as the client does
     // for invalid customisations) and are logged.
-    // `equipment` adds worn items: textures, geosets and the cape (equipment.hpp).
+    // `equipment` adds worn items: textures, geosets and the cape (equipment.hpp). `sheathState` is
+    // UNIT_FIELD_BYTES_2 byte 0 (0 sheathed, 1 melee drawn, 2 ranged drawn); the character screen keeps
+    // its default of 1, so its weapons stay in hand.
     std::expected<CharacterLook, std::string> character(const CharacterAppearance& a,
-                                                        const Equipment& equipment = {}) const;
+                                                        const Equipment& equipment = {},
+                                                        std::uint8_t sheathState = 1) const;
     // Creature by CreatureDisplayInfo id (humanoid NPCs via CreatureDisplayInfoExtra).
     std::expected<CharacterLook, std::string> creature(std::uint32_t displayId) const;
     // Model of a race/gender: "Character\<ClientFileString>\<Male|Female>\<..>.m2".
@@ -127,8 +130,8 @@ private:
     // and the worn items' textures, attachments, geosets and cape.
     void raceCollision(const CharacterAppearance& a, CharacterLook& look) const;
     std::expected<void, std::string> bodyTextures(const CharacterAppearance& a, CharacterLook& look) const;
-    void dress(const CharacterAppearance& a, const Equipment& equipment, CharacterLook& look,
-               GeosetSelection& geosets) const;
+    void dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
+               CharacterLook& look, GeosetSelection& geosets) const;
 
     using CharSectionsTable = db::DbcStore<db::schema::CharSections>;
     using HairGeosetsTable = db::DbcStore<db::schema::CharHairGeosets>;

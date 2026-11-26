@@ -252,7 +252,14 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::ShoulderRight, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
     }
     if (held.mainHand != nullptr) {
-        add(AttachmentPoint::HandRight, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
+        // orig: FUN_004EACD0 (0x004EACD0), slot 15: hand point 1, but a sheathed weapon with sheathe type 3 hangs
+        // on point 0x20 (32). Sheath state 0 means fully sheathed (UNIT_FIELD_BYTES_2 byte 0; 0x0073F660,
+        // 0x00736D30, 0x0072DBC0). Only this one case is reimplemented: the other sheathe types, the off hand
+        // and the ranged slot are left as the character screen draws them (T-0076).
+        const AttachmentPoint point = (held.sheathState == 0 && held.mainHandSheatheType == 3)
+                                          ? AttachmentPoint::SheathedMainType3
+                                          : AttachmentPoint::HandRight;
+        add(point, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
     }
     if (held.quiver != nullptr) {
         add(AttachmentPoint::Quiver, "Quiver", held.quiver->models[0], held.quiver->modelTextures[0]);

@@ -182,6 +182,28 @@ TEST_CASE("equipment: helm, shoulder and weapon models") {
     CHECK(models[4].texture.empty());
 }
 
+// Worn Dagger (entry 2092, display 6442, sheathe type 3 in Item.dbc and the captured item query,
+// tests/item_query_test.cpp). orig: FUN_004EACD0 slot 15, sheathe type 3 -> point 0x20 (32); the sheath
+// state is UNIT_FIELD_BYTES_2 byte 0, 0 = sheathed (0x0073F660 / 0x00736D30 / 0x0072DBC0).
+TEST_CASE("equipment: a sheathed Worn Dagger hangs on point 32") {
+    ItemDisplay dagger;
+    dagger.models[0] = "Knife_1H_Dagger_A_01.mdx";
+    dagger.modelTextures[0] = "Knife_1H_Dagger_A_01Tex";
+    HeldItems held{
+        .mainHand = &dagger,
+        .sheathState = 0,
+        .mainHandSheatheType = 3,
+    };
+    const auto sheathed = equipmentModels(Dressed{}, held, "Hu", 0);
+    REQUIRE(sheathed.size() == 1);
+    CHECK(sheathed[0].attachment == AttachmentPoint::SheathedMainType3);
+    CHECK(std::to_underlying(sheathed[0].attachment) == 32);
+    CHECK(sheathed[0].model == "Item\\ObjectComponents\\Weapon\\Knife_1H_Dagger_A_01.mdx");
+
+    held.sheathState = 1; // melee drawn: the character screen's hand point 1
+    CHECK(equipmentModels(Dressed{}, held, "Hu", 0)[0].attachment == AttachmentPoint::HandRight);
+}
+
 // orig: 0x004EF250 / 0x004EF3B0: "Item\ObjectComponents\Quiver\" + the display's model 0 on point 26, its texture 0.
 // NOLINTBEGIN(readability-trailing-comma) doctest's CHECK expansion of a string comparison
 TEST_CASE("equipment: a quiver hangs on the back") {

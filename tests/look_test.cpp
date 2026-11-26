@@ -240,6 +240,43 @@ TEST_CASE("look: a visible item's display comes from the item cache, else Item.d
     CHECK(again == after);
 }
 
+// Worn Dagger (entry 2092): sheath 3 from the item cache (0x00758F50, record +0x198). The client asks for the
+// entry of every slot, 17 included (Player_GetVisibleItem 0x006E04D0 / Player_ApplyVisibleItem 0x006E08C0);
+// the sheath state is UNIT_FIELD_BYTES_2 byte 0 (0x0073F660).
+TEST_CASE("look: item entries carry the sheathe type, including ranged slot 17, and the sheath state") {
+    const ow::vfs::FileSystem empty;
+    const ow::db::Database db(empty);
+    const LookResolver looks(db);
+
+    ow::net::ItemStats dagger;
+    dagger.displayId = 6442;
+    dagger.inventoryType = 21;
+    dagger.sheath = 3;
+    const auto items = [&](std::uint32_t entry) -> const ow::net::ItemStats* {
+        return entry == 2092 ? &dagger : nullptr;
+    };
+    auto p = player();
+    p.applyValues({{visibleItem(15), 2092}, {visibleItem(17), 2092}, {uf::UNIT_FIELD_BYTES_2, 0x00000300}});
+    const auto look = looks.of(p, items);
+    REQUIRE(look.kind == Look::Kind::Character);
+    CHECK(look.itemEntries[15] == 2092);
+    CHECK(look.itemEntries[17] == 2092);
+    CHECK(look.equipment.sheatheTypes[15] == 3);
+    CHECK(look.equipment.sheatheTypes[17] == 3);
+    CHECK(look.sheathState == 0); // fully sheathed, not the PvP / form bytes
+
+    p.applyValues({{uf::UNIT_FIELD_BYTES_2, 0x00000301}}); // melee drawn
+    const auto drawn = looks.of(p, items);
+    CHECK(drawn.sheathState == 1);
+    CHECK(drawn.equipment == look.equipment);
+
+    // A slot whose entry did not change keeps the sheathe type it was applied with.
+    auto kept = drawn;
+    kept.equipment.sheatheTypes[15] = 0;
+    LookResolver::keepAppliedItems(kept, look);
+    CHECK(kept.equipment.sheatheTypes[15] == 3);
+}
+
 TEST_CASE("model look: a DressUpModel copy's TryOn and Undress override only its own slots") {
     const ow::vfs::FileSystem empty;
     const ow::db::Database db(empty);

@@ -291,8 +291,8 @@ void CharacterLibrary::applyHairGeosets(GeosetSelection& geosets, const Characte
 }
 
 // Worn items (equipment.hpp): textures over the skin, geosets, cape.
-void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equipment, CharacterLook& look,
-                             GeosetSelection& geosets) const {
+void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
+                             CharacterLook& look, GeosetSelection& geosets) const {
     std::array<std::optional<ItemDisplay>, kComponentSlots> items;
     Dressed dressed;
     for (std::size_t s = 0; s < kEquipmentSlots; ++s) {
@@ -307,7 +307,9 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     }
     // Weapons hang on the hands, the quiver on the back (no body component slot).
     const HeldDisplays held = heldDisplays(m_itemDisplay, equipment);
-    const HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
+    HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
+    hands.sheathState = sheathState;
+    hands.mainHandSheatheType = equipment.sheatheType(EquipmentSlot::MainHand);
     if (const auto race = m_races.find(a.race)) {
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
         // orig: 0x004F24D0 sets component flag 0x10 from the race's flag 0x2 (Tauren, Troll, Draenei).
@@ -330,7 +332,8 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
 }
 
 std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a,
-                                                                      const Equipment& equipment) const {
+                                                                      const Equipment& equipment,
+                                                                      std::uint8_t sheathState) const {
     auto model = raceModel(a.race, a.gender);
     if (!model) {
         return std::unexpected(model.error());
@@ -343,7 +346,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::character(const Char
     }
     GeosetSelection geosets = GeosetSelection::naked();
     applyHairGeosets(geosets, a);
-    dress(a, equipment, look, geosets);
+    dress(a, equipment, sheathState, look, geosets);
 
     look.geosets = geosets;
     return look;
