@@ -82,7 +82,8 @@ unmasked; that is the two-texture part of the login background's excessive brigh
 ## Implemented scope (T-0299)
 
 Only `Mod_Mod2x` with: global flag `0x8`, `textureCount == 2`, both texture types `0` (no per-instance
-replacement), both uv mappings `0`/`1` (no env map) and no second-layer texture transform. Everything else
+replacement), the first layer at uv0 and the second at uv1 exactly (no inverse mapping or env map) and no
+second-layer texture transform. Everything else
 keeps the one-texture path; the selection helper returns `nullopt` rather than guessing. The second UV is
 carried from the M2's `uv1` vertex attribute to the fragment shader (no second transform), and the combiner
 and second sampler slot are packed into the unused high 16 bits of the first two push-constant `ivec`s so

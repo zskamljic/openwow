@@ -112,7 +112,7 @@ std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2, 
     const int uvFirst = lookup(m2.texCoordLookup, b.textureCoordComboIndex);
     const int uvSecond = lookup(m2.texCoordLookup, std::size_t{b.textureCoordComboIndex} + 1);
     const int transformSecond = lookup(m2.textureTransformLookup, std::size_t{b.textureTransformComboIndex} + 1);
-    if (first < 0 || second < 0 || uvFirst < 0 || uvFirst > 1 || uvSecond < 0 || uvSecond > 1 || transformSecond >= 0 ||
+    if (first < 0 || second < 0 || uvFirst != 0 || uvSecond != 1 || transformSecond >= 0 ||
         std::cmp_greater_equal(first, m2.textures.size()) || std::cmp_greater_equal(second, m2.textures.size()) ||
         m2.textures[static_cast<std::size_t>(first)].type != 0 ||
         m2.textures[static_cast<std::size_t>(second)].type != 0) {

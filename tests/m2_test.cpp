@@ -51,6 +51,8 @@ TEST_CASE("m2: two-texture Mod_Mod2x selection (T-0299)") {
     m.textureTransformLookup = {-1, -1};
     m.texCoordLookup = {0, -1};
     CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    m.texCoordLookup = {1, 0}; // the BLS samples tex0 at texcoord[0] and tex1 at texcoord[1]
+    CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
     m.texCoordLookup = {0, 1};
     m.materials[0].blendMode = 0; // the client forces layer 0 to Opaque here
     CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
