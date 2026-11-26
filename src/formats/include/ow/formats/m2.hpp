@@ -41,7 +41,9 @@ struct M2Sequence {
     std::uint32_t duration = 0;  // ms
     float moveSpeed = 0;
     std::uint32_t flags = 0; // 0x20 data in the .m2 (otherwise in an .anim file), 0x40 alias of aliasNext
-    std::int16_t frequency = 0;
+    // The client's selector (0x00826E60) compares rand() to the whole dword at +0x10: the documented
+    // uint16 frequency followed by one pad word. Both are zero except for the weight on real models.
+    std::uint32_t frequency = 0;
     std::uint32_t replayMin = 0, replayMax = 0;
     std::uint32_t blendTime = 0;
     std::array<float, 6> bounds{}; // min xyz, max xyz: the model's extent over this sequence

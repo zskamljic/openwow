@@ -13,6 +13,21 @@
 
 namespace ow::world {
 
+// Which member of an animation's variationNext chain plays. `sequence` is the mapped M2 sequence index;
+// `index` is the number of links walked, stored as the animation's playback "frame" by the client
+// (CM2Model's animation record +0x94). orig: CM2Model_ChooseSequenceVariation @ 0x00826E60.
+struct SequenceVariation {
+    std::size_t sequence = 0;
+    std::uint16_t index = 0;
+};
+
+// Weighted pick over `sequence` and its variationNext links: each sequence's frequency is a bucket out
+// of the client's 32768-sided rand(). A roll past the last bucket leaves the base sequence selected
+// (the client returns without writing its out sequence). orig: 0x00826E60, called from 0x00831FC0
+// and 0x00832AB0. `roll` is in [0, 0x7FFF].
+[[nodiscard]] SequenceVariation chooseSequenceVariation(const formats::M2Model& model, std::size_t sequence,
+                                                        std::uint32_t roll);
+
 class UnitAnimator {
 public:
     enum class KeyStatus : std::uint8_t {
@@ -24,6 +39,7 @@ public:
     struct Pending {
         std::uint16_t animation = 0;
         std::size_t index = 0; // the sequence (not the data sequence: its blend time)
+        std::uint16_t variation = 0;
         bool loop = true;
         float rate = 1.0f;
     };
@@ -37,12 +53,14 @@ public:
     [[nodiscard]] std::pair<std::uint16_t, std::uint16_t> swingAnimations() const;
 
     // Requests an animation. If already playing this animation, updates loop and rate without resetting
-    // time or blend. Falls back to Stand (0) if animationId is missing from the model.
+    // time or blend. Falls back to Stand (0) if animationId is missing from the model. A new request picks
+    // a variationNext member by frequency (orig: 0x00826E60); tests can supply the exact rand() roll.
     // If checkKey is supplied, it is called with the resolved data sequence. If checkKey returns Pending,
     // the request is kept in pending until startPending() is called. If checkKey returns Failed, returns false.
     // Returns true if animationId was found in the model; false if fallback was used or neither was found.
     bool setAnimation(std::uint16_t animationId, bool loop = true, float rate = 1.0f,
-                      std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt);
+                      std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt,
+                      std::optional<std::uint32_t> variationRoll = std::nullopt);
 
     [[nodiscard]] bool hasPending() const { return m_pending.has_value(); }
     [[nodiscard]] const std::optional<Pending>& pending() const { return m_pending; }
@@ -58,6 +76,7 @@ public:
         return m_anim ? std::optional(m_anim->animation) : std::nullopt;
     }
     [[nodiscard]] std::size_t sequence() const { return m_anim ? m_anim->sequence : 0; }
+    [[nodiscard]] std::uint16_t variation() const { return m_anim ? m_anim->variation : 0; }
     [[nodiscard]] double time() const { return m_anim ? m_anim->time : 0.0; }
     [[nodiscard]] bool isLooping() const { return m_anim && m_anim->loop; }
     [[nodiscard]] float rate() const { return m_anim ? m_anim->rate : 1.0f; }
@@ -70,12 +89,14 @@ public:
     [[nodiscard]] std::optional<AnimBlend> animBlend(std::uint64_t globalMs) const;
 
 private:
-    void startAnimation(std::uint16_t animationId, std::size_t index, bool loop, float rate);
+    void startAnimation(std::uint16_t animationId, std::size_t index, std::uint16_t variation, bool loop, float rate);
+    [[nodiscard]] std::uint32_t nextVariationRoll();
 
     struct Anim {
         std::uint16_t animation = 0;
-        std::size_t sequence = 0; // data sequence
-        double time = 0.0;        // ms into it
+        std::size_t sequence = 0;    // data sequence
+        std::uint16_t variation = 0; // links walked from the mapped sequence (the client's +0x94 frame)
+        double time = 0.0;           // ms into it
         bool loop = true;
         float rate = 1.0f;
         std::size_t fromSequence = 0; // cross-fade source
@@ -86,6 +107,7 @@ private:
     const formats::M2Model* m_model = nullptr;
     std::optional<Anim> m_anim;
     std::optional<Pending> m_pending;
+    std::uint32_t m_variationSeed = 1; // orig: MSVC rand's LCG at 0x0088B867; per-unit state, no shared RNG
 };
 
 } // namespace ow::world

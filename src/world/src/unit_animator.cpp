@@ -24,8 +24,41 @@ std::pair<std::uint16_t, std::uint16_t> UnitAnimator::swingAnimations() const {
     return {0, 0};
 }
 
+SequenceVariation chooseSequenceVariation(const formats::M2Model& model, std::size_t sequence, std::uint32_t roll) {
+    // orig: 0x00826E60. Frequencies are unsigned dword weights; HumanMale's Stand chain is 9830/2184/2184/18569,
+    // which fills rand()'s whole [0, 0x7FFF] range. A roll past every bucket returns without changing the
+    // out sequence (only its link count), so keep the base here too. The count bounds a malformed cycle
+    // the client would loop on forever.
+    const std::size_t base = sequence;
+    std::size_t current = sequence;
+    std::uint32_t links = 0;
+    while (current < model.sequences.size() && links <= model.sequences.size()) {
+        const auto& seq = model.sequences[current];
+        const std::uint32_t frequency = seq.frequency;
+        if (roll < frequency) {
+            return {.sequence = current, .index = static_cast<std::uint16_t>(links)};
+        }
+        roll -= frequency;
+        const auto next = seq.variationNext;
+        ++links;
+        if (next < 0 || static_cast<std::size_t>(next) >= model.sequences.size()) {
+            break;
+        }
+        current = static_cast<std::size_t>(next);
+    }
+    return {.sequence = base, .index = static_cast<std::uint16_t>(links)};
+}
+
+std::uint32_t UnitAnimator::nextVariationRoll() {
+    // orig: MSVC rand @ 0x0088B867 (0x343FD / 0x269EC3, top 15 bits). The client seeds its CRT once;
+    // our animators carry their own state so parallel instances cannot race on a shared generator.
+    m_variationSeed = m_variationSeed * 0x343FDu + 0x269EC3u;
+    return (m_variationSeed >> 16) & 0x7FFFu;
+}
+
 bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate,
-                                std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey) {
+                                std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey,
+                                std::optional<std::uint32_t> variationRoll) {
     if (m_model == nullptr) {
         return false;
     }
@@ -44,12 +77,17 @@ bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate
         return false;
     }
 
+    // Client order (0x00831FC0): map the animation id, then pick a variationNext member by
+    // frequency, then load that sequence's keys (aliases resolved inside the loader).
+    const auto variation = chooseSequenceVariation(*m_model, *index, variationRoll.value_or(nextVariationRoll()));
+
     if (checkKey) {
-        const auto status = (*checkKey)(m_model->dataSequence(*index));
+        const auto status = (*checkKey)(m_model->dataSequence(variation.sequence));
         if (status == KeyStatus::Pending) {
             m_pending = Pending{
                 .animation = animationId,
-                .index = *index,
+                .index = variation.sequence,
+                .variation = variation.index,
                 .loop = loop,
                 .rate = rate,
             };
@@ -61,11 +99,12 @@ bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate
     }
 
     m_pending.reset();
-    startAnimation(animationId, *index, loop, rate);
+    startAnimation(animationId, variation.sequence, variation.index, loop, rate);
     return found;
 }
 
-void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, bool loop, float rate) {
+void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, std::uint16_t variation, bool loop,
+                                  float rate) {
     if (m_model == nullptr) {
         return;
     }
@@ -73,6 +112,7 @@ void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, 
     Anim next{
         .animation = animationId,
         .sequence = seq,
+        .variation = variation,
         .loop = loop,
         .rate = rate,
     };
@@ -92,7 +132,7 @@ bool UnitAnimator::startPending() {
     }
     const auto p = *m_pending;
     m_pending.reset();
-    startAnimation(p.animation, p.index, p.loop, p.rate);
+    startAnimation(p.animation, p.index, p.variation, p.loop, p.rate);
     return true;
 }
 

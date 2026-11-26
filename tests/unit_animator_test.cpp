@@ -291,3 +291,76 @@ TEST_CASE("animation map: the client's flying variants keep their behaviour" * d
     CHECK(map.behaviorId(119) == 119); // StealthWalk
     CHECK(map.behaviorId(9999) == ow::world::kNoBehavior);
 }
+
+namespace {
+
+// HumanMale.M2's Stand chain: indices 0, 22, 23, 136 in the file, compacted here. The weights at +0x10
+// (9830, 2184, 2184, 18569) partition rand()'s [0, 0x7FFF] range; +0x3C links them in that order.
+M2Model makeStandChain() {
+    M2Model m;
+    m.sequences.push_back(M2Sequence{.id = 0, .duration = 2667, .frequency = 9830, .variationNext = 1});
+    m.sequences.push_back(M2Sequence{.id = 0, .duration = 2667, .frequency = 2184, .variationNext = 2});
+    m.sequences.push_back(M2Sequence{.id = 0, .duration = 2500, .frequency = 2184, .variationNext = 3});
+    m.sequences.push_back(M2Sequence{.id = 0, .duration = 2667, .frequency = 18569, .variationNext = -1});
+    m.sequenceLookup.push_back(0);
+    return m;
+}
+
+} // namespace
+
+TEST_CASE("stand variations: the client's frequency buckets over HumanMale's chain") {
+    // orig: CM2Model_ChooseSequenceVariation @ 0x00826E60. Read from HumanMale.M2 at sequence offset
+    // 0x150, 64-byte stride; the same numbers are in docs/re/animation-variations.md.
+    const auto m = makeStandChain();
+    const auto pick = [&](std::uint32_t roll) { return chooseSequenceVariation(m, 0, roll); };
+    CHECK(pick(9829).sequence == 0);
+    CHECK(pick(9829).index == 0);
+    CHECK(pick(9830).sequence == 1);
+    CHECK(pick(9830).index == 1);
+    CHECK(pick(12013).sequence == 1);
+    CHECK(pick(12014).sequence == 2);
+    CHECK(pick(12014).index == 2);
+    CHECK(pick(14197).sequence == 2);
+    CHECK(pick(14198).sequence == 3);
+    CHECK(pick(14198).index == 3);
+    CHECK(pick(32766).sequence == 3);
+    // rand() can return 0x7FFF, one past the last bucket; the client leaves its out sequence at the base.
+    CHECK(pick(32767).sequence == 0);
+    CHECK(pick(32767).index == 4);
+}
+
+TEST_CASE("stand variations: the selector compares the whole dword at +0x10") {
+    M2Model m;
+    m.sequences.push_back(M2Sequence{.frequency = 10u + (5u << 16), .variationNext = -1});
+    CHECK(chooseSequenceVariation(m, 0, 10).index == 0);
+    CHECK(chooseSequenceVariation(m, 0, 0x00050009).index == 0);
+    CHECK(chooseSequenceVariation(m, 0, 0x0005000a).index == 1); // no bucket: base, but one link walked
+
+    // A malformed zero-weight self-link would hang the client; our link count bounds it.
+    m.sequences[0].frequency = 0;
+    m.sequences[0].variationNext = 0;
+    CHECK(chooseSequenceVariation(m, 0, 0).index == 2);
+}
+
+TEST_CASE("unit animator: the chosen Stand variation plays") {
+    const auto m = makeStandChain();
+    UnitAnimator animator(m);
+    REQUIRE(animator.setAnimation(0, true, 1.0f, std::nullopt, 12014));
+    CHECK(animator.sequence() == 2);
+    CHECK(animator.variation() == 2);
+    CHECK(animator.duration() == 2500);
+}
+
+TEST_CASE("unit animator: a pending variation keeps its link count") {
+    const auto m = makeStandChain();
+    UnitAnimator animator(m);
+    const bool found =
+        animator.setAnimation(0, true, 1.0f, [](std::size_t) { return UnitAnimator::KeyStatus::Pending; }, 9830);
+    CHECK(found);
+    REQUIRE(animator.pending().has_value());
+    CHECK(animator.pending()->index == 1);
+    CHECK(animator.pending()->variation == 1);
+    REQUIRE(animator.startPending());
+    CHECK(animator.sequence() == 1);
+    CHECK(animator.variation() == 1);
+}

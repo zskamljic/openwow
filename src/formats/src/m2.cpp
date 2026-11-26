@@ -592,7 +592,8 @@ std::expected<void, std::string> readSequences(M2Model& m, std::span<const std::
         q.duration = core::readAt<std::uint32_t>(d, o + 4);
         q.moveSpeed = core::readAt<float>(d, o + 8);
         q.flags = core::readAt<std::uint32_t>(d, o + 12);
-        q.frequency = core::readAt<std::int16_t>(d, o + 16);
+        // orig: 0x00826E60 reads the whole dword at +0x10 as an unsigned weight against rand().
+        q.frequency = core::readAt<std::uint32_t>(d, o + 16);
         q.replayMin = core::readAt<std::uint32_t>(d, o + 20);
         q.replayMax = core::readAt<std::uint32_t>(d, o + 24);
         q.blendTime = core::readAt<std::uint32_t>(d, o + 28);
