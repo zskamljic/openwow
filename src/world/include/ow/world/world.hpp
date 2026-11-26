@@ -23,6 +23,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <expected>
 #include <map>
 #include <memory>
@@ -186,6 +187,9 @@ public:
     void setLightParamsSlot(std::optional<std::size_t> slot) {
         m_lightParamsSlot = slot && *slot < 8 ? slot : std::nullopt;
     }
+    // Weather intensity from SMSG_WEATHER (the client's *0x00D38B88): fades the map's default light's storm params
+    // into its clear ones (orig: DayNight_UpdateLight 0x007F3230). 0 is clear weather.
+    void setWeatherIntensity(float intensity) noexcept { m_weatherIntensity = std::clamp(intensity, 0.0f, 1.0f); }
     // A fog in place of the light's outdoor fog (a ScreenEffect row's, type 2); a WMO's fog still blends over it.
     // nullopt puts the light's back (orig: DayNight_OverrideFog/RestoreFog @ 0x007ED870/0x007ED820).
     void setFogOverride(std::optional<FogOverride> fog) { m_fogOverride = fog; }
@@ -402,6 +406,7 @@ private:
     std::vector<GxPointLight> m_lightCandidates;                         // both sets, for nearestPointLights
     LightState m_drawnLight;                                             // drawnLight
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
+    float m_weatherIntensity = 0.0f;                                     // setWeatherIntensity
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight
     struct EntityLink {

@@ -94,12 +94,14 @@ public:
     std::optional<std::uint32_t> mapId(std::string_view directory) const;
 
     // Light at a world position on `mapId` at `timeOfDay` in [0, 1) (0 = midnight): the lights around `position`
-    // blended with their clear-weather params (slot 0). With `paramsSlot` (0..7; a ScreenEffect row's, the ghost's 4)
-    // the colours, fog and cloud density come from the map's default light's params in that slot instead, unblended,
-    // when it has a row there; the glow and the water stay the blended ones (orig: 0x007F3230 with
-    // DayNight_SetLightParamsSlot's *0x00D38B58, docs/re/lighting.md "Light params slots").
+    // blended with their clear-weather params (slot 0). `weatherIntensity` (SMSG_WEATHER, the client's
+    // *0x00D38B88) fades the map's default light's storm params (slot 2) into the clear one before the local lights
+    // are blended (orig: DayNight_UpdateLight 0x007F3230 -> FUN_007EC220 0x007EC220). With `paramsSlot` (0..7; a
+    // ScreenEffect row's, the ghost's 4) the colours, fog and cloud density come from the map's default light's
+    // params in that slot instead, unblended, when it has a row there; the glow and the water stay the blended ones
+    // (DayNight_SetLightParamsSlot's *0x00D38B58, docs/re/lighting.md "Light params slots").
     LightState evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
-                        std::optional<std::size_t> paramsSlot = std::nullopt) const;
+                        std::optional<std::size_t> paramsSlot = std::nullopt, float weatherIntensity = 0.0f) const;
     // One LightParams row's light at `timeOfDay` (0..1); nullopt when there is no such row.
     std::optional<LightState> params(std::uint32_t paramsId, float timeOfDay) const;
 

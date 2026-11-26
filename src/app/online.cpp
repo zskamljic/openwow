@@ -64,6 +64,14 @@ template <typename Shown> void logStandState(std::uint64_t guid, const Shown& sh
 // The unit's pitch, CMovement +0x24 (vtable +0x14C), from its last MovementInfo; 0 when that carried none.
 float unitPitch(const object::Object& o) { return o.movement() ? o.movement()->pitch.value_or(0.0f) : 0.0f; }
 
+// SMSG_WEATHER's intensity is what the original feeds to DayNight_UpdateLight: 0x007F3920 multiplies it by
+// _kSkyShapeB (4.0) into *0x00D38B88 and clamps it to 1. Clear weather has no packet. The rain packet here
+// carries 0.333..., which the original turns into a full fade.
+float weatherIntensity(const client::Session& session) {
+    const auto& weather = session.worldStateInfo().weather;
+    return weather ? weather->intensity * 4.0f : 0.0f;
+}
+
 // orig: the chooser's fallback 0x0071E340: SwimIdle, StealthStand, Hover or Stand. A passenger seated with a ride
 // animation keeps it (`seatAnimation`, placeVehicleSeat's); a JumpEnd or a Settle keeps playing: the animation last
 // set (`shown`) stays, so the model is not asked again.
@@ -1051,6 +1059,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     };
     scene.setScreenEffect(
         playerScreenEffect(screen, [book](std::uint32_t id) { return book != nullptr ? book->find(id) : nullptr; }));
+    world->setWeatherIntensity(weatherIntensity(session));
     if (!session.ghost() && session.dead()) {
         player->setCombat(false, 0);
     }

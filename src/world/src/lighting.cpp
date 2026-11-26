@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace ow::world {
 namespace {
@@ -23,6 +24,45 @@ constexpr std::uint32_t kDayHalfMinutes = 2880;
 constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
 
 glm::vec3 unpackColor(std::uint32_t c) { return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f; }
+
+// The client stores each band colour as a CImVector byte. Its weather fade (CImVector_Fade 0x006ACC50) works on
+// those bytes, so convert back and round the same way as its x87 fistp before blending.
+std::uint8_t colorByte(float c) {
+    return static_cast<std::uint8_t>(std::clamp(std::nearbyint(c * 255.0f), 0.0f, 255.0f));
+}
+
+// orig: CImVector_Fade @ 0x006ACC50: each rgb byte += ((to - from) * alpha) >> 8; alpha 255 copies `to` exactly.
+std::uint8_t fadeColorByte(std::uint8_t from, std::uint8_t to, int alpha) {
+    if (alpha >= 255) {
+        return to;
+    }
+    const int delta = (static_cast<int>(to) - static_cast<int>(from)) * alpha;
+    return static_cast<std::uint8_t>((static_cast<int>(from) + (delta >> 8)) & 0xFF);
+}
+
+// orig: FUN_007EC220 @ 0x007EC220, applied to the default light's share before the local lights are added. The
+// colours go through CImVector_Fade's byte operation; fog/scalar, glow and water alpha use a float mix. The fade
+// never touches +8 (SkyTop) and cloud density (+0x5C) is not part of the call at all.
+void fadeWeather(LightState& out, const LightState& clear, const LightState& storm, float weight, int alpha) {
+    for (std::size_t b = 0; b < kLightColorCount; ++b) {
+        if (b == std::to_underlying(LightColor::SkyTop)) {
+            continue; // no CImVector_Fade call for +8 in 0x007EC220's disassembly
+        }
+        for (int c = 0; c < 3; ++c) {
+            const auto from = colorByte(clear.colors[b][c]);
+            const auto to = colorByte(storm.colors[b][c]);
+            out.colors[b][c] +=
+                (static_cast<float>(fadeColorByte(from, to, alpha)) - static_cast<float>(from)) / 255.0f * weight;
+        }
+    }
+    const float t = static_cast<float>(alpha) / 255.0f * weight;
+    out.fogEnd += (storm.fogEnd - clear.fogEnd) * t;
+    out.fogStart += (storm.fogStart - clear.fogStart) * t;
+    out.glow += (storm.glow - clear.glow) * t;
+    for (std::size_t k = 0; k < out.waterAlpha.size(); ++k) {
+        out.waterAlpha[k] += (storm.waterAlpha[k] - clear.waterAlpha[k]) * t;
+    }
+}
 
 // Keyframe interpolation over a circular day. Returns {index a, index b, t}.
 struct Lerp {
@@ -247,7 +287,9 @@ LightState LightSystem::evaluateParams(std::uint32_t paramsId, std::uint32_t hal
         return std::lerp(band.values[l.a], band.values[l.b], l.t);
     };
     s.fogEnd = value(LightFloat::FogEnd, 18000.0f) / static_cast<float>(kUnitsPerYard);
-    s.fogStart = s.fogEnd * value(LightFloat::FogStartScalar, 0.25f);
+    // orig: LightParams_Evaluate 0x007EBFF0 clamps the start scalar to [0, 1] (FUN_007ECD80 0x007ECD80 then uses
+    // the clamped scalar for its specular fog). Params 10's -0.5 becomes a start of 0, not a negative distance.
+    s.fogStart = s.fogEnd * std::clamp(value(LightFloat::FogStartScalar, 0.25f), 0.0f, 1.0f);
     s.cloudDensity = value(LightFloat::CloudDensity, 1.0f);
     s.waterAlpha = p.waterAlpha;
     s.glow = p.glow;
@@ -264,7 +306,7 @@ std::optional<LightState> LightSystem::params(std::uint32_t paramsId, float time
 }
 
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
-                                 std::optional<std::size_t> paramsSlot) const {
+                                 std::optional<std::size_t> paramsSlot, float weatherIntensity) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
                      kDayHalfMinutes;
     auto const it = m_lights.find(mapId);
@@ -293,8 +335,9 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
             total += w;
         }
     }
-    if (total < 1.0f) {
-        weighted.emplace_back(defaultParams, 1.0f - total);
+    const float defaultWeight = 1.0f - total;
+    if (defaultWeight > 0.0f) {
+        weighted.emplace_back(defaultParams, defaultWeight);
     }
 
     LightState out;
@@ -313,6 +356,15 @@ LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position
             out.waterAlpha[k] += s.waterAlpha[k] * w;
         }
         out.glow += s.glow * w;
+    }
+    // orig: DayNight_UpdateLight 0x007F3230 evaluates the default light (*0x00D3900C[0]) in slot 0, then while
+    // *0x00D38B88 > 0 re-evaluates it in slot 2 and fades it in with FUN_007EC220 before 0x007F1360 adds the local
+    // lights. Only the default's share changes; a fully covered point has no weather contribution.
+    const int weatherAlpha = static_cast<int>(std::nearbyint(std::clamp(weatherIntensity, 0.0f, 1.0f) * 255.0f)) & 0xFF;
+    if (weatherAlpha != 0 && defaultWeight > 0.0f && defaultLight != nullptr &&
+        m_params.contains(defaultLight->params[2])) {
+        fadeWeather(out, evaluateParams(defaultParams, now), evaluateParams(defaultLight->params[2], now),
+                    defaultWeight, weatherAlpha);
     }
     // orig: 0x007F3230 evaluates the default light's (*0x00D3900C[0]) params in slot *0x00D38B58 straight into the
     // DayNight state and copies back from the blended result only the glow (+0x58), the water alphas (+0x6C..+0x78)

@@ -82,6 +82,38 @@ TEST_CASE("lighting: zone lights from the real client" * doctest::skip(!ow::test
     CHECK(keep.color(LightColor::Ambient).b == doctest::Approx(0x87 / 255.0f));
 }
 
+// SMSG_WEATHER intensity fades the map's default light's storm slot (Azeroth light 1 slot 2 = params 10) into its
+// clear slot before the local lights are added: DayNight_UpdateLight 0x007F3230 -> FUN_007EC220 0x007EC220. The
+// byte fade is CImVector_Fade 0x006ACC50, so half intensity is floor-rounded per channel, not a float mix.
+TEST_CASE("lighting: weather fades the default light to its storm params" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lights = LightSystem::load(db);
+    REQUIRE_MESSAGE(lights.has_value(), (lights ? "" : lights.error()));
+    const glm::dvec3 northshire{-8990.0, -100.0, 95.0};
+
+    const auto storm = lights->evaluate(0, northshire, 0.5f, std::nullopt, 1.0f);
+    CHECK(storm.color(LightColor::Direct).r == doctest::Approx(0x65 / 255.0f));
+    CHECK(storm.color(LightColor::Direct).g == doctest::Approx(0x65 / 255.0f));
+    CHECK(storm.color(LightColor::Ambient).r == doctest::Approx(0x4e / 255.0f));
+    CHECK(storm.color(LightColor::Ambient).b == doctest::Approx(0x5f / 255.0f));
+    CHECK(storm.fogEnd == doctest::Approx(10000.0f / 36.0f));
+    CHECK(storm.fogStart == doctest::Approx(0.0f)); // LightParams 10's -0.5 scalar is clamped by 0x007EBFF0
+    CHECK(storm.glow == doctest::Approx(0.5f));
+
+    // Half intensity: 255 + ((0x65 - 255) * 128 >> 8) = 178, likewise 136 -> 118 and 0 -> 50.
+    const auto half = lights->evaluate(0, northshire, 0.5f, std::nullopt, 0.5f);
+    CHECK(half.color(LightColor::Direct).r == doctest::Approx(178.0f / 255.0f));
+    CHECK(half.color(LightColor::Direct).g == doctest::Approx(118.0f / 255.0f));
+    CHECK(half.color(LightColor::Direct).b == doctest::Approx(50.0f / 255.0f));
+
+    // A point fully inside local light 51 keeps that light's colour: the storm fade touches only the default.
+    const auto covered = lights->evaluate(0, {-8480.0, 548.0, 81.0}, 0.5f, std::nullopt, 1.0f);
+    CHECK(covered.color(LightColor::Ambient).r == doctest::Approx(0x2d / 255.0f));
+    CHECK(covered.color(LightColor::Ambient).b == doctest::Approx(0x87 / 255.0f));
+}
+
 // GlueParent.lua's RaceLights.HUMAN as the original keeps them for the character (peeked at CharacterModelFrame
 // +0x6E8: colours quantised to bytes, times the intensity); the expected values worked out by hand from 0x00835280.
 TEST_CASE("lighting: directional lights merge into one as the client's light set does") {

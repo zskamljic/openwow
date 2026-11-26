@@ -256,8 +256,22 @@ the blended result, and the slot row's own skybox (LightSkybox) replaces the sky
 12, 13, 10, 13, 4, 0, 0, 0; LightParams 4 is blue (direct #5e99c6, ambient #1a3855) with fog end 6500/36 yd and
 start scalar 0.1, so a ghost's world is blue and foggy before the ffxDeath effect greys it (docs/re/glow.md).
 
-openwow: `LightSystem::evaluate(map, position, time, slot)`, set by `World::setLightParamsSlot` from the player's
-ScreenEffect row (`app::worldScreenEffect`). Not modelled: highlight sky, float bands 3..5, skyboxes, weather.
+openwow: `LightSystem::evaluate(map, position, time, slot, weatherIntensity)`, set by `World::setLightParamsSlot`
+from the player's ScreenEffect row (`app::worldScreenEffect`) and `World::setWeatherIntensity` from `Session`'s
+SMSG_WEATHER intensity (`publishPlayer`). Not modelled: underwater slot 3, highlight sky, float bands 3..5,
+skyboxes. Fog start scalars are clamped to [0, 1] like LightParams_Evaluate 0x007EBFF0.
+
+### Weather fade (T-0491)
+
+While `*0x00D38B88 > 0`, `DayNight_UpdateLight` re-evaluates the map's default light in slot 2 (storm above water;
+3 underwater) and mixes it into the slot-0 result with `FUN_007EC220` 0x007EC220 **before** `FUN_007F1360` adds
+the local lights. The global intensity is `*0x00D38B4C * _kSkyShapeB` clamped to 1 (0x007F3920); with rain
+(`SMSG_WEATHER state 5`, intensity 0.9999) it is 1.0. The mix is `CImVector_Fade` 0x006ACC50's byte operation
+(`dst += ((src - dst) * round(intensity * 255)) >> 8`), which also covers fog end/scalar, glow and water alpha;
+cloud density (+0x5C) and highlight sky (+0x54) are not faded. Azeroth light 1's storm params 10 have direct
+`#656565`, ambient `#4e4e5f`, fog 10000/36 yd (start scalar clamped from -0.5 to 0) and glow 0.5 — the colours read
+live from the original's scene lights at 0x00D25220. T-0419's brightness gap was this missing fade, not a uniform
+scale: the original's rain made its orange clear-slot direct light grey, while openwow kept the clear slot.
 
 Checked (2026-11-13, Owshield a ghost at the Northshire graveyard, 13:41, original vs ours at nearly the same
 camera): the hue now matches (walls r:g:b about 0.68 : 0.92 : 1 in both; before, ours were grey); dark ground
