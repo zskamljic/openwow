@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <utility>
+#include <vector>
 
 using namespace ow::world;
 using namespace ow::formats;
@@ -210,8 +212,10 @@ TEST_CASE("melee swings: a missing swing goes down AnimationData's chain" * doct
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
     const auto map = ow::world::AnimationMap::load(db);
-    const auto with = [&](std::initializer_list<std::uint16_t> has) {
-        return [&map, has](std::uint16_t id) {
+    // Own the ids: an initializer_list captured by value is only a view over a temporary array, which dies at
+    // the end of `with({...})`; release builds then read a dangling list and the fallback finds nothing.
+    const auto with = [&](std::vector<std::uint16_t> has) {
+        return [&map, has = std::move(has)](std::uint16_t id) {
             return map.map(id, 0, [&](std::uint16_t a) { return std::ranges::find(has, a) != has.end(); }).value_or(0);
         };
     };
