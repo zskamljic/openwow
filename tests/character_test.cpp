@@ -79,8 +79,7 @@ TEST_CASE("character: looks from the real DBCs" * doctest::skip(!ow::test::clien
 // The original's 11-id loop at FUN_00730100 0x007301ca maps CreatureDisplayInfoExtra +0x20 + 4*i to component
 // slot i; slot 0 is the head. This is one real row, not a synthetic display id: CreatureDisplayInfo 1278 ->
 // CreatureDisplayInfoExtra 46 (Scourge male), whose NPCItemDisplay0 is ItemDisplayInfo 15911.
-TEST_CASE("character: NPCItemDisplay0 hangs a real helm on a baked-body NPC" *
-          doctest::skip(!ow::test::clientDir())) {
+TEST_CASE("character: NPCItemDisplay0 hangs a real helm on a baked-body NPC" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const ow::db::Database db(fs);
