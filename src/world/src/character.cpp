@@ -377,8 +377,9 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
             .hairColor = byte(CreatureDisplayInfoExtra::kHairColorId),
             .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId),
         };
-        // orig: FUN_00730100 @ 0x00730100 (instruction 0x007301ca; the same loop is in FUN_00730290 at
-        // 0x007302ca). It reads CreatureDisplayInfoExtra +0x20 + 4*i for i = 0..10 and calls
+        // orig: FUN_00730100 @ 0x00730100 (loop init 0x00730207, head 0x00730210, call 0x00730227; the same
+        // loop is in FUN_00730290 at init 0x007303F6 / head 0x00730400 / call 0x00730417). It reads
+        // CreatureDisplayInfoExtra +0x20 + 4*i for i = 0..10 and calls
         // CCharacterComponent_SetItemByDisplay(i, id, 0) (0x004F2830 -> 0x004F2640): id 0 is component slot 0,
         // the head. docs/re/character.md. This first narrow case applies only that helm's model and geosets;
         // the NPC's body texture is baked with the other items' textures, and their attachments are not added yet.

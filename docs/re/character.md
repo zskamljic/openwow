@@ -94,7 +94,8 @@ Humanoid NPCs have `extendedDisplayInfo` → CreatureDisplayInfoExtra:
 ### NPC item displays (T-0077)
 `CGUnit_C_ResolveDisplay` (0x0072D940) looks up `CreatureDisplayInfo +0xC` and stores the resulting
 CreatureDisplayInfoExtra record on the unit at `+0x96C`. When that unit has a character component at
-`+0xB4C` and no player visible-item path, `FUN_00730100` at **0x007301CA** loops:
+`+0xB4C` and no player visible-item path, `FUN_00730100` loops from **0x00730207** (head **0x00730210**,
+call **0x00730227**, `CMP EDI,0x4C` at 0x00730232):
 
 ```
 uVar3 = 0x20; i = 0;
@@ -105,7 +106,8 @@ do {
 } while (uVar3 < 0x4C);
 ```
 
-The identical loop is in the creature-cached packet handler `FUN_00730290` at **0x007302CA**.
+The identical loop is in the creature-cached packet handler `FUN_00730290` (init **0x007303F6**, head
+**0x00730400**, call **0x00730417**, `CMP EDI,0x4C` at 0x00730422).
 So the 11 ids at `CreatureDisplayInfoExtra +0x20` are component slots 0..10 in order: head, shoulder,
 shirt, chest, belt, legs, feet, wrist, hands, tabard, cape (the client's component-slot array at +0x428).
 `0x004F2830` ignores id 0, copies the ItemDisplayInfo record with `0x004CFD90`, and passes it to
