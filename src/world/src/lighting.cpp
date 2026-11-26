@@ -195,9 +195,9 @@ SkyBodies skyBodies(float t, float dayCount) {
         {.time = 0.1666667f, .value = 2.6179938f},
         {.time = 0.9166667f, .value = 2.8797934f},
     });
-    constexpr float kTheta = 0.7853982f; // 0x009EA28C, every key of both azimuth tables
-    constexpr float kSunSize = 1.0f;     // g_sunSize, Sky_Init 0x007F2790
-    constexpr float kMoonSize = 1.75f;   // g_moonSize (0x00A1EA74)
+    constexpr float kTheta = 0.7853982f;         // 0x009EA28C, every key of both azimuth tables
+    constexpr float kSunSize = 1.0f;             // g_sunSize, Sky_Init 0x007F2790
+    constexpr float kMoonSize = 1.75f;           // g_moonSize (0x00A1EA74)
     constexpr float kMoon2SizeMultiplier = 1.0f; // *0x00D38E80, Sky_Init 0x007F2790
     SkyBodies b;
     b.sun = glm::normalize(spherical(sampleDay(kSunPhi, t), kTheta));
@@ -345,8 +345,7 @@ std::optional<LightState> LightSystem::params(std::uint32_t paramsId, float time
 }
 
 LightState LightSystem::evaluate(std::uint32_t mapId, const glm::dvec3& position, float timeOfDay,
-                                 std::optional<std::size_t> paramsSlot, float weatherIntensity,
-                                 float dayCount) const {
+                                 std::optional<std::size_t> paramsSlot, float weatherIntensity, float dayCount) const {
     const auto now = static_cast<std::uint32_t>(std::fmod(std::fmod(timeOfDay, 1.0f) + 1.0f, 1.0f) * kDayHalfMinutes) %
                      kDayHalfMinutes;
     auto const it = m_lights.find(mapId);
