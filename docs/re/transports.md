@@ -98,7 +98,21 @@ Segment start = the running total; total += the end entry's time; all stop times
 
 `MoTransport_Place` then builds the matrix (translate, rotate z by the facing, the physics angles),
 packs the rotation, and plays the animation (0xA2..0xA4 are AnimationData ids) on the model. A pose on
-another map than ours moves nothing.
+another map than ours moves nothing. It stores the evaluated `GO+0x200 + now` at `handler+0x30`
+(`param_1[0xc]`), after that map check; `handler+0x1C..+0x28` is the last position and `handler+0x40`
+embeds the `TransportPath` itself (not a pointer: `0x007134F6 LEA ECX,[EDI+0x40]`).
+
+### Original-client check (T-0356)
+
+`OWGOAT <guid> <time>` (docs/re/hook.md) calls the original's `TransportPath_Evaluate` on that embedded
+path at an exact time. Entry 181689 (path 737, guid `0x1fc000000000000b`, period 214543) is at map 571
+through 103600 ms and map 0 from 103610 ms; the latter pose is (2306.9377, 554.0907, 134.0596). Its
+samples at 109052 / 211554 / 1700010 ms are (2218.4438, 479.0909, 118.2234),
+(2110.5178, 493.1816, 114.0481) and (2009.9175, 369.0672, 94.4157): our `TransportPath` matches them to
+0.001 yd. AzerothCore's create at 103290 and its 211554 position (2114.5, 495.8, 114.9) are 320 ms and
+4.8 yd off the client, so the wide bounds in `tests/transport_motion_test.cpp` are the server's error,
+not ours. Entry 176231 (path 292) likewise matches to 0.001 yd in x/y; its z differs by up to 0.27 yd
+because the client's TransportPhysics rock is still not reimplemented.
 
 ### The spline
 

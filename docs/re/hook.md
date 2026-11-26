@@ -146,6 +146,29 @@ tools/orig-lua.sh -q 'local f, n = CreateFrame("Frame"), 0 f:SetScript("OnUpdate
   if n <= 600 then ConsoleExec("OWUNIT 0xF1500072AE0044D3 0xA94 4") else ConsoleExec("OWRES DONE") f:SetScript("OnUpdate", nil) end end)'
 ```
 
+### Sampling transports (`OWGO`, `OWGOAT`, T-0356)
+
+`OWGO <guid> [<offset> <count>]` (`ObjectManager_FindByGuid`, type mask `0x20`) reports a game object's
+time base at `GO+0x200`, the type handler at `GO+0x1A0`, the exact time its last pose used at
+`handler+0x30`, `OsGetAsyncTimeMs()` (`0x0086AE20`) and the 16 dwords of the world matrix at `GO+0x1A8`
+(translation at `GO+0x1D8/+0x1DC/+0x1E0`). The reported `now` can be ~1 s ahead of the frame's pose, so
+use the handler's `used` time when comparing a matrix with a sampled pose.
+
+`OWGOAT <guid> <time>` reads the pose without waiting for a frame: `MoTransport_Place` (`0x007134A0`)
+keeps its `TransportPath` **embedded at handler+0x40** (`0x007134F6: LEA ECX,[EDI+0x40]`), so the command
+calls `TransportPath_Evaluate` (`0x007F82B0`) on that object at the given time and prints its map,
+animation, xyz, facing, segment and period. A pose on another map is returned normally; the early
+return in `MoTransport_Place` is not involved. The `map` argument to `Evaluate` only feeds the
+stoppable-transport pause, which ships and zeppelins do not use.
+
+```sh
+tools/orig-lua.sh 'ConsoleExec("OWGOAT 0x1fc000000000000b 103610"); OwPrint("X")'
+# goat ... t=103610 map=0 ... x=2306.9377 y=554.0907 z=134.0596 ... period=214543
+```
+
+This is how T-0356 settled path 737: the original changes map at 103610 ms, not the server's 103290 ms.
+`tests/transport_motion_test.cpp` holds the sampled poses (docs/re/transports.md).
+
 ### Reproducing game-object right-clicks (`OWPOKE`, `OWUSE`, `OWCTM`, T-0374)
 
 The detour also answers three commands, so world interactions can be driven from the bridge without

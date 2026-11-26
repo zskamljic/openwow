@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <doctest/doctest.h>
+#include <initializer_list>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -233,10 +234,10 @@ TEST_CASE("transport: a state change late in a leg starts the new state's leg no
 // and our segment boundary is a few ms away from its (checked below).
 // One route disagrees by more: the Undercity - Vengeance Landing zeppelin (path 737), short and curved
 // in three dimensions, where the zeppelin never reaches full speed. AzerothCore's map change comes
-// 320 ms before the client code's and its position lags 4.8 yards at 211554 ms; AzerothCore measures a
-// span with 3 chords (Spline.h STEPS_PER_SEGMENT) where the client takes 20 (0x004C3B10), which
-// accounts for 70 ms of it, and it times legs with its own keyframe model (TransportMgr::GeneratePath).
-// Which of the two the original client matches is open (T-0356); the client's code is what we follow.
+// 320 ms before the client's and its position lags 4.8 yards at 211554 ms. T-0356 sampled the original
+// client's own path evaluation on that route: it agrees with ours, so the wide yards/boundary bounds
+// below are AzerothCore's error (3-chord spans and its own leg timing), not ours. The client's samples
+// are asserted exactly in the separate path-737 test below.
 namespace {
 
 struct ShipSample {
@@ -418,4 +419,61 @@ TEST_CASE("transport: elevator keyframes in the client data" * doctest::skip(!ow
     const glm::quat none2(1, 0, 0, 0);
     CHECK(tram.at(0, none2).offset.y == doctest::Approx(0.0f));
     CHECK(tram.at(66000, none2).offset.y == doctest::Approx(2294.1997f));
+}
+
+// T-0356: the original client's own path poses, read from its TransportPath object with the
+// `OWGOAT <guid> <time>` hook command (entry 181689 guid 0x1fc000000000000b, entry 176231 guid 4).
+// These are not AzerothCore create blocks: the server's 320 ms/4.8 yd deviation on path 737 is its own
+// leg timing and 3-chord spans, so the loose bounds in the ship list above describe the server, not us.
+TEST_CASE("transport: path poses match the original client" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    auto data = fs.read("DBFilesClient\\TaxiPathNode.dbc");
+    REQUIRE(data.has_value());
+    ow::db::DbcStore<ow::db::schema::TaxiPathNode> nodes;
+    REQUIRE(nodes.load(std::move(*data)).has_value());
+
+    struct OriginalSample {
+        std::uint32_t time;
+        glm::vec3 position;
+    };
+    const auto checkSamples = [](const TransportPath& path, std::initializer_list<OriginalSample> samples,
+                                 float yards) {
+        for (const OriginalSample& sample : samples) {
+            CAPTURE(sample.time);
+            const auto pose = ow::test::requireValue(path.at(sample.time));
+            CHECK(glm::length(pose.position - sample.position) < yards);
+        }
+    };
+
+    TransportPath zeppelin(ow::world::transportPathNodes(nodes, 737), 30.0f, 1.0f);
+    zeppelin.setPeriod(214543);
+    // OWGOAT at 103600 reports map 571; at 103610 it reports map 0 and the first point of the second
+    // segment. The server creates the map-0 object at 103290 instead.
+    REQUIRE(zeppelin.segments().size() == 2);
+    CHECK(zeppelin.segments()[1].start == 103610);
+    CHECK(ow::test::requireValue(zeppelin.at(103600)).map == 571);
+    CHECK(ow::test::requireValue(zeppelin.at(103610)).map == 0);
+    checkSamples(zeppelin,
+                 {
+                     {.time = 103610, .position = {2306.9377f, 554.0907f, 134.0596f}},
+                     {.time = 109052, .position = {2218.4438f, 479.0909f, 118.2234f}},
+                     {.time = 211554, .position = {2110.5178f, 493.1816f, 114.0481f}},
+                     // 1700010 wraps by the 214543 ms period.
+                     {.time = 1700010, .position = {2009.9175f, 369.0672f, 94.4157f}},
+                 },
+                 0.02f);
+
+    TransportPath ship(ow::world::transportPathNodes(nodes, 292), 30.0f, 1.0f);
+    ship.setPeriod(230246);
+    // z differs by up to 0.27 yd: the client's TransportPhysics rock is not reimplemented (see the
+    // header). x/y from the spline agree to 0.001 yd.
+    checkSamples(ship,
+                 {
+                     {.time = 0, .position = {-4199.9365f, -372.2995f, 0.0f}},
+                     {.time = 100000, .position = {-3864.7949f, -560.4156f, -0.0599f}},
+                     {.time = 200000, .position = {-4016.3899f, -4740.5884f, -0.0252f}},
+                     {.time = 701836, .position = {-4079.7993f, -603.2003f, -0.2617f}},
+                 },
+                 0.3f);
 }

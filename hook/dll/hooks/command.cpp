@@ -23,6 +23,10 @@
 // `OWPOKE <addr> <u64>` (set a global), `OWUSE <guid>` (call a game object's use path) and
 // `OWCTM <guid> <range>` (start its action-7 walk) so right-clicks can be reproduced without
 // driving the pointer. T-0543 adds `OWUNIT <guid> <offset> [count]`: OWPEEK relative to a unit.
+// T-0356 adds `OWGO <guid> [<offset> <count>]`: the transport's time base (GO+0x200), the last
+// time MoTransport_Place used (type handler +0x30) and the world matrix at GO+0x1A8. Its
+// `OWGOAT <guid> <time>` calls TransportPath_Evaluate (0x007F82B0) on the handler's path directly,
+// so a pose can be sampled at an exact time without waiting for the client's frame clock.
 
 #include "hooks.hpp"
 #include "log.hpp"
@@ -66,6 +70,13 @@ const auto kFindByGuid = reinterpret_cast<FindByGuidFn>(0x004D4DB0);
 const auto kGameObjectUse = reinterpret_cast<GameObjectUseFn>(0x0070F680);
 const auto kPlayerGetActive = reinterpret_cast<PlayerGetActiveFn>(0x004038F0);
 const auto kClickToGameObject = reinterpret_cast<ClickToGameObjectFn>(0x0072B730);
+// TransportPath_Evaluate @ 0x007F82B0 (thiscall): time, map id, out map/anim/xyz/facing/segment/pitch/roll, flag.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wattributes"
+using TransportPathEvaluateFn = void(__thiscall*)(void*, std::uint32_t, std::int32_t, std::int32_t*, std::int32_t*,
+                                                  float*, float*, std::uint32_t*, float*, float*, std::int32_t);
+#pragma GCC diagnostic pop
+const auto kTransportPathEvaluate = reinterpret_cast<TransportPathEvaluateFn>(0x007F82B0);
 
 // Idle logout: the game logs out with IDLE_MESSAGE when OsGetAsyncTimeMs() minus the last
 // input-event time exceeds 30 minutes (FUN_0052AF40). Input handlers (FUN_004943C0 …)
@@ -87,6 +98,8 @@ constexpr std::string_view kPokeMarker = "OWPOKE ";
 constexpr std::string_view kUseMarker = "OWUSE ";
 constexpr std::string_view kWalkMarker = "OWCTM ";
 constexpr std::string_view kUnitPeekMarker = "OWUNIT ";
+constexpr std::string_view kGameObjectPeekMarker = "OWGO ";
+constexpr std::string_view kGameObjectAtMarker = "OWGOAT ";
 constexpr unsigned long kMaxPeekDwords = 1024;
 constexpr DWORD kPollIntervalMs = 200;
 
@@ -145,6 +158,86 @@ void peekUnit(std::string_view args) {
         return;
     }
     peek(std::format("{} {}", reinterpret_cast<std::uintptr_t>(unit) + offset, rest));
+}
+
+// T-0356 test tooling: "OWGO <guid> [<offset> <count>]" reads a game object the same way OWUNIT reads
+// a unit (ObjectManager_FindByGuid, type mask 0x20). Every read reports the clock a transport pose is
+// evaluated at: GO+0x200 is the time base the constructor stored (create time - receive time), and the
+// type handler's +0x30 is the exact `GO+0x200 + now` MoTransport_Place (0x007134A0) used on its last
+// frame. With no range, dump the 16 dwords of the world matrix at GO+0x1A8 (translation at +0x30..+0x38).
+void peekGameObject(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uint64_t guid = std::strtoull(text.c_str(), &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWGO needs a numeric guid");
+        return;
+    }
+    void* object = kFindByGuid(static_cast<std::uint32_t>(guid), static_cast<std::uint32_t>(guid >> 32), 0x20,
+                               ".\\GameObject_C.cpp", 0x75c);
+    const auto address = reinterpret_cast<std::uintptr_t>(object);
+    if (object == nullptr || !hooks::readableMemory(address, 0x204)) {
+        appendResult(std::format("ERROR: game object {:#018x} not found", guid));
+        return;
+    }
+    std::uint32_t base = 0;
+    std::memcpy(&base, reinterpret_cast<const void*>(address + 0x200), sizeof base);
+    std::uint32_t handler = 0, used = 0xffffffff;
+    std::memcpy(&handler, reinterpret_cast<const void*>(address + 0x1a0), sizeof handler);
+    if (hooks::readableMemory(handler, 0x34)) {
+        std::memcpy(&used, reinterpret_cast<const void*>(handler + 0x30), sizeof used);
+    }
+    const auto now = kOsGetAsyncTimeMs();
+    appendResult(std::format("go\t{:#018x}\tptr={:#010x}\thandler={:#010x}\tnow={}\tbase={}\ttime={}\tused={}", guid,
+                             address, handler, now, static_cast<std::int32_t>(base),
+                             static_cast<std::int32_t>(base + now), static_cast<std::int32_t>(used)));
+    char* at = rest;
+    const std::uintptr_t offset = std::strtoul(at, &at, 0);
+    if (at == rest) {
+        peek(std::format("{} 16", address + 0x1a8));
+    } else {
+        peek(std::format("{} {}", address + offset, at));
+    }
+}
+
+// T-0356 test tooling: `OWGOAT <guid> <time>` samples the original client's TransportPath at an exact
+// time. The type handler embeds the path at +0x40 (0x007134F6: LEA ECX,[EDI+0x40]); calling
+// TransportPath_Evaluate directly avoids both the frame clock and the on-another-map early return in
+// MoTransport_Place. map=0 only feeds the stoppable-transport pause, which the paths sampled here
+// do not use.
+void gameObjectPoseAt(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uint64_t guid = std::strtoull(text.c_str(), &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWGOAT needs a numeric guid");
+        return;
+    }
+    const std::uint32_t time = std::strtoul(rest, &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWGOAT needs a time");
+        return;
+    }
+    void* object = kFindByGuid(static_cast<std::uint32_t>(guid), static_cast<std::uint32_t>(guid >> 32), 0x20,
+                               ".\\GameObject_C.cpp", 0x75c);
+    const auto address = reinterpret_cast<std::uintptr_t>(object);
+    if (object == nullptr || !hooks::readableMemory(address, 0x204)) {
+        appendResult(std::format("ERROR: game object {:#018x} not found", guid));
+        return;
+    }
+    std::uint32_t handler = 0, period = 0;
+    std::memcpy(&handler, reinterpret_cast<const void*>(address + 0x1a0), sizeof handler);
+    const auto path = handler + 0x40;
+    if (!hooks::readableMemory(path, 0x3e)) return;
+    std::memcpy(&period, reinterpret_cast<const void*>(path + 0x2c), sizeof period);
+    std::int32_t map = 0, anim = 0;
+    float xyz[3] = {0.0f, 0.0f, 0.0f}, facing = 0.0f, pitch = 0.0f, roll = 0.0f;
+    std::uint32_t segment = 0;
+    kTransportPathEvaluate(reinterpret_cast<void*>(path), time, 0, &map, &anim, xyz, &facing, &segment, &pitch, &roll,
+                           0); // this = handler+0x40, by 0x007134F6
+    appendResult(std::format("goat\t{:#018x}\tt={}\tmap={}\tanim={}\tx={:.4f}\ty={:.4f}\tz={:.4f}\t"
+                             "facing={:.6f}\tseg={}\tpitch={:.4f}\troll={:.4f}\tperiod={}",
+                             guid, time, map, anim, xyz[0], xyz[1], xyz[2], facing, segment, pitch, roll, period));
 }
 
 // T-0374 test tooling: set a 64-bit global such as g_mouseoverGuid (0x00BD07A0) so a script can call
@@ -229,6 +322,14 @@ void __cdecl consoleExec(const char* command) {
     }
     if (line.starts_with(kUnitPeekMarker)) {
         peekUnit(line.substr(kUnitPeekMarker.size()));
+        return;
+    }
+    if (line.starts_with(kGameObjectPeekMarker)) {
+        peekGameObject(line.substr(kGameObjectPeekMarker.size()));
+        return;
+    }
+    if (line.starts_with(kGameObjectAtMarker)) {
+        gameObjectPoseAt(line.substr(kGameObjectAtMarker.size()));
         return;
     }
     if (line.starts_with(kWalkMarker)) {
