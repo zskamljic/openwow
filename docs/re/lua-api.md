@@ -3576,3 +3576,9 @@ selects the newest entry, a positive index counts from the oldest, a negative on
 `FrameScript_Execute(code, chunkName, taint)` @ `0x00819210` runs a Lua string on the UI state
 (`0x00D3F78C`). The hook's command channel uses it (docs/re/hook.md).
 
+The four zone getters above just push a global string (`GetZoneText` `0x00515570` -> `0x00BD0788`,
+`GetRealZoneText` `0x005155A0` -> `0x00BD0780`, `GetSubZoneText` `0x005155D0` -> `0x00BD0784`,
+`GetMinimapZoneText` `0x00515600` -> `0x00BD077C`). `FUN_005204C0 @ 0x005204C0` and
+`FUN_005134C0 @ 0x005134C0` fill them from `Audio_AreaSoundsForPosition @ 0x0078F020` on the tenth-frame
+area tick (`0x006D7BB0`), not from `SMSG_INIT_WORLD_STATES` (T-0542).
+

@@ -33,13 +33,17 @@ packet arrives (`net::advanceGameTime`, orig `FUN_0076d900` @ 0x0076d900).
 
 `zone` and `area` are AreaTable.dbc ids: the original's `FUN_0078F020` (`0x0078f020`) resolves the area under
 the player (from terrain, or a WMOAreaTable row indoors) and passes its name and its parent zone's name to
-`FUN_005204C0`, which fills the globals the four zone Lua getters read. Until we have that per-frame lookup,
-`ui::resolveZoneTexts` uses the ids from this packet: area 9 "Northshire Valley" is the sub/minimap zone and
-its parent zone 12 "Elwynn Forest" is the zone/real text (T-0514). Indoors, the WMO group under the player
-(`WmoRenderer::zoneKey`, the same link `indoorMinimap` uses) selects a WMOAreaTable row by nameSet and group; the
-row's own name overrides the sub/minimap text and its AreaTable id names the zone (Gnomeregan's Train Depot:
-nameSet 0, group 1078, "Train Depot", zone "Gnomeregan"). The client's archives have no WMO.dbc, so the row's
-third key (the root WMO id) is unavailable; a row with the matching AreaTable id wins the rare ties.
+`FUN_005204C0`, which fills the globals `0x00BD0788/84/80/7C` the four zone Lua getters read. The packet's ids
+are what we have before the first sample; from then on (T-0542) `SoundFeed::update` returns the same tenth-frame
+area it uses for zone sounds (`CGWorldFrame_TickAreaSounds @ 0x006D7BB0`), and `HudWorld::zoneTexts` passes that
+id to `ui::resolveZoneTexts`: the area's own name is sub/minimap, its parent's name is zone/real. Area 9
+"Northshire Valley" under zone 12 "Elwynn Forest" is the login example; walking into area 87 "Goldshire" changes
+the sub/minimap text without another packet. Indoors, the WMO group under the player (`WmoRenderer::zoneKey`,
+the same link `indoorMinimap` uses) selects a WMOAreaTable row by nameSet and **MOGP group id** (not the group's
+slot: `FUN_0077FA00 @ 0x0077FA00` asks `0x007AEA80` for the id at link `+0x50`); the row's own name overrides the
+sub/minimap text and its AreaTable id names the zone (Gnomeregan's Train Depot: nameSet 0, group id 1078,
+"Train Depot", zone "Gnomeregan"). The client's archives have no WMO.dbc, so the row's third key (the root WMO
+id) is unavailable; a row with the matching AreaTable id wins the rare ties.
 
 Parsers reject truncation and trailing bytes. `SMSG_INIT_WORLD_STATES` additionally validates the count before
 reserving or iterating. `client::Session` keeps the latest values and exposes read-only accessors; object sounds

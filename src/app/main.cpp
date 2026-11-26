@@ -963,8 +963,12 @@ private:
         const auto& session = *m_session;
         const bool inWorld = *m_glue == nullptr && session != nullptr;
         if (const auto* player = scene.player(); inWorld && player != nullptr && scene.world() != nullptr) {
-            m_soundFeed->update(*m_sound, *m_db, *scene.world(), player->position(), session->mapId(),
-                                scene.screenEffectId());
+            const auto area = m_soundFeed->update(*m_sound, *m_db, *scene.world(), player->position(), session->mapId(),
+                                                  scene.screenEffectId());
+            // The same tenth-frame area the sound uses names the zone text (orig: 0x0078F020 writes both).
+            if (area && m_ui->world != nullptr) {
+                m_ui->world->setAreaUnderPlayer(area);
+            }
         }
         m_sound->tick(inWorld, m_ui->world != nullptr ? m_ui->world->gameTime() : std::nullopt, false);
     }

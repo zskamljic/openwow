@@ -400,9 +400,11 @@ struct ZoneTexts {
     std::string_view sub;
     std::string_view minimap;
 };
-/// Names for a zone/area id pair (orig: FUN_0078F020 @ 0x0078f020, which reads row[0xB]). Indoors, `wmoKey`
-/// (group, nameSet of the WMO under the player) selects a WMOAreaTable row: its own name is the sub/minimap
-/// text and its AreaTable id names the zone. The views point into the DBC block and stay valid for its lifetime.
+/// Names for a zone/area id pair (orig: FUN_0078F020 @ 0x0078f020, which reads row[0xB]). `areaId` is the area
+/// under the player now (T-0542): its name is sub/minimap and its parent's name is zone/real, with `zoneId` only
+/// a fallback for an unknown area. Indoors, `wmoKey` (MOGP group id, nameSet of the WMO under the player) selects
+/// a WMOAreaTable row: its own name overrides sub/minimap and its AreaTable id names the zone. The views point
+/// into the DBC block and stay valid for its lifetime.
 [[nodiscard]] ZoneTexts resolveZoneTexts(const db::Database& db, std::uint32_t zoneId, std::uint32_t areaId,
                                          std::optional<std::pair<std::uint32_t, std::uint32_t>> wmoKey = std::nullopt);
 

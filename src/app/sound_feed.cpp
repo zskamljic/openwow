@@ -9,14 +9,15 @@
 
 namespace ow::app {
 
-void SoundFeed::update(sound::SoundSystem& sound, const db::Database& db, const world::World& world,
-                       const glm::dvec3& player, std::uint32_t mapId, std::uint32_t screenEffect) {
+std::optional<std::uint32_t> SoundFeed::update(sound::SoundSystem& sound, const db::Database& db,
+                                               const world::World& world, const glm::dvec3& player, std::uint32_t mapId,
+                                               std::uint32_t screenEffect) {
     const auto row = screenEffectRow(db, screenEffect);
     sound.setScreenEffectSounds(row ? row->ambience : 0, row ? row->music : 0);
     // orig: 0x006D7BB0: every tenth frame (the counter goes up to 9, then back by 9).
     if (m_frames + 1 <= 9) {
         ++m_frames;
-        return;
+        return std::nullopt;
     }
     m_frames -= 9;
     std::optional<sound::WmoAreaKey> wmo;
@@ -32,6 +33,7 @@ void SoundFeed::update(sound::SoundSystem& sound, const db::Database& db, const 
     // player links to and the terrain chunk under it stand in for that (a WMO's area wins when it names one).
     const auto area = sound::areaUnderPlayer(db, mapId, wmo, world.terrainAreaId(player.x, player.y));
     sound.setAreaSounds(sound::areaSounds(db, area, wmo));
+    return area;
 }
 
 } // namespace ow::app

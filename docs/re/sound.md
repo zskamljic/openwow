@@ -127,8 +127,11 @@ from memory through the vendored dr_mp3 v0.7.5 (`third_party/dr_libs`). Decoded 
 client's 16 MiB default; MP3s are not cached, matching the client's streaming split. The mixer has the
 seven category volumes under the master, linear fades and linear resampling. `ZoneSounds` is the pure chooser
 (slots, day/night, silences, intro delay, CVars); `SoundSystem` runs the channels and the end callbacks.
-`SoundFeed` asks every tenth frame for the area under the player and the screen effect's sounds. The four named
-game errors above are played as UI kits at the chat pump.
+`SoundFeed` asks every tenth frame for the area under the player and the screen effect's sounds. Since T-0542
+that same area id is returned to `main.cpp`, which gives it to `HudWorld::zoneTexts`: the original's one
+`0x0078F020` call fills both the audio and the zone/subzone globals (`0x00BD0788/84/80/7C`), so walking into
+another subzone changes `GetSubZoneText`/`GetMinimapZoneText` without a new packet. The four named game errors
+above are played as UI kits at the chat pump.
 
 Not implemented: error speech and its race/gender voice files (see "Game errors"), positional 3D sound, distance rolloff and the listener (the SoundEntries distance fields are
 kept on the kit but unused), per-category voice caps, SoundEntriesAdvanced, the random volume/pitch flags

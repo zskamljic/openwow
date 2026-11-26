@@ -216,7 +216,9 @@ ui::ZoneTexts HudWorld::zoneTexts() const {
     if (init == std::nullopt || m_db == nullptr) {
         return {};
     }
-    return ui::resolveZoneTexts(*m_db, init->zone, init->area, m_hud->zoneKey());
+    // orig: 0x006D7BB0 -> 0x0078F020 re-resolves the area under the player every tenth frame; the ids from
+    // SMSG_INIT_WORLD_STATES are only what we have until that first sample (T-0542).
+    return ui::resolveZoneTexts(*m_db, init->zone, m_areaUnderPlayer.value_or(init->area), m_hud->zoneKey());
 }
 
 std::optional<std::pair<int, int>> HudWorld::gameTime() const {

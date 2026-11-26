@@ -632,7 +632,9 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> WmoRenderer::zoneKey(cons
     if (best == nullptr || !link || !link->indoors) {
         return std::nullopt;
     }
-    return std::pair{static_cast<std::uint32_t>(link->group), best->nameSet};
+    // orig: FUN_0077FA00 @ 0x0077FA00 asks FUN_007AEA80 for the group id at link +0x50 before calling
+    // WmoAreaTable_FindRow @ 0x00990560; the row's third key is MOGP +0x38, not the group's slot.
+    return std::pair{best->model->collision.groups[link->group].wmoGroupId, best->nameSet};
 }
 
 std::optional<WmoAreaLink> WmoRenderer::areaLink(const glm::dvec3& player) const {

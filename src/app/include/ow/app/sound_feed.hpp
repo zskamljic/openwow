@@ -7,6 +7,7 @@
 #include <glm/vec3.hpp>
 
 #include <cstdint>
+#include <optional>
 
 namespace ow::db {
 class Database;
@@ -22,8 +23,11 @@ namespace ow::app {
 
 class SoundFeed {
 public:
-    void update(sound::SoundSystem& sound, const db::Database& db, const world::World& world, const glm::dvec3& player,
-                std::uint32_t mapId, std::uint32_t screenEffect);
+    // Returns the area id found on this tenth-frame tick (orig: 0x006D7BB0 -> 0x0078F020 -> 0x0077FA00), so the
+    // zone text can follow it too (T-0542); nullopt on the other nine frames.
+    [[nodiscard]] std::optional<std::uint32_t> update(sound::SoundSystem& sound, const db::Database& db,
+                                                      const world::World& world, const glm::dvec3& player,
+                                                      std::uint32_t mapId, std::uint32_t screenEffect);
 
 private:
     int m_frames = 0; // 0x00C9EC68

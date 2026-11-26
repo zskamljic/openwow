@@ -232,7 +232,7 @@ public:
     // The minimap indoors (WmoRenderer::indoorMinimap, T-0528): the WMO tiles around `player` when it stands in an
     // interior group; false outdoors.
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
-    // WMOAreaTable key under `player` (group, nameSet), nullopt outdoors (WmoRenderer::zoneKey).
+    // WMOAreaTable key under `player` (MOGP group id, nameSet), nullopt outdoors (WmoRenderer::zoneKey).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
     // The WMOAreaTable key of the WMO group under `player`, indoors or out (WmoRenderer::areaLink).
     [[nodiscard]] std::optional<WmoAreaLink> wmoAreaLink(const glm::dvec3& player) const;

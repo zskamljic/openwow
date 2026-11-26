@@ -112,8 +112,8 @@ public:
     // false outdoors. Not done: WMOAreaTable's flags (0x1 and 0x18 count an exterior group as indoors, 0x20 on the
     // WMO's own row keeps it outdoors; MOHD's WMO id and MOGP's group id are not read).
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
-    // The WMOAreaTable lookup key under `player` (group index, placement's nameSet), nullopt outdoors; the same
-    // link indoorMinimap uses (orig: FUN_0077fa00 @ 0x0077fa00, whose row lookup takes those two fields).
+    // The WMOAreaTable lookup key under `player` (MOGP's group id, placement's nameSet), nullopt outdoors; the same
+    // link indoorMinimap uses (orig: FUN_0077fa00 @ 0x0077fa00 -> 0x00990560, whose row lookup takes those two fields).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
     // The WMOAreaTable key of the group `player` links to, indoors or out (MOHD's WMO id, the placement's nameSet,
     // MOGP's group id; orig: 0x0077F160 -> 0x007A18D0, the rows 0x00990560 compares), and whether that group is

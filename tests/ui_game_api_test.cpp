@@ -596,6 +596,27 @@ TEST_CASE("game API: indoor zone text resolves from WMOAreaTable" * doctest::ski
     CHECK(outdoors.sub == "Gnomeregan");
 }
 
+// T-0542: the SoundFeed's tenth-frame area replaces the SMSG_INIT_WORLD_STATES area in HudWorld::zoneTexts (orig:
+// 0x006D7BB0 -> 0x0078F020 -> 0x0077FA00). Walking out of Northshire into Goldshire (AreaTable 87, still under
+// zone 12) must change the sub/minimap text; entering the Train Depot (Map 90's area 721) must keep its WMO name.
+TEST_CASE("game API: zone text follows the area under the player" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+
+    const auto start = ow::ui::resolveZoneTexts(db, 12, 9);
+    CHECK(start.sub == "Northshire Valley");
+    const auto walked = ow::ui::resolveZoneTexts(db, 12, 87);
+    CHECK(walked.zone == "Elwynn Forest");
+    CHECK(walked.real == "Elwynn Forest");
+    CHECK(walked.sub == "Goldshire");
+    CHECK(walked.minimap == "Goldshire");
+
+    const auto depot = ow::ui::resolveZoneTexts(db, 0, 721, std::pair{1078U, 0U});
+    CHECK(depot.zone == "Gnomeregan");
+    CHECK(depot.sub == "Train Depot");
+}
+
 // Script_GetPetActionCooldown @ 0x005D5280 checks the 1-based Lua index before asking the world for pet list 1.
 TEST_CASE("game API: GetPetActionCooldown asks for slots 1..9 on the pet's list") {
     GameUi ui;

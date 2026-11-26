@@ -87,6 +87,10 @@ public:
     [[nodiscard]] std::uint64_t focus() const override { return 0; } // FocusUnit is not wired yet
     [[nodiscard]] std::uint64_t mouseover() const override;
     [[nodiscard]] ui::ZoneTexts zoneTexts() const override;
+    // The area the client just found under the player (orig: the id FUN_0077FA00 @ 0x0077FA00 returns to
+    // FUN_0078F020 @ 0x0078F020, on the tenth-frame tick). Until one is sampled, zoneTexts() uses the
+    // SMSG_INIT_WORLD_STATES area id. Null clears it back to the packet's id.
+    void setAreaUnderPlayer(std::optional<std::uint32_t> area) { m_areaUnderPlayer = area; }
     [[nodiscard]] std::optional<std::pair<int, int>> gameTime() const override;
     [[nodiscard]] std::string_view name(const object::Object& unit) const override;
     [[nodiscard]] std::string_view petName() const override;
@@ -367,8 +371,9 @@ private:
     mutable TrackingState m_tracking;
     mutable std::uint64_t m_trackingKnownGeneration = 0;
     mutable bool m_trackingBuilt = false;
-    mutable bool m_trackingUpdate = false; // MINIMAP_UPDATE_TRACKING since the last fireWorldEvents
-    bool m_quit = false;                   // forceQuit
+    mutable bool m_trackingUpdate = false;          // MINIMAP_UPDATE_TRACKING since the last fireWorldEvents
+    std::optional<std::uint32_t> m_areaUnderPlayer; // the tenth-frame area id, before one is sampled: init's
+    bool m_quit = false;                            // forceQuit
 };
 
 class GameUi {
