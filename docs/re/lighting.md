@@ -55,6 +55,40 @@ Implementation: `src/world/src/lighting.cpp` (light selection and keyframes), `s
   not an MCSH bug. Dynamic shadows are not implemented (T-0108). Compare terrain with `extShadowQuality 0`
   until then.
 
+## Dynamic shadow-map depth bias (T-0108)
+
+`extShadowQuality` is registered with `ConsoleVar_Register` in `FUN_0078E400` (`0x0078E400`); its callback
+`FUN_0078DCB0` (`0x0078DCB0`) validates the level in `FUN_008740D0` (`0x008740D0`) and stores it at
+`0x00D43154` through `FUN_00874210` (`0x00874210`). Levels 0..5 are described by the strings at
+`0x00A4D47A`..`0x00A4D5BC`: 0 precomputed terrain with no dynamic shadows, 1/2 dynamic PC/NPC shadows at
+low/high resolution, 3/4 full environmental shadows at low/high resolution with a long distance, 5 cascaded
+shadow maps. openwow has no shadow pass yet; this section records only the **depth bias**, one narrow part of
+that pass. The map size and projection, caster selection and the terrain/MCSH shader combine are not implemented
+here.
+
+The shadow texture matrix is built in `FUN_007BAC10` (`0x007BAC10`, 958 bytes): it starts from an orthographic
+projection `FUN_006BF4C0(left, right, bottom, top, 1.0, 100.0, out)` (near 1, far 100, the float 100.0 at
+`0x00A3FA3C`), then overwrites the matrix's depth term at `+0x38` (row 3, column 2) with `base - bias`.
+The bias is selected by the cascade index at the function's fifth argument (disassembly
+`0x007BAF4E..0x007BAFC0`):
+
+| Cascade | Distance float | Bias, PCF off | Bias, PCF on |
+|---|---|---|---|
+| 0 (and any other index) | 2.0 at `0x00A4040C` | 0.4 | 0.9 |
+| 1 | 4.0 at `0x009E8D2C` | 0.8 | 1.3 |
+| 2 | 8.0 at `0x009E2EC8` | 1.6 | 2.1 |
+
+The common factor 0.2 is the float at `0x009E8D84`; the extra 0.5 when hardware PCF is active is the half-texel
+at `0x009E2EC4`. The PCF flag is `*0x00D43014`, set by `FUN_00872AD0` (`0x00872AD0`) from the `hwPCF` CVar
+callback `FUN_0078E070` (`0x0078E070`); the same flag selects the `Terrain2_pcf`/`Terrain3_pcf` pixel programs
+in `FUN_0079E4F0` (`0x0079E4F0`). `FUN_007BAFD0` (`0x007BAFD0`) is the sibling that builds the cascade's shadow
+frustum with the same orthographic near/far bounds. Three cascades are allocated only for quality 3 and above
+(`FUN_00875D30` `0x00875D30`), which is where indices 1 and 2 occur.
+
+openwow: `ow::world::shadowDepthBias` (`src/world/include/ow/world/shadow_bias.hpp`), with a doctest for all
+six values. This is static RE plus a focused test: no shadow map is drawn by openwow and no original/native
+visual comparison was made.
+
 ## Terrain specular and MCCV vertex colours (T-0106)
 
 Both are decided by which *variant* of the terrain shader programs the client picks from the MPQs
