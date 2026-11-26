@@ -96,6 +96,6 @@ when a component changes status.
 
 | Component | Status | Notes |
 |---|---|---|
-| Sound kits, music, ambience, zone music, 3D sound | — | |
+| Sound kits, music, ambience, zone music, 3D sound | wip | SoundEntries kits, the eleven zone-sound slots (area, screen effect, day/night, silences and intros), SDL3 output and vendored dr_mp3 / our WAV parser are in (T-0127, docs/re/sound.md): Elwynn and the Lion's Pride Inn switch on a live audio capture. Positional 3D sound/rolloff, voice caps, WorldState/WorldChunk slots and glue sounds remain (T-0150 and follow-ups). |
 | Options, keybindings, macros | partial | Bindings (T-0341): Bindings.xml and DefaultBindings.wtf drive the action, chat and movement keys and Escape (TOGGLEGAMEMENU); a modified key falls back to fewer modifiers as the client does; the movement functions set the input control the player reads (docs/re/bindings.md). Left: SetBinding/SaveBindings, the key bindings frame, targeting and camera bindings, mouse-button bindings, macros. |
 | Performance parity measurements | — | `docs/perf.md` |
