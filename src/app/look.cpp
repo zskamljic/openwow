@@ -64,8 +64,7 @@ world::Equipment LookResolver::equipmentForItems(std::span<const std::uint32_t> 
                 static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kInventoryType));
             equipment.itemClasses[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kClass));
             equipment.itemSubclasses[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kSubclass));
-            equipment.sheatheTypes[slot] =
-                static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kSheatheType));
+            equipment.sheatheTypes[slot] = static_cast<std::uint8_t>(row->getUInt32(db::schema::Item::kSheatheType));
         }
     }
     return equipment;

@@ -131,7 +131,7 @@ enum class AttachmentPoint : std::uint8_t {
     ShoulderRight = 5,
     ShoulderLeft = 6,
     Helm = 11,
-    Quiver = 26,           // orig: 0x004EF3B0
+    Quiver = 26,            // orig: 0x004EF3B0
     SheathedMainType3 = 32, // orig: FUN_004EACD0, slot 15, sheathe type 3
 };
 

@@ -331,9 +331,8 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     look.cape = capeTexture(dressed);
 }
 
-std::expected<CharacterLook, std::string> CharacterLibrary::character(const CharacterAppearance& a,
-                                                                      const Equipment& equipment,
-                                                                      std::uint8_t sheathState) const {
+std::expected<CharacterLook, std::string>
+CharacterLibrary::character(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState) const {
     auto model = raceModel(a.race, a.gender);
     if (!model) {
         return std::unexpected(model.error());
