@@ -532,6 +532,12 @@ public:
     }
     /// ItemDisplayInfo's inventory icon for `displayId` ("INV_Misc_Pelt_Wolf_01"); empty for none.
     [[nodiscard]] virtual std::string itemIcon(std::uint32_t /*displayId*/) const { return {}; }
+    /// The localised random-property or random-suffix text an item's name carries (0x00706D70): empty when the
+    /// DBC row is missing. The Lua side joins it to the cached name with ITEM_SUFFIX_TEMPLATE.
+    [[nodiscard]] virtual std::string_view itemRandomSuffix(std::uint32_t /*propertyId*/,
+                                                            std::uint32_t /*suffixId*/) const {
+        return {};
+    }
     /// CMSG_LOOT_MONEY / CMSG_AUTOSTORE_LOOT_ITEM (the server's table slot) / CMSG_LOOT_RELEASE.
     virtual bool lootMoney() { return false; }
     virtual bool lootItem(std::uint8_t /*slot*/) { return false; }

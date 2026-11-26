@@ -85,6 +85,15 @@ struct LootWorld : ow::ui::GameWorld {
         return it != cache.end() ? &it->second : nullptr;
     }
     std::string itemIcon(std::uint32_t displayId) const override { return "Icon" + std::to_string(displayId); }
+    std::string_view itemRandomSuffix(std::uint32_t propertyId, std::uint32_t suffixId) const override {
+        if (propertyId == 7) {
+            return "of the Bear";
+        }
+        if (suffixId == 9) {
+            return "of the Fox";
+        }
+        return {};
+    }
     bool lootMoney() override {
         sent.emplace_back("money");
         if (window.has_value()) {
@@ -102,6 +111,9 @@ struct LootWorld : ow::ui::GameWorld {
     }
     // Group loot (T-0338): one roll, id 7, of item 4865 (need and greed allowed); two master loot candidates.
     std::optional<LootRollView> lootRoll(std::int32_t id) const override {
+        if (id == 8) {
+            return LootRollView{.itemId = 4865, .randomPropertyId = 7, .count = 1, .voteMask = 0x07, .msLeft = -1000};
+        }
         if (id != 7) {
             return std::nullopt;
         }
@@ -132,11 +144,16 @@ struct LootUi : UiFixture {
         files["A.lua"] = R"(
 seen = ""
 local f = CreateFrame("Frame")
-for _, e in ipairs({"LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED", "LOOT_BIND_CONFIRM"}) do
+for _, e in ipairs({"LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_SLOT_CHANGED", "LOOT_CLOSED", "LOOT_BIND_CONFIRM",
+                    "UI_ERROR_MESSAGE"}) do
     f:RegisterEvent(e)
 end
 f:SetScript("OnEvent", function(self, event, a) seen = seen .. event .. "(" .. tostring(a) .. ") " end)
 GOLD_AMOUNT = "%d Gold" SILVER_AMOUNT = "%d Silver" COPPER_AMOUNT = "%d Copper"
+ITEM_SUFFIX_TEMPLATE = "%s %s"
+ERR_LOOT_ROLL_PENDING = "That item is still being rolled for."
+ERR_LOOT_CANT_LOOT_THAT = "You don't meet the requirements to loot that item"
+ERR_LOOT_NO_UI = "You can't loot right now."
 )";
         load("T.toc");
         CHECK(vm.errors().empty());
@@ -216,7 +233,7 @@ TEST_CASE("group loot: the roll and master looter functions (0x005889D0..0x00589
     ui.world.cache[4865].bonding = 1;
     ui.world.cache[4865].displayId = 8;
     ui.world.cache[4865].requiredDisenchantSkill = 0xFFFFFFFF;          // -1: cannot be disenchanted
-    CHECK(ui.eval("out = select('#', GetLootRollItemInfo(8))") == "0"); // unknown roll: nothing
+    CHECK(ui.eval("out = select('#', GetLootRollItemInfo(9))") == "0"); // unknown roll: nothing
     CHECK(ui.eval("local t = {GetLootRollItemInfo(7)} out = '' for i = 1, 12 do out = out .. (i > 1 and ',' or '') "
                   ".. tostring(t[i]) end") == "Interface\\Icons\\Icon8,Worn Sword,1,2,1,1,1,nil,0,0,3,-1");
     CHECK(ui.eval("out = GetLootRollItemLink(7)") == "|cff1eff00|Hitem:4865:0:0:0:0:0:0:0:12|h[Worn Sword]|h|r");
@@ -238,4 +255,49 @@ ConfirmLootRoll(7, 1))") == "CONFIRM_LOOT_ROLL 7 1");
     ui.sync();
     CHECK(ui.eval("GiveMasterLoot(2, 2) GiveMasterLoot(1, 1) GiveMasterLoot(3, 3) out = ''") == "");
     CHECK(ui.world.sent == std::vector<std::string>{"roll 7 1 false", "roll 7 1 true", "give 2 0x101"});
+}
+
+TEST_CASE("loot window: refused rows and CloseLoot's error are UI_ERROR_MESSAGE (T-0503)") {
+    LootUi ui;
+    ui.world.cacheItem(4865, "Ruined Pelt", 0);
+    ui.world.cacheItem(3300, "Rabbit's Foot", 1);
+    CHECK(ui.sync() == "LOOT_OPENED(0) ");
+
+    // A roll row (slot type 1) and a locked one (3) show GameError 0x1BB / 0x252 and send nothing.
+    ui.world.window->slots[2] = makeItem(2, 4865, 2, 1); // the count change refills the row as a roll
+    ui.sync();
+    CHECK(ui.eval("LootSlot(2) out = seen seen = ''") == "UI_ERROR_MESSAGE(That item is still being rolled for.) ");
+    CHECK(ui.world.sent.empty());
+    ui.world.window->slots[2] = makeItem(2, 4865, 3, 3); // locked
+    ui.sync();
+    CHECK(ui.eval("LootSlot(2) out = seen seen = ''") ==
+          "UI_ERROR_MESSAGE(You don't meet the requirements to loot that item) ");
+    CHECK(ui.world.sent.empty());
+
+    // CloseLoot(1) shows ERR_LOOT_NO_UI (0x90) while the window is open; an unflagged CloseLoot does not.
+    CHECK(ui.eval("CloseLoot(1) out = seen seen = ''") ==
+          "UI_ERROR_MESSAGE(You can't loot right now.) LOOT_CLOSED(nil) ");
+    CHECK(ui.world.sent.back() == "release");
+    CHECK(ui.eval("CloseLoot() out = seen seen = ''") == "");
+}
+
+TEST_CASE("loot window: names and links carry the random property's suffix (T-0503)") {
+    LootUi ui;
+    ui.world.cacheItem(4865, "Ruined Pelt", 0);
+    ui.world.cacheItem(3300, "Rabbit's Foot", 1);
+    ui.world.window->slots[2]->randomPropertyId = 7; // ItemRandomProperties: "of the Bear"
+    ui.world.window->slots[5]->randomSuffix = 9;     // ItemRandomSuffix: "of the Fox"
+    CHECK(ui.sync() == "LOOT_OPENED(0) ");
+
+    CHECK(ui.eval("out = select(2, GetLootSlotInfo(2))") == "Ruined Pelt of the Bear");
+    CHECK(ui.eval("out = GetLootSlotLink(2)") ==
+          "|cff9d9d9d|Hitem:4865:0:0:0:0:0:7:0:12|h[Ruined Pelt of the Bear]|h|r");
+    CHECK(ui.eval("out = select(2, GetLootSlotInfo(3))") == "Rabbit's Foot of the Fox");
+    CHECK(ui.eval("out = GetLootSlotLink(3)") ==
+          "|cffffffff|Hitem:3300:0:0:0:0:0:0:9:12|h[Rabbit's Foot of the Fox]|h|r");
+
+    // The roll item's name and link use the same helper (0x00706D70).
+    CHECK(ui.eval("out = select(2, GetLootRollItemInfo(8))") == "Ruined Pelt of the Bear");
+    CHECK(ui.eval("out = GetLootRollItemLink(8)") ==
+          "|cff9d9d9d|Hitem:4865:0:0:0:0:0:7:0:12|h[Ruined Pelt of the Bear]|h|r");
 }

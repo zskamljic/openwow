@@ -123,6 +123,7 @@ public:
     [[nodiscard]] bool autoLoot() const override;
     [[nodiscard]] const net::ItemStats* item(std::uint32_t entry) const override;
     [[nodiscard]] std::string itemIcon(std::uint32_t displayId) const override;
+    [[nodiscard]] std::string_view itemRandomSuffix(std::uint32_t propertyId, std::uint32_t suffixId) const override;
     bool lootMoney() override;
     bool lootItem(std::uint8_t slot) override;
     void closeLoot() override;

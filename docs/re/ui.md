@@ -1266,12 +1266,12 @@ money first: slot 1 is the money while `g_lootFrameMoney` is not 0, the rows fol
 | function | answer |
 |---|---|
 | GetNumLootItems (`0x00588190`) | the last row with an item, plus the money row |
-| GetLootSlotInfo(slot) (`0x00588570`) | texture, name, quantity, quality, locked. Money: `Interface\Icons\INV_Misc_Coin_0x` by amount (`0x007E7CC0`: <10 _05, <100 _06, <1000 _03, <10000 _04, <100000 _01, else _02) and `GOLD_AMOUNT`/`SILVER_AMOUNT`/`COPPER_AMOUNT` for each non-zero part joined by "\n" (`0x007E7D80`); 0, 0, nil. Item: `Interface\Icons\` + the row's ItemDisplayInfo icon, its cached name (with the random property's suffix in the client; not yet), count, cache quality (-1 while not cached), 1 for slot type 3 |
+| GetLootSlotInfo(slot) (`0x00588570`) | texture, name, quantity, quality, locked. Money: `Interface\Icons\INV_Misc_Coin_0x` by amount (`0x007E7CC0`: <10 _05, <100 _06, <1000 _03, <10000 _04, <100000 _01, else _02) and `GOLD_AMOUNT`/`SILVER_AMOUNT`/`COPPER_AMOUNT` for each non-zero part joined by "\n" (`0x007E7D80`); 0, 0, nil. Item: `Interface\Icons\` + the row's ItemDisplayInfo icon, its cached name with the random property's suffix (`0x00706D70`, ITEM_SUFFIX_TEMPLATE "%s %s" over ItemRandomProperties.dbc, or ItemRandomSuffix.dbc for a negative id), count, cache quality (-1 while not cached), 1 for slot type 3 |
 | GetLootSlotLink(slot) (`0x0061E290`) | `<quality escape>|Hitem:id:0:0:0:0:0:property:suffix:level|h[name]|h|r`; nil for money or an item not cached |
 | LootSlotIsItem / LootSlotIsCoin | 1 or nil |
 | LootSlot(slot) (`0x00589140`) | money: CMSG_LOOT_MONEY, -1, LOOT_SLOT_CLEARED 1, closed when empty. Item: slot type 1 error 0x1BB, 3 error 0x252, 2 OPEN_MASTER_LOOT_LIST; not cached: nothing; bind on pickup (bonding 1, quality > 1, flag 0x800 clear, type not 4): LOOT_BIND_CONFIRM with the slot; else CMSG_AUTOSTORE_LOOT_ITEM with the **table** slot |
 | ConfirmLootSlot(slot) (`0x00589300`) | the row LOOT_BIND_CONFIRM asked about (`0x00ACEE24`) only |
-| CloseLoot([error]) (`0x005888B0`) | `LootFrame_Close`: CMSG_LOOT_RELEASE, LOOT_CLOSED |
+| CloseLoot([error]) (`0x005888B0`) | `LootFrame_Close`: CMSG_LOOT_RELEASE, LOOT_CLOSED; a true `error` shows ERR_LOOT_NO_UI (0x90) while a window is open |
 
 **Events.** `LOOT_OPENED` (0xF9) waits until every row's item is in the item cache (`0x00589460` counts them down,
 `0x00BFA688`); its argument is 0, or 1 when auto-loot (`0x00588F90`) left something. `LOOT_SLOT_CLEARED` (0xFA)
@@ -1284,8 +1284,11 @@ default) is held; it is kept at player `+0x18E8` (Session::interact's `autoLoot`
 and every item of slot type 0 or 4 when the window opens, asking about the first bind-on-pickup one.
 
 We follow the session's window once a frame (`LootFrame::sync`); the client acts per packet, with the same
-events in the same order within one. Not yet: the error texts, the random-property
-suffix of names, a moving player closing the window (T-0503).
+events in the same order within one. The kind-2 game errors are UI_ERROR_MESSAGE with the GlobalStrings value:
+LootSlot's 0x1BB/0x252 (`GameError_Show 0x005216F0`, error table 0x00AC8AF0) and CloseLoot's 0x90. Item names and
+links carry the random-property suffix (T-0503). Starting to walk, strafe, turn or jump while looting closes the
+window with its release (`Session::updateMover`, the client's move starters 0x0072E5D0 etc); turning the mouse does
+not.
 
 **Under the mouse.** `lootUnderMouse` defaults to "1" in the client (and ours), so FrameXML's LootFrame_OnEvent puts
 the window's top left at GetCursorPosition / its effective scale, -40, +20 instead of showing it as a UI panel.

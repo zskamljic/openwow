@@ -450,10 +450,10 @@ inline constexpr std::array<const char*, 8> kItemQualityEscapes{
 /// colour>|Hitem:id:enchant:0:0:0:0:property:suffix:level|h[name]|h|r", the level being the player's. Gems are not kept
 /// yet (0).
 inline std::string itemLink(const net::ItemStats& item, std::uint32_t id, std::uint32_t enchant, std::int32_t property,
-                            std::int32_t suffix, std::uint32_t level) {
+                            std::int32_t suffix, std::uint32_t level, std::string_view displayName = {}) {
     const auto quality = item.quality < kItemQualityEscapes.size() ? item.quality : 1;
     return std::format("{}|Hitem:{}:{}:0:0:0:0:{}:{}:{}|h[{}]|h|r", kItemQualityEscapes[quality], id, enchant, property,
-                       suffix, level, item.name);
+                       suffix, level, displayName.empty() ? item.name : displayName);
 }
 
 /// A spell's chat link (orig: 0x0061E4B0): "|cff71d5ff|Hspell:id|h[name]|h|r" (the colour from 0x00AD2AAC, which

@@ -262,8 +262,8 @@ std::vector<LootFrame::Event> LootFrame::take(GameWorld& world, int index) {
     if (r == nullptr || r->itemId == 0) {
         return events;
     }
-    // Roll (1) and locked (3) rows only show an error (0x1BB, 0x252; not shown yet), a master looter's (2) opens
-    // the candidate list; an item the cache lacks does nothing.
+    // Roll (1) and locked (3) rows show an error (0x1BB, 0x252, fired by the Lua LootSlot wrapper); a master
+    // looter's (2) opens the candidate list; an item the cache lacks does nothing.
     if (r->type == 1 || r->type == 3) {
         return events;
     }

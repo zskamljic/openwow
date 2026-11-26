@@ -253,6 +253,28 @@ std::string HudWorld::itemIcon(std::uint32_t displayId) const {
     const auto row = m_itemDisplays != nullptr ? m_itemDisplays->find(displayId) : std::nullopt;
     return row ? std::string(row->getString(db::schema::ItemDisplayInfo::kInventoryIcon0)) : std::string();
 }
+// orig: 0x00706D70 - a random property's name, or a random suffix's for a negative id. The DBC's localised
+// name begins at byte +4 (the client's loaded record holds the resolved string at +0x1C).
+std::string_view HudWorld::itemRandomSuffix(std::uint32_t propertyId, std::uint32_t suffixId) const {
+    if (m_db == nullptr) {
+        return {};
+    }
+    if (propertyId != 0) {
+        if (const auto table = m_db->table<db::schema::ItemRandomProperties>()) {
+            if (const auto row = table->get().find(propertyId)) {
+                return row->getLocString(db::schema::ItemRandomProperties::kName);
+            }
+        }
+    }
+    if (suffixId != 0) {
+        if (const auto table = m_db->table<db::schema::ItemRandomSuffix>()) {
+            if (const auto row = table->get().find(suffixId)) {
+                return row->getLocString(db::schema::ItemRandomSuffix::kName);
+            }
+        }
+    }
+    return {};
+}
 bool HudWorld::lootMoney() { return m_session->lootMoney(); }
 bool HudWorld::lootItem(std::uint8_t slot) { return m_session->lootItem(slot); }
 void HudWorld::closeLoot() { m_session->closeLoot(); }

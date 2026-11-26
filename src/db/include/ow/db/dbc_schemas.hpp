@@ -1166,6 +1166,9 @@ struct ItemRandomProperties {
     static constexpr std::uint32_t kRecordSize = 96;
 
     static constexpr std::uint32_t kId = 0;
+    /// Byte offset: the localised suffix ("of the Bear"; the client's loaded record holds it at +0x1C,
+    /// 0x00706D70). One localised string is 16 locale dwords plus a flags dword.
+    static constexpr std::uint32_t kName = 4;
 };
 
 /// ItemRandomSuffix.dbc — 95 records, 29 fields, 116 bytes/record.
@@ -1176,6 +1179,8 @@ struct ItemRandomSuffix {
     static constexpr std::uint32_t kRecordSize = 116;
 
     static constexpr std::uint32_t kId = 0;
+    /// Byte offset: the localised suffix when the item has no random property (0x00706D70's negative id branch).
+    static constexpr std::uint32_t kName = 4;
 };
 
 /// ItemSet.dbc — 509 records, 53 fields, 212 bytes/record.

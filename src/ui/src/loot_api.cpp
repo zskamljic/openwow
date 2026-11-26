@@ -6,6 +6,7 @@
 
 #include "ow/core/log.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/ui/chat.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <array>
@@ -68,16 +69,33 @@ std::string moneyText(lua_State* L, std::int64_t copper) {
     return text;
 }
 
+/// An item's name as the client builds it (orig: 0x00706D70): the cached base name, joined with the random
+/// property's (or, for a negative id, the random suffix's) name by ITEM_SUFFIX_TEMPLATE ("%s %s").
+std::string itemName(lua_State* L, const GameWorld& world, const net::ItemStats& item, std::uint32_t propertyId,
+                     std::uint32_t suffixId) {
+    const std::string_view suffix = world.itemRandomSuffix(propertyId, suffixId);
+    if (suffix.empty()) {
+        return item.name;
+    }
+    return fillFormat(owner(L).globalText("ITEM_SUFFIX_TEMPLATE"), std::array{item.name, std::string(suffix)});
+}
+
+/// A kind-2 game error (orig: GameError_Show 0x005216F0 -> FrameScript_SignalEvent(0xBB, ..)): the GlobalStrings
+/// value, as the one argument of UI_ERROR_MESSAGE.
+void showGameError(lua_State* L, std::string_view key) {
+    owner(L).fireEvent("UI_ERROR_MESSAGE", std::array<EventArg, 1>{owner(L).globalText(key)});
+}
+
 // GetNumLootItems() (orig: 0x00588540 -> 0x00588190).
 int getNumLootItems(lua_State* L) {
     lua_pushnumber(L, owner(L).environment().loot.count());
     return 1;
 }
 
-// GetLootSlotInfo(slot) (orig: 0x00588570): texture, name, quantity, quality, locked. The money row: the coin icon
-// for the amount and its text (nothing once taken); an item: its ItemDisplayInfo icon, its cached name, count and
-// quality (-1 while the cache lacks it), and 1 for a locked row (slot type 3). The client's name also carries
-// the random property's suffix ("of the Bear"; ItemRandomProperties, not read yet).
+// GetLootSlotInfo(slot) (orig: 0x00588570 -> LootFrame_GetSlotName 0x00588430): texture, name, quantity, quality,
+// locked. The money row: the coin icon for the amount and its text (nothing once taken); an item: its
+// ItemDisplayInfo icon, its name with the random property's suffix ("of the Bear"), count and quality (-1 while
+// the cache lacks it), and 1 for a locked row (slot type 3).
 int getLootSlotInfo(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: GetLootSlotInfo(slot)");
     const LootFrame& loot = owner(L).environment().loot;
@@ -103,7 +121,12 @@ int getLootSlotInfo(lua_State* L) {
     } else {
         lua_pushnil(L);
     }
-    lua_pushstring(L, item != nullptr ? item->name.c_str() : "");
+    if (item != nullptr && row != nullptr && world != nullptr) {
+        const std::string name = itemName(L, *world, *item, row->randomPropertyId, row->randomSuffix);
+        lua_pushlstring(L, name.data(), name.size());
+    } else {
+        lua_pushstring(L, "");
+    }
     lua_pushnumber(L, row != nullptr ? row->count : 0);
     if (row == nullptr) {
         lua_pushnumber(L, 0);
@@ -135,8 +158,9 @@ int getLootSlotLink(lua_State* L) {
     if (const auto* self = world->objects().find(world->player())) {
         level = self->u32(net::uf::UNIT_FIELD_LEVEL);
     }
+    const std::string name = itemName(L, *world, *item, row->randomPropertyId, row->randomSuffix);
     const std::string link = itemLink(*item, row->itemId, 0, static_cast<std::int32_t>(row->randomPropertyId),
-                                      static_cast<std::int32_t>(row->randomSuffix), level);
+                                      static_cast<std::int32_t>(row->randomSuffix), level, name);
     lua_pushlstring(L, link.data(), link.size());
     return 1;
 }
@@ -158,7 +182,20 @@ int lootSlotIsCoin(lua_State* L) {
 // whose usage text says LootSlot too).
 int lootSlot(lua_State* L) {
     const int index = lua::slotArg(L, 1, "Usage: LootSlot(slot)");
-    if (GameWorld* world = lua::worldOf(L)) {
+    GameWorld* world = lua::worldOf(L);
+    // orig: LootFrame_LootSlot 0x00589140 - the game errors come before anything is sent (and only with a player).
+    const LootFrame::Row* row = world != nullptr ? owner(L).environment().loot.row(index) : nullptr;
+    if (row != nullptr && row->itemId != 0) {
+        if (row->type == 1) { // ERR_LOOT_ROLL_PENDING (0x1BB)
+            showGameError(L, "ERR_LOOT_ROLL_PENDING");
+            return 0;
+        }
+        if (row->type == 3) { // ERR_LOOT_CANT_LOOT_THAT (0x252)
+            showGameError(L, "ERR_LOOT_CANT_LOOT_THAT");
+            return 0;
+        }
+    }
+    if (world != nullptr) {
         lua::fireEvents(L, owner(L).environment().loot.take(*world, index));
     }
     return 0;
@@ -171,11 +208,15 @@ int confirmLootSlot(lua_State* L) {
     return 0;
 }
 
-// CloseLoot([errorCode]) (orig: 0x005888B0 -> LootFrame_Close(1, 0, error)): released and LOOT_CLOSED. The error
-// (0x90, "You are too far away") is not shown yet.
+// CloseLoot([errorCode]) (orig: 0x005888B0 -> LootFrame_Close(1, 0, error)): released and LOOT_CLOSED. A true
+// errorCode shows ERR_LOOT_NO_UI (0x90, "You can't loot right now.") while a window is open.
 int closeLoot(lua_State* L) {
+    const bool showError = lua::flagArg(L, 1);
     if (GameWorld* world = lua::worldOf(L)) {
         log::debug("ui: CloseLoot()");
+        if (showError && owner(L).environment().loot.open()) {
+            showGameError(L, "ERR_LOOT_NO_UI");
+        }
         lua::fireEvents(L, owner(L).environment().loot.close(*world));
     }
     return 0;
@@ -218,7 +259,7 @@ std::array<int, 3> rollReasons(const GameWorld& world, const GameWorld::LootRoll
 
 // GetLootRollItemInfo(id) (orig: 0x005889D0): texture, name, count, quality, bindOnPickUp, canNeed, canGreed,
 // canDisenchant, the three reasons and the disenchanting skill it needs; nothing for an unknown roll or an item the
-// cache lacks. The client's name also carries the random property's suffix (0x00706D70, not read yet).
+// cache lacks. Like the roll link, the name carries the random property's suffix (0x00706D70).
 int getLootRollItemInfo(lua_State* L) {
     const int id = lua::truncatedArg(L, 1, "Usage: GetLootRollItemInfo(id)");
     const GameWorld* world = lua::worldOf(L);
@@ -231,7 +272,8 @@ int getLootRollItemInfo(lua_State* L) {
         return 0;
     }
     lua_pushstring(L, std::format("Interface\\Icons\\{}", world->itemIcon(item->displayId)).c_str());
-    lua_pushstring(L, item->name.c_str());
+    const std::string name = itemName(L, *world, *item, roll->randomPropertyId, roll->randomSuffix);
+    lua_pushlstring(L, name.data(), name.size());
     lua_pushnumber(L, roll->count);
     lua_pushnumber(L, item->quality);
     lua::pushFlag(L, item->bonding == 1);
@@ -262,8 +304,9 @@ int getLootRollItemLink(lua_State* L) {
     if (const auto* self = world->objects().find(world->player())) {
         level = self->u32(net::uf::UNIT_FIELD_LEVEL);
     }
+    const std::string name = itemName(L, *world, *item, roll->randomPropertyId, roll->randomSuffix);
     const std::string link = itemLink(*item, roll->itemId, 0, static_cast<std::int32_t>(roll->randomPropertyId),
-                                      static_cast<std::int32_t>(roll->randomSuffix), level);
+                                      static_cast<std::int32_t>(roll->randomSuffix), level, name);
     lua_pushlstring(L, link.data(), link.size());
     return 1;
 }

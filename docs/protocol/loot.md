@@ -175,9 +175,9 @@ them on a dead unit as "MASTER_LOOTER: name" and "LOOTER: name".
 **Events** (table `0x00C24EB0`): `0x1B8` OPEN_MASTER_LOOT_LIST, `0x1B9` UPDATE_MASTER_LOOT_LIST, `0x1BA`
 START_LOOT_ROLL, `0x1BB` CANCEL_LOOT_ROLL, `0x1BC` CONFIRM_LOOT_ROLL, `0x1BD` CONFIRM_DISENCHANT_ROLL.
 
-**Not done.** The need reason's ItemLimitCategory half (`0x00754DD0`); the random property's name suffix in
-GetLootRollItemInfo; the raid filing of the master list; SetLootMethod/SetLootThreshold and the group itself
-(SMSG_GROUP_LIST); the tooltip's rebuild when a looter's name arrives.
+**Not done.** The need reason's ItemLimitCategory half (`0x00754DD0`); the raid filing of the master list;
+SetLootMethod/SetLootThreshold and the group itself (SMSG_GROUP_LIST); the tooltip's rebuild when a looter's name
+arrives. GetLootRollItemInfo's name carries the random property's suffix like the link (T-0503).
 
 ## Verified
 
