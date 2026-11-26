@@ -11,7 +11,12 @@ namespace ow::world {
 // PCF is enabled. Cascades 0/1/2 use distances 2.0/4.0/8.0; any other index takes the cascade-0
 // distance (the client's default arm). orig: FUN_007BAC10 @ 0x007BAC10 (docs/re/lighting.md).
 [[nodiscard]] constexpr float shadowDepthBias(unsigned cascade, bool hardwarePcf) noexcept {
-    const float distance = cascade == 1 ? 4.0F : cascade == 2 ? 8.0F : 2.0F;
+    float distance = 2.0F;
+    if (cascade == 1) {
+        distance = 4.0F;
+    } else if (cascade == 2) {
+        distance = 8.0F;
+    }
     return distance * 0.2F + (hardwarePcf ? 0.5F : 0.0F);
 }
 
