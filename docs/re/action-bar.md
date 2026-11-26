@@ -148,7 +148,10 @@ HUD's `SpellBar` and the session). The client's tables: actions at **0x00ACF9E0*
   id; "item" and the id; or "macro" and the macro's index + 1 (0x00564AB0: the macro's place in the list 0x00BEAE20,
   -1 when it is not there, so 0). A companion spell gives "companion", its index + 1 and "CRITTER"/"MOUNT"; an
   equipment set "equipmentset" and its name (T-0434, docs/re/equipment-sets.md); the companion lists:
-  docs/re/companions.md (T-0435).
+  docs/re/companions.md (T-0435). A **type 0x10** word is the pet/vehicle bar: `PetInfo_UpdateActionBar`
+  (0x005D4AD0) -> `FUN_005AB800` (0x005AB800) writes `0x10000000 | index` into slots 120..131; `GetActionInfo`'s
+  0x10 branch reads the spell id from the SMSG_PET_SPELLS action list at 0x00C23508 through `FUN_005A80E0`
+  (0x005A80E0) and answers "spell", 0, "pet", 0 on Stampy's empty bar (T-0511, live).
 - **The macro list** (0x00BEAE20, 72 ids, built by 0x00566240): the account's macros at 0..35 and the character's
   at 36..71, each set sorted by name ignoring case (qsort with 0x00564A80 -> 0x0076E780). A macro record
   (0x006F6020 by id): +0x20 name, +0x60 icon name, +0x564 its spell and +0x568 its item as its lines name them

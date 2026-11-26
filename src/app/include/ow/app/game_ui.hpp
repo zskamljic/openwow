@@ -227,6 +227,7 @@ public:
     [[nodiscard]] ui::SpellCooldown spellCooldown(std::uint32_t spellId) const override;
     [[nodiscard]] ui::SpellCooldown petActionCooldown(std::size_t index) const override;
     [[nodiscard]] std::optional<ui::PetActionView> petAction(std::size_t index) const override;
+    [[nodiscard]] std::uint32_t petActionWord(std::size_t index) const override;
     [[nodiscard]] bool petActionsUsable() const override;
     [[nodiscard]] bool petActionSlotUsable(std::size_t index) const override;
     [[nodiscard]] bool petHasActionBar() const override;

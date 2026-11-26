@@ -7,8 +7,11 @@
 #include "ow/ui/game_world.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace ow::ui {
 
@@ -101,32 +104,64 @@ int unitControllingVehicle(lua_State* L) {
     return 1;
 }
 
-// UnitVehicleSeatCount("unit") (orig: 0x00613830): the number of occupied seats. Only our player's seat is tracked,
-// so that is at most one; the other passengers' seats need the vehicle kit (FUN_00757470), a follow-up.
+// UnitVehicleSeatCount("unit") (orig: 0x00613830 -> FUN_00757470 0x00757470): the kit's passenger words at
+// +0x18..+0x34 are Vehicle.dbc's seat ids, and the count is how many are nonzero. Openwow has no child vehicles
+// to recurse into. FUN_0074C650 0x0074C650 resolves the kit; 0 without one.
 int unitVehicleSeatCount(lua_State* L) {
     const char* token = lua::checkString(L, 1, R"(Usage: UnitVehicleSeatCount("unit"))");
     const auto seat = seatOf(L, token);
-    lua_pushnumber(L, seat && seat->seated ? 1.0 : 0.0);
+    lua_pushnumber(L, seat && seat->seated ? seat->seatCount : 0.0);
     return 1;
 }
 
-// UnitVehicleSeatInfo("unit", index) (orig: 0x006138C0): five answers for an occupied, one-based seat; no values
-// for any other index. FUN_00757550's control type is "None" without flag 0x800, "Root" for the vehicle itself
-// (there are no child vehicles in openwow). The last two answers are booleans: +0xB4 0x20 and +4 bit 26.
+// UnitVehicleSeatInfo("unit", index) (orig: 0x006138C0 -> FUN_007579E0 0x007579E0): five answers for each
+// kit seat with a nonzero Vehicle.dbc id; no values for any other index. FUN_00757550 0x00757550 walks the
+// kit in seat order, so an unoccupied seat names the vehicle itself. FUN_00757550's control type is "None"
+// without flag 0x800, else "Root" (there are no child vehicles in openwow). The third answer is nil; the last
+// two are booleans: +0xB4 0x20 and +4 bit 26.
 int unitVehicleSeatInfo(lua_State* L) {
     const char* token = lua::checkString(L, 1, R"(Usage: UnitVehicleSeatInfo("unit", index))");
-    lua::checkInt(L, 2, R"(Usage: UnitVehicleSeatInfo("unit", index))");
+    const int index = lua::checkInt(L, 2, R"(Usage: UnitVehicleSeatInfo("unit", index))");
     const auto seat = seatOf(L, token);
-    if (!seat || !seat->seated || lua_tointeger(L, 2) != 1) {
+    if (!seat || !seat->seated || index < 1 || std::cmp_greater(index, seat->seatCount)) {
         return 0;
     }
-    lua_pushstring(L, (seat->seatFlags & kSeatControlSeat) != 0 ? "Root" : "None");
-    lua_pushstring(L, seat->name.c_str());
-    lua_pushstring(L, ""); // the server name, empty in the client's answer
-    lua::pushBoolean(L, (seat->seatFlags2 & kSeatEjectable) != 0);
-    lua::pushBoolean(L, (seat->seatFlags & kSeatCanSwitch) != 0);
+    const auto i = static_cast<std::size_t>(index - 1);
+    const auto flags = seat->kitSeatFlags[i];
+    lua_pushstring(L, (flags & kSeatControlSeat) != 0 ? "Root" : "None");
+    std::string name;
+    if (i == seat->seatIndex) {
+        name = seat->name;
+    } else if (const GameWorld* world = lua::worldOf(L); world != nullptr) {
+        const auto* vehicle = world->objects().find(seat->vehicle);
+        if (vehicle != nullptr) {
+            name = world->name(*vehicle);
+        }
+    }
+    lua_pushstring(L, name.c_str());
+    lua::returnNil(L);
+    lua::pushBoolean(L, (seat->kitSeatFlags2[i] & kSeatEjectable) != 0);
+    lua::pushBoolean(L, (flags & kSeatCanSwitch) != 0);
     return 5;
 }
+
+// IsVehicleAimAngleAdjustable / IsVehicleAimPowerAdjustable (orig: 0x005F9F70 / 0x005F9FE0): the controlled
+// unit's kit is Vehicle.dbc's record at kit +0xC; its Flags +4 bits 0x400 and 0x800 enable the two bars. A
+// unit without that kit, and the original's Stampy with flags 0x4008E002, push one nil (0x0084E280). With the
+// bit set the client pushes the number 1 (not a boolean).
+int vehicleAimAdjustable(lua_State* L, std::uint32_t bit) {
+    const GameWorld* world = lua::worldOf(L);
+    const auto seat = world != nullptr ? world->vehicleSeat(world->player()) : std::nullopt;
+    if (seat && seat->seated && seat->controlling && (seat->vehicleFlags & bit) != 0) {
+        lua_pushnumber(L, 1.0);
+    } else {
+        lua::returnNil(L);
+    }
+    return 1;
+}
+
+int isVehicleAimAngleAdjustable(lua_State* L) { return vehicleAimAdjustable(L, 0x400); }
+int isVehicleAimPowerAdjustable(lua_State* L) { return vehicleAimAdjustable(L, 0x800); }
 
 // IsPossessBarVisible() (orig: 0x005A8820): the vehicle ride's aura hides the possess bar, so this is the player's
 // possess-aura check (HudWorld::possessBarVisible) and not a function of the seat alone.
@@ -161,6 +196,8 @@ constexpr auto kVehicleGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitControllingVehicle", .func = unitControllingVehicle},
     {.name = "UnitVehicleSeatCount", .func = unitVehicleSeatCount},
     {.name = "UnitVehicleSeatInfo", .func = unitVehicleSeatInfo},
+    {.name = "IsVehicleAimAngleAdjustable", .func = isVehicleAimAngleAdjustable},
+    {.name = "IsVehicleAimPowerAdjustable", .func = isVehicleAimPowerAdjustable},
     {.name = "IsPossessBarVisible", .func = isPossessBarVisible},
     {.name = "CanExitVehicle", .func = canExitVehicle},
     {.name = "VehicleExit", .func = vehicleExit},

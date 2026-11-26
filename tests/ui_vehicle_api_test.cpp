@@ -4,8 +4,13 @@
 /// docs/re/vehicles.md.
 #include "ui_fixture.hpp"
 
+#include "test_env.hpp"
+
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/interface.hpp"
+#include "ow/ui/load_log.hpp"
+#include "ow/vfs/filesystem.hpp"
 
 #include <doctest/doctest.h>
 
@@ -26,8 +31,9 @@ constexpr std::uint64_t kPlayer = 0x11;
 constexpr std::uint64_t kVehicle = 0xF150006F34007622ULL;
 
 // Stampy's driver seat (VehicleSeat.dbc 1705): Flags 0x6200080B has control 0x800 and vehicle UI 0x20000000, but
-// not bit 26 (0x04000000) that UnitVehicleSeatInfo's last answer reads. Field 45 at +0xB4 is 0x10 in the DBC; we
-// set 0x20 below to exercise its ejectable bit, and +0xB0's skin is 0 ("Natural"). Verified with owtool's dump.
+// not bit 26 (0x04000000) that UnitVehicleSeatInfo's last answer reads. Field 45 at +0xB4 is 0x10 in the DBC (not
+// ejectable), and +0xB0's skin is 0 ("Natural"). Vehicle.dbc 121's flags are 0x4008E002; seats are 1705/1706.
+// Verified with owtool's dump.
 constexpr std::uint32_t kSeatFlags = 0x6200080B;
 
 struct VehicleWorld : GameWorld {
@@ -44,18 +50,23 @@ struct VehicleWorld : GameWorld {
         create.guid = kPlayer;
         create.objectType = ow::net::ObjectTypeId::Player;
         manager.apply(create);
+        create.guid = kVehicle;
+        create.objectType = ow::net::ObjectTypeId::Unit;
+        manager.apply(create);
     }
     const ow::object::ObjectManager& objects() const override { return manager; }
     std::uint64_t player() const override { return kPlayer; }
     std::uint64_t target() const override { return 0; }
     std::uint64_t focus() const override { return 0; }
     std::uint64_t mouseover() const override { return 0; }
-    std::string_view name(const ow::object::Object&) const override { return "Owbot"; }
+    std::string_view name(const ow::object::Object& o) const override {
+        return o.guid() == kVehicle ? "Stampy" : "Owbot";
+    }
     int reaction(const ow::object::Object&, const ow::object::Object&) const override { return 4; }
     bool canAttack(const ow::object::Object&, const ow::object::Object&) const override { return false; }
     const ow::net::CreatureName* creature(const ow::object::Object&) const override { return nullptr; }
     std::optional<VehicleSeatState> vehicleSeat(std::uint64_t unit) const override {
-        return unit == kPlayer ? seat : std::nullopt;
+        return unit == kPlayer || unit == kVehicle ? seat : std::nullopt;
     }
     bool possessBarVisible() const override { return possess; }
     std::uint64_t activeMover() const override { return mover; }
@@ -78,17 +89,24 @@ struct VehicleUi : UiFixture {
 };
 
 SeatState stampySeat() {
-    return {
+    SeatState state{
         .vehicle = kVehicle,
         .vehicleId = 1731,
+        .vehicleFlags = 0x4008E002, // Vehicle.dbc 121: neither aim bar bit is set
         .seatId = 1705,
         .seatFlags = kSeatFlags,
-        .seatFlags2 = 0x20,
+        .seatFlags2 = 0x10, // VehicleSeat.dbc 1705's +0xB4, so not ejectable in the live capture
         .skin = 0,
+        .seatIndex = 0,
+        .seatCount = 2, // Vehicle.dbc 121 has seats 1705 and 1706
         .name = "Owbot",
         .seated = true,
         .controlling = true,
     };
+    state.kitSeatFlags[0] = kSeatFlags;
+    state.kitSeatFlags2[0] = 0x10;
+    state.kitSeatFlags[1] = 0x0200000F; // VehicleSeat.dbc 1706
+    return state;
 }
 
 } // namespace
@@ -105,6 +123,9 @@ TEST_CASE("vehicle API: with no seat record the functions answer as the client d
     CHECK(ui.eval("out = UnitVehicleSeatCount('player')") == "0");
     CHECK(ui.eval("out = select('#', UnitVehicleSeatInfo('player', 1))") == "0");
     CHECK(ui.eval("out = tostring(IsPossessBarVisible())") == "false");
+    // Both aim predicates exist in the client: 0x0084E280 pushes one nil, not false and not zero results.
+    CHECK(ui.eval("out = select('#', IsVehicleAimAngleAdjustable()) .. select('#', IsVehicleAimPowerAdjustable())") ==
+          "11");
 }
 
 TEST_CASE("vehicle API: the seat's skin, flags and seat info come from the DBC facts") {
@@ -113,10 +134,20 @@ TEST_CASE("vehicle API: the seat's skin, flags and seat info come from the DBC f
     CHECK(ui.eval("out = UnitVehicleSkin('player')") == "Natural");
     CHECK(ui.eval("out = tostring(UnitInVehicleControlSeat('player'))") == "true");
     CHECK(ui.eval("out = tostring(UnitControllingVehicle('player'))") == "true");
-    CHECK(ui.eval("out = UnitVehicleSeatCount('player')") == "1");
-    CHECK(ui.eval("local a,b,c,d,e = UnitVehicleSeatInfo('player', 1) out = "
-                  "a..'/'..b..'/'..c..'/'..tostring(d)..'/'..tostring(e)") == "Root/Owbot//true/false");
-    CHECK(ui.eval("out = select('#', UnitVehicleSeatInfo('player', 2))") == "0");
+    // FUN_00757470 0x00757470 counts the kit's nonzero Vehicle.dbc seat ids, not only occupied seats. The
+    // diagnostic called these with "vehicle", which resolves through our mover to the same kit.
+    CHECK(ui.eval("out = UnitVehicleSeatCount('player') .. UnitVehicleSeatCount('vehicle')") == "22");
+    CHECK(ui.eval("local a,b,c,d,e = UnitVehicleSeatInfo('vehicle', 1) out = "
+                  "a..'/'..b..'/'..tostring(c)..'/'..tostring(d)..'/'..tostring(e)") == "Root/Owbot/nil/false/false");
+    // The second seat has no other passenger: FUN_00757550 0x00757550 names the vehicle itself.
+    CHECK(ui.eval("local a,b,c,d,e = UnitVehicleSeatInfo('vehicle', 2) out = "
+                  "a..'/'..b..'/'..tostring(c)..'/'..tostring(d)..'/'..tostring(e)") == "None/Stampy/nil/false/false");
+    CHECK(ui.eval("out = select('#', UnitVehicleSeatInfo('vehicle', 3))") == "0");
+    // The live Stampy kit (flags 0x4008E002) has neither aim bar bit: one nil from each.
+    CHECK(ui.eval("out = select('#', IsVehicleAimAngleAdjustable()) .. select('#', IsVehicleAimPowerAdjustable())") ==
+          "11");
+    ui.world.seat->vehicleFlags |= 0x400; // 0x005F9F70 pushes the number 1, not a boolean
+    CHECK(ui.eval("out = IsVehicleAimAngleAdjustable() .. tostring(IsVehicleAimPowerAdjustable())") == "1nil");
 
     // Skin 1 is Mechanical; anything past the two strings at 0x00AD8660 is the empty string.
     ui.world.seat->skin = 1;
@@ -127,6 +158,8 @@ TEST_CASE("vehicle API: the seat's skin, flags and seat info come from the DBC f
     // Without flag 0x800 the seat is not a control seat and its type is "None"; bit 26 says switchable.
     ui.world.seat->seatFlags = 0x20000000;
     ui.world.seat->seatFlags2 = 0;
+    ui.world.seat->kitSeatFlags[0] = 0x20000000;
+    ui.world.seat->kitSeatFlags2[0] = 0;
     CHECK(ui.eval("out = tostring(UnitInVehicleControlSeat('player'))") == "false");
     CHECK(ui.eval("out = select(1, UnitVehicleSeatInfo('player', 1))") == "None");
     CHECK(ui.eval("out = tostring(select(4, UnitVehicleSeatInfo('player', 1)))") == "false");
@@ -144,6 +177,40 @@ TEST_CASE("vehicle API: IsPossessBarVisible asks about the possess aura, not the
     CHECK(ui.eval("out = tostring(IsPossessBarVisible())") == "false"); // the ride aura hides it
     ui.world.possess = true;
     CHECK(ui.eval("out = tostring(IsPossessBarVisible())") == "true");
+}
+
+// MainMenuBar.lua:106 calls VehicleMenuBar_SetSkin(skin, IsVehicleAimAngleAdjustable()) after showing the bar.
+// With the aim global absent the callback aborted there and the XML's unnamed art textures stayed blank (T-0505).
+TEST_CASE("vehicle art: entering a vehicle skins the menu bar like FrameXML does" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    auto created = ow::ui::Interface::create(
+        fs, {.game = true, .screenWidth = 1228.8f, .screenHeight = 768.0f, .pixelHeight = 1200.0f});
+    REQUIRE(created.has_value());
+    ow::ui::Interface& ui = **created;
+    VehicleWorld world;
+    world.seat = stampySeat();
+    ui.script().environment().world = &world;
+    ow::ui::LoadLog log;
+    REQUIRE(ui.load("Interface\\FrameXML\\FrameXML.toc", log));
+    ui.enterWorld();
+    const auto out = [&ui] {
+        lua_getglobal(ui.vm().state(), "out");
+        std::string value = lua_tostring(ui.vm().state(), -1);
+        lua_pop(ui.vm().state(), 1);
+        return value;
+    };
+    const auto errors = ui.vm().errorCount(); // FrameXML's load has unrelated missing APIs in this bare fixture
+    REQUIRE(ui.vm().run("VehicleMenuBar.skin = 'Natural' MainMenuBar_ToVehicleArt() out = "
+                        "VehicleMenuBar:IsShown() and 1 or 0",
+                        "test"));
+    CHECK(out() == "1");
+    CHECK(ui.vm().errorCount() == errors);
+    REQUIRE(ui.vm().run("out = VehicleMenuBarArtFrameOVERLAY1:GetTexture()", "test"));
+    CHECK(out() == "Interface\\Vehicles\\UI-Vehicles-Endcap-Organic-bottle");
+    REQUIRE(ui.vm().run("out = VehicleMenuBar:GetWidth() .. 'x' .. VehicleMenuBar:GetHeight()", "test"));
+    CHECK(out() == "869x53"); // Natural without a pitch slider (VehicleMenuBar.lua:300)
 }
 
 TEST_CASE("vehicle events: the transitions keep the captured order and arguments") {

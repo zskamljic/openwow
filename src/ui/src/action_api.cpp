@@ -10,6 +10,7 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/inventory.hpp"
+#include "ow/net/pet.hpp"
 #include "ow/net/query.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/unit_flags.hpp"
@@ -91,6 +92,21 @@ int hasAction(lua_State* L) {
     return 1;
 }
 
+/// The one-based spellbook index the action functions push (0 for a spell we do not know); orig: the +1 of
+/// FUN_0053B4E0 0x0053B4E0 in Script_GetActionInfo 0x005A8F10 and Script_GetPetActionInfo.
+double spellbookIndex(const GameWorld* world, std::uint32_t id) {
+    if (world != nullptr && id != 0) {
+        if (const SpellBook* book = world->spellBook()) {
+            for (std::size_t i = 0; i < book->spells.size(); ++i) {
+                if (book->spells[i] == id) {
+                    return static_cast<double>(i + 1);
+                }
+            }
+        }
+    }
+    return 0.0;
+}
+
 // GetActionInfo(slot) (orig: 0x005A8F10): "spell", spellbook index, "spell", id; a companion's spell "companion", its
 // index in its list + 1 (0x0053D990; 0 for one not in it), "CRITTER"/"MOUNT"/"UNKNOWN" (0x0053B410), id; "item",
 // id; "macro" and the macro's index in the client's list + 1 (0x00564AB0; 0 for one we don't have); "equipmentset"
@@ -121,21 +137,25 @@ int getActionInfo(lua_State* L) {
         lua_pushnumber(L, net::actionId(action));
         return 2;
     }
+    if (net::isPetBarAction(action)) {
+        // FUN_005A80E0 0x005A80E0: a 0x10 action reads pet-action slot index, and returns its spell id only when
+        // that slot's kind is 1 (or 8..0x11). The live Stampy bar's slots are empty, so the client answers
+        // "spell", 0, "pet", 0 for 121..126 (T-0511).
+        const GameWorld* world = lua::worldOf(L);
+        const auto word = world != nullptr ? world->petActionWord(net::petBarIndex(action)) : 0;
+        const auto spell = net::isPetSpellAction(word) ? net::petActionId(word) : 0;
+        lua_pushstring(L, "spell");
+        lua_pushnumber(L, spellbookIndex(world, spell));
+        lua_pushstring(L, "pet");
+        lua_pushnumber(L, static_cast<double>(spell));
+        return 4;
+    }
     if (lua::pushCompanion(L, action)) {
         lua_pushnumber(L, action);
         return 4;
     }
     lua_pushstring(L, "spell");
-    std::size_t index = 0;
-    if (const SpellBook* book = lua::worldOf(L)->spellBook()) {
-        for (std::size_t i = 0; i < book->spells.size(); ++i) {
-            if (book->spells[i] == action) {
-                index = i + 1;
-                break;
-            }
-        }
-    }
-    lua_pushnumber(L, static_cast<double>(index));
+    lua_pushnumber(L, spellbookIndex(lua::worldOf(L), action));
     lua_pushstring(L, "spell");
     lua_pushnumber(L, action);
     return 4;

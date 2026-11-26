@@ -6,6 +6,7 @@
 
 #include "test_env.hpp"
 
+#include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/actions.hpp"
 #include "ow/ui/bindings.hpp"
@@ -44,6 +45,7 @@ constexpr std::uint32_t kDevotion = 465;
 struct ActionWorld : ow::ui::GameWorld {
     ow::object::ObjectManager manager;
     std::array<std::uint32_t, 144> bar{};
+    std::array<std::uint32_t, 10> petActions{}; // SMSG_PET_SPELLS' ten action words
     std::map<std::uint32_t, ow::ui::SpellView> spells;
     ow::ui::SpellBook book;
     std::map<std::size_t, ow::ui::ActionState> states;
@@ -218,6 +220,9 @@ struct ActionWorld : ow::ui::GameWorld {
         };
     }
     std::uint32_t action(std::size_t slot) const override { return slot < bar.size() ? bar[slot] : 0; }
+    std::uint32_t petActionWord(std::size_t index) const override {
+        return index < petActions.size() ? petActions[index] : 0;
+    }
     ow::ui::ActionState actionState(std::size_t slot) const override {
         const auto it = states.find(slot);
         return it != states.end() ? it->second : ow::ui::ActionState{};
@@ -323,6 +328,14 @@ TEST_CASE("actions: what a slot holds") {
           "macro38PullInterface\\Icons\\Ability_Hunter_Pet_Wolf");
     CHECK(ui.eval("out = tostring(GetActionText(1))") == "nil");
     CHECK(ui.eval("out = select('#', GetActionInfo(3))") == "0");
+    // The vehicle bar's type-0x10 words (0x005AB800): GetActionInfo reads the pet action's spell id (0 when the
+    // slot is empty), answering four values as the original did on Stampy in T-0505.
+    ui.world.bar[120] = ow::net::petBarAction(0);
+    CHECK(ui.eval("local t, i, k, id = GetActionInfo(121) out = t .. i .. k .. id") == "spell0pet0");
+    CHECK(ui.eval("out = tostring(HasAction(121))") == "1");
+    ui.world.petActions[0] = 0x01000000 | kFireball2;
+    CHECK(ui.eval("local t, i, k, id = GetActionInfo(121) out = t .. i .. k .. id") ==
+          "spell4pet" + std::to_string(kFireball2));
     // IsUsableAction: nil, 1 when only the power is short (orig 0x005A7E60).
     CHECK(ui.eval("local u, m = IsUsableAction(1) out = tostring(u) .. tostring(m)") == "nil1");
     CHECK(ui.eval("local u, m = IsUsableAction(2) out = tostring(u) .. tostring(m)") == "1nil");

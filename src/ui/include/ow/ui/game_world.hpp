@@ -752,6 +752,9 @@ public:
     [[nodiscard]] virtual SpellCooldown petActionCooldown(std::size_t /*index*/) const { return {}; }
     /// GetPetActionInfo(index) (0x005D4EC0); 0-based slot, nullopt for the client's seven nils.
     [[nodiscard]] virtual std::optional<PetActionView> petAction(std::size_t /*index*/) const { return std::nullopt; }
+    /// The raw pet-action word at `index` (SMSG_PET_SPELLS): GetActionInfo's 0x10 branch reads its spell id
+    /// through FUN_005A80E0 0x005A80E0. No pet means 0 for every index.
+    [[nodiscard]] virtual std::uint32_t petActionWord(std::size_t /*index*/) const { return 0; }
     /// GetPetActionsUsable (0x005D53C0) and GetPetActionSlotUsable (0x005D5400).
     [[nodiscard]] virtual bool petActionsUsable() const { return false; }
     [[nodiscard]] virtual bool petActionSlotUsable(std::size_t /*index*/) const { return false; }
@@ -809,18 +812,26 @@ public:
     /// Cancels the player's active shapeshift-form aura (orig: 0x0053DE60 -> 0x00726CE0), if there is one.
     virtual void cancelShapeshiftForm(bool /*tainted*/) {}
     /// Vehicles (docs/re/vehicles.md). A unit's seat as Script_GetUnitVehicleSeatRecord 0x00613600 answers it:
-    /// nullopt when the unit has no seat record. Only our player's seat is known. The ids, flags and skin come from
-    /// Vehicle.dbc and VehicleSeat.dbc; `seated` and `controlling` come from the session.
+    /// nullopt when the unit has no seat record. Only our player's seat is known; the kit's other seats are read
+    /// from Vehicle.dbc. The ids, flags and skin come from Vehicle.dbc and VehicleSeat.dbc; `seated` and
+    /// `controlling` come from the session.
     struct VehicleSeatState {
-        std::uint64_t vehicle = 0;    ///< the vehicle's guid (the unit's transport)
-        std::uint32_t vehicleId = 0;  ///< Vehicle.dbc id, 0 when not known
-        std::uint32_t seatId = 0;     ///< VehicleSeat.dbc id of our seat, 0 when not known
-        std::uint32_t seatFlags = 0;  ///< VehicleSeat.dbc Flags (byte offset 4): 0x800 control, 0x20000000 vehicle UI
-        std::uint32_t seatFlags2 = 0; ///< VehicleSeat.dbc field at byte offset 0xB4: 0x20 ejectable
-        std::uint8_t skin = 0;        ///< VehicleSeat.dbc field at byte offset 0xB0: 0 Natural, 1 Mechanical
-        std::string name;             ///< the occupant's name, as UnitVehicleSeatInfo answers it
-        bool seated = false;          ///< passenger state 3, after the enter animation
-        bool controlling = false;     ///< we drive this vehicle (the unit's +0x34 matches its transport guid)
+        static constexpr std::size_t kMaxSeats = 8; ///< Vehicle.dbc's eight seat slots
+
+        std::uint64_t vehicle = 0;      ///< the vehicle's guid (the unit's transport)
+        std::uint32_t vehicleId = 0;    ///< Vehicle.dbc id, 0 when not known
+        std::uint32_t vehicleFlags = 0; ///< Vehicle.dbc Flags (byte offset 4): 0x400/0x800 aim bar bits
+        std::uint32_t seatId = 0;       ///< VehicleSeat.dbc id of our seat, 0 when not known
+        std::uint32_t seatFlags = 0;    ///< VehicleSeat.dbc Flags (byte offset 4): 0x800 control, 0x20000000 vehicle UI
+        std::uint32_t seatFlags2 = 0;   ///< VehicleSeat.dbc field at byte offset 0xB4: 0x20 ejectable
+        std::uint8_t skin = 0;          ///< VehicleSeat.dbc field at byte offset 0xB0: 0 Natural, 1 Mechanical
+        std::uint8_t seatIndex = 0;     ///< our seat's zero-based index in the kit
+        std::uint8_t seatCount = 0;     ///< kit +0x18..+0x34: the count of nonzero Vehicle.dbc seat ids
+        std::array<std::uint32_t, kMaxSeats> kitSeatFlags{};  ///< each seat's Flags, by zero-based index
+        std::array<std::uint32_t, kMaxSeats> kitSeatFlags2{}; ///< each seat's field at byte offset 0xB4
+        std::string name;         ///< the occupant's name, as UnitVehicleSeatInfo answers it
+        bool seated = false;      ///< passenger state 3, after the enter animation
+        bool controlling = false; ///< we drive this vehicle (the unit's +0x34 matches its transport guid)
     };
     [[nodiscard]] virtual std::optional<VehicleSeatState> vehicleSeat(std::uint64_t /*unit*/) const {
         return std::nullopt;

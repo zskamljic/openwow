@@ -15,6 +15,7 @@
 #include "ow/net/update_object.hpp" // Vec3
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -279,6 +280,21 @@ struct SpellChange {
 inline constexpr std::size_t kActionButtons = 144;
 // One bar of them: slots 0..11 are the main bar (ACTIONBUTTON1..12), the rest the other bars and pages.
 inline constexpr std::size_t kSlotsPerBar = 12;
+// The client fills the possess bar's 12 action words (slot 120..131) with type 0x10 and the pet-action index in
+// the low byte when a pet/vehicle bar is up (FUN_005AB800 0x005AB800 -> FUN_005D3240 0x005D3240; the words start
+// at the table +0x78). GetActionInfo's 0x10 branch (0x005A8F10) reads the spell from the pet-action list at
+// 0x00C23508 through FUN_005A80E0 0x005A80E0.
+inline constexpr std::size_t kPetBarFirst = 120;
+inline constexpr std::uint8_t kPetBarType = 0x10;
+[[nodiscard]] constexpr std::uint32_t petBarAction(std::size_t index) {
+    return (static_cast<std::uint32_t>(kPetBarType) << 24) | (static_cast<std::uint32_t>(index) & 0x00FFFFFFU);
+}
+[[nodiscard]] constexpr bool isPetBarAction(std::uint32_t slot) {
+    return (slot & 0xF0000000U) == (static_cast<std::uint32_t>(kPetBarType) << 24);
+}
+[[nodiscard]] constexpr std::size_t petBarIndex(std::uint32_t slot) {
+    return static_cast<std::size_t>(slot & 0x00FFFFFFU);
+}
 struct ActionButtons {
     std::uint8_t state = 0;
     std::array<std::uint32_t, kActionButtons> slots{};

@@ -878,8 +878,19 @@ ui::ShapeshiftFormState HudWorld::shapeshiftFormState(std::size_t index) const {
 }
 
 std::uint32_t HudWorld::action(std::size_t slot) const {
+    // PetInfo_UpdateActionBar 0x005D4AD0 -> FUN_005AB800 0x005AB800 writes twelve 0x10-type words at the
+    // action table +0x78 when the pet bar (including a vehicle's) is up; the 2026-11-17 Stampy capture shows
+    // ACTIONBAR_SLOT_CHANGED 121..132 and HasAction(121) 1 even though SMSG_ACTION_BUTTONS has those slots empty.
+    if (slot >= net::kPetBarFirst && slot < net::kPetBarFirst + net::kSlotsPerBar && m_session->vehicleSeat()) {
+        return net::petBarAction(slot - net::kPetBarFirst);
+    }
     const auto& bar = m_session->spells().actionBar();
     return slot < bar.size() ? bar[slot] : 0;
+}
+
+std::uint32_t HudWorld::petActionWord(std::size_t index) const {
+    const auto& pet = m_session->pet();
+    return pet && index < pet->actions.size() && net::isPetSpellAction(pet->actions[index]) ? pet->actions[index] : 0;
 }
 
 ui::ActionState HudWorld::actionState(std::size_t slot) const {
@@ -1124,39 +1135,48 @@ bool HudWorld::spellOn(std::uint32_t spellId) const {
 
 namespace {
 
-// The VehicleSeat.dbc facts the vehicle Lua functions read (orig: Script_GetUnitVehicleSeatRecord 0x00613600):
-// the seat id from Vehicle.dbc by the vehicle's id and seat index, then the record's flags, second flags word and
-// skin. The session tracks only our player's seat, so this is all the client's seat record that openwow can know.
-struct SeatRecord {
-    std::uint32_t id = 0;
+// The Vehicle/VehicleSeat.dbc facts the vehicle Lua functions read (orig: Script_GetUnitVehicleSeatRecord
+// 0x00613600 and FUN_00757470 0x00757470). The kit's passenger words at +0x18..+0x34 are the DBC's seat-id
+// columns: UnitVehicleSeatCount counts those that are nonzero (they are seat ids, not occupancy flags).
+struct VehicleKit {
     std::uint32_t flags = 0;
-    std::uint32_t flags2 = 0;
-    std::uint8_t skin = 0;
+    std::array<std::uint32_t, ui::GameWorld::VehicleSeatState::kMaxSeats> ids{};
+    std::array<std::uint32_t, ui::GameWorld::VehicleSeatState::kMaxSeats> seatFlags{};
+    std::array<std::uint32_t, ui::GameWorld::VehicleSeatState::kMaxSeats> seatFlags2{};
+    std::array<std::uint8_t, ui::GameWorld::VehicleSeatState::kMaxSeats> skins{};
+    std::uint8_t count = 0;
 };
 
-[[nodiscard]] SeatRecord seatRecord(const db::Database* db, std::uint32_t vehicleId, std::uint8_t index) {
-    SeatRecord out;
+[[nodiscard]] VehicleKit vehicleKit(const db::Database* db, std::uint32_t vehicleId) {
+    VehicleKit out;
     if (db == nullptr || vehicleId == 0) {
         return out;
     }
     const auto vehicles = db->table<db::schema::Vehicle>();
     const auto seats = db->table<db::schema::VehicleSeat>();
-    if (!vehicles || !seats || index >= db::schema::Vehicle::kSeats) {
+    if (!vehicles || !seats) {
         return out;
     }
     const auto vehicle = vehicles->get().find(vehicleId);
     if (!vehicle) {
         return out;
     }
-    const auto seatId = vehicle->getUInt32(db::schema::Vehicle::kSeatId + (4U * index));
-    const auto record = seats->get().find(seatId);
-    if (!record) {
-        return out;
+    out.flags = vehicle->getUInt32(db::schema::Vehicle::kFlags);
+    for (std::size_t i = 0; i < out.ids.size(); ++i) {
+        const auto seatId = vehicle->getUInt32(db::schema::Vehicle::kSeatId + (4U * static_cast<std::uint32_t>(i)));
+        if (seatId == 0) {
+            continue;
+        }
+        const auto record = seats->get().find(seatId);
+        if (!record) {
+            continue;
+        }
+        out.ids[i] = seatId;
+        out.seatFlags[i] = record->getUInt32(db::schema::VehicleSeat::kFlags);
+        out.seatFlags2[i] = record->getUInt32(db::schema::VehicleSeat::kEjectable);
+        out.skins[i] = static_cast<std::uint8_t>(record->getUInt32(db::schema::VehicleSeat::kSkin));
+        ++out.count;
     }
-    out.id = seatId;
-    out.flags = record->getUInt32(db::schema::VehicleSeat::kFlags);
-    out.flags2 = record->getUInt32(db::schema::VehicleSeat::kEjectable);
-    out.skin = static_cast<std::uint8_t>(record->getUInt32(db::schema::VehicleSeat::kSkin));
     return out;
 }
 
@@ -1188,23 +1208,30 @@ std::uint64_t HudWorld::activeMover() const { return m_session->activeMover(); }
 void HudWorld::exitVehicle(std::uint32_t seatFlags) { m_session->exitVehicle(seatFlags); }
 
 // orig: 0x00613600 - the unit's vehicle (vtable +0x40), its kit's seat by the unit's seat byte (+0x7D2), the
-// VehicleSeat.dbc record. Ours knows only our player's seat; "seated" is true as soon as the seat is ours (the
+// VehicleSeat.dbc record. Script_UnitVehicleSeatCount/Info are also called with the "vehicle" token, so both our
+// player and its vehicle answer from the same known seat. "seated" is true as soon as the seat is ours (the
 // client's passenger state 3 arrives with the enter animation).
 std::optional<ui::GameWorld::VehicleSeatState> HudWorld::vehicleSeat(std::uint64_t unit) const {
     const auto& seat = m_session->vehicleSeat();
-    if (unit != m_session->playerGuid() || !seat) {
+    if (!seat || (unit != m_session->playerGuid() && unit != seat->vehicle)) {
         return std::nullopt;
     }
     const auto vehicleId = m_session->vehicleIdOf(seat->vehicle);
-    const auto record = seatRecord(m_db, vehicleId, seat->seat);
+    const auto kit = vehicleKit(m_db, vehicleId);
+    const auto index = seat->seat < kit.ids.size() ? seat->seat : 0U;
     VehicleSeatState state{
         .vehicle = seat->vehicle,
         .vehicleId = vehicleId,
-        .seatId = record.id,
-        .seatFlags = record.flags,
-        .seatFlags2 = record.flags2,
-        .skin = record.skin,
-        .name = std::string(playerName(unit)),
+        .vehicleFlags = kit.flags,
+        .seatId = kit.ids[index],
+        .seatFlags = kit.seatFlags[index],
+        .seatFlags2 = kit.seatFlags2[index],
+        .skin = kit.skins[index],
+        .seatIndex = static_cast<std::uint8_t>(index),
+        .seatCount = kit.count,
+        .kitSeatFlags = kit.seatFlags,
+        .kitSeatFlags2 = kit.seatFlags2,
+        .name = std::string(playerName(m_session->playerGuid())),
         .seated = true,
         .controlling = m_session->controls(seat->vehicle),
     };
@@ -1264,12 +1291,19 @@ bool HudWorld::possessBarVisible() const {
 std::vector<ui::GameWorld::VehicleEvent> HudWorld::takeVehicleEvents() {
     std::vector<VehicleEvent> events;
     for (const auto& t : m_session->takeVehicleTransitions()) {
-        const auto record = seatRecord(m_db, m_session->vehicleIdOf(t.vehicle), t.seat);
+        const auto kit = vehicleKit(m_db, m_session->vehicleIdOf(t.vehicle));
+        const auto index = t.seat < kit.ids.size() ? t.seat : 0U;
         const VehicleSeatState seat{
             .vehicle = t.vehicle,
-            .seatFlags = record.flags,
-            .seatFlags2 = record.flags2,
-            .skin = record.skin,
+            .vehicleFlags = kit.flags,
+            .seatId = kit.ids[index],
+            .seatFlags = kit.seatFlags[index],
+            .seatFlags2 = kit.seatFlags2[index],
+            .skin = kit.skins[index],
+            .seatIndex = static_cast<std::uint8_t>(index),
+            .seatCount = kit.count,
+            .kitSeatFlags = kit.seatFlags,
+            .kitSeatFlags2 = kit.seatFlags2,
             .name = {},
             .seated = true,
         };

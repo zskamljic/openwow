@@ -125,8 +125,9 @@ Decompiled again into `/tmp/opencode/t0460-*.txt` (main checkout, 2026-11-22):
 | `Script_UnitVehicleSkin` `0x006137D0` | `Script_GetUnitVehicleSeatRecord` `0x00613600` | No seat record: **no return value**; seat byte offset `0xB0` (VehicleSeat.dbc field 44) indexes `PTR_s_Natural_00ad8660`: 0 "Natural" (`0x00A2A34C`), 1 "Mechanical" (`0x00A2A340`), otherwise the empty string at `0x009E14FF`. |
 | `Script_UnitInVehicleControlSeat` `0x00613700` | same seat | Boolean `*(seat + 4) & 0x800`; false without a seat. |
 | `Script_UnitControllingVehicle` `0x00613570` | unit +0xF60 passenger record state 3 and the unit's transport GUID against the GUID cached at unit +0x34 | Lua boolean (`FUN_0084E4D0` = `lua_pushboolean`), true only when both hold. The earlier note that this compares the descriptor at +0xD0 was wrong; it is the unit field at +0x34. |
-| `Script_UnitVehicleSeatCount` `0x00613830` | `FUN_0074C650` (the vehicle kit, walking nested vehicle GUIDs) and `FUN_00757470` | The number of **occupied** seats: the eight passenger-count words at kit +0x18..+0x34 that are >0, plus recursively for child vehicles (one seat is removed before recursing). 0 without a kit. |
-| `Script_UnitVehicleSeatInfo` `0x006138C0` | `FUN_007579E0(index - 1, ...)` | 5 answers only for an occupied one-based index: seat type "None" when flags &0x800 are clear, else "Root" for the vehicle itself and "Child" for a nested vehicle (`0x00AD6734/38/3C`); the occupant's display name; the empty string; `*(seat + 0xB4) & 0x20` and `*(seat + 4) >> 0x1A & 1` as booleans. |
+| `Script_UnitVehicleSeatCount` `0x00613830` | `FUN_0074C650` (the vehicle kit, walking nested vehicle GUIDs) and `FUN_00757470` | The number of **defined** seats: the eight words at kit +0x18..+0x34 are Vehicle.dbc seat ids, and the count is how many are nonzero (T-0511 correction: the earlier "occupied" wording was wrong; Stampy answers 2 with only the driver occupied), plus recursively for child vehicles (one seat is removed before recursing). 0 without a kit. |
+| `Script_UnitVehicleSeatInfo` `0x006138C0` | `FUN_007579E0(index - 1, ...)` / `FUN_00757550` | 5 answers for every defined one-based seat (a seat with no passenger names the vehicle itself): seat type "None" when flags &0x800 are clear, else "Root" for the vehicle itself and "Child" for a nested vehicle (`0x00AD6734/38/3C`); the occupant's display name; **nil** (T-0511 live correction: the earlier "empty string" wording was wrong); `*(seat + 0xB4) & 0x20` and `*(seat + 4) >> 0x1A & 1` as booleans. |
+| `Script_IsVehicleAimAngleAdjustable` `0x005F9F70` / `Script_IsVehicleAimPowerAdjustable` `0x005F9FE0` | controlled unit -> kit -> Vehicle.dbc Flags +4 | Bit `0x400` / `0x800` pushes the number **1**; otherwise one nil (`0x0084E280`), never `false` or zero results. Stampy's Vehicle.dbc 121 flags `0x4008E002` answer nil/nil (T-0511, live). |
 | `Script_GetBonusBarOffset` `0x005A7F20` / `ActionBar_UpdateBonusBarOffset` `0x005A83C0` | `DAT_00C1E59C` / `DAT_00C1E5A0` | Any bit in `DAT_00C1E5A0` makes the offset 5; bit 0 is set by `PetInfo_UpdateActionBar` `0x005D4AD0` for a vehicle bar (the pet-bar unit is the vehicle and its seat has an indicator), bit 1 by a shapeshift form with preset spells (`0x005ABAC0`). Changing it signals `UPDATE_BONUS_ACTIONBAR` (0xB4). |
 | `Script_IsPossessBarVisible` `0x005A8820` | `DAT_00C234E0`, the possess aura's spell record | False with no possess spell. `FUN_005D62A0` picks the first player aura whose Spell.dbc `Effect[0..2]` is 28 (`SPELL_EFFECT_APPLY_AURA`) with the mechanic record at `0x00AD4B58` having +4 == 3, or whose `EffectApplyAuraName[0..2]` is 2, 0x80, 6, or 0xEC while the player controls a vehicle. It is visible unless that spell's `EffectApplyAuraName[0..2]` includes 0xEC (`FUN_007FDE50` tests the three words at spell +0x17C = DBC byte offset 380). Stampy's aura is expected to contain 0xEC, so it shows the vehicle bar instead; a live check was not possible (see below). |
 
@@ -143,8 +144,17 @@ captured order. The session queues ENTERING when the boarding spline starts, ENT
 exit request goes out, and EXITED when the seat clears; the app expands ENTERED into PASSENGERS_CHANGED, then
 `ActionWatch`'s UPDATE_BONUS_ACTIONBAR (the offset has become 5 by then), then VEHICLE_UPDATE and ENTERED. The two
 phases around the action events keep that order; the exit's two unit events stay together. The known seat is only
-our player's, so `UnitVehicleSeatCount` answers 1 and `UnitVehicleSeatInfo(1)` describes that seat; other
-passengers are not tracked yet.
+our player's, so `UnitVehicleSeatInfo(1)` describes that seat; other passengers are not tracked yet.
+
+**T-0511:** the kit's Vehicle.dbc seat-id list is loaded for both the player and the "vehicle" token, so
+`UnitVehicleSeatCount` answers the defined seat count (2 on Stampy) and `UnitVehicleSeatInfo(2)` names the vehicle.
+`MainMenuBar.lua:106` calls `VehicleMenuBar_SetSkin(VehicleMenuBar.skin, IsVehicleAimAngleAdjustable())` after showing
+the bar; without the aim global the callback aborted before the skin was applied and the XML's art textures stayed
+blank. Both aim globals now follow `0x005F9F70`/`0x005F9FE0` and return one nil on Stampy, so the natural no-pitch
+art is set (FrameXML test and a live `--script` vehicle capture). `PetInfo_UpdateActionBar` `0x005D4AD0` ->
+`FUN_005AB800` `0x005AB800` fills the possess bar's twelve action words with type `0x10` plus the pet-action index;
+`GetActionInfo`'s 0x10 branch (0x005A8F10 -> `FUN_005A80E0` 0x005A80E0) reads the spell from SMSG_PET_SPELLS, so
+slots 121..126 answer "spell", 0, "pet", 0 on Stampy's empty bar instead of no values.
 
 Follow-ups outside this slice: the aim bar (`VEHICLE_ANGLE_SHOW`/`_UPDATE` values, preserved from T-0260), the vehicle
 power bar, `VehicleMenuBar` art, seat changes (`UnitSwitchToVehicleSeat`), changes to the player frame's vehicle art
@@ -278,8 +288,9 @@ with the same flag, but a swimming vehicle was not observed, so it is left as-is
 
 ## Not done
 
-The vehicle UI (the events above, `UnitVehicleSkin`, the vehicle action bar from `SMSG_PET_SPELLS` and
-`GetBonusBarOffset` 5, the aim and power bars), other units' full passenger state (create blocks, nested vehicles),
+The vehicle UI (the events above, `UnitVehicleSkin`, the seat count/info, the vehicle action bar slots 121..132
+from `SMSG_PET_SPELLS`, `GetBonusBarOffset` 5, the aim predicates and `VehicleMenuBar` art now work; the aim/power
+**bar values** and angle/power setters remain), other units' full passenger state (create blocks, nested vehicles),
 the controller's shape for the vehicle, a vehicle mount (our player as the vehicle, `SMSG_PLAYER_VEHICLE_DATA` is
 only kept), seat changes, a knockback for a vehicle we drive, and the placement follow-ups listed above.
 
