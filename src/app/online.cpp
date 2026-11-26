@@ -1,4 +1,5 @@
 #include "ow/app/online.hpp"
+#include "ow/app/online_helpers.hpp"
 #include "ow/app/scene.hpp"
 #include "ow/app/screen_effect.hpp"
 #include "ow/app/spellbook.hpp"
@@ -18,13 +19,6 @@
 namespace ow::app {
 
 namespace {
-
-// AnimationData.dbc ids of the gameobject state animations.
-namespace goAnim {
-constexpr std::uint16_t kClose = 146, kClosed = 147, kOpen = 148, kOpened = 149, kDestroy = 150, kDestroyed = 151;
-}
-// GAMEOBJECT_BYTES_1 byte 0: the state (0 open/active, 1 closed/ready, 2 destroyed).
-constexpr std::uint8_t kGoStateOpen = 0, kGoStateDestroyed = 2;
 
 // What emoteAnimation looks at on a unit. `swimming` is ours from the controller; nullopt reads the unit's movement.
 EmoteUnit emoteUnit(const object::Object& o, std::optional<bool> swimming, bool attacking, std::uint16_t current) {
@@ -370,35 +364,18 @@ ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, S
         return pose;
     }
 
-    // State animations: the one-shot (Open/Close/Destroy) when the state changes, then the held one.
-    // Models without them fall back to Stand (World::setUnitAnimation).
+    // State animations: the type handler's one-shot (Open/Close/Destroy) on a change, then the held
+    // sequence. Models without them fall back to Stand (World::setUnitAnimation). The handler-state
+    // mapping and ids are in goAnim; the client's choice is decompiled at 0x0070D690/0x0070D1E0.
     const auto state = o.byte(uf::GAMEOBJECT_BYTES_1, 0);
-    const std::uint16_t held = [&] {
-        if (state == kGoStateOpen) {
-            return goAnim::kOpened;
-        }
-        if (state == kGoStateDestroyed) {
-            return goAnim::kDestroyed;
-        }
-        return goAnim::kClosed;
-    }();
     if (shown.state != 0xFF && state != shown.state) {
-        const std::uint16_t change = [&] {
-            if (state == kGoStateOpen) {
-                return goAnim::kOpen;
-            }
-            if (state == kGoStateDestroyed) {
-                return goAnim::kDestroy;
-            }
-            return goAnim::kClose;
-        }();
-        pose.animation = change;
+        pose.animation = goAnim::animationId(goAnim::oneShot(state));
         pose.loop = false;
     } else if (now < shown.transitionEnd) {
         pose.animation = shown.animation;
         pose.loop = false;
     } else {
-        pose.animation = held;
+        pose.animation = goAnim::animationId(goAnim::held(state));
     }
     shown.state = state;
     return pose;

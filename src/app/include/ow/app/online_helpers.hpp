@@ -47,6 +47,54 @@ std::expected<std::string, std::string> resolveMap(const db::Database& db, std::
 // The race, gender and customisation a character from SMSG_CHAR_ENUM is drawn with.
 world::CharacterAppearance appearanceOf(const net::CharacterInfo& c);
 
+// AnimationData.dbc ids of a game object's state animations (names/fallbacks verified against the DBC).
+namespace goAnim {
+constexpr std::uint16_t kClose = 146, kClosed = 147, kOpen = 148, kOpened = 149, kDestroy = 150, kDestroyed = 151;
+
+// The type handler's animation state (its +0x10), not GAMEOBJECT_BYTES_1 byte 0. The table at 0x00ADA938
+// maps handler states 0..7 to Spawn, Closed, Open, Opened, Close, Destroy, Destroyed, Rebuild.
+constexpr std::uint8_t kSpawned = 0, kClosedHandler = 1, kOpening = 2, kOpenedHandler = 3, kClosing = 4,
+                       kDestroying = 5, kDestroyedHandler = 6, kRebuilding = 7;
+
+constexpr std::uint16_t animationId(std::uint8_t handler) {
+    switch (handler) {
+    case kSpawned: return 145; // Spawn
+    case kClosedHandler: return kClosed;
+    case kOpening: return kOpen;
+    case kOpenedHandler: return kOpened;
+    case kClosing: return kClose;
+    case kDestroying: return kDestroy;
+    case kDestroyedHandler: return kDestroyed;
+    case kRebuilding: return 152; // Rebuild
+    default: return kClosed;
+    }
+}
+
+// GAMEOBJECT_BYTES_1 byte 0: the one-shot played on a change, and the sequence held afterwards. Verified
+// in the original client: a door played handler 4 (Close) then held 1 (Closed), and handler 2 (Open) for
+// its 3000 ms sequence before holding 3 (Opened); a chest's 667 ms sequences had finished by the next
+// frame sample. An object that spawns in its final state goes straight to the held animation.
+constexpr std::uint8_t oneShot(std::uint8_t state) {
+    if (state == 0) {
+        return kOpening;
+    }
+    if (state == 2) {
+        return kDestroying;
+    }
+    return kClosing;
+}
+constexpr std::uint8_t held(std::uint8_t state) {
+    if (state == 0) {
+        return kOpenedHandler;
+    }
+    if (state == 2) {
+        return kDestroyedHandler;
+    }
+    return kClosedHandler;
+}
+
+} // namespace goAnim
+
 // What a character from SMSG_CHAR_ENUM wears.
 world::Equipment equipmentOf(const net::CharacterInfo& c);
 

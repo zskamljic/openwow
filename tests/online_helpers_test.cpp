@@ -32,6 +32,28 @@ bool floorCollision(const glm::dvec3& origin, const glm::vec3& lo, const glm::ve
 
 } // namespace
 
+TEST_CASE("app: gameobject state animations use the client's handler-state table") {
+    namespace goa = ow::app::goAnim;
+    // AnimationData.dbc, dumped from the original client's MPQs. The handler table at 0x00ADA938 is
+    // indexed by the handler's +0x10, not by GAMEOBJECT_BYTES_1 byte 0 (T-0100).
+    CHECK(goa::animationId(goa::kSpawned) == 145);       // Spawn
+    CHECK(goa::animationId(goa::kClosedHandler) == 147); // Closed
+    CHECK(goa::animationId(goa::kOpening) == goa::kOpen);
+    CHECK(goa::animationId(goa::kOpenedHandler) == goa::kOpened);
+    CHECK(goa::animationId(goa::kClosing) == goa::kClose);
+    CHECK(goa::animationId(goa::kDestroying) == goa::kDestroy);
+    CHECK(goa::animationId(goa::kDestroyedHandler) == goa::kDestroyed);
+    CHECK(goa::animationId(goa::kRebuilding) == 152); // Rebuild
+    // Sampled from OUR hooked original client's type handler at +0x10: state 1 -> Closed, 0 -> Open
+    // during StormwindDoor.m2's 3000 ms Open, then Opened, 2 -> Destroyed.
+    CHECK(goa::animationId(goa::oneShot(1)) == goa::kClose);
+    CHECK(goa::animationId(goa::held(1)) == goa::kClosed);
+    CHECK(goa::animationId(goa::oneShot(0)) == goa::kOpen);
+    CHECK(goa::animationId(goa::held(0)) == goa::kOpened);
+    CHECK(goa::animationId(goa::oneShot(2)) == goa::kDestroy);
+    CHECK(goa::animationId(goa::held(2)) == goa::kDestroyed);
+}
+
 TEST_CASE("app: equipmentOf copies display ids and inventory types in order") {
     ow::net::CharacterInfo c{};
     c.equipment[0] = {.displayId = 123, .inventoryType = 1};

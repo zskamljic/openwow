@@ -487,6 +487,7 @@ address	name	status	type	notes
 0x00ADA8C4	typeid_?AV?$TSExplicitList@UITEMBYNAME@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UITEMBYNAME@@$0?CCCCCCCD@@@ (not demangled)
 0x00ADA900	typeid_INVENTORYART	named	struct TypeDescriptor	RTTI type descriptor .?AUINVENTORYART@@
 0x00ADA91C	typeid_ITEMBYNAME	named	struct TypeDescriptor	RTTI type descriptor .?AUITEMBYNAME@@
+0x00ADA938	g_gameObjectStateAnimation	understood	uint32_t[8]	handler-state -> AnimationData id table: {0x91 Spawn, 0x93 Closed, 0x94 Open, 0x95 Opened, 0x92 Close, 0x96 Destroy, 0x97 Destroyed, 0x98 Rebuild}; read by 0x0070D1E0 and 0x0070C480. docs/re/gameobject-animations.md T-0100
 0x00ADA9AC	typeid_ShipPath_Leg	named	struct TypeDescriptor	RTTI type descriptor .?AULeg@ShipPath@@
 0x00ADA9C8	typeid_ShipPath_TimeEvent	named	struct TypeDescriptor	RTTI type descriptor .?AUTimeEvent@ShipPath@@
 0x00ADA9EC	typeid_ShipPath_Segment	named	struct TypeDescriptor	RTTI type descriptor .?AUSegment@ShipPath@@
