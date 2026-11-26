@@ -342,6 +342,13 @@ triangle it meets (0x007C2700 -> 0x007C25D0 -> 0x007C1DC0; groups flagged 0x4100
   with its HSV value raised until m reaches 168; ambient = the colour times round(96 x 255 / m - 0.5) / 256 when m
   exceeds 96. MOPY 0x01 on the triangle fades both towards the DayNight diffuse/ambient by the colour's alpha
   (0x006ACC50: `c += ((to - c) * alpha) >> 8`, all the way at 255).
+- **WMO batches are different (T-0487).** `CMapObjGroup_RenderBatches` (0x007AC6A0) switches interior groups
+  (`(g+0x30 & 0x48) == 0`) to lighting mode 1 (0x008745D0) and calls the material-lighting helper 0x007A8B10.
+  Its loop, and the unified loop 0x007A9380 used when MOHD flags has 0x2, both hand a halved MOCV colour to
+  0x007A8940 (wowdev's `FixColorVertexAlpha` subtracts MOHD's ambient and halves RGB before the shader scales it
+  back). openwow uploads the file's MOCV unchanged, so interior batches use `texture × MOCV` with no extra ×2;
+  the ×2 above is only the entity link colour. Matched Lion's Pride Inn walls/window: original/ours block-median
+  brightness 2.08 with ×2, 1.056 with raw MOCV (luma correlation 0.601 → 0.647); `docs/formats/wmo.md`.
 - Object entities (0x007A0D60) write the ambient to a target (+0xC0) that +0x84 moves towards over time; transport
   entities (0x007C1C40) write +0x84 directly.
 

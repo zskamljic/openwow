@@ -147,14 +147,28 @@ original's frame from (-4890, -1000, 518) facing 315): background (181, 135, 118
 
 ## Rendering (openwow)
 Opaque and alpha-keyed batches go first (alpha test at 224/255), then alpha-blended batches (blendMode ≥ 2) with
-depth writes off. Interior groups use `texture × MOCV × 2`. Exterior groups use sun + ambient like terrain.
-"Interior" means MOCV present and neither 0x8 nor 0x40 set, the same `0x48` mask the client uses to pick interior
-lighting (0x793D20). Stormwind's exterior canal group 283 has an all-black MOCV and drew black when MOCV was
-used for every group without 0x40.
+depth writes off. Interior groups use `texture × MOCV`, with the uploaded, unmodified MOCV. Exterior groups use
+sun + ambient like terrain. "Interior" means MOCV present and neither 0x8 nor 0x40 set, the same `0x48` mask the
+client uses to pick interior lighting (0x793D20). Stormwind's exterior canal group 283 has an all-black MOCV and
+drew black when MOCV was used for every group without 0x40.
 Unlit materials (flag 0x1) show the raw texture. Clamp flags (0x40/0x80) select clamped samplers.
 MLIQ goes to the LiquidRenderer (`addWmoLiquid`), placed with the WMO's transform.
 TODO: the exact original lighting formula (compare captures),
 second UV set and blend shaders.
+
+**Why no ×2 on batches (T-0487).** The client's batch loops (0x007AC6A0 classic, 0x007A9380 when MOHD flag 0x2
+selects the unified path) both compute the same fixed-up colour through 0x007A8940: wowdev's
+`CMapObjGroup::FixColorVertexAlpha` subtracts MOHD's ambient, halves RGB, then the batch shaders scale back up.
+Our parser keeps the file's MOCV, so the two operations cancel and the vertex colour is used as stored. The
+separate ×2 in `CMapObjGroup_ColorAt` (0x007C7FE0) belongs to entity link colours (see docs/re/lighting.md), not
+to WMO batch rendering. An interior batch uses zone light only when the group has no MOCV; material lighting
+(0x007A8B10) chooses between the group ambient and the world light.
+
+Matched Goldshire/Lion's Pride Inn capture (1920x1200, camera (-9459.0003, 16.1998, 58.9642), yaw -126.76°,
+pitch -10°, fov 54°, time 8:43): with `×2` the block-median original/ours brightness ratio was 2.08; with raw
+MOCV it is 1.056 (luma correlation 0.601 → 0.647). The walls and shuttered window now have the original's
+beige-grey instead of near white. A Northshire Abbey cross-check was inconclusive (camera/geometry mismatch),
+so it is not used as evidence here.
 
 **Back faces** are culled unless the material is two-sided (MOMT flag 0x4): every batch loop (0x007AC6A0, its
 variants 0x007AC9F0 and 0x007A9380) sets render state 0x11 (culling) to `!(flags & 0x4)` before the batch's draw

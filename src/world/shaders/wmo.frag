@@ -31,7 +31,10 @@ void main() {
         // exterior-lit; the client tests the same mask to pick interior lighting (orig 0x793D20).
         // Groups like Stormwind's (interior | exterior-lit, no
         // MOCV) use the zone light; Stormwind's exterior canal group 283 has an all-black MOCV.
-        color *= bakedLighting ? vColor.rgb * 2.0 : sceneLight(normalize(vNormal));
+        // The client halves/fixes MOCV at load (wowdev's FixColorVertexAlpha) and its batch shaders
+        // scale that back up, so the unfixed MOCV we upload is used as stored: no extra x2.
+        // The x2 in CMapObjGroup_ColorAt (0x007C7FE0) is for entity link colours, not batches.
+        color *= bakedLighting ? vColor.rgb : sceneLight(normalize(vNormal));
     }
     outColor = vec4(applyFog(color, vDistance), blendMode >= 2 ? tex.a : 1.0);
 }
