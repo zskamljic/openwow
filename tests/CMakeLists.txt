@@ -18,6 +18,7 @@ add_executable(ow_tests
     app_item_push_test.cpp
     app_options_test.cpp
     test_script_test.cpp
+    test_env_test.cpp
     args_test.cpp
     blp_test.cpp
     bytes_test.cpp
