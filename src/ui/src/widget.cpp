@@ -65,12 +65,45 @@ std::optional<AnimationLoop> parseAnimationLoop(std::string_view name) {
 }
 std::string_view animationLoopName(AnimationLoop loop) { return kAnimationLoopNames.at(std::to_underlying(loop)); }
 
+std::optional<AnimationKind> parseAnimationKind(std::string_view type) {
+    if (core::iequals(type, "Alpha")) {
+        return AnimationKind::Alpha;
+    }
+    if (core::iequals(type, "Scale")) {
+        return AnimationKind::Scale;
+    }
+    if (core::iequals(type, "Rotation")) {
+        return AnimationKind::Rotation;
+    }
+    if (core::iequals(type, "Translation")) {
+        return AnimationKind::Translation;
+    }
+    if (core::iequals(type, "Animation")) {
+        return AnimationKind::None;
+    }
+    return std::nullopt;
+}
+
+Animation::Animation(std::string type, std::string name, Frame* parent)
+    : ScriptObject(type, std::move(name), parent),
+      kind(parseAnimationKind(type).value_or(AnimationKind::None)) {}
+
 float Animation::parentStartValue() const {
     const ScriptObject* target = parent();
     if (target == nullptr) {
         return 0.0f;
     }
-    return core::iequals(type(), "Scale") ? target->layout.scale : target->alpha();
+    return kind == AnimationKind::Scale ? target->layout.scale : target->alpha();
+}
+
+void Animation::begin() {
+    playing = true;
+    paused = false;
+    elapsed = 0.0f;
+    delayLeft = startDelay;
+    finished = false;
+    reversing = false;
+    from = parentStartValue();
 }
 
 FrameRegistry::FrameRegistry(std::span<const std::string_view> extraTypes) {
@@ -331,6 +364,41 @@ void AnimationGroup::removeAnimation(Animation& animation) {
     if (animation.group == this) {
         animation.group = nullptr;
     }
+}
+
+// The group keeps its animations sorted by order (addAnimation), as the client keeps one bucket per order.
+std::optional<int> firstAnimationOrder(const AnimationGroup& group, bool reverse) {
+    if (reverse) {
+        for (auto it = group.animations.rbegin(); it != group.animations.rend(); ++it) {
+            if (*it != nullptr) {
+                return (*it)->order;
+            }
+        }
+    } else {
+        for (const Animation* animation : group.animations) {
+            if (animation != nullptr) {
+                return animation->order;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<int> nextAnimationOrder(const AnimationGroup& group, int current, bool reverse) {
+    if (reverse) {
+        for (auto it = group.animations.rbegin(); it != group.animations.rend(); ++it) {
+            if (*it != nullptr && (*it)->order < current) {
+                return (*it)->order;
+            }
+        }
+    } else {
+        for (const Animation* animation : group.animations) {
+            if (animation != nullptr && animation->order > current) {
+                return animation->order;
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 void FrameRegistry::destroyRegion(Region& region) {

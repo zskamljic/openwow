@@ -154,6 +154,9 @@ public:
     void runGroupScript(AnimationGroup& group, std::string_view script, bool value);
     /// An animation's OnStop takes `requested` too; OnFinished does not.
     void runAnimationScript(Animation& animation, std::string_view script, bool value);
+    /// Starts every animation of one order, as the client's group Play does for its first order
+    /// (0x0049A8F0 -> 0x0049AD80; T-0534).
+    void beginGroupOrder(AnimationGroup& group, int order);
     /// The value an animation writes to its parent (Alpha, Scale; T-0337).
     static void applyAnimation(Animation& animation, float progress);
     /// OnEvent for every frame that registered `event`, in registration order, with the string
@@ -479,14 +482,15 @@ public:
 private:
     void stepCooldowns();
     /// Advances the playing AnimationGroups by `elapsed`, applies their animations to the parent object
-    /// and fires their scripts (orig: CSimpleAnimScript::OnUpdate 0x0049A8F0, T-0337).
+    /// and fires their scripts (orig: CScriptRegionScript::OnUpdate 0x0049C350, T-0337/T-0534).
     void stepAnimations(float elapsed);
     /// Drains the world's item/bank/text events into the client's Lua events (T-0368).
     void stepItemEvents();
     void stepAnimationGroup(AnimationGroup& group, float elapsed);
-    /// Returns false while the animation is waiting on its start delay or looping.
-    bool stepAnimation(Animation& animation, float elapsed, AnimationGroup* group);
-    void completeAnimation(Animation& animation, AnimationGroup* group);
+    /// Returns false while the animation is waiting on its start delay; `spent` is the part of `elapsed`
+    /// consumed by its delay and duration, which a group carries into its next order (T-0534).
+    bool stepAnimation(Animation& animation, float elapsed, float& spent);
+    void completeAnimation(Animation& animation);
     Environment m_environment;
     FrameFactory* m_frameFactory = nullptr;
     Frame* m_focus = nullptr;

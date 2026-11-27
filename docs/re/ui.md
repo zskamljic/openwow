@@ -1076,6 +1076,39 @@ and Scale write the parent's alpha/scale from the value captured at Play (0x004A
 come from the group's `looping` field (0x008152A0). Playback is driven by our frame update, not observed in
 a live rendered client: Translation/Rotation change no layout yet.
 
+### Animation orders (T-0534)
+
+The group's update (`CScriptRegionScript::OnUpdate` 0x0049C350, reached from 0x0049C760) does **not** tick
+every child. `+0x90` is the index of the current order bucket (the buckets are the array at `+0x48`, one
+list of children per order), `+0x8d` is the direction (1 forward, 2 backwards), `+0x8c` the loop kind and
+`+0x44` the bucket count. Each update:
+
+1. In the forward direction it forces every child in the buckets *before* the current one to progress 1.0
+   (vtable +0x2c) and sets the current bucket's children to their stored final progress (the value at child
+   +0x90, computed by `CSimpleAnimScript_SetProgress` 0x004985F0); in BOUNCE it walks the earlier buckets
+   the other way. The group's own OnUpdate handler fires around this.
+2. `CSimpleAnimScript_Tick` 0x00498D50 advances each child of the **current** bucket only: 0x004985F0 adds
+   elapsed to child `+0x84`, clamps progress `+0x88` over `startDelay + duration + repeat` (`+0x6c/+0x70/+0x74`)
+   and returns how much of the frame time that child consumed; 0x00497AC0 fires the child's OnUpdate. When
+   progress reaches 1 the child's OnFinished (+0x5c) fires once. The group takes the largest consumed time
+   among its children (`local_10`) and re-runs the loop with `elapsed -= local_10`.
+3. `CScriptRegionScript_AdvanceOrder` 0x0049B470 increments `+0x90` (or decrements it in BOUNCE) only when
+   all children of that bucket are done, then restarts with the time left over. At `+0x90 == +0x44` it either
+   resets the state and fires the group's OnFinished (vtable +0x34), or, when `+0x8c` is looping, sets flag 8
+   for OnLoop and restarts: **all** children are reset, but only the new current bucket is started
+   (0x0049A8F0 -> 0x0049AD80; OnPlay at child +0x44). Group Play itself is 0x004A6EA0 -> 0x0049A8F0: it
+   resets with `+0x90 = -1`, direction 1, then starts bucket 0. A directly played animation uses 0x004A4F40
+   -> 0x0049AD80. Stop/Finish run through the same +0x88 pending-finish flag (0x10).
+
+So a later order cannot begin before every earlier one has finished, and its start delay starts when its
+bucket begins, not at group Play. FrameXML uses this for glow/flash sequences: `AlertFrames.xml:56-59`
+sets an Alpha of change -1, duration 0 at order 1 then +1 over 0.2 s at order 2; `:151-155` fades a shine
+in over 0.2 s, moves it and fades it out at order 2 (with a 0.35 s start delay on the second Alpha), and
+`:176-179` has an Alpha +1 for 0.2 s followed by -1 for 0.5 s. openwow now keeps `currentOrder` on the
+group, starts only that bucket's animations, carries the leftover time to the next bucket and restarts the
+whole group on a loop. The animation's kind is parsed once when it is created (the client's distinct
+anim-script classes), and all progress/end checks use one nonzero-duration helper.
+
 ## The UI's scale (T-0326)
 
 The game UI is not drawn at scale 1: `CGGameUI_UpdateUiScale` (`0x005240E0`, at Initialize and whenever the

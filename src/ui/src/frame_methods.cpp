@@ -2565,17 +2565,6 @@ constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
 // The methods of the objects the client's tables at 0x00AC1AB8 share, plus the AnimationGroup ones.
 // Playback itself is stepped in FrameScript::update; these only set state and fire the immediate scripts.
 
-// Remembers the parent value an Alpha/Scale animation starts from (the client's CSimpleAnimScript::Play).
-void beginAnimation(Animation& animation) {
-    animation.playing = true;
-    animation.paused = false;
-    animation.elapsed = 0.0f;
-    animation.delayLeft = animation.startDelay;
-    animation.finished = false;
-    animation.reversing = false;
-    animation.from = animation.parentStartValue();
-}
-
 // orig: Script_Play @ 0x004A6EA0 (docs/re/lua-api.md), T-0337.
 int animationPlay(lua_State* L) {
     ScriptObject& object = self(L);
@@ -2584,16 +2573,16 @@ int animationPlay(lua_State* L) {
         group->playing = true;
         group->paused = false;
         group->elapsed = 0.0f;
+        group->reverseOrder = false;
         script.run(*group, "OnPlay");
-        for (Animation* animation : group->animations) {
-            if (animation == nullptr) {
-                continue;
-            }
-            beginAnimation(*animation);
-            script.run(*animation, "OnPlay");
+        // Only the first order starts; the client's group Play (0x004A6EA0 -> 0x0049A8F0) starts the
+        // children of order bucket 0 and resets the rest (T-0534).
+        const auto first = firstAnimationOrder(*group);
+        if (first) {
+            script.beginGroupOrder(*group, *first);
         }
     } else if (auto* animation = dynamic_cast<Animation*>(&object)) {
-        beginAnimation(*animation);
+        animation->begin();
         script.run(*animation, "OnPlay");
     }
     return 0;
@@ -2671,7 +2660,7 @@ int animationFinish(lua_State* L) {
             if (animation == nullptr) {
                 continue;
             }
-            animation->elapsed = std::max(animation->duration, 0.000001f);
+            animation->elapsed = effectiveDuration(animation->duration);
             animation->finished = true;
             animation->playing = false;
             FrameScript::applyAnimation(*animation, 1.0f);
@@ -2680,7 +2669,7 @@ int animationFinish(lua_State* L) {
         group->playing = false;
         script.runGroupScript(*group, "OnFinished", true);
     } else if (auto* animation = dynamic_cast<Animation*>(&object)) {
-        animation->elapsed = std::max(animation->duration, 0.000001f);
+        animation->elapsed = effectiveDuration(animation->duration);
         animation->finished = true;
         animation->playing = false;
         FrameScript::applyAnimation(*animation, 1.0f);
@@ -2727,13 +2716,13 @@ int animationProgress(lua_State* L) {
     const ScriptObject& object = self(L);
     float progress = 0.0f;
     if (const auto* animation = dynamic_cast<const Animation*>(&object)) {
-        progress = animation->elapsed / std::max(animation->duration, 0.000001f);
+        progress = animation->elapsed / effectiveDuration(animation->duration);
     } else if (const auto* group = dynamic_cast<const AnimationGroup*>(&object)) {
         float longest = 0.0f;
         for (const Animation* child : group->animations) {
             longest = std::max(longest, child != nullptr ? child->duration : 0.0f);
         }
-        progress = group->elapsed / std::max(longest, 0.000001f);
+        progress = group->elapsed / effectiveDuration(longest);
     }
     lua_pushnumber(L, static_cast<lua_Number>(std::clamp(progress, 0.0f, 1.0f)));
     return 1;

@@ -145,6 +145,16 @@ enum class AnimationLoop : std::uint8_t { None, Repeat, Bounce };
 [[nodiscard]] std::optional<AnimationLoop> parseAnimationLoop(std::string_view name);
 [[nodiscard]] std::string_view animationLoopName(AnimationLoop loop);
 
+/// The animation subclass, fixed when the object is created (the client's CSimpleAnimScript subclasses;
+/// T-0337). Only Alpha and Scale change a region; the rest are layout-time effects in the client.
+enum class AnimationKind : std::uint8_t { None, Alpha, Scale, Rotation, Translation };
+[[nodiscard]] std::optional<AnimationKind> parseAnimationKind(std::string_view type);
+
+/// The nonzero duration used by progress and end tests (T-0534).
+[[nodiscard]] constexpr float effectiveDuration(float duration) noexcept {
+    return std::max(duration, 0.000001f);
+}
+
 class AnimationGroup;
 
 /// One Animation inside an AnimationGroup (the client's CSimpleAnimScript, tables at 0x00ac1ab8). The
@@ -152,8 +162,9 @@ class AnimationGroup;
 /// FrameScript. The changed value is applied to the group's parent object (T-0337).
 class Animation : public ScriptObject {
 public:
-    using ScriptObject::ScriptObject;
+    Animation(std::string type, std::string name, Frame* parent);
 
+    AnimationKind kind = AnimationKind::None; ///< from the creation type, never re-parsed while playing
     float duration = 0.0f;   ///< seconds, GetDuration/SetDuration
     float startDelay = 0.0f; ///< seconds before the first update, GetStartDelay/SetStartDelay
     float change = 0.0f;     ///< Alpha: the added alpha; Translation: x/y; Scale: the added scale
@@ -172,6 +183,8 @@ public:
 
     /// The parent value an Alpha/Scale animation starts from (the client's CSimpleAnimScript::Play).
     [[nodiscard]] float parentStartValue() const;
+    /// Resets the playback fields for Play (the client's start of a child, 0x0049AD80; T-0534).
+    void begin();
 };
 
 /// A named group of Animations (the client's CScriptRegionScript, tables at 0x00ac1ab8). Owns no animations:
@@ -187,12 +200,21 @@ public:
     bool paused = false;
     bool pendingFinish = false; ///< set while Stop's handlers run (the client's +0x88 flag 0x20)
     float elapsed = 0.0f;       ///< seconds since Play
+    /// The order being stepped (the client's +0x90 index into its order buckets, -1 before Play).
+    std::optional<int> currentOrder;
+    bool reverseOrder = false; ///< BOUNCE walks the orders back (the client's +0x8d == 2)
 
     /// Keeps `animations` in the client's run order (the order XML/SetOrder gives) and records the
     /// back-pointer the update uses to tell a group-owned animation from one played directly.
     void addAnimation(Animation& animation);
     void removeAnimation(Animation& animation);
 };
+
+/// The first order a group steps (the client's +0x90 starting at order bucket 0, or the last in BOUNCE).
+[[nodiscard]] std::optional<int> firstAnimationOrder(const AnimationGroup& group, bool reverse = false);
+/// The next distinct order after `current`; null when the group is at its last one.
+[[nodiscard]] std::optional<int> nextAnimationOrder(const AnimationGroup& group, int current,
+                                                    bool reverse = false);
 
 /// A Texture showing a unit's portrait (SetPortraitTexture, orig: 0x006113E0). The client renders the
 /// unit's model head into a 64x64 texture ("Portrait1", 0x00619580) and gives that texture to the region.
