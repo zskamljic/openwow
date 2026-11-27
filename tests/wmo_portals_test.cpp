@@ -73,6 +73,11 @@ TEST_CASE("wmo portals: a walk goes through a portal in view, and only from the 
     CHECK(seen.visible[0]);
     CHECK(seen.visible[1]);
     CHECK_FALSE(seen.exteriorSeen);
+    // The group the camera starts in keeps the whole screen; the one beyond the portal inherits its clipped rect,
+    // which the client uses to cull entities linked to that group (0x00799B70).
+    REQUIRE(seen.rects.size() == 2);
+    CHECK(seen.rects[0].minX == -1.0f);
+    CHECK(seen.rects[1].maxX < 1.0f);
 
     // Looking away: the portal is not in view.
     PortalVisibility away;
@@ -93,6 +98,39 @@ TEST_CASE("wmo portals: a walk goes through a portal in view, and only from the 
     PortalVisibility wrongSide;
     walkPortals(rooms, at, looking({0.0, -5.0, 0.0}, {0.0, 0.0, 0.0}), 0, NdcRect(), true, wrongSide);
     CHECK_FALSE(wrongSide.visible[1]);
+}
+
+TEST_CASE("wmo portals: linked entities are culled by the portal rectangle (T-0278)") {
+    const auto cam = looking({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0});
+    const NdcRect rect{.minX = -0.2f, .minY = -0.2f, .maxX = 0.2f, .maxY = 0.2f};
+    CHECK(ndcRectIntersectsSphere(rect, cam.viewProj, cam.eye, {2.0, 0.0, 0.0}, 0.1));
+    CHECK_FALSE(ndcRectIntersectsSphere(rect, cam.viewProj, cam.eye, {2.0, 0.0, 0.5}, 0.1));
+    // A radius reaching just inside the rectangle still draws the entity (the client's sphere test).
+    CHECK(ndcRectIntersectsSphere(rect, cam.viewProj, cam.eye, {2.0, 0.0, 0.25}, 0.1));
+    CHECK_FALSE(ndcRectIntersectsSphere(rect, cam.viewProj, cam.eye, {-2.0, 0.0, 0.0}, 0.1));
+    CHECK(ndcRectIntersectsSphere(rect, cam.viewProj, cam.eye, {2.0, 0.0, 0.0}, 10.0));
+
+    // An undrawn group queues no entity even though its unused rect slot is the full screen; a drawn one uses its
+    // stored rect.
+    PortalVisibility seen;
+    seen.visible.resize(2, false);
+    seen.visible[1] = true;
+    seen.rects.resize(2, NdcRect{});
+    seen.rects[1] = rect;
+    CHECK_FALSE(portalRectsAllowEntity(seen.visible, seen.rects, 0, cam.viewProj, cam.eye, {2.0, 0.0, 0.0}, 0.1));
+    CHECK(portalRectsAllowEntity(seen.visible, seen.rects, 1, cam.viewProj, cam.eye, {2.0, 0.0, 0.0}, 0.1));
+    CHECK_FALSE(portalRectsAllowEntity(seen.visible, seen.rects, 1, cam.viewProj, cam.eye, {2.0, 0.0, 0.5}, 0.1));
+
+    const MapEntityLink link{.wmo = 42, .group = 3};
+    const glm::dvec3 centre{2.0, 0.0, 0.0};
+    CHECK(mapEntityVisible(std::nullopt, nullptr, centre, 0.1));
+    CHECK(mapEntityVisible(link, nullptr, centre, 0.1));
+    const MapEntityFilter rejects = [](const MapEntityLink& l, const glm::dvec3&, double) { return l.wmo != 42; };
+    const MapEntityFilter accepts = [](const MapEntityLink& l, const glm::dvec3&, double) {
+        return l.wmo == 42 && l.group == 3;
+    };
+    CHECK_FALSE(mapEntityVisible(link, &rejects, centre, 0.1));
+    CHECK(mapEntityVisible(link, &accepts, centre, 0.1));
 }
 
 TEST_CASE("wmo portals: the camera's groups in Northshire Abbey, and what it sees from them" *

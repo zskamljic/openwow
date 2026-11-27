@@ -101,6 +101,10 @@ public:
     bool doodadVisible(std::uint32_t uniqueId, std::uint32_t modd) const;
     // Whether group slot `group` of the placement `uniqueId` was drawn this frame (its liquid shows with it).
     bool groupVisible(std::uint32_t uniqueId, std::uint32_t group) const;
+    // Whether a game object linked to `link` is in one of that group's portal rectangles this frame
+    // (orig: 0x00799B70 walking the group's rect list into FUN_00983FB0). `eye`/`centre` are world space.
+    bool mapEntityVisible(const MapEntityLink& link, const glm::mat4& viewProj, const glm::dvec3& eye,
+                          const glm::dvec3& centre, double radius) const;
     // The WMO fog for the camera at `point`, from the group cull() put it in (wmoFog, scene_collision.hpp).
     std::optional<WmoFogSample> fogAt(const glm::dvec3& point) const;
     // World height of the highest WMO collision triangle straight below `point`, if any.
@@ -138,10 +142,11 @@ private:
         glm::dvec3 centre{0.0}; // world-space bounding-sphere centre for distance culling
         double radius = 0.0;
         std::uint32_t uniqueId = 0;
-        std::uint32_t nameSet = 0; // MODF's nameSet, the second key of a WMOAreaTable row
-        bool movable = false;      // addMovable: its collision triangles carry uniqueId as their owner
-        std::vector<bool> visible; // per group, set by cull(); empty draws nothing
-        std::vector<bool> doodads; // per MODD index: listed by a visible group (cull())
+        std::uint32_t nameSet = 0;  // MODF's nameSet, the second key of a WMOAreaTable row
+        bool movable = false;       // addMovable: its collision triangles carry uniqueId as their owner
+        std::vector<bool> visible;  // per group, set by cull(); empty draws nothing
+        std::vector<NdcRect> rects; // the portal rectangle that reached each group (0x00799B70's rect list)
+        std::vector<bool> doodads;  // per MODD index: listed by a visible group (cull())
     };
     std::unordered_map<std::uint32_t, std::size_t> m_indexOf; // uniqueId -> m_instances index (cull())
     bool m_indexDirty = true;
@@ -152,6 +157,7 @@ private:
     WmoCameraGroups m_cameraGroups;
     std::pair<std::uint32_t, int> m_lastCameraGroup{0, -1}; // for the debug line when it changes
     std::vector<bool> m_exteriorVisible; // cullExteriorsFromInside's buffer, kept: no allocation per frame
+    std::vector<NdcRect> m_exteriorRects;
     const Model* model(const std::string& path, gx::Uploader& uploader);
     // Adds a placed instance: its doodads (set 0 and `doodadSet`) and liquids into `placed`, its bounds.
     void place(Instance inst, std::uint32_t doodadSet, bool movable, Placed& placed);

@@ -459,6 +459,18 @@ floor and the counters (WMO faces), stretched over the walls, on no model. openw
 circle. A first version that drew the WMO doodads' layer-0 batches posed (an M2Renderer projector pipeline, see
 T-0443's log; not landed) lit five doodads at the same point: wrong.
 
+**Normal drawing of those linked entities (T-0278):** the same entity lists are culled for the scene by
+`CWorldScene_CullMapObjGroups @ 0x00799F80`, which passes each group's portal-rect list (+0x74) to
+`CWorldScene_CullGroupEntities @ 0x00799B70`. For an entity with a loaded model and def flag 0x80 the client calls
+`FUN_00983FB0(entity position +0x38, radius +0x44)` for each rect, until one accepts: that function tests the sphere
+against the six planes built from the rect by `FUN_00790AF0` (via `FUN_00983D20`), then queues the survivor with
+`0x00791CB0`. Ours recorded only group visibility, so every loaded game object in a visible group drew; openwow now
+keeps the first screen rect that reached each group in `PortalVisibility::rects`, links a gameobject to the group its
+placement ray hit in `World::linkMapEntity`, and filters linked M2s in `M2Renderer::shown` with
+`portalRectsAllowEntity` (an undrawn group queues nothing; a drawn one tests the sphere against its rect with
+`ndcRectIntersectsSphere`). This is what hides `ForgeLavaA/B` at the Great Forge's true camera
+(docs/re/liquids.md); the pure rect/sphere, group-visibility and link-filter helpers are unit-tested in
+tests/wmo_portals_test.cpp.
 
 ## Runes (RE'd in T-0253, implemented in T-0255)
 

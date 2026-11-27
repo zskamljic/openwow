@@ -204,8 +204,17 @@ Compared with the original (`.re-cache/screenshots/compare-ironforge-lava.png`, 
 `-undercity-slime.png`, top = original): the Great Forge pit lava is the same dark red with black crust (it was
 bright before the material colour), the Undercity slime (1765, 300, -58, facing south) samples 41,86,10 against our
 38,79,9, and the Mystic Ward fountain water has the same blue tint relative to its scene (our interior is about
-twice as bright overall). The bright yellow pool under the Great Forge lavafall is not a liquid in either client
-(WMO geometry; ours draws it orange).
+twice as bright overall). The bright yellow pool under the Great Forge lavafall is not a liquid in either client.
+T-0278 traced it to two **gameobject M2s**, `ForgeLavaA/B` (display ids 2374/2375, entries 171717/171716), whose
+material flags 0x5 (unlit, unfogged), blend 0 and `MOLTONSTEEL01.BLP` (level-0 average (237,184,16)) make the bright
+yellow layer. At the original camera decoded from the world-to-view rows at 0x00D250A0
+(`(-4800,-1100,500.672)`, yaw -93.1646°, pitch 36.65° down), the live 1920x1200 original has 1,150 yellow pixels
+while ours had 362,039 of 921,600; skipping the two displays removed every one. The client hides them with the
+linked-group portal-rect cull in docs/re/spell-rules.md; after that fix ours has 0 yellow pixels and an overall mean
+of (69.7,18.7,4.9) against the original's (68.9,18.7,5.9). Its 1280x720 frame is **pixel-identical** to the earlier
+`OW_T0278_SKIP_LAVA=1` probe (max per-channel difference 0): the cull removes only those two M2s. At the older
+T-0121 view (`-4800,-1100,515`, yaw 270°, pitch -30°) the frame is also unchanged, with 16,410 yellow pixels. The
+dark pit lava remains WMO Magma at 58% colour.
 
 **openwow:** `formats::wmoLiquidType` is 0x82E0 + 0x7310 + 0x8D80. `LiquidRenderer::addWmoLiquid` builds one
 mesh per placed group with the WMO's transform. Approximations:

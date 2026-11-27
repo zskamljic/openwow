@@ -771,13 +771,17 @@ void World::linkMapEntity(std::uint32_t id) {
                            std::min(bounds->position.z + kAbove, top + kAboveBox));
     const auto terrain = terrainHeight(start.x, start.y);
     const std::uint64_t revision = m_wmos->revision();
+    const auto wmo = m_wmos->entityLink(start);
+    const std::optional<MapEntityLink> link =
+        wmo ? std::optional<MapEntityLink>{MapEntityLink{.wmo = wmo->wmo, .group = wmo->group}} : std::nullopt;
+    m_m2s->setUnitMapEntityLink(id, link);
     if (const auto it = m_entityLinks.find(id);
         it != m_entityLinks.end() && it->second.revision == revision && it->second.start == start) {
+        it->second.link = link;
         return;
     }
-    m_entityLinks[id] = EntityLink{.start = start, .revision = revision};
+    m_entityLinks[id] = EntityLink{.start = start, .revision = revision, .link = link};
     const std::optional<ModelLight> light = entityLightAt(start, kDepth);
-    const auto wmo = m_wmos->entityLink(start);
     const double linkZ = wmo ? wmo->z : 0.0;
     const std::uint32_t linkColor = wmo ? wmo->color.bgra : 0;
     log::debug("world: unit {} at ({:.1f}, {:.1f}, {:.1f}) links to {}", id, start.x, start.y, start.z,
@@ -1138,29 +1142,34 @@ void applyFogOverride(LightState& light, const std::optional<FogOverride>& fog, 
 
 } // namespace
 
+LightState World::frameLight(const Camera& camera) const {
+    if (m_sceneLight) {
+        return *m_sceneLight;
+    }
+    if (m_lights) {
+        return m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot, m_weatherIntensity,
+                                  m_dayCount);
+    }
+    LightState light;
+    light.colors.fill(glm::vec3(0.6f)); // fallback: neutral daylight
+    const auto bodies = skyBodies(m_timeOfDay, m_dayCount);
+    light.sunDirection = bodies.sun;
+    light.moonDirection = bodies.moon;
+    light.moon2Direction = bodies.moon2;
+    light.sunSize = bodies.sunSize;
+    light.moonSize = bodies.moonSize;
+    light.moon2Size = bodies.moon2Size;
+    light.lightDirection = lightDirection(m_timeOfDay);
+    return light;
+}
+
 void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     // What nobody has used for the grace period goes: models first, so their textures go idle too.
     m_wmos->collect();
     m_m2s->collect();
     m_textures->collect();
     Camera camera = viewCamera;
-    LightState light;
-    if (m_sceneLight) {
-        light = *m_sceneLight;
-    } else if (m_lights) {
-        light = m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot, m_weatherIntensity,
-                                   m_dayCount);
-    } else { // fallback: neutral daylight
-        light.colors.fill(glm::vec3(0.6f));
-        const auto bodies = skyBodies(m_timeOfDay, m_dayCount);
-        light.sunDirection = bodies.sun;
-        light.moonDirection = bodies.moon;
-        light.moon2Direction = bodies.moon2;
-        light.sunSize = bodies.sunSize;
-        light.moonSize = bodies.moonSize;
-        light.moon2Size = bodies.moon2Size;
-        light.lightDirection = lightDirection(m_timeOfDay);
-    }
+    LightState light = frameLight(camera);
     // Which WMO groups the camera is in and sees through their portals; outdoors only when a way out is in view
     // (docs/formats/wmo.md#portals). The ray down from the eye stops at the terrain (0x00795D40: 1760 yards).
     const float aspect = static_cast<float>(frame.extent.width) / static_cast<float>(frame.extent.height);
@@ -1186,7 +1195,13 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     const WmoDoodadFilter wmoDoodads = [this](std::uint64_t owner, std::uint32_t modd) {
         return m_wmos->doodadVisible(static_cast<std::uint32_t>(owner), modd);
     };
-    m_m2s->prepare(frame, camera, outdoor, &wmoDoodads);
+    // orig: CWorldScene_CullMapObjGroups -> CWorldScene_CullGroupEntities @ 0x00799B70: a loaded game object is
+    // drawn only when its sphere reaches a portal rectangle of its linked group.
+    const MapEntityFilter mapEntities = [this, &viewProj, &camera](const MapEntityLink& link, const glm::dvec3& centre,
+                                                                   double radius) {
+        return m_wmos->mapEntityVisible(link, viewProj, camera.position, centre, radius);
+    };
+    m_m2s->prepare(frame, camera, outdoor, &wmoDoodads, &mapEntities);
     m_worldPointLights.clear();
     m_m2s->collectPointLights(m_worldPointLights);
     m_lightCandidates.clear();

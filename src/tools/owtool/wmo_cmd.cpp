@@ -20,6 +20,7 @@
 #include <format>
 #include <map>
 #include <print>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,11 @@ using Vec = std::array<float, 3>;
 
 std::string groupPath(const std::string& root, std::uint32_t index) {
     return std::format("{}_{:03}.wmo", root.substr(0, root.size() - 4), index);
+}
+
+std::uint32_t u32At(std::span<const std::uint8_t> bytes, std::size_t at) {
+    return static_cast<std::uint32_t>(bytes[at]) | (static_cast<std::uint32_t>(bytes[at + 1]) << 8) |
+           (static_cast<std::uint32_t>(bytes[at + 2]) << 16) | (static_cast<std::uint32_t>(bytes[at + 3]) << 24);
 }
 
 Vec sub(const Vec& a, const Vec& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
@@ -140,6 +146,141 @@ bool parsePoint(const std::vector<std::string>& args, Vec& p, float& radius) {
     return true;
 }
 
+// `materials` prints the parsed MOMT and the raw 64-byte words (T-0278 used them to read the Great Forge group's
+// batch colour); the raw dump stays separate so runWmo remains a dispatcher.
+void dumpMaterials(const ow::vfs::FileSystem& fs, const std::string& rootPath, const fmt::WmoRoot& root) {
+    const auto raw = fs.read(rootPath);
+    std::vector<std::array<std::uint32_t, 16>> rawMats;
+    if (raw) {
+        const auto sz = raw->size();
+        for (std::size_t o = 12; o + 8 <= sz;) {
+            const auto magic = u32At(*raw, o);
+            const auto csz = u32At(*raw, o + 4);
+            if (magic == 0x544D4F4Du) { // 'TMOM' on disk
+                for (std::size_t m = o + 8; m + 64 <= o + 8 + csz && m + 64 <= sz; m += 64) {
+                    std::array<std::uint32_t, 16> v{};
+                    for (int k = 0; k < 16; ++k) {
+                        v[static_cast<std::size_t>(k)] = u32At(*raw, m + static_cast<std::size_t>(k) * 4);
+                    }
+                    rawMats.push_back(v);
+                }
+            }
+            o += 8 + static_cast<std::size_t>(csz);
+            if (csz == 0) {
+                break;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < root.materials.size(); ++i) {
+        const auto& m = root.materials[i];
+        std::println("mat {} flags {:#x} shader {} blend {} c1 {:#010x} c2 {:#010x} t1 {} t2 {}", i, m.flags, m.shader,
+                     m.blendMode, m.color1, m.color2, m.texture1, m.texture2);
+        if (i < rawMats.size()) {
+            const auto& v = rawMats[i];
+            std::print("  raw");
+            for (int k = 0; k < 16; ++k) {
+                std::print(" [{}]={:#x}", k, v[k]);
+            }
+            std::println("");
+        }
+    }
+}
+
+void dumpBatches(const ow::vfs::FileSystem& fs, const std::string& rootPath, const fmt::WmoRoot& root,
+                 std::size_t mat) {
+    for (std::uint32_t gi = 0; gi < root.groupCount; ++gi) {
+        const auto bytes = fs.read(groupPath(rootPath, gi));
+        if (!bytes) {
+            continue;
+        }
+        const auto g = fmt::parseWmoGroup(*bytes);
+        if (!g) {
+            continue;
+        }
+        for (std::size_t bi = 0; bi < g->batches.size(); ++bi) {
+            const auto& b = g->batches[bi];
+            if (b.material != mat) {
+                continue;
+            }
+            std::println("g{} flags {:#x} batch {} start {} count {} minV {} maxV {}", gi, g->flags, bi, b.startIndex,
+                         b.indexCount, b.minVertex, b.maxVertex);
+        }
+    }
+}
+
+void dumpColors(const ow::vfs::FileSystem& fs, const std::string& rootPath, std::uint32_t gi, std::size_t mat) {
+    const auto bytes = fs.read(groupPath(rootPath, gi));
+    if (!bytes) {
+        std::println(stderr, "cannot read group");
+        return;
+    }
+    const auto g = fmt::parseWmoGroup(*bytes);
+    if (!g) {
+        std::println(stderr, "{}", g.error());
+        return;
+    }
+    std::uint64_t sr = 0;
+    std::uint64_t sg = 0;
+    std::uint64_t sb = 0;
+    std::uint64_t sa = 0;
+    std::uint64_t n = 0;
+    for (const auto& b : g->batches) {
+        if (b.material != mat) {
+            continue;
+        }
+        const std::size_t end = std::min<std::size_t>(b.startIndex + b.indexCount, g->indices.size());
+        for (std::size_t i = b.startIndex; i < end; ++i) {
+            const auto vi = g->indices[i];
+            if (vi >= g->colors.size()) {
+                continue;
+            }
+            const auto c = g->colors[vi];
+            sb += c & 0xFF;
+            sg += (c >> 8) & 0xFF;
+            sr += (c >> 16) & 0xFF;
+            sa += (c >> 24) & 0xFF;
+            ++n;
+        }
+    }
+    if (n == 0) {
+        std::println("no samples");
+    } else {
+        const auto count = static_cast<double>(n);
+        std::println("samples {} avg rgba {:.1f} {:.1f} {:.1f} {:.1f}", n, static_cast<double>(sr) / count,
+                     static_cast<double>(sg) / count, static_cast<double>(sb) / count, static_cast<double>(sa) / count);
+    }
+}
+
+void dumpGroups(const ow::vfs::FileSystem& fs, const std::string& rootPath, const fmt::WmoRoot& root, const Vec& p,
+                float radius, bool near, std::map<std::string, int>& hits) {
+    for (std::uint32_t gi = 0; gi < root.groupCount; ++gi) {
+        const auto bytes = fs.read(groupPath(rootPath, gi));
+        if (!bytes) {
+            std::println("g{}: cannot read", gi);
+            continue;
+        }
+        const auto g = fmt::parseWmoGroup(*bytes);
+        if (!g) {
+            std::println("g{}: {}", gi, g.error());
+            continue;
+        }
+        if (near) {
+            nearFaces(root, *g, gi, p, radius, hits);
+            continue;
+        }
+        const auto info = gi < root.groups.size() ? root.groups[gi].flags : 0U;
+        std::println("g{} flags {:#x} (MOGI {:#x}) b {:.1f} {:.1f} {:.1f} .. {:.1f} {:.1f} {:.1f} batches {} tris {} "
+                     "portals {}+{}",
+                     gi, g->flags, info, g->bounds[0], g->bounds[1], g->bounds[2], g->bounds[3], g->bounds[4],
+                     g->bounds[5], g->batches.size(), g->indices.size() / 3, g->portalStart, g->portalCount);
+        if (const auto& l = g->liquid; l && !l->heights.empty()) {
+            const auto [lo, hi] = std::ranges::minmax(l->heights);
+            std::println("    liquid {}x{} cells from {:.1f} {:.1f}, height {:.1f} .. {:.1f}", l->xTiles, l->yTiles,
+                         l->corner[0], l->corner[1], lo, hi);
+        }
+    }
+}
+
 } // namespace
 
 int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
@@ -166,36 +307,7 @@ int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::stri
         return 1;
     }
     if (mats) {
-        const auto raw = fs.read(rootPath);
-        std::vector<std::array<std::uint32_t, 16>> rawMats;
-        if (raw) {
-            const auto* b = raw->data();
-            const auto sz = raw->size();
-            for (std::size_t o = 12; o + 8 <= sz;) {
-                const std::uint32_t magic = std::uint32_t(b[o]) | (std::uint32_t(b[o+1])<<8) | (std::uint32_t(b[o+2])<<16) | (std::uint32_t(b[o+3])<<24);
-                const std::uint32_t csz = std::uint32_t(b[o+4]) | (std::uint32_t(b[o+5])<<8) | (std::uint32_t(b[o+6])<<16) | (std::uint32_t(b[o+7])<<24);
-                if (magic == 0x544D4F4Du) { // 'TMOM' on disk
-                    for (std::size_t m = o + 8; m + 64 <= o + 8 + csz && m + 64 <= sz; m += 64) {
-                        std::array<std::uint32_t, 16> v{};
-                        for (int k=0;k<16;++k) { std::memcpy(&v[k], b+m+k*4, 4); }
-                        rawMats.push_back(v);
-                    }
-                }
-                o += 8 + static_cast<std::size_t>(csz);
-                if (csz == 0) break;
-            }
-        }
-        for (std::size_t i = 0; i < root->materials.size(); ++i) {
-            const auto& m = root->materials[i];
-            std::println("mat {} flags {:#x} shader {} blend {} c1 {:#010x} c2 {:#010x} t1 {} t2 {}", i, m.flags,
-                         m.shader, m.blendMode, m.color1, m.color2, m.texture1, m.texture2);
-            if (i < rawMats.size()) {
-                const auto& v = rawMats[i];
-                std::print("  raw");
-                for (int k=0;k<16;++k) std::print(" [{}]={:#x}", k, v[k]);
-                std::println("");
-            }
-        }
+        dumpMaterials(fs, rootPath, *root);
         return 0;
     }
     if (batches) {
@@ -204,24 +316,7 @@ int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::stri
             std::println(stderr, "not a number: {}", args[2]);
             return 2;
         }
-        for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
-            const auto bytes = fs.read(groupPath(rootPath, gi));
-            if (!bytes) {
-                continue;
-            }
-            const auto g = fmt::parseWmoGroup(*bytes);
-            if (!g) {
-                continue;
-            }
-            for (std::size_t bi = 0; bi < g->batches.size(); ++bi) {
-                const auto& b = g->batches[bi];
-                if (b.material != *mat) {
-                    continue;
-                }
-                std::println("g{} flags {:#x} batch {} start {} count {} minV {} maxV {}", gi, g->flags, bi,
-                             b.startIndex, b.indexCount, b.minVertex, b.maxVertex);
-            }
-        }
+        dumpBatches(fs, rootPath, *root, *mat);
         return 0;
     }
     if (colors) {
@@ -231,41 +326,7 @@ int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::stri
             std::println(stderr, "bad args");
             return 2;
         }
-        const auto bytes = fs.read(groupPath(rootPath, *gi));
-        if (!bytes) {
-            std::println(stderr, "cannot read group");
-            return 1;
-        }
-        const auto g = fmt::parseWmoGroup(*bytes);
-        if (!g) {
-            std::println(stderr, "{}", g.error());
-            return 1;
-        }
-        std::uint64_t sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
-        for (const auto& b : g->batches) {
-            if (b.material != *mat) {
-                continue;
-            }
-            const std::size_t end = std::min<std::size_t>(b.startIndex + b.indexCount, g->indices.size());
-            for (std::size_t i = b.startIndex; i < end; ++i) {
-                const auto vi = g->indices[i];
-                if (vi >= g->colors.size()) {
-                    continue;
-                }
-                const auto c = g->colors[vi];
-                sb += c & 0xFF;
-                sg += (c >> 8) & 0xFF;
-                sr += (c >> 16) & 0xFF;
-                sa += (c >> 24) & 0xFF;
-                ++n;
-            }
-        }
-        if (n == 0) {
-            std::println("no samples");
-        } else {
-            std::println("samples {} avg rgba {:.1f} {:.1f} {:.1f} {:.1f}", n, sr / double(n), sg / double(n),
-                         sb / double(n), sa / double(n));
-        }
+        dumpColors(fs, rootPath, *gi, *mat);
         return 0;
     }
     Vec p{};
@@ -274,32 +335,7 @@ int ow::tools::runWmo(const ow::vfs::FileSystem& fs, const std::vector<std::stri
         return 2;
     }
     std::map<std::string, int> hits; // group/face/batch/material line -> triangles
-    for (std::uint32_t gi = 0; gi < root->groupCount; ++gi) {
-        const auto bytes = fs.read(groupPath(rootPath, gi));
-        if (!bytes) {
-            std::println("g{}: cannot read", gi);
-            continue;
-        }
-        const auto g = fmt::parseWmoGroup(*bytes);
-        if (!g) {
-            std::println("g{}: {}", gi, g.error());
-            continue;
-        }
-        if (near) {
-            nearFaces(*root, *g, gi, p, radius, hits);
-            continue;
-        }
-        const auto info = gi < root->groups.size() ? root->groups[gi].flags : 0U;
-        std::println("g{} flags {:#x} (MOGI {:#x}) b {:.1f} {:.1f} {:.1f} .. {:.1f} {:.1f} {:.1f} batches {} tris {} "
-                     "portals {}+{}",
-                     gi, g->flags, info, g->bounds[0], g->bounds[1], g->bounds[2], g->bounds[3], g->bounds[4],
-                     g->bounds[5], g->batches.size(), g->indices.size() / 3, g->portalStart, g->portalCount);
-        if (const auto& l = g->liquid; l && !l->heights.empty()) {
-            const auto [lo, hi] = std::ranges::minmax(l->heights);
-            std::println("    liquid {}x{} cells from {:.1f} {:.1f}, height {:.1f} .. {:.1f}", l->xTiles, l->yTiles,
-                         l->corner[0], l->corner[1], lo, hi);
-        }
-    }
+    dumpGroups(fs, rootPath, *root, p, radius, near, hits);
     for (const auto& [line, n] : hits) {
         std::println("{:5} {}", n, line);
     }

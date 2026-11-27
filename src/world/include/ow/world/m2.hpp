@@ -212,6 +212,9 @@ public:
     // Lights the unit (a game object) with `light` instead of the scene's, as the client lights a map entity linked
     // to an interior WMO group (World::linkMapEntity; orig: 0x007C1150); nullopt: the scene's again.
     void setUnitMapLight(UnitId id, std::optional<ModelLight> light);
+    // Links a game object to the WMO group its placement ray hit (World::linkMapEntity); the group's portal
+    // rectangles decide whether prepare() draws it (orig: 0x00799B70). Null clears the link.
+    void setUnitMapEntityLink(UnitId id, std::optional<MapEntityLink> link);
     // Multiplies the unit's colour (and what hangs on it) by `tint`; an alpha under 1 draws it translucent, every
     // batch blended (the model colour and alpha a spell visual kit's CharProc 1 and 14 set, orig: 0x004E2CE0 into
     // CM2Model +0x180 and +0x178).
@@ -253,8 +256,9 @@ public:
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
     // `outdoor` = false skips the ADT doodads (camera inside a WMO with no view outside).
     // `wmoDoodads`: which WMO doodads show (their groups were drawn); null shows them all.
+    // `mapEntities`: which linked game objects show (their linked groups were drawn); null shows them all.
     void prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor = true,
-                 const WmoDoodadFilter* wmoDoodads = nullptr);
+                 const WmoDoodadFilter* wmoDoodads = nullptr, const MapEntityFilter* mapEntities = nullptr);
     // Appends the point lights of this frame's visible, loaded M2 instances to `out`: each model's type-1
     // M2Light records sampled at that instance's current animation time and posed bones, then placed with its
     // world transform. `out` is not cleared (the glue path's lights may already be there). orig: the scene light
@@ -296,10 +300,11 @@ private:
         std::uint8_t animationTier = 0; // setUnitAnimationTier
         std::uint64_t id = 0;           // stable identity (keys per-instance state such as particles)
         bool ghost = false;             // a spirit at the graveyard: drawn translucent (units only)
-        std::optional<std::size_t> lightSlot = std::nullopt; // lit with a unit light (setUnitOwnLight)
-        std::optional<ModelLight> mapLight = std::nullopt;   // setUnitMapLight
-        glm::vec4 tint{1.0f};                                // setUnitTint / the skybox's opacity
-        bool skybox = false;                                 // the dedicated LightSkybox instance
+        std::optional<std::size_t> lightSlot = std::nullopt;       // lit with a unit light (setUnitOwnLight)
+        std::optional<ModelLight> mapLight = std::nullopt;         // setUnitMapLight
+        std::optional<MapEntityLink> mapEntityLink = std::nullopt; // setUnitMapEntityLink (game objects)
+        glm::vec4 tint{1.0f};                                      // setUnitTint / the skybox's opacity
+        bool skybox = false;                                       // the dedicated LightSkybox instance
         // orig: CM2Model +0x10 bit 0x40 (set by the constructor 0x0082BE60): its blended batches that write depth
         // fill the depth buffer first (docs/re/m2-scene.md "The depth prepass"). A doodad under 15 yards loses it.
         bool zfill = true;
@@ -316,7 +321,7 @@ private:
     void updateVisibleState(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
                             double dtMs);
     static bool shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
-                      const WmoDoodadFilter* wmoDoodads);
+                      const WmoDoodadFilter* wmoDoodads, const MapEntityFilter* mapEntities);
     struct Visible {
         const Instance* instance;
         std::int32_t boneOffset;  // first matrix in the frame's bone buffer, -1 = bind pose

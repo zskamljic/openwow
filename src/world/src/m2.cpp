@@ -1292,6 +1292,13 @@ void M2Renderer::setUnitMapLight(UnitId id, std::optional<ModelLight> light) {
     }
 }
 
+void M2Renderer::setUnitMapEntityLink(UnitId id, std::optional<MapEntityLink> link) {
+    const auto it = m_units.find(id);
+    if (it != m_units.end()) {
+        it->second.mapEntityLink = link;
+    }
+}
+
 void M2Renderer::setUnitOwnLight(UnitId id, std::optional<std::size_t> slot) {
     std::vector<UnitId> pending{id};
     while (!pending.empty()) {
@@ -1583,13 +1590,16 @@ void M2Renderer::updateVisibleState(const Instance& inst, std::int32_t boneOffse
 // Whether an instance is drawn this frame: outdoors when it is an ADT doodad, its WMO group when it is a WMO's, near
 // enough and in view.
 bool M2Renderer::shown(const Instance& inst, const Camera& camera, double doodadDistance, bool outdoor,
-                       const WmoDoodadFilter* wmoDoodads) {
+                       const WmoDoodadFilter* wmoDoodads, const MapEntityFilter* mapEntities) {
     if (inst.outdoor && !outdoor) {
         return false;
     }
     if (wmoDoodads != nullptr && inst.wmoDoodad != DoodadInstance::kNoWmoDoodad &&
         !(*wmoDoodads)(inst.owner, inst.wmoDoodad)) {
         return false; // its WMO group was not drawn
+    }
+    if (!mapEntityVisible(inst.mapEntityLink, mapEntities, inst.centre, inst.radius)) {
+        return false; // its linked WMO group's portal rectangle does not show it (0x00799B70)
     }
     if (glm::length(inst.centre - camera.position) - inst.radius > doodadDistance) {
         return false;
@@ -1598,7 +1608,7 @@ bool M2Renderer::shown(const Instance& inst, const Camera& camera, double doodad
 }
 
 void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bool outdoor,
-                         const WmoDoodadFilter* wmoDoodads) {
+                         const WmoDoodadFilter* wmoDoodads, const MapEntityFilter* mapEntities) {
     ++m_frameId;
     m_boneCursor = 0;
     m_visible.clear();
@@ -1617,7 +1627,7 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
     m_lastTime = frame.time;
     // orig: an attached model sorts at its parent's distance (0x0082E140 copies the parent's +0x88)
     const auto visit = [&](const Instance& inst, const glm::dvec3& origin) {
-        if (!shown(inst, camera, doodadDistance, outdoor, wmoDoodads)) {
+        if (!shown(inst, camera, doodadDistance, outdoor, wmoDoodads, mapEntities)) {
             return;
         }
         const std::int32_t offset = bonesFor(frame, inst, cameraBasis);

@@ -81,6 +81,9 @@ void visit(const Walk& walk, int slot, std::size_t from, const NdcRect& rect, in
     if (depth > kMaxDepth || (group.flags & formats::wmoGroupFlag::kAlwaysDraw) != 0) {
         return;
     }
+    if (!walk.out->visible[static_cast<std::size_t>(slot)]) {
+        walk.out->rects[static_cast<std::size_t>(slot)] = rect; // first walk reaches a group through the widest rect
+    }
     walk.out->visible[static_cast<std::size_t>(slot)] = true;
     const std::size_t here = fileIndexOf(wmo, slot);
     for (const auto& ref : portalRefsOf(wmo, group)) {
@@ -301,6 +304,43 @@ std::optional<NdcRect> portalRect(const WmoCollision& wmo, const Placement& at, 
     return r;
 }
 
+bool ndcRectIntersectsSphere(const NdcRect& rect, const glm::mat4& viewProj, const glm::dvec3& eye,
+                             const glm::dvec3& centre, double radius) {
+    const auto project = [&](const glm::dvec3& p) -> std::optional<glm::vec2> {
+        const glm::vec4 clip = viewProj * glm::vec4(glm::vec3(p), 1.0f);
+        if (clip.w <= kEpsilon) {
+            return std::nullopt;
+        }
+        return glm::vec2(clip.x / clip.w, clip.y / clip.w);
+    };
+    const auto mid = project(centre - eye);
+    if (!mid) {
+        return false; // behind the near plane; M2Renderer::shown already culled spheres that straddle it
+    }
+    // The first two rows of P*V are the view's right and up axes scaled by the projection.
+    const glm::vec3 right = glm::normalize(glm::vec3(viewProj[0][0], viewProj[1][0], viewProj[2][0]));
+    const glm::vec3 up = glm::normalize(glm::vec3(viewProj[0][1], viewProj[1][1], viewProj[2][1]));
+    const glm::dvec3 rightR = glm::dvec3(right) * radius;
+    const glm::dvec3 upR = glm::dvec3(up) * radius;
+    const auto edgeX = project(centre - eye + rightR);
+    const auto edgeY = project(centre - eye + upR);
+    if (!edgeX || !edgeY) {
+        return true; // a huge sphere reaching the near plane; let the frustum decide
+    }
+    const float padX = std::max(std::abs(edgeX->x - mid->x), std::abs(edgeY->x - mid->x));
+    const float padY = std::max(std::abs(edgeX->y - mid->y), std::abs(edgeY->y - mid->y));
+    return mid->x + padX >= rect.minX && mid->x - padX <= rect.maxX && mid->y + padY >= rect.minY &&
+           mid->y - padY <= rect.maxY;
+}
+
+bool portalRectsAllowEntity(const std::vector<bool>& visible, const std::vector<NdcRect>& rects, std::size_t group,
+                            const glm::mat4& viewProj, const glm::dvec3& eye, const glm::dvec3& centre, double radius) {
+    if (group >= visible.size() || !visible[group] || group >= rects.size()) {
+        return false;
+    }
+    return ndcRectIntersectsSphere(rects[group], viewProj, eye, centre, radius);
+}
+
 std::vector<LiquidCellClip> liquidCellClips(const WmoCollision& wmo, int slot, const formats::WmoLiquid& liquid,
                                             std::span<const formats::WmoLiquid* const> liquidOf) {
     constexpr std::uint8_t kClipped = 0x80;
@@ -332,6 +372,7 @@ void walkPortals(const WmoCollision& wmo, const Placement& at, const PortalCamer
         return;
     }
     out.visible.resize(wmo.groups.size(), false);
+    out.rects.resize(wmo.groups.size(), NdcRect{});
     const glm::vec3 eye = at.toModel(camera.eye);
     const Walk walk{
         .wmo = &wmo,

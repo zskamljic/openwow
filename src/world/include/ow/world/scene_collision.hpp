@@ -21,6 +21,7 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -89,11 +90,27 @@ struct WmoCollision {
 struct WmoEntityLink {
     double z = 0.0;
     bool indoors = false;
+    std::uint32_t wmo = 0; // MODF uniqueId of the placement, set by WmoRenderer::entityLink
     EntityColor color;
     std::size_t group = 0;        // the linked group: an index into WmoCollision::groups
     std::uint32_t groupFlags = 0; // its MOGP flags
 };
 std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placement& at, const glm::dvec3& start);
+
+// A game object linked to a placed WMO group (World::linkMapEntity; orig: CMapEntity_LinkDynamic 0x007C2E70).
+// The client queues a group's linked entities for drawing only when the entity's sphere meets one of the group's
+// portal rectangles (CWorldScene_CullMapObjGroups 0x00799F80 -> CWorldScene_CullGroupEntities 0x00799B70 ->
+// FUN_00983FB0). `wmo` is the MODF uniqueId, `group` a slot in WmoCollision::groups.
+struct MapEntityLink {
+    std::uint32_t wmo = 0;
+    std::size_t group = 0;
+};
+using MapEntityFilter = std::function<bool(const MapEntityLink& link, const glm::dvec3& centre, double radius)>;
+// Pure cull helper (tests call it without a GPU): an unlinked object, or one with no filter, is drawn as before.
+constexpr bool mapEntityVisible(const std::optional<MapEntityLink>& link, const MapEntityFilter* filter,
+                                const glm::dvec3& centre, double radius) {
+    return !link || filter == nullptr || (*filter)(*link, centre, radius);
+}
 
 // The WMOAreaTable key of a linked group (WmoRenderer::areaLink).
 struct WmoAreaLink {

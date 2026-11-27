@@ -380,6 +380,8 @@ private:
     // What a map entity at `start` is lit by: an interior WMO group's colour above the terrain, else nullopt
     // (the scene's light). Shared by linkMapEntity (game objects) and the WMO doodad placement pass.
     [[nodiscard]] std::optional<ModelLight> entityLightAt(const glm::dvec3& start, double depth) const;
+    // This frame's light, from the scene override, the map's light system or the neutral fallback.
+    [[nodiscard]] LightState frameLight(const Camera& camera) const;
     // This frame's ground circle triangles, handed to m_spellShadow.
     void drawScene(const gx::FrameContext& frame, const Camera& camera, const LightState& light, bool outdoor);
     void updateSkybox(const Camera& camera, const LightState& light, bool outdoor); // LightSkybox main slot, T-0110
@@ -420,8 +422,9 @@ private:
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight
     struct EntityLink {
-        glm::dvec3 start{0.0};      // where the ray started
-        std::uint64_t revision = 0; // WmoRenderer::revision() then
+        glm::dvec3 start{0.0};             // where the ray started
+        std::uint64_t revision = 0;        // WmoRenderer::revision() then
+        std::optional<MapEntityLink> link; // the placement/group the ray hit, for the portal-rect cull
     };
     std::unordered_map<std::uint32_t, EntityLink> m_entityLinks; // linkMapEntity, by unit id
 

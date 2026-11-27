@@ -473,8 +473,9 @@ void WmoRenderer::locateCamera(const glm::dvec3& eye, float maxDrop) {
 // orig: 0x007AD1F0. True when a way out was seen.
 bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera& camera) const {
     const auto& wmo = in.model->collision;
-    PortalVisibility seen{.visible = std::move(in.visible)}; // last frame's buffer, refilled: no allocation
+    PortalVisibility seen{.visible = std::move(in.visible), .rects = std::move(in.rects)}; // reused: no allocation
     seen.visible.assign(wmo.groups.size(), false);
+    seen.rects.assign(wmo.groups.size(), NdcRect{});
     for (const int slot : m_cameraGroups.slots) {
         walkPortals(wmo, in.placement, eye, slot, NdcRect(), true, seen);
     }
@@ -485,14 +486,16 @@ bool WmoRenderer::cullInside(Instance& in, const PortalCamera& eye, const Camera
         }
     }
     in.visible = std::move(seen.visible);
+    in.rects = std::move(seen.rects);
     return seen.exteriorSeen;
 }
 
 // orig: 0x00799F80 -> 0x007B3A10, with the camera outside every placement.
 void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Camera& camera) {
     const auto& wmo = inst.model->collision;
-    PortalVisibility seen{.visible = std::move(inst.visible)}; // last frame's buffer, refilled: no allocation
+    PortalVisibility seen{.visible = std::move(inst.visible), .rects = std::move(inst.rects)}; // reused
     seen.visible.assign(wmo.groups.size(), false);
+    seen.rects.assign(wmo.groups.size(), NdcRect{});
     for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
         const auto& g = wmo.groups[s];
         if ((g.flags & formats::wmoGroupFlag::kNoPortalEntry) == 0 || !groupInView(camera, inst.placement, g)) {
@@ -505,6 +508,7 @@ void WmoRenderer::cullOutside(Instance& inst, const PortalCamera& eye, const Cam
         }
     }
     inst.visible = std::move(seen.visible);
+    inst.rects = std::move(seen.rects);
 }
 
 // orig: CWorldScene_CullMapObjGroups @ 0x00799F80, as CWorldScene_Cull (0x0079A870) runs it after the walk from the
@@ -521,8 +525,9 @@ void WmoRenderer::cullExteriorsFromInside(const PortalCamera& eye, const Camera&
         const std::size_t i = (m_cameraIn + k) % m_instances.size();
         auto& inst = m_instances[i];
         const auto& wmo = inst.model->collision;
-        PortalVisibility seen{.visible = std::move(m_exteriorVisible)};
+        PortalVisibility seen{.visible = std::move(m_exteriorVisible), .rects = std::move(m_exteriorRects)};
         seen.visible.assign(wmo.groups.size(), false);
+        seen.rects.assign(wmo.groups.size(), NdcRect{});
         for (std::size_t s = 0; s < wmo.groups.size(); ++s) {
             const auto& g = wmo.groups[s];
             if ((g.flags & formats::wmoGroupFlag::kNoPortalEntry) == 0 || !groupInView(camera, inst.placement, g) ||
@@ -539,12 +544,16 @@ void WmoRenderer::cullExteriorsFromInside(const PortalCamera& eye, const Camera&
             for (std::size_t s = 0; s < seen.visible.size() && s < inst.visible.size(); ++s) {
                 if (seen.visible[s]) {
                     inst.visible[s] = true;
+                    inst.rects[s] = seen.rects[s];
                 }
             }
             m_exteriorVisible = std::move(seen.visible);
+            m_exteriorRects = std::move(seen.rects);
         } else {
             m_exteriorVisible = std::move(inst.visible);
+            m_exteriorRects = std::move(inst.rects);
             inst.visible = std::move(seen.visible);
+            inst.rects = std::move(seen.rects);
         }
     }
 }
@@ -572,6 +581,19 @@ bool WmoRenderer::groupVisible(std::uint32_t uniqueId, std::uint32_t group) cons
     return group < visible.size() && visible[group];
 }
 
+bool WmoRenderer::mapEntityVisible(const MapEntityLink& link, const glm::mat4& viewProj, const glm::dvec3& eye,
+                                   const glm::dvec3& centre, double radius) const {
+    // cull() reindexes before World::prepare calls this; a stale index means do not hide the object.
+    const auto it = m_indexOf.find(link.wmo);
+    if (it == m_indexOf.end() || it->second >= m_instances.size()) {
+        return true; // not a placement we own: do not hide it
+    }
+    const auto& inst = m_instances[it->second];
+    // The client's group rect list is a union: an entity draws only for a drawn group, when its sphere meets the
+    // rect that group was reached through (0x00799B70).
+    return portalRectsAllowEntity(inst.visible, inst.rects, link.group, viewProj, eye, centre, radius);
+}
+
 bool WmoRenderer::doodadVisible(std::uint32_t uniqueId, std::uint32_t modd) const {
     const auto it = m_indexOf.find(uniqueId);
     if (it == m_indexOf.end() || it->second >= m_instances.size()) {
@@ -592,8 +614,9 @@ std::optional<WmoFogSample> WmoRenderer::fogAt(const glm::dvec3& point) const {
 std::optional<WmoEntityLink> WmoRenderer::entityLink(const glm::dvec3& start) const {
     std::optional<WmoEntityLink> best;
     for (const auto& inst : m_instances) {
-        if (const auto link = wmoEntityLink(inst.model->collision, inst.placement, start);
+        if (auto link = wmoEntityLink(inst.model->collision, inst.placement, start);
             link && (!best || link->z > best->z)) {
+            link->wmo = inst.uniqueId;
             best = link;
         }
     }

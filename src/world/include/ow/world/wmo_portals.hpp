@@ -55,7 +55,8 @@ struct PortalCamera {
 // What a walk found in one placed WMO: the groups to draw and whether a portal into an exterior group was seen
 // (when walking from inside, the outdoor scene is drawn only then).
 struct PortalVisibility {
-    std::vector<bool> visible; // per slot of WmoCollision::groups
+    std::vector<bool> visible;  // per slot of WmoCollision::groups
+    std::vector<NdcRect> rects; // the first (widest) screen rectangle that reached each visible group
     bool exteriorSeen = false;
 };
 
@@ -71,6 +72,17 @@ void walkPortals(const WmoCollision& wmo, const Placement& at, const PortalCamer
 // projected. nullopt when nothing of it is in front of the camera.
 [[nodiscard]] std::optional<NdcRect> portalRect(const WmoCollision& wmo, const Placement& at,
                                                 const PortalCamera& camera, const formats::WmoPortal& portal);
+
+// Whether a world-space sphere reaches screen rectangle `rect` (the client's `FUN_00983FB0` volume test, used for
+// entities linked to a drawn WMO group at 0x00799B70). `viewProj` is camera-relative, Vulkan clip space.
+[[nodiscard]] bool ndcRectIntersectsSphere(const NdcRect& rect, const glm::mat4& viewProj, const glm::dvec3& eye,
+                                           const glm::dvec3& centre, double radius);
+
+// Whether a group the portal walk drew lets a linked entity through: its rect must reach the sphere. A group that
+// was not drawn queues no entities at all (0x00799B70), even though its unused rect slot holds a full screen.
+[[nodiscard]] bool portalRectsAllowEntity(const std::vector<bool>& visible, const std::vector<NdcRect>& rects,
+                                          std::size_t group, const glm::mat4& viewProj, const glm::dvec3& eye,
+                                          const glm::dvec3& centre, double radius);
 
 // A group liquid's cell flagged 0x80 and the planes it is cut by: the part with n.p + d >= 0 for each is kept.
 struct LiquidCellClip {
