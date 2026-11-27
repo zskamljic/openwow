@@ -182,11 +182,60 @@ TEST_CASE("ui: CreateAnimationGroup, CreateAnimation and looping (T-0337)") {
                       "tostring(g:GetMaxOrder() == 0)",
                       "test"));
     CHECK(ui.global("OUT") == "First/0/true");
-    REQUIRE(ui.vm.run("Holder:SetAlpha(1) g:SetLooping('NONE') g:Play() OUT = tostring(a:IsPlaying())", "test"));
-    CHECK(ui.global("OUT") == "1");
+    // The client's group Play starts only the first order's children (0x0049A8F0 -> 0x0049AD80):
+    // the -1 order was added first by SetOrder, so `a` (order 0) waits for it (T-0534).
+    REQUIRE(ui.vm.run("Holder:SetAlpha(1) g:SetLooping('NONE') g:Play() "
+                      "OUT = tostring(first:IsPlaying()) .. '/' .. tostring(a:IsPlaying())",
+                      "test"));
+    CHECK(ui.global("OUT") == "1/nil");
     ui.script->update(0.25f);
-    REQUIRE(ui.vm.run("OUT = string.format('%.2f', Holder:GetAlpha()) .. '/' .. tostring(a:IsDone())", "test"));
-    CHECK(ui.global("OUT") == "0.50/1");
+    REQUIRE(ui.vm.run("OUT = string.format('%.2f', Holder:GetAlpha()) .. '/' .. tostring(a:IsDone()) .. '/' .. "
+                      "tostring(first:IsPlaying()) .. '/' .. tostring(g:IsDone())",
+                      "test"));
+    CHECK(ui.global("OUT") == "0.50/1/1/1"); // IsPlaying stays true after a natural finish (client sample)
+    CHECK(ui.vm.errors().empty());
+}
+
+TEST_CASE("ui: animation orders run one after another, with the frame's leftover time (T-0534)") {
+    UiFixture ui;
+    ui.files["T.toc"] = "A.xml\n";
+    ui.files["A.xml"] = R"(<Ui><Frame name="Glow" alpha="1">
+  <Scripts>
+    <OnUpdate>samples[#samples + 1] = string.format('%.3f', self:GetAlpha())</OnUpdate>
+  </Scripts>
+  <Animations>
+    <AnimationGroup name="$parentAnim">
+      <Alpha change="-1" duration="0.2" order="1">
+        <Scripts><OnFinished>firstDone = (firstDone or 0) + 1</OnFinished></Scripts>
+      </Alpha>
+      <Alpha change="1" duration="0.2" order="2">
+        <Scripts>
+          <OnPlay>secondPlayed = tostring(self:GetProgress())</OnPlay>
+          <OnFinished>secondDone = (secondDone or 0) + 1</OnFinished>
+        </Scripts>
+      </Alpha>
+      <Scripts><OnFinished>groupDone = (groupDone or 0) + 1</OnFinished></Scripts>
+    </AnimationGroup>
+  </Animations>
+</Frame></Ui>)";
+    ui.load("T.toc", 0);
+    REQUIRE(ui.vm.run("samples = {} GlowAnim:Play() OUT = tostring(Glow:GetAlpha())", "test"));
+    CHECK(ui.global("OUT") == "1");
+    for (int i = 0; i < 14; ++i) {
+        ui.script->update(0.033f); // the hooked original ran its frames at 0.032-0.034 s
+    }
+    REQUIRE(ui.vm.run("OUT = table.concat(samples, ',') .. '/' .. tostring(firstDone) .. '/' .. secondPlayed .. '/' .. "
+                      "tostring(secondDone) .. '/' .. tostring(groupDone) .. '/' .. tostring(GlowAnim:IsDone())",
+                      "test"));
+    const auto out = ui.global("OUT");
+    const auto sep = out.find('/');
+    REQUIRE(sep != std::string::npos);
+    const auto samples = out.substr(0, sep);
+    CHECK(samples.starts_with("1.000,0.835,0.670,0.505,0.340")); // order 1 only
+    // Order 2 starts with the ~0.002 s left over from order 1, not from 0 and not at group Play.
+    CHECK(samples.find(",0.155,") != std::string::npos);
+    CHECK(samples.ends_with("0.980,1.000"));
+    CHECK(out.substr(sep + 1) == "1/0/1/1/1");
     CHECK(ui.vm.errors().empty());
 }
 

@@ -487,6 +487,11 @@ private:
     /// Drains the world's item/bank/text events into the client's Lua events (T-0368).
     void stepItemEvents();
     void stepAnimationGroup(AnimationGroup& group, float elapsed);
+    /// Steps the children of the group's current order; false while one of them still has time left.
+    bool stepCurrentAnimationOrder(AnimationGroup& group, int order, float elapsed, float& spent);
+    /// Resets all children and starts the first order again; false when the group has no children.
+    bool loopAnimationGroup(AnimationGroup& group);
+    void finishAnimationGroup(AnimationGroup& group);
     /// Returns false while the animation is waiting on its start delay; `spent` is the part of `elapsed`
     /// consumed by its delay and duration, which a group carries into its next order (T-0534).
     bool stepAnimation(Animation& animation, float elapsed, float& spent);

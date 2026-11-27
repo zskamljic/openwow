@@ -151,9 +151,7 @@ enum class AnimationKind : std::uint8_t { None, Alpha, Scale, Rotation, Translat
 [[nodiscard]] std::optional<AnimationKind> parseAnimationKind(std::string_view type);
 
 /// The nonzero duration used by progress and end tests (T-0534).
-[[nodiscard]] constexpr float effectiveDuration(float duration) noexcept {
-    return std::max(duration, 0.000001f);
-}
+[[nodiscard]] constexpr float effectiveDuration(float duration) noexcept { return std::max(duration, 0.000001f); }
 
 class AnimationGroup;
 
@@ -162,12 +160,12 @@ class AnimationGroup;
 /// FrameScript. The changed value is applied to the group's parent object (T-0337).
 class Animation : public ScriptObject {
 public:
-    Animation(std::string type, std::string name, Frame* parent);
+    Animation(std::string_view type, std::string name, Frame* parent);
 
     AnimationKind kind = AnimationKind::None; ///< from the creation type, never re-parsed while playing
-    float duration = 0.0f;   ///< seconds, GetDuration/SetDuration
-    float startDelay = 0.0f; ///< seconds before the first update, GetStartDelay/SetStartDelay
-    float change = 0.0f;     ///< Alpha: the added alpha; Translation: x/y; Scale: the added scale
+    float duration = 0.0f;                    ///< seconds, GetDuration/SetDuration
+    float startDelay = 0.0f;                  ///< seconds before the first update, GetStartDelay/SetStartDelay
+    float change = 0.0f;                      ///< Alpha: the added alpha; Translation: x/y; Scale: the added scale
     float offsetX = 0.0f, offsetY = 0.0f;
     int order = 0;                   ///< the order animations run in, GetMaxOrder reports the group's highest
     AnimationGroup* group = nullptr; ///< the group that steps it, null when played directly
@@ -176,10 +174,10 @@ public:
     float elapsed = 0.0f;   ///< seconds into the animation, excluding the start delay
     float delayLeft = 0.0f; ///< remaining start delay
     float from = 0.0f;      ///< the parent's value when Play began (Alpha/Scale)
-    bool playing = false;   ///< set by Play, cleared by Stop/Finish/the end of the animation
+    bool playing = false;   ///< the client's start flag +0x34: Play/its order starting; stays set at natural end
     bool paused = false;    ///< Pause/Resume
     bool reversing = false; ///< BOUNCE: running backwards after a loop
-    bool finished = false;  ///< the end was reached (IsDone)
+    bool finished = false;  ///< the end was reached (IsDone), so the group's step skips it
 
     /// The parent value an Alpha/Scale animation starts from (the client's CSimpleAnimScript::Play).
     [[nodiscard]] float parentStartValue() const;
@@ -213,8 +211,7 @@ public:
 /// The first order a group steps (the client's +0x90 starting at order bucket 0, or the last in BOUNCE).
 [[nodiscard]] std::optional<int> firstAnimationOrder(const AnimationGroup& group, bool reverse = false);
 /// The next distinct order after `current`; null when the group is at its last one.
-[[nodiscard]] std::optional<int> nextAnimationOrder(const AnimationGroup& group, int current,
-                                                    bool reverse = false);
+[[nodiscard]] std::optional<int> nextAnimationOrder(const AnimationGroup& group, int current, bool reverse = false);
 
 /// A Texture showing a unit's portrait (SetPortraitTexture, orig: 0x006113E0). The client renders the
 /// unit's model head into a 64x64 texture ("Portrait1", 0x00619580) and gives that texture to the region.

@@ -512,16 +512,11 @@ void FrameScript::applyAnimation(Animation& animation, float progress) {
     }
     const float t = animation.reversing ? 1.0f - progress : progress;
     switch (animation.kind) {
-    case AnimationKind::Alpha:
-        target->setAlpha(animation.from + animation.change * t);
-        break;
-    case AnimationKind::Scale:
-        target->layout.scale = animation.from + animation.change * t;
-        break;
+    case AnimationKind::Alpha: target->setAlpha(animation.from + animation.change * t); break;
+    case AnimationKind::Scale: target->layout.scale = animation.from + animation.change * t; break;
     case AnimationKind::Rotation:
     case AnimationKind::Translation:
-    case AnimationKind::None:
-        break;
+    case AnimationKind::None: break;
     }
 }
 
@@ -552,11 +547,62 @@ void FrameScript::stepAnimations(float elapsed) {
     // An animation played directly (Animation:Play, without a group) advances on its own.
     for (const auto& owned : m_registry.animations()) {
         auto* animation = dynamic_cast<Animation*>(owned.get());
-        if (animation != nullptr && animation->group == nullptr && animation->playing && !animation->paused) {
+        if (animation != nullptr && animation->group == nullptr && animation->playing && !animation->paused &&
+            !animation->finished) {
             float spent = 0.0f;
             stepAnimation(*animation, elapsed, spent);
         }
     }
+}
+
+bool FrameScript::stepCurrentAnimationOrder(AnimationGroup& group, int order, float elapsed, float& spent) {
+    bool allDone = true;
+    for (Animation* animation : group.animations) {
+        if (animation == nullptr || animation->order != order || !animation->playing || animation->paused ||
+            animation->finished) {
+            continue;
+        }
+        float used = 0.0f;
+        if (!stepAnimation(*animation, elapsed, used)) {
+            allDone = false;
+        }
+        spent = std::max(spent, used);
+    }
+    return allDone;
+}
+
+bool FrameScript::loopAnimationGroup(AnimationGroup& group) {
+    // The whole group restarts on a loop (0x0049B470): every child is reset, but only the new
+    // current order is started. OnLoop belongs to the group's handler table, not an animation's.
+    for (Animation* animation : group.animations) {
+        if (animation == nullptr) {
+            continue;
+        }
+        animation->playing = false;
+        animation->paused = false;
+        animation->elapsed = 0.0f;
+        animation->delayLeft = animation->startDelay;
+        animation->finished = false;
+        animation->reversing = false;
+        animation->from = 0.0f;
+    }
+    if (group.loop == AnimationLoop::Bounce) {
+        group.reverseOrder = !group.reverseOrder;
+    }
+    const auto first = firstAnimationOrder(group, group.reverseOrder);
+    if (!first) {
+        return false;
+    }
+    lua_pushnumber(state(), group.reverseOrder ? 2.0 : 1.0);
+    run(group, "OnLoop", 1);
+    beginGroupOrder(group, *first);
+    return true;
+}
+
+void FrameScript::finishAnimationGroup(AnimationGroup& group) {
+    group.playing = false;
+    group.currentOrder.reset();
+    runGroupScript(group, "OnFinished", false);
 }
 
 void FrameScript::stepAnimationGroup(AnimationGroup& group, float elapsed) {
@@ -572,69 +618,28 @@ void FrameScript::stepAnimationGroup(AnimationGroup& group, float elapsed) {
         if (!group.currentOrder) {
             const auto first = firstAnimationOrder(group, group.reverseOrder);
             if (!first) {
-                group.playing = false;
-                runGroupScript(group, "OnFinished", false);
+                finishAnimationGroup(group);
                 return;
             }
             beginGroupOrder(group, *first);
         }
 
         float spent = 0.0f;
-        bool allDone = true;
-        for (Animation* animation : group.animations) {
-            if (animation == nullptr || animation->order != *group.currentOrder || !animation->playing ||
-                animation->paused) {
-                continue;
-            }
-            float used = 0.0f;
-            if (!stepAnimation(*animation, left, used)) {
-                allDone = false;
-            }
-            spent = std::max(spent, used);
-        }
-        if (!allDone) {
+        const int order = group.currentOrder.value_or(0);
+        if (!stepCurrentAnimationOrder(group, order, left, spent)) {
             return;
         }
 
         // The client subtracts the time consumed by the slowest child of the finished order from the
         // frame's elapsed before stepping the next one (0x0049C350's `local_c -= local_10`).
         left = std::max(0.0f, left - spent);
-        const auto next = nextAnimationOrder(group, *group.currentOrder, group.reverseOrder);
+        const auto next = nextAnimationOrder(group, order, group.reverseOrder);
         if (next) {
             beginGroupOrder(group, *next);
-            continue;
-        }
-        if (group.loop == AnimationLoop::None) {
-            group.playing = false;
-            group.currentOrder.reset();
-            runGroupScript(group, "OnFinished", false);
+        } else if (group.loop == AnimationLoop::None || !loopAnimationGroup(group)) {
+            finishAnimationGroup(group);
             return;
         }
-        // The whole group restarts on a loop (0x0049B470): every child is reset, but only the new
-        // current order is started. OnLoop belongs to the group's handler table, not an animation's.
-        for (Animation* animation : group.animations) {
-            if (animation != nullptr) {
-                animation->playing = false;
-                animation->paused = false;
-                animation->elapsed = 0.0f;
-                animation->delayLeft = animation->startDelay;
-                animation->finished = false;
-                animation->reversing = false;
-                animation->from = 0.0f;
-            }
-        }
-        if (group.loop == AnimationLoop::Bounce) {
-            group.reverseOrder = !group.reverseOrder;
-        }
-        const auto first = firstAnimationOrder(group, group.reverseOrder);
-        if (!first) {
-            group.playing = false;
-            runGroupScript(group, "OnFinished", false);
-            return;
-        }
-        lua_pushnumber(state(), group.reverseOrder ? 2.0 : 1.0);
-        run(group, "OnLoop", 1);
-        beginGroupOrder(group, *first);
     }
 }
 
@@ -666,7 +671,8 @@ bool FrameScript::stepAnimation(Animation& animation, float elapsed, float& spen
 }
 
 void FrameScript::completeAnimation(Animation& animation) {
-    animation.playing = false;
+    // The client leaves the child's start flag (+0x34) set after OnFinished: IsPlaying stays true until
+    // Stop/Finish or a group loop resets it (hooked sample, 2026-11-27). IsDone reads `finished`.
     animation.finished = true;
     // The last frame's value, not the start's: the client leaves the final change applied.
     applyAnimation(animation, 1.0f);

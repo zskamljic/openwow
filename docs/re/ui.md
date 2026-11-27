@@ -1101,7 +1101,22 @@ list of children per order), `+0x8d` is the direction (1 forward, 2 backwards), 
    -> 0x0049AD80. Stop/Finish run through the same +0x88 pending-finish flag (0x10).
 
 So a later order cannot begin before every earlier one has finished, and its start delay starts when its
-bucket begins, not at group Play. FrameXML uses this for glow/flash sequences: `AlertFrames.xml:56-59`
+bucket begins, not at group Play.
+
+**Timing comparison (2026-11-27, T-0534).** Two Alphas in one group (`-1` over 0.2 s at order 1, `+1` over
+0.2 s at order 2) were sampled through `GetAlpha()` in each client at ~0.033 s per frame. The original ran
+from its own hook overlay (`OW_RUN_DIR=/tmp/opencode/t0534/orig-run`, `tools/orig-lua.sh -q -f
+/tmp/opencode/t0534/sample-glue.lua`, results from `ow-result.txt`), ours from
+`/tmp/opencode/t0534/ours-sample.lua` with `OPENWOW_CLIENT_DIR=/mnt/big_media/Downloads/WarmaneLocal` and
+`build/debug/src/app/openwow --size 800x600 --frame-ms 33 --novsync --script ...`. `sleep(1)` must come
+before the first `ui()` call: the glue UI VM is created on frame 1, while script calls are delivered on
+frame 0. Original (frames 1-14): `1.0000 0.8353 0.6706 0.5059 0.3412 0.1765 0.0118 | 0.1529 0.3176
+0.4824 0.6471 0.8118 0.9843 1.0000`; ours: `1.0000 0.8350 0.6700 0.5050 0.3400 0.1750 0.0100 |
+0.1550 0.3200 0.4850 0.6500 0.8150 0.9800 1.0000`. `A_DONE`, `B_PLAY` and `B_DONE` land on the same
+frames; the ≤0.005 alpha difference is the original's 0.032-0.034 s elapsed jitter against our exact
+synthetic 0.033 s. This is a numeric comparison, not a visual screenshot comparison.
+
+FrameXML uses this for glow/flash sequences: `AlertFrames.xml:56-59`
 sets an Alpha of change -1, duration 0 at order 1 then +1 over 0.2 s at order 2; `:151-155` fades a shine
 in over 0.2 s, moves it and fades it out at order 2 (with a 0.35 s start delay on the second Alpha), and
 `:176-179` has an Alpha +1 for 0.2 s followed by -1 for 0.5 s. openwow now keeps `currentOrder` on the

@@ -84,8 +84,8 @@ std::optional<AnimationKind> parseAnimationKind(std::string_view type) {
     return std::nullopt;
 }
 
-Animation::Animation(std::string type, std::string name, Frame* parent)
-    : ScriptObject(type, std::move(name), parent),
+Animation::Animation(std::string_view type, std::string name, Frame* parent)
+    : ScriptObject(std::string(type), std::move(name), parent),
       kind(parseAnimationKind(type).value_or(AnimationKind::None)) {}
 
 float Animation::parentStartValue() const {
@@ -369,9 +369,9 @@ void AnimationGroup::removeAnimation(Animation& animation) {
 // The group keeps its animations sorted by order (addAnimation), as the client keeps one bucket per order.
 std::optional<int> firstAnimationOrder(const AnimationGroup& group, bool reverse) {
     if (reverse) {
-        for (auto it = group.animations.rbegin(); it != group.animations.rend(); ++it) {
-            if (*it != nullptr) {
-                return (*it)->order;
+        for (const Animation* animation : group.animations | std::views::reverse) {
+            if (animation != nullptr) {
+                return animation->order;
             }
         }
     } else {
@@ -386,9 +386,9 @@ std::optional<int> firstAnimationOrder(const AnimationGroup& group, bool reverse
 
 std::optional<int> nextAnimationOrder(const AnimationGroup& group, int current, bool reverse) {
     if (reverse) {
-        for (auto it = group.animations.rbegin(); it != group.animations.rend(); ++it) {
-            if (*it != nullptr && (*it)->order < current) {
-                return (*it)->order;
+        for (const Animation* animation : group.animations | std::views::reverse) {
+            if (animation != nullptr && animation->order < current) {
+                return animation->order;
             }
         }
     } else {
