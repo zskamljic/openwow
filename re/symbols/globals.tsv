@@ -1,5 +1,6 @@
 address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
+0x009E2ACC	kMapHalfExtent	understood	float	17066.666 (32 * 1600/3): Terrain_AreaAt's world-to-grid origin (0x007A0490); T-0558
 0x009E2EC4	kHalf	understood	float	0.5
 0x009E2F28	CatmullRomSpline_vftable	understood	void*[]	ship-path spline: 1 ComputeLengths, 6 Evaluate, 7 SetPoints (T-0355)
 0x009E3004	kParticleSubstepSeconds	understood	float	0.1: the emitter update loop splits frame time into sub-steps of at most this (0x0097ACB0, docs/re/particles.md "Update")
@@ -60,6 +61,7 @@ address	name	status	type	notes
 0x00A39538	g_stormHashTable	understood	uint32[16]	SStrHash 0x0076F340 nibble table; read from Wow.exe at runtime (core::loadStormHashTable) (T-0260)
 0x00A3E6E8	kCameraGroupRay	understood	float	1760: how far down 0x00795D40's ray from the camera looks for the WMO it is in. docs/formats/wmo.md#portals
 0x00A3FAB4	g_wmoLiquidUvScale	understood	float	0.24: WMO water uv per yard (0x7A7B00)
+0x00A3FD70	kCellsPerYard	understood	float	0.03: 16 cells per 533.333-yard ADT tile; Terrain_AreaAt's grid scale (0x007A0490), OWPEEK-verified T-0558
 0x00A3FDC0	g_wmoLiquidCellSize	understood	float	4.1666665 (one ADT unit), MLIQ grid step (0x7A7CC0, 0x7A7F60)
 0x00A3FDC8	g_wmoLiquidFlowUvScale	understood	float	1/256: magma/slime s16 uv scale (0x7A7B00)
 0x00A3FFF0	kTerrainSpecularExponent	named	float	20.0: terrain specular power (c27.w), Terrain_SetLightConstants (T-0103)
@@ -553,6 +555,7 @@ address	name	status	type	notes
 0x00ADFCE4	typeid_CMapChunkBuf	named	class TypeDescriptor	RTTI type descriptor .?AVCMapChunkBuf@@
 0x00ADFD30	typeid_CGxVertexPT0T1	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxVertexPT0T1@@
 0x00ADFD50	typeid_CMapFootprintTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCMapFootprintTexture@@
+0x00ADFD74	kTerrainCellRoundBias	understood	float	0.5: ROUND bias in Terrain_AreaAt's grid coordinate (0x007A0490); T-0558
 0x00ADFD78	typeid_FogQ	named	class TypeDescriptor	RTTI type descriptor .?AVFogQ@@
 0x00ADFE40	g_maxPortalDepth	understood	uint32_t	10: how many portals deep 0x007AC060 walks (copied to 0x00D1BEE4). docs/formats/wmo.md#portals
 0x00ADFF54	g_portalRects	understood	struct[0x800]	per portal, 0x1C bytes: u16 flags (1 nothing, 2 whole screen, 4 noted, 0x10 between interiors), rect (minY, minX, maxY, maxX), frame stamp; 0x007A9090. docs/formats/wmo.md#portals
@@ -867,6 +870,7 @@ address	name	status	type	notes
 0x00CDF7D0	g_liquidDepthTable0	understood	float[256]	min(1, i/42), built at startup by 0x79E3C0 (in .data's uninitialised tail) (T-0098)
 0x00CDFBD0	g_liquidDepthTable1	understood	float[256]	min(1, i/255), built by 0x79E3C0 (T-0098)
 0x00CE049D	g_terrainSpecular	named	uint8_t	terrain specular enabled (_s.blp textures, specular shader variants); written by 0x007BD8A0 (T-0103)
+0x00CE48D0	g_terrainTiles	understood	void*[64*64]	tile grid indexed ((u2>>4)&0x3F)*64+((u1>>4)&0x3F); Terrain_AreaAt 0x007A0490 skips a null tile or one with flags +0x70 set. Live slot 2654 -> 0x15D06118 at (-4938,669); T-0558
 0x00D250A0	g_terrainVsConstants	named	float[37][4]	terrain vertex-shader constants uploaded each frame (0x25 registers): c0..c3 view, c4..c7 projection, c12 fog (z*x+y)^z, c24 light dir (view space), c25 ambient, c26 diffuse, c27 specular+exponent (T-0103)
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
 0x00D31990	g_liquidInteriorLight	named	CGxLight	interior liquid's light, built once by 0x7D4F40: directional (0,0,-1), diffuse (1,1,1) (T-0121)

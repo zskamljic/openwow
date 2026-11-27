@@ -45,6 +45,30 @@ sub/minimap text and its AreaTable id names the zone (Gnomeregan's Train Depot: 
 "Train Depot", zone "Gnomeregan"). The client's archives have no WMO.dbc, so the row's third key (the root WMO
 id) is unavailable; a row with the matching AreaTable id wins the rare ties.
 
+T-0558 compared both clients at the same place. A native client teleported the GM character with
+`.go xyz -4938 669 272 0`, where its `-v` log settles at `player at (-4938.0, 669.0, 249.4)`; after a graceful
+logout a fresh hooked original logged into the saved position and its captured create block reports
+`0x0000000000000437 create player at (-4938.0, 669.0, 249.4)`. The two clients' Lua zone getters agree exactly:
+
+| Client | zone | real | sub | minimap |
+|---|---|---|---|---|
+| hooked original (`OWRES DEPOT_ORIG`) | `Gnomeregan` | `Gnomeregan` | `Train Depot` | `Train Depot` |
+| native (`session: we send Say`) | `Gnomeregan` | `Gnomeregan` | `Train Depot` | `Train Depot` |
+
+The sessions were strictly sequential: two clients on the same account would log each other out. The WMO group
+still supplies the Train Depot names; the terrain under it is area 1 ("Dun Morogh"), which is why the terrain
+check below is about the area id, not the displayed text.
+
+The last unverified link in T-0542 — that the runtime chunk `+0xB0` and the parsed MCNK `+0x34` name the same
+area id — was checked live at those coordinates. `Terrain_AreaAt` (`0x007A0490`) uses
+`C = 0x009E2ACC = 17066.666`, `k = 0x00A3FD70 = 0.03` (16 cells per 533.333-yard tile), and the `0.5` rounding
+bias at `0x00ADFD74`: `u1 = ROUND(-(y-C)*k-0.5)`, `u2 = ROUND(-(x-C)*k-0.5)`, tile
+`((u2>>4)&0x3F)*64 + ((u1>>4)&0x3F)`, cell `(u2&15)*16 + (u1&15)`. For `(-4938,669)` this gives `u1=491`,
+`u2=660`, tile 41/30 (slot 2654 at `0x00CE7248`) and cell 75. `OWPEEK` followed the live grid at `0x00CE48D0`:
+tile `0x15D06118` (flags `+0x70 = 0`), cell pointer `tile+0xBC+75*4 = 0x15D06300 -> 0x0DBBB8E8`, and
+`cell+0xB0 = 0x0DBBB998 -> 1`. `World\Maps\Azeroth\Azeroth_30_41.adt` MCIN[75] (MCNK indexX=11, indexY=4)
+has area id `+0x34 = 1`. The runtime and parsed fields agree.
+
 Parsers reject truncation and trailing bytes. `SMSG_INIT_WORLD_STATES` additionally validates the count before
 reserving or iterating. `client::Session` keeps the latest values and exposes read-only accessors; object sounds
 are drained as a queue.
