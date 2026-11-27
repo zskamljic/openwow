@@ -10,7 +10,9 @@
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/object/item.hpp"
 #include "ow/object/skills.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/world/player.hpp"
@@ -1267,12 +1269,7 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
                          std::string_view refusal, const Target& target, bool confirmed) {
     namespace uf = net::uf;
     constexpr std::uint32_t kTypeContainer = 0x4; // OBJECT_FIELD_TYPE
-    constexpr std::uint32_t kWrapper = 0x200;     // ItemStats flags
-    constexpr std::uint32_t kHasLoot = 0x4;
-    constexpr std::uint32_t kCharter = 0x2000;
-    constexpr std::uint32_t kReadable = 0x200; // ITEM_FIELD_FLAGS
-    constexpr std::uint32_t kSoulbound = 0x1;
-    constexpr std::uint32_t kBindOnUse = 3;
+    constexpr std::uint32_t kBindOnUse = 3;       // ItemStats::bonding, not a flag
     constexpr std::uint8_t kLastEquipSlot = 0x16;
     const auto now = session.now();
     const auto* item = session.objects().find(place.guid);
@@ -1285,7 +1282,7 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
         return;
     }
     const std::uint32_t itemFlags = item->u32(uf::ITEM_FIELD_FLAGS);
-    if ((stats->flags & kWrapper) != 0) {
+    if ((stats->flags & net::item_flag::Wrapper) != 0) {
         log::info("spellbar: {} is a wrapper, which is not used yet", stats->name);
         return;
     }
@@ -1297,18 +1294,18 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
         error(m_book.text(refusal), now);
         return;
     }
-    if (stats->pageText != 0 || (itemFlags & kReadable) != 0) {
+    if (stats->pageText != 0 || (itemFlags & net::item_flag::Readable) != 0) {
         // orig: Item_Use 0x00708C20 calls FUN_0058A1A0 with the item's guid; it fires ITEM_TEXT_BEGIN (0x114)
         // and sends CMSG_ITEM_TEXT_QUERY (0xAD) unless the item is being translated (T-0368).
         session.queryItemText(place.guid);
         return;
     }
-    if ((stats->flags & kHasLoot) != 0) {
+    if ((stats->flags & net::item_flag::Lootable) != 0) {
         // orig: 0x006DCD70 (the loot frame closes first and the item is locked: the server's answer opens ours).
         session.openItem(place.bag, place.slot);
         return;
     }
-    if ((stats->flags & kCharter) != 0) {
+    if ((stats->flags & net::item_flag::Charter) != 0) {
         log::info("spellbar: {} is a charter, which is not shown yet", stats->name);
         return;
     }
@@ -1322,7 +1319,7 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
         error(m_book.text("ERR_MUST_EQUIP_ITEM"), now);
         return;
     }
-    if (stats->bonding == kBindOnUse && (itemFlags & kSoulbound) == 0 && !confirmed) {
+    if (stats->bonding == kBindOnUse && (itemFlags & net::item_flag::Soulbound) == 0 && !confirmed) {
         // orig: 0x00708C20 keeps the item and the target at 0x00CA1138/0x00CA1128, fires USE_BIND_CONFIRM
         // (0x111), and ConfirmBindOnUse (0x007093F0) calls it again with confirmed = 1 (T-0368).
         m_pendingBind = PendingBind{.place = place, .refusal = std::string(refusal), .target = target};
@@ -1345,7 +1342,6 @@ void SpellBar::useItemAt(client::Session& session, world::PlayerController* play
 // "spellenchant" first, unless that prompt said yes (`confirmed`).
 std::optional<std::uint64_t> SpellBar::heldItemTarget(const client::Session& session, const SpellInfo& info,
                                                       bool confirmed) {
-    constexpr std::uint32_t kEnchantTemporary = 54;
     const auto* me = session.objects().find(session.playerGuid());
     if (me == nullptr) {
         return 0;
@@ -1364,7 +1360,7 @@ std::optional<std::uint64_t> SpellBar::heldItemTarget(const client::Session& ses
     };
     const object::Object* chosen = nullptr;
     for (std::size_t e = 0; e < info.effect.size() && chosen == nullptr; ++e) {
-        if (info.effect.at(e) == kEnchantTemporary) {
+        if (info.effect.at(e) == kEffectEnchantItemTemporary) {
             chosen =
                 chooseHand(hand(kMainHandSlot), hand(kOffHandSlot), static_cast<std::uint32_t>(info.miscValue.at(e)));
         }
@@ -1380,37 +1376,23 @@ std::optional<std::uint64_t> SpellBar::heldItemTarget(const client::Session& ses
     return chosen->guid();
 }
 
-// orig: Item_IsSoulbound 0x00708520: ITEM_FIELD_FLAGS bit 0, or (not for a charter) an enchantment in any of its 12
-// slots whose SpellItemEnchantment flags have 0x1 (0x007073E0).
+// orig: Item_IsSoulbound 0x00708520, the same full check the UI's soulbound() uses (object::isSoulbound).
 bool SpellBar::soulbound(const client::Session& session, const object::Object& item) const {
-    constexpr std::uint32_t kCharter = 0x2000;
-    constexpr std::uint32_t kEnchantSlots = 12;
-    if ((item.u32(net::uf::ITEM_FIELD_FLAGS) & 1u) != 0) {
-        return true;
-    }
     const auto* stats = session.cachedItemStats(item.u32(net::uf::OBJECT_FIELD_ENTRY));
-    if (m_enchantments == nullptr || (stats != nullptr && (stats->flags & kCharter) != 0)) {
-        return false;
-    }
-    for (std::uint32_t s = 0; s < kEnchantSlots; ++s) {
-        const auto id = item.u32(static_cast<std::uint16_t>(net::uf::ITEM_FIELD_ENCHANTMENT_1_1 + (s * 3)));
-        const auto r = id != 0 ? m_enchantments->find(id) : std::nullopt;
-        if (r && (r->getUInt32(db::schema::SpellItemEnchantment::kFlags) & 1u) != 0) {
-            return true;
-        }
-    }
-    return false;
+    return object::isSoulbound(item, stats, [this](std::uint32_t id) -> std::uint32_t {
+        const auto row = id != 0 && m_enchantments != nullptr ? m_enchantments->find(id) : std::nullopt;
+        return row ? row->getUInt32(db::schema::SpellItemEnchantment::kFlags) : 0;
+    });
 }
 
 // orig: 0x00708B40: soulbound, and not a bound item still tradeable (ITEM_FIELD_FLAGS 0x100) of ours within two hours
 // of played time since it was made (ITEM_FIELD_CREATE_PLAYED_TIME + 7200 > our played time, 0x006CF440).
 bool SpellBar::boundForGood(const client::Session& session, const object::Object& item) const {
-    constexpr std::uint32_t kBopTradeable = 0x100;
     constexpr std::int64_t kTradeWindow = 7200;
     if (!soulbound(session, item)) {
         return false;
     }
-    if ((item.u32(net::uf::ITEM_FIELD_FLAGS) & kBopTradeable) == 0 ||
+    if ((item.u32(net::uf::ITEM_FIELD_FLAGS) & net::item_flag::BoundTradeable) == 0 ||
         item.u64(net::uf::ITEM_FIELD_OWNER) != session.playerGuid()) {
         return true;
     }
@@ -1486,16 +1468,14 @@ void SpellBar::targetItem(client::Session& session, world::PlayerController* pla
 bool SpellBar::refuseEnchantTarget(client::Session& session, const SpellInfo& info, std::size_t index,
                                    const object::Object& item, ItemClick how) {
     constexpr std::uint32_t kEnchantItem = 53;
-    constexpr std::uint32_t kEnchantTemporary = 54;
     constexpr std::uint32_t kEnchantHeld = 156;
-    constexpr std::uint32_t kCharter = 0x2000;
     const auto effect = info.effect.at(index);
-    if (effect != kEnchantItem && effect != kEnchantTemporary && effect != kEnchantHeld) {
+    if (effect != kEnchantItem && effect != kEffectEnchantItemTemporary && effect != kEnchantHeld) {
         return false;
     }
     const std::uint32_t entry = item.u32(net::uf::OBJECT_FIELD_ENTRY);
     const auto* stats = session.cachedItemStats(entry);
-    if (stats != nullptr && (stats->flags & kCharter) != 0) {
+    if (stats != nullptr && (stats->flags & net::item_flag::Charter) != 0) {
         return true;
     }
     if (wrongEnchantTarget(info, index, entry)) {
@@ -1561,15 +1541,15 @@ bool SpellBar::wrongEnchantTarget(const SpellInfo& info, std::size_t index, std:
 // given, except a temporary enchantment without flag 0x1. True: a prompt asks.
 bool SpellBar::askBeforeEnchant(const client::Session& session, std::uint32_t effect,
                                 const std::optional<db::RecordView>& mine, const object::Object& item) {
-    constexpr std::uint32_t kEnchantTemporary = 54;
-    const bool binds = mine && (mine->getUInt32(db::schema::SpellItemEnchantment::kFlags) & 1u) != 0;
+    const bool binds =
+        mine && (mine->getUInt32(db::schema::SpellItemEnchantment::kFlags) & net::item_flag::EnchantBinds) != 0;
     const auto row = m_items != nullptr ? m_items->find(item.u32(net::uf::OBJECT_FIELD_ENTRY)) : std::nullopt;
     const bool wearable = row && row->getUInt32(db::schema::Item::kInventoryType) != 0;
     if (binds && wearable && !soulbound(session, item)) {
         prompt("BIND_ENCHANT", {}, item.guid());
         return true;
     }
-    if (soulbound(session, item) && !boundForGood(session, item) && (effect != kEnchantTemporary || binds)) {
+    if (soulbound(session, item) && !boundForGood(session, item) && (effect != kEffectEnchantItemTemporary || binds)) {
         prompt("END_BOUND_TRADEABLE", {"itemenchant"}, item.guid());
         return true;
     }
@@ -1601,8 +1581,6 @@ bool SpellBar::refuseMillTarget(client::Session& session, const SpellInfo& info,
                                 const object::Object& item) {
     constexpr std::uint32_t kProspecting = 127;
     constexpr std::uint32_t kMilling = 158;
-    constexpr std::uint32_t kProspectable = 0x40000;
-    constexpr std::uint32_t kMillable = 0x20000000;
     namespace cr = net::cast_result;
     const auto effect = info.effect.at(index);
     if (effect != kProspecting && effect != kMilling) {
@@ -1616,10 +1594,10 @@ bool SpellBar::refuseMillTarget(client::Session& session, const SpellInfo& info,
         stopTargeting();
         return true;
     };
-    if (effect == kProspecting && (flags & kProspectable) == 0) {
+    if (effect == kProspecting && (flags & net::item_flag::Prospectable) == 0) {
         return cancel(m_book.castError(cr::CantBeProspected));
     }
-    if (effect == kMilling && (flags & kMillable) == 0) {
+    if (effect == kMilling && (flags & net::item_flag::Millable) == 0) {
         return cancel(m_book.castError(cr::CantBeMilled));
     }
     if (stats != nullptr) {

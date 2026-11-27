@@ -10,9 +10,13 @@
 #include "ow/db/dbc_schemas.hpp"
 
 #include "ow/net/inventory.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/object/item.hpp"
 
 #include <algorithm>
+#include <functional>
+#include <optional>
 #include <string>
 
 namespace ow::ui {
@@ -184,7 +188,6 @@ ItemKind itemKind(const GameWorld& world, std::uint32_t entry) {
 // orig: 0x006DC3F0.
 std::string_view itemUseError(const GameWorld& world, const net::ItemStats& item) {
     constexpr std::string_view kCantUse = "ERR_CANT_USE_ITEM";
-    constexpr std::uint32_t kNoSkillNeeded = 0x20040000; // the item's flags that waive its skill
     constexpr std::uint32_t kProficiencyClasses = 0x11;
     const auto* player = self(world);
     if (player == nullptr) {
@@ -204,7 +207,7 @@ std::string_view itemUseError(const GameWorld& world, const net::ItemStats& item
             return "ERR_PROFICIENCY_NEEDED";
         }
     }
-    if (item.requiredSkill != 0 && (item.flags & kNoSkillNeeded) == 0) {
+    if (item.requiredSkill != 0 && (item.flags & net::item_flag::NoSkillNeeded) == 0) {
         const auto slot = trainer::skillSlot(*player, item.requiredSkill);
         if (!slot || trainer::skillValue(*player, *slot) < static_cast<int>(item.requiredSkillRank)) {
             return kCantUse;
@@ -216,7 +219,22 @@ std::string_view itemUseError(const GameWorld& world, const net::ItemStats& item
     return {};
 }
 
-bool soulbound(const object::Object& item) { return (item.u32(uf::ITEM_FIELD_FLAGS) & 1) != 0; }
+bool soulbound(const GameWorld& world, const object::Object& item) {
+    const auto* stats = world.item(item.u32(uf::OBJECT_FIELD_ENTRY));
+    std::optional<std::reference_wrapper<const db::DbcStore<db::schema::SpellItemEnchantment>>> table;
+    if (const auto* db = world.database(); db != nullptr) {
+        if (const auto t = db->table<db::schema::SpellItemEnchantment>()) {
+            table.emplace(t->get());
+        }
+    }
+    return object::isSoulbound(item, stats, [&table](std::uint32_t id) -> std::uint32_t {
+        if (id == 0 || !table) {
+            return 0;
+        }
+        const auto row = table->get().find(id);
+        return row ? row->getUInt32(db::schema::SpellItemEnchantment::kFlags) : 0;
+    });
+}
 
 const object::Object* itemAt(const GameWorld& world, ItemPlace place) {
     const auto* player = self(world);

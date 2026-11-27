@@ -146,7 +146,6 @@ void loadSkillSpells(const db::Database& db, StatTables& out) {
     constexpr std::uint32_t kPassive = 0x40;
     constexpr std::uint32_t kEffectDefense = 26;
     constexpr std::uint32_t kEffectDualWield = 40;
-    constexpr std::uint32_t kWeaponClass = 2;
     const auto spells = db.table<schema::Spell>();
     const auto* file = spells ? spells->get().file() : nullptr;
     if (file == nullptr) {
@@ -159,7 +158,7 @@ void loadSkillSpells(const db::Database& db, StatTables& out) {
     const auto subclasses = db.table<schema::ItemSubClass>();
     if (subclasses) {
         for (const auto row : subclasses->get()) {
-            if (row.getUInt32(schema::ItemSubClass::kClassId) == kWeaponClass &&
+            if (row.getUInt32(schema::ItemSubClass::kClassId) == schema::ItemClass::kWeaponId &&
                 (row.getUInt32(kUnarmedField) & kUnarmedFlag) != 0) {
                 out.unarmedWeaponIndex = row.getUInt32(schema::ItemSubClass::kSubClassId);
             }
@@ -177,7 +176,7 @@ void loadSkillSpells(const db::Database& db, StatTables& out) {
         if (out.defenseSpell == 0 && effect == kEffectDefense) {
             out.defenseSpell = row.getUInt32(schema::Spell::kId);
         }
-        if (row.getUInt32(schema::Spell::kEquippedItemClass) != kWeaponClass) {
+        if (row.getUInt32(schema::Spell::kEquippedItemClass) != schema::ItemClass::kWeaponId) {
             continue;
         }
         const std::uint32_t mask = row.getUInt32(schema::Spell::kEquippedItemSubClassMask);

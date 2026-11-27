@@ -79,7 +79,7 @@ Interaction unitInteraction(const object::Object& self, const object::Object& ta
         return Interaction::Attack;
     }
     // 0x006DDBB0, in its order.
-    if ((npcFlags & kNpcFlagGossip) != 0) {
+    if ((npcFlags & net::npc_flag::Gossip) != 0) {
         return Interaction::Gossip;
     }
     if (object::isQuestGiver(target) && questStatus != kQuestStatusNone && questStatus != kQuestStatusUnavailable) {

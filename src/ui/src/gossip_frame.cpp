@@ -4,6 +4,7 @@
 #include "ow/ui/gossip_frame.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 
@@ -16,7 +17,6 @@ namespace {
 
 namespace uf = net::uf;
 
-constexpr std::uint32_t kNpcFlagGossip = 0x1;
 constexpr std::size_t kTextBuffer = 0x800; // 0x00C00EF0
 
 GossipFrame::Event event(std::string name, std::vector<EventArg> args = {}) {
@@ -70,7 +70,7 @@ void GossipFrame::step(GameWorld& world, Subject who, std::vector<Event>& events
     // 0x0071A0B0: the NPC losing its gossip flag closes the gossip.
     if (const auto* npc = world.objects().find(m_npc); npc != nullptr && object::isUnit(*npc)) {
         const std::uint32_t flags = npc->u32(uf::UNIT_NPC_FLAGS);
-        const bool lost = (m_npcFlags & kNpcFlagGossip) != 0 && (flags & kNpcFlagGossip) == 0;
+        const bool lost = (m_npcFlags & net::npc_flag::Gossip) != 0 && (flags & net::npc_flag::Gossip) == 0;
         m_npcFlags = flags;
         if (lost) {
             log::debug("gossip: {:#x} is no longer a gossip npc", m_npc);

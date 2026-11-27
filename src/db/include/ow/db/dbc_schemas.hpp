@@ -1060,6 +1060,9 @@ struct ItemClass {
 
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kName = 4; ///< localised name (17 uint32 fields)
+    // Row id 2 of ItemClass.dbc is "Weapon" (verified with `owtool dbc dump ItemClass`), the class the client's
+    // weapon-skill and swing-animation checks compare against (0x006E0340, FUN_00755130).
+    static constexpr std::uint32_t kWeaponId = 2;
 };
 
 /// ItemCondExtCosts.dbc — 1163 records, 4 fields, 16 bytes/record.

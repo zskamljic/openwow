@@ -1,5 +1,6 @@
 #include "ow/world/player.hpp"
 
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/world/equipment.hpp"
 
 #include <algorithm>
@@ -16,7 +17,6 @@ namespace {
 // Item.dbc's class 2 is "Weapon"; the subclasses below are ItemSubClass.dbc's weapon rows
 // (verified with `owtool dbc dump ItemSubClass`). The byte values and the animation ids are
 // FUN_00755130's switch cases (docs/protocol/combat.md, T-0459).
-constexpr std::uint8_t kWeaponClass = 2;
 constexpr std::array<std::uint8_t, 5> kOneHandSubclasses{0, 4, 7, 11, 14}; // axe, mace, sword, exotic, misc
 constexpr std::array<std::uint8_t, 4> kTwoHandSubclasses{1, 5, 8, 12};     // axe, mace, sword, exotic
 constexpr std::array<std::uint8_t, 4> kLongReachSubclasses{6, 10, 17, 20}; // polearm, staff, spear, fishing pole
@@ -34,7 +34,7 @@ std::pair<std::uint16_t, std::uint16_t> meleeSwingAnimations(const Equipment& eq
     using EquipmentSlot::OffHand;
 
     std::uint16_t main = anim::kAttackUnarmed;
-    if (equipment.itemClass(MainHand) == kWeaponClass) {
+    if (equipment.itemClass(MainHand) == db::schema::ItemClass::kWeaponId) {
         const auto sub = equipment.itemSubclass(MainHand);
         if (contains(kOneHandSubclasses, sub)) {
             main = anim::kAttack1;
@@ -49,7 +49,7 @@ std::pair<std::uint16_t, std::uint16_t> meleeSwingAnimations(const Equipment& eq
         }
     }
     std::uint16_t off = anim::kAttackUnarmedOff;
-    if (equipment.itemClass(OffHand) == kWeaponClass) {
+    if (equipment.itemClass(OffHand) == db::schema::ItemClass::kWeaponId) {
         off = equipment.itemSubclass(OffHand) == kPierceSubclass ? anim::kAttackOffPierce : anim::kAttackOff;
     }
     return {play(main), play(off)};

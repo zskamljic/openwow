@@ -93,9 +93,10 @@ struct ItemKind {
 /// city rank and the reputation (the client's +0x48, +0x4C, +0x50).
 [[nodiscard]] std::string_view itemUseError(const GameWorld& world, const net::ItemStats& item);
 
-/// Soulbound (orig: 0x00708520): ITEM_FIELD_FLAGS bit 0. The client also counts an enchantment whose
-/// SpellItemEnchantment flags have bit 0 (0x007073E0): not checked.
-[[nodiscard]] bool soulbound(const object::Object& item);
+/// Soulbound (orig: 0x00708520), the client's full check: ITEM_FIELD_FLAGS bit 0, or an enchantment whose
+/// SpellItemEnchantment flags have bit 0 (0x007073E0), except for a charter. The item cache and the enchantment
+/// table come from `world`; the app's spell bar uses the same check (object::isSoulbound).
+[[nodiscard]] bool soulbound(const GameWorld& world, const object::Object& item);
 
 /// The inventory events, from the player's and the bags' fields once a frame (as UnitEventWatch does for units):
 /// BAG_UPDATE (0x005D7070: 0, -2 and -4 for the player's own slots, n for bag n), PLAYER_EQUIPMENT_CHANGED (slot + 1,

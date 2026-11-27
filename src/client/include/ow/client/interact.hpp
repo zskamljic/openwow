@@ -37,9 +37,8 @@ inline constexpr std::uint32_t kUnitFlagNoNpcInteract = net::unit_flag::NoNpcInt
 // UNIT_FIELD_FLAGS_2 0x4000: an NPC that talks to us whatever its reaction (AzerothCore's
 // UNIT_FLAG2_ALLOW_ENEMY_INTERACT).
 inline constexpr std::uint32_t kUnitFlag2AllowEnemyInteract = net::unit_flag2::AllowEnemyInteract;
-// UNIT_NPC_FLAGS 0x1: gossip; 0x10 trainer, 0x80 vendor, 0x2000 flight master (the chooser asks the flight
-// master before the vendor).
-inline constexpr std::uint32_t kNpcFlagGossip = 0x1;
+// UNIT_NPC_FLAGS 0x1: gossip (net::npc_flag::Gossip); 0x10 trainer, 0x80 vendor, 0x2000 flight master (the
+// chooser asks the flight master before the vendor).
 inline constexpr std::uint32_t kNpcFlagTrainer = 0x10;
 inline constexpr std::uint32_t kNpcFlagVendor = 0x80;
 inline constexpr std::uint32_t kNpcFlagFlightMaster = 0x2000;

@@ -4,6 +4,7 @@ add_executable(ow_tests
     main.cpp
     sound_test.cpp
     item_rules_test.cpp
+    item_soulbound_test.cpp
     item_use_test.cpp
     item_query_test.cpp
     query_cache_test.cpp

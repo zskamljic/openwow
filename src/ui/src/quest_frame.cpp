@@ -7,6 +7,7 @@
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/chat.hpp"
@@ -24,7 +25,6 @@ namespace uf = net::uf;
 constexpr std::size_t kGreetingBuffer = 0x800;
 constexpr std::size_t kTextBuffer = 3000;
 constexpr std::size_t kTitleBuffer = 0x200;
-constexpr std::uint32_t kNpcFlagGossip = 0x1;
 
 QuestFrame::Event event(std::string name, std::vector<EventArg> args = {}) {
     return {.name = std::move(name), .args = std::move(args)};
@@ -508,7 +508,7 @@ std::vector<QuestFrame::Event> QuestFrame::decline(GameWorld& world, const Gossi
         return events;
     }
     // Back to the giver's gossip, or its quest list; a player, an item or a dialog that closes on cancel closes.
-    if (object::isUnit(*giver) && (giver->u32(uf::UNIT_NPC_FLAGS) & kNpcFlagGossip) != 0 &&
+    if (object::isUnit(*giver) && (giver->u32(uf::UNIT_NPC_FLAGS) & net::npc_flag::Gossip) != 0 &&
         world.objects().find(world.player()) != nullptr) {
         world.gossipHello(m_npc);
         m_requestOut = true;

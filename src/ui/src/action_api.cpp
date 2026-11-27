@@ -189,7 +189,6 @@ std::string spellIconPath(const GameWorld& world, std::uint32_t id) {
 
 constexpr std::uint8_t kMainHand = 15;
 constexpr std::uint8_t kRanged = 17;
-constexpr std::uint32_t kWeaponClass = 2;
 constexpr std::uint32_t kThrownSubClass = 16;
 
 /// Auto Attack's icon (orig: 0x005A84D0): the form's attack icon (SpellShapeshiftForm, Cat and Bear), else the main
@@ -214,7 +213,7 @@ std::optional<std::string> attackIcon(const GameWorld& world) {
     }
     const std::uint32_t weapon = wornEntry(world, kMainHand);
     const bool disarmed = (player->u32(uf::UNIT_FIELD_FLAGS) & net::unit_flag::Disarmed) != 0 && weapon != 0 &&
-                          itemKind(world, weapon).itemClass == kWeaponClass;
+                          itemKind(world, weapon).itemClass == db::schema::ItemClass::kWeaponId;
     if (!disarmed && weapon != 0) {
         return itemEntryIcon(world, weapon);
     }

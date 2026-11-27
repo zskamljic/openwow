@@ -318,6 +318,10 @@ struct PlaceCircle {
 // and zeroed when that spell is removed, 0x0053FAD0); this takes the last of `known`, which differs only after the last
 // one learned of two is removed.
 inline constexpr std::uint32_t kEffectSkinning = 0x5F;
+
+// ENCHANT_ITEM_TEMPORARY (SpellEffect.dbc 54; e.g. Minor Wizard Oil, Spell.dbc 25117, has it in effect 0): the
+// effect that picks a held weapon for an oil or a weapon imbue (0x0080C790 and 0x005210D0, docs/re/spell-rules.md).
+inline constexpr std::uint32_t kEffectEnchantItemTemporary = 54;
 [[nodiscard]] std::uint32_t skinSpell(std::span<const std::uint32_t> known, const Spellbook& book, std::uint32_t kind);
 // The value the client compares with client::skinningSkillNeeded: that of the spell's first SKINNING effect for
 // `skill`; 0 without one. orig: 0x00731260.

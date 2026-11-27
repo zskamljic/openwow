@@ -452,10 +452,10 @@ glm::vec4 qualityColor(std::uint32_t quality) {
 void itemHeaderLines(const FrameScript& script, const net::ItemStats& item, const object::Object* object,
                      std::vector<Line>& lines) {
     lines.push_back({.left = item.name, .leftColor = qualityColor(item.quality)});
-    if ((item.flags & 0x2) != 0) {
+    if ((item.flags & net::item_flag::Conjured) != 0) {
         lines.push_back({.left = script.globalText("ITEM_CONJURED")});
     }
-    const bool bound = object != nullptr && (object->u32(uf::ITEM_FIELD_FLAGS) & 0x1) != 0;
+    const bool bound = object != nullptr && (object->u32(uf::ITEM_FIELD_FLAGS) & net::item_flag::Soulbound) != 0;
     if (bound) {
         lines.push_back({.left = script.globalText("ITEM_SOULBOUND")});
     } else if (item.bonding >= 1 && item.bonding <= 4) {

@@ -10,6 +10,7 @@
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/net/inventory.hpp"
 #include "ow/net/spell.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
@@ -143,8 +144,8 @@ int getContainerItemInfo(lua_State* L) {
     lua_pushnumber(L, h.item->u32(uf::ITEM_FIELD_STACK_COUNT));
     lua::pushFlag(L, locked(L, place));
     lua_pushnumber(L, h.stats != nullptr ? static_cast<double>(h.stats->quality) : -1.0);
-    lua::pushFlag(L, (h.item->u32(uf::ITEM_FIELD_FLAGS) & 0x200) != 0);
-    lua::pushFlag(L, h.stats != nullptr && (h.stats->flags & 0x4) != 0);
+    lua::pushFlag(L, (h.item->u32(uf::ITEM_FIELD_FLAGS) & net::item_flag::Readable) != 0);
+    lua::pushFlag(L, h.stats != nullptr && (h.stats->flags & net::item_flag::Lootable) != 0);
     pushLink(L, h);
     return 7;
 }
@@ -658,7 +659,7 @@ enum class BindCheck : std::uint8_t { Go, Wait, Ask };
 BindCheck bindCheck(lua_State* L, ItemPlace place, bool noConfirm) {
     const GameWorld* world = lua::worldOf(L);
     const auto* item = itemAt(*world, place);
-    if (noConfirm || item == nullptr || soulbound(*item)) {
+    if (noConfirm || item == nullptr || soulbound(*world, *item)) {
         return BindCheck::Go;
     }
     const net::ItemStats* stats = world->item(item->u32(uf::OBJECT_FIELD_ENTRY));

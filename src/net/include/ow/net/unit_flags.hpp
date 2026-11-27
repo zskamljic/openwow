@@ -49,6 +49,35 @@ inline constexpr std::uint32_t DisarmRanged = 0x00000400;       // 0x400
 
 } // namespace ow::net::unit_flag2
 
+namespace ow::net::npc_flag {
+
+// UNIT_NPC_FLAGS. The NPC chooser tests gossip first (0x006DDBB0); 0x00729530 refuses a unit with
+// unit_flag::NoNpcInteract before looking at any of these.
+inline constexpr std::uint32_t Gossip = 0x00000001;
+
+} // namespace ow::net::npc_flag
+
+namespace ow::net::item_flag {
+
+// ItemStats::flags (the item cache's flags, Item.dbc column 19) and ITEM_FIELD_FLAGS (the item object's field
+// 0x15). AzerothCore's ITEM_FLAG_* names where they exist; the client addresses of the tests in comments.
+inline constexpr std::uint32_t Soulbound = 0x00000001;      // ITEM_FIELD_FLAGS, Item_IsSoulbound 0x00708520
+inline constexpr std::uint32_t BoundTradeable = 0x00000100; // ITEM_FIELD_FLAGS, Item_IsBoundForGood 0x00708B40
+inline constexpr std::uint32_t Readable = 0x00000200;       // ITEM_FIELD_FLAGS, Item_Use 0x00708C20
+inline constexpr std::uint32_t Conjured = 0x00000002;       // ItemStats::flags, tooltip's ITEM_CONJURED
+inline constexpr std::uint32_t Lootable = 0x00000004;       // ItemStats::flags, Item_Use 0x006DCD70
+inline constexpr std::uint32_t Wrapper = 0x00000200;        // ItemStats::flags, Item_Use 0x00708C20
+inline constexpr std::uint32_t Charter = 0x00002000;        // ItemStats::flags, 0x00708C20 and 0x005210D0
+inline constexpr std::uint32_t Prospectable = 0x00040000;   // ItemStats::flags, 0x005210D0
+inline constexpr std::uint32_t Millable = 0x20000000;       // ItemStats::flags, 0x005210D0
+inline constexpr std::uint32_t NoSkillNeeded = 0x20040000;  // ItemStats::flags, 0x006DC3F0
+
+// SpellItemEnchantment.dbc column 32 (the in-memory row's +0x40, docs/re/spell-rules.md): an enchantment with it
+// binds the item (Item_IsSoulbound 0x00708520, BIND_ENCHANT 0x005210D0).
+inline constexpr std::uint32_t EnchantBinds = 0x00000001;
+
+} // namespace ow::net::item_flag
+
 namespace ow::net::player_flag {
 
 // PLAYER_FLAGS (the client's player block +0x1008, +8). AzerothCore's PLAYER_FLAGS_* names.
