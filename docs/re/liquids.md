@@ -57,6 +57,36 @@ at 0xA594B8: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0.
   (magma and slime).
 - **Unknown types:** the client falls back to water ("Liquid type [%d] not found, defaulting to water!").
 
+### AreaTable LiquidTypeID overrides (T-0279)
+
+`FUN_009905C0` (0x009905C0) resolves an area's liquid override from a **basic** liquid id (1..20):
+
+    if (areaId == 0 || type == 0 || type >= 21) -> LiquidType.dbc row for `type`
+    row = AreaTable row for areaId (DB object 0x00AD314C)
+    i = (type - 1) & 3
+    id = row->LiquidTypeID[i]        // in-memory row +0x34 + 4*i
+    if (id == 0 && row->parent != 0) // parent is row +0x8
+        id = AreaTable(parent)->LiquidTypeID[i]
+    if (id != 0) -> LiquidType.dbc row for id (DB object 0x00AD407C), or no row
+    else         -> LiquidType.dbc row for `type` (table 0x00AD4084)
+
+The four DBC fields are disk +0x74..+0x80 (AreaTable fields 29..32); the locstring at disk +0x2C is stored as
+one pointer in the client's 0x50-byte record, moving them to +0x34..+0x40. Dump (`owtool dbc dump AreaTable`):
+Naxxramas (id 3456) has `LiquidTypeID[3] = 21` (Naxxramas - Slime), Hyjal Summit (3606) `LiquidTypeID[0] = 61`
+(Hyjal Past - Water), Serpentshrine Cavern (3607) `LiquidTypeID[0] = 41` (Coilfang Raid - Water), Wintergrasp
+(4197) `LiquidTypeID[0] = 81` (Lake Wintergrasp - Water). Alliance Base (3707) has no override and inherits
+Hyjal Summit's `61` through the parent id at `+0x8` (DBC field 2).
+
+**Where it is used:** the only call is from 0x007A1BC0 at 0x007A1C86 (a unit's liquid-state update). It first
+needs `row->flags & 0x4` or a deeper-than-unit-height surface, then sets/clears bit 0x100 from row flag bit 0
+(`flags & 0x1`) and bit 0x200 from row flag bit 1 (`flags & 0x2`) of the unit's state at `+0x7C`
+(disassembly 0x007A1C94..0x007A1CCE). Rendering keeps the
+basic id stored on `CChunkLiquid` at `+4` (`CChunkLiquid_WriteVertices` 0x007CE390, `Liquid_GetDepthTable`
+0x0079B870); the water-walk collision queries also look up the basic id directly (0x007A5A60 for MH2O,
+0x007C94B0 for MLIQ). So the override changes the unit's water state, **not** which liquid material is drawn or
+which surfaces water walking keeps. `ow::world::LiquidTypes::areaLiquidType` implements the resolver; openwow's
+renderer and liquid grid deliberately keep the basic id for the paths above.
+
 ## Rendering
 
 `Liquid::CMaterialWater` (vtable 0xA59544, render 0x8A5590) draws water and ocean with `vsLiquidWater` and

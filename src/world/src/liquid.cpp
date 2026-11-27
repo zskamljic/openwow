@@ -97,12 +97,50 @@ std::expected<LiquidTypes, std::string> LiquidTypes::load(const db::Database& db
         }
         out.types.emplace(row.getUInt32(T::kId), std::move(t));
     }
+    // The area overrides are resolved in the same DBC pass. In the client's in-memory AreaTable row the
+    // locstring (disk +0x2C) is a single pointer, so the four fields at disk +0x74..+0x80 land at +0x34..+0x40
+    // (0x009905C0 reads row +0x34 + 4 * ((type - 1) & 3); the parent id is still at +0x8).
+    using AT = db::schema::AreaTable;
+    auto areaStore = db.table<AT>();
+    if (!areaStore) {
+        return std::unexpected(areaStore.error());
+    }
+    for (auto const row : areaStore->get()) {
+        Area area;
+        area.parent = row.getUInt32(AT::kParentAreaId);
+        for (std::size_t i = 0; i < area.liquidIds.size(); ++i) {
+            area.liquidIds[i] = row.getUInt32(AT::kLiquidTypeId0 + static_cast<std::uint32_t>(i) * 4);
+        }
+        out.areas.emplace(row.getUInt32(AT::kId), area);
+    }
     return out;
 }
 
 const LiquidTypes::Type& LiquidTypes::find(std::uint32_t id) const {
     auto const it = types.find(id);
     return it != types.end() ? it->second : defaultWater();
+}
+
+std::optional<std::uint32_t> LiquidTypes::areaLiquidType(std::uint32_t areaId, std::uint32_t type) const {
+    // orig: FUN_009905C0 @ 0x009905C0 (called from 0x007A1BC0 for a unit's liquid state): only basic ids
+    // 1..20 go through AreaTable; other ids and area 0 go straight to the LiquidType table.
+    if (areaId == 0 || type == 0 || type >= 21) {
+        return std::nullopt;
+    }
+    auto const it = areas.find(areaId);
+    if (it == areas.end()) {
+        return std::nullopt;
+    }
+    const auto index = (type - 1) & 3;
+    auto id = it->second.liquidIds[index];
+    if (id == 0 && it->second.parent != 0) {
+        auto const parent = areas.find(it->second.parent);
+        if (parent != areas.end()) {
+            id = parent->second.liquidIds[index];
+        }
+    }
+    // The client looks the override id up in LiquidType.dbc and returns no row if it is absent.
+    return id != 0 && types.contains(id) ? std::optional<std::uint32_t>{id} : std::nullopt;
 }
 
 float liquidDepthCoord(std::uint32_t table, std::uint8_t depth) {

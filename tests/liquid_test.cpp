@@ -63,6 +63,41 @@ TEST_CASE("liquid: LiquidType ramps and depth tables from the real client" * doc
     CHECK((types->find(13).flags & LiquidTypes::kFlagExteriorLit) == 0);
 }
 
+TEST_CASE("liquid: AreaTable LiquidTypeID overrides use (type - 1) & 3 and the parent (0x9905C0)") {
+    LiquidTypes types;
+    types.types[21].flags = 0x8;
+    types.types[22].flags = 0x4;
+    types.types[41].flags = 0x4;
+    types.areas[10] = {.parent = 0, .liquidIds = {21, 0, 0, 41}};
+    types.areas[100] = {.parent = 10, .liquidIds = {0, 22, 0, 0}};
+    types.areas[200] = {.parent = 0, .liquidIds = {0, 999, 0, 0}};
+
+    CHECK(types.areaLiquidType(100, 2) == 22);             // (2 - 1) & 3 == 1: the area's own field
+    CHECK(types.areaLiquidType(100, 1) == 21);             // field 0 is zero: take the parent's field
+    CHECK(types.areaLiquidType(100, 4) == 41);             // field 3 is zero too
+    CHECK_FALSE(types.areaLiquidType(100, 3).has_value()); // the parent's field 2 is zero as well
+    CHECK_FALSE(types.areaLiquidType(100, 0).has_value());
+    CHECK_FALSE(types.areaLiquidType(100, 21).has_value()); // only basic ids 1..20 go through AreaTable
+    CHECK_FALSE(types.areaLiquidType(0, 2).has_value());
+    CHECK_FALSE(types.areaLiquidType(999, 2).has_value());
+    // A nonzero id without a LiquidType row yields no row, as in the client's lookup after the override.
+    CHECK_FALSE(types.areaLiquidType(200, 2).has_value());
+}
+
+TEST_CASE("liquid: AreaTable overrides from the real client's DBC (0x9905C0)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto types = LiquidTypes::load(db);
+    REQUIRE_MESSAGE(types.has_value(), (types ? "" : types.error()));
+    CHECK(types->areaLiquidType(3456, 4) == 21u);         // Naxxramas - Slime
+    CHECK(types->areaLiquidType(3606, 1) == 61u);         // Hyjal Past - Water
+    CHECK(types->areaLiquidType(3607, 1) == 41u);         // Coilfang Raid - Water (Serpentshrine)
+    CHECK(types->areaLiquidType(4197, 1) == 81u);         // Lake Wintergrasp - Water
+    CHECK(types->areaLiquidType(3707, 1) == 61u);         // Alliance Base: no override, parent Hyjal Summit's
+    CHECK_FALSE(types->areaLiquidType(1, 3).has_value()); // Dun Morogh has no magma override
+}
+
 TEST_CASE("liquid: magma scrolls once per round(1000 / speed) ms (0x8A34B0)") {
     CHECK(liquidScroll(0.0f, 12345) == 0.0f);
     CHECK(liquidScroll(0.025f, 0) == 0.0f);

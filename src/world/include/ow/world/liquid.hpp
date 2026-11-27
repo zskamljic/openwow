@@ -24,6 +24,7 @@
 #include <functional>
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -66,11 +67,23 @@ struct LiquidTypes {
 
         [[nodiscard]] bool magma() const { return kind == Kind::Magma || kind == Kind::Slime; }
     };
+    // The four LiquidTypeID fields of an AreaTable row, plus its parent for the fallback below.
+    struct Area {
+        std::uint32_t parent = 0;
+        std::array<std::uint32_t, 4> liquidIds{};
+    };
+
     std::unordered_map<std::uint32_t, Type> types;
+    std::unordered_map<std::uint32_t, Area> areas;
 
     static std::expected<LiquidTypes, std::string> load(const db::Database& db);
     // The client falls back to water for unknown types ("Liquid type [%d] not found").
     const Type& find(std::uint32_t id) const;
+    // The LiquidType an area substitutes for a basic (1..20) terrain type, or nullopt when there is no
+    // override. Index (type - 1) & 3; a zero in the area's field falls back to the parent area's field
+    // (AreaTable +0x8), then to no override at all.
+    // orig: FUN_009905C0 @ 0x009905C0; AreaTable DB at 0x00AD314C, fields at row +0x34..+0x40.
+    [[nodiscard]] std::optional<std::uint32_t> areaLiquidType(std::uint32_t areaId, std::uint32_t type) const;
 };
 
 // The files of a liquid type's animation: its "%d" pattern numbered from 1 until a frame is missing, or the
