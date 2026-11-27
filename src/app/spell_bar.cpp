@@ -8,6 +8,7 @@
 #include "ow/core/format.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
 #include "ow/net/spell.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/skills.hpp"
@@ -621,24 +622,20 @@ std::string SpellBar::itemRefusal(const ItemRefusal& r, client::Session& session
         r.result != cr::EquippedItemClassOffHand) {
         return withName({});
     }
-    constexpr std::uint32_t kMaskClass = 0;
-    constexpr std::uint32_t kMaskMask = 4;
-    constexpr std::uint32_t kMaskName = 8; // ItemSubClassMask.dbc
-    constexpr std::uint32_t kSubClassClass = 0;
-    constexpr std::uint32_t kSubClassId = 4;
-    constexpr std::uint32_t kSubClassName = 40; // ItemSubClass.dbc
+    using M = db::schema::ItemSubClassMask;
+    using C = db::schema::ItemSubClass;
     if (m_subClassMasks != nullptr) {
         for (const auto row : *m_subClassMasks) {
-            if (row.getUInt32(kMaskClass) == r.arg1 && row.getUInt32(kMaskMask) == r.arg2) {
-                return withName(row.getLocString(kMaskName));
+            if (row.getUInt32(M::kClass) == r.arg1 && row.getUInt32(M::kMask) == r.arg2) {
+                return withName(row.getLocString(M::kName));
             }
         }
     }
     if (m_subClasses != nullptr) {
         for (const auto row : *m_subClasses) {
-            const auto bit = row.getUInt32(kSubClassId);
-            if (row.getUInt32(kSubClassClass) == r.arg1 && bit < 32 && (r.arg2 & (1u << bit)) != 0) {
-                return withName(row.getLocString(kSubClassName));
+            const auto bit = row.getUInt32(C::kSubClassId);
+            if (row.getUInt32(C::kClassId) == r.arg1 && bit < 32 && (r.arg2 & (1u << bit)) != 0) {
+                return withName(row.getLocString(C::kDisplayName));
             }
         }
     }

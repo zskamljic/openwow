@@ -122,8 +122,8 @@ bool tracksResource(client::Session& session, const ui::GameWorld& world, const 
     }
     const std::uint32_t tracked = me.u32(uf::PLAYER_TRACK_RESOURCES);
     for (std::uint32_t k = 0; k < 8; ++k) {
-        const std::uint32_t keyType = lock->getUInt32(4 + (k * 4)); // Type[8]
-        const std::uint32_t index = lock->getUInt32(36 + (k * 4));  // Index[8]
+        const std::uint32_t keyType = lock->getUInt32(db::schema::Lock::kType0 + (k * 4));
+        const std::uint32_t index = lock->getUInt32(db::schema::Lock::kIndex0 + (k * 4));
         if (keyType == 2 && index >= 1 && index <= 32 && (tracked & (1U << (index - 1))) != 0) {
             return true;
         }

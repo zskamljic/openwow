@@ -49,6 +49,7 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
     const auto templates = db::loadDbc<db::schema::FactionTemplate>(fs);
     const auto groups = db::loadDbc<db::schema::FactionGroup>(fs);
     const auto factionGroup = [&](std::uint32_t templateId) -> std::pair<std::string, std::string> {
+        using F = db::schema::FactionGroup;
         if (!templates || !groups) {
             return {};
         }
@@ -58,9 +59,9 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
         }
         const std::uint32_t mask = row->getUInt32(db::schema::FactionTemplate::kFactionGroup);
         for (const auto& group : *groups) {
-            const std::uint32_t bit = group.getUInt32(4);
-            if (bit < 32 && (mask & (1U << bit)) != 0 && !group.getLocString(12).empty()) {
-                return {std::string(group.getString(8)), std::string(group.getLocString(12))};
+            const std::uint32_t bit = group.getUInt32(F::kMask);
+            if (bit < 32 && (mask & (1U << bit)) != 0 && !group.getLocString(F::kNameFemale).empty()) {
+                return {std::string(group.getLocString(F::kName)), std::string(group.getLocString(F::kNameFemale))};
             }
         }
         return {};
@@ -89,11 +90,12 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
     }
     // PaperDollItemFrame: the slot's frame name, its texture and its inventory slot, one 4-byte field each.
     if (const auto slots = db::loadDbc<db::schema::PaperDollItemFrame>(fs)) {
+        using P = db::schema::PaperDollItemFrame;
         for (const auto& row : *slots) {
             environment.inventorySlots.push_back({
-                .name = std::string(row.getString(0)),
-                .texture = std::string(row.getString(4)),
-                .id = static_cast<int>(row.getUInt32(8)),
+                .name = std::string(row.getString(P::kName)),
+                .texture = std::string(row.getString(P::kTexture)),
+                .id = static_cast<int>(row.getUInt32(P::kSlot)),
             });
         }
     }

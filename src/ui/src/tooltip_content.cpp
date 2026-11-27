@@ -98,21 +98,23 @@ constexpr std::array<std::string_view, 7> kCostFormats{
 // What an item requirement is called: ItemSubClassMask.dbc's row for exactly the class and mask, else the
 // subclasses' names, joined (orig: the loops over 0x00AD3F3C and 0x00AD3F60).
 std::string itemKindName(const db::Database& db, std::int32_t itemClass, std::uint32_t mask) {
-    if (const auto masks = db.table<db::schema::ItemSubClassMask>()) {
+    using M = db::schema::ItemSubClassMask;
+    using C = db::schema::ItemSubClass;
+    if (const auto masks = db.table<M>()) {
         for (const auto row : masks->get()) {
-            if (row.getInt32(0) == itemClass && row.getUInt32(4) == mask) {
-                return std::string(row.getLocString(8));
+            if (row.getInt32(M::kClass) == itemClass && row.getUInt32(M::kMask) == mask) {
+                return std::string(row.getLocString(M::kName));
             }
         }
     }
     std::string out;
-    if (const auto subclasses = db.table<db::schema::ItemSubClass>()) {
+    if (const auto subclasses = db.table<C>()) {
         for (const auto row : subclasses->get()) {
-            const auto bit = row.getUInt32(4);
-            if (row.getInt32(0) == itemClass && bit < 32 && (mask & (1u << bit)) != 0) {
-                std::string_view name = row.getLocString(108); // the verbose name, else the display name
+            const auto bit = row.getUInt32(C::kSubClassId);
+            if (row.getInt32(C::kClassId) == itemClass && bit < 32 && (mask & (1u << bit)) != 0) {
+                std::string_view name = row.getLocString(C::kVerboseName); // verbose name, else display name
                 if (name.empty()) {
-                    name = row.getLocString(40);
+                    name = row.getLocString(C::kDisplayName);
                 }
                 out += out.empty() ? "" : ", ";
                 out += name;
@@ -488,9 +490,11 @@ std::string itemKind(const GameWorld& world, const net::ItemStats& item) {
     if (!subclasses) {
         return {};
     }
+    using C = db::schema::ItemSubClass;
     for (const auto row : subclasses->get()) {
-        if (row.getUInt32(0) == item.itemClass && row.getUInt32(4) == item.subClass) {
-            return (row.getUInt32(20) & 1) == 0 ? std::string(row.getLocString(40)) : std::string{};
+        if (row.getUInt32(C::kClassId) == item.itemClass && row.getUInt32(C::kSubClassId) == item.subClass) {
+            return (row.getUInt32(C::kDisplayFlags) & 1) == 0 ? std::string(row.getLocString(C::kDisplayName))
+                                                              : std::string{};
         }
     }
     return {};
@@ -693,7 +697,7 @@ UnitKind creatureKind(const FrameScript& script, const GameWorld& world, const n
     const auto types =
         db != nullptr && creature.type != 10 ? db->table<db::schema::CreatureType>() : std::unexpected(std::string{});
     if (const auto row = types ? types->get().find(creature.type) : std::nullopt) {
-        kind.cls = row->getLocString(4);
+        kind.cls = row->getLocString(db::schema::CreatureType::kName);
     }
     if ((creature.typeFlags & 4) != 0) {
         kind.type = script.globalText("BOSS");

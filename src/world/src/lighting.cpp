@@ -29,7 +29,12 @@ constexpr float kSkyClockTickScale = 1.0f / kSkyClockTicksPerDay; // *0x00A41C5C
 constexpr float kSecondMoonPeriod = 1.7f;
 
 // Band record: ID, key count, 16 times, 16 values (u32 colour 0xRRGGBB or float).
-constexpr std::size_t kBandCountOffset = 4, kBandTimesOffset = 8, kBandValuesOffset = 72;
+constexpr std::size_t kBandCountOffset = db::schema::LightIntBand::kCount;
+constexpr std::size_t kBandTimesOffset = db::schema::LightIntBand::kTimes;
+constexpr std::size_t kBandValuesOffset = db::schema::LightIntBand::kValues;
+static_assert(kBandCountOffset == db::schema::LightFloatBand::kCount &&
+              kBandTimesOffset == db::schema::LightFloatBand::kTimes &&
+              kBandValuesOffset == db::schema::LightFloatBand::kValues);
 
 glm::vec3 unpackColor(std::uint32_t c) { return glm::vec3((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF) / 255.0f; }
 
@@ -266,7 +271,8 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
 
     LightSystem sys;
     for (auto const row : maps) {
-        sys.m_mapIds[core::toLowerAscii(row.getString(db::schema::Map::kDirectory))] = row.getUInt32(0);
+        sys.m_mapIds[core::toLowerAscii(row.getString(db::schema::Map::kDirectory))] =
+            row.getUInt32(db::schema::Map::kId);
     }
 
     using L = db::schema::Light;
@@ -287,7 +293,7 @@ std::expected<LightSystem, std::string> LightSystem::load(const db::Database& db
     }
 
     for (auto const row : params) {
-        const std::uint32_t id = row.getUInt32(0);
+        const std::uint32_t id = row.getUInt32(db::schema::LightParams::kId);
         Params p;
         for (std::size_t b = 0; b < kLightColorCount; ++b) {
             auto rec = ints.find(id * kLightColorCount - (kLightColorCount - 1) + static_cast<std::uint32_t>(b));

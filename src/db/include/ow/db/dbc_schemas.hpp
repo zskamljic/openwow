@@ -542,6 +542,7 @@ struct CreatureType {
     static constexpr std::uint32_t kRecordSize = 76;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4; // locstring: "Beast", "Dragonkin", ...
 };
 
 /// CurrencyCategory.dbc — 8 records, 19 fields, 76 bytes/record.
@@ -778,6 +779,9 @@ struct FactionGroup {
     static constexpr std::uint32_t kRecordSize = 80;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kMask = 4;        // the group bit in a FactionTemplate's group mask
+    static constexpr std::uint32_t kName = 8;        // locstring (enUS "Alliance"/"Horde" in rows 2/3)
+    static constexpr std::uint32_t kNameFemale = 12; // second locstring (flags at +76)
 };
 
 /// FactionTemplate.dbc — 841 records, 14 fields, 56 bytes/record.
@@ -1205,6 +1209,10 @@ struct ItemSubClass {
     static constexpr std::uint32_t kSubClassId = 4;
     static constexpr std::uint32_t kName = 8;          ///< localised name (17 uint32 fields)
     static constexpr std::uint32_t kDisplayFlags = 20; ///< 0x4: a bag counting what it holds (soul bag, quiver, pouch)
+    // GetItemInfo's two name columns (docs/re/ui.md): both locstrings, valid in all 119 rows; the
+    // +8 column above is 0xFFFFFFFF in 114 rows and is not a name (T-0539).
+    static constexpr std::uint32_t kDisplayName = 40;  ///< "Consumable", "Food & Drink", ... (flags at +104)
+    static constexpr std::uint32_t kVerboseName = 108; ///< "One-Handed Melee Weapon", ... (flags at +172)
 };
 
 /// ItemSubClassMask.dbc — 4 records, 19 fields, 76 bytes/record.
@@ -1215,6 +1223,9 @@ struct ItemSubClassMask {
     static constexpr std::uint32_t kRecordSize = 76;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kClass = 0; // signed item class (2, 4 in the shipped rows)
+    static constexpr std::uint32_t kMask = 4;  // subclass bit mask
+    static constexpr std::uint32_t kName = 8;  // locstring: "Melee Weapon", "Shield", ...
 };
 
 /// ItemVisualEffects.dbc — 93 records, 2 fields, 8 bytes/record.
@@ -1320,6 +1331,10 @@ struct LightFloatBand {
     static constexpr std::uint32_t kRecordSize = 136;
 
     static constexpr std::uint32_t kId = 0;
+    // Band record (docs/re/lighting.md): key count, 16 half-minute times, 16 floats.
+    static constexpr std::uint32_t kCount = 4;
+    static constexpr std::uint32_t kTimes = 8;
+    static constexpr std::uint32_t kValues = 72;
 };
 
 /// LightIntBand.dbc — 15300 records, 34 fields, 136 bytes/record.
@@ -1330,6 +1345,9 @@ struct LightIntBand {
     static constexpr std::uint32_t kRecordSize = 136;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kCount = 4;  // number of key/value pairs, bounded by the client at 16
+    static constexpr std::uint32_t kTimes = 8;  // 16 uint32 times (half-minutes)
+    static constexpr std::uint32_t kValues = 72; // 16 uint32 colours 0xRRGGBB
 };
 
 /// LightParams.dbc — 850 records, 9 fields, 36 bytes/record.
@@ -1419,6 +1437,11 @@ struct Lock {
     static constexpr std::uint32_t kRecordSize = 132;
 
     static constexpr std::uint32_t kId = 0;
+    // Eight skill keys (docs/re/minimap.md: the key's index is the PLAYER_TRACK_RESOURCES bit).
+    static constexpr std::uint32_t kType0 = 4;
+    static constexpr std::uint32_t kIndex0 = 36;
+    static constexpr std::uint32_t kTypeCount = 8;
+    static constexpr std::uint32_t kIndexCount = 8;
 };
 
 /// LockType.dbc — 21 records, 53 fields, 212 bytes/record.
@@ -1649,6 +1672,9 @@ struct PaperDollItemFrame {
     static constexpr std::uint32_t kRecordSize = 12;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 0;    // string: "HeadSlot", "NeckSlot", ...
+    static constexpr std::uint32_t kTexture = 4; // string: interface\paperdoll\UI-PaperDoll-Slot-*.blp
+    static constexpr std::uint32_t kSlot = 8;    // inventory slot index (1, 2, ...; 0 for AmmoSlot)
 };
 
 /// ParticleColor.dbc — 106 records, 10 fields, 40 bytes/record.
@@ -1742,6 +1768,8 @@ struct QuestXP {
     static constexpr std::uint32_t kRecordSize = 44;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kDifficulty0 = 4;  // 10 xp values by quest level below the player's
+    static constexpr std::uint32_t kDifficultyCount = 10;
 };
 
 /// RandPropPoints.dbc — 300 records, 16 fields, 64 bytes/record.
@@ -2294,6 +2322,20 @@ struct SpellMissile {
     static constexpr std::uint32_t kRecordSize = 60;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4;
+    static constexpr std::uint32_t kPitchMin = 8;          // float, radians
+    static constexpr std::uint32_t kPitchMax = 12;         // float, radians
+    static constexpr std::uint32_t kSpeedMin = 16;         // float, yards/s
+    static constexpr std::uint32_t kSpeedMax = 20;         // float, yards/s
+    static constexpr std::uint32_t kFacingSpreadMin = 24;  // float
+    static constexpr std::uint32_t kFacingSpreadMax = 28;  // float
+    static constexpr std::uint32_t kPitchSpreadMin = 32;   // float
+    static constexpr std::uint32_t kPitchSpreadMax = 36;   // float
+    static constexpr std::uint32_t kSpeedSpreadMin = 40;   // float
+    static constexpr std::uint32_t kSpeedSpreadMax = 44;   // float
+    static constexpr std::uint32_t kGravity = 48;          // float, 19.29 in 104 rows
+    static constexpr std::uint32_t kMaxDuration = 52;      // float, seconds
+    static constexpr std::uint32_t kCollisionRadius = 56;  // float, yards
 };
 
 /// SpellMissileMotion.dbc — 204 records, 5 fields, 20 bytes/record.
@@ -2524,6 +2566,7 @@ struct Stationery {
     static constexpr std::uint32_t kRecordSize = 16;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kItemId = 4; // docs/re/mail.md: 8164, 9311, ... 46830
 };
 
 /// StringLookups.dbc — 9 records, 2 fields, 8 bytes/record.

@@ -1,6 +1,7 @@
 #include "ow/app/missile_trajectory.hpp"
 
 #include "ow/db/dbc.hpp"
+#include "ow/db/dbc_schemas.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,22 +17,23 @@ constexpr float kStepsPerSecond = 10.0f;
 } // namespace
 
 SpellMissile readSpellMissile(const db::RecordView& row) {
+    using S = db::schema::SpellMissile;
     return {
-        .id = row.getUInt32(0),
-        .flags = row.getUInt32(4),
-        .pitchMin = row.getFloat(8),
-        .pitchMax = row.getFloat(12),
-        .speedMin = row.getFloat(16),
-        .speedMax = row.getFloat(20),
-        .facingSpreadMin = row.getFloat(24),
-        .facingSpreadMax = row.getFloat(28),
-        .pitchSpreadMin = row.getFloat(32),
-        .pitchSpreadMax = row.getFloat(36),
-        .speedSpreadMin = row.getFloat(40),
-        .speedSpreadMax = row.getFloat(44),
-        .gravity = row.getFloat(48),
-        .maxDuration = row.getFloat(52),
-        .collisionRadius = row.getFloat(56),
+        .id = row.getUInt32(S::kId),
+        .flags = row.getUInt32(S::kFlags),
+        .pitchMin = row.getFloat(S::kPitchMin),
+        .pitchMax = row.getFloat(S::kPitchMax),
+        .speedMin = row.getFloat(S::kSpeedMin),
+        .speedMax = row.getFloat(S::kSpeedMax),
+        .facingSpreadMin = row.getFloat(S::kFacingSpreadMin),
+        .facingSpreadMax = row.getFloat(S::kFacingSpreadMax),
+        .pitchSpreadMin = row.getFloat(S::kPitchSpreadMin),
+        .pitchSpreadMax = row.getFloat(S::kPitchSpreadMax),
+        .speedSpreadMin = row.getFloat(S::kSpeedSpreadMin),
+        .speedSpreadMax = row.getFloat(S::kSpeedSpreadMax),
+        .gravity = row.getFloat(S::kGravity),
+        .maxDuration = row.getFloat(S::kMaxDuration),
+        .collisionRadius = row.getFloat(S::kCollisionRadius),
     };
 }
 

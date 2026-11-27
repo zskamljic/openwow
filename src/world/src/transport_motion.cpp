@@ -1,5 +1,7 @@
 #include "ow/world/transport_motion.hpp"
 
+#include "ow/db/dbc_schemas.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -61,10 +63,11 @@ std::uint32_t toMs(float secondsValue) {
     return static_cast<std::uint32_t>(std::lrint(secondsValue * kMsPerSecond)); // FISTP, round to nearest
 }
 
-// The first row whose int at +4 is `key`, by the client's lower-bound search over rows it assumes are
-// sorted by that field, and the number of rows after it with the same key.
+// The first row whose int in the schema's key column is `key`, by the client's lower-bound search over rows it
+// assumes are sorted by that field, and the number of rows after it with the same key.
 template <class Schema>
-std::pair<std::uint32_t, std::uint32_t> keyedRun(const db::DbcStore<Schema>& store, std::int32_t key) {
+std::pair<std::uint32_t, std::uint32_t> keyedRun(const db::DbcStore<Schema>& store, std::int32_t key,
+                                                std::uint32_t keyOffset) {
     const db::DbcFile* file = store.file();
     if (file == nullptr) {
         return {0, 0};
@@ -74,14 +77,14 @@ std::pair<std::uint32_t, std::uint32_t> keyedRun(const db::DbcStore<Schema>& sto
     std::uint32_t hi = count;
     while (lo < hi) {
         const std::uint32_t mid = (lo + hi) / 2;
-        if (file->record(mid).getInt32(4) < key) {
+        if (file->record(mid).getInt32(keyOffset) < key) {
             lo = mid + 1;
         } else {
             hi = mid;
         }
     }
     std::uint32_t end = lo;
-    while (end < count && file->record(end).getInt32(4) == key) {
+    while (end < count && file->record(end).getInt32(keyOffset) == key) {
         ++end;
     }
     return {lo, end - lo};
@@ -367,7 +370,7 @@ std::optional<TransportPath::Pose> TransportPath::at(std::uint32_t timeMs) const
 
 std::vector<TransportPathNode> transportPathNodes(const db::DbcStore<sc::TaxiPathNode>& nodes, std::uint32_t pathId) {
     std::vector<TransportPathNode> out;
-    const auto [first, count] = keyedRun(nodes, static_cast<std::int32_t>(pathId));
+    const auto [first, count] = keyedRun(nodes, static_cast<std::int32_t>(pathId), sc::TaxiPathNode::kPath);
     const db::DbcFile* file = nodes.file();
     out.reserve(count);
     for (std::uint32_t i = first; i < first + count; ++i) {
@@ -566,7 +569,8 @@ TransportAnimation transportAnimation(const db::DbcStore<sc::TransportAnimation>
                                       const db::DbcStore<sc::TransportRotation>& rotation, std::uint32_t entry) {
     std::vector<TransportAnimationKey> keys;
     {
-        const auto [first, count] = keyedRun(translation, static_cast<std::int32_t>(entry));
+        const auto [first, count] =
+            keyedRun(translation, static_cast<std::int32_t>(entry), sc::TransportAnimation::kTransport);
         keys.reserve(count);
         for (std::uint32_t i = first; i < first + count; ++i) {
             const db::RecordView r = translation.file()->record(i);
@@ -584,7 +588,8 @@ TransportAnimation transportAnimation(const db::DbcStore<sc::TransportAnimation>
     }
     std::vector<TransportRotationKey> rotations;
     {
-        const auto [first, count] = keyedRun(rotation, static_cast<std::int32_t>(entry));
+        const auto [first, count] =
+            keyedRun(rotation, static_cast<std::int32_t>(entry), sc::TransportRotation::kTransport);
         rotations.reserve(count);
         for (std::uint32_t i = first; i < first + count; ++i) {
             const db::RecordView r = rotation.file()->record(i);

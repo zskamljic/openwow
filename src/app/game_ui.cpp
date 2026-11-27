@@ -142,7 +142,7 @@ void provideStationeryItems(client::Session& session, const db::Database* db) {
     std::vector<std::uint32_t> items;
     items.reserve(table->get().size());
     for (const auto row : table->get()) {
-        items.push_back(row.getUInt32(4)); // Stationery.dbc field +4: ItemID
+        items.push_back(row.getUInt32(db::schema::Stationery::kItemId));
     }
     session.setStationeryItems(items);
 }
