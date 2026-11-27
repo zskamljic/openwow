@@ -226,8 +226,9 @@ std::uint32_t splineMoveFlags(std::uint32_t op, std::uint32_t flags, std::uint16
         if ((flags & Root) != 0) {
             return flags;
         }
-        // A falling unit roots when it lands. The client tests CMovement +0xBC == 0 here, which we take
-        // to be "no transport" (OnTransport); that reading is not confirmed.
+        // A falling unit roots when it lands. The client tests CMovement +0xBC (the active
+        // server-spline state pointer, T-0297: docs/protocol/movement.md); we have no per-unit
+        // spline flag here and still use OnTransport as a proxy, which is not the client's test.
         if ((flags & Falling) != 0 && (flags & OnTransport) == 0) {
             return flags | PendingRoot;
         }

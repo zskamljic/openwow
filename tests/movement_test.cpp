@@ -398,6 +398,7 @@ TEST_CASE("move: splineMoveFlags is the client's CMovement setter for each opcod
     CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Forward | TurnLeft | PendingStop | Walking, 0) ==
           (Root | Walking));
     CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Falling | Forward, 0) == (Falling | Forward | PendingRoot));
+    // T-0297: OnTransport here is our proxy for the client's CMovement +0xBC active-spline test, not that test.
     CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Falling | OnTransport, 0) == (Falling | OnTransport | Root));
     CHECK(splineMoveFlags(opcode::SMSG_SPLINE_MOVE_ROOT, Root | Forward, 0) == (Root | Forward));
     // Unroot (0x0098C550) clears both.

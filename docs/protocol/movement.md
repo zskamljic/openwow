@@ -204,7 +204,7 @@ Masks below are read from the setters; PendingRoot is 0x00100000 (AzerothCore's 
 
 | opcode | effect |
 |---|---|
-| `SMSG_SPLINE_MOVE_ROOT` 0x31A / `UNROOT` 0x304 | already rooted: nothing. Falling and CMovement `+0xBC` == 0 (we read that as "not on a transport", unconfirmed): set PendingRoot only. Else set Root and clear `0x00DFC0FF` (the keys, the pending key changes, PendingRoot, Ascending, Descending) / clear Root and PendingRoot |
+| `SMSG_SPLINE_MOVE_ROOT` 0x31A / `UNROOT` 0x304 | already rooted: nothing. Falling and CMovement `+0xBC` == 0 (no active server spline, T-0297): set PendingRoot only. Else set Root and clear `0x00DFC0FF` (the keys, the pending key changes, PendingRoot, Ascending, Descending) / clear Root and PendingRoot |
 | `SMSG_SPLINE_MOVE_FEATHER_FALL` 0x305 / `NORMAL_FALL` 0x306 | set / clear FallingSlow (0x20000000) |
 | `SMSG_SPLINE_MOVE_SET_HOVER` 0x307 / `UNSET_HOVER` 0x308 | set (+ clear SplineElevation) / clear Hover |
 | `SMSG_SPLINE_MOVE_WATER_WALK` 0x309 / `LAND_WALK` 0x30A | set / clear WaterWalking |
@@ -213,16 +213,36 @@ Masks below are read from the setters; PendingRoot is 0x00100000 (AzerothCore's 
 | `SMSG_SPLINE_MOVE_SET_FLYING` 0x422 / `UNSET_FLYING` 0x423 | only with CanFly and no PendingRoot: set Flying (+ clear Swimming, Falling, FallingFar, SplineElevation) / clear Flying, Ascending, Descending, the pitch keys |
 | `SMSG_SPLINE_MOVE_GRAVITY_DISABLE` 0x4D3 / `ENABLE` 0x4D4 | set / clear DisableGravity (0x400) |
 
+### What CMovement `+0xBC` actually holds (T-0297)
+
+It is a **pointer to the active server-spline state object**, not a transport flag. `FUN_009870F0` allocates it
+through `FUN_0074B7B0` (`0x220` bytes, source `.\Movement_C.cpp:0xA7`, constructor `0x004D4EA0`) when the pointer
+is null; `FUN_0074B7E0` destroys it (destructor `0x004D4F00`) from `0x0098B730`, `0x0098C670` and `0x0098C940`,
+which store zero first. `FUN_0098C580` zeroes it on mover reset (caller `0x006EBD30`). `FUN_0098C770` fills its
+`+0x20` (the spline's movement flags), `+0x24/+0x28/+0x2C/+0x30` (spline timing and id), spline data and the
+`+0x204/+0x208` scales; it is called by `FUN_006EB680` (from `Unit_ApplyMonsterMoveSpline 0x0073C8E0`) and by
+`FUN_0098C940` (which reallocates and copies the old state). `FUN_006F1520` (callers `0x0073C220`, `0x0073C260`,
+applied movement blocks) allocates the state when the packet's flags have SplineEnabled `0x08000000`, and calls
+`0x0098B730` to remove it otherwise.
+
+Two readers tie it to the wire flag: `CMovement_FillMovementInfo 0x00987140` sets `0x08000000` only when
+`+0xBC != 0 && (state+0x20 & 0x400) == 0`, and clears it otherwise; `CMovement_CurrentSpeed 0x00987570` takes the
+spline's speed from `state+0x38 / state+0x2C` in the same case. OnTransport is a different flag (`0x200`) and is
+written from the transport guid at CMovement `+0x8/+0xC` (`0x00987140`). Therefore `CMovement_SetRoot 0x0098C4F0`
+means "root on landing only when the unit has no active spline", not "when it is off a transport".
+
 `SMSG_DISMOUNT` 0x3AC (`0x00741A40`): `packedGuid`, nothing else. The handler does nothing unless the unit's
-`+0x9C0` is set; then it clears that field, updates `+0xA30` and refreshes the unit. `+0x9C0` is not understood
-yet (docs/re/stand-state.md). No movement flags change. AzerothCore sends the packet from `Unit::Dismount`.
+`+0x9C0` is set; then it clears that field, updates `+0xA30` and refreshes the unit. `+0x9C0` is the cached
+`UNIT_FIELD_MOUNTDISPLAYID` (mount display, T-0297; see [stand-state.md](../re/stand-state.md)): a separate
+vehicle kit at `+0xF5C` can hold the mount, in which case only `+0xA30 |= 0x10000000` is set. No movement flags
+change. AzerothCore sends the packet from `Unit::Dismount`.
 
 **In our client.** Session keeps the four states the server owns on our mover in one mask (`m_moverFlags`) and
 merges it into every MovementInfo it sends (`MoverState::serverFlags`), so an ack and the next `MSG_MOVE_*` agree.
 A new create block after a map change replaces the whole mask (`SMSG_NEW_WORLD` destroys every object, ours too).
 Other units' flags change through `Object::applySplineMoveState`. For our own guid only the server-owned bits
-are mirrored into the mask. `SMSG_DISMOUNT` is parsed and logged; we keep no state for it until `+0x9C0` is
-understood.
+are mirrored into the mask. `SMSG_DISMOUNT` is parsed and logged; `+0x9C0` is `UNIT_FIELD_MOUNTDISPLAYID`, which
+`Session::mountDisplay` already reads, so no separate dismount state is kept and no movement flag changes.
 
 ## SMSG_MONSTER_MOVE (0x0DD) and _TRANSPORT (0x2AE)
 
