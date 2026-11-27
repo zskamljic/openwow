@@ -40,10 +40,16 @@ inline std::filesystem::path tempDir(const std::string& name) {
         std::mutex mutex;
         std::vector<std::filesystem::path> dirs;
 
+        Registry() = default;
+        Registry(const Registry&) = delete;
+        Registry& operator=(const Registry&) = delete;
+        Registry(Registry&&) = delete;
+        Registry& operator=(Registry&&) = delete;
+
         ~Registry() {
             std::error_code ec;
-            for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
-                std::filesystem::remove_all(*it, ec);
+            for (const auto& dir : dirs) {
+                std::filesystem::remove_all(dir, ec);
             }
         }
     };
@@ -52,8 +58,8 @@ inline std::filesystem::path tempDir(const std::string& name) {
     const auto dir =
         std::filesystem::temp_directory_path() / ("openwow-test-" + name + "-" + std::to_string(::getpid()));
 
-    std::lock_guard<std::mutex> lock(registry.mutex);
-    if (std::find(registry.dirs.begin(), registry.dirs.end(), dir) == registry.dirs.end()) {
+    const std::scoped_lock lock(registry.mutex);
+    if (std::ranges::find(registry.dirs, dir) == registry.dirs.end()) {
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
         registry.dirs.push_back(dir);
