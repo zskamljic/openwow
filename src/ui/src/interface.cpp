@@ -61,7 +61,7 @@ void loadGameTables(const vfs::FileSystem& fs, FrameScript::Environment& environ
         for (const auto& group : *groups) {
             const std::uint32_t bit = group.getUInt32(F::kMask);
             if (bit < 32 && (mask & (1U << bit)) != 0 && !group.getLocString(F::kNameFemale).empty()) {
-                return {std::string(group.getLocString(F::kName)), std::string(group.getLocString(F::kNameFemale))};
+                return {std::string(group.getString(F::kName)), std::string(group.getLocString(F::kNameFemale))};
             }
         }
         return {};

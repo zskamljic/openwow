@@ -780,8 +780,8 @@ struct FactionGroup {
 
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kMask = 4;        // the group bit in a FactionTemplate's group mask
-    static constexpr std::uint32_t kName = 8;        // locstring (enUS "Alliance"/"Horde" in rows 2/3)
-    static constexpr std::uint32_t kNameFemale = 12; // second locstring (flags at +76)
+    static constexpr std::uint32_t kName = 8;        // string: "Player"/"Alliance"/"Horde"/"Monster"
+    static constexpr std::uint32_t kNameFemale = 12; // locstring: the female name (flags at +76)
 };
 
 /// FactionTemplate.dbc — 841 records, 14 fields, 56 bytes/record.
