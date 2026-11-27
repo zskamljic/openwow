@@ -1658,10 +1658,11 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
             }
             break;
         }
-        // Ours also lists the top face when its edge only grazes a wall the side face meets (faceTimeOfImpact counts an
-        // edge-on touch); the client's doesn't: two running jumps into Northshire Abbey's wall, touching it still
-        // rising, landed after the whole 0.81 s arc without a reset (2026-11-25, T-0319). So the top face counts only
-        // for a contact that pushes back down, which a vertical wall doesn't (T-0544: the client's edge-on rule).
+        // orig: Collide_HasTopContactPlane @ 0x0075DE40 (docs/re/collision.md). The client restarts a rising
+        // jump when a contact plane is the shape's top face; it has no hit-normal test. Our extra down-normal guard
+        // stays for now: the edge-on rule of FUN_0075BE80 (T-0544) is implemented in faceTimeOfImpact, but a
+        // rising wall hit with a strong vertical component still lists that face here (tests/player_test.cpp's
+        // close-wall case). Removing the guard needs a live comparison of that exact geometry (T-0544 blocker).
         const bool headOnCeiling =
             -hit->normal.z >= kWalkableNormalZ &&
             std::ranges::any_of(std::span(hit->planes).first(hit->planeCount),

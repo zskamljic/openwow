@@ -4,13 +4,15 @@
 #include <cmath>
 #include <limits>
 #include <span>
+#include <tuple>
 #include <utility>
 
 namespace ow::world {
 
 namespace {
 
-constexpr float kAngleEpsilon = 0x1p-22f; // Math_FloatsDiffer's floor, 0x009EA27C
+constexpr float kAngleEpsilon = 0x1p-22f;  // Math_FloatsDiffer's floor, 0x009EA27C
+constexpr float kSweepPlaneMin = 0x1p-20f; // a swept face edge's plane needs this much area, 0x009F1224
 
 // orig: FUN_0075DB00. The triangle edge nearest `point` (the sweep's start plus the move so far), and the outward
 // normal of that edge. The client tests the three edges v1-v0, v2-v1 and v0-v2 as infinite lines, normalises each,
@@ -212,35 +214,148 @@ std::optional<Impact> timeOfImpact(const ConvexShape& shape, const glm::vec3& fr
     return contact(axes);
 }
 
-// One face of the unit shape (ConvexShape::Face) swept on its own against `tri`, as the client sweeps each face
-// (Collide_SweepFace 0x0075C5A0): the time it first touches, or nullopt. Two flat polygons: both normals, both
-// polygons' in-plane edge normals and the edge pairs' cross products separate them.
-std::optional<float> faceTimeOfImpact(const ConvexShape::Face& face, const glm::vec3& from, const glm::vec3& motion,
-                                      const CollisionTriangle& tri) {
-    const std::span<const glm::vec3> corners(face.v.data(), face.count);
-    AxisSweep axes{.vertices = corners, .from = from, .motion = motion, .tri = tri};
-    if (!axes.test(face.normal) || !axes.test(tri.normal)) {
+// A triangle clipped by one plane; at most one extra vertex per edge (FUN_0075B710 clips the cached triangle this
+// way, keeping only vertices with `inside >= 0`).
+using SweepPolygon = std::array<glm::vec3, 12>;
+
+template <class Inside>
+std::size_t clipSweepPolygon(const SweepPolygon& in, std::size_t count, SweepPolygon& out, const Inside& inside) {
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const glm::vec3& a = in[(i + count - 1) % count];
+        const glm::vec3& b = in[i];
+        const float da = inside(a);
+        const float db = inside(b);
+        if ((da < 0.0f) != (db < 0.0f)) {
+            out[n++] = a + (b - a) * (da / (da - db));
+        }
+        if (db >= 0.0f) {
+            out[n++] = b;
+        }
+    }
+    return n;
+}
+
+// orig: FUN_0075B710 @ 0x0075B710. The client keeps a clipped polygon only when some vertex is at least the
+// contact skin (0x00A37F14) inside the plane (0x0075B8A0) and clipping leaves three or more vertices
+// (0x0075BAD7); otherwise it zeroes the count and Collide_SweepFace skips the triangle.
+template <class Inside>
+std::optional<std::size_t> clipSweepByPlane(SweepPolygon& polygon, std::size_t count, SweepPolygon& clipped,
+                                            const Inside& inside) {
+    float farthest = -std::numeric_limits<float>::max();
+    for (std::size_t v = 0; v < count; ++v) {
+        farthest = std::max(farthest, inside(polygon[v]));
+    }
+    if (!(farthest >= kCollisionSkin)) {
         return std::nullopt;
     }
-    const std::array<glm::vec3, 3> triEdges{tri.v[1] - tri.v[0], tri.v[2] - tri.v[1], tri.v[0] - tri.v[2]};
-    for (const auto& f : triEdges) {
-        if (!axes.test(glm::cross(tri.normal, f))) {
-            return std::nullopt;
+    const std::size_t next = clipSweepPolygon(polygon, count, clipped, inside);
+    if (next < 3) {
+        return std::nullopt;
+    }
+    polygon = clipped;
+    return next;
+}
+
+// The face plane is built at the sweep's start: its equation is dot(n, p) - dot(n, from + corner0) = 0.
+// The returned pair is the earliest positive crossing and whether every vertex is behind -2^-20.
+struct FaceTimes {
+    float first;
+    bool behind;
+};
+
+FaceTimes faceTimes(const ConvexShape::Face& face, const glm::vec3& from, const glm::vec3& motion,
+                    const SweepPolygon& polygon, std::size_t count) {
+    const float speed = glm::dot(face.normal, motion);
+    FaceTimes result{.first = std::numeric_limits<float>::max(), .behind = true};
+    for (std::size_t v = 0; v < count; ++v) {
+        const float t = glm::dot(face.normal, polygon[v] - from - face.v[0]) / speed;
+        if (t > -kSweepPlaneMin) {
+            result.behind = false;
+        }
+        if (t > 0.0f) {
+            result.first = std::min(result.first, t);
         }
     }
+    return result;
+}
+
+// One face of the unit shape (ConvexShape::Face) swept on its own against `tri`, as the client sweeps each face
+// (Collide_SweepFace @ 0x0075C5A0, docs/re/collision.md): the time it first touches, or nullopt. The client does
+// not intersect the two flat polygons directly; it builds the face's swept prism (FUN_0075BE80 @ 0x0075BE80),
+// clips the triangle to it, and only then times the clipped polygon against the face's plane (FUN_0075C0B0).
+// The clip is what drops an edge-on (zero-area) intersection: a face whose edge only grazes the triangle leaves
+// at most two clipped vertices, or none further than the skin inside a prism plane.
+std::optional<float> faceTimeOfImpact(const ConvexShape& shape, std::size_t faceIndex, const glm::vec3& from,
+                                      const glm::vec3& motion, const CollisionTriangle& tri) {
+    const ConvexShape::Face& face = shape.faces[faceIndex];
+    const std::span<const glm::vec3> corners(face.v.data(), face.count);
+    SweepPolygon polygon{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        polygon[i] = tri.v[i];
+    }
+    std::size_t count = 3;
+    SweepPolygon clipped{};
     for (std::size_t i = 0; i < face.count; ++i) {
-        const glm::vec3 e = corners[(i + 1) % face.count] - corners[i];
-        if (!axes.test(glm::cross(face.normal, e))) {
+        // orig: FUN_0075BE80 @ 0x0075BE80. Each side plane of the swept face is the cross product of a face
+        // edge with the motion, through that edge and flipped so the face lies on its negative side. An edge
+        // parallel to the motion spans a zero-area plane: the client gives up on the whole face when the cross
+        // product's squared length is below 2^-20 (0x009F1224, read at 0x0075BF5F).
+        const glm::vec3 a = from + corners[i];
+        const glm::vec3 edge = corners[(i + 1) % face.count] - corners[i];
+        const glm::vec3 across = glm::cross(edge, motion);
+        const float area = glm::dot(across, across);
+        if (!(area >= kSweepPlaneMin)) {
             return std::nullopt;
         }
-        for (const auto& f : triEdges) {
-            if (!axes.test(glm::cross(e, f))) {
+        glm::vec3 n = across * (1.0f / std::sqrt(area));
+        float d = -glm::dot(n, a);
+        const glm::vec3 previous = from + corners[(i + face.count - 1) % face.count];
+        if (glm::dot(n, previous - a) > 0.0f) {
+            n = -n;
+            d = -d;
+        }
+        const auto next =
+            clipSweepByPlane(polygon, count, clipped, [&](const glm::vec3& p) { return -glm::dot(n, p) - d; });
+        if (!next) {
+            return std::nullopt;
+        }
+        count = *next;
+    }
+    // orig: FUN_0075C0B0 @ 0x0075C0B0. Time each clipped vertex against the face plane at the start of the
+    // sweep; the earliest positive one is the face's contact time.
+    if (!(glm::dot(face.normal, motion) > kAngleEpsilon)) {
+        return std::nullopt;
+    }
+    FaceTimes times = faceTimes(face, from, motion, polygon, count);
+    if (times.behind) {
+        // orig: FUN_0075C0B0 @ 0x0075C0B0. A triangle wholly behind the face plane is not an approaching
+        // contact; the client clips it by the shape's other planes and rejects it if it is still more than
+        // 1/36 yard behind (0x00A37F20).
+        for (std::size_t j = 0; j < shape.faces.size(); ++j) {
+            if (j == faceIndex) {
+                continue;
+            }
+            const auto& other = shape.faces[j];
+            const float d = -glm::dot(other.normal, from + other.v[0]);
+            const auto next = clipSweepByPlane(polygon, count, clipped,
+                                               [&](const glm::vec3& p) { return -(glm::dot(other.normal, p) + d); });
+            if (!next) {
                 return std::nullopt;
             }
+            count = *next;
+        }
+        constexpr float kInsideFar = -1.0f / 36.0f;
+        float deepest = std::numeric_limits<float>::max();
+        const float speed = glm::dot(face.normal, motion);
+        for (std::size_t v = 0; v < count; ++v) {
+            deepest = std::min(deepest, glm::dot(face.normal, polygon[v] - from - corners[0]) / speed);
+        }
+        if (deepest <= kInsideFar) {
+            return std::nullopt;
         }
     }
-    const auto impact = contact(axes);
-    return impact ? std::optional<float>(impact->time) : std::nullopt;
+    return times.first < std::numeric_limits<float>::max() ? std::optional<float>(times.first) : std::nullopt;
 }
 
 // The contact planes of a sweep whose earliest contact is `hit` at `bestTime`: each face of the shape facing the motion
@@ -252,13 +367,14 @@ void addContactPlanes(const ConvexShape& shape, const glm::vec3& from, const glm
     const glm::vec3 motion = direction * length;
     const float limit = bestTime + kCollisionSkin / length;
     std::array<float, SweepHit::kMaxPlanes> times{};
-    for (const auto& face : shape.faces) {
+    for (std::size_t faceIndex = 0; faceIndex < shape.faces.size(); ++faceIndex) {
+        const auto& face = shape.faces[faceIndex];
         if (!(glm::dot(face.normal, direction) > 0.0f)) {
             continue;
         }
         float first = std::numeric_limits<float>::max();
         for (const auto i : candidates) {
-            if (const auto t = faceTimeOfImpact(face, from, motion, triangles[i])) {
+            if (const auto t = faceTimeOfImpact(shape, faceIndex, from, motion, triangles[i])) {
                 first = std::min(first, *t);
             }
         }

@@ -71,11 +71,27 @@ triangle and the contact planes.
 - **openwow:** computes the contact exactly, as the separating-axis time of impact of two convex shapes. The
   candidate axes are the shape's face normals, the triangle normal, and the 7 × 3 edge cross products. The
   sweep has the same one-sidedness and stops 1/720 short (0x00A37F14). For the contact planes it sweeps each
-  of the unit shape's faces facing the motion against the triangles touched within the skin, as a flat polygon
-  (`SweepHit::planes`).
+  of the unit shape's faces facing the motion against the triangles touched within the skin
+  (`SweepHit::planes`): `faceTimeOfImpact` builds the face's swept prism as the client does (`FUN_0075BE80`
+  0x0075BE80), clips the triangle by its four side planes (`FUN_0075B710` 0x0075B710), and times the clipped
+  polygon against the face plane (`FUN_0075C0B0` 0x0075C0B0). T-0544.
 - **Overlap at the start:** a shape that starts less than 0.01 deep in a triangle is in contact. Rounding
   leaves a unit standing on the ground that far inside it, and ignoring it made the player fall through the
   terrain. Deeper overlaps are ignored, so a unit can leave geometry it was placed inside.
+
+**A face's swept prism, not two flat polygons (T-0544).** `Collide_SweepFace` (0x0075C5A0) clips a cached
+triangle by the four side planes `FUN_0075BE80` builds for one shape face. Each plane is
+`cross(face edge, motion)` through the edge (the vertices are absolute — feet plus the shape offset), flipped
+so the previous face corner lies on its negative side. `FUN_0075BE80` returns 0 for the whole face when any
+cross product's squared length is below 2^-20 (0x009F1224, read at 0x0075BF5F): that is the client's
+edge-on rule. `FUN_0075B710` zeroes the polygon when a clip keeps fewer than three vertices or no vertex is
+at least the contact skin (1/720) inside the plane. `FUN_0075C0B0` then divides `dot(n, vertex) + d` by
+`dot(n, direction)`, using the earliest positive time; a triangle wholly behind the face plane (all times
+at or below -2^-20, 0x00A37F24) is clipped by the shape's other eight planes and rejected if it is still
+deeper than 1/36 yard (0x00A37F20). For the unit shape's top face the area test only fires when the move is
+almost horizontal (an x-edge's cross product is ~2 × radius × rise): a steep rising wall hit still lists
+the top face, so this rule alone does not explain the two no-`FALL_RESET` runs of T-0319 and the
+`headOnCeiling` guard in `moveInAir` remains.
 
 ## Moving
 `CMovement_ExecuteMove` (0x00762E00) splits the move and dispatches on the movement flags:

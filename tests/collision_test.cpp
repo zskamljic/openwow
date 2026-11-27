@@ -13,6 +13,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -189,6 +190,26 @@ TEST_CASE("collision: WMO and M2 triangles wind with their normals outward" * do
     CAPTURE(total);
     CHECK(total > 100);
     CHECK(static_cast<double>(agree) / static_cast<double>(total) > 0.97);
+}
+
+// orig: FUN_0075BE80 @ 0x0075BE80 (docs/re/collision.md). A face's swept side plane is cross(edge, motion); when
+// an edge is parallel to the motion the cross product's squared length drops below 2^-20 (0x009F1224) and the
+// client gives up on the whole face. For the top face of the unit shape that happens when the move is almost
+// horizontal, so its plane is not listed against a wall the side face hits (T-0544).
+TEST_CASE("collision: an edge-on face is dropped from a sweep's contact planes (T-0544)") {
+    const auto shape = ConvexShape::unit({});
+    const auto wall = ow::test::requireValue(CollisionTriangle::make({1, -5, 0}, {1, 0, 10}, {1, 5, 0}));
+    const auto hasTopPlane = [&](float rise) {
+        const glm::vec3 dir = glm::normalize(glm::vec3(1.0f, 0.0f, rise));
+        const auto hit = sweep(shape, {0.68f, 0.0f, 0.0f}, dir, 0.2f, std::span(&wall, 1));
+        REQUIRE(hit.has_value());
+        return std::ranges::any_of(std::span(hit->planes).first(hit->planeCount),
+                                   [](const auto& plane) { return std::abs(plane.normal.z - 1.0f) < 0x1p-20f; });
+    };
+    // 2 * radius * rise is the x-edge's cross product; at 1e-4 its square is below 2^-20.
+    CHECK_FALSE(hasTopPlane(0.0001f));
+    // At 1e-2 the plane is well formed and the wall does touch the top face.
+    CHECK(hasTopPlane(0.01f));
 }
 
 // CMovement_Sweep's contact planes are the shape's faces that touch (T-0317): a ledge whose top edge is below the box
