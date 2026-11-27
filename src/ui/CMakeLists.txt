@@ -30,6 +30,7 @@ add_library(ow_ui STATIC
     src/input_control.cpp
     src/inventory.cpp
     src/inventory_api.cpp
+    src/item_state.cpp
     src/interface.cpp
     src/load_log.cpp
     src/log_lines.cpp

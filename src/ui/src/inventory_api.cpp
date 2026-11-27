@@ -499,6 +499,8 @@ int itemTextHasNextPage(lua_State* L) {
     lua::pushFlag(L, world != nullptr && world->itemText().hasNext);
     return 1;
 }
+// The client checks PageText.dbc's next-page id and re-reads the page from its cache (0x0058A150,
+// 0x00589E90; docs/re/ui.md "Item text pages"). Our 0x244 answer has no page ids, so no page is kept.
 int itemTextNextPage(lua_State* L) {
     if (GameWorld* world = lua::worldOf(L); world != nullptr) {
         world->nextItemTextPage();

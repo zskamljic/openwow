@@ -1401,6 +1401,38 @@ confirmation (`USE_BIND_CONFIRM`, `ConfirmBindOnUse`), the banker's `BANKFRAME_O
 still not checked: the arena's rules, lost control, a use-spell enchantment, durability/disarm, charges and
 shapeshift form.
 
+### Item text pages (T-0535)
+
+The ItemTextFrame Lua entries are at `Script_ItemTextGetPage 0x00589B50` (page + 1), `GetText 0x00589B90`
+(the buffer `0x00BFAA00`), `HasNextPage 0x00589D70`, `PrevPage 0x0058A110`, `NextPage 0x0058A150` and
+`CloseItemText 0x0058A400`. Ghidra creates no function at the two page entries - only the registration
+table (`0x00ACEef4`/`0x00ACEefc`) references them - but their instructions are unambiguous. The frame's state
+is the item guid at `0x00BFC948/4C`, the 0-based page at `0x00BFC940`, a flag at `0x00BFA9F8`, and a table
+at `0x00BFC960`: its first dword is the item's first PageText.dbc id (from the item's vtable `+0xDC` in
+`0x0058A1A0`), and dword `page + 1` is the next page id, filled from the page record's `+8`.
+
+`HasNextPage` and `NextPage` require a non-zero guid, a zero `0x00BFA9F8`, and `[0x00BFC960] + 4 + page*4 > 0`;
+`NextPage` then increments the page and calls `0x00589E90(guid, 1)`. `PrevPage` needs the same first two
+guards and `page > 0`; it decrements and makes the same call. `0x00589E90` (`ItemTextFrame_ReadPage`) either
+reads the whole text by guid through `0x0067F4C0` (the `0x00BFA9F8` branch) or looks up page id `[page]` in
+PageTextCache through `0x0067E3E0`, writes the record's next-page id into `[page + 1]`, parses its `+4` text
+with `0x00579590` into `0x00BFAA00`, and fires `ITEM_TEXT_READY` (`0x116`). With `0x00BFC95C == page + 2` it
+also grows the table with `0x004E1BD0((page + 2) * 2)`. `0x0058A1A0` opens the frame for a new item: it clears
+the page, the table's first two dwords and the text, takes the page-text flag from the item's `+0x3C` bit 9
+when the item has the page-text bit, and fires `ITEM_TEXT_BEGIN` (`0x114`) or `ITEM_TEXT_CLOSED` (`0x117`);
+`0x0058A450` closes it when that item is destroyed.
+
+`SMSG_ITEM_TEXT_QUERY_RESPONSE` (`0x244`, handler `0x00635A40`) is only `u8 flag`, then - when the flag is 0 -
+`u64 guid` and a NUL-terminated text of at most 8000 bytes. A non-zero flag means the item has no text and
+the handler stops there: it carries neither page ids nor a next-page bit. Our `net::ItemTextResponse::more`
+is that flag, and `Session::onItemTextResponse` drops such answers, so it cannot drive paging either.
+
+**Our client keeps no page state.** `ItemState::ItemTextState` holds only the answered text, the item and its
+material; `page` stays 0, `hasNext` stays false, and ItemTextNextPage/PrevPage do nothing. Implementing the
+client's chain needs PageText.dbc rows and the page cache, neither of which we load. The test's
+`ItemTextNextPage() ItemTextPrevPage()` stays at page 1; that is the documented state, not a counter with an
+unverified flag.
+
 **Putting on** (`0x006DFEE0`): the item goes on the cursor (`0x00520770`, `CURSOR_UPDATE`) and `0x006DFC40` equips
 the cursor's item: one from the player's slots 0..22 only leaves the cursor; a bind-on-equip one (bonding +0x178 ==
 2) that is not soulbound (`0x00708520`: `ITEM_FIELD_FLAGS` bit 0, or an enchantment's flag) and that the player may
