@@ -1039,6 +1039,9 @@ public:
     [[nodiscard]] const ItemTextState& itemText() const { return m_items.itemText(); }
     /// Asks for an item's text (ITEM_TEXT_BEGIN, then ITEM_TEXT_READY on the server's answer).
     void queryItemText(std::uint64_t guid) {
+        if (guid == 0) {
+            return;
+        }
         const std::uint32_t entry = itemEntryOf(guid);
         const auto* stats = item(entry);
         m_items.queryItemText(guid, entry, stats != nullptr ? stats->pageMaterial : 0);
