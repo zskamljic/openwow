@@ -134,22 +134,19 @@ std::uint32_t combatLogFlags(const ui::GameWorld& world, std::uint64_t guid) {
 }
 
 bool hiddenFromCombatLog(const SpellInfo& spell) {
-    constexpr std::uint32_t kAttr0Hidden = 0x180;
     constexpr std::uint32_t kEffectLearnSpell = 36;
-    constexpr std::uint32_t kAttr4HiddenInLog = 0x1;
     return (spell.attributes[0] & kAttr0Hidden) != 0 || spell.name.empty() ||
            std::ranges::contains(spell.effect, kEffectLearnSpell) || (spell.attributes[4] & kAttr4HiddenInLog) != 0;
 }
 
 bool hasCastTime(const SpellInfo& spell) {
-    constexpr std::uint32_t kAttr0Infinite = 0x2;
-    return spell.castTime > 0 || (spell.attributes[0] & kAttr0Infinite) != 0;
+    // The ranged bit also gives an infinite cast time (0x0071AD20).
+    return spell.castTime > 0 || (spell.attributes[0] & kAttr0Ranged) != 0;
 }
 
 ui::CombatLogEntry spellCastEntry(const ui::GameWorld& world, std::uint8_t type, const SpellInfo& spell,
                                   std::uint64_t caster, std::uint64_t target, std::optional<std::string_view> failText,
                                   double timestamp) {
-    constexpr std::uint32_t kAttr4NoSource = 0x2000;
     const std::uint64_t source = (spell.attributes[4] & kAttr4NoSource) == 0 ? caster : 0;
     const std::string sourceName = nameFor(world, source);
     const std::string destName = nameFor(world, target);

@@ -882,9 +882,9 @@ std::optional<ui::SpellView> HudWorld::spell(std::uint32_t id) const {
         .attributes = info->attributes[0],
         .passive = info->passive,
         .attack = info->attack,
-        .autoShot = (info->attributes[0] & 0x2u) != 0 && (info->attributes[2] & 0x20u) != 0,
-        .tradeSkill = (info->attributes[0] & 0x20u) != 0,
-        .channelNamed = (info->attributes[1] & 0x20000000u) != 0,
+        .autoShot = (info->attributes[0] & kAttr0Ranged) != 0 && (info->attributes[2] & kAttr2AutoRepeat) != 0,
+        .tradeSkill = (info->attributes[0] & kAttr0TradeSkill) != 0,
+        .channelNamed = (info->attributes[1] & kAttr1ChannelNamed) != 0,
         .reagents = std::ranges::any_of(std::views::iota(std::size_t{0}, info->reagents.size()),
                                         [info](std::size_t i) {
                                             return info->reagents[i] != 0 &&
@@ -1510,7 +1510,6 @@ std::optional<ui::UnitCastView> HudWorld::channel(std::uint64_t caster) const {
 // other condition, bit 0x80000000 of a value not identified (0x0080EC5F), which also lets a pending cast post.
 std::vector<ui::CombatLogEntry> HudWorld::takeCastLogEntries() {
     constexpr std::uint32_t kEffectOpenLock = 33;
-    constexpr std::uint32_t kAttr0Hidden = 0x180;
     std::vector<ui::CombatLogEntry> out;
     const Spellbook& book = m_hud->spellBar().book();
     for (const auto& e : m_session->spellEvents()) {
@@ -1669,7 +1668,7 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
     view.count = found->slot.stack;
     view.caster = found->slot.caster;
     view.stealable = self != nullptr && canAttack(*self, unit) && auraStealable(ctx, *found);
-    view.consolidate = (info->attributes[7] & 0x10000000u) != 0;
+    view.consolidate = (info->attributes[7] & kAttr7Consolidate) != 0;
     // The debuff type: SpellDispelType's internal name for the types an immunity can cover (Magic, Curse,
     // Disease, Poison; Enrage is one too and has no name: the empty string).
     using D = db::schema::SpellDispelType;
@@ -1741,7 +1740,7 @@ std::optional<ui::AuraView> HudWorld::partyAura(std::uint64_t guid, const ui::Au
     // The member record has no stack, duration, end clock or caster: the client answers 1, 0, 0, nil.
     view.count = 1;
     view.stealable = auraStealable(ctx, aura);
-    view.consolidate = (info->attributes[7] & 0x10000000u) != 0;
+    view.consolidate = (info->attributes[7] & kAttr7Consolidate) != 0;
     return view;
 }
 
@@ -1951,7 +1950,7 @@ std::optional<ui::SpellNumbers> HudWorld::spellNumbers(std::uint32_t id) const {
     me.combatReach = 0.0f;
     const RangeLimits range = spellRange(*info, me, CastTarget{});
     SpellInfo unranged = *info;
-    unranged.attributes[0] &= ~0x2u;
+    unranged.attributes[0] &= ~kAttr0Ranged;
     // GetSpellInfo's range (orig: 0x00540A30 -> Spell_C_GetRangeFor 0x00801650 without a target): the spell's own
     // kind's half, no reach (measured: Auto Shot 5..35 with a 1.5 yard combat reach); none for a melee range.
     constexpr std::uint32_t kRangeMelee = 1;

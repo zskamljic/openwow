@@ -17,8 +17,7 @@ namespace {
 
 namespace schema = db::schema;
 
-constexpr std::uint32_t kAttrPassive = 0x40; // SPELL_ATTR0_PASSIVE: never on a bar, never cast
-constexpr std::uint32_t kEffectAttack = 78;  // SPELL_EFFECT_ATTACK
+constexpr std::uint32_t kEffectAttack = 78; // SPELL_EFFECT_ATTACK
 
 // The weapon or armour it needs worn (EquippedItem*), and its spell family.
 void readEquippedAndFamily(const db::RecordView& row, SpellInfo& info) {
@@ -206,7 +205,7 @@ const SpellInfo* Spellbook::find(std::uint32_t id) const {
     info.dmgClass = row->getUInt32(S::kDmgClass);
     info.schoolMask = row->getUInt32(S::kSchoolMask);
     info.visual = row->getUInt32(S::kSpellVisual0);
-    info.passive = (row->getUInt32(S::kAttributes) & kAttrPassive) != 0;
+    info.passive = (row->getUInt32(S::kAttributes) & kAttr0Passive) != 0;
     info.attack = row->getUInt32(S::kEffect0) == kEffectAttack;
     if (const auto properties = m_db.table<schema::SummonProperties>()) {
         const auto p = properties->get().find(row->getUInt32(S::kEffectMiscValueB0));
@@ -331,7 +330,8 @@ std::uint32_t rankNumber(std::string_view rank) {
 // orig: 0x00542030 leaves out Attributes 0x80 (hidden) and 0x20 (trade skills), AttributesEx4 0x8000, and the
 // companions and mounts (0x008009B0).
 bool inBook(const SpellInfo& info) {
-    return (info.attributes[0] & 0xA0u) == 0 && (info.attributes[4] & 0x8000u) == 0 && !info.companion;
+    return (info.attributes[0] & (kAttr0DoNotDisplay | kAttr0TradeSkill)) == 0 &&
+           (info.attributes[4] & kAttr4NotInSpellbook) == 0 && !info.companion;
 }
 
 // The spells in a tab (orig: 0x0053C8B0): by name, the rank's number, the rank's text.

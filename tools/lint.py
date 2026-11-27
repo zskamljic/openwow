@@ -118,6 +118,11 @@ RULES = [
     Rule("function-param", rx(r"\bconst\s+std::function<.*>\s*&"),
          "a synchronous callback parameter: use core::FunctionRef (ow/core/function_ref.hpp, see T-0499); keep "
          "std::function only when the callable is stored", dirs=("src",)),
+    Rule("spell-attr-literal",
+         rx(r"attributes\[[0-9]\]\s*&\s*(0x|[0-9])|constexpr\s.*\bkAttr[0-9]\w*\s*="),
+         "a Spell.dbc attribute bit by its number, or a second local name for one: use the single kAttr* "
+         "constant in ow/app/spellbook.hpp (see T-0540)", dirs=("src",),
+         exempt=("src/app/include/ow/app/spellbook.hpp",)),
     Rule("east-const", rx(r"(\b\w+|>)\s+const\s*[&*]"),
          "const goes on the left (`const T&`, `const auto*`), as everywhere else in the code (see T-0533)",
          dirs=("src", "tests")),

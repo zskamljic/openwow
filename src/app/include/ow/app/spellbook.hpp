@@ -38,14 +38,18 @@ enum class SpellTarget : std::uint8_t {
 };
 
 // Spell.dbc attribute bits the rules read (Attributes is word 0, AttributesEx word 1, ...).
-// Shared by spell_rules.cpp and spell_bar.cpp; every one is defined here and only here (T-0179, T-0269).
+// Shared by all of ow::app; every bit or mask is defined here and only here (T-0179, T-0269, T-0540).
+// The client function beside each new name is where the bit's use was checked.
 constexpr std::uint32_t kEffectSpellSummon = 28;  // SPELL_EFFECT_SUMMON
 constexpr std::uint32_t kAuraMounted = 78;        // SPELL_AURA_MOUNTED
 constexpr std::uint32_t kSummonSlotCompanion = 5; // SummonProperties' slot of a companion (a critter)
 constexpr std::uint32_t kAttr0Ranged = 0x00000002;
-constexpr std::uint32_t kAttr0AbilityOrTradeskill = 0x00000030; // either bit
-constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404;         // either of the two on-next-swing bits
-constexpr std::uint32_t kAttr0HeldItemOnly = 0x00000200;        // 0x0080C790: an item spell takes the wielded weapon
+constexpr std::uint32_t kAttr0Ability = 0x00000010;      // 0x00807F10: NOT_READY -> ERR_ABILITY_COOLDOWN
+constexpr std::uint32_t kAttr0TradeSkill = 0x00000020;   // 0x00542030: left out of the spellbook
+constexpr std::uint32_t kAttr0Passive = 0x00000040;      // 0x0053D580, 0x00542030: passive aura/spell
+constexpr std::uint32_t kAttr0DoNotDisplay = 0x00000080; // 0x00542030, 0x0074D3F0: hidden
+constexpr std::uint32_t kAttr0DoNotLog = 0x00000100;     // with 0x80: 0x0074D3F0's 0x180 hides a spell from the log
+constexpr std::uint32_t kAttr0HeldItemOnly = 0x00000200; // 0x0080C790: an item spell takes the wielded weapon
 constexpr std::uint32_t kAttr0NotShapeshift = 0x00010000;
 constexpr std::uint32_t kAttr0OnlyStealthed = 0x00020000;
 constexpr std::uint32_t kAttr0CastableWhileDead = 0x00800000;
@@ -53,25 +57,50 @@ constexpr std::uint32_t kAttr0CastableWhileMounted = 0x01000000;
 constexpr std::uint32_t kAttr0CooldownOnEvent = 0x02000000; // 0x00801220
 constexpr std::uint32_t kAttr0CastableWhileSitting = 0x08000000;
 constexpr std::uint32_t kAttr0NotInCombat = 0x10000000;
+// 0x0074D3F0 and 0x00751AD0 test both bits together.
+constexpr std::uint32_t kAttr0Hidden = kAttr0DoNotDisplay | kAttr0DoNotLog;
+// 0x0071AD20 skips cast-speed scaling for either bit; 0x00807F10 names a NOT_READY refusal with 0x10.
+constexpr std::uint32_t kAttr0AbilityOrTradeskill = kAttr0Ability | kAttr0TradeSkill;
+// 0x00805D70 keeps the unscaled GCD for an ability or a ranged attack.
+constexpr std::uint32_t kAttr0AbilityOrRanged = kAttr0Ability | kAttr0Ranged;
+constexpr std::uint32_t kAttr0OnNextSwing = 0x00000404; // either of the two on-next-swing bits
 constexpr std::uint32_t kAttr1DismissPet = 0x00000001;
-constexpr std::uint32_t kAttr1Channeled = 0x00000044; // either channel bit
+constexpr std::uint32_t kAttr1Channeled = 0x00000044;       // either channel bit
+constexpr std::uint32_t kAttr1HiddenOnAuraBar = 0x10000000; // 0x0053D580: aura not shown on the bar
+constexpr std::uint32_t kAttr1ChannelNamed = 0x20000000;    // 0x00612090: UnitChannelInfo names the spell
 constexpr std::uint32_t kAttr2CanTargetDead = 0x00000001;
 constexpr std::uint32_t kAuraModShapeshift = 36;          // EffectApplyAuraName: SPELL_AURA_MOD_SHAPESHIFT
 constexpr std::uint32_t kAttr2NotOnFormsBar = 0x00000002; // 0x00542030 leaves it off the forms bar
 constexpr std::uint32_t kAttr2OnFormsBar = 0x00000010;    // 0x00542030 puts it there: auras, presences
-constexpr std::uint32_t kAttr2MoveWhileCasting = 0x00000020;
+// 0x00800A00 starts an auto-repeat spell with 0x20; the same bit permits moving while casting
+// (docs/re/spell-rules.md).
+constexpr std::uint32_t kAttr2AutoRepeat = 0x00000020;
+constexpr std::uint32_t kAttr2MoveWhileCasting = kAttr2AutoRepeat;
 constexpr std::uint32_t kAttr2NotRangedCooldown = 0x00020000;
 constexpr std::uint32_t kAttr2NoShapeshiftNeeded = 0x00080000;
 constexpr std::uint32_t kAttr3MainHand = 0x00000400;
+constexpr std::uint32_t kAttr3NotRaidHelpful = 0x00004000;   // 0x0053D8A0: not helpful in the raid list
+constexpr std::uint32_t kAttr3CancelOnNotReady = 0x00400000; // 0x00808200: cancel a shooting spell
 constexpr std::uint32_t kAttr3OffHand = 0x01000000;
 constexpr std::uint32_t kAttr3NoSpellMods = 0x20000000;
+constexpr std::uint32_t kAttr4HiddenInLog = 0x00000001;      // 0x0074D3F0
+constexpr std::uint32_t kAttr4PetCastByClient = 0x00000020;  // 0x005D4210: cast through the pet
+constexpr std::uint32_t kAttr4NotStealable = 0x00000040;     // 0x0053D680
+constexpr std::uint32_t kAttr4NoSource = 0x00002000;         // 0x00750400: no source in the log entry
+constexpr std::uint32_t kAttr4NotInSpellbook = 0x00008000;   // 0x00542030
+constexpr std::uint32_t kAttr4RangedAutoAttack = 0x01000000; // 0x00BE5D84: auto ranged combat spell
 constexpr std::uint32_t kAttr5NoReagentWhilePrep = 0x00000002;
 constexpr std::uint32_t kAttr5UsableWhileStunned = 0x00000008;
 constexpr std::uint32_t kAttr5UsableWhileFeared = 0x00020000;
 constexpr std::uint32_t kAttr5UsableWhileConfused = 0x00040000;
+// 0x0053D580 hides the aura from its own caster with 0x08000000, from others with 0x10000000.
+constexpr std::uint32_t kAttr5NotShownSelfCast = 0x08000000;
+constexpr std::uint32_t kAttr5NotShownOtherCast = 0x10000000;
+constexpr std::uint32_t kAttr6AuraCasterOnly = 0x00100000; // 0x0053D580: only its caster or the pet sees it
 constexpr std::uint32_t kAttr6CanTargetUntargetable = 0x01000000;
 constexpr std::uint32_t kAttr6NoCategoryCooldownMods = 0x80000000;
 constexpr std::uint32_t kAttr7UsableWhileControlLost = 0x00100000; // the bit 0x00739650 tests with each one
+constexpr std::uint32_t kAttr7Consolidate = 0x10000000;            // 0x006147C0: UnitAura's shouldConsolidate
 
 // A TotemCategory.dbc row: a kind of tool (a skinning knife, an earth totem, a runed rod). A spell needing one is
 // satisfied by carried items of the same type whose masks together cover its mask (orig: 0x007548F0 ->

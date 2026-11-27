@@ -530,14 +530,13 @@ std::pair<std::uint32_t, std::uint32_t> SpellBar::cooldownWindow(const client::S
 
 // orig: the GCD part of FUN_00805D70 @ 0x00805D70 (and 0x00805E00). An ordinary casting-speed modifier scales the
 // modified 1500 ms of the global cooldown, rounded with the 0.5 float at 0x00AF523C and clamped to 1000..1500.
-// Melee/ranged damage-class spells and abilities (Attributes byte 0 & 0x12) keep the unscaled value.
+// Melee/ranged damage-class spells and abilities (the ability or ranged bits) keep the unscaled value.
 std::uint32_t SpellBar::petGlobalCooldown(const client::Session& session, const SpellInfo& info, const UnitState& me) {
     const std::uint32_t base = globalCooldown(info, me);
     constexpr std::uint32_t kGcdCategory = 0x85;
     constexpr std::uint32_t kGcdMs = 1500;
-    constexpr std::uint32_t kAttrAbilityOrTrade = 0x12;
     if (info.gcdCategory != kGcdCategory || info.gcd != kGcdMs || info.dmgClass == 2 || info.dmgClass == 3 ||
-        (info.attributes[0] & kAttrAbilityOrTrade) != 0) {
+        (info.attributes[0] & kAttr0AbilityOrRanged) != 0) {
         return base;
     }
     float speed = 1.0f;
@@ -650,7 +649,6 @@ std::string SpellBar::refusal(std::uint8_t result, const SpellInfo& spell) const
     // orig: 0x00807F10 (the game error a refusal shows): what is not ready, by the spell's Category (4 and 9 a
     // potion, 10 and 11 food), else an item or, for NOT_READY, an ability (Attributes 0x10) or a spell.
     if (result == cr::NotReady || result == cr::ItemNotReady) {
-        constexpr std::uint32_t kAttr0Ability = 0x10;
         switch (spell.category) {
         case 4:
         case 9: return m_book.text("ERR_POTION_COOLDOWN");
@@ -1131,14 +1129,13 @@ std::optional<Trajectory> SpellBar::trajectory(const client::Session& session, c
 // ground spell of the pet waits for no place here (logged).
 bool SpellBar::castPetSpell(client::Session& session, const world::PlayerController* player, std::size_t slot,
                             const Target& target) {
-    constexpr std::uint32_t kAttr4CastByClient = 0x20;
     const auto& pet = session.pet();
     if (!pet || slot >= pet->actions.size() || !net::isPetSpellAction(pet->actions.at(slot))) {
         return false;
     }
     const auto* info = m_book.find(net::petActionId(pet->actions.at(slot)));
     const bool driven = pet->pet != 0 && pet->pet == session.activeMover() && pet->pet != session.playerGuid();
-    if (info == nullptr || (!driven && (info->attributes[4] & kAttr4CastByClient) == 0)) {
+    if (info == nullptr || (!driven && (info->attributes[4] & kAttr4PetCastByClient) == 0)) {
         return false;
     }
     if (info->wantsLocation()) {
@@ -1207,7 +1204,6 @@ void SpellBar::send(client::Session& session, const world::PlayerController* pla
     // orig: the end of Spell_C_CastSpell 0x0080CCE0: an auto-repeat spell (AttributesEx2 0x20) of ours starts shooting
     // (0x00800A00); any other cast stops a wand's Shoot (the auto-repeat spell needs a weapon, class 2, of subclass
     // bit 19).
-    constexpr std::uint32_t kAttr2AutoRepeat = 0x20;
     constexpr std::int32_t kWeapon = 2;
     constexpr std::uint32_t kWandMask = 0x80000;
     if ((info.attributes[2] & kAttr2AutoRepeat) != 0) {
@@ -1225,7 +1221,6 @@ void SpellBar::send(client::Session& session, const world::PlayerController* pla
 // through while it waits to switch to ranged combat (0x00D397CC), which we don't keep.
 void SpellBar::refusedAutoRepeat(client::Session& session, std::uint32_t spellId, std::uint8_t result) {
     namespace cr = net::cast_result;
-    constexpr std::uint32_t kAttr3CancelOnNotReady = 0x400000;
     constexpr std::uint8_t kDontReport = 0x1B;
     const std::uint32_t shooting = session.autoRepeat();
     if (shooting == 0) {
@@ -1875,7 +1870,6 @@ std::optional<bool> SpellBar::inRange(const client::Session& session, std::uint3
 }
 
 std::uint32_t SpellBar::rangedAutoAttack(const client::Session& session) const {
-    constexpr std::uint32_t kAttr4RangedAutoAttack = 0x1000000;
     std::uint32_t found = 0;
     for (const std::uint32_t id : session.spells().known()) {
         if (const SpellInfo* info = m_book.find(id);

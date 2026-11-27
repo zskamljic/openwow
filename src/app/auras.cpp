@@ -133,19 +133,19 @@ bool auraShown(const AuraContext& ctx, const client::Aura& aura) {
         return false;
     }
     const auto& attr = info->attributes;
-    if ((attr[0] & 0x80u) != 0 || (attr[1] & 0x10000000u) != 0) {
+    if ((attr[0] & kAttr0DoNotDisplay) != 0 || (attr[1] & kAttr1HiddenOnAuraBar) != 0) {
         return false; // hidden on the client; not shown in the aura bar
     }
-    if ((attr[0] & 0x40u) != 0 && !anyOf(info->effect, areaAuraEffect)) {
+    if ((attr[0] & kAttr0Passive) != 0 && !anyOf(info->effect, areaAuraEffect)) {
         return false; // a passive, unless it is an area aura
     }
-    // AttributesEx5: not shown when the unit cast it on itself (0x08000000), or when another did (0x10000000).
+    // AttributesEx5: hidden from the aura bar of its own caster, or of others, respectively.
     const bool selfCast = (aura.slot.flags & net::aura_flag::NotCaster) != 0;
-    if ((attr[5] & (selfCast ? 0x08000000u : 0x10000000u)) != 0) {
+    if ((attr[5] & (selfCast ? kAttr5NotShownSelfCast : kAttr5NotShownOtherCast)) != 0) {
         return false;
     }
-    // AttributesEx6 0x00100000: only its caster sees it - the player or the pet.
-    if ((attr[6] & 0x00100000u) != 0 &&
+    // AttributesEx6: only its caster sees it - the player or the pet.
+    if ((attr[6] & kAttr6AuraCasterOnly) != 0 &&
         (aura.slot.caster == 0 || (aura.slot.caster != ctx.player && aura.slot.caster != ctx.pet))) {
         return false;
     }
@@ -166,8 +166,8 @@ bool auraForRaid(const AuraContext& ctx, const client::Aura& aura) {
     if (!helpful(aura)) {
         return std::ranges::find(ctx.lists->dispels, info->dispel) != ctx.lists->dispels.end();
     }
-    return inBooks(ctx, info->id) && (info->attributes[3] & 0x4000u) == 0 && info->implicitTargetA[0] != kTargetSelf &&
-           !anyOf(info->effect, areaAuraEffect);
+    return inBooks(ctx, info->id) && (info->attributes[3] & kAttr3NotRaidHelpful) == 0 &&
+           info->implicitTargetA[0] != kTargetSelf && !anyOf(info->effect, areaAuraEffect);
 }
 
 bool auraMine(const AuraContext& ctx, const client::Aura& aura) {
@@ -201,7 +201,7 @@ bool auraOurs(const AuraContext& ctx, const client::Aura& aura) {
 
 bool auraStealable(const AuraContext& ctx, const client::Aura& aura) {
     const SpellInfo* info = ctx.spell(aura.slot.spellId);
-    if (info == nullptr || ctx.lists->stealMask == 0 || !helpful(aura) || (info->attributes[0] & 0x40u) != 0) {
+    if (info == nullptr || ctx.lists->stealMask == 0 || !helpful(aura) || (info->attributes[0] & kAttr0Passive) != 0) {
         return false;
     }
     for (std::size_t e = 0; e < info->effect.size(); ++e) {
@@ -210,7 +210,7 @@ bool auraStealable(const AuraContext& ctx, const client::Aura& aura) {
         }
     }
     // AttributesEx 0x44: channelled; AttributesEx4 0x40: cannot be stolen.
-    if ((info->attributes[1] & 0x44u) != 0 || (info->attributes[4] & 0x40u) != 0) {
+    if ((info->attributes[1] & kAttr1Channeled) != 0 || (info->attributes[4] & kAttr4NotStealable) != 0) {
         return false;
     }
     return ((1u << (info->dispel & 31u)) & ctx.lists->stealMask) != 0;
