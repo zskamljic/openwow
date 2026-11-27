@@ -135,9 +135,10 @@ struct WorldUi {
     std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
     std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
     mutable ow::app::MinimapPois pois;        // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
-    float since = 0.0f;                       // when it came up: a test script counts from there
-    ow::sound::SoundSystem* sound = nullptr;  // what FrameXML's PlaySound and friends play through
-    ow::app::HeldKeys held;                   // the movement keys a test script holds (hold/unhold)
+    mutable std::optional<ow::app::MinimapView> minimap; // reused across frames, filled in place (T-0537)
+    float since = 0.0f;                                  // when it came up: a test script counts from there
+    ow::sound::SoundSystem* sound = nullptr;             // what FrameXML's PlaySound and friends play through
+    ow::app::HeldKeys held;                              // the movement keys a test script holds (hold/unhold)
 
     // The HUD now; FrameXML once the player's object is in (framesReady). False (logged) when the HUD cannot be made.
     bool start(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,
@@ -509,31 +510,35 @@ struct HudView {
     ow::app::GameUi* frames = nullptr; // FrameXML, over everything
     ow::client::Session* session = nullptr;
     const ow::app::ObjectPresenter* presenter = nullptr;
-    const ow::db::Database* db = nullptr;     // the minimap's party members (AreaTable)
-    ow::app::MinimapPois* pois = nullptr;     // the minimap's static POIs (AreaPOI)
-    const ow::app::HudWorld* world = nullptr; // the tracked objects' reaction and creature type
+    const ow::db::Database* db = nullptr;                   // the minimap's party members (AreaTable)
+    ow::app::MinimapPois* pois = nullptr;                   // the minimap's static POIs (AreaPOI)
+    const ow::app::HudWorld* world = nullptr;               // the tracked objects' reaction and creature type
+    std::optional<ow::app::MinimapView>* minimap = nullptr; // the view kept across frames (T-0537)
 };
 
-// The minimap's view this frame: where the player is, the light, and what goes on it (T-0425, T-0516, T-0527).
-std::optional<ow::app::MinimapView> minimapView(const HudView& hud, const ow::world::World& world,
-                                                const ow::world::PlayerController* player) {
-    if (player == nullptr) {
-        return std::nullopt;
+// Fill the minimap's view this frame: where the player is, the light, and what goes on it (T-0425, T-0516, T-0527).
+// The view and all three of its vectors outlive the frame (T-0537): only their contents change, never their storage.
+const ow::app::MinimapView* updateMinimapView(const HudView& hud, const ow::world::World& world,
+                                              const ow::world::PlayerController* player) {
+    if (player == nullptr || hud.minimap == nullptr) {
+        return nullptr;
     }
+    if (!hud.minimap->has_value()) {
+        hud.minimap->emplace();
+    }
+    ow::app::MinimapView& view = **hud.minimap;
     const ow::world::LightState& light = world.drawnLight();
-    ow::app::MinimapView view{
-        .mapDirectory = world.mapDirectory(),
-        .position = player->position(),
-        .facing = player->orientation(),
-        .ambient = light.color(ow::world::LightColor::Ambient),
-        .direct = light.color(ow::world::LightColor::Direct),
-        .blips = {},
-        .pois = {},
-        .indoors = false,
-        .indoorRadius = 0.0f,
-        .indoorTiles = {},
-        .trackedBlips = {},
-    };
+    view.mapDirectory = world.mapDirectory();
+    view.position = player->position();
+    view.facing = player->orientation();
+    view.ambient = light.color(ow::world::LightColor::Ambient);
+    view.direct = light.color(ow::world::LightColor::Direct);
+    view.blips.clear();
+    view.pois = {};
+    view.indoors = false;
+    view.indoorRadius = 0.0f;
+    view.indoorTiles.clear();
+    view.trackedBlips.clear();
     // Indoors (T-0528; orig: Minimap_PlaceTiles 0x007F5BA0): standing in an interior WMO group, the WMO's own tiles at
     // the minimapInsideZoom radius.
     if (hud.frames != nullptr) {
@@ -544,10 +549,10 @@ std::optional<ow::app::MinimapView> minimapView(const HudView& hud, const ow::wo
         view.indoorRadius = inside;
     }
     if (hud.session == nullptr) {
-        return view;
+        return &view;
     }
     // Party members: in sight or from their stats packets.
-    view.blips = ow::app::partyMinimapBlips(*hud.session, hud.db, hud.session->now());
+    ow::app::partyMinimapBlips(*hud.session, hud.db, hud.session->now(), view.blips);
     if (hud.pois != nullptr) { // AreaPOI's static POIs of our map, our corpse, the spirit healer
         view.pois = hud.pois->update(hud.db, hud.session->mapId(), hud.session->worldStateInfo().states,
                                      ow::app::minimapDynamicPois(*hud.session));
@@ -555,7 +560,7 @@ std::optional<ow::app::MinimapView> minimapView(const HudView& hud, const ow::wo
     if (hud.world != nullptr) { // tracked resources, creatures and quest givers
         ow::app::trackedMinimapBlips(*hud.session, *hud.world, hud.db, view.trackedBlips);
     }
-    return view;
+    return &view;
 }
 
 // Draws the frame: the world (and the HUD), or nothing before there is one.
@@ -572,8 +577,7 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
                 hud.hud->draw(frame, *hud.session, *world, *hud.presenter, camera);
             }
             if (hud.frames != nullptr) {
-                const auto view = minimapView(hud, *world, player);
-                hud.frames->setMinimapView(view);
+                hud.frames->setMinimapView(updateMinimapView(hud, *world, player));
                 hud.frames->draw(frame);
             }
         };
@@ -601,6 +605,7 @@ std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Sce
                       .db = &db,
                       .pois = &ui.pois,
                       .world = ui.world.get(),
+                      .minimap = &ui.minimap,
                   });
 }
 

@@ -369,10 +369,12 @@ TEST_CASE("app: the minimap's party members, in sight or from their stats (T-051
     // AreaTable row of its zone on our map (no database here: left out), as the client needs its continent.
     SessionFixture f;
     f.deliver(opcode::SMSG_GROUP_LIST, groupList(0x45, 1, {wire("Owbot", 1002, 1, 0, 0, 0)}, 1002));
-    CHECK(ow::app::partyMinimapBlips(f.session(), nullptr, f.session().now()).empty());
+    std::vector<ow::ui::MinimapBlip> blips;
+    ow::app::partyMinimapBlips(f.session(), nullptr, f.session().now(), blips);
+    CHECK(blips.empty());
     // 1 warrior (UNIT_FIELD_BYTES_0 byte 1): PartyRaidBlips cell 0. Players are units too (T-0425 had only Unit).
     f.create(1002, ow::net::ObjectTypeId::Player, {{ow::net::uf::UNIT_FIELD_BYTES_0, 1u << 8}});
-    const auto blips = ow::app::partyMinimapBlips(f.session(), nullptr, f.session().now());
+    ow::app::partyMinimapBlips(f.session(), nullptr, f.session().now(), blips);
     REQUIRE(blips.size() == 1);
     CHECK(blips[0].icon == 0);
     CHECK(blips[0].name == "Owbot");

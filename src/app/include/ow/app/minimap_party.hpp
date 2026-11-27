@@ -22,7 +22,8 @@ namespace ow::app {
 // with the class from the name cache. Members beyond 0.8 radii are drawn as ring arrows by MinimapMap (T-0493). Not
 // done: the raid records (0x00BF8398) and the vehicle-passenger skips. `db` may be null (no AreaTable: out of sight
 // members are left out).
-[[nodiscard]] std::vector<ui::MinimapBlip> partyMinimapBlips(client::Session& session, const db::Database* db,
-                                                             std::uint32_t now);
+// `out` is cleared and refilled so its capacity survives between frames (T-0537).
+void partyMinimapBlips(client::Session& session, const db::Database* db, std::uint32_t now,
+                       std::vector<ui::MinimapBlip>& out);
 
 } // namespace ow::app

@@ -133,7 +133,7 @@ bool tracksResource(client::Session& session, const ui::GameWorld& world, const 
 
 // The unit branch of 0x0057F7F0 (types 9 and 0x19; a party or raid member is the party blips', 0x005129F0/0x00512A00).
 std::optional<int> unitCell(const client::Session& session, const ui::GameWorld& world, const db::Database* db,
-                            const object::Object& me, const object::Object& unit) {
+                            const object::Object& me, const object::Object& unit, int ourTeam) {
     const std::uint64_t ours = session.playerGuid();
     const std::uint64_t charmer = unit.u64(uf::UNIT_FIELD_CHARMEDBY);
     if ((charmer != 0 ? charmer : unit.u64(uf::UNIT_FIELD_SUMMONEDBY)) == ours) {
@@ -156,7 +156,7 @@ std::optional<int> unitCell(const client::Session& session, const ui::GameWorld&
         if (world.canAttack(me, unit)) {
             return kCellCreatureHostilePlayer;
         }
-        return team(db, unit) == team(db, me) ? kCellCreatureOurTeam : kCellCreatureOtherTeam;
+        return team(db, unit) == ourTeam ? kCellCreatureOurTeam : kCellCreatureOtherTeam;
     }
     const int reaction = world.reaction(unit, me);
     if (reaction >= 4) {
@@ -171,7 +171,7 @@ std::optional<int> unitCell(const client::Session& session, const ui::GameWorld&
 // the transport and indoor-group split into the dimmed source 1 (0x0077F090 / 0x0077F160), and the vehicles the
 // draw adds itself.
 std::optional<int> trackedObjectCell(client::Session& session, const ui::GameWorld& world, const db::Database* db,
-                                     const object::Object& me, const object::Object& o,
+                                     const object::Object& me, const object::Object& o, int ourTeam,
                                      std::span<const net::PartyMember> party,
                                      const std::optional<ui::GameWorld::TrackingSelection>& tracking) {
     const std::uint8_t status = session.questGiverStatus(o.guid());
@@ -205,7 +205,7 @@ std::optional<int> trackedObjectCell(client::Session& session, const ui::GameWor
         // orig: 0x0071ACF0 - NPC tracking marks a unit whose NPC flags match the selected record.
         return kCellCreatureFriendly;
     }
-    return unitCell(session, world, db, me, o);
+    return unitCell(session, world, db, me, o, ourTeam);
 }
 
 } // namespace
@@ -219,11 +219,13 @@ void trackedMinimapBlips(client::Session& session, const ui::GameWorld& world, c
     }
     const auto tracking = world.trackingSelection();
     const auto party = world.partyMembers();
+    // Our race and faction are the same for every blip: read the two DBCs once, not once per tracked player.
+    const int ourTeam = team(db, *me);
     session.objects().forEach([&](const object::Object& o) {
         if (o.guid() == me->guid()) {
             return;
         }
-        const auto cell = trackedObjectCell(session, world, db, *me, o, party, tracking);
+        const auto cell = trackedObjectCell(session, world, db, *me, o, ourTeam, party, tracking);
         if (!cell) {
             return;
         }

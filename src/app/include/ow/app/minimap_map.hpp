@@ -12,11 +12,9 @@
 #include "ow/world/wmo_minimap.hpp"
 
 #include <array>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -62,10 +60,11 @@ public:
     // load, 0x007F6540); without it no tile is drawn.
     MinimapMap(const gx::Device& device, const vfs::FileSystem& fs, ui::Draw2d& draw);
 
-    // This frame's view, before the UI is drawn; nullopt draws no map (no player yet).
-    void setView(std::optional<MinimapView> view) { m_view = std::move(view); }
-    [[nodiscard]] const MinimapView* view() const noexcept { return m_view ? &*m_view : nullptr; }
-    [[nodiscard]] float facing() const { return m_view ? m_view->facing : 0.0f; }
+    // This frame's view, before the UI is drawn; nullptr draws no map (no player yet). The host owns it and keeps
+    // it alive until the next setView, so its vectors can be refilled instead of copied every frame.
+    void setView(const MinimapView* view) noexcept { m_view = view; }
+    [[nodiscard]] const MinimapView* view() const noexcept { return m_view; }
+    [[nodiscard]] float facing() const { return m_view != nullptr ? m_view->facing : 0.0f; }
     // Draws the map of `item` (a DrawItem::minimap) into `pixels`, at `zoom`, through `mask`, then the arrow from
     // `playerTexture` (both images from `masks`), turned with `facing`.
     void paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
@@ -89,7 +88,7 @@ private:
     ui::Draw2d* m_draw;
     ui::MinimapTextures m_textures;
     std::array<Slot, 4> m_slots;
-    std::optional<MinimapView> m_view;
+    const MinimapView* m_view = nullptr; // non-owning; filled in place by the host (T-0537)
     // The indoor map (orig: 0x00581290 into the 256x256 MinimapRenderTarget, shown by 0x00581740): each tile's quad
     // through the mask, untinted, the half-texel-inset UVs of 0x0057E7F0.
     void paintIndoorTiles(const MinimapView& view, const ui::Rect& pixels, float radius, float alpha, float facing,

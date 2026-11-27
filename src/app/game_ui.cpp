@@ -2166,14 +2166,14 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     return gameUi;
 }
 
-void GameUi::setMinimapView(std::optional<MinimapView> view) {
+void GameUi::setMinimapView(const MinimapView* view) {
     auto& minimap = m_ui->script().environment().minimap;
-    const bool indoors = view.has_value() && view->indoors;
+    const bool indoors = view != nullptr && view->indoors;
     if (indoors != minimap.indoors) {
         minimap.indoors = indoors;
         m_ui->script().fireEvent("MINIMAP_UPDATE_ZOOM");
     }
-    m_minimap.setView(std::move(view));
+    m_minimap.setView(view);
 }
 
 int GameUi::minimapInsideZoom() const { return m_ui->script().environment().minimap.insideZoom; }

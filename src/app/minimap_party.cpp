@@ -10,9 +10,10 @@
 
 namespace ow::app {
 
-std::vector<ui::MinimapBlip> partyMinimapBlips(client::Session& session, const db::Database* db, std::uint32_t now) {
+void partyMinimapBlips(client::Session& session, const db::Database* db, std::uint32_t now,
+                       std::vector<ui::MinimapBlip>& out) {
     namespace ms = net::member_stat;
-    std::vector<ui::MinimapBlip> blips;
+    out.clear();
     const auto areas = db != nullptr ? db->table<db::schema::AreaTable>() : std::unexpected(std::string());
     for (const net::PartyMember& member : session.partyMembers()) {
         if (member.empty() || member.guid == session.playerGuid()) {
@@ -20,7 +21,7 @@ std::vector<ui::MinimapBlip> partyMinimapBlips(client::Session& session, const d
         }
         if (const auto* object = session.objects().find(member.guid); object != nullptr && object::isUnit(*object)) {
             const auto at = object->estimate(now).position;
-            blips.push_back(ui::MinimapBlip{
+            out.push_back(ui::MinimapBlip{
                 .world = {at.x, at.y},
                 .icon = ui::minimapPartyBlipIcon(object->byte(net::uf::UNIT_FIELD_BYTES_0, 1)),
                 // The client reads the name from the blip record's guids (0x0057C720); the group packet's name stays
@@ -39,13 +40,12 @@ std::vector<ui::MinimapBlip> partyMinimapBlips(client::Session& session, const d
             continue;
         }
         const auto* name = session.playerName(member.guid);
-        blips.push_back(ui::MinimapBlip{
+        out.push_back(ui::MinimapBlip{
             .world = {static_cast<double>(stats->x), static_cast<double>(stats->y)},
             .icon = ui::minimapPartyBlipIcon(name != nullptr && name->found ? name->cls : 0),
             .name = member.name,
         });
     }
-    return blips;
 }
 
 } // namespace ow::app
