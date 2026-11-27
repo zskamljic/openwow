@@ -134,11 +134,11 @@ struct WorldUi {
     std::unique_ptr<ow::app::Hud> hud;
     std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
     std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
-    ow::app::MinimapPois pois;        // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
+    ow::app::MinimapPois pois;                // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
     std::optional<ow::app::MinimapView> minimap; // reused across frames, filled in place (T-0537)
-    float since = 0.0f;                                  // when it came up: a test script counts from there
-    ow::sound::SoundSystem* sound = nullptr;             // what FrameXML's PlaySound and friends play through
-    ow::app::HeldKeys held;                              // the movement keys a test script holds (hold/unhold)
+    float since = 0.0f;                          // when it came up: a test script counts from there
+    ow::sound::SoundSystem* sound = nullptr;     // what FrameXML's PlaySound and friends play through
+    ow::app::HeldKeys held;                      // the movement keys a test script holds (hold/unhold)
 
     // The HUD now; FrameXML once the player's object is in (framesReady). False (logged) when the HUD cannot be made.
     bool start(SDL_Window* window, const ow::gx::Renderer& gpu, const ow::vfs::FileSystem& fs,

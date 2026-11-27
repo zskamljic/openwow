@@ -1138,7 +1138,7 @@ TEST_CASE("session: a mount change-and-back with no query in between releases th
     s.cancelMountAura();
     REQUIRE(s.mountDisplay(*self) == 0);
 
-    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 0}}); // server's answer
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 0}});    // server's answer
     f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}}); // mounted again, still unasked
     CHECK(s.mountDisplay(*self) == 2404); // the later 2404 is a real mount, not the hidden one
 
