@@ -106,7 +106,7 @@ public:
         bool disabled = false; // the effect's CVar is 0: no effect at all (out = scene)
         gx::NetherParams nether;
         gx::SpecialParams special;
-        void apply(gx::GlowParams& params) const;
+        void apply(gx::FfxParams& params) const;
     };
     [[nodiscard]] const FrameEffect& frameEffect() const { return m_frameEffect; }
     // The two attack animations our own model can swing with (M2Renderer::unitSwingAnimations);

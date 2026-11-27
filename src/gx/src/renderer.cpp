@@ -355,7 +355,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
         cmd.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &depthBarrier});
     }
 
-    GlowParams glow; // filled in by the scene's record callback
+    FfxParams effect; // filled in by the scene's record callback
     auto clear = m_options.clearColor;
     if (!record) {
         clear[1] += 0.05f * (0.5f + 0.5f * std::sin(time * 0.5f)); // test scene: pulsing, so a frozen frame shows
@@ -387,7 +387,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             return; // nothing to apply: the pass goes on
         }
         cmd.endRendering();
-        m_glow->record(cmd, *m_swapchain->view(imageIndex), glow);
+        m_glow->record(cmd, *m_swapchain->view(imageIndex), effect);
         beginPass(cmd,
                   {
                       .color = *m_swapchain->view(imageIndex),
@@ -404,7 +404,7 @@ std::expected<void, std::string> Renderer::renderFrame(float time, const RecordF
             .extent = extent,
             .frameSlot = static_cast<std::uint32_t>(m_frameIndex % kFramesInFlight),
             .time = time,
-            .glow = &glow,
+            .glow = &effect,
             .endScene = &endScene,
         });
     } else {

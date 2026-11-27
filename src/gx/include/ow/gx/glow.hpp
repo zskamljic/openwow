@@ -59,13 +59,51 @@ inline constexpr std::uint32_t kSpecialNoiseSize = 256;
 // One sample of that noise (0x00985580 with 5 octaves), for the tests.
 [[nodiscard]] float specialNoiseValue(float x, float y);
 
+// EffectGlow's own parameters (orig: 0x008BFDE0): the zone's LightParams glow (also the death pass's blur^2 weight)
+// and the drunk blur's lerp. The other effects have their own structs above; the client keeps one effect object per
+// effect, not one object with all four effects' fields.
 struct GlowParams {
-    float glow = 0.0f;       // LightParams glow of the zone (0 = no glow); the death pass's blur^2 weight too
-    float blurAmount = 0.0f; // lerp of the whole frame towards the blur (the drunk effect; not in the death pass)
-    ScreenEffect effect = ScreenEffect::Glow;
-    NetherParams nether;   // ScreenEffect::NetherWorld only
-    SpecialParams special; // ScreenEffect::Special only
+    float glow = 0.0f;
+    float blurAmount = 0.0f;
 };
+
+// Which effect is active and that effect's parameters (orig: FFX_SetActiveEffect 0x008C02E0, *0x00D45780). The
+// frame still passes one aggregate so callers do not have to know which effect the player's row selected.
+struct FfxParams {
+    ScreenEffect effect = ScreenEffect::Glow;
+    GlowParams glow;
+    NetherParams nether;
+    SpecialParams special;
+};
+
+// Pure pass parameters shared by the recording code and its tests: these are the exact values pushed into the
+// shaders, so keeping them identical across the split is the no-behaviour-change evidence.
+namespace detail {
+
+struct CompositePlan {
+    float glow;
+    float blurAmount;
+};
+[[nodiscard]] CompositePlan compositePlan(ScreenEffect effect, const GlowParams& glow, const NetherParams& nether);
+
+struct NetherBlurPlan {
+    std::array<std::uint32_t, 12> grid;
+    std::array<float, 2> step;
+    float baseAngle;
+};
+[[nodiscard]] NetherBlurPlan netherBlurPlan(const NetherParams& nether, std::uint32_t width, std::uint32_t height);
+
+struct SpecialPlan {
+    std::array<float, 4> color;
+    std::uint32_t noiseRow;
+    float decay;
+    float desaturate;
+    float brighten;
+    std::array<float, 2> fogTexel;
+};
+[[nodiscard]] SpecialPlan specialPlan(const SpecialParams& special, std::uint32_t fogWidth, std::uint32_t fogHeight);
+
+} // namespace detail
 
 class Glow {
 public:
@@ -80,7 +118,7 @@ public:
     // world's two blurs and its combine. Expects the scene image in
     // colour-attachment layout with the scene written, and `target` in colour-attachment layout; leaves the scene image
     // in shader-read layout and `target` written. The special effect's fog image carries over from frame to frame.
-    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const GlowParams& params);
+    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxParams& params);
 
 private:
     Glow() = default;

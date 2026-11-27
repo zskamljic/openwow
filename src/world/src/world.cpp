@@ -1214,7 +1214,7 @@ void World::draw(const gx::FrameContext& frame, const Camera& viewCamera) {
     u.sunDirection = glm::vec4(light.sunDirection, 0);
     u.lightDirection = glm::vec4(light.lightDirection, 0);
     if (frame.glow != nullptr) {
-        frame.glow->glow = light.glow;
+        frame.glow->glow.glow = light.glow;
     }
     u.directColor = glm::vec4(light.color(LightColor::Direct), 0);
     u.ambientColor = glm::vec4(light.color(LightColor::Ambient), 0);

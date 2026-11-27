@@ -377,11 +377,10 @@ void GlueModelScene::draw(const gx::FrameContext& frame, const vk::Rect2D& area,
         constexpr float kGhostGlow = 0.15f;
         if (cvars.getInt("ffxDeath").value_or(1) != 0) {
             frame.glow->effect = gx::ScreenEffect::Death;
-            frame.glow->glow = kGhostGlow;
+            frame.glow->glow.glow = kGhostGlow;
         } else {
             frame.glow->effect = gx::ScreenEffect::Glow;
-            frame.glow->glow = 0.0f; // out = scene
-            frame.glow->blurAmount = 0.0f;
+            frame.glow->glow = {}; // out = scene
         }
     }
     (*frame.endScene)();

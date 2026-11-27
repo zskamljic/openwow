@@ -173,6 +173,47 @@ float specialNoiseValue(float x, float y) {
     return sum;
 }
 
+namespace detail {
+
+CompositePlan compositePlan(ScreenEffect effect, const GlowParams& glow, const NetherParams& nether) {
+    switch (effect) {
+    case ScreenEffect::NetherWorld:
+        // PassNetherCombine's alpha sits in the composite push's glow slot (0x007E8C80).
+        return {.glow = nether.alpha, .blurAmount = 0.0f};
+    case ScreenEffect::Glow:
+    case ScreenEffect::Death:
+    case ScreenEffect::Special:
+        // The death shader ignores blurAmount, but the original still pushes the frame's value for both passes.
+        return {.glow = glow.glow, .blurAmount = glow.blurAmount};
+    }
+    return {.glow = glow.glow, .blurAmount = glow.blurAmount};
+}
+
+NetherBlurPlan netherBlurPlan(const NetherParams& nether, std::uint32_t width, std::uint32_t height) {
+    return {
+        .grid = nether.grid,
+        .step =
+            {
+                kNetherTapPixels / static_cast<float>(width),
+                kNetherTapPixels / static_cast<float>(height),
+            },
+        .baseAngle = nether.baseAngle,
+    };
+}
+
+SpecialPlan specialPlan(const SpecialParams& special, std::uint32_t fogWidth, std::uint32_t fogHeight) {
+    return {
+        .color = special.color,
+        .noiseRow = special.noiseRow,
+        .decay = special.decay,
+        .desaturate = special.desaturate,
+        .brighten = special.brighten,
+        .fogTexel = {1.0f / static_cast<float>(fogWidth), 1.0f / static_cast<float>(fogHeight)},
+    };
+}
+
+} // namespace detail
+
 // orig: 0x007E8E40 (the noise texture's fill callback, set by EffectSpecial_Construct 0x007EA5F0)
 std::vector<std::uint8_t> specialNoise() {
     constexpr std::uint32_t kN = kSpecialNoiseSize;
@@ -361,7 +402,7 @@ std::expected<std::unique_ptr<Glow>, std::string> Glow::create(const Device& dev
     return std::unexpected(std::format("glow: {}", e.what()));
 }
 
-void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const GlowParams& params) {
+void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxParams& params) {
     const auto bindSet = [&](vk::PipelineLayout layout, std::size_t set, std::uint32_t slot = 0) {
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, layout, slot, *m_sets[set], nullptr);
     };
@@ -398,8 +439,9 @@ void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, cons
                          params.effect == ScreenEffect::Death ? *m_death : *m_composite);
         bindSet(*m_compositeLayout, kSceneSet, 0);
         bindSet(*m_compositeLayout, kQuarterASet, 1);
+        const auto composite = detail::compositePlan(params.effect, params.glow, params.nether);
         cmd.pushConstants<CompositePush>(*m_compositeLayout, vk::ShaderStageFlagBits::eFragment, 0,
-                                         CompositePush{.glow = params.glow, .blurAmount = params.blurAmount});
+                                         CompositePush{.glow = composite.glow, .blurAmount = composite.blurAmount});
     });
 }
 
@@ -407,14 +449,11 @@ void Glow::record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, cons
 // the scene blurred into quarter B, B blurred again into quarter A, then A combined with the scene. Expects the scene
 // image in shader-read layout.
 void Glow::recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const NetherParams& nether) const {
+    const auto plan = detail::netherBlurPlan(nether, m_extent.width, m_extent.height);
     const NetherBlurPush push{
-        .grid = nether.grid,
-        .step =
-            {
-                kNetherTapPixels / static_cast<float>(m_extent.width),
-                kNetherTapPixels / static_cast<float>(m_extent.height),
-            },
-        .baseAngle = nether.baseAngle,
+        .grid = plan.grid,
+        .step = plan.step,
+        .baseAngle = plan.baseAngle,
     };
     const auto blur = [&](std::size_t source, const Image& dest) {
         toAttachment(cmd, dest);
@@ -435,8 +474,9 @@ void Glow::recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_netherCombine);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_compositeLayout, 0, *m_sets[kSceneSet], nullptr);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_compositeLayout, 1, *m_sets[kQuarterASet], nullptr);
+        const auto composite = detail::compositePlan(ScreenEffect::NetherWorld, {}, nether);
         cmd.pushConstants<CompositePush>(*m_compositeLayout, vk::ShaderStageFlagBits::eFragment, 0,
-                                         CompositePush{.glow = nether.alpha, .blurAmount = 0.0f});
+                                         CompositePush{.glow = composite.glow, .blurAmount = composite.blurAmount});
     });
 }
 
@@ -444,6 +484,7 @@ void Glow::recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target
 // row of noise and a row of colour into the fog image, PassPropagateFog 0x007E9080 moves it a row on, PassFogCombine
 // 0x007E9670 lays it over the scene. Expects the scene image in shader-read layout.
 void Glow::recordSpecial(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const SpecialParams& special) {
+    const auto plan = detail::specialPlan(special, kFogExtent.width, kFogExtent.height);
     // The fog image lives in shader-read layout between frames; cleared (the original's 0x007E7FE0 flag) it starts
     // from nothing.
     const bool clear = special.reset || !m_fogValid;
@@ -461,7 +502,7 @@ void Glow::recordSpecial(const vk::raii::CommandBuffer& cmd, vk::ImageView targe
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_inject);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_injectLayout, 0, *m_sets[kNoiseSet], nullptr);
             cmd.pushConstants<InjectPush>(*m_injectLayout, vk::ShaderStageFlagBits::eFragment, 0,
-                                          InjectPush{.color = special.color, .noiseRow = special.noiseRow});
+                                          InjectPush{.color = plan.color, .noiseRow = plan.noiseRow});
         },
         3, clear ? vk::AttachmentLoadOp::eClear : vk::AttachmentLoadOp::eLoad);
     toShaderRead(cmd, fog);
@@ -473,7 +514,7 @@ void Glow::recordSpecial(const vk::raii::CommandBuffer& cmd, vk::ImageView targe
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, *m_propagate);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *m_propagateLayout, 0, *m_sets[kFogSet + m_fogCurrent],
                                nullptr);
-        cmd.pushConstants<float>(*m_propagateLayout, vk::ShaderStageFlagBits::eFragment, 0, special.decay);
+        cmd.pushConstants<float>(*m_propagateLayout, vk::ShaderStageFlagBits::eFragment, 0, plan.decay);
     });
     toShaderRead(cmd, m_fog[next]);
     m_fogCurrent = next;
@@ -489,13 +530,9 @@ void Glow::recordSpecial(const vk::raii::CommandBuffer& cmd, vk::ImageView targe
             cmd.pushConstants<SpecialCombinePush>(
                 *m_specialCombineLayout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0,
                 SpecialCombinePush{
-                    .desaturate = special.desaturate,
-                    .brighten = special.brighten,
-                    .fogTexel =
-                        {
-                            1.0f / static_cast<float>(kFogExtent.width),
-                            1.0f / static_cast<float>(kFogExtent.height),
-                        },
+                    .desaturate = plan.desaturate,
+                    .brighten = plan.brighten,
+                    .fogTexel = plan.fogTexel,
                 });
         },
         kSpecialGridVertices);

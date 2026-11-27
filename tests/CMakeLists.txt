@@ -60,6 +60,7 @@ add_executable(ow_tests
     spellbook_test.cpp
     auras_test.cpp
     screen_effect_test.cpp
+    glow_split_test.cpp
     cvar_test.cpp
     dbc_test.cpp
     death_test.cpp

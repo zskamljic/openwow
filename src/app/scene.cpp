@@ -205,12 +205,11 @@ void Scene::updateScreenEffect(float dt, const world::Camera& camera, const core
     }
 }
 
-void Scene::FrameEffect::apply(gx::GlowParams& params) const {
+void Scene::FrameEffect::apply(gx::FfxParams& params) const {
     if (disabled) {
         // FFX_BeginScene/EndScene (0x008C1770/0x008C1010) apply nothing; the glow with nothing to add is the scene.
         params.effect = gx::ScreenEffect::Glow;
-        params.glow = 0.0f;
-        params.blurAmount = 0.0f;
+        params.glow = {};
         return;
     }
     params.effect = effect;
