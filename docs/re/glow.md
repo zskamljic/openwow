@@ -26,9 +26,10 @@ All four draw against the same render targets, built once by `FFX_CreateTargets`
 `g_ffxQuarterB` `0x00D4582C`. `FFX_BeginScene` (`0x008C1770`) resizes the targets to the viewport; `FFX_EndScene`
 (`0x008C1010`) copies the scene into `0x00D457A0` and runs the active effect's passes into the back buffer. Only the
 glow, death and nether effects read the quarters; the special effect owns its noise (256×256, at `+0x38`) and fog
-(256×128 ARGB8, at `+0x1C`) textures and only reads the scene. `EffectGlow_Create` also builds a second box/gauss/glow
-list (`FUN_008C2CE0`, the `FFXGlowWave` variant) for devices where `DAT_00d45768` and device `+0x68` are set; openwow
-has no wave mode.
+(256×128 ARGB8, at `+0x1C`) textures and only reads the scene. `EffectGlow_Create` also appends a
+second Box4/Gauss4 pair and a final pass: `PassGlow_Create` when `DAT_00d45768` and the device's `+0x68` are set,
+otherwise `FUN_008C2CE0` (the `FFXGlowWave` variant, sampling texture `0x00D45C70`). openwow implements only the
+single normal box/gauss/glow list.
 
 openwow mirrors the split with `gx::FfxTargets` (scene + two quarters) and one class per effect, while `gx::Glow`
 stays the frame-facing adapter (`sceneImage()`, `record(cmd, target, FfxParams)`), so `FrameContext` and the scene's
