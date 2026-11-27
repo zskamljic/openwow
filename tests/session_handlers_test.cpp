@@ -1127,3 +1127,35 @@ TEST_CASE("session: Dismount takes our mount off at once, until the mount field 
     f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}}); // mounted again: shown again
     CHECK(f.session().mountDisplay(*self) == 2404);
 }
+
+TEST_CASE("session: a mount change-and-back with no query in between releases the local dismount (T-0536)") {
+    // orig: 0x007419C0 runs on each change of UNIT_FIELD_MOUNTDISPLAYID, not when a reader looks at +0x9C0.
+    SessionFixture f;
+    auto& s = f.session();
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}});
+    const auto* self = s.objects().find(SessionFixture::kSelf);
+    REQUIRE(self != nullptr);
+    s.cancelMountAura();
+    REQUIRE(s.mountDisplay(*self) == 0);
+
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 0}}); // server's answer
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}}); // mounted again, still unasked
+    CHECK(s.mountDisplay(*self) == 2404); // the later 2404 is a real mount, not the hidden one
+
+    s.cancelMountAura(); // a new local dismount hides the new field again
+    CHECK(s.mountDisplay(*self) == 0);
+}
+
+TEST_CASE("session: an unchanged mount field and another unit's mount do not release our local dismount") {
+    SessionFixture f;
+    auto& s = f.session();
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}});
+    f.create(kWolf, ow::net::ObjectTypeId::Unit, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 999}});
+    const auto* self = s.objects().find(SessionFixture::kSelf);
+    REQUIRE(self != nullptr);
+    s.cancelMountAura();
+
+    f.setValues(kWolf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 1234}}); // another unit's change is not our callback
+    f.setValues(SessionFixture::kSelf, {{uf::UNIT_FIELD_MOUNTDISPLAYID, 2404}}); // a resend is not a change
+    CHECK(s.mountDisplay(*self) == 0);
+}

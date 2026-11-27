@@ -665,6 +665,7 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
             continue;
         }
         // The field callbacks run as each block is applied, so a later block sees what an earlier one did.
+        mountDisplayChanged(b);
         const auto triggers = questGiverTriggers(b);
         m_objects.apply(b, now);
         runQuestGiverTriggers(triggers);
@@ -1618,16 +1619,30 @@ void Session::cancelAura(std::uint32_t spellId) {
     send(opcode::CMSG_CANCEL_AURA, w.data());
 }
 
+// orig: CGUnit_C_OnMountDisplayChanged 0x007419C0: UNIT_FIELD_MOUNTDISPLAYID's callback, which calls
+// CGUnit_C_SetMountDisplay 0x00740450 only when the value differs. The local dismount hides the field's old
+// value, so release it in the callback: a change away and back before anyone asks is still two changes.
+void Session::mountDisplayChanged(const net::UpdateBlock& b) {
+    if (!m_localDismount || b.guid != playerGuid()) {
+        return;
+    }
+    const auto* self = b.type == net::UpdateType::Values ? m_objects.find(b.guid) : nullptr;
+    for (const auto& [index, value] : b.values) {
+        if (index != net::uf::UNIT_FIELD_MOUNTDISPLAYID) {
+            continue;
+        }
+        // A create block replaces the unit, whose fields start at 0; a values block compares with what we have.
+        const std::uint32_t old = self != nullptr ? self->u32(index) : 0;
+        if (old != value) {
+            m_localDismount.reset();
+        }
+        return;
+    }
+}
+
 std::uint32_t Session::mountDisplay(const object::Object& unit) const {
     const std::uint32_t field = unit.u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID);
-    if (unit.guid() != playerGuid() || !m_localDismount) {
-        return field;
-    }
-    if (field != *m_localDismount) {
-        m_localDismount.reset(); // 0x00740450 runs again on the field's change
-        return field;
-    }
-    return 0;
+    return unit.guid() == playerGuid() && m_localDismount && field == *m_localDismount ? 0 : field;
 }
 
 void Session::dismountLocally() {

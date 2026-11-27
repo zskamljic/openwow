@@ -300,6 +300,8 @@ public:
     void setAction(std::size_t slot, std::uint32_t value) override;
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
     [[nodiscard]] std::optional<ui::UnitCastView> channel(std::uint64_t caster) const override;
+    // Rebuilds the known-spells-derived aura lists once a frame, before any aura query (T-0536).
+    void syncAuraLists() override;
     // The session's spell events of this frame; call once a frame (the watcher does).
     [[nodiscard]] std::span<const ui::CastEvent> castEvents() const override;
     [[nodiscard]] bool hasCancelableAura(std::uint64_t unit, std::uint32_t spellId) const override;
@@ -345,10 +347,10 @@ private:
     Companions m_companions;
     Hud* m_hud;                                      // never null; UseAction presses its spell bar
     mutable std::vector<ui::CastEvent> m_castEvents; // castEvents()'s answer, rebuilt at each call
-    // What the known spells say about auras (auras.hpp), rebuilt when the known spells change.
-    mutable PlayerAuraLists m_auraLists;
-    mutable std::uint64_t m_auraListsForGeneration = 0;
-    mutable bool m_auraListsBuilt = false;
+    // What the known spells say about auras (auras.hpp), rebuilt by syncAuraLists when they change.
+    PlayerAuraLists m_auraLists;
+    std::uint64_t m_auraListsGeneration = 0;
+    bool m_auraListsBuilt = false;
     std::uint64_t m_npcUnit = 0;                        // g_npcGuid 0x00BD07A8
     std::uint64_t m_questNpcUnit = 0;                   // the quest dialog's giver 0x00C0D648
     std::vector<ui::ChatLineView> m_postedLines;        // postChatLine's, out with the next takeChatLines

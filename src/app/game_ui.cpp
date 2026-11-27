@@ -1611,6 +1611,21 @@ float HudWorld::questXpRate() const {
     return rate;
 }
 
+// The known spells' dispels, summons and steal mask (0x0072C9B0's lists) follow SMSG_INITIAL_SPELLS and the later
+// learn/remove packets, so rebuild them once a frame from the generation the session bumps on those packets.
+// A query only reads the result (T-0536).
+void HudWorld::syncAuraLists() {
+    const auto& spells = m_session->spells();
+    const std::uint64_t generation = spells.knownGeneration();
+    if (m_auraListsBuilt && m_auraListsGeneration == generation) {
+        return;
+    }
+    m_auraListsGeneration = generation;
+    const Spellbook& book = m_hud->spellBar().book();
+    m_auraLists = playerAuraLists(spells.known(), [&book](std::uint32_t id) { return book.find(id); }, m_db);
+    m_auraListsBuilt = true;
+}
+
 std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui::AuraQuery& query) const {
     const auto& spells = m_session->spells();
     const auto* slots = spells.aurasOf(unit.guid());
@@ -1621,11 +1636,6 @@ std::optional<ui::AuraView> HudWorld::aura(const object::Object& unit, const ui:
     const Spellbook& book = m_hud->spellBar().book();
     const auto spell = [&](std::uint32_t id) { return book.find(id); };
     const auto known = [&](std::uint32_t id) { return spells.knows(id); };
-    if (!m_auraListsBuilt || m_auraListsForGeneration != spells.knownGeneration()) {
-        m_auraListsForGeneration = spells.knownGeneration();
-        m_auraLists = playerAuraLists(spells.known(), spell, m_db);
-        m_auraListsBuilt = true;
-    }
     const auto& pet = m_session->pet();
     const AuraContext ctx{
         .spell = spell,
@@ -1703,11 +1713,6 @@ std::optional<ui::AuraView> HudWorld::partyAura(std::uint64_t guid, const ui::Au
     const Spellbook& book = m_hud->spellBar().book();
     const auto spell = [&](std::uint32_t id) { return book.find(id); };
     const auto known = [&](std::uint32_t id) { return spells.knows(id); };
-    if (!m_auraListsBuilt || m_auraListsForGeneration != spells.knownGeneration()) {
-        m_auraListsForGeneration = spells.knownGeneration();
-        m_auraLists = playerAuraLists(spells.known(), spell, m_db);
-        m_auraListsBuilt = true;
-    }
     const auto& pet = m_session->pet();
     const AuraContext ctx{
         .spell = spell,
@@ -2143,6 +2148,7 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     // orig: SMSG_INITIAL_SPELLS (0x006E7F50) fills and sorts the companion lists before 0x00528010's
     // PLAYER_ENTERING_WORLD, so PetPaperDollFrame's PET_BAR_UPDATE counts them for the Pets tab.
     if (world != nullptr) {
+        world->syncAuraLists(); // PLAYER_ENTERING_WORLD's handlers may ask for auras (T-0536)
         auto& script = gameUi->m_ui->script();
         fireCompanionEvents(script, *world, script.environment().chat,
                             [&script](std::string_view key) { return script.globalText(key); });
@@ -2593,6 +2599,7 @@ void GameUi::fireWorldEvents() {
     // T-0498: rebuild before draining anything, so a standing packet processed since the last frame is visible
     // to both the standing chat lines and the UPDATE_FACTION flag in this frame.
     m_world->syncReputation();
+    m_world->syncAuraLists(); // before this frame's events and Lua can read UnitAura (T-0536)
     auto& script = m_ui->script();
     auto& env = script.environment();
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };

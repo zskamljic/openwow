@@ -86,3 +86,8 @@ bit, calls `CGUnit_C_RemoveMount(1)`, stores `0` in `+0x9C0`, then refreshes the
 the same "dismount held by a vehicle" test as in `0x00740450` (see [mounts.md](mounts.md)), so `SMSG_DISMOUNT`
 needs no state beyond the mount-display field our `Session::mountDisplay` already reads. Static decompile only:
 no live dismount packet was compared in this task.
+
+Ours (T-0536): `Session::mountDisplay` is a pure query. `Session::onUpdateObject` runs the mount-field callback on
+the block's old values before applying the block, clearing `m_localDismount` when our field changes (a create block
+starts from 0), as 0x007419C0 only calls the setter 0x00740450 on a change. A change away and back with no query in
+between therefore shows the later mount instead of resurrecting the hidden one.

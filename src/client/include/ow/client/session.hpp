@@ -714,8 +714,8 @@ public:
     void dismissCritter(std::uint64_t critter);
     void cancelAura(std::uint32_t spellId);
     // The mount a unit is drawn on (orig: CGUnit_C +0x9C0, which UNIT_FIELD_MOUNTDISPLAYID's callback 0x007419C0 ->
-    // 0x00740450 sets when the field changes): the field, except for our own unit after a local dismount, until the
-    // field changes (to 0 as the server confirms it, or to another mount).
+    // 0x00740450 sets when the field changes): the field, except for our own unit after a local dismount. The
+    // callback clears the local dismount when the field changes; this is only a query.
     [[nodiscard]] std::uint32_t mountDisplay(const object::Object& unit) const;
     // Our mount's model comes off at once, before the server's answer (orig: 0x00740450(0) from Spell_C_TurnSpellOff
     // 0x00802F80, and 0x007412E0's 0x0073D940 + 0x9C0 = 0).
@@ -987,6 +987,9 @@ private:
                       [](auto&& value) { return std::forward<decltype(value)>(value); });
     }
     void onUpdateObject(const net::WorldPacket& p, std::uint32_t now);
+    // UNIT_FIELD_MOUNTDISPLAYID's callback (0x007419C0 -> 0x00740450), run on the old field values before a block
+    // is applied: a change away and back must release a local dismount even if nobody asks for the field between.
+    void mountDisplayChanged(const net::UpdateBlock& block);
     // The record an object the server just created makes us ask for (item stats, a quest giver's status).
     void askForCreatedObject(const net::UpdateBlock& block);
     // The quest-giver queries a values block causes (quest_givers.cpp): the field callbacks that end in
@@ -1299,9 +1302,8 @@ private:
     // m_combatEvents with the swings).
     SpellState m_spells;
     std::uint32_t m_autoRepeat = 0; // autoRepeat()
-    // The field value our local dismount hid (mountDisplay); reset once the field differs. Mutable: mountDisplay
-    // notices the change when it is asked.
-    mutable std::optional<std::uint32_t> m_localDismount;
+    // The field value our local dismount hid (mountDisplay); cleared by UNIT_FIELD_MOUNTDISPLAYID's callback.
+    std::optional<std::uint32_t> m_localDismount;
     std::uint32_t m_autoRangedPending = 0;                 // autoRangedPending()
     std::uint32_t m_combatCancels = 0;                     // combatCancels()
     std::vector<SpellEvent> m_spellEvents;                 // the last update()'s

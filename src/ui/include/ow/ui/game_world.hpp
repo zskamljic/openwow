@@ -928,6 +928,9 @@ public:
     [[nodiscard]] virtual std::optional<UnitCastView> channel(std::uint64_t /*caster*/) const { return std::nullopt; }
     /// The cast events since the last frame (Session::spellEvents), for UNIT_SPELLCAST_*.
     [[nodiscard]] virtual std::span<const CastEvent> castEvents() const { return {}; }
+    /// Rebuild the lists the aura queries read from the player's known spells (T-0536), before the frame's
+    /// events and queries. Those queries are const and no longer write state.
+    virtual void syncAuraLists() {}
     /// The aura of `unit` that `query` names, as the client lists and filters them (0x0072C9B0); nullopt for none.
     [[nodiscard]] virtual std::optional<AuraView> aura(const object::Object& /*unit*/,
                                                        const AuraQuery& /*query*/) const {

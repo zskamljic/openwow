@@ -134,8 +134,8 @@ struct WorldUi {
     std::unique_ptr<ow::app::Hud> hud;
     std::unique_ptr<ow::app::HudWorld> world; // what FrameXML's unit functions read; outlives the frames
     std::unique_ptr<ow::app::GameUi> frames;  // null with --interim-hud
-    mutable ow::app::MinimapPois pois;        // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
-    mutable std::optional<ow::app::MinimapView> minimap; // reused across frames, filled in place (T-0537)
+    ow::app::MinimapPois pois;        // the minimap's AreaPOI rows of our map, a cache the draw fills (T-0527)
+    std::optional<ow::app::MinimapView> minimap; // reused across frames, filled in place (T-0537)
     float since = 0.0f;                                  // when it came up: a test script counts from there
     ow::sound::SoundSystem* sound = nullptr;             // what FrameXML's PlaySound and friends play through
     ow::app::HeldKeys held;                              // the movement keys a test script holds (hold/unhold)
@@ -594,7 +594,7 @@ std::expected<void, std::string> render(ow::gx::Renderer& gpu, ow::app::Scene& s
 
 // The online frame: the world with the HUD and FrameXML over it (main passes the pieces `render` takes as a HudView).
 std::expected<void, std::string> renderWorld(ow::gx::Renderer& gpu, ow::app::Scene& scene, const ow::app::Options& o,
-                                             float t, const WorldUi& ui, ow::client::Session* session,
+                                             float t, WorldUi& ui, ow::client::Session* session,
                                              const ow::app::ObjectPresenter& presenter, const ow::db::Database& db) {
     return render(gpu, scene, o.camera, t,
                   {
