@@ -856,8 +856,7 @@ int questRewardXp(const db::Database& db, std::int32_t questLevel, std::uint32_t
     }
     const int gap = ((level - playerLevel) * 2) + 20;
     const int tenths = std::clamp(gap, 1, 10);
-    const int xp =
-        static_cast<int>(row->getUInt32(db::schema::QuestXP::kDifficulty0 + (xpId * 4))) * tenths / 10;
+    const int xp = static_cast<int>(row->getUInt32(db::schema::QuestXP::kDifficulty0 + (xpId * 4))) * tenths / 10;
     if (xp <= 100) {
         return (xp + 2) / 5 * 5;
     }

@@ -1345,8 +1345,8 @@ struct LightIntBand {
     static constexpr std::uint32_t kRecordSize = 136;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kCount = 4;  // number of key/value pairs, bounded by the client at 16
-    static constexpr std::uint32_t kTimes = 8;  // 16 uint32 times (half-minutes)
+    static constexpr std::uint32_t kCount = 4;   // number of key/value pairs, bounded by the client at 16
+    static constexpr std::uint32_t kTimes = 8;   // 16 uint32 times (half-minutes)
     static constexpr std::uint32_t kValues = 72; // 16 uint32 colours 0xRRGGBB
 };
 
@@ -1768,7 +1768,7 @@ struct QuestXP {
     static constexpr std::uint32_t kRecordSize = 44;
 
     static constexpr std::uint32_t kId = 0;
-    static constexpr std::uint32_t kDifficulty0 = 4;  // 10 xp values by quest level below the player's
+    static constexpr std::uint32_t kDifficulty0 = 4; // 10 xp values by quest level below the player's
     static constexpr std::uint32_t kDifficultyCount = 10;
 };
 
@@ -2323,19 +2323,19 @@ struct SpellMissile {
 
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kFlags = 4;
-    static constexpr std::uint32_t kPitchMin = 8;          // float, radians
-    static constexpr std::uint32_t kPitchMax = 12;         // float, radians
-    static constexpr std::uint32_t kSpeedMin = 16;         // float, yards/s
-    static constexpr std::uint32_t kSpeedMax = 20;         // float, yards/s
-    static constexpr std::uint32_t kFacingSpreadMin = 24;  // float
-    static constexpr std::uint32_t kFacingSpreadMax = 28;  // float
-    static constexpr std::uint32_t kPitchSpreadMin = 32;   // float
-    static constexpr std::uint32_t kPitchSpreadMax = 36;   // float
-    static constexpr std::uint32_t kSpeedSpreadMin = 40;   // float
-    static constexpr std::uint32_t kSpeedSpreadMax = 44;   // float
-    static constexpr std::uint32_t kGravity = 48;          // float, 19.29 in 104 rows
-    static constexpr std::uint32_t kMaxDuration = 52;      // float, seconds
-    static constexpr std::uint32_t kCollisionRadius = 56;  // float, yards
+    static constexpr std::uint32_t kPitchMin = 8;         // float, radians
+    static constexpr std::uint32_t kPitchMax = 12;        // float, radians
+    static constexpr std::uint32_t kSpeedMin = 16;        // float, yards/s
+    static constexpr std::uint32_t kSpeedMax = 20;        // float, yards/s
+    static constexpr std::uint32_t kFacingSpreadMin = 24; // float
+    static constexpr std::uint32_t kFacingSpreadMax = 28; // float
+    static constexpr std::uint32_t kPitchSpreadMin = 32;  // float
+    static constexpr std::uint32_t kPitchSpreadMax = 36;  // float
+    static constexpr std::uint32_t kSpeedSpreadMin = 40;  // float
+    static constexpr std::uint32_t kSpeedSpreadMax = 44;  // float
+    static constexpr std::uint32_t kGravity = 48;         // float, 19.29 in 104 rows
+    static constexpr std::uint32_t kMaxDuration = 52;     // float, seconds
+    static constexpr std::uint32_t kCollisionRadius = 56; // float, yards
 };
 
 /// SpellMissileMotion.dbc — 204 records, 5 fields, 20 bytes/record.

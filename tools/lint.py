@@ -70,6 +70,9 @@ RULES = [
          exempt=("src/gx/src/vma.cpp", "src/gx/include/ow/gx/vk.hpp", "hook/")),
     Rule("dbc-loader", rx(r"DBFilesClient\\\\"), "load DBCs through ow::db (one loader, see T-0067)",
          dirs=("src",), exempt=("src/db/", "src/tools/owtool/"), on_strings=True),
+    Rule("dbc-offset-literal", rx(r"\b(getU?Int(8|16|32)|getFloat|getString)\(\s*[0-9]"),
+         "a DBC byte offset literal: use a named column from ow/db/dbc_schemas.hpp (offsets are bytes; T-0539)",
+         dirs=("src",), exempt=("src/db/",)),
     Rule("case-helper", rx(r"^\s*(static\s+)?(inline\s+)?std::string\s+(lower|lowercase|toLower|upper|uppercase|toUpper)\w*\s*\("),
          "string helpers live in ow::core (see T-0068) and, for the hook that cannot link it, in "
          "hook/dll/text.hpp - don't write another one (see T-0135)", dirs=("src", "hook"), exempt=("src/core/", "hook/dll/text.hpp")),

@@ -67,7 +67,7 @@ std::uint32_t toMs(float secondsValue) {
 // assumes are sorted by that field, and the number of rows after it with the same key.
 template <class Schema>
 std::pair<std::uint32_t, std::uint32_t> keyedRun(const db::DbcStore<Schema>& store, std::int32_t key,
-                                                std::uint32_t keyOffset) {
+                                                 std::uint32_t keyOffset) {
     const db::DbcFile* file = store.file();
     if (file == nullptr) {
         return {0, 0};
