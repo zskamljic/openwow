@@ -1,7 +1,9 @@
 #pragma once
 
-// Full-screen effects over the 3D scene (docs/re/glow.md): the original's ffxGlow, its ffxDeath while the player is
-// a ghost, and its ffxNetherWorld while invisible. The glow and the death effect blur the same way:
+// Full-screen effects over the 3D scene (docs/re/glow.md). The client has one effect object per effect:
+// EffectGlow (0x008BFE80), EffectDeath (0x007EA260), EffectNetherWorld (0x007EA470) and EffectSpecial (0x007EA5F0).
+// They share the FFX render targets made by FFX_CreateTargets (0x008C15F0); openwow mirrors that with FfxTargets
+// plus one class per effect. Glow is the frame-facing adapter: the scene image and record() callers stay as they were.
 //   blur  = gauss(box4x4(scene)) at a quarter of the screen size
 // glow:   out = mix(scene, blur, blurAmount) + blur^2 * glow
 // death:  L = luma(scene + blur^2 * glow); out = L + tint * saturate(4 L (1 - L))
@@ -9,7 +11,6 @@
 //         r = 0.5 scene + blur; out = mix(scene, (0.5 r + (r.r + r.g + r.b) / 6) * tint, alpha)
 // special: a fog image fed with noise at one edge and moved a row a frame, wrapped around the screen's centre, over
 //         the scene desaturated and brightened
-// The scene is rendered into sceneImage(); record() then draws the result into the target.
 
 #include "ow/gx/device.hpp"
 #include "ow/gx/resources.hpp"
@@ -20,6 +21,7 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ow::gx {
@@ -59,9 +61,9 @@ inline constexpr std::uint32_t kSpecialNoiseSize = 256;
 // One sample of that noise (0x00985580 with 5 octaves), for the tests.
 [[nodiscard]] float specialNoiseValue(float x, float y);
 
-// EffectGlow's own parameters (orig: 0x008BFDE0): the zone's LightParams glow (also the death pass's blur^2 weight)
-// and the drunk blur's lerp. The other effects have their own structs above; the client keeps one effect object per
-// effect, not one object with all four effects' fields.
+// EffectGlow's own parameters (orig: 0x008BFDE0, called from 0x004F8770): the zone's LightParams glow (also the
+// death pass's blur^2 weight) and the drunk blur's lerp. The other effects have their own structs above; the client
+// keeps one effect object per effect, not one object with all four effects' fields.
 struct GlowParams {
     float glow = 0.0f;
     float blurAmount = 0.0f;
@@ -105,47 +107,182 @@ struct SpecialPlan {
 
 } // namespace detail
 
+// The images and sampler shared by all four effects (orig: FFX_CreateTargets 0x008C15F0: scene 0x00D457A0,
+// quarter A 0x00D45810, quarter B 0x00D4582C). The special effect's private noise and fog are owned by EffectSpecial,
+// as they are by EffectSpecial_Construct 0x007EA5F0.
+class FfxTargets {
+public:
+    enum class Target : std::uint8_t { Scene = 0, QuarterA, QuarterB, Count };
+
+    // Allocation can fail, so the class has a factory and no public constructor.
+    [[nodiscard]] static std::expected<std::unique_ptr<FfxTargets>, std::string>
+    create(const Device& device, vk::Format format, vk::Extent2D extent);
+
+    [[nodiscard]] const Image& sceneImage() const { return m_scene; }
+    [[nodiscard]] vk::Extent2D extent() const { return m_extent; }
+    [[nodiscard]] vk::Extent2D quarter() const { return m_quarter; }
+    [[nodiscard]] const Image& image(Target target) const {
+        const std::array<const Image*, kSetCount> images{&m_scene, &m_quarterA, &m_quarterB};
+        return *images[std::to_underlying(target)];
+    }
+    [[nodiscard]] vk::DescriptorSetLayout layout() const { return *m_setLayout; }
+    [[nodiscard]] const vk::raii::DescriptorSet& set(Target target) const {
+        return m_sets[static_cast<std::size_t>(target)];
+    }
+
+    FfxTargets(const FfxTargets&) = delete;
+    FfxTargets& operator=(const FfxTargets&) = delete;
+    FfxTargets(FfxTargets&&) = delete;
+    FfxTargets& operator=(FfxTargets&&) = delete;
+    ~FfxTargets() = default;
+
+private:
+    FfxTargets() = default;
+
+    static constexpr std::size_t kSetCount = std::to_underlying(Target::Count);
+    vk::Extent2D m_extent{};
+    vk::Extent2D m_quarter{};
+    Image m_scene, m_quarterA, m_quarterB;
+    vk::raii::Sampler m_sampler{nullptr};
+    vk::raii::DescriptorSetLayout m_setLayout{nullptr};
+    vk::raii::DescriptorPool m_pool{nullptr};
+    std::array<vk::raii::DescriptorSet, kSetCount> m_sets{nullptr, nullptr, nullptr};
+};
+
+// orig: EffectGlow_Create @ 0x008BFE80 (docs/re/glow.md): Box4 -> Gauss4 (twice) -> FFXGlow.
+class EffectGlow {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<EffectGlow>, std::string>
+    create(const Device& device, const FfxTargets& targets, vk::Format format);
+
+    // Expects the scene image in shader-read layout; leaves quarter A shader-read for the composite.
+    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxTargets& targets,
+                const GlowParams& params) const;
+
+    EffectGlow(const EffectGlow&) = delete;
+    EffectGlow& operator=(const EffectGlow&) = delete;
+    EffectGlow(EffectGlow&&) = delete;
+    EffectGlow& operator=(EffectGlow&&) = delete;
+    ~EffectGlow() = default;
+
+private:
+    EffectGlow() = default;
+
+    vk::Extent2D m_quarter{};
+    vk::raii::PipelineLayout m_boxLayout{nullptr}, m_gaussLayout{nullptr}, m_compositeLayout{nullptr};
+    vk::raii::Pipeline m_box{nullptr}, m_gauss{nullptr}, m_composite{nullptr};
+};
+
+// orig: EffectDeath_Create @ 0x007EA260 (docs/re/glow.md): Box4 -> Gauss4 -> FFXDeath.
+class EffectDeath {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<EffectDeath>, std::string>
+    create(const Device& device, const FfxTargets& targets, vk::Format format);
+
+    // Expects the scene image in shader-read layout.
+    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxTargets& targets,
+                const GlowParams& params) const;
+
+    EffectDeath(const EffectDeath&) = delete;
+    EffectDeath& operator=(const EffectDeath&) = delete;
+    EffectDeath(EffectDeath&&) = delete;
+    EffectDeath& operator=(EffectDeath&&) = delete;
+    ~EffectDeath() = default;
+
+private:
+    EffectDeath() = default;
+
+    vk::Extent2D m_quarter{};
+    vk::raii::PipelineLayout m_boxLayout{nullptr}, m_gaussLayout{nullptr}, m_compositeLayout{nullptr};
+    vk::raii::Pipeline m_box{nullptr}, m_gauss{nullptr}, m_death{nullptr};
+};
+
+// orig: EffectNetherWorld_Construct @ 0x007EA470 (docs/re/glow.md): PassNetherBlur twice -> PassNetherCombine.
+class EffectNetherWorld {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<EffectNetherWorld>, std::string>
+    create(const Device& device, const FfxTargets& targets, vk::Format format);
+
+    // Expects the scene image in shader-read layout.
+    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxTargets& targets,
+                const NetherParams& params) const;
+
+    EffectNetherWorld(const EffectNetherWorld&) = delete;
+    EffectNetherWorld& operator=(const EffectNetherWorld&) = delete;
+    EffectNetherWorld(EffectNetherWorld&&) = delete;
+    EffectNetherWorld& operator=(EffectNetherWorld&&) = delete;
+    ~EffectNetherWorld() = default;
+
+private:
+    EffectNetherWorld() = default;
+
+    vk::Extent2D m_quarter{};
+    vk::Extent2D m_extent{};
+    vk::raii::PipelineLayout m_blurLayout{nullptr}, m_combineLayout{nullptr};
+    vk::raii::Pipeline m_blur{nullptr}, m_combine{nullptr};
+};
+
+// orig: EffectSpecial_Construct @ 0x007EA5F0 (docs/re/glow.md): its noise/fog textures and three passes.
+class EffectSpecial {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<EffectSpecial>, std::string>
+    create(const Device& device, const FfxTargets& targets, vk::Format format);
+
+    // Expects the scene image in shader-read layout. The fog image carries over between frames.
+    void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxTargets& targets,
+                const SpecialParams& params);
+
+    EffectSpecial(const EffectSpecial&) = delete;
+    EffectSpecial& operator=(const EffectSpecial&) = delete;
+    EffectSpecial(EffectSpecial&&) = delete;
+    EffectSpecial& operator=(EffectSpecial&&) = delete;
+    ~EffectSpecial() = default;
+
+private:
+    enum class FogSet : std::uint8_t { Noise = 0, FogA, FogB, Count };
+    EffectSpecial() = default;
+
+    static constexpr std::size_t kSetCount = std::to_underlying(FogSet::Count);
+    vk::Extent2D m_extent{};
+    Image m_noise;
+    std::array<Image, 2> m_fog;
+    std::size_t m_fogCurrent = 0; // which m_fog holds the fog
+    bool m_fogValid = false;      // m_fog[m_fogCurrent] has been written (else it is cleared first)
+    vk::raii::Sampler m_sampler{nullptr};
+    vk::raii::DescriptorPool m_pool{nullptr};
+    std::array<vk::raii::DescriptorSet, kSetCount> m_sets{nullptr, nullptr, nullptr};
+    vk::raii::PipelineLayout m_injectLayout{nullptr}, m_propagateLayout{nullptr}, m_combineLayout{nullptr};
+    vk::raii::Pipeline m_inject{nullptr}, m_propagate{nullptr}, m_combine{nullptr};
+};
+
+// The frame-facing adapter: the renderer keeps rendering into sceneImage() and calling record() with the frame's
+// selected effect, while the passes are owned by the four effect classes above.
 class Glow {
 public:
-    // Allocation can fail, so the class has a factory and no public constructor.
     [[nodiscard]] static std::expected<std::unique_ptr<Glow>, std::string>
     create(const Device& device, vk::Format format, vk::Extent2D extent);
 
     // The colour target the scene is rendered into (format and size as given to create()).
-    [[nodiscard]] const Image& sceneImage() const { return m_scene; }
+    [[nodiscard]] const Image& sceneImage() const { return m_targets->sceneImage(); }
 
-    // Records the passes of params.effect: box, two Gauss and the glow's or the death's composite; or the nether
-    // world's two blurs and its combine. Expects the scene image in
-    // colour-attachment layout with the scene written, and `target` in colour-attachment layout; leaves the scene image
-    // in shader-read layout and `target` written. The special effect's fog image carries over from frame to frame.
+    // Records the passes of the selected effect into `target`. Expects the scene image in colour-attachment layout
+    // with the scene written, and `target` in colour-attachment layout; leaves the scene image in shader-read layout.
     void record(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const FfxParams& params);
+
+    Glow(const Glow&) = delete;
+    Glow& operator=(const Glow&) = delete;
+    Glow(Glow&&) = delete;
+    Glow& operator=(Glow&&) = delete;
+    ~Glow() = default;
 
 private:
     Glow() = default;
-    void recordNether(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const NetherParams& nether) const;
-    void recordSpecial(const vk::raii::CommandBuffer& cmd, vk::ImageView target, const SpecialParams& special);
 
-    // Indices into m_sets: which image a descriptor set samples.
-    static constexpr std::size_t kSceneSet = 0, kQuarterASet = 1, kQuarterBSet = 2, kNoiseSet = 3, kFogSet = 4,
-                                 kSetCount = 6; // kFogSet + i samples m_fog[i]
-
-    vk::Extent2D m_extent{};
-    vk::Extent2D m_quarter{};
-    Image m_scene, m_quarterA, m_quarterB;
-    Image m_noise;                // the special effect's noise (R8)
-    std::array<Image, 2> m_fog;   // its fog, last frame's and this frame's (the original has one, read and written)
-    std::size_t m_fogCurrent = 0; // which m_fog holds the fog
-    bool m_fogValid = false;      // m_fog[m_fogCurrent] has been written (else it is cleared first)
-    vk::raii::Sampler m_sampler{nullptr};
-    vk::raii::DescriptorSetLayout m_setLayout{nullptr};
-    vk::raii::DescriptorPool m_pool{nullptr};
-    std::array<vk::raii::DescriptorSet, kSetCount> m_sets{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-    vk::raii::PipelineLayout m_boxLayout{nullptr}, m_gaussLayout{nullptr}, m_compositeLayout{nullptr};
-    vk::raii::PipelineLayout m_netherBlurLayout{nullptr};
-    vk::raii::PipelineLayout m_injectLayout{nullptr}, m_propagateLayout{nullptr}, m_specialCombineLayout{nullptr};
-    vk::raii::Pipeline m_box{nullptr}, m_gauss{nullptr}, m_composite{nullptr}, m_death{nullptr};
-    vk::raii::Pipeline m_netherBlur{nullptr}, m_netherCombine{nullptr};
-    vk::raii::Pipeline m_inject{nullptr}, m_propagate{nullptr}, m_specialCombine{nullptr};
+    std::unique_ptr<FfxTargets> m_targets;
+    std::unique_ptr<EffectGlow> m_glow;
+    std::unique_ptr<EffectDeath> m_death;
+    std::unique_ptr<EffectNetherWorld> m_nether;
+    std::unique_ptr<EffectSpecial> m_special;
 };
 
 } // namespace ow::gx

@@ -71,6 +71,9 @@ address	name	status	type	notes
 0x00A404D4	CMeshGeomFactory_Liquid_vftable	named	void*[]	build 0x7D43F0
 0x00A404E8	CClientEnvironment_Liquid_vftable	named	void*[]	
 0x00A417F4	kFfxSqrt2	understood	float	sqrt 2: FFX_PolarCoords radius scale (0x007E8380, T-0411)
+0x00A418D8	EffectDeath_vftable	named	void*[]	the world/glue ffxDeath effect's vtable (0x007EA260); slot 3 deactivates (T-0406, T-0417)
+0x00A418EC	EffectNetherWorld_vftable	named	void*[]	ffxNetherWorld effect's vtable (0x007EA470) (T-0417)
+0x00A41968	EffectSpecial_vftable	named	void*[]	ffxSpecial effect's vtable (0x007EA5F0) (T-0417)
 0x00A41C44	kLightTheta	named	float	3.926991 (5pi/4): azimuth of the world light, all keys (DayNight_UpdateLightDirection, T-0103)
 0x00A41C48	kLightPhiLow	named	float	1.9198623: light polar angle at 06:00 and 18:00 (T-0103)
 0x00A41C4C	kLightPhiHigh	named	float	2.2165682: light polar angle at 00:00 and 12:00 (T-0103)
@@ -88,6 +91,7 @@ address	name	status	type	notes
 0x00A594B8	Liquid_CMh2oVertices_vftable	named	void*[]	MH2O vertex accessors: height 0x8A3130, depth 0x8A3160, uv 0x8A31B0
 0x00A59544	Liquid_CMaterialWater_vftable	named	void*[]	CMaterialWater vtable (ctor 0x008A3F70)
 0x00A595A4	Liquid_CMaterialMagma_vftable	named	void*[]	CMaterialMagma vtable: +0 dtor 0x8A48A0, +8 render 0x8A6090 (T-0121)
+0x00A941C8	EffectGlow_vftable	named	void*[]	EffectGlow's vtable (0x008BFE80); ffxGlow effect (T-0104, T-0417)
 0x00AA33DC	kJumpZSpeed	understood	float	-7.955547: jump start speed; downward is positive (CMovement_Jump)
 0x00AA33E0	kSwimJumpZSpeed	understood	float	-9.096748: jump speed while the Swimming flag is set (CMovement_Jump)
 0x00AB6488	typeid_DYNAMICELEMENTVERT	named	struct TypeDescriptor	RTTI type descriptor .?AUDYNAMICELEMENTVERT@@
@@ -908,6 +912,9 @@ address	name	status	type	notes
 0x00D43BD4	g_proceduralOceanDepthTex	named	CGxTex*	proceduralOceanDepthTex (0x8A2E20) (T-0098)
 0x00D43BD8	g_proceduralRiverDepthTex	named	CGxTex*	proceduralRiverDepthTex (0x8A2E20) (T-0098)
 0x00D45780	g_activeScreenEffect	understood	void*	the active full-screen effect (glow, death, ...), 0x008C02E0 (T-0406)
+0x00D457A0	g_ffxSceneTexture	named	FFXTexture	full-viewport scene target made by FFX_CreateTargets 0x008C15F0, filled by FFX_EndScene 0x008C1010; input to all four effects (T-0410, T-0417)
+0x00D457D8	g_ffxHalfA	named	FFXTexture	half-size FFX target made by 0x008C15F0; unused by the four effects studied here (T-0417)
+0x00D457F4	g_ffxHalfB	named	FFXTexture	half-size FFX target made by 0x008C15F0; unused by the four effects studied here (T-0417)
 0x00D45810	g_ffxQuarterA	named	FFXTexture	quarter-size FFX target (0x008C15F0); glow Gauss, nether blur output (T-0410)
 0x00D4582C	g_ffxQuarterB	named	FFXTexture	quarter-size FFX target (0x008C15F0); glow Gauss, nether blur intermediate (T-0410)
 0x00DCEAF8	g_errorSpeechKits	named	uint32_t[0x44]	Runtime kit ids by speech id (garbage in the file, filled at world entry by 0x00986C90); read by Sound_PlayErrorSpeech 0x00986D00. T-0547

@@ -7,6 +7,35 @@ The original brightens every world frame with a post-process controlled by the C
 "full screen glow effect"). It is not cosmetic: in Elwynn it lifts sunlit grass from (96.6, 86.3) to
 (120.7, 105.3) — most of what looked like "the original is warmer" after T-0103.
 
+## Objects and shared targets (T-0417)
+
+`CGWorldFrame_Constructor` (`0x004FABD0`) builds four separate effect objects; `CGlueMgr_CreateEffects`
+(`0x004D7D20`) builds the glue's own glow and death effects. `FFX_SetActiveEffect` (`0x008C02E0`) keeps one in
+`*0x00D45780` and deactivates the outgoing one (vtable slot 3). Each object registers its own CVar and owns its own
+pass list and per-effect state; they are not one object with four modes:
+
+| Object | Constructor | Vtable | CVar | Pass constructors | openwow (T-0417) |
+|---|---|---|---|---|---|
+| `EffectGlow` | `0x008BFE80` (`.\EffectGlow.cpp`) | `0x00A941C8` | `ffxGlow` | Box4 `0x008C1F70` → Gauss4 `0x008C1B40` → Glow `0x008C21E0` | `gx::EffectGlow` |
+| `EffectDeath` | `0x007EA260` (`.\FFXEffects.cpp`) | `0x00A418D8` | `ffxDeath` | Box4 → Gauss4 → PassDeath `0x007E86A0` (NVRC variant `0x007E8920` on some devices) | `gx::EffectDeath` |
+| `EffectNetherWorld` | `0x007EA470` | `0x00A418EC` | `ffxNetherWorld` | NetherBlur `0x007E8990` (twice) → NetherCombine `0x007E8BD0` | `gx::EffectNetherWorld` |
+| `EffectSpecial` | `0x007EA5F0` | `0x00A41968` | `ffxSpecial` | Inject `0x008C0300`/render `0x007E92A0`, PropagateFog `0x007E80B0`/`0x007E9080`, FogCombine `0x007E81B0`/`0x007E9670` | `gx::EffectSpecial` |
+
+All four draw against the same render targets, built once by `FFX_CreateTargets` (`0x008C15F0`): the scene
+`0x00D457A0` (full viewport), halves `0x00D457D8`/`0x00D457F4`, quarters `g_ffxQuarterA` `0x00D45810` and
+`g_ffxQuarterB` `0x00D4582C`. `FFX_BeginScene` (`0x008C1770`) resizes the targets to the viewport; `FFX_EndScene`
+(`0x008C1010`) copies the scene into `0x00D457A0` and runs the active effect's passes into the back buffer. Only the
+glow, death and nether effects read the quarters; the special effect owns its noise (256×256, at `+0x38`) and fog
+(256×128 ARGB8, at `+0x1C`) textures and only reads the scene. `EffectGlow_Create` also builds a second box/gauss/glow
+list (`FUN_008C2CE0`, the `FFXGlowWave` variant) for devices where `DAT_00d45768` and device `+0x68` are set; openwow
+has no wave mode.
+
+openwow mirrors the split with `gx::FfxTargets` (scene + two quarters) and one class per effect, while `gx::Glow`
+stays the frame-facing adapter (`sceneImage()`, `record(cmd, target, FfxParams)`), so `FrameContext` and the scene's
+record callback are unchanged. The parameters are per effect (`gx::GlowParams`, `NetherParams`, `SpecialParams` inside
+`FfxParams`), and the pure pass-plan helpers used by `record()` are pinned by `tests/glow_split_test.cpp`, so a changed
+push constant is caught as a behaviour change.
+
 ## Pipeline
 
 `EffectGlow` (constructor `0x008BFE80`, `.\EffectGlow.cpp`; vtable `0x00A941C8`) owns a list of passes;
