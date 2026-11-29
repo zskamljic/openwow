@@ -316,16 +316,28 @@ bool abilityMatches(std::uint32_t mask, std::uint32_t exclude, std::uint32_t bit
     return (mask == 0 || (mask & bit) != 0) && (exclude & bit) == 0;
 }
 
-// The number in a rank's text ("Rank 12" -> 12; orig: 0x0053B540), 0 without one.
-std::uint32_t rankNumber(std::string_view rank) {
+} // namespace
+
+// The number in a rank's text ("Rank 12" -> 12); 0 when there is no digit (orig: 0x0053B540 reads the spell name at
+// +0x224 and returns the first contiguous decimal digit run, stopping at the first non-digit after it).
+std::uint32_t spellRankNumber(std::string_view rank) {
     std::uint32_t n = 0;
+    bool sawDigit = false;
     for (const char c : rank) {
-        if (c >= '0' && c <= '9') {
-            n = n * 10 + static_cast<std::uint32_t>(c - '0');
+        const bool digit = c >= '0' && c <= '9';
+        if (!digit) {
+            if (sawDigit) {
+                return n;
+            }
+            continue;
         }
+        sawDigit = true;
+        n = n * 10 + static_cast<std::uint32_t>(c - '0');
     }
     return n;
 }
+
+namespace {
 
 // orig: 0x00542030 leaves out Attributes 0x80 (hidden) and 0x20 (trade skills), AttributesEx4 0x8000, and the
 // companions and mounts (0x008009B0).
@@ -339,7 +351,7 @@ bool spellBefore(const SpellInfo& a, const SpellInfo& b) {
     if (!core::iequals(a.name, b.name)) {
         return std::is_lt(core::icompare(a.name, b.name));
     }
-    if (const auto ra = rankNumber(a.rank), rb = rankNumber(b.rank); ra != rb) {
+    if (const auto ra = spellRankNumber(a.rank), rb = spellRankNumber(b.rank); ra != rb) {
         return ra < rb;
     }
     return std::is_lt(core::icompare(a.rank, b.rank));

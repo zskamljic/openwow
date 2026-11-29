@@ -1,30 +1,12 @@
 #include "ow/app/macro.hpp"
 
+#include "ow/app/spellbook.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/net/chat.hpp"
 
-#include <charconv>
 #include <initializer_list>
-#include <system_error>
 
 namespace ow::app {
-namespace {
-
-// "Rank 3" -> 3; 0 for a spell without a rank.
-int rankNumber(std::string_view rank) {
-    const auto digits = rank.find_first_of("0123456789");
-    if (digits == std::string_view::npos) {
-        return 0;
-    }
-    int n = 0;
-    const auto number = rank.substr(digits);
-    if (std::from_chars(std::to_address(number.begin()), std::to_address(number.end()), n).ec != std::errc{}) {
-        return 0;
-    }
-    return n;
-}
-
-} // namespace
 
 MacroLine parseMacroLine(std::string_view line) {
     line = core::trim(line);
@@ -76,7 +58,7 @@ std::optional<std::uint32_t> spellByName(std::string_view text, std::span<const 
     std::optional<int> wantedRank;
     if (const auto open = text.find('('); open != std::string_view::npos && text.ends_with(')')) {
         name = core::trim(text.substr(0, open));
-        wantedRank = rankNumber(text.substr(open + 1, text.size() - open - 2));
+        wantedRank = static_cast<int>(spellRankNumber(text.substr(open + 1, text.size() - open - 2)));
     }
     std::optional<std::uint32_t> best;
     int bestRank = -1;
@@ -85,7 +67,7 @@ std::optional<std::uint32_t> spellByName(std::string_view text, std::span<const 
         if ((info == nullptr) || info->passive || !core::iequals(info->name, name)) {
             continue;
         }
-        const int rank = rankNumber(info->rank);
+        const int rank = static_cast<int>(spellRankNumber(info->rank));
         if (wantedRank) {
             if (rank == *wantedRank) {
                 return id;

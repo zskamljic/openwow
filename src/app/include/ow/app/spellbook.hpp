@@ -272,4 +272,8 @@ private:
 // checks it against running the shipped file in Lua (tests/spellbook_test.cpp).
 std::unordered_map<std::string, std::string> parseGlobalStrings(std::string_view lua);
 
+// The number in a rank's text ("Rank 12" -> 12); 0 when there is no digit (orig: 0x0053B540 reads the spell name at
+// +0x224 and returns the first contiguous decimal digit run, stopping at the first non-digit after it).
+[[nodiscard]] std::uint32_t spellRankNumber(std::string_view rank);
+
 } // namespace ow::app

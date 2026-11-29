@@ -177,6 +177,18 @@ TEST_CASE("macros: /cast picks the highest rank known, or the one named" * docte
     CHECK_FALSE(ow::app::spellByName("Pyroblast", known, book));
 }
 
+TEST_CASE("spellRankNumber: first contiguous decimal run, 0 without digits (orig 0x0053B540)") {
+    // The client reads the spell name at +0x224 and returns the first contiguous decimal digit run,
+    // stopping at the first non-digit after it (0x0053B540).
+    CHECK(ow::app::spellRankNumber("") == 0u);
+    CHECK(ow::app::spellRankNumber("Rank 3") == 3u);
+    CHECK(ow::app::spellRankNumber("Rank 12") == 12u);
+    CHECK(ow::app::spellRankNumber("Passive") == 0u);
+    CHECK(ow::app::spellRankNumber("Rank 1a2") == 1u); // stops at first non-digit after a digit
+    CHECK(ow::app::spellRankNumber("a1b2") == 1u);     // first contiguous run only
+    CHECK(ow::app::spellRankNumber("Summon 2") == 2u);
+}
+
 TEST_CASE("macros: Session asks for the character's macros the server has, and keeps them") {
     ow::test::SessionFixture f;
     const auto& s = f.session();
