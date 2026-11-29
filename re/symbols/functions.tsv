@@ -1281,6 +1281,8 @@ address	name	status	signature	reimpl	notes
 0x0053A660	Script_BNRequestFOFInfo	named	void __cdecl(void* L)		Lua registration entry "BNRequestFOFInfo"; table 0x00accae8
 0x0053B410	Companion_GetType	reimpl	int __cdecl(const SpellRec* spell)	ow::app::companionType	Effect[0] SUMMON (28) -> 0 critter, else EffectApplyAuraName[0] MOUNTED (78) -> 1 mount, else 2 (T-0435, docs/re/companions.md)
 0x0053B440	Companion_SignalUpdate	reimpl	void __cdecl(int type)	ow::app::Companions::playerState	event 0x260 COMPANION_UPDATE with "CRITTER"/"MOUNT" (0x00ACCCC4); type 2 no argument (T-0435, docs/re/companions.md)
+0x0053B540	Spell_GetRankNumber	understood	int __cdecl(void* spell)	ow::app::spellRankNumber	Reads spell name at +0x224; returns first contiguous decimal digit run, stopping at first non-digit after it, else 0. Used by spellbook sort/add and name/rank lookups (0x0053C8B0,0x00541DF0,0x00542030). T-0563 docs/re/ui.md
+0x0053B5A0	Spell_GetRankNumberOrField	understood	int __cdecl(void* spell)		Returns Spell_GetRankNumber, or spell +0x9C when 0. T-0563 docs/re/ui.md
 0x0053B5C0	Script_GetNumSpellTabs	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetNumSpellTabs"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0053B600	Companion_ParseType	reimpl	bool __cdecl(uint* type)	ow::ui (companion_api.cpp) typeArg	Lua arg 1 as text, SStrCmpI 0x0076E780 against "CRITTER", "MOUNT" (T-0435, docs/re/companions.md)
 0x0053B650	Script_GetKnownSlotFromHighestRankSlot	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetKnownSlotFromHighestRankSlot"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".

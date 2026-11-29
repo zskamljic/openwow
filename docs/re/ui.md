@@ -1518,6 +1518,15 @@ T-0368: the in-flight item lock (item +0x394; `ITEM_LOCK_CHANGED`/`ITEM_LOCKED`/
 refusal's two guids or by the item moving), the bank, `USE_BIND_CONFIRM`, readable items, item functions by name.
 Not yet: the character model and portraits, the stats (`UnitStat`...), wrapped items' cursor branch and charters.
 
+## The spellbook's rank number (T-0563)
+
+`FUN_0053B540` (0x0053B540) reads the spell record's name at `+0x224` and returns the number in its rank text: it
+scans the string and returns the **first contiguous decimal digit run**, stopping at the first non-digit after it; 0
+when there is no digit. `FUN_0053B5A0` (0x0053B5A0) returns that number, or the spell's `+0x9C` field when it is 0.
+Used by the spellbook sort/add paths (0x0053C8B0, 0x00541DF0, `SpellBook_AddSpell` 0x00542030) and by name/rank
+lookups. `ow::app::spellRankNumber` is the one client-backed implementation (`src/app/include/ow/app/spellbook.hpp`),
+used by the spellbook sort and by macro `/cast Name(Rank N)`.
+
 ## What `ow::ui` does not do yet
 
 Frames have their Lua tables, per-type method tables, `<Scripts>` handlers that are compiled and run in
