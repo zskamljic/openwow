@@ -115,6 +115,12 @@ RULES = [
          exempt=("src/object/include/ow/object/unit.hpp",)),
     Rule("player-flag-literal", rx(r"PLAYER_FLAGS\)\s*&\s*0x"),
          "a PLAYER_FLAGS bit by its number: use net::player_flag (ow/net/unit_flags.hpp, see T-0495)", dirs=("src",)),
+    Rule("ghost-test", rx(r"PLAYER_FLAGS\)\s*&\s*(net::)?player_flag::Ghost\b"),
+         "a player's ghost tested by hand: use object::isGhost (ow/object/unit.hpp, see T-0572)", dirs=("src",),
+         exempt=("src/object/include/ow/object/unit.hpp",)),
+    Rule("take-const", rx(r"\btake[A-Z]\w*\([^)]*\)\s*const\b"),
+         "a take*() that is const takes nothing: make it clear what it hands over (see T-0571, T-0536)",
+         dirs=("src",)),
     Rule("function-param", rx(r"\bconst\s+std::function<.*>\s*&"),
          "a synchronous callback parameter: use core::FunctionRef (ow/core/function_ref.hpp, see T-0499); keep "
          "std::function only when the callable is stored", dirs=("src",)),

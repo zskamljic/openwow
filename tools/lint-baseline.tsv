@@ -1,3 +1,10 @@
 # tools/lint.py baseline: existing violations per rule and file (long-function: per function, its length in lines). May only shrink (see tools/lint.py).
 duplicate-body	src/net/src/gossip.cpp	1
 duplicate-body	src/net/src/quest.cpp	1
+ghost-test	src/app/targeting.cpp	1
+ghost-test	src/client/src/session.cpp	1
+ghost-test	src/ui/src/macro_facts.cpp	1
+ghost-test	src/ui/src/unit_api.cpp	1
+ghost-test	src/ui/src/unit_world.cpp	1
+take-const	src/app/include/ow/app/game_ui.hpp	1
+take-const	src/ui/include/ow/ui/game_world.hpp	1
