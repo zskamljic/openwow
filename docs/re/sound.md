@@ -69,6 +69,36 @@ docs/re/spell-visuals.md "A kit's sound". T-0547 adds the game errors' UI sounds
   The Lion's Pride Inn is WMO 53 nameSet 2: the root row has ambience 170 / music 156 (tavern), group 903 has
   27 / 183. Goldshire's intro id is 0 (the 5 once read here was ExplorationLevel); Northshire Abbey's intro 67
   has no ZoneIntroMusicTable row, so none plays.
+- Elwynn's ZoneMusic row 1 has the same track (2523 "Zone-Forest Day") for day and night, and the Lion's Pride
+  Inn's music 4516 / ambience 4394 are also the same for both. In Elwynn and the inn, day/night only changes
+  Elwynn's ambience: 4183 ForestNormalDay / 4184 ForestNormalNight.
+
+### Live day/night check (T-0127, 2026-11-30)
+
+The server sends its local time (SMSG_LOGIN_SETTIMESPEED), so a run after 21:00 or before 5:30 is night with no
+server change. What the original plays is read with `OWPEEK` (docs/re/hook.md): the day/night index
+`0x00AC3878`, the slot table `0x00B4AAB0` (99 dwords) and the two channels, ambience `0x00B4AC50` and music
+`0x00B4AC90` (ECX of the 0x004C5D00 / 0x004C6410 calls in 0x004C9910). A channel holds two 0x1C-byte entries
+(+0 SoundEntries id, +4 slot, +0x10 handle) and the current entry's index at +0x38; the crossfade swaps them.
+**The overlay's Config.wtf has `Sound_EnableAmbience 0` and `Sound_EnableMusic 0`**: ChooseAmbience then returns
+slot 14 and nothing plays, so turn them on for the run with `SetCVar` (and set them back before quitting, as the
+client saves its CVars).
+
+```sh
+tools/run-original.sh --hook &        # login as owtest, CharacterSelect_SelectCharacter(8) = Owcastbar
+tools/orig-lua.sh 'SetCVar("Sound_MasterVolume", 0.02) SetCVar("Sound_EnableAmbience", 1) SetCVar("Sound_EnableMusic", 1)'
+tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xAC3878 1")'            # 1 = night
+tools/orig-lua.sh 'ConsoleExec("OWPEEK 0xB4AC50 32")'           # entries' sound ids at +0 / +0x1C, current +0x38
+tools/orig-lua.sh 'SendChatMessage(".go xyz -9462 16 57 0", "SAY")'   # Lion's Pride Inn; ".tele ElwynnForest" back
+# ours: a script with login("owtest","owtest","Owcastbar"), the same .tele/.go, -v logs "sound: ambience|music"
+```
+
+| Game time | Where | Original (channel, OWPEEK) | Ours (log) |
+|---|---|---|---|
+| 21:03-21:05 | Elwynn Forest | index 1; ambience 4184, music 2523 | 4184 ForestNormalNight, 2523 |
+| 21:05 | Lion's Pride Inn | 4394, 4516 | 4394 Tavern, 4516 Zone-TavernAlliance |
+| 21:05-21:08 | back in Elwynn | 4184, 2523 | 4184, 2523 |
+| 14:50 (2026-11-26) | Elwynn / inn / Elwynn | not run | 4183 ForestNormalDay, 2523 / 4394, 4516 / 4183, 2523 |
 
 ## Lua
 

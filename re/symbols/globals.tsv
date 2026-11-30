@@ -165,6 +165,7 @@ address	name	status	type	notes
 0x00AC3730	typeid_CTextureBlobTexture	named	class TypeDescriptor	RTTI type descriptor .?AVCTextureBlobTexture@@
 0x00AC37B8	kCatmullRomBasis	understood	float[4][4]	rows per control point {-.5,1,-.5,0} {1.5,-2.5,0,1} {-1.5,2,.5,0} {.5,-.5,0,0} (T-0355)
 0x00AC37F8	kCatmullRomTangentBasis	understood	float[4][3]	derivative of 0x00AC37B8 (T-0355)
+0x00AC3878	g_soundDayNight	understood	int	0 day, 1 night; set by SoundInterface2_TickZoneSounds 0x004C9910 from 0x004C9850, indexes the zone slot table's day/night columns. Live (T-0127, 2026-11-30): 1 at game time 21:03 in Elwynn (OWPEEK).
 0x00AC388C	typeid_?AV?$TSExplicitList@UTIMESTAMPSTRUCT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UTIMESTAMPSTRUCT@@$0?CCCCCCCD@@@ (not demangled)
 0x00AC38CC	typeid_TIMESTAMPSTRUCT	named	struct TypeDescriptor	RTTI type descriptor .?AUTIMESTAMPSTRUCT@@
 0x00AC38EC	typeid_GAMETIMECBSTRUCT	named	struct TypeDescriptor	RTTI type descriptor .?AUGAMETIMECBSTRUCT@@
@@ -719,6 +720,9 @@ address	name	status	type	notes
 0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00B499A8	g_simpleTop	guess	CSimpleTop*	the frame manager: read by most Script_ frame methods, InCombatLockdown (0x00511CC0), CanChangeProtectedState; written by 0x00495EB0 and 0x00496170; +0x124C == 0 is combat lockdown (protected SetCVar refused); T-0416
+0x00B4AAB0	g_zoneSoundSlots	understood	ZoneSoundSlot[11]	11 slots of 0x24 bytes: music day +0 / night +4, silence min +8/+0xC, max +0x10/+0x14, ambience day +0x18 / night +0x1C, provider +0x20 (docs/re/sound.md). Live (T-0127): Elwynn slot 0 = 2523 2523 180000 180000 300000 300000 4183 4184.
+0x00B4AC50	g_ambienceChannel	understood	SoundChannel	Ambience channel: two 0x1C-byte entries (+0 SoundEntries id, +4 zone slot, +0x10 sound handle), current entry index at +0x38; 0x004C6410 returns entry[current]+0 when 0x004C5D00 says it plays (crossfade swaps the entries). Live (T-0127): 4184 at night in Elwynn, 4394 in Lion's Pride Inn.
+0x00B4AC90	g_musicChannel	understood	SoundChannel	Music channel, same layout as g_ambienceChannel 0x00B4AC50 (ECX of the 0x004C5D00/0x004C6410 calls in 0x004C9910). Live (T-0127): 2523 in Elwynn at night, 4516 in Lion's Pride Inn.
 0x00B6A184	g_glueDeathEffect	named	EffectDeath*	glue screens' ffxDeath effect, active while the selected character is a ghost (0x004E3CD0) (T-0406)
 0x00B6A188	g_glueGlowEffect	named	EffectGlow*	glue screens' EffectGlow (CGlueMgr.cpp) (T-0104)
 0x00B6AFF8	g_glueEventNames	named	const char*[]	the glue screens' event names (0x004DBC70); FRAMES_LOADED is 22
