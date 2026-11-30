@@ -452,3 +452,24 @@ there. That and the fall's own slide are T-0450.
 The comparison: openwow with a per-frame position trace and `--frame-ms 16.6667` / `--frame-ms 5`. For each
 of the original's `MSG_MOVE_*` positions, take the distance to the nearest point of the trace (T-0317: in 3D,
 to the trace's path between frames, so a vertical drop between two frames is not counted as a miss).
+
+## T-0545: the graveyard running jump
+
+`captures/2026-11-25-092930.owpk` is the matching original capture: walking forward from
+(-8935.33, -188.65, 80.42) facing 5.829 stops at (-8922.46, -194.96, 80.65); after backing up to
+(-8927.53, -192.48, 80.53), `MSG_MOVE_JUMP` at 1578.132 lands at (-8922.41, -194.96, 80.65) at 1578.939,
+with heartbeats at 1579.436 / 1579.951 and `MSG_MOVE_STOP` at (-8922.37, -194.96, 80.65) at 1580.190.
+There is no `MSG_MOVE_FALL_RESET` in the arc.
+
+The original bug report's climb onto z = 81.94 at (-8919.5, -195.9) was ours accepting a step-up from the
+corner after wall-slide creep: `CMovement_StepUp` (0x00761B00) probes up, forward and down, and accepts walkable
+ground under the landing; the old SAT sweep and its edge-on top-face contact plane reported that ground one
+radius early (T-0544, T-0548). The per-face contact planes and the corrected clip/skin decisions are already on
+master; with them the same jump lands at (-8922.44, -194.96, 80.654) and is still at (-8922.4, -194.96) half a
+second later, inside the capture's samples. `tests/t0545_repro_test.cpp` pins those samples and the absence of a
+fall reset.
+
+A forward hold past the original's 1.25 s is not covered by the capture. Ours still creeps along the two
+corner faces and eventually climbs after about 4 s: `CMovement_Sweep`'s remaining differences from the client
+(T-0548) change which face and triangle the step-up reads there. That is a sweep-parity follow-up, not a
+behaviour to invent a rule for; this test stops where the original's input stops.

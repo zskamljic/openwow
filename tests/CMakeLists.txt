@@ -38,6 +38,7 @@ add_executable(ow_tests
     residency_test.cpp
     scene_collision_test.cpp
     mudsprocket_lab_test.cpp
+    t0545_repro_test.cpp
     sphere_grid_test.cpp
     function_ref_test.cpp
     scope_test.cpp
