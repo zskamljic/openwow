@@ -202,8 +202,9 @@ std::optional<int> trackedObjectCell(client::Session& session, const ui::GameWor
         return kCellQuestAvailable;
     }
     if (tracking && tracking->type == 1 && (o.u32(uf::UNIT_NPC_FLAGS) & tracking->value) != 0) {
-        // orig: 0x0071ACF0 - NPC tracking marks a unit whose NPC flags match the selected record.
-        return kCellCreatureFriendly;
+        // orig: 0x0071ACF0 - NPC tracking files a unit whose NPC flags match the selected record under ESI=8,
+        // the same ObjectIcons cell as resources (not the friendly-creature cell 7).
+        return kCellResource;
     }
     return unitCell(session, world, db, me, o, ourTeam);
 }
