@@ -11,9 +11,68 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <utility>
 
 namespace ow::world {
+
+namespace {
+
+using Matrix44 = std::array<float, 16>;
+
+// orig: FUN_004C1F00 @ 0x004C1F00: a * b, row-major, each element summed on the x87 stack (double precision on the game
+// thread) and stored as a float.
+Matrix44 multiply44(const Matrix44& a, const Matrix44& b) {
+    Matrix44 out{};
+    for (std::size_t r = 0; r < 4; ++r) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            double sum = 0.0;
+            for (std::size_t k = 0; k < 4; ++k) {
+                sum += static_cast<double>(a[(r * 4) + k]) * b[(k * 4) + c];
+            }
+            out[(r * 4) + c] = static_cast<float>(sum);
+        }
+    }
+    return out;
+}
+
+// orig: 0x004C3290 (z), 0x004C3220 (y), 0x004C31B0 (x): fcos/fsin of the float angle, stored as floats.
+Matrix44 rotation44(int axis, float angle) {
+    const auto c = static_cast<float>(std::cos(static_cast<double>(angle)));
+    const auto s = static_cast<float>(std::sin(static_cast<double>(angle)));
+    switch (axis) {
+    case 2: return {c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    case 1: return {c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1};
+    default: return {1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1};
+    }
+}
+
+// orig: 0x007BF460 (CMapObjDef from its MODF entry): the translation (17066.666 - z, 17066.666 - x, y) in floats,
+// then C44Matrix_RotateZ(rot.y * deg + pi) 0x004C3380, a y rotation by rot.x (0x004C3340) and an x rotation by rot.z
+// (0x004C3300), each multiplied in front (0x004C1F00). deg is the float 0x009E2B40, pi 0x00A401C0.
+Matrix44 clientPlacement(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees) {
+    constexpr float kDeg = 0.0174532924f;            // 0x009E2B40
+    constexpr float kPi = std::numbers::pi_v<float>; // 0x00A401C0
+    constexpr float kOrigin = 17066.666f;            // 0x009E2ACC
+    Matrix44 m{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, kOrigin - position[2], kOrigin - position[0], position[1], 1};
+    m = multiply44(rotation44(2, (rotationDegrees[1] * kDeg) + kPi), m);
+    m = multiply44(rotation44(1, rotationDegrees[0] * kDeg), m);
+    m = multiply44(rotation44(0, rotationDegrees[2] * kDeg), m);
+    return m;
+}
+
+} // namespace
+
+glm::vec3 Placement::clientPoint(const glm::vec3& model) const {
+    glm::vec3 out;
+    for (int c = 0; c < 3; ++c) {
+        const auto i = static_cast<std::size_t>(c);
+        out[c] = static_cast<float>((static_cast<double>(model.x) * client[i]) +
+                                    (static_cast<double>(model.y) * client[4 + i]) +
+                                    (static_cast<double>(model.z) * client[8 + i]) + client[12 + i]);
+    }
+    return out;
+}
 
 Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees) {
     // Placement space: (x, y = up, z), origin at the map corner, axes flipped relative to the
@@ -26,6 +85,8 @@ Placement placementToWorld(const std::array<float, 3>& position, const std::arra
     r = glm::rotate(r, glm::radians(rotationDegrees[0]), glm::vec3(0, 1, 0));
     r = glm::rotate(r, glm::radians(rotationDegrees[2]), glm::vec3(1, 0, 0));
     out.rotation = glm::mat3(r);
+    out.client = clientPlacement(position, rotationDegrees);
+    out.hasClient = true;
     return out;
 }
 
@@ -343,6 +404,8 @@ std::optional<WmoEntityLink> wmoEntityLink(const WmoCollision& wmo, const Placem
     return link;
 }
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) the group, BSP and face filters of 0x007AEF00 / 0x007C9B10,
+// and the client's vertices
 void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,
                         const glm::vec3& hi, std::vector<CollisionTriangle>& out, CollisionUse use) {
     const auto [centre, radius] = sphereOf(wmo.boundsMin, wmo.boundsMax, at.position, at.rotation);
@@ -384,11 +447,19 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
                 return at.rotation * glm::vec3(p[0], p[1], p[2]) + shift;
             };
             if (auto t = CollisionTriangle::make(world(0), world(1), world(2))) {
+                if (at.hasClient) {
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        const auto& p = c.positions[c.indices[i + k]];
+                        t->world[k] = at.clientPoint({p[0], p[1], p[2]});
+                    }
+                    t->exactWorld = true;
+                }
                 out.push_back(*t);
             }
         });
     }
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 // --- M2 ----------------------------------------------------------------------------------------
 

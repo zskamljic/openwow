@@ -322,7 +322,11 @@ TEST_CASE("player: in the air the take-off's motion carries on") {
 }
 
 // CMovement_FallMove turns the momentum along what a fall slides on, keeping only its part along it (T-0317): a jump
-// into a wall at 45 degrees goes on along the wall, at cos 45 of the speed, also past the wall's end.
+// into a wall at 45 degrees goes on along the wall, at cos 45 of the speed, also past the wall's end. Not captured
+// from the original; what follows is the decompile's (T-0568): the box meets this axis-aligned wall with its whole +x
+// side at once, so the top face is a contact plane too and FallSweep 0x00760FC0 restarts the rising jump there; and
+// FallMove 0x007614BE turns the momentum along the whole slid motion, the slide's 0.001-yard push-out included, so the
+// fall creeps off the wall a little (T-0450 had left the push-out out of it).
 TEST_CASE("player: in the air a wall turns the momentum along it") {
     TestWorld room;
     room.floor(0.0);
@@ -336,18 +340,24 @@ TEST_CASE("player: in the air a wall turns the momentum along it") {
     in.forward = false; // keys no longer matter in the air
     glm::dvec3 last = pc.position();
     glm::dvec3 step(0.0); // the last whole step in the air
+    bool restarted = false;
     while (pc.airborne()) {
         pc.update(1.0f / 60.0f, in, collide);
+        restarted |= pc.moveState().fallReset;
         if (pc.airborne()) {
             step = pc.position() - last;
         }
         last = pc.position();
     }
-    // Past the wall's end (y 1.5) it still runs along +y only, at cos 45 of the run speed; it lands at the x where it
-    // met the wall (before T-0317 the take-off's diagonal came back past the wall's end).
-    CHECK(last.y > 3.0);
-    CHECK(last.x == doctest::Approx(1.0 - pc.shape().radius).epsilon(0.01));
-    CHECK(std::abs(step.x) < 1e-3);
+    // Past the wall's end (y 1.5) it still runs along +y, at cos 45 of the run speed, landing beside the wall's line
+    // (the push-out's creep is about 0.001 yard per contact); before T-0317 the take-off's diagonal came back past the
+    // end.
+    CHECK(restarted);
+    CHECK(last.y > 1.5);
+    CHECK(last.x <= 1.0 - pc.shape().radius + kCollisionSkin);
+    CHECK(last.x > 1.0 - pc.shape().radius - 0.1);
+    // Along the wall: within 5 degrees of +y (an intent-level bound, not a captured value).
+    CHECK(std::abs(step.x) < std::tan(glm::radians(5.0)) * std::abs(step.y));
     CHECK(step.y * 60.0 == doctest::Approx(PlayerController::kRunSpeed * 0.7071).epsilon(0.05));
 }
 
@@ -582,9 +592,9 @@ TEST_CASE("player: a rising jump that meets a ceiling restarts its fall (T-0319)
     CHECK_FALSE(pc.airborne());
 }
 
-// The original doesn't restart a jump that meets a wall still rising: two running jumps into Northshire Abbey's wall
-// went the whole arc without CMSG_MOVE_FALL_RESET (T-0319; see T-0544 for why ours needs the contact to push down).
-TEST_CASE("player: a rising jump into a wall goes on rising (T-0319)") {
+// CMovement_FallSweep checks for the shape's top contact plane, not the selected hit normal (T-0548). In this
+// synthetic wall block, the rising move touches that plane even though the first hit is oblique.
+TEST_CASE("player: an oblique hit with a top contact plane restarts a rising jump (T-0548)") {
     TestWorld room;
     room.floor(0.0);
     room.block({1, -50, 0}, {2, 50, 10});
@@ -592,15 +602,20 @@ TEST_CASE("player: a rising jump into a wall goes on rising (T-0319)") {
     PlayerInput in = forward();
     in.jump = true;
     const auto collide = room.collide();
-    double peak = 0.0;
+    bool reset = false;
     for (int i = 0; i < 120; ++i) {
         pc.update(1.0f / 60.0f, in, collide);
         in.jump = false;
-        CHECK_FALSE(pc.moveState().fallReset);
-        peak = std::max(peak, pc.position().z);
+        if (pc.moveState().fallReset) {
+            reset = true;
+            CHECK(pc.moveState().airborne);
+            CHECK(pc.moveState().fallingFar);
+            CHECK(pc.moveState().airTime == 0.0f);
+            REQUIRE(pc.moveState().launch.has_value());
+            CHECK(pc.moveState().launch->zSpeed == 0.0f);
+        }
     }
-    // The whole jump: v^2 / 2g = 1.64 yards.
-    CHECK(peak == doctest::Approx(1.64).epsilon(0.03));
+    REQUIRE(reset);
 }
 
 TEST_CASE("player: standing exactly on the ground far from the origin stays on it") {

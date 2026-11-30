@@ -201,7 +201,8 @@ public:
     // The client's swim and flight speeds (net::kDefaultMoveSpeeds); the server sends ours.
     static constexpr float kSwimSpeed = 4.722222f, kSwimBackSpeed = 2.5f, kFlightSpeed = 7.0f, kFlightBackSpeed = 4.5f;
     static constexpr float kTurnRate = std::numbers::pi_v<float>;
-    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911f; // yards/s, yards/s^2
+    // kGravity is the client's float exactly (0x00A32F74, 0x419A542F); 19.2911f is a different float.
+    static constexpr float kJumpVelocity = 7.95577f, kGravity = 19.2911053f; // yards/s, yards/s^2
     // A jump while swimming: the swimmer's jump out at the surface (orig: kSwimJumpZSpeed 0x00AA33E0, CMovement_Jump).
     static constexpr float kSwimJumpVelocity = 9.096748f;
 
@@ -447,7 +448,6 @@ public:
 private:
     // moveOnGround()'s cut of a rising sub-move at the step height while climbing (`z` where it starts); nothing
     // when too little is left, which ends the climb.
-    [[nodiscard]] std::optional<float> capAtStepHeight(double z, const glm::vec3& move, float remaining) const;
     // updateSwim()'s part in water deep enough to swim: speeds, pitch, the move flags.
     void swimStep(PlayerInput& in, glm::vec2& velocity, float surface);
     // update()'s parts: closing on a combat target out of reach, and taking off or ending a flight.
@@ -486,23 +486,33 @@ private:
     void updateSwimAnimation(bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
-    void moveOnGround(glm::vec3& p, const glm::vec2& step);
-    void endOnContact(const glm::vec3& p);
-    [[nodiscard]] bool climbGotNowhere(const glm::vec3& p) const;
-    void stepUpProbe(const glm::vec3& p, const glm::vec2& moveDir, const glm::vec3& n);
+    void moveOnGround(glm::vec3& p, const glm::vec2& step, float dt);
+    void followGroundDown(glm::vec3& p, float length, const glm::vec2& heading, bool cutShort);
+    std::optional<glm::vec3> groundContactOffset(glm::vec3& p, const SweepHit& hit, const glm::vec2& heading,
+                                                 const glm::vec3& dir, float& len, float horizontalLeft,
+                                                 float& segmentMs, bool& cutShort);
+    void standOnGround(glm::vec3& p);
+    bool stepUp(const glm::vec3& p, const glm::vec2& heading, const glm::vec3& n);
+    bool stepLandingCarriesOn(const glm::vec3& p, const glm::vec2& forward, const glm::vec3& start, float height);
+    void fallFrom(const glm::vec3& p);
+    struct FallSnapshot;
+    [[nodiscard]] FallSnapshot saveFall() const;
+    void restoreFall(const FallSnapshot& s);
     bool walkableContact(const CollisionTriangle& t, const glm::vec3& p, bool& stoppedClimb);
-    std::optional<glm::vec3> contactMotion(const glm::vec3& p, const SweepHit& hit, const glm::vec3& dir,
-                                           float remaining, float horizontalLeft, double z);
-    void followGround(glm::vec3& p, float length, const glm::vec2& heading);
-    std::optional<SweepHit> climbProbe(glm::vec3& q, const glm::vec3& forward, float probe, float& moved, float& rise,
-                                       const SweepHit& ahead, double z) const;
-    [[nodiscard]] bool landingStartsClimb(const glm::vec3& q, float rise, const glm::vec2& forward) const;
     [[nodiscard]] float stepHeightLeft(double z) const;
     [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float verticalAtStart);
     void turnAirMomentum(const glm::vec2& slid);
     // moveInAir()'s restart when a rising jump meets a ceiling; `z` is where it starts falling from.
     void restartFall(double z);
+    // A fall starts here with the current vertical speed: the start z, speed and time moveInAir() measures from.
+    void beginFall(double z);
+    // orig: CMovement_FallStep @ 0x007618B0: the fall's vertical motion over the next `dt`, from the fall clock: to
+    // where the fall's own curve puts the unit (start z less FUN_00987050's drop at the clock's whole milliseconds).
+    [[nodiscard]] float fallStepRise(double z, float dt) const;
+    float fallContactTime(float timeLeft, float timeSpent, bool restart, const glm::vec3& from, glm::vec3& motion,
+                          float& moved, float horizontal) const;
+    [[nodiscard]] bool walkableContactUnder(const SweepHit& hit, const glm::vec3& at) const;
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi);
     // Water-walking query flag 0x10000: appends the flag-4 liquids (turned face-up) to this frame's ground triangles.
@@ -542,7 +552,13 @@ private:
     glm::vec2 m_airVelocity{0.0f};
     MoveState::Motion m_airMotion;
     double m_fallStartZ = 0.0;
-    bool m_fallReset = false; // moveInAir() restarted the fall this frame (MoveState::fallReset)
+    // The client's fall clock (CMovement +0xB8, +0x80): the vertical speed the fall started with at m_fallStartZ
+    // (ours upward positive; the client keeps it downward positive) and the time since (beginFall()). The client counts
+    // whole milliseconds because its frames are whole milliseconds; ours are not, so the seconds are kept exactly.
+    float m_fallStartSpeed = 0.0f;
+    float m_fallSeconds = 0.0f;
+    glm::vec2 m_moveDirection{1.0f, 0.0f}; // CMovement +0x70/+0x74: the ground step's direction
+    bool m_fallReset = false;              // moveInAir() restarted the fall this frame (MoveState::fallReset)
     // Swimming: the state and the surface under us (none on land). While swimming,
     // m_verticalSpeed is the swim's vertical speed (downward positive, like the packets).
     SwimState m_swim = SwimState::Land;

@@ -55,7 +55,8 @@ TEST_CASE("mudsprocket lab: walking in up the steps lands on the door sill inste
     // original lands there (MSG_MOVE_FALL_LAND at -4599.94, -3173.19, 38.30) and walks on, down to the floor (34.81 at
     // x -4616.8).
     for (const float fps : {30.0f, 60.0f, 144.0f}) {
-        for (int k = -4; k <= 2; ++k) { // further left the walk goes under the porch
+        // further left the walk goes under the porch; k = 1 and 2 stop on the first step (below)
+        for (int k = -4; k <= 0; ++k) {
             CAPTURE(fps);
             CAPTURE(k);
             const double y = -3168.6 + (0.25 * k);
@@ -77,6 +78,38 @@ TEST_CASE("mudsprocket lab: walking in up the steps lands on the door sill inste
             CHECK(static_cast<float>(longest) / fps < 1.0f);
             CHECK(inside);
         }
+    }
+    // From k = 1 the original does not get in either: at 60 fps (16-17 ms steps) it climbs to (-4592.423, -3169.312,
+    // 35.175) and stays there, climbing, while walking on (live, 2026-11-30, the hooked original's GroundStep trace).
+    {
+        const double y = -3168.6 + 0.25;
+        const auto z0 = terrain.height(-4590.1, y);
+        REQUIRE(z0);
+        PlayerController pc({-4590.1, y, *z0}, glm::radians(202.5f));
+        PlayerInput in;
+        in.forward = true;
+        for (int i = 0; i < 240; ++i) {
+            pc.update(1.0f / 60.0f, in, collide);
+        }
+        CHECK_FALSE(pc.airborne());
+        CHECK(glm::length(pc.position() - glm::dvec3(-4592.423, -3169.312, 35.175)) < 0.01);
+    }
+    // From k = 2 the original does not get in: walking on, it climbs the first step's riser to its step height and
+    // stays there, Ascending its climb, for as long as the key is held (live, 2026-11-30, the hooked original at 250 ms
+    // frames: CMovement_GroundStep ends every step at (-4592.490, -3169.090, 35.182), +0x44 0x84000001, climb start
+    // 34.182). The client's ground step (T-0568) does the same.
+    {
+        const double y = -3168.6 + 0.5;
+        const auto z0 = terrain.height(-4590.1, y);
+        REQUIRE(z0);
+        PlayerController pc({-4590.1, y, *z0}, glm::radians(202.5f));
+        PlayerInput in;
+        in.forward = true;
+        for (int i = 0; i < 16; ++i) {
+            pc.update(0.25f, in, collide);
+        }
+        CHECK_FALSE(pc.airborne());
+        CHECK(glm::length(pc.position() - glm::dvec3(-4592.490, -3169.090, 35.182)) < 0.02);
     }
 }
 

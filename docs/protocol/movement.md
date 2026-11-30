@@ -131,9 +131,9 @@ knockback under Northshire Abbey's entrance (capture 2026-11-10-095148, 77.213 s
 jump block zSpeed 0, (−0.996, −0.091), 50; the next heartbeat 500 ms later, `FALL_LAND` at fall time 683. openwow
 (2026-11-25, same spot and facing 3.233): the reset 0.17 s in at z 93.96 (93.82), 0x7001, fall time 0, zSpeed 0, the
 heartbeat at 504, `FALL_LAND` at 715, z 89.32 (89.31); its momentum was already turned by a slide, (−0.914, 0.407) at
-35.9 - the paths differ (T-0354). A rising jump into a **wall** goes on: two running jumps into the abbey's wall
-landed after the whole 0.81 s without a reset. Our sweep lists the top face against a wall too (an edge-on touch the
-client's doesn't count, T-0544), so ours also asks for a contact pushing back down. openwow:
+35.9 - the paths differ (T-0354). Ours applies FallSweep's gate as the client does (no test of the hit normal), on the ported sweep
+(T-0548, T-0568; the abbey case is below and in docs/re/collision.md). `MovementSender` emits
+`CMSG_MOVE_FALL_RESET` when `MoveState::fallReset` is set. openwow:
 `PlayerController::moveInAir` / `restartFall`, `MoveState::fallReset`, `MovementSender` (sent after the jump
 packets of the frame, and the heartbeat waits 500 ms after it).
 
@@ -350,10 +350,10 @@ The old projection slide ended at the first zero-distance contact. The remaining
 never sends `CMSG_MOVE_FALL_RESET`, while the original resets at 276.001 s. Our guard requires -normal.z >= cos50
 for a top-plane contact; the client's FallSweep (0x00760FC0) has no normal test, only the top-plane, rise-time and
 contact-distance checks (trace: a top face at z 92.51 with normal.z +0.001). That divergence is left for a separate
-task rather than tuned here. T-0548 traced the original's sweeps (2026-11-30, hook `OW_TRACE_SWEEP`): its path
-differs from ours one sweep earlier. Its second sweep stops after 0.2734 yards (the box's -y face), ours goes 9.47;
-the rise then meets the wall candelabra's underside (z 92.0) and the fall restarts. The cause is the sweep itself,
-not the FallSweep gate: docs/re/collision.md "What the client's sweep does that ours does not" (T-0568).
+task rather than tuned here. T-0548 traced the original's sweeps (2026-11-30, hook `OW_TRACE_SWEEP`): the cause was the sweep itself, which
+T-0568 ported (docs/re/collision.md "The client's sweep, as ported"). The restart is the box's top meeting the abbey's
+wall candelabra; it depends on the frame time (at 250 ms at (-8848.632, -190.128, 89.965) after 45 ms, at 1 ms at once
+where the unit stands), and ours reproduces the original's sweeps up to it and the 1 ms run end to end.
 
 ## Placing remote units between packets
 

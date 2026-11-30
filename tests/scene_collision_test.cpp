@@ -2,6 +2,7 @@
 // stone fence and the Elwynn terrain tile 32_48. Each query is checked against a brute-force reading
 // of the same geometry (every BSP face, every triangle), not against itself.
 #include "ow/formats/adt.hpp"
+#include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/player.hpp"
 #include "ow/world/scene_collision.hpp"
@@ -10,8 +11,11 @@
 #include <doctest/doctest.h>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
+#include <bit>
 #include <cmath>
+#include <cstdio>
 #include <optional>
 #include <set>
 #include <vector>
@@ -186,87 +190,155 @@ TEST_CASE("scene collision: the walls and floor around a point in the abbey" * d
     CHECK(none.empty());
 }
 
-TEST_CASE("scene collision: a knockback into Northshire Abbey's side door slides instead of stalling (T-0354)" *
+TEST_CASE("scene collision: a knockback into Northshire Abbey's side door restarts its fall under the wall candelabra "
+          "(T-0354, T-0548)" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const auto abbey = loadWmoCollision(fs, kAbbey);
     REQUIRE(abbey);
-
-    // MODF of ADT 32_48: NSABBEY.WMO, rotation -201.5 degrees, placement position (17244.963, 80.067, 25963.666).
-    const auto at = placementToWorld({17244.963f, 80.067f, 25963.666f}, {0.0f, -201.5f, 0.0f});
-    CHECK(at.position.x == doctest::Approx(-8897.0).epsilon(1e-4));
-    CHECK(at.position.y == doctest::Approx(-178.297).epsilon(1e-4));
-    CHECK(at.position.z == doctest::Approx(80.067).epsilon(1e-4));
-    // The repro point (outside the side door), and the knockback as SMSG_MOVE_KNOCK_BACK sent it: the temporary
-    // caster at (-8851.60, -194.06) gives cos 0.5918, sin 0.8058, xy 50, z -15 (up).
-    const glm::dvec3 start(-8848.54, -189.90, 89.31);
-    const glm::vec3 dir(0.5918f, 0.8058f, 0.0f);
-    const auto floor = floorBelow(*abbey, at, start);
-    REQUIRE(floor);
-    CHECK(*floor == doctest::Approx(88.512).epsilon(1e-3));
-
-    std::vector<CollisionTriangle> near;
-    collisionTriangles(*abbey, at, start, {-1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, 3.0f}, near);
-    REQUIRE_FALSE(near.empty());
-    // The shape already touches the wall: the sweep's first contact is at distance zero, and its normal points
-    // back out of the wall. The old projection of the remaining motion onto this plane pressed into it again.
-    const auto hit = sweep(ConvexShape::unit({}), {0.0f, 0.0f, 0.0f}, dir, 1.0f, near);
-    REQUIRE(hit);
-    CHECK(hit->distance == doctest::Approx(0.0).epsilon(1e-5));
-    CHECK(close(hit->normal, {-0.930423f, 0.366486f, -0.001314f}, 1e-3f));
-    const auto slide = fallSlide(*hit, near, dir, hit->distance, 1.0f, {0.0f, 0.0f, 0.0f});
-    CHECK(slide.z == doctest::Approx(0.0));
-    CHECK(slide.x < 0.0f);
-    CHECK(slide.y > 0.0f);
-    CHECK(glm::length(glm::vec2(slide)) == doctest::Approx(0.2567).epsilon(0.01));
-
-    // Six frames of the packet's knockback: the slide carries us several yards clear of the wall and upwards,
-    // where the old port stayed at the first zero-distance contact and landed where it began.
-    // Named (not `{}` inline): readability-trailing-comma misreads an empty braced argument before a comma.
-    const PlayerInput noKeys{};
-    PlayerController player(start, 5.829f);
-    player.knockBack({0.5918f, 0.8058f}, 50.0f, -15.0f);
+    // The abbey's MODF entry in Azeroth_32_48 as stored (rounded constants put its walls 0.0003 yards off, and the
+    // contacts here are decided at the 1/720-yard skin).
+    const auto adtBytes = fs.read(ow::formats::adtPath("Azeroth", 32, 48));
+    REQUIRE(adtBytes);
+    const auto adt = ow::formats::parseAdt(*adtBytes, false, 1);
+    REQUIRE(adt);
+    std::optional<Placement> at;
+    for (const auto& w : adt->wmos) {
+        if (w.model.contains("NSABBEY")) {
+            at = placementToWorld(w.position, w.rotation);
+        }
+    }
+    REQUIRE(at);
+    TerrainCollision terrain;
+    terrain.addTile(32, 48, *adt);
+    // The abbey's doodad set 0 (its wall candelabra is the ceiling the fall restarts under), and the Wooden Bench game
+    // object by the door (GO 26742, display 603, INNBENCH; its world matrix read live from the original at GO+0x1A8:
+    // facing 2.76634 about z, at (-8849.78, -192.784, 89.3158)). Our client does not collide with game objects yet
+    // (T-0569); the original's cache holds the bench's triangles with its GUID.
+    struct Placed {
+        M2Collision mesh;
+        glm::dvec3 position;
+        glm::mat3 rotationScale;
+    };
+    std::vector<Placed> doodads;
+    const auto rootBytes = fs.read(kAbbey);
+    REQUIRE(rootBytes);
+    const auto root = ow::formats::parseWmoRoot(*rootBytes);
+    REQUIRE(root);
+    REQUIRE_FALSE(root->doodadSets.empty());
+    const auto& set = root->doodadSets[0];
+    for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
+        const auto& d = root->doodads[i];
+        const glm::vec3 local(d.position[0], d.position[1], d.position[2]);
+        const glm::dvec3 position = at->position + glm::dvec3(at->rotation * local);
+        if (glm::length(glm::dvec2(position) - glm::dvec2(-8848.54, -189.90)) > 20.0) {
+            continue;
+        }
+        const std::string_view names(root->doodadNames.data(), root->doodadNames.size());
+        const auto offset = std::min<std::size_t>(d.nameOffset & 0xFFFFFFU, names.size());
+        const std::string name(names.substr(offset, names.substr(offset).find('\0')));
+        auto mesh = loadM2Collision(fs, name);
+        if (mesh && !mesh->empty()) {
+            const glm::quat q(d.rotation[3], d.rotation[0], d.rotation[1], d.rotation[2]);
+            doodads.push_back({
+                .mesh = std::move(*mesh),
+                .position = position,
+                .rotationScale = at->rotation * glm::mat3_cast(q) * d.scale,
+            });
+        }
+    }
+    auto bench = loadM2Collision(fs, R"(WORLD\GENERIC\HUMAN\PASSIVE DOODADS\BENCHES\INNBENCH.MDX)");
+    REQUIRE(bench);
+    doodads.push_back({
+        .mesh = std::move(*bench),
+        .position = glm::dvec3(-8849.78f, -192.784f, 89.3158f),
+        .rotationScale = glm::mat3(glm::rotate(glm::mat4(1.0f), 2.76634f, glm::vec3(0.0f, 0.0f, 1.0f))),
+    });
     const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
                              std::vector<CollisionTriangle>& out) {
-        collisionTriangles(*abbey, at, origin, lo, hi, out);
+        collisionTriangles(*abbey, *at, origin, lo, hi, out);
+        terrain.collisionTriangles(origin, lo, hi, out);
+        for (const auto& d : doodads) {
+            collisionTriangles(d.mesh, d.position, d.rotationScale, origin, lo, hi, out);
+        }
         return true;
     };
-    for (int i = 0; i < 6; ++i) {
-        player.update(1.0f / 60.0f, noKeys, collide);
-    }
-    const auto delta = player.position() - start;
-    CHECK(player.airborne());
-    CHECK(delta.x > 1.0);
-    CHECK(delta.y > 3.0);
-    CHECK(delta.z > 1.0);
-    CHECK(glm::length(glm::dvec2(delta.x, delta.y)) > 4.0);
 
-    // The like-for-like repro: a temp caster at (-8849.51, -186.02) sends the same knockback with
-    // cos 0.2425 / sin -0.9701 (both clients' captures, 2026-11-26). Its first wall contact sends us along -x/-y
-    // instead of into the second wall; six frames clear the door rather than ending at the contact.
-    PlayerController likeForLike(start, 5.829f);
-    likeForLike.knockBack({0.2425f, -0.9701f}, 50.0f, -15.0f);
-    for (int i = 0; i < 6; ++i) {
-        likeForLike.update(1.0f / 60.0f, noKeys, collide);
+    // The original's sweeps of the like-for-like knockback (hook OW_TRACE_SWEEP_CACHE, 2026-11-30): start, unit
+    // direction and length exactly as CMovement_Sweep 0x0075F9D0 got them, and what it returned.
+    struct Expected {
+        std::array<float, 3> at, dir;
+        float length, distance;
+        glm::vec3 normal; // the reported triangle's
+        std::vector<glm::vec3> planes;
+    };
+    const auto hx = [](const char* text) { return std::strtof(text, nullptr); };
+    const std::vector<Expected> sweeps{
+        Expected{
+            .at = {hx("-0x1.148452p+13"), hx("-0x1.7bccccp+7"), hx("0x1.653d7p+6")},
+            .dir = {hx("0x1.e18dep-3"), hx("-0x1.e1b052p-1"), hx("0x1.f4066p-3")},
+            .length = hx("0x1.9c7bacp+3"),
+            .distance = 0.0f,
+            .normal = {-0.93040f, 0.36647f, -0.00131f},
+            .planes = {{1, 0, 0}, {0, -1, 0}},
+        },
+        Expected{
+            .at = {hx("-0x1.148452p+13"), hx("-0x1.7bccccp+7"), hx("0x1.653d7p+6")},
+            .dir = {hx("-0x1.66923ap-2"), hx("-0x1.c715bep-1"), hx("0x1.2ea4eep-2")},
+            .length = hx("0x1.54bfe4p+3"),
+            .distance = 0.27340f,
+            .normal = {0.36636f, 0.92957f, 0.03997f},
+            .planes = {{0, -1, 0}},
+        },
+        Expected{
+            .at = {hx("-0x1.1484f8p+13"), hx("-0x1.7c3594p+7"), hx("0x1.65902ep+6")},
+            .dir = {hx("-0x1.2efb86p-6"), hx("-0x1.8a7aaep-5"), hx("0x1.ff5182p-1")},
+            .length = hx("0x1.8a7eep+1"),
+            .distance = 0.0f,
+            .normal = {-0.91355f, 0.40674f, 0.0f},
+            .planes = {{0, -1, 0}},
+        },
+        Expected{
+            .at = {hx("-0x1.1484f8p+13"), hx("-0x1.7c3594p+7"), hx("0x1.65902ep+6")},
+            .dir = {hx("-0x1.5c22e2p-6"), hx("-0x1.806dd4p-5"), hx("0x1.ff51fap-1")},
+            .length = hx("0x1.8a7e84p+1"),
+            .distance = 0.57539f,
+            .normal = {0.91355f, -0.40674f, 0.0f},
+            .planes = {{0, 0, 1}},
+        },
+    };
+    // At 1 ms frames the original resets the fall on the knockback's first step, where it stands, and lands there on
+    // the next (live, 2026-11-30, the fourth run: FallStep ms=1 at (-8848.540, -189.900, 89.310), +0x44 0x80005001 ->
+    // 0x80007001, then 0x80000000): the box's top touches the wall at once, within the skin, for so short a motion.
+    {
+        const glm::dvec3 start(glm::vec3(-8848.54f, -189.90f, 89.31f));
+        PlayerController pc(start, 5.829f);
+        pc.knockBack({std::bit_cast<float>(0x3E784A8DU), std::bit_cast<float>(0xBF785C4EU)}, 50.0f, -15.0f);
+        const PlayerInput noKeys; // named: readability-trailing-comma misreads `{}` before a comma
+        pc.update(0.001f, noKeys, collide);
+        CHECK(pc.moveState().fallReset);
+        CHECK(glm::length(pc.position() - start) < 0.001);
+        pc.update(0.001f, noKeys, collide); // the original lands on this step
+        CHECK_FALSE(pc.airborne());
+        CHECK(glm::length(pc.position() - start) < 0.001);
     }
-    const auto moved = likeForLike.position() - start;
-    // The original's same-packet capture (2026-11-26-161001.owpk) has only three positions after the knockback.
-    // Decoded from the packets' MovementInfo payloads (byte 13, byte 17 in the ACK), not from our client:
-    // 274.991 s ACK (-8848.5400, -189.9000, 89.3100), 276.001 s FALL_RESET (-8848.6318, -190.1281, 89.9654),
-    // 277.011 s FALL_LAND (-8851.7754, -189.2930, 89.3144). There is no packet at the six-frame mark: the
-    // original lands only 3.29 yd from the start, with y +0.61, so `moved.y < -3` and `length > 4` were T-0354's
-    // own six-frame output (our live T-0354 capture landed at (-8861.84, -194.67)), not the client's.
-    // Instead bound the six-frame state by the decoded FALL_RESET point using the original's own subsequent
-    // reset-to-land travel, 3.317 yd (rounded up to 3.32 for the packets' float precision); T-0354's slide
-    // was ~10.5 yd from that point. The signs are those of the original's reset delta (-0.09, -0.23, +0.66).
-    // This is a regression bound, not a claim that our path matches: the missing FallSweep restart is in
-    // docs/protocol/movement.md.
-    CHECK(likeForLike.airborne());
-    CHECK(moved.x < 0.0);
-    CHECK(moved.y < 0.0);
-    CHECK(moved.z > 0.0);
-    CHECK(glm::length(likeForLike.position() - glm::dvec3(-8848.631836, -190.128052, 89.965424)) <= 3.32);
+    for (std::size_t i = 0; i < sweeps.size(); ++i) {
+        CAPTURE(i);
+        const auto& e = sweeps[i];
+        const glm::dvec3 from(e.at[0], e.at[1], e.at[2]);
+        std::vector<CollisionTriangle> near;
+        collide(from, {-14.0f, -14.0f, -4.0f}, {14.0f, 14.0f, 14.0f}, near);
+        const auto hit =
+            sweep(ConvexShape::unit({}), glm::vec3(0.0f), {e.dir[0], e.dir[1], e.dir[2]}, e.length, near, from);
+        REQUIRE(hit);
+        CHECK(hit->distance == doctest::Approx(e.distance).epsilon(1e-4));
+        CHECK(glm::length(near[hit->triangle].normal - e.normal) < 1e-3f);
+        REQUIRE(hit->planeCount == e.planes.size());
+        for (std::size_t k = 0; k < e.planes.size(); ++k) {
+            CHECK(glm::length(hit->planes[k].normal - e.planes[k]) < 1e-3f);
+        }
+    }
 }
 
 TEST_CASE("scene collision: an Elwynn stone fence, scaled and moved" * doctest::skip(!ow::test::clientDir())) {

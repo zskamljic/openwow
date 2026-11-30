@@ -81,40 +81,42 @@ triangle and the contact planes.
 - **Contact planes:** every face whose own sweep touches within the skin of the earliest contact is listed,
   with its plane (up to 6; a new earliest one more than the skin sooner starts the list again). They are the
   shape's faces, never the triangle's.
-- **openwow:** computes the contact exactly, as the separating-axis time of impact of two convex shapes. The
-  candidate axes are the shape's face normals, the triangle normal, and the 7 × 3 edge cross products. The
-  sweep has the same one-sidedness and stops 1/720 short (0x00A37F14). For the contact planes it sweeps each
-  of the unit shape's faces facing the motion against the triangles touched within the skin
-  (`SweepHit::planes`): `faceTimeOfImpact` builds the face's swept prism as the client does (`FUN_0075BE80`
-  0x0075BE80), clips the triangle by its four side planes (`FUN_0075B710` 0x0075B710), and times the clipped
-  polygon against the face plane (`FUN_0075C0B0` 0x0075C0B0). T-0544.
+- **openwow (T-0568):** `sweep()` ports CMovement_Sweep face by face for the unit shape (below); the separating-axis
+  test is kept only for shapes without faces (`ConvexShape::cube`/`ray`, the camera's and the water probes').
 - **Overlap at the start:** a shape that starts less than 0.01 deep in a triangle is in contact. Rounding
   leaves a unit standing on the ground that far inside it, and ignoring it made the player fall through the
   terrain. Deeper overlaps are ignored, so a unit can leave geometry it was placed inside.
 
-**What the client's sweep does that ours does not (T-0548).** The bullets above are wrong in four places, found
-by decompiling the functions again and tracing `CMovement_Sweep` live (hook `OW_TRACE_SWEEP`, docs/re/hook.md):
-- There is **no separating-axis test**. The sweep's distance is the earliest face's distance from
-  `Collide_SweepFace`, in yards along the unit direction, with nothing subtracted (only a result below the skin
-  becomes 0). The pyramid's faces run first, then the box's, each with its own best starting at the full length.
-- `FUN_0075C0B0`: a clipped vertex whose distance is below the best so far sets the best to that distance **or to
-  0 when it is not positive** (disassembly 0x0075C15C..0x0075C16D: `FSTP ST6`, `FCOM ST3`, `FLD ST3`/`FLD ST0`).
-  A polygon reaching behind the face is a contact now; ours skipped such vertices.
-- `FUN_0075B710`: if no vertex is more than the skin **outside** the plane (min ≥ -1/720, 0x00A37F18) the polygon
-  is kept whole, unclipped. Only then: no vertex at least the skin inside → emptied; otherwise clipped, a crossing
-  point being inserted only when the vertex on the inside is deeper than the skin; fewer than three left → emptied.
-- The triangle out-parameter is shared by all faces, and each face overwrites it with its own best triangle: the
-  sweep reports the **last** face's best triangle, not the earliest contact's. `CMovement_FallSlide` and the landing
-  test read that triangle. `FUN_0075B560` swaps a new earliest plane with the first one (no shifting).
-- The client sweeps in absolute world floats; at a resting contact the 1/720 skin decisions (which faces list) turn
-  on rounding of about one ulp (≈0.001 yard at x = 8848).
-Abbey knockback (`.re-cache/t0548-sweep-trace.txt` is the raw trace): the second sweep, dir (-0.35017, -0.88884,
-0.29555) × 10.648, returns 0.2734 with the −y face as its only plane and a triangle 9 yards away (n (0.366, 0.930,
-0.040), the top face's hit); FallSlide slides along that triangle; a rise of 0.575 then puts the top plane on
-the abbey's wall candelabra (CANDELABRATALLWALL01, WMO doodad set 0) and the fall restarts at (-8848.632,
--190.128, 89.965). Ours (separating axes) found that wall at 9.47 yards. A port of the per-face sweep (branch
-task/T-0548-fall-reset, WIP) gives 0.2723 for the second sweep but lists the top face at the first (resting)
-contact, and changes three fall tests: the follow-up task has the details.
+**The client's sweep, as ported (T-0548, T-0568).** Found by decompiling the functions again and tracing
+`CMovement_Sweep` and `Collide_SweepFace` live (hook `OW_TRACE_SWEEP`, `OW_TRACE_SWEEP_CACHE`, `OW_TRACE_SWEEP_FACES`,
+docs/re/hook.md), and replaying the original's own collision cache through ours until every sweep matched:
+- There is **no separating-axis test**. The distance is the earliest face's from `Collide_SweepFace`, in yards along
+  the unit direction, nothing subtracted (a result below the skin becomes 0). The pyramid's faces run first, then the
+  box's, each with its own best starting at the full length.
+- `FUN_0075C0B0`: a clipped vertex below the best so far sets it to that distance **or 0 when it is not positive**
+  (0x0075C15C..0x0075C16D): a polygon reaching behind the face is a contact now.
+- `FUN_0075B710`: with no vertex more than the skin **outside** (min ≥ -1/720) the polygon is kept whole. Otherwise no
+  vertex a skin inside empties it; a crossing point is inserted only from a vertex deeper than the skin.
+- `Collide_SweepFace` keeps a triangle **no later** than its best (`t < best != (t == best)` at 0x0075C68B is `<=`):
+  of triangles sharing the contact vertex the last one wins. The triangle out-parameter is shared by all faces, each
+  restarting at the full length, so the sweep reports the **last** face's best, which FallSlide and the landing use.
+  `FUN_0075B560` swaps a new earliest plane with the first.
+- **Arithmetic.** The game thread runs the x87 at double precision (live: Lua `1/3` prints 0.33333333333333331), and
+  in world coordinates the skin decisions turn on one float ulp, so ours sums in double and rounds where the client
+  stores: `FUN_0075BE80` takes `(v + motion) - v` as exactly the motion, normalizes in double, stores the normal as
+  floats but takes d from the **unrounded** normal (0x0075BFA6..0x0075BFBB); the pyramid normals are the constants
+  0.87964189 / -0.4756366 (0x00A37F28..0x00A37F34, `CMovement_BuildShapePlanes` 0x0075C8F0), not normalized at run
+  time. The opcode bytes, not Ghidra's listing, tell `D8 CD` (ST0 *= ST5) from `DC CD` (ST5 *= ST0).
+- **World vertices.** A WMO placed by its MODF entry gets the client's own float matrix (0x007BF460: translation
+  17066.666 - z, 17066.666 - x, y; `RotateZ(rot.y * deg + pi)`, y by rot.x, x by rot.z, each 4x4 product stored as
+  floats, 0x004C1F00 / 0x004C3290 / 0x004C3220 / 0x004C31B0; points by 0x004C21B0): `Placement::client`,
+  `CollisionTriangle::world`, identical to the original's cache to the bit. Doodads and terrain are not yet.
+Abbey knockback: with the original's sweep inputs, our sweeps on our own triangles return what the original's did, up
+to the fall restart under the wall candelabra (tests/scene_collision_test.cpp). Its outcome depends on the frame time:
+at 250 ms the restart comes at (-8848.632, -190.128, 89.965); at 1 ms the box's top touches the wall at once and the
+fall restarts where it stands, which ours reproduces end to end. A 250 ms step of ours still differs from the original's
+in the last ulps of its motion (the move's timing chain, `CMovement_ExecuteMove` / `CMovement_MoveToOffset` /
+`CMovement_OffsetAt`, is not reproduced to the bit).
 
 **A face's swept prism, not two flat polygons (T-0544).** `Collide_SweepFace` (0x0075C5A0) clips a cached
 triangle by the four side planes `FUN_0075BE80` builds for one shape face. Each plane is
@@ -126,9 +128,11 @@ at least the contact skin (1/720) inside the plane. `FUN_0075C0B0` then divides 
 `dot(n, direction)`, using the earliest positive time; a triangle wholly behind the face plane (all times
 at or below -2^-20, 0x00A37F24) is clipped by the shape's other eight planes and rejected if it is still
 deeper than 1/36 yard (0x00A37F20). For the unit shape's top face the area test only fires when the move is
-almost horizontal (an x-edge's cross product is ~2 × radius × rise): a steep rising wall hit still lists
-the top face, so this rule alone does not explain the two no-`FALL_RESET` runs of T-0319 and the
-`headOnCeiling` guard in `moveInAir` remains.
+almost horizontal (an x-edge's cross product is ~2 × radius × rise): a steep rising contact may list the top face.
+`CMovement_FallSweep` 0x00760FC0 restarts on that plane without testing the selected hit normal (T-0548). The
+synthetic full-height box in `player_test.cpp` reports the top plane and restarts. Applying that gate to the abbey
+door fixture restarts at its initial wall contact, while the original capture resets later in the jump; the current
+native contact-plane list therefore still needs comparison against the original (T-0548).
 
 ## Moving
 `CMovement_ExecuteMove` (0x00762E00) splits the move and dispatches on the movement flags:
@@ -223,6 +227,28 @@ and without the face-on rule, ours climbs the plinth and sticks there.
   collision; the server places the rest.
 - **Camera:** the client's camera collision is in [camera.md](camera.md) (T-0080): rays up to the pivot
   and back along the view, a frustum pull-in, and a 1/9-yard margin.
+
+**Ported as the client runs it (T-0568).** `PlayerController::moveOnGround` follows `CMovement_GroundStep` in the
+frame's milliseconds: each contact's progress is its share of the segment's ms, six contacts in a row under 1 ms stop
+the step, a segment that meets nothing with time left starts again along the step's own direction, and only the last
+one follows the ground down (length × kPyramidHeight); a step that ends on a contact stays there, and when it was cut
+short only the fall start is reset (`CMovement_BeginFall(0)`). `stepUp` is `CMovement_StepUp` with its landing test
+the real `CMovement_StepLandingCarriesOn` 0x007619C0 (a FallMove from rest for √(2h/g), on saved and restored state).
+Ours alone: a unit standing still still checks the ground just below (transports, water walking). Live check
+(2026-11-30): walking from the two rightmost Mudsprocket lab starts the original climbs the first step's riser to its
+step height and stays there, climbing, while the key is held - at (-4592.423, -3169.312, 35.175) at 60 fps and
+(-4592.490, -3169.090, 35.182) at 250 ms steps - as ours does (tests/mudsprocket_lab_test.cpp).
+
+**The fall step, ported (T-0548, T-0568).** `PlayerController::moveInAir` follows `CMovement_FallMove` 0x007612B0
+contact by contact: FallSweep's landing, restart or slide (`fallSlide` with `FUN_0075E760`'s steep normal, itself on
+`FUN_0075D740` / `FUN_0075D890` / `FUN_0075D4B0`); `CMovement_FallContactTime` 0x0075EB00 (the fall time at the contact
+from the drop below the fall's start, `CMovement_FallTimeFromDrop` 0x00988280 with `FUN_0075E040`'s way-up root,
+shrinking x and y when the horizontal share of the frame says more time than that); the rest of the motion along the
+same direction plus the slide; the momentum turned along the whole slid motion. The fall clock is the client's: the
+initial zSpeed (+0xB8) and the time since the start (+0x80) beside the start z (+0x84), the step's z from them
+(`CMovement_FallStep` 0x007618B0, `FUN_00986F00`), the direction the motion times the float 1/length. A restart runs the
+frame's leftover time (`CMovement_ExecuteMove` 0x00762E00), and a frame is at most 250 ms (`FUN_006EA550`; the client
+goes on in further 250 ms steps, ours does not yet). g is the client's float 19.2911053 (0x00A32F74).
 
 ## Wedged in a fall (T-0475)
 

@@ -33,6 +33,10 @@ struct CollisionTriangle {
     // GUID per triangle beside its collision cache (+0x18, from the WMO def +0x148 or the M2 def +0xB8; filled by
     // 0x00782740 and 0x007A4AF0): the ground step boards the transport that owns the ground (docs/re/transports.md).
     std::uint32_t owner = 0;
+    // The client's own world vertices, as floats, when the triangle's placement is known to the bit (a WMO placed by
+    // its MODF entry): the movement sweep runs in world floats, and its skin-sized decisions depend on them (T-0568).
+    std::array<glm::vec3, 3> world{};
+    bool exactWorld = false;
 
     // nullopt for a degenerate (zero-area) triangle.
     static std::optional<CollisionTriangle> make(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
@@ -91,6 +95,7 @@ struct ConvexShape {
 struct ContactPlane {
     glm::vec3 normal{};
     bool pyramid = false;
+    std::uint8_t face = 0; // its index in ConvexShape::faces
 };
 
 struct SweepHit {
@@ -115,15 +120,20 @@ std::optional<glm::vec3> pyramidContactNormal(const SweepHit& hit);
 // move's unit direction and `from` its start, both in the triangles' coordinates; z is deliberately untouched.
 // The normal is the contact face's nearest edge (FUN_0075DB00) on a walkable face or ceiling. On a steep face
 // FUN_0075E760 negates a single pyramid plane, crosses two non-pyramid planes, or falls back to the contact normal.
-glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const glm::vec3& dir,
-                    float moved, float length, const glm::vec3& from);
+glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const ConvexShape& shape,
+                    const glm::vec3& dir, float moved, float length, const glm::vec3& from);
 
-// Moves `shape` from `from` along unit vector `direction` for up to `length` and returns the first
-// triangle it touches. Exact for linear motion: the separating-axis time of impact of two convex
-// shapes. A shape resting a hair inside a triangle (rounding) touches it at once; triangles it is
-// deeper inside at the start are ignored, so it can always leave them.
+// Moves `shape` from `from` along unit vector `direction` for up to `length` and returns the first contact.
+// A shape with faces (ConvexShape::unit) is swept as the client's CMovement_Sweep 0x0075F9D0 does: each face facing
+// the motion on its own, the earliest face's distance, the faces within the skin of it as the contact planes, and the
+// client's triangle (see sweepFaces in collision.cpp). `origin`: what the triangles and `from` are relative to; the
+// client sweeps in absolute world floats, and its skin-sized decisions (1/720 yard) depend on that rounding, so the
+// player passes its position. A shape without faces (cube, ray) is swept by separating axes: a shape resting a hair
+// inside a triangle touches it at once; triangles it is deeper inside at the start are ignored.
 std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, const glm::vec3& direction, float length,
                               std::span<const CollisionTriangle> triangles);
+std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, const glm::vec3& direction, float length,
+                              std::span<const CollisionTriangle> triangles, const glm::dvec3& origin);
 
 inline bool walkable(const CollisionTriangle& t) { return t.normal.z >= kWalkableNormalZ; }
 

@@ -40,6 +40,13 @@ namespace ow::world {
 struct Placement {
     glm::dvec3 position{0.0};
     glm::mat3 rotation{1.0f};
+    // The client's float matrix for the same placement (row vectors: world = model * m), built as CMapObjDef's from
+    // its MODF entry (0x007BF460); set by placementToWorld, so a WMO's triangles can be placed to the client's bit.
+    std::array<float, 16> client{};
+    bool hasClient = false;
+
+    // The client's world position of `model` (FUN_004C21B0 @ 0x004C21B0); only with hasClient.
+    [[nodiscard]] glm::vec3 clientPoint(const glm::vec3& model) const;
 
     [[nodiscard]] glm::dvec3 toModel(const glm::dvec3& point) const {
         return glm::transpose(rotation) * (point - position);
