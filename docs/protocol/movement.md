@@ -350,7 +350,10 @@ The old projection slide ended at the first zero-distance contact. The remaining
 never sends `CMSG_MOVE_FALL_RESET`, while the original resets at 276.001 s. Our guard requires -normal.z >= cos50
 for a top-plane contact; the client's FallSweep (0x00760FC0) has no normal test, only the top-plane, rise-time and
 contact-distance checks (trace: a top face at z 92.51 with normal.z +0.001). That divergence is left for a separate
-task rather than tuned here.
+task rather than tuned here. T-0548 traced the original's sweeps (2026-11-30, hook `OW_TRACE_SWEEP`): its path
+differs from ours one sweep earlier. Its second sweep stops after 0.2734 yards (the box's -y face), ours goes 9.47;
+the rise then meets the wall candelabra's underside (z 92.0) and the fall restarts. The cause is the sweep itself,
+not the FallSweep gate: docs/re/collision.md "What the client's sweep does that ours does not" (T-0568).
 
 ## Placing remote units between packets
 

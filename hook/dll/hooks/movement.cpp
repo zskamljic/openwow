@@ -8,9 +8,11 @@
 
 #include <windows.h>
 
+#include <charconv>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 namespace owhook {
 namespace {
@@ -51,11 +53,77 @@ unsigned __fastcall groundStep(void* self, void* edx, int time, unsigned ms, flo
 using FallStepFn = int(__fastcall*)(void* self, void* edx, int time, int ms, float length, float* dir);
 FallStepFn s_fallStep = nullptr;
 
+// int __thiscall CMovement_Sweep(CMovement* this, CollisionCache* tris, const C3Vector* dir, float length,
+//     uint* triangle, C4Plane* contacts, uint* contactCount, float* distance, const C3Vector* from) (0x0075F9D0)
+using SweepFn = int(__fastcall*)(void* self, void* edx, const void* tris, const float* dir, float length,
+                                 std::uint32_t* triangle, float* contacts, std::uint32_t* contactCount, float* distance,
+                                 const float* from);
+SweepFn s_sweep = nullptr;
+const void* s_tracedFall = nullptr; // the CMovement whose FallStep is running, while OW_TRACE_SWEEP is set
+
+int __fastcall sweep(void* self, void* edx, const void* tris, const float* dir, float length, std::uint32_t* triangle,
+                     float* contacts, std::uint32_t* contactCount, float* distance, const float* from) {
+    const int r = s_sweep(self, edx, tris, dir, length, triangle, contacts, contactCount, distance, from);
+    if (self != s_tracedFall || dir == nullptr) return r;
+    const State a = read(self);
+    log::print(
+        "sweep {} at {:.4f} {:.4f} {:.4f} dir=({:.5f} {:.5f} {:.5f}) len={:.5f} from=({:.5f} {:.5f} {:.5f}) -> {} "
+        "dist={:.5f} tri={} contacts={}",
+        self, a.x, a.y, a.z, dir[0], dir[1], dir[2], length, from ? from[0] : 0.0f, from ? from[1] : 0.0f,
+        from ? from[2] : 0.0f, r, distance ? *distance : -1.0f, triangle ? *triangle : 0xFFFFFFFFu,
+        contactCount ? *contactCount : 0u);
+    if (r == 0 || contacts == nullptr || contactCount == nullptr) return r;
+    for (std::uint32_t i = 0; i < *contactCount && i < 8; ++i) {
+        log::print("  plane {:.5f} {:.5f} {:.5f} {:.5f}", contacts[i * 4], contacts[i * 4 + 1], contacts[i * 4 + 2],
+                   contacts[i * 4 + 3]);
+    }
+    // CollisionCache: +4 count, +8 the 0x34-byte entries (plane, 3 vertices), +0x18 the guid per triangle.
+    const auto* c = static_cast<const std::uint8_t*>(tris);
+    std::uint32_t count = 0;
+    const float* entries = nullptr;
+    const std::uint32_t* guids = nullptr;
+    std::memcpy(&count, c + 4, 4);
+    std::memcpy(&entries, c + 8, 4);
+    std::memcpy(&guids, c + 0x18, 4);
+    if (triangle != nullptr && *triangle < count && entries != nullptr) {
+        const float* e = entries + (*triangle * 13);
+        log::print(
+            "  tri n=({:.5f} {:.5f} {:.5f} {:.5f}) v=({:.4f} {:.4f} {:.4f}) ({:.4f} {:.4f} {:.4f}) ({:.4f} {:.4f} "
+            "{:.4f}) guid={:#x}{:08x} of {}",
+            e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10], e[11], e[12],
+            guids ? guids[*triangle * 2 + 1] : 0u, guids ? guids[*triangle * 2] : 0u, count);
+    }
+    return r;
+}
+
+struct Point2 {
+    float x, y;
+};
+
+// OW_TRACE_SWEEP's "x y", or nothing when it is unset or does not parse.
+std::optional<Point2> tracePoint() {
+    const char* text = std::getenv("OW_TRACE_SWEEP");
+    if (text == nullptr) return std::nullopt;
+    const char* end = text + std::strlen(text);
+    Point2 p{};
+    auto r = std::from_chars(text, end, p.x);
+    if (r.ec != std::errc{} || r.ptr == end) return std::nullopt;
+    r = std::from_chars(r.ptr + 1, end, p.y);
+    if (r.ec != std::errc{}) return std::nullopt;
+    return p;
+}
+
 int __fastcall fallStep(void* self, void* edx, int time, int ms, float length, float* dir) {
     const State a = read(self);
+    // Only the steps that start near the point given in OW_TRACE_SWEEP ("x y"), within 3 yards.
+    static const auto s_near = tracePoint();
+    if (s_near && (a.x - s_near->x) * (a.x - s_near->x) + (a.y - s_near->y) * (a.y - s_near->y) < 9.0f) {
+        s_tracedFall = self;
+    }
     std::uint32_t fallTime = 0;
     std::memcpy(&fallTime, static_cast<const std::uint8_t*>(self) + 0x80, 4);
     const int r = s_fallStep(self, edx, time, ms, length, dir);
+    s_tracedFall = nullptr;
     const State b = read(self);
     log::print(
         "fstep {} t={} ms={} len={:.4f} fallms={} | {:.3f} {:.3f} {:.3f} f={:#x} -> {:.3f} {:.3f} {:.3f} f={:#x} "
@@ -69,7 +137,8 @@ int __fastcall fallStep(void* self, void* edx, int time, int ms, float length, f
 bool installMovementHooks() {
     if (std::getenv("OW_TRACE_MOVE") == nullptr) return true;
     return hooks::attach("CMovement_GroundStep", 0x007620F0, &groundStep, &s_groundStep) &&
-           hooks::attach("CMovement_FallStep", 0x007618B0, &fallStep, &s_fallStep);
+           hooks::attach("CMovement_FallStep", 0x007618B0, &fallStep, &s_fallStep) &&
+           (std::getenv("OW_TRACE_SWEEP") == nullptr || hooks::attach("CMovement_Sweep", 0x0075F9D0, &sweep, &s_sweep));
 }
 
 } // namespace owhook

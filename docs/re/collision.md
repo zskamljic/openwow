@@ -32,6 +32,19 @@ step height (× tan 50° forward). The query is `World_QueryCollision` (0x007839
 `CMap_QueryCollision` (0x007A5F20), which collects the map objects (WMO and M2) and then the terrain chunks.
 On a transport, the triangles are rotated into the transport's frame.
 
+**Game objects (T-0548).** A game object's M2 collides through its `CMapEntity` (vtable 0x00A3FD90; GUID at +0x98,
+model +0x34, world box +0x48..+0x5C, flags +0x7C with 0x2000 for a dynamic entity) linked into the map chunks /
+WMO groups (`CMapEntity_LinkDynamic` 0x007C2E70). `CMap_QueryMapObjCollision` (0x007A55E0) walks a group's
+entity list with `FUN_007A5240` (query flags 0xF00000): per entity a callback (`DAT_00CE04B0`, set to
+`0x004F6560` by `WorldFrame_Update`) finds the object by GUID and returns its model (vtable +0xD4), a box and its
+world matrix (vtable +0xC4, `GO+0x1A8`); `FUN_007A4B80` appends the model's collision mesh through that matrix
+(0x0082EC30: stored normals rotated, not recomputed) with the GUID per triangle. Static doodad defs go through
+`FUN_007A50C0` instead: def flag +0xC & 0x80 picks the mesh (`Collide_AppendDoodadTriangles` 0x007A4AF0),
+otherwise 12 triangles of the model box's world AABB (`FUN_007F9430` then `FUN_007A3E40`, GUID 0). Checked live
+on the Wooden Bench (GO 26742, display 603 INNBENCH.MDX) beside the abbey's upper door: matrix, entity box and the
+10-vertex/16-triangle mesh read from memory equal ours. openwow collides with no M2 game object (only movable
+WMOs): a gap, filed as a task.
+
 openwow gathers the same three sources:
 - **Terrain:** each cell is split into 4 triangles around its inner vertex, the same split `terrainHeight`
   uses. Holes are skipped.
@@ -78,6 +91,30 @@ triangle and the contact planes.
 - **Overlap at the start:** a shape that starts less than 0.01 deep in a triangle is in contact. Rounding
   leaves a unit standing on the ground that far inside it, and ignoring it made the player fall through the
   terrain. Deeper overlaps are ignored, so a unit can leave geometry it was placed inside.
+
+**What the client's sweep does that ours does not (T-0548).** The bullets above are wrong in four places, found
+by decompiling the functions again and tracing `CMovement_Sweep` live (hook `OW_TRACE_SWEEP`, docs/re/hook.md):
+- There is **no separating-axis test**. The sweep's distance is the earliest face's distance from
+  `Collide_SweepFace`, in yards along the unit direction, with nothing subtracted (only a result below the skin
+  becomes 0). The pyramid's faces run first, then the box's, each with its own best starting at the full length.
+- `FUN_0075C0B0`: a clipped vertex whose distance is below the best so far sets the best to that distance **or to
+  0 when it is not positive** (disassembly 0x0075C15C..0x0075C16D: `FSTP ST6`, `FCOM ST3`, `FLD ST3`/`FLD ST0`).
+  A polygon reaching behind the face is a contact now; ours skipped such vertices.
+- `FUN_0075B710`: if no vertex is more than the skin **outside** the plane (min ≥ -1/720, 0x00A37F18) the polygon
+  is kept whole, unclipped. Only then: no vertex at least the skin inside → emptied; otherwise clipped, a crossing
+  point being inserted only when the vertex on the inside is deeper than the skin; fewer than three left → emptied.
+- The triangle out-parameter is shared by all faces, and each face overwrites it with its own best triangle: the
+  sweep reports the **last** face's best triangle, not the earliest contact's. `CMovement_FallSlide` and the landing
+  test read that triangle. `FUN_0075B560` swaps a new earliest plane with the first one (no shifting).
+- The client sweeps in absolute world floats; at a resting contact the 1/720 skin decisions (which faces list) turn
+  on rounding of about one ulp (≈0.001 yard at x = 8848).
+Abbey knockback (`.re-cache/t0548-sweep-trace.txt` is the raw trace): the second sweep, dir (-0.35017, -0.88884,
+0.29555) × 10.648, returns 0.2734 with the −y face as its only plane and a triangle 9 yards away (n (0.366, 0.930,
+0.040), the top face's hit); FallSlide slides along that triangle; a rise of 0.575 then puts the top plane on
+the abbey's wall candelabra (CANDELABRATALLWALL01, WMO doodad set 0) and the fall restarts at (-8848.632,
+-190.128, 89.965). Ours (separating axes) found that wall at 9.47 yards. A port of the per-face sweep (branch
+task/T-0548-fall-reset, WIP) gives 0.2723 for the second sweep but lists the top face at the first (resting)
+contact, and changes three fall tests: the follow-up task has the details.
 
 **A face's swept prism, not two flat polygons (T-0544).** `Collide_SweepFace` (0x0075C5A0) clips a cached
 triangle by the four side planes `FUN_0075BE80` builds for one shape face. Each plane is
