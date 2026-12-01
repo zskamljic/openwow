@@ -21,6 +21,7 @@ bool installMovementHooks();
 bool installTrajectoryHooks();
 bool installLightingHooks();
 bool installDetailHooks();
+bool installAnimHooks();
 bool installCommandHooks(DWORD mainThreadId);
 } // namespace owhook
 
@@ -36,7 +37,7 @@ constexpr Installer kInstallers[] = {
     {"file_io", owhook::installFileIoHooks},        {"packets", owhook::installPacketHooks},
     {"capture", owhook::installCaptureHooks},       {"movement", owhook::installMovementHooks},
     {"trajectory", owhook::installTrajectoryHooks}, {"lighting", owhook::installLightingHooks},
-    {"detail", owhook::installDetailHooks},
+    {"detail", owhook::installDetailHooks},         {"anim", owhook::installAnimHooks},
 };
 
 bool disabled(const char* name) {

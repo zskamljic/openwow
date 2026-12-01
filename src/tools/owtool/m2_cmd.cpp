@@ -205,6 +205,21 @@ int runBatches(const ow::vfs::FileSystem& fs, const std::string& path) {
     return 0;
 }
 
+// The client samples bone tracks with fixed strides and no spline branch (0x0082B0A0, 0x00828680), and only the
+// camera samplers evaluate splines (0x0082B460, 0x0082B8A0): count what the data uses (docs/re/m2-animation.md).
+void countInterpolations(std::map<std::string, std::size_t>& histogram, const fmt::M2Model& m) {
+    for (const auto& b : m.bones) {
+        ++histogram[std::format("bone T interp {}", b.translation.interpolation)];
+        ++histogram[std::format("bone R interp {}", b.rotation.interpolation)];
+        ++histogram[std::format("bone S interp {}", b.scale.interpolation)];
+    }
+    for (const auto& c : m.cameras) {
+        ++histogram[std::format("camera pos interp {}", c.position.interpolation)];
+        ++histogram[std::format("camera target interp {}", c.target.interpolation)];
+        ++histogram[std::format("camera roll interp {}", c.roll.interpolation)];
+    }
+}
+
 int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::size_t models = 0;
     std::size_t failed = 0;
@@ -239,6 +254,7 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
                 }
                 countEmitter(histogram, p);
             }
+            countInterpolations(histogram, *m);
             for (const auto& r : m->ribbons) {
                 ++ribbons;
                 if (const auto why = checkRibbon(*m, r); !why.empty() && ++badRibbons <= 10) {

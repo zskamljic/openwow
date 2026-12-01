@@ -66,6 +66,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 | trajectory | `Spell_C_WatermarkTrajectory` `0x7FE520`, the solve `0x6FCD60` (only with `OW_TRACE_TRAJECTORY`) | logs the missile-trajectory casts (T-0260) |
 | movement | `CMovement_GroundStep` `0x7620F0`, `CMovement_FallStep` `0x7618B0` (only with `OW_TRACE_MOVE`), `CMovement_Sweep` `0x75F9D0` (also needs `OW_TRACE_SWEEP`) | logs each ground and fall step of every unit the client moves (T-0317), and the sweeps of one fall (T-0548; see the switches below) |
 | detail | `CDetailDoodad_AddInstance` `0x7B31E0` (only with `OW_TRACE_DETAIL`) | logs one `detail` line per generated ground clutter instance: batch, chunk, seed coords, density, id, position, rotation, scale, normal, tri and colour (T-0046) |
+| anim | `CM2Model_ChooseSequenceVariation` `0x826E60` (only with `OW_TRACE_ANIM`) | logs one `anim pick` line per animation request: model, its file, asked and picked sequence, id/variation, links walked, caller (T-0099; docs/re/animation-variations.md) |
 
 ## Driving the original client without a GUI
 
@@ -247,6 +248,7 @@ now refreshes `g_lastInputEventTime` on every poll. It was found by logging a st
 | `OW_TRACE_SWEEP_CACHE=1` | with `OW_TRACE_SWEEP`: every traced sweep also logs its start, unit direction and length and the whole collision cache (plane, three world vertices, owner GUID per triangle) as exact hex floats (`exact at`, `cache N` lines), and each traced FallStep its inputs and the CMovement fields its motion comes from (`fexact`: +0x10 position, +0x64/+0x70 directions, +0x8C speed, +0xB8 zSpeed, +0x84 fall start, +0x4C/+0x60 move start and time). A replay through ours reproduces the original bit for bit (T-0568) |
 | `OW_TRACE_SWEEP_FACES=1` | with `OW_TRACE_MOVE` and `OW_TRACE_SWEEP`: detours `Collide_SweepFace` (0x0075C5A0) inside a traced fall and logs each face's prism planes, its shape plane and its result (distance, triangle) as hex: where two sweeps differ, which plane first does (T-0568) |
 | `OW_TRACE_DETAIL=1` | the `detail` group detours `CDetailDoodad_AddInstance` (0x007B31E0) and logs one `detail` line per generated ground clutter instance: batch and chunk pointers, the chunk's seed coords (+0x34/+0x38), `groundEffectDensity`, id, position, rotation, scale, terrain normal, triangle index and colour (a D3DCOLOR word: `00ffffff` is white with alpha 0, not RGBA bytes) (T-0046). It changes no game state |
+| `OW_TRACE_ANIM=1` | the `anim` group detours `CM2Model_ChooseSequenceVariation` (0x00826E60) and logs `anim pick model=… path=… asked=… picked=… id=… variation=… links=… caller=…` for every pick (T-0099). It changes no game state |
 | `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) |
 
 ### Pitfall: the stack scan used to crash the client (fixed 2026-10-13)

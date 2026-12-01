@@ -3,7 +3,9 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <type_traits>
 #include <utility>
 
 namespace ow::world {
@@ -16,58 +18,107 @@ glm::quat toGlm(const formats::M2Quat& q) { return {q[3], q[0], q[1], q[2]}; }
 float toGlm(float v) { return v; }
 std::uint8_t toGlm(std::uint8_t v) { return v; }
 
-glm::vec3 mix(const glm::vec3& a, const glm::vec3& b, float f) { return glm::mix(a, b, f); }
-glm::quat mix(const glm::quat& a, const glm::quat& b, float f) { return glm::slerp(a, b, f); }
+// The client's quaternion normalize (orig: 0x00982570): a linear fit of 1/sqrt(len2) near 1, refined by one
+// Newton step when len2 <= 0.91521 and another when len2 <= 0.65212. Not exact: a unit quaternion comes out
+// 0.99963 long, and the matrix (0x004C1C40, like glm::mat4_cast) takes it as it is.
+glm::quat approxNormalize(const glm::quat& q) {
+    constexpr auto kBias = std::bit_cast<float>(0x3F82BE62u);   // 1.02143
+    constexpr auto kSlope = std::bit_cast<float>(0x3F0852F8u);  // 0.53252
+    constexpr auto kCentre = std::bit_cast<float>(0x3F758559u); // 0.95906
+    constexpr auto kOnce = std::bit_cast<float>(0x3F6A4B55u);   // 0.91521
+    constexpr auto kTwice = std::bit_cast<float>(0x3F26F151u);  // 0.65212
+    const float len2 = (q.x * q.x) + (q.y * q.y) + (q.z * q.z) + (q.w * q.w);
+    float f = kBias - ((len2 - kCentre) * kSlope);
+    if (len2 <= kOnce) {
+        f = (kBias - (((f * f * len2) - kCentre) * kSlope)) * f;
+        if (len2 <= kTwice) {
+            f = f * (kBias - (kSlope * ((f * f * len2) - kCentre)));
+        }
+    }
+    return {q.w * f, q.x * f, q.y * f, q.z * f};
+}
+
+glm::vec3 mix(const glm::vec3& a, const glm::vec3& b, float f) { return a + ((b - a) * f); }
+// orig: 0x00982630: componentwise lerp, no hemisphere flip, then the approximate normalize.
+glm::quat mix(const glm::quat& a, const glm::quat& b, float f) {
+    return approxNormalize(
+        glm::quat(a.w + ((b.w - a.w) * f), a.x + ((b.x - a.x) * f), a.y + ((b.y - a.y) * f), a.z + ((b.z - a.z) * f)));
+}
 float mix(float a, float b, float f) { return a + (b - a) * f; }
 std::uint8_t mix(std::uint8_t a, std::uint8_t /*b*/, float /*f*/) { return a; } // flags: hold the earlier key
 
-// Picks the key list and the time within it: global-sequence tracks run on the global clock modulo
-// their loop and keep their keys in the first sub-array; others use the model's sequence.
+// The client's spline segment between keys p (value, out-tangent) and n (value, in-tangent) (orig: 0x0082B460
+// vec3, 0x0082B8A0 float): 2 = cubic Bezier with the tangents as control points, 3 = Hermite with the
+// tangents unscaled by the key span.
+template <typename V> V spline(std::uint16_t interpolation, V p, V pOut, V nIn, V n, float f) {
+    const float f2 = f * f;
+    const float f3 = f2 * f;
+    if (interpolation == 2) {
+        return (p * ((3.0f * f2) - f3 - (3.0f * f) + 1.0f)) + (pOut * ((3.0f * f3) - (6.0f * f2) + (3.0f * f))) +
+               (nIn * ((3.0f * f2) - (3.0f * f3))) + (n * f3);
+    }
+    return (p * ((2.0f * f3) - (3.0f * f2) + 1.0f)) + (pOut * (f3 - (2.0f * f2) + f)) + (nIn * (f3 - f2)) +
+           (n * ((3.0f * f2) - (2.0f * f3)));
+}
+
+// The key list a track uses for `sequence` (orig: 0x008284D0 and its callers): global-sequence tracks keep
+// theirs in the first sub-array, and a sequence past the track's count falls back to sequence 0's keys.
+template <typename T> const M2Track<T>::Keys* keysFor(const M2Track<T>& track, std::size_t sequence) {
+    if (track.sequences.empty()) {
+        return nullptr;
+    }
+    return track.globalSequence < 0 && sequence < track.sequences.size() ? &track.sequences[sequence]
+                                                                         : &track.sequences[0];
+}
+
+// Picks the key list and the time within it: global-sequence tracks run on the global clock modulo their loop;
+// others use the model's sequence. orig: the samplers called by CM2Model_AnimateBones 0x0082F0F0 (docs/re/
+// m2-animation.md): step tracks take the earlier key; otherwise the pair around the time is mixed with
+// f = (t - t0) / (t1 - t0), and outside the keys both are the end key with f = 0, so a quaternion is still
+// normalized there. Before the first key the client's factor wraps (unsigned); keys start at 0 in the data,
+// so this clamps to the first key instead.
 template <typename T, typename R>
 R sample(const M2Track<T>& track, const AnimTime& t, std::span<const std::uint32_t> globalLoops, R fallback) {
-    const typename M2Track<T>::Keys* keys = nullptr;
+    const auto* keys = keysFor(track, t.sequence);
+    if (keys == nullptr || keys->values.empty()) {
+        return fallback;
+    }
     std::uint32_t time = t.time;
     if (track.globalSequence >= 0) {
-        if (track.sequences.empty()) {
-            return fallback;
-        }
-        keys = &track.sequences[0];
         const auto gs = static_cast<std::size_t>(track.globalSequence);
         const std::uint32_t loop = gs < globalLoops.size() ? globalLoops[gs] : 0;
         time = loop > 0 ? static_cast<std::uint32_t>(t.global % loop) : 0;
-    } else {
-        if (t.sequence >= track.sequences.size()) {
-            return fallback;
-        }
-        keys = &track.sequences[t.sequence];
     }
     const auto& times = keys->times;
     const auto& values = keys->values;
-    if (values.empty()) {
-        return fallback;
+    std::size_t prev = 0;
+    std::size_t next = 0;
+    float f = 0.0f;
+    if (values.size() >= 2 && time > times.front()) {
+        if (time >= times.back()) {
+            prev = next = values.size() - 1;
+        } else {
+            next = static_cast<std::size_t>(std::ranges::upper_bound(times, time) - times.begin());
+            prev = next - 1;
+            const auto span = static_cast<float>(times[next] - times[prev]);
+            f = span > 0.0f ? static_cast<float>(time - times[prev]) / span : 0.0f;
+        }
     }
-    if (values.size() == 1 || time <= times.front()) {
-        return toGlm(values.front());
-    }
-    if (time >= times.back()) {
-        return toGlm(values.back());
-    }
-    const auto next = static_cast<std::size_t>(std::ranges::upper_bound(times, time) - times.begin());
-    const std::size_t prev = next - 1;
     if (track.interpolation == 0) {
         return toGlm(values[prev]);
     }
-    const auto span = static_cast<float>(times[next] - times[prev]);
-    const float f = span > 0.0f ? static_cast<float>(time - times[prev]) / span : 0.0f;
-    // Bezier/hermite keys are interpolated linearly (their tangents are not parsed).
+    if constexpr (std::is_same_v<T, formats::M2Vec3> || std::is_same_v<T, float>) {
+        if (track.interpolation >= 2 && keys->outTangents.size() == values.size()) {
+            return spline(track.interpolation, toGlm(values[prev]), toGlm(keys->outTangents[prev]),
+                          toGlm(keys->inTangents[next]), toGlm(values[next]), f);
+        }
+    }
     return mix(toGlm(values[prev]), toGlm(values[next]), f);
 }
 
 template <typename T> bool keyed(const M2Track<T>& track, std::size_t sequence) {
-    if (track.globalSequence >= 0) {
-        return !track.empty();
-    }
-    return sequence < track.sequences.size() && !track.sequences[sequence].values.empty();
+    const auto* keys = keysFor(track, sequence);
+    return keys != nullptr && !keys->values.empty();
 }
 
 constexpr std::uint32_t kSphericalBillboard = 0x8;
@@ -125,7 +176,7 @@ glm::vec3 sampleTrack(const M2Track<formats::M2Vec3>& track, const AnimTime& t, 
 
 glm::quat sampleTrack(const M2Track<formats::M2Quat>& track, const AnimTime& t, std::span<const std::uint32_t> loops,
                       glm::quat fallback) {
-    return glm::normalize(sample(track, t, loops, fallback));
+    return sample(track, t, loops, fallback); // normalized only as the client does (approxNormalize)
 }
 
 float sampleTrack(const M2Track<float>& track, const AnimTime& t, std::span<const std::uint32_t> loops,

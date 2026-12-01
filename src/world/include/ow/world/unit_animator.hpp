@@ -70,6 +70,17 @@ public:
                       std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt,
                       std::optional<std::uint32_t> variationRoll = std::nullopt);
 
+    // A looping animation has finished a cycle in the last advance(). The client then re-plays the unit's animation
+    // (CM2Model tick 0x00832260 -> 0x0082E790 queues the unit's end callback 0x0073C090 -> 0x0073BBD0 ->
+    // CGUnit_C_OnAnimationEnded 0x0073B510 -> CGUnit_C_RefreshAnimation -> CM2Model_SetAnimation), so every cycle
+    // of an idle Stand picks its variation anew; replay() does that. Models without a unit callback (doodads) keep
+    // their variation.
+    [[nodiscard]] bool cycleEnded() const { return m_cycleEnded; }
+    // Re-requests the playing animation after a cycle end: a new variation pick and a cross-fade, as setAnimation
+    // for a different animation. Does nothing unless cycleEnded().
+    bool replay(std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt,
+                std::optional<std::uint32_t> variationRoll = std::nullopt);
+
     [[nodiscard]] bool hasPending() const { return m_pending.has_value(); }
     [[nodiscard]] const std::optional<Pending>& pending() const { return m_pending; }
     void clearPending() { m_pending.reset(); }
@@ -103,8 +114,10 @@ public:
     [[nodiscard]] std::optional<AnimBlend> animBlend(std::uint64_t globalMs) const;
 
 private:
+    bool request(std::uint16_t animationId, bool loop, float rate,
+                 std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey,
+                 std::optional<std::uint32_t> variationRoll, bool again);
     void startAnimation(std::uint16_t animationId, std::size_t index, std::uint16_t variation, bool loop, float rate);
-    [[nodiscard]] std::uint32_t nextVariationRoll();
     void fireEvents(double before, double step, double duration);
 
     struct Anim {
@@ -122,9 +135,9 @@ private:
     const formats::M2Model* m_model = nullptr;
     std::optional<Anim> m_anim;
     std::optional<Pending> m_pending;
+    bool m_cycleEnded = false;          // see cycleEnded()
     std::vector<std::uint32_t> m_fired; // advance()'s events; cleared, not freed, each advance
     bool m_frozen = false;
-    std::uint32_t m_variationSeed = 1; // orig: MSVC rand's LCG at 0x0088B867; per-unit state, no shared RNG
 };
 
 } // namespace ow::world

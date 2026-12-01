@@ -66,10 +66,63 @@ variations. Bucket edges: 0..9829 → 0, 9830..12013 → 1, 12014..14197 → 2, 
 Extracted with `owtool --client ... mpq extract`, bytes decoded with Python `struct`; the same numbers
 are asserted in `tests/unit_animator_test.cpp`.
 
+## Every cycle re-picks (units only)
+
+A unit's looping animation is requested again at the end of every cycle, so an idle unit draws a new Stand
+variation each time (T-0099):
+
+- The per-model tick `0x00832260` (runs only when the model has an end callback, flag 0x400000 at +0x10, set by
+  `CM2Model_SetEndCallback 0x00823FE0` when the callback at +0x78 is non-null) walks the animation records; for a
+  looping sequence (flags bit 1 clear) the end of cycle n is `start + (n + 1) * duration - 1`, and passing it
+  calls `0x0082E790`, which queues the callback (`0x0082E720`; the queue at `0x00D411C8` runs in `0x008321E0`).
+- Units register `0x0073C090` (CGUnit_C_PostInit 0x0073FD65, CGUnit_C_RebuildModel), mounts `0x0073C140`. With
+  "ended" (last argument 0) it reaches `CGUnit_C_OnAnimationEnded 0x0073B510` → `CGUnit_C_RefreshAnimation` →
+  `CGUnit_C_PlayAnimation` → `CM2Model_SetAnimation 0x00832AB0` → the pick, then a cross-fade from the old cycle.
+- Doodads and other models without a callback never run the tick: they keep their first variation.
+
+openwow: `UnitAnimator::advance` sets `cycleEnded()` when a looping sequence wraps and
+`M2Renderer::advanceUnitAnimations` calls `replay()`, which re-requests the playing animation through the
+normal (pending-aware) path. The refresh in between can choose another animation in the client; ours re-plays
+the same one, and the app's own requests change it as before.
+
+**Roll stream.** The client's `rand()` is one process-wide stream. openwow first gave every animator its own
+LCG from seed 1, so all units with the same model rolled identical sequences in lockstep (17 HumanMale NPCs in
+Northshire); now every pick draws from one shared atomic stream (seed 1). The client's other `rand()` callers
+interleave with its picks, so the exact stream is not reproducible.
+
+## Live comparison (2026-12-01, T-0099)
+
+Hook group `anim` (`OW_TRACE_ANIM=1`, docs/re/hook.md) logs every `0x00826E60` call. Owcastbar (owtest) idling in
+Northshire Valley, original client, 7.5 minutes: an idle HumanMale NPC re-picked at 40805, 43471, 46144, 48825,
+51492, 54174 (variation 2, 2500 ms), 56680, 59346 ms, i.e. once per cycle of the variation it was playing; 329 of
+362 consecutive intervals over all HumanMale models equal that variation's duration (+0..40 ms, one frame), the
+rest are spawns and the player's own actions. Calls come from `0x00832CE4` (SetAnimation) and `0x008320FB`
+(the deferred request).
+
+| HumanMale Stand variation | weight | original (376 picks) | openwow, 90 s, 17 NPCs (568 picks) |
+|---|---|---|---|
+| 0 | 30.0% | 28.5% | 27.5% |
+| 1 | 6.7% | 6.9% | 7.7% |
+| 2 | 6.7% | 7.2% | 7.2% |
+| 3 | 56.7% | 57.4% | 57.6% |
+
+openwow with `-v` logs `m2: unit N cycle ended: animation A replays as sequence S variation V`; its 568 picks over
+17 units in 90 s are one per unit every 2.64 s. (With the per-animator streams the same run gave 31.2 / 9.4 /
+3.1 / 56.2%: lockstep units.) Commands:
+
+```sh
+OW_TRACE_ANIM=1 OW_HOOK_DISABLE=packets tools/run-original.sh --hook <worktree>/build/hook/hook/openwow_hook.dll
+tools/orig-lua.sh 'DefaultServerLogin("owtest", "owtest")'
+tools/orig-lua.sh 'CharacterSelect_SelectCharacter(8); CharSelectEnterWorldButton:Click(); OwPrint("ok")'
+grep "humanmale.m2" .re-cache/client-run/openwow-hook.log | grep "asked=0 "
+gamescope --backend headless -W 1280 -H 800 -- build/debug/src/app/openwow -v --script-string \
+    'login("owtest", "owtest", "Owcastbar") sleep(90) quit()'
+```
+
 ## Status
 
 - **Reimplemented:** the frequency/chain selector and its integration into `UnitAnimator::setAnimation`,
-  including the pending-key path. Unit tests cover the HumanMale bucket edges, the dword read, and the
-  link count carried into playback.
-- **Not matched exactly:** the process-wide CRT roll stream (we cannot know the client's startup seed).
-  The interpolation evaluator is still the separate T-0054 remainder; see `docs/formats/m2.md`.
+  including the pending-key path; the per-cycle re-pick of units; one shared roll stream. Unit tests cover the
+  HumanMale bucket edges, the dword read, the link count carried into playback and the cycle-end replay.
+- **Not matched exactly:** the client's roll stream (its seed and its other `rand()` callers). Track evaluation
+  and cross-fades: `m2-animation.md`.

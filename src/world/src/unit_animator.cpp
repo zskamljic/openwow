@@ -3,6 +3,7 @@
 #include "ow/world/player.hpp" // anim:: constants for melee swings
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace ow::world {
@@ -49,20 +50,46 @@ SequenceVariation chooseSequenceVariation(const formats::M2Model& model, std::si
     return {.sequence = base, .index = static_cast<std::uint16_t>(links)};
 }
 
-std::uint32_t UnitAnimator::nextVariationRoll() {
-    // orig: MSVC rand @ 0x0088B867 (0x343FD / 0x269EC3, top 15 bits). The client seeds its CRT once;
-    // our animators carry their own state so parallel instances cannot race on a shared generator.
-    m_variationSeed = m_variationSeed * 0x343FDu + 0x269EC3u;
-    return (m_variationSeed >> 16) & 0x7FFFu;
+namespace {
+
+std::uint32_t nextVariationRoll() {
+    // orig: MSVC rand @ 0x0088B867 (0x343FD / 0x269EC3, top 15 bits): one process-wide stream that every model's
+    // pick draws from, so units sharing a model do not cycle their variations in lockstep (a per-animator stream
+    // from the same seed made 17 idle HumanMale NPCs pick identically, T-0099). Atomic, so animators on other
+    // threads cannot race on it; the client's other rand() callers interleave, so its exact stream is not ours.
+    static std::atomic<std::uint32_t> seed{1};
+    std::uint32_t current = seed.load(std::memory_order_relaxed);
+    std::uint32_t next = (current * 0x343FDu) + 0x269EC3u;
+    while (!seed.compare_exchange_weak(current, next, std::memory_order_relaxed)) {
+        next = (current * 0x343FDu) + 0x269EC3u;
+    }
+    return (next >> 16) & 0x7FFFu;
 }
+
+} // namespace
 
 bool UnitAnimator::setAnimation(std::uint16_t animationId, bool loop, float rate,
                                 std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey,
                                 std::optional<std::uint32_t> variationRoll) {
+    return request(animationId, loop, rate, checkKey, variationRoll, false);
+}
+
+bool UnitAnimator::replay(std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey,
+                          std::optional<std::uint32_t> variationRoll) {
+    if (!m_cycleEnded || !m_anim.has_value()) {
+        return false;
+    }
+    m_cycleEnded = false;
+    return request(m_anim->animation, m_anim->loop, m_anim->rate, checkKey, variationRoll, true);
+}
+
+bool UnitAnimator::request(std::uint16_t animationId, bool loop, float rate,
+                           std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey,
+                           std::optional<std::uint32_t> variationRoll, bool again) {
     if (m_model == nullptr) {
         return false;
     }
-    if (m_anim.has_value() && m_anim->animation == animationId) {
+    if (!again && m_anim.has_value() && m_anim->animation == animationId) {
         m_anim->loop = loop;
         m_anim->rate = rate;
         m_pending.reset();
@@ -116,7 +143,15 @@ void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, 
         .loop = loop,
         .rate = rate,
     };
-    if (m_anim.has_value()) {
+    // orig: 0x00826C40. While the source pose of a running cross-fade still weighs more than half, it stays the
+    // source, with its timer; otherwise the current animation becomes the source and the fade restarts with
+    // the new sequence's blendTime.
+    if (m_anim.has_value() && blendWeight() > 0.5f) {
+        next.fromSequence = m_anim->fromSequence;
+        next.fromTime = m_anim->fromTime;
+        next.blendTotal = m_anim->blendTotal;
+        next.blendLeft = m_anim->blendLeft;
+    } else if (m_anim.has_value()) {
         next.fromSequence = m_anim->sequence;
         next.fromTime = m_anim->time;
         next.blendTotal = next.blendLeft =
@@ -124,6 +159,7 @@ void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, 
     }
     m_anim = next;
     m_pending.reset();
+    m_cycleEnded = false;
 }
 
 bool UnitAnimator::startPending() {
@@ -168,6 +204,10 @@ void UnitAnimator::advance(double dtMs) {
     };
     const double before = a.time;
     step(a.time, a.sequence, a.loop);
+    // orig: 0x00832260 - the end of cycle n is start + (n + 1) * duration - 1; passing it queues the end callback.
+    if (a.loop && durationFor(a.sequence) > 0.0 && before + (dtMs * a.rate) >= durationFor(a.sequence)) {
+        m_cycleEnded = true;
+    }
     fireEvents(before, dtMs * a.rate, durationFor(a.sequence));
     if (a.blendLeft > 0.0f) {
         step(a.fromTime, a.fromSequence, true);
@@ -227,7 +267,9 @@ float UnitAnimator::blendWeight() const {
     if (!m_anim.has_value() || m_anim->blendTotal <= 0.0f || m_anim->blendLeft <= 0.0f) {
         return 0.0f;
     }
-    return m_anim->blendLeft / m_anim->blendTotal;
+    // orig: CM2Model_AnimateBones 0x0082F0F0 (record +0xA8): smoothstep of the time left, f = (end - now) / blendTime.
+    const float f = std::min(1.0f, m_anim->blendLeft / m_anim->blendTotal);
+    return (3.0f - (f + f)) * f * f;
 }
 
 AnimTime UnitAnimator::animTime(std::uint64_t globalMs) const {

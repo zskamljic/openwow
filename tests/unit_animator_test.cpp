@@ -145,12 +145,35 @@ TEST_CASE("unit animator: blend weight runs down over blendTime") {
         CHECK(blend.value().weight == doctest::Approx(1.0f));
     }
 
+    // 150 of 200 ms left: f = 0.75, the client's smoothstep (3 - 2f) f^2 (0x0082F0F0, record +0xA8) = 0.84375.
     animator.advance(50.0);
-    CHECK(animator.blendWeight() == doctest::Approx(0.75f));
+    CHECK(animator.blendWeight() == doctest::Approx(0.84375f));
 
     animator.advance(150.0);
     CHECK(animator.blendWeight() == 0.0f);
     CHECK_FALSE(animator.animBlend(0).has_value());
+}
+
+TEST_CASE("unit animator: a new request keeps a source that still weighs over half (0x00826C40)") {
+    const auto model = makeTestModel();
+    UnitAnimator animator(model);
+    CHECK(animator.setAnimation(0, true, 1.0f));
+    animator.advance(300.0);
+    CHECK(animator.setAnimation(4, true, 1.0f)); // Walk, blendTime 200: Stand is the source
+    animator.advance(20.0);                      // f = 0.9: weight (3 - 1.8) 0.81 = 0.972
+    CHECK(animator.setAnimation(17, true, 1.0f));
+    auto blend = animator.animBlend(0);
+    REQUIRE(blend.has_value());
+    CHECK(blend->from.sequence == 0); // still Stand, with its timer
+    CHECK(blend->weight == doctest::Approx(0.972f));
+
+    animator.advance(150.0); // 30 of 200 ms left: f = 0.15, weight (3 - 0.3) 0.0225 = 0.06075
+    CHECK(animator.blendWeight() == doctest::Approx(0.06075f));
+    CHECK(animator.setAnimation(18, true, 1.0f)); // the current one (17, sequence 2) becomes the source
+    blend = animator.animBlend(0);
+    REQUIRE(blend.has_value());
+    CHECK(blend->from.sequence == 2);
+    CHECK(blend->weight == doctest::Approx(1.0f));
 }
 
 TEST_CASE("unit animator: swing animations with dual attacks") {
@@ -389,4 +412,33 @@ TEST_CASE("unit animator: a pending variation keeps its link count") {
     REQUIRE(animator.startPending());
     CHECK(animator.sequence() == 1);
     CHECK(animator.variation() == 1);
+}
+
+TEST_CASE("unit animator: every Stand cycle picks its variation anew (0x00832260 -> CGUnit_C_OnAnimationEnded)") {
+    // Live in the original (T-0099, hook OW_TRACE_ANIM): an idle Northshire HumanMale NPC re-picked Stand at 40805,
+    // 43471, 46144, 48825, 51492, 54174 (variation 2, 2500 ms), 56680 ms: one pick per cycle of the playing variation.
+    auto m = makeStandChain();
+    for (auto& s : m.sequences) {
+        s.blendTime = 150;
+    }
+    UnitAnimator animator(m);
+    REQUIRE(animator.setAnimation(0, true, 1.0f, std::nullopt, 12014)); // variation 2, 2500 ms
+    animator.advance(2499.0);
+    CHECK_FALSE(animator.cycleEnded());
+    CHECK_FALSE(animator.replay(std::nullopt, 0)); // nothing ended yet
+    animator.advance(1.0);
+    CHECK(animator.cycleEnded());
+    CHECK(animator.replay(std::nullopt, 14198)); // the refresh asks for Stand again: variation 3
+    CHECK_FALSE(animator.cycleEnded());
+    CHECK(animator.sequence() == 3);
+    CHECK(animator.time() == 0.0);
+    // The old cycle is the cross-fade's source.
+    const auto blend = animator.animBlend(0);
+    REQUIRE(blend.has_value());
+    CHECK(blend->from.sequence == 2);
+    // A one-shot never ends a cycle; it finishes instead.
+    CHECK_FALSE(animator.setAnimation(5, false, 1.0f)); // missing: Stand plays once instead (false = fallback)
+    CHECK_FALSE(animator.isLooping());
+    animator.advance(5000.0);
+    CHECK_FALSE(animator.cycleEnded());
 }

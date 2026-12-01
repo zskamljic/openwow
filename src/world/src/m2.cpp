@@ -1233,6 +1233,14 @@ std::optional<std::uint16_t> M2Renderer::unitMappedAnimation(UnitId id, std::uin
     return m_animationMap->map(animationId, it->second.animationTier, has);
 }
 
+UnitAnimator::KeyStatus M2Renderer::keyStatus(Keys keys) {
+    switch (keys) {
+    case Keys::Loaded: return UnitAnimator::KeyStatus::Ready;
+    case Keys::Loading: return UnitAnimator::KeyStatus::Pending;
+    default: return UnitAnimator::KeyStatus::Failed;
+    }
+}
+
 bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop, float rate) {
     const auto it = m_units.find(id);
     if (it == m_units.end()) {
@@ -1246,22 +1254,12 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
         return false;
     }
     if (*mapped != animationId) {
-        (void)inst.animator.setAnimation(*mapped, loop, rate, [&](std::size_t dataSeq) {
-            switch (ensureSequence(m, dataSeq)) {
-            case Keys::Loaded: return UnitAnimator::KeyStatus::Ready;
-            case Keys::Loading: return UnitAnimator::KeyStatus::Pending;
-            default: return UnitAnimator::KeyStatus::Failed;
-            }
-        });
+        (void)inst.animator.setAnimation(*mapped, loop, rate,
+                                         [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });
         return false;
     }
-    return inst.animator.setAnimation(animationId, loop, rate, [&](std::size_t dataSeq) {
-        switch (ensureSequence(m, dataSeq)) {
-        case Keys::Loaded: return UnitAnimator::KeyStatus::Ready;
-        case Keys::Loading: return UnitAnimator::KeyStatus::Pending;
-        default: return UnitAnimator::KeyStatus::Failed;
-        }
-    });
+    return inst.animator.setAnimation(animationId, loop, rate,
+                                      [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });
 }
 
 void M2Renderer::setUnitTint(UnitId id, const glm::vec4& tint) {
@@ -1493,6 +1491,12 @@ void M2Renderer::advanceUnitAnimations(double dtMs) {
     m_firedEvents.clear();
     for (auto& [id, inst] : m_units) {
         inst.animator.advance(dtMs);
+        if (inst.animator.cycleEnded() && inst.model != nullptr) {
+            Model& m = *inst.model;
+            (void)inst.animator.replay([&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });
+            log::debug("m2: unit {} cycle ended: animation {} replays as sequence {} variation {}", id,
+                       inst.animator.animation().value_or(0), inst.animator.sequence(), inst.animator.variation());
+        }
         for (const auto event : inst.animator.firedEvents()) {
             m_firedEvents.push_back({.unit = id, .id = event});
         }

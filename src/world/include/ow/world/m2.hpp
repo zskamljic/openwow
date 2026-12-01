@@ -351,6 +351,8 @@ private:
     // the reader thread (Loading until it arrives, see applyAnimFiles).
     enum class Keys : std::uint8_t { Missing, Loaded, Loading, Failed };
     Keys ensureSequence(Model& model, std::size_t sequence);
+    // A sequence's key state as a unit animator's request sees it.
+    static UnitAnimator::KeyStatus keyStatus(Keys keys);
     // Puts the .anim files the reader has finished into their models, then starts the units' pending
     // animations whose keys are now there.
     void applyAnimFiles();

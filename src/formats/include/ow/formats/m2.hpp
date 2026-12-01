@@ -25,8 +25,10 @@ template <typename T> struct M2Track {
     struct Keys {
         std::vector<std::uint32_t> times;
         std::vector<T> values;
+        // Spline tangents, one per key, only for camera tracks with interpolation 2/3 (else empty).
+        std::vector<T> inTangents{}, outTangents{};
     };
-    std::uint16_t interpolation = 0; // 0 step, 1 linear, 2 bezier, 3 hermite (spline tangents dropped)
+    std::uint16_t interpolation = 0; // 0 step, 1 linear, 2 bezier, 3 hermite
     std::int16_t globalSequence = -1;
     std::vector<Keys> sequences; // indexed like M2Model::sequences
 

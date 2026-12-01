@@ -5,6 +5,7 @@
 #include "ow/core/bytes.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <format>
 
 namespace ow::formats {
@@ -38,8 +39,13 @@ template <typename T> std::vector<T> readArray(std::span<const std::uint8_t> d, 
     return out;
 }
 
-// Compressed quaternion component: i16 mapped to [-1, 1] (wowdev "M2CompQuat").
-float decompress(std::int16_t v) { return static_cast<float>(v < 0 ? v + 32768 : v - 32767) / 32767.0f; }
+// Compressed quaternion component: the client reads the i16 as u16 and maps [0, 65535] to [-1, 1] as
+// u * 0x38000080 (1/32767.5) - 1 (orig: 0x00828680, docs/re/m2-animation.md). Double keeps the one rounding of
+// the client's x87 evaluation (u * k is exact in 53 bits).
+float decompress(std::int16_t v) {
+    constexpr double kScale = std::bit_cast<float>(0x38000080u);
+    return static_cast<float>((static_cast<double>(static_cast<std::uint16_t>(v)) * kScale) - 1.0);
+}
 
 constexpr std::uint32_t kSequenceInM2 = 0x20;
 // Record sizes; 0x1DC is confirmed by the client's loader (IMUL 0x1DC at 0x008309EE).
@@ -80,8 +86,10 @@ public:
         if (initial()) {
             track.sequences.resize(count);
         }
-        // Spline keys store value, in-tangent, out-tangent; only the value is kept.
+        // Spline keys store value, in-tangent, out-tangent. The tangents are kept for the camera tracks, the
+        // only ones the client evaluates as splines (0x0082B460, 0x0082B8A0); elsewhere only the value.
         const std::size_t stride = elementSize * (spline || track.interpolation >= 2 ? 3 : 1);
+        const bool tangents = spline && track.interpolation >= 2;
         const std::size_t first = m_only.value_or(0);
         const std::size_t last = m_only ? *m_only + 1 : count;
         for (std::size_t s = first; s < std::min(last, count); ++s) {
@@ -99,9 +107,15 @@ public:
             const std::size_t n = std::min(t.count, v.count);
             keys.times.resize(n);
             keys.values.resize(n);
+            keys.inTangents.resize(tangents ? n : 0);
+            keys.outTangents.resize(tangents ? n : 0);
             for (std::size_t i = 0; i < n; ++i) {
                 keys.times[i] = core::readAt<std::uint32_t>(src, t.offset + i * 4);
                 keys.values[i] = decode(src, v.offset + i * stride);
+                if (tangents) {
+                    keys.inTangents[i] = decode(src, v.offset + i * stride + elementSize);
+                    keys.outTangents[i] = decode(src, v.offset + i * stride + (2 * elementSize));
+                }
             }
         }
     }

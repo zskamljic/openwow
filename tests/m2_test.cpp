@@ -220,15 +220,19 @@ TEST_CASE("m2: track sampling and bone matrices") {
 
     std::array<glm::mat4, 2> out{};
     computeBoneMatrices(m, {.sequence = 0, .time = 1000, .global = 250}, out);
-    // (2, 0, 0) is 1 from the pivot along x; after 90 degrees it is at (1, 1, 0).
+    // (2, 0, 0) is 1 from the pivot along x; after 90 degrees it is at (2 - s^2, s^2, 0), where s is the length the
+    // client's approximate normalize (0x00982570) leaves a unit quaternion: 1.02143 - 0.53252 * (1 - 0.95906)
+    // = 0.999637 (constants 0x3F82BE62, 0x3F0852F8, 0x3F758559), so s^2 = 0.999274.
     const glm::vec3 p = glm::vec3(out[0] * glm::vec4(2, 0, 0, 1));
-    CHECK(p.x == doctest::Approx(1.0f));
-    CHECK(p.y == doctest::Approx(1.0f));
-    // Halfway: 45 degrees (slerp).
+    CHECK(p.x == doctest::Approx(1.000726f).epsilon(1e-6f));
+    CHECK(p.y == doctest::Approx(0.999274f).epsilon(1e-6f));
+    // Halfway the client lerps the keys (0x00982630): (0, 0, h/2, (1+h)/2), len2 0.853553 <= 0.91521 so one Newton
+    // step gives s = 1.082278 (a unit quaternion would need 1.082392); 45 degrees at that length rotates (1, 0, 0)
+    // to (1 - 2 z^2, 2 w z) = (0.707169, 0.706957).
     computeBoneMatrices(m, {.sequence = 0, .time = 500, .global = 250}, out);
     const glm::vec3 q = glm::vec3(out[0] * glm::vec4(2, 0, 0, 1));
-    CHECK(q.x == doctest::Approx(1.0f + h));
-    CHECK(q.y == doctest::Approx(h));
+    CHECK(q.x == doctest::Approx(1.707169f).epsilon(1e-6f));
+    CHECK(q.y == doctest::Approx(0.706957f).epsilon(1e-6f));
     // The child steps (no interpolation) on the global clock: 250 -> 0, 750 -> 2, 1750 (looped) -> 2.
     computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 250}, out);
     CHECK(glm::vec3(out[1][3]).z == doctest::Approx(0.0f));
@@ -251,6 +255,75 @@ TEST_CASE("m2: track sampling and bone matrices") {
     tt.translation.sequences = {{.times = {0, 2000}, .values = {M2Vec3{0, 0, 0}, M2Vec3{1, 0, 0}}}};
     const glm::mat4 uv = textureMatrix(tt, {.sequence = 0, .time = 1000, .global = 0}, m.globalLoops);
     CHECK((uv * glm::vec4(0.25f, 0.5f, 0, 1)).x == doctest::Approx(0.75f));
+}
+
+TEST_CASE("m2: the client's track evaluator (0x008284D0, 0x00982630, 0x0082B460)") {
+    using namespace ow::world;
+    const AnimTime at0{.sequence = 0, .time = 0};
+    // Step quaternion keys are taken as stored, unnormalized (0x00828680 returns the key).
+    M2Track<M2Quat> stepped;
+    stepped.sequences = {{.times = {0}, .values = {M2Quat{0, 0, 0, 2}}}};
+    CHECK(sampleTrack(stepped, at0, {}, glm::quat(1, 0, 0, 0)).w == 2.0f);
+    // A linear track's lone key still goes through the lerp and the approximate normalize: 1.02143 - 0.53252 *
+    // (1 - 0.95906) = 0.999637.
+    M2Track<M2Quat> lone;
+    lone.interpolation = 1;
+    lone.sequences = {{.times = {0}, .values = {M2Quat{0, 0, 0, 1}}}};
+    CHECK(sampleTrack(lone, at0, {}, glm::quat(1, 0, 0, 0)).w == doctest::Approx(0.999637f).epsilon(1e-6f));
+    // A sequence past the track's count reads sequence 0's keys, not the default.
+    M2Track<float> one;
+    one.interpolation = 1;
+    one.sequences = {{.times = {0}, .values = {5.0f}}};
+    CHECK(sampleTrack(one, AnimTime{.sequence = 3, .time = 0}, {}, -1.0f) == 5.0f);
+    // Bezier: the tangents are control points. P0 0, P0.out 1, P1.in 1, P1 0: at f 1/4 the weights are
+    // 27/64, 27/64, 9/64, 1/64 -> 27/64 + 9/64 = 0.5625; at f 1/2, 3/8 + 3/8 = 0.75.
+    M2Track<float> bezier;
+    bezier.interpolation = 2;
+    bezier.sequences = {
+        {.times = {0, 1000}, .values = {0.0f, 0.0f}, .inTangents = {0.0f, 1.0f}, .outTangents = {1.0f, 0.0f}},
+    };
+    CHECK(sampleTrack(bezier, AnimTime{.sequence = 0, .time = 250}, {}, 0.0f) == doctest::Approx(0.5625f));
+    CHECK(sampleTrack(bezier, AnimTime{.sequence = 0, .time = 500}, {}, 0.0f) == doctest::Approx(0.75f));
+    // Hermite: tangents as slopes, unscaled by the span. P0 0, P0.out 1, P1.in 0, P1 1 at f 1/2:
+    // h00 1/2 * 0 + h10 1/8 * 1 + h11 -1/8 * 0 + h01 1/2 * 1 = 0.625.
+    M2Track<float> hermite = bezier;
+    hermite.interpolation = 3;
+    hermite.sequences = {
+        {.times = {0, 1000}, .values = {0.0f, 1.0f}, .inTangents = {0.0f, 0.0f}, .outTangents = {1.0f, 0.0f}},
+    };
+    CHECK(sampleTrack(hermite, AnimTime{.sequence = 0, .time = 500}, {}, 0.0f) == doctest::Approx(0.625f));
+}
+
+TEST_CASE("m2: the human fly-by camera is a Bezier spline" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto bytes = fs.read(R"(Cameras\FlyByHuman.m2)");
+    REQUIRE(bytes.has_value());
+    const auto m = parseM2(*bytes);
+    REQUIRE(m.has_value());
+    REQUIRE_FALSE(m->cameras.empty());
+    const auto& track = m->cameras[0].position;
+    CHECK(track.interpolation == 2);
+    REQUIRE_FALSE(track.sequences.empty());
+    const auto& k = track.sequences[0];
+    REQUIRE(k.values.size() == 20);
+    REQUIRE(k.inTangents.size() == 20);
+    REQUIRE(k.outTangents.size() == 20);
+    // The curve passes through its keys; inside the first segment it is the cubic Bezier
+    // (1-f)^3 P0 + 3 f (1-f)^2 P0.out + 3 f^2 (1-f) P1.in + f^3 P1.
+    const auto at = [&](std::uint32_t ms) {
+        return ow::world::sampleTrack(track, ow::world::AnimTime{.sequence = 0, .time = ms}, m->globalLoops,
+                                      glm::vec3(0.0f));
+    };
+    CHECK(at(k.times[1]).x == doctest::Approx(k.values[1][0]));
+    const std::uint32_t mid = k.times[0] + ((k.times[1] - k.times[0]) / 2);
+    const float f = static_cast<float>(mid - k.times[0]) / static_cast<float>(k.times[1] - k.times[0]);
+    const float g = 1.0f - f;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        const float expect = (g * g * g * k.values[0][axis]) + (3.0f * f * g * g * k.outTangents[0][axis]) +
+                             (3.0f * f * f * g * k.inTangents[1][axis]) + (f * f * f * k.values[1][axis]);
+        CHECK(at(mid)[static_cast<glm::length_t>(axis)] == doctest::Approx(expect).epsilon(1e-4f));
+    }
 }
 
 TEST_CASE("m2: blending two poses") {
@@ -309,8 +382,10 @@ TEST_CASE("m2: unkeyed bones keep the parent's pose") {
     CHECK(out[2] == out[1]); // the override only names bone 3
     CHECK(out[3] != out[1]);
     const glm::vec3 at = glm::vec3(out[3] * glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
-    CHECK(at.x == doctest::Approx(-1.0f).epsilon(1e-5f)); // the parent's 90 degrees and the override's 90
-    CHECK(at.y == doctest::Approx(0.0f).epsilon(1e-5f));
+    // The override's exact 90 degrees, then the parent's key-end 90 degrees at the client's normalized length
+    // s^2 = 0.999274 (see "track sampling and bone matrices"): (0, 1, 0) -> (-s^2, 1 - s^2).
+    CHECK(at.x == doctest::Approx(-0.999274f).epsilon(1e-6f));
+    CHECK(at.y == doctest::Approx(0.000726f).epsilon(1e-3f));
 }
 
 TEST_CASE("m2: attachment points of HumanFemale" * doctest::skip(!ow::test::clientDir())) {
