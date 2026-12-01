@@ -315,7 +315,45 @@ decided by a few ulps of position (y -0x1.2e00fap+7 against -0x1.2e00f4p+7), and
 a climb clears the top edge. Two live 60 fps runs of the original miss the capture's plinth points by 0.35 and 0.41
 yards. At a constant 16.667 ms ours loops there (climb 0.56, stopped climb, six stuck contacts on the top edge,
 straight down) as the capture's five `MSG_MOVE_FALL_LAND`s at (-8912.16, -150.32) show the original doing for a
-while; with whole-millisecond frames (15-18 ms, what `CMovement_ExecuteMove` gets) it walks on.
+while. Since T-0597 ours steps whole milliseconds as the client does, and given the frames of two of the original's
+60 fps runs it ends where each did (below).
+
+### Whole milliseconds (T-0597)
+
+The client moves its units on an integer millisecond clock:
+
+- `World_UpdateUnits` 0x006F1490, the world's per-frame callback (`World_LoadPending` 0x00403B70 registers it with
+  `0x0047D790(6, fn)`), takes `now = OsGetAsyncTimeMs()` (0x0086AE20 → 0x0086ADC0: `GetTickCount`, or
+  `QueryPerformanceCounter` scaled to ms) and does nothing while `now - last` (the object manager's +0x128) is not
+  above 0. Otherwise it calls `World_UpdateMovers` 0x006F13E0 `(now, last)`, which runs `CMovement_Update`
+  0x006F09F0 for every unit, and sets +0x128 and +0x12C to `now`.
+- `CMovement_Update` moves `d = now - last` milliseconds, at most 250 (0xFA): above that it moves `last` on by
+  `d - 250`, so the rest is dropped, not caught up. (`CMovement_UpdateStepped` 0x006EA550, which goes on in further
+  250 ms steps, is only called from 0x006EB730, the handling of other units' move packets.) It may cut `d` at the
+  unit's next move event (+0x140) and, for the active mover, at the next heartbeat time, sending
+  `MSG_MOVE_HEARTBEAT` (0xEE) from there.
+- `CMovement_MoveFrame` 0x006EAC40 loops until those milliseconds are used: each pass takes the motion of the
+  milliseconds left (`CMovement_OffsetAtTime` from the move's start, so the keys' direction and speed) and calls
+  `CMovement_MoveToOffset` 0x006E9E20 → `CMovement_ExecuteMove` 0x00762E00, which gathers the collision afresh.
+  `ExecuteMove` ends with the step that lands (Falling 0x1000 cleared: `goto LAB_00763137`), and
+  `CMovement_FallMove` 0x007612B0 returns the time the fall used, `ROUND((float)(seconds * 1000))` (x87, to
+  nearest). The next pass ground-steps the rest from the landing. In the traces this is a `fstep ... used=4` of a
+  5 ms frame followed by a `gstep ... ms=1`.
+
+So at 60 fps the client's steps are 15, 16 or 17 ms (16.667 never), at 200 fps mostly 5 (4-6). `PlayerController::
+update()` runs a microsecond clock from the frame's seconds and steps the whole milliseconds it crosses (1/60 s
+frames step 16, 17, 17), at most 250, dropping the rest; the frame's leftover after a landing is a second `move()`
+at the keys' velocity.
+
+The knife edges the frame lengths decide are real in the original too. From the Mudsprocket lab's k = 1 start one
+live 60 fps run (2026-11-30) climbed the first step's riser and stayed, two others (2026-12-01, maxFPS 200 and 60)
+walked in; ours at constant 15, 16 or 17 ms walks in, at 18 ms or {17, 16, 17} it stays. At the abbey door one of
+three live 60 fps runs hovered on the plinth for about five seconds. The tests therefore replay the original's own
+frames (`tests/mudsprocket_k1_frames.hpp`, `tests/abbey_door_frames.hpp`, generated from the hook's `gstep`/`fstep`
+lines): ours follows each run (Mudsprocket: within 0.44 and 0.18 yard frame by frame; the door: within 0.40 yard of
+its path, the two original runs being 0.385 off each other's) and ends 0.15 / 0.14 (Mudsprocket) and 0.002 yard
+(door) from where it did. The 2026-11-30 Mudsprocket run's frames were not kept; ours given the 200 fps run's frames
+before the leftover ground step was ported hung on an edge at z 36.3 inside the door.
 
 
 ### Porting the client's fall slide (T-0354)

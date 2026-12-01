@@ -208,7 +208,9 @@ client::MoverState moverState(const world::PlayerController& player, const Passe
             .z = static_cast<float>(m.takeoffPosition.z),
         };
     }
-    s.airTimeMs = static_cast<std::uint32_t>(m.airTime * 1000.0f);
+    // The fall time adds up whole-millisecond frames (the client's +0x80 is whole ms): rounded, as a float sum of
+    // them may fall a hair short.
+    s.airTimeMs = static_cast<std::uint32_t>(std::lround(m.airTime * 1000.0f));
     s.takeoffAngle = m.takeoffAngle;
     s.takeoffSpeed = std::hypot(m.takeoffVelocity.x, m.takeoffVelocity.y);
     if (m.launch) {

@@ -2,6 +2,7 @@
 // what is drawn with the camera over its door frame. Checked against the original on 2026-11-18 (docs/re/collision.md
 // "Wedged in a fall", docs/formats/wmo.md "What is drawn").
 
+#include "mudsprocket_k1_frames.hpp"
 #include "test_env.hpp"
 
 #include "ow/formats/adt.hpp"
@@ -16,6 +17,8 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <span>
+#include <utility>
 #include <vector>
 
 using namespace ow::world;
@@ -79,21 +82,31 @@ TEST_CASE("mudsprocket lab: walking in up the steps lands on the door sill inste
             CHECK(inside);
         }
     }
-    // From k = 1 the original does not get in either: at 60 fps (16-17 ms steps) it climbs to (-4592.423, -3169.312,
-    // 35.175) and stays there, climbing, while walking on (live, 2026-11-30, the hooked original's GroundStep trace).
-    {
+    // From k = 1 whether the walk gets in depends on the frames' milliseconds, in the original too: one live run at
+    // 60 fps (2026-11-30) climbed to (-4592.423, -3169.312, 35.175) and stayed there, two others (2026-12-01, at 200
+    // and 60 fps) walked in. Ours, given each run's own frames (whole milliseconds, as CMovement_ExecuteMove steps),
+    // follows its path and ends where it did. (Ours at constant 18 ms frames stays where the 2026-11-30 run did.)
+    const auto replay = [&](std::span<const int> frames, std::span<const ow::test::mudsprocketK1::Checkpoint> path) {
         const double y = -3168.6 + 0.25;
         const auto z0 = terrain.height(-4590.1, y);
         REQUIRE(z0);
         PlayerController pc({-4590.1, y, *z0}, glm::radians(202.5f));
         PlayerInput in;
         in.forward = true;
-        for (int i = 0; i < 240; ++i) {
-            pc.update(1.0f / 60.0f, in, collide);
+        std::size_t next = 0;
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
+            if (next < path.size() && std::cmp_equal(path[next].frame, i)) {
+                CAPTURE(i);
+                CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < 0.5);
+                ++next;
+            }
         }
-        CHECK_FALSE(pc.airborne());
-        CHECK(glm::length(pc.position() - glm::dvec3(-4592.423, -3169.312, 35.175)) < 0.01);
-    }
+        const auto& end = path.back();
+        CHECK(glm::length(pc.position() - glm::dvec3(end.x, end.y, end.z)) < 0.2);
+    };
+    replay(ow::test::mudsprocketK1::kAt200Ms, ow::test::mudsprocketK1::kAt200Path);
+    replay(ow::test::mudsprocketK1::kAt60Ms, ow::test::mudsprocketK1::kAt60Path);
     // From k = 2 the original does not get in: walking on, it climbs the first step's riser to its step height and
     // stays there, Ascending its climb, for as long as the key is held (live, 2026-11-30, the hooked original at 250 ms
     // frames: CMovement_GroundStep ends every step at (-4592.490, -3169.090, 35.182), +0x44 0x84000001, climb start

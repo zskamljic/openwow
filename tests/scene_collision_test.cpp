@@ -1,6 +1,7 @@
 // Collision and floor queries on real models, without a GPU (T-0178): Northshire Abbey's WMO, an Elwynn
 // stone fence and the Elwynn terrain tile 32_48. Each query is checked against a brute-force reading
 // of the same geometry (every BSP face, every triangle), not against itself.
+#include "abbey_door_frames.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -18,6 +19,7 @@
 #include <cstdio>
 #include <optional>
 #include <set>
+#include <span>
 #include <vector>
 
 using namespace ow::world;
@@ -599,12 +601,27 @@ TEST_CASE("scene collision: walking into Northshire Abbey's front door follows t
         CAPTURE(p);
         CHECK(off(at200, p) < 0.3);
     }
-    // At 60 fps the client's frames are 15 to 18 whole milliseconds (its ground-step trace); the walk gets past the
-    // plinth and ends where the original stopped. Which way it passes the plinth differs from run to run in the
-    // original itself (two live runs miss this capture's plinth points by 0.35 and 0.41 yards), and how long the hover
-    // past it lasts depends on the frame length, so only that it gets there (given 15 s) is checked.
-    for (const float ms : {15.0f, 16.0f, 17.0f, 18.0f}) {
-        CAPTURE(ms);
-        CHECK(glm::length(walk(ms, 15.0f).back() - original.back()) < 0.05);
-    }
+    // At 60 fps the client's frames are whole milliseconds, 15 to 17 mostly, and which way it passes the plinth depends
+    // on them: two live runs miss this capture's plinth points by 0.35 and 0.41 yards, and a third hovered on the
+    // plinth for five seconds. Given the frames of the two that walked on, ours follows the original's path and ends
+    // where it did.
+    const auto replay = [&](std::span<const int> frames, std::span<const ow::test::abbeyDoor::Checkpoint> path) {
+        std::vector<glm::dvec3> ours{original.front()};
+        PlayerController pc(original.front(), glm::radians(-90.0f));
+        pc.setShape({.radius = 0x1.aab368p-3f, .height = 0x1.e9ba5ep+0f, .stepHeight = 1.0f});
+        PlayerInput in;
+        in.forward = true;
+        for (const int ms : frames) {
+            pc.update(static_cast<float>(ms) * 0.001f, in, collide);
+            ours.push_back(pc.position());
+        }
+        // The two runs' own checkpoints are up to 0.385 yards off each other's path, on the plinth.
+        for (const auto& c : path) {
+            CAPTURE(c.frame);
+            CHECK(off(ours, {c.x, c.y, c.z}) < 0.45);
+        }
+        CHECK(glm::length(ours.back() - glm::dvec3(path.back().x, path.back().y, path.back().z)) < 0.05);
+    };
+    replay(ow::test::abbeyDoor::kRunAMs, ow::test::abbeyDoor::kRunAPath);
+    replay(ow::test::abbeyDoor::kRunBMs, ow::test::abbeyDoor::kRunBPath);
 }

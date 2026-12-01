@@ -247,9 +247,10 @@ constexpr float kMaxCameraPitch = 1.5533430f;
 // Mouse wheel: yards per step, and the orbit distance range.
 constexpr float kZoomPerStep = 1.0f;
 constexpr float kMinCameraDistance = 1.5f, kMaxCameraDistance = 35.0f;
-// orig: FUN_006EA550 @ 0x006EA550 moves a unit at most 250 ms (0xFA) at a time. A longer frame is simulated as 250 ms
-// here: the client goes on with the rest in further 250 ms steps (not done yet, see the board).
-constexpr float kMaxFrameTime = 0.25f;
+// orig: CMovement_Update @ 0x006F09F0 (docs/re/collision.md "Whole milliseconds") moves a unit at most 250 ms (0xFA)
+// a frame and drops the rest: it advances its last time past them. (CMovement_UpdateStepped 0x006EA550, which goes on
+// in further 250 ms steps, is for other units' move packets.)
+constexpr std::uint32_t kMaxFrameMs = 250;
 // How long the JumpStart and JumpEnd one-shots play before Jump / Stand take over.
 constexpr float kJumpStartTime = 0.35f, kLandingTime = 0.3f;
 // Extra room around the frame's motion when gathering collision triangles.
@@ -426,8 +427,37 @@ void PlayerController::updateFlying(const PlayerInput& in) {
     }
 }
 
-void PlayerController::update(float dt, const PlayerInput& input, const CollisionFn& collide) {
-    dt = std::clamp(dt, 0.0f, kMaxFrameTime);
+// orig: World_UpdateUnits @ 0x006F1490 (docs/re/collision.md "Whole milliseconds"): each frame the client moves its
+// units by OsGetAsyncTimeMs() less the last frame's, whole milliseconds (15, 16 or 17 at 60 fps), and nothing when
+// that is 0. Our frames come in seconds, so they run a microsecond clock whose whole milliseconds step the frame; the
+// fraction carries over to the next.
+std::uint32_t PlayerController::advanceClock(float frameSeconds) {
+    m_clockUs += std::llround(static_cast<double>(std::max(frameSeconds, 0.0f)) * 1e6);
+    const auto nowMs = static_cast<std::uint32_t>(m_clockUs / 1000); // wraps as the client's 32-bit clock does
+    const std::uint32_t ms = std::min(nowMs - m_nowMs, kMaxFrameMs);
+    m_nowMs = nowMs;
+    return ms;
+}
+
+// orig: CMovement_MoveFrame @ 0x006EAC40 (docs/re/collision.md "Whole milliseconds"): CMovement_ExecuteMove ends with
+// the step that lands, returning the milliseconds the fall used (CMovement_FallMove 0x007612B0 rounds its seconds to
+// nearest), and the frame's rest is moved from where it landed: the keys' motion for those milliseconds, its
+// collision gathered afresh, as a ground step.
+void PlayerController::moveAfterLanding(std::uint32_t frameMs, const glm::vec2& keyVelocity,
+                                        const CollisionFn& collide) {
+    if (m_landedAfter < 0.0f || m_airborne) {
+        return;
+    }
+    const auto usedMs = static_cast<std::uint32_t>(std::nearbyint(m_landedAfter * 1000.0f));
+    if (usedMs < frameMs) {
+        const float left = static_cast<float>(frameMs - usedMs) * 0.001f;
+        move(left, keyVelocity * left, collide);
+    }
+}
+
+void PlayerController::update(float frameSeconds, const PlayerInput& input, const CollisionFn& collide) {
+    const std::uint32_t ms = advanceClock(frameSeconds);
+    const float dt = static_cast<float>(ms) * 0.001f;
     PlayerInput in = input;
     if (rooted) {
         in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
@@ -486,6 +516,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
     } else {
         updateSwim(in, velocity);
     }
+    const glm::vec2 keyVelocity = velocity; // the keys' motion, which a landing's leftover steps along
     const MoveState::Motion keys{
         .forward = fwd > 0.0f,
         .backward = fwd < 0.0f,
@@ -508,6 +539,7 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         m_airVelocity = velocity; // a jump's or a fall's momentum, which moveInAir() turns along what it slides on
     }
     move(dt, velocity * dt, collide);
+    moveAfterLanding(ms, keyVelocity, collide);
     updateCameraWater(dt, in);
     // Jumped, or a fall move() started: the fall start is where it began (CMovement_StartJump @ 0x00988370 copies
     // the position the step had reached into +0x84), set there.
@@ -694,12 +726,11 @@ std::uint32_t PlayerController::movementFlags() const {
 }
 
 void PlayerController::updateModelYaw(float dt, const PlayerInput& in) {
-    m_clockMs += static_cast<double>(dt) * 1000.0;
     m_modelPose = m_modelYaw.update({
         .facing = m_orientation,
         .flags = movementFlags(),
         .dt = dt,
-        .nowMs = static_cast<std::uint32_t>(std::fmod(m_clockMs, 4294967296.0)),
+        .nowMs = m_nowMs,
         .turnRate = m_turnRate,
         .alive = !m_dead,
         .hasSpine = m_hasSpine,
@@ -778,6 +809,7 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
 void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& collide) {
     m_transportContact = {};
     m_fallReset = false;
+    m_landedAfter = -1.0f;
     const float reach = glm::length(step) + m_shape.radius + kGatherMargin;
     // While swimming there is no gravity and no ground to follow: one swept move along the frame's
     // whole motion, horizontal and vertical (updateSwim's speed, downward positive), as the client's
@@ -1810,11 +1842,15 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
             if (left > 0.0f && left < dt) { // only with time spent: a restart that spends none ends the frame
                 m_verticalSpeed = -kGravity * left;
                 moveInAir(p, glm::vec3(m_airVelocity * left, fallStepRise(m_position.z + p.z, left)), left, 0.0f);
+                if (m_landedAfter >= 0.0f) {
+                    m_landedAfter += used; // the restarted fall's landing, counted from the frame's start
+                }
             }
             return;
         }
         if (landed) {
             land();
+            m_landedAfter = used;
             // orig: CMovement_FallMove 0x007612B0 hands the landing's GUID on only when it is not 0.
             if (m_triangles[hit->triangle].owner != 0) {
                 m_transportContact.ground = m_triangles[hit->triangle].owner;
@@ -1832,6 +1868,7 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
                 if (straightDown || !timeLeft(horizontal, 0.0f)) {
                     accounted = used;
                     land();
+                    m_landedAfter = used;
                     break;
                 }
                 stuck = 0;
@@ -1848,6 +1885,7 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
         if (slideCarriedTooFar(contact, frameStart, glm::vec2(p), glm::vec2(motion), startHorizontal, startVertical)) {
             accounted = used;
             land();
+            m_landedAfter = used;
             break;
         }
         horizontal = wideLength(glm::vec2(motion));

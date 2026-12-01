@@ -234,7 +234,9 @@ public:
     explicit PlayerController(glm::dvec3 position = {}, float orientation = 0.0f);
 
     // Where the world isn't loaded yet the player keeps its height instead of falling.
-    void update(float dt, const PlayerInput& input, const CollisionFn& collide);
+    // `frameSeconds` is the time since the last update; the move itself steps the whole milliseconds the client would
+    // (see update()), so a frame under a millisecond may move nothing and its time counts towards the next.
+    void update(float frameSeconds, const PlayerInput& input, const CollisionFn& collide);
 
     // Server-driven: put the player somewhere (teleport, login) standing, no momentum.
     void teleport(const glm::dvec3& position, float orientation);
@@ -469,7 +471,11 @@ private:
     // The steps of update().
     void steer(float dt, const PlayerInput& in);
     [[nodiscard]] glm::vec2 groundVelocity(float fwd, float side, bool walk) const;
+    // The whole milliseconds this frame steps (see update()).
+    std::uint32_t advanceClock(float frameSeconds);
     void move(float dt, const glm::vec2& step, const CollisionFn& collide);
+    // A landing's leftover milliseconds, as a ground step at the keys' velocity.
+    void moveAfterLanding(std::uint32_t frameMs, const glm::vec2& keyVelocity, const CollisionFn& collide);
     void updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
                          bool wasAirborne, bool airStart, float dt);
     void updateAnimation(bool walk);
@@ -550,7 +556,12 @@ private:
     UnitModelYaw m_modelYaw;
     UnitModelYaw::Result m_modelPose;
     bool m_hasSpine = false, m_hasHead = false, m_mounted = false;
-    double m_clockMs = 0.0;   // the model yaw's millisecond clock
+    // The client's millisecond clock (OsGetAsyncTimeMs 0x0086AE20), run from the frames' seconds: the microseconds
+    // they add up to, and the whole milliseconds the last update stepped to.
+    std::int64_t m_clockUs = 0;
+    std::uint32_t m_nowMs = 0;
+    // The seconds into its move() that the last air step landed, or below 0 when it did not land.
+    float m_landedAfter = -1.0f;
     float m_stateTime = 0.0f; // seconds in the current airborne/landing phase
     bool m_jumped = false;
     // In the air: the horizontal velocity and the motion of the take-off (or of a standing jump's first

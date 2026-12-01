@@ -487,7 +487,9 @@ TEST_CASE("player: a frame's climb rises at most its move's length over the radi
         PlayerController pc({0.0, 0.0, 0.0}, 0.0f);
         const auto collide = steps.collide();
         constexpr float kDt = 1.0f / 60.0f;
-        const double budget = PlayerController::kRunSpeed * kDt / UnitShape{}.radius;
+        // 1/60 s frames step whole milliseconds, 16, 17 and 17 (CMovement_ExecuteMove): the budget of the longest.
+        constexpr float kLongestFrame = 0.017f;
+        const double budget = PlayerController::kRunSpeed * kLongestFrame / UnitShape{}.radius;
         double highest = 0.0;
         double last = 0.0;
         for (int i = 0; i < 90; ++i) {
