@@ -5,6 +5,7 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstdint>
 
 using ow::test::SessionFixture;
@@ -108,4 +109,13 @@ TEST_CASE("session: world-state, weather, clock and instance packets update stat
     f.deliver(opcode::SMSG_PLAY_OBJECT_SOUND, std::move(sound).data());
     // Sound only and no audio: handled (logged), nothing kept (T-0301).
     CHECK(session.disconnectReason().empty());
+
+    // Advancing the fixture's clock moves Session::now(), playedSeconds(), and clockNow() past gameTimeAt.
+    const auto beforeNow = session.now();
+    const auto beforeGameTimeAt = session.worldStateInfo().gameTimeAt;
+    CHECK(session.playedSeconds() == 50'000);
+    f.advance(std::chrono::seconds(5));
+    CHECK(session.now() == beforeNow + 5000);
+    CHECK(session.playedSeconds() == 50'005);
+    CHECK(session.clockNow() - beforeGameTimeAt == std::chrono::seconds(5));
 }

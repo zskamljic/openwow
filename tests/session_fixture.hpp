@@ -23,6 +23,7 @@
 
 #include <doctest/doctest.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -124,7 +125,10 @@ public:
                             }) {
         auto transport = std::make_unique<FakeTransport>();
         m_transport = transport.get(); // owned by the session, which outlives every use here
-        m_session = client::Session::overTransport(std::move(transport), std::chrono::seconds(2));
+        m_session = client::Session::overTransport(std::move(transport), std::chrono::seconds(2), [clock = m_clock] {
+            return std::chrono::steady_clock::time_point{
+                std::chrono::steady_clock::duration{clock->load(std::memory_order_relaxed)}};
+        });
         m_transport->push(net::opcode::SMSG_CHAR_ENUM, charEnum());
         core::ByteWriter verify;
         verify.put(kMap).put(kX).put(kY).put(kZ).put(0.0f);
@@ -136,6 +140,10 @@ public:
 
     client::Session& session() { return *m_session; }
     FakeTransport& transport() { return *m_transport; }
+    // Advances Session's clock so time-driven work in update() runs deterministically without sleeping.
+    void advance(std::chrono::steady_clock::duration delta) {
+        m_clock->fetch_add(delta.count(), std::memory_order_relaxed);
+    }
 
     // Hands Session one packet and runs update() until it has been handled.
     void deliver(std::uint32_t opcode, std::vector<std::uint8_t> payload) {
@@ -227,7 +235,10 @@ private:
         return std::move(w).data();
     }
 
+    using ClockTicks = std::atomic<std::chrono::steady_clock::duration::rep>;
+
     FakeTransport* m_transport = nullptr;
+    std::shared_ptr<ClockTicks> m_clock = std::make_shared<ClockTicks>(0);
     std::unique_ptr<client::Session> m_session;
 };
 

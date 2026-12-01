@@ -17,7 +17,6 @@
 #include <chrono>
 #include <cstdint>
 #include <numbers>
-#include <thread>
 #include <vector>
 
 using namespace ow;
@@ -184,10 +183,9 @@ TEST_CASE("vehicles: the transport spline seats us; its end sends CMSG_MOVE_CHNG
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
     f.deliver(op::SMSG_MONSTER_MOVE_TRANSPORT, move);
-    for (int i = 0; i < 20 && f.sent(op::CMSG_MOVE_SPLINE_DONE).empty(); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        f.session().update();
-    }
+    CHECK(f.sent(op::CMSG_MOVE_SPLINE_DONE).empty());
+    f.advance(std::chrono::milliseconds(1));
+    f.session().update();
     const auto change = f.sent(op::CMSG_MOVE_CHNG_TRANSPORT);
     const auto done = f.sent(op::CMSG_MOVE_SPLINE_DONE);
     REQUIRE(change.size() == 1);
@@ -213,10 +211,12 @@ TEST_CASE("vehicles: the enter acks precede the far-sight switch, then fall to t
     f.setValues(SessionFixture::kSelf, farSight(kVehicle));
     CHECK(f.session().activeMover() == SessionFixture::kSelf); // still on foot until the seat acks go out
     f.transport().clearSent();
-    for (int i = 0; i < 200 && f.sent(op::MSG_MOVE_FALL_LAND).empty(); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        f.session().update();
-    }
+    f.advance(std::chrono::milliseconds(199));
+    f.session().update();
+    CHECK(f.sent(op::MSG_MOVE_FALL_LAND).empty());
+    CHECK(f.session().activeMover() == SessionFixture::kSelf);
+    f.advance(std::chrono::milliseconds(1));
+    f.session().update();
     std::vector<std::uint32_t> order;
     for (const auto& s : f.transport().sent()) {
         order.push_back(s.opcode);

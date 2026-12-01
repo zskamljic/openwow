@@ -226,8 +226,7 @@ std::optional<std::pair<int, int>> HudWorld::gameTime() const {
     if (time == std::nullopt) {
         return std::nullopt;
     }
-    const auto elapsed =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - m_session->worldStateInfo().gameTimeAt);
+    const auto elapsed = std::chrono::duration<double>(m_session->clockNow() - m_session->worldStateInfo().gameTimeAt);
     const auto now = net::advanceGameTime(time->date, time->speed, elapsed);
     return std::pair{static_cast<int>(now.hour), static_cast<int>(now.minute)};
 }

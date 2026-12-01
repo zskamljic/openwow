@@ -165,10 +165,13 @@ public:
 
     // The steps of login(), for tools. connect() stops at character select (options.character unused).
     static std::expected<std::unique_ptr<Session>, std::string> connect(const LoginOptions& options);
+    // Clock source for Session::now() and gameTimeAt (defaults to std::chrono::steady_clock::now).
+    using Clock = std::function<std::chrono::steady_clock::time_point()>;
+
     // A session at character select over `transport` (what Logon::connectTo builds from the world
     // session, and what tests build from a fake one). `timeout` bounds the blocking steps below.
     static std::unique_ptr<Session> overTransport(std::unique_ptr<Transport> transport,
-                                                  std::chrono::milliseconds timeout);
+                                                  std::chrono::milliseconds timeout, Clock clock = {});
     // Character select only (before enterWorld).
     std::expected<std::vector<net::CharacterInfo>, std::string> characters();
     std::expected<void, std::string> createCharacter(const net::NewCharacter& character);
@@ -193,6 +196,8 @@ public:
 
     // The client clock (ms) used in movement packets and the time sync.
     std::uint32_t now() const;
+    // The session's underlying steady clock sample (steady_clock::now() unless injected for tests).
+    [[nodiscard]] std::chrono::steady_clock::time_point clockNow() const { return m_clock(); }
 
     // Main thread, once per frame: handles everything received since the last call. False once
     // the connection is gone (see disconnectReason()).
@@ -951,8 +956,10 @@ public:
     void setPacketObserver(PacketObserver observer) { m_observer = std::move(observer); }
 
 private:
-    Session(std::unique_ptr<Transport> transport, std::chrono::milliseconds timeout)
-        : m_timeout(timeout), m_world(std::move(transport)) {}
+    Session(std::unique_ptr<Transport> transport, std::chrono::milliseconds timeout, Clock clock)
+        : m_timeout(timeout), m_world(std::move(transport)),
+          m_clock(clock ? std::move(clock) : Clock{[] { return std::chrono::steady_clock::now(); }}),
+          m_epoch(m_clock()) {}
     std::expected<net::WorldPacket, std::string> receiveUntil(std::uint32_t wanted,
                                                               std::vector<net::WorldPacket>* others = nullptr);
     void startReceiving();
@@ -1234,11 +1241,12 @@ private:
 
     std::chrono::milliseconds m_timeout;
     std::unique_ptr<Transport> m_world;
+    Clock m_clock;
     net::CharacterInfo m_character;
     std::uint32_t m_mapId = 0;
     net::Vec3 m_loginPosition;
     float m_loginOrientation = 0;
-    std::chrono::steady_clock::time_point m_epoch = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point m_epoch;
 
     object::ObjectManager m_objects;
     MovementSender m_mover;

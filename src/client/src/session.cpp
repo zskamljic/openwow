@@ -168,9 +168,11 @@ std::expected<std::unique_ptr<Session>, std::string> Session::connect(const Logi
     return logon->connectTo(*index, o);
 }
 
-std::unique_ptr<Session> Session::overTransport(std::unique_ptr<Transport> transport,
-                                                std::chrono::milliseconds timeout) {
-    return std::unique_ptr<Session>(new Session(std::move(transport), timeout)); // private constructor
+std::unique_ptr<Session> Session::overTransport(std::unique_ptr<Transport> transport, std::chrono::milliseconds timeout,
+                                                Clock clock) {
+    // private constructor
+    std::unique_ptr<Session> session(new Session(std::move(transport), timeout, std::move(clock)));
+    return session;
 }
 
 std::expected<std::vector<net::CharacterInfo>, std::string> Session::characters() {
@@ -287,8 +289,7 @@ Session::~Session() {
 std::uint32_t Session::now() const {
     // Never 0: some servers treat a zero client time as "unset".
     return 1 + static_cast<std::uint32_t>(
-                   std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_epoch)
-                       .count());
+                   std::chrono::duration_cast<std::chrono::milliseconds>(m_clock() - m_epoch).count());
 }
 
 void Session::startReceiving() {
@@ -988,7 +989,7 @@ void Session::onWeather(const net::WorldPacket& p, std::uint32_t) {
 void Session::onLoginTimeSpeed(const net::WorldPacket& p, std::uint32_t) {
     parseAndStore(p, net::parseLoginTimeSpeed, m_worldState.gameTime, "login time speed");
     if (m_worldState.gameTime.has_value()) {
-        m_worldState.gameTimeAt = std::chrono::steady_clock::now();
+        m_worldState.gameTimeAt = m_clock();
     }
 }
 
@@ -2548,7 +2549,7 @@ std::unique_ptr<Session> Session::leaveWorld() {
     }
     uploadConfigCaches(now(), true); // see saveConfigCache
     m_disconnected = true;
-    return overTransport(std::move(m_world), m_timeout);
+    return overTransport(std::move(m_world), m_timeout, m_clock);
 }
 
 std::optional<Teleport> Session::takeTeleport() { return std::exchange(m_teleport, std::nullopt); }
