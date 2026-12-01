@@ -13,6 +13,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <string>
 #include <utility>
 #include <vector>
@@ -406,6 +407,50 @@ TEST_CASE("ui input: a multi-line edit box's Up and Down move between lines") {
     REQUIRE(ui.vm.run("E:SetMultiLine(false) E:SetText('')", "t"));
     CHECK(input.keyDown("UP"));
     CHECK(edit.text() == "old");
+    CHECK(errors(ui).empty());
+}
+
+// T-0504: a laid-out box's selection reaches the end of each line's text, not the next line's left edge. A
+// regression for the live three-line capture, where the first two highlight textures had zero width.
+TEST_CASE("ui input: a laid-out multi-line selection fills its first and middle lines") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <EditBox name="E" multiLine="true"><Size x="100" y="60"/>)" +
+                    box(0, 0) + R"(
+    <FontString inherits="GameFontNormal"/>
+  </EditBox>
+</Ui>)");
+    ui.script->textLayout = [](const ui::FontSpec&, std::string_view, float, float, ui::TextLayout& out) {
+        out.glyphs.clear();
+        out.lines.clear();
+        std::size_t byte = 0;
+        for (int line = 0; line < 3; ++line) {
+            ui::TextLayout::Line laid;
+            laid.width = 60;
+            laid.first = out.glyphs.size();
+            laid.firstByte = byte;
+            for (int column = 0; column < 6; ++column) {
+                ui::TextLayout::Glyph glyph;
+                glyph.codepoint = U'a';
+                glyph.x = column * 10;
+                glyph.byte = byte++;
+                out.glyphs.push_back(glyph);
+            }
+            laid.count = out.glyphs.size() - laid.first;
+            laid.endByte = byte++; // the newline after this line (the last line's byte is text.size())
+            out.lines.push_back(laid);
+        }
+        return true;
+    };
+    REQUIRE(ui.vm.run("E:SetText('abcdef\\nghijkl\\nmnopqr') E:HighlightText(2, 16)", "t"));
+    const ui::Frame& edit = frame(ui, "E");
+    const std::array highlights{edit.part("EditHighlight"), edit.part("EditHighlight2"), edit.part("EditHighlight3")};
+    REQUIRE(highlights[0] != nullptr);
+    REQUIRE(highlights[1] != nullptr);
+    REQUIRE(highlights[2] != nullptr);
+    CHECK(highlights[0]->layout.width == doctest::Approx(40.0f));
+    CHECK(highlights[1]->layout.width == doctest::Approx(60.0f));
+    CHECK(highlights[2]->layout.width == doctest::Approx(20.0f));
     CHECK(errors(ui).empty());
 }
 

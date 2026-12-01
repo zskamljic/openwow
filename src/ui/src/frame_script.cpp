@@ -838,11 +838,17 @@ std::vector<FrameScript::EditLineSpan> FrameScript::editLines(const Frame& edit)
 
 FrameScript::EditPoint FrameScript::editPointAt(const Frame& edit, std::size_t at) const {
     at = std::min(at, edit.text().size());
+    const std::string_view text = edit.text();
     TextLayout laid;
     if (laidEdit(*this, edit, laid)) {
         std::size_t index = laid.lines.size() - 1;
         for (std::size_t i = 0; i < laid.lines.size(); ++i) {
-            if (at < laid.lines[i].endByte || i + 1 == laid.lines.size()) {
+            const std::size_t endByte = laid.lines[i].endByte;
+            // A byte on a line break belongs to the line being left, not to the next line's left edge:
+            // the first highlight of a selection through '\n' reaches this line's text width (T-0504).
+            // A wrapped line's end is the next line's first byte, so that case still moves down.
+            const bool atBreak = at == endByte && (at == text.size() || (at < text.size() && text[at] == '\n'));
+            if (at < endByte || atBreak || i + 1 == laid.lines.size()) {
                 index = i;
                 break;
             }
@@ -860,7 +866,6 @@ FrameScript::EditPoint FrameScript::editPointAt(const Frame& edit, std::size_t a
         }
         return {.line = index, .x = x};
     }
-    const std::string_view text = edit.text();
     const std::size_t lastBreak = at > 0 ? text.rfind('\n', at - 1) : std::string_view::npos;
     const std::size_t start = lastBreak == std::string_view::npos ? 0 : lastBreak + 1;
     const std::size_t line = static_cast<std::size_t>(std::ranges::count(text.substr(0, at), '\n'));
@@ -926,7 +931,7 @@ void FrameScript::updateEditSelection(Frame& edit, Region& shown, const std::arr
     if (first >= lines.size() || last >= lines.size()) {
         return;
     }
-    const auto place = [&](Region* part, std::size_t line, std::size_t begin, std::size_t end) {
+    const auto place = [&](Region* part, std::size_t line, std::size_t begin, std::size_t end, float rows = 1.0f) {
         if (part == nullptr || end <= begin) {
             return;
         }
@@ -938,13 +943,16 @@ void FrameScript::updateEditSelection(Frame& edit, Region& shown, const std::arr
                                              .y = -static_cast<float>(line) * step,
                                          });
         part->layout.width = std::max(editPointAt(edit, end).x - editPointAt(edit, begin).x, 0.0f);
-        part->layout.height = height;
+        part->layout.height = height * rows;
     };
     if (first == last) {
         place(parts[0], first, from, to);
     } else {
         place(parts[0], first, from, lines[first].endByte);
-        place(parts[1], first + 1, lines[first + 1].firstByte, lines[last].firstByte);
+        // The client's middle texture covers every whole line between the first and the last (0x00965D70),
+        // ending at the last of those lines' text width, not at the next line's left edge.
+        place(parts[1], first + 1, lines[first + 1].firstByte, lines[last - 1].endByte,
+              static_cast<float>(last - first - 1));
         place(parts[2], last, lines[last].firstByte, to);
     }
 }

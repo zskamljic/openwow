@@ -766,7 +766,10 @@ runs. What it does, and where it comes from:
   mouse (0x00494060); the top's mouse move (0x004945A0) translates it by the mouse delta in its own scale
   (FUN_00493CE0 -> 0x0048E9C0 -> 0x0048ABD0 case 3) and clamps it to the screen with SetClampRectInsets
   (0x004A0310). StopMovingOrSizing clears the capture only if this frame owns it (0x004A0C20). Clicking
-  elsewhere never clears the top's keyboard focus (mouse down 0x00495470).
+  elsewhere never clears the top's keyboard focus (mouse down 0x00495470). Live-checked in the private hooked
+  world client (2026-12-01): `OWFocusEdit:SetFocus()` answered `HasFocus()` true; after moving the pointer until
+  `GetMouseFocus():GetName() == "WorldFrame"` and clicking there it still answered true and `OnEditFocusLost`
+  did not run. A first combined move+click had reported false with the pointer still elsewhere.
 - **Keys**: with an edit box's focus the box takes every key: ENTER, ESCAPE, TAB and SPACE run OnEnterPressed,
   OnEscapePressed, OnTabPressed, OnSpacePressed; BACKSPACE, DELETE, LEFT, RIGHT, HOME, END edit and move by the
   client's unit (below); UP and DOWN step through the history or a multi-line box's visual lines (below).
@@ -1203,7 +1206,14 @@ ignoreArrows, which SetAltArrowKeyMode sets too (0x00962C30).
   openwow (`FontMeasure::caretX`) for six selections. Multi-line boxes (T-0504): wrapped lines come from
   `FontMeasure::layout` (which keeps each glyph's byte offset), Up/Down follow the visual line (0x00964550), and
   a selection spanning lines draws the first highlight from its start, any middle ones across whole lines and the
-  last to its end (`HighlightText`/the layer update 0x00965D70); the caret's y follows its line.
+  last to its end (`HighlightText`/the layer update 0x00965D70); the caret's y follows its line. Live capture
+  (2026-12-01, 1920x1200 world, 500x200 box, FRIZQT 24, `HighlightText(6, 42)`, three lines): selected minus
+  cleared changes x706..1003 y564..636 in the original, 12963 pixels above a 20/255 difference, in three 24px
+  rows: x780..1002 (tail of line 1), x707..1002 (whole line 2), x707..773 (head of line 3). The first live ours
+  capture had only the last row: `editPointAt` mapped a byte at a line's `endByte` (the LF) to the next line's left
+  edge and the middle highlight ended at the next line's first byte. With those boundaries fixed ours draws all
+  three rows (x785..932, x712..921, x712..779, same 24px step); its spans are narrower because this client's font
+  host has narrower FRIZQT advances.
 - **The history** is a ring of `historyLines=` / SetHistoryLines slots (+0x310 their number, +0x318 the array, eight
   bytes each: the text and its taint) and one cursor (+0x314) that is where AddHistoryLine writes and also the
   line last recalled (AddHistoryLine 0x00964690: slot = text, cursor = cursor + 1 mod size). Up (0x00966670) takes
