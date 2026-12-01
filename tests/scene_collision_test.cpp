@@ -2,6 +2,7 @@
 // stone fence and the Elwynn terrain tile 32_48. Each query is checked against a brute-force reading
 // of the same geometry (every BSP face, every triangle), not against itself.
 #include "abbey_door_frames.hpp"
+#include "hill_stall_frames.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/formats/wmo.hpp"
 #include "ow/vfs/filesystem.hpp"
@@ -20,6 +21,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 using namespace ow::world;
@@ -624,4 +626,37 @@ TEST_CASE("scene collision: walking into Northshire Abbey's front door follows t
     };
     replay(ow::test::abbeyDoor::kRunAMs, ow::test::abbeyDoor::kRunAPath);
     replay(ow::test::abbeyDoor::kRunBMs, ow::test::abbeyDoor::kRunBPath);
+}
+
+// The T-0216 hill above the abbey at 200 fps (T-0598): running up it facing +y, a climb (movement flag 0x4000000) up a
+// terrain face just too steep to walk (n.z 0.6395) reaches its step height, and from then on every ground step's
+// CMovement_ClimbOffset (0x0075E0C0) leaves no motion: CMovement_GroundStep (0x007620F0) ends at its < 0.001 test with
+// CMovement_BeginFall(0) and the unit stands there while forward is held. The original does the same from the same
+// start (14.9 s held, 2882 frames on one spot); given its frames, ours stalls where it did and stays.
+TEST_CASE("scene collision: a climb up the hill above the abbey stalls at its step height as the original's does "
+          "(T-0598)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const AbbeyScene scene(fs, {-8945.6, -7.3});
+    REQUIRE(scene.loaded());
+    const auto collide = scene.collide();
+    PlayerController pc({-8945.5227, -10.6943, 106.6453}, glm::radians(90.0f));
+    PlayerInput in;
+    in.forward = true;
+    const auto& frames = ow::test::hillStall::kAt200Ms;
+    const auto& path = ow::test::hillStall::kAt200Path;
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
+        if (next < path.size() && std::cmp_equal(path[next].frame, i)) {
+            CAPTURE(i);
+            CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < 0.01);
+            ++next;
+        }
+        if (i >= 100) {
+            CHECK_FALSE(pc.airborne());
+        }
+    }
+    CHECK(next == path.size());
 }

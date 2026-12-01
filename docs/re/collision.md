@@ -239,6 +239,18 @@ Ours alone: a unit standing still still checks the ground just below (transports
 step height and stays there, climbing, while the key is held - at (-4592.423, -3169.312, 35.175) at 60 fps and
 (-4592.490, -3169.090, 35.182) at 250 ms steps - as ours does (tests/mudsprocket_lab_test.cpp).
 
+**The hill above the abbey stalls at 200 fps (T-0598, live 2026-12-01).** Running up the T-0216 hill facing +y, a climb
+(0x4000000) up a terrain face just too steep to walk (n = (-0.527, -0.559, 0.640)) reaches `+0x88` + the step height
+at about (-8945.68, -7.30, 108.71), and from then on each ground step's `CMovement_ClimbOffset` has no height left, so
+its move is 0 and `CMovement_GroundStep` ends at the < 0.001 test (`BeginFall(0)`). The hooked original at 200 fps,
+teleported to (-8945.5227, -10.6943, 106.6453), does exactly that: 2882 frames (14.4 s) on one spot, flag 0x4000000
+and `+0x88` 107.699 throughout, until the key is released (then it falls, flags 0x5000, and slides 0.15 yard). Given
+its frames, ours is within 0.005 yard of it on every frame (tests/scene_collision_test.cpp). From the route's own
+start the original never gets there at 200 fps: what T-0216 called "the rock at y = -118.6" is
+`ElwynnWoodFence01.M2` (MDDF in Azeroth_32_48 at (-8950.49, -119.05)), and the original slides along its face
+n = (0.095, -0.993, -0.070) at about 0.003 yard a frame for the whole 45 s run, where ours walks through (T-0600).
+Traces: `.re-cache/t0598-*`.
+
 **The fall step, ported (T-0548, T-0568).** `PlayerController::moveInAir` follows `CMovement_FallMove` 0x007612B0
 contact by contact: FallSweep's landing, restart or slide (`fallSlide` with `FUN_0075E760`'s steep normal, itself on
 `FUN_0075D740` / `FUN_0075D890` / `FUN_0075D4B0`); `CMovement_FallContactTime` 0x0075EB00 (the fall time at the contact
