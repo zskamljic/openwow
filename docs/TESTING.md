@@ -722,6 +722,28 @@ openwow -v --size 1920x1200 --script-string 'login("owtest", "owtest", "Owtwo") 
   sleep(7) loot() sleep(12) click(0.01, 0.705) wait_frames(3000 - frame()) quit()'
 ```
 
+**LootFrame against the original (T-0503)**: one corpse in both clients. A corpse lasts about 60 s, so the order is
+fixed: ours kills and loots as the non-GM Owplain (GM kills drop no loot), captures and quits at once; the hooked
+original (already running) logs in as Owplain next to the corpse and loots it by GUID through the mouseover poke
+(`docs/re/hook.md`; Lua `InteractUnit` does not walk to a hostile, so the original cannot make the kill this way);
+then ours logs in again and takes the item. What was run (`ours8.lua` loops `interact("Young Wolf") sleep(3)`, and
+once `GetNumLootItems() > 0 and LootFrame:IsShown()` it dumps the slots with `error("OWLOOT ...")`, takes
+`screenshot()`, `sleep(0.3)`, then `CloseLoot() ForceQuit()` in `ui()`; the screenshot must come before the close):
+
+```sh
+G=$(grep -o -E 'loot window 0x[0-9a-f]+' ours8.log | tail -1 | awk '{print $3}')   # the corpse
+tools/orig-lua.sh -q 'DefaultServerLogin("owplain", "owplain")'; sleep 6
+tools/orig-lua.sh -q 'CharacterSelect_SelectCharacter(1) CharSelectEnterWorldButton:Click()'; sleep 9
+tools/orig-lua.sh "SetCVar('autoInteract','1') ConsoleExec('OWPOKE 0x00BD07A0 $G') InteractUnit('mouseover')"
+tools/orig-capture.sh orig8-loot.png 20
+openwow -v --size 1920x1200 --script-string "CORPSE='$G' login('owplain', 'owplain', 'Owplain') sleep(3)
+  interact_guid(CORPSE) sleep(2) ui([[LootSlot(1)]]) sleep(2) ui([[OpenBackpack()]]) ... quit()"
+```
+
+Ours ran under `gamescope --backend headless -W 1920 -H 1200 -w 1920 -h 1200`; ours kills at level 10 (`tools/server.sh
+cmd "character level Owplain 10"`; at level 1 the kills were too slow and a Timber Wolf killed it after the script
+quit, `revive Owplain` from the console). Results: docs/re/ui.md "Live comparison (T-0503)".
+
 **Group loot (T-0338)**: two clients through the client's own Lua: B accepts the group with `AcceptGroup()`, A
 invites with `InviteUnit("Owbot")`, kills creatures in Loch Modan and summons B to each corpse; a frame in each UI
 answers START_LOOT_ROLL with `RollOnLoot` (A need, B pass) and logs the roll events and CHAT_MSG_LOOT lines with

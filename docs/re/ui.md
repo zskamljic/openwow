@@ -1361,6 +1361,16 @@ left (614.4, 384 at the middle of 1920x1200 in the original and ours, T-0347). I
 put the window at the left edge with the portrait cut off. A test script's `hover(x, y)` now moves the frames' mouse
 too.
 
+**Live comparison (T-0503, 2026-12-01).** One Young Wolf corpse (`0xf13000012b007028`, Owplain) looted by ours, then
+by the hooked original, then taken by ours: both answered `GetNumLootItems` 1 and `GetLootSlotInfo(1)` =
+`INV_Misc_Bone_06`, "Chipped Claw", 1, quality 0, locked nil, the same `item:7074:...:10` link, and LootButton1Text's
+colour 0.6157 grey; the drawn rows match (icon, name, grey text, frame and portrait; recipe in docs/TESTING.md
+"LootFrame against the original"). An earlier corpse gave the same two rows (Ruined Pelt, Broken Fang) in both. With
+LootFrame's effective scale 0.9 both put the top left at (cursor x / 0.9 - 40, cursor y / 0.9 + 95), the top clamped
+to at least 350: ours (614.4, 384) -> (642.67, 521.67), the original (1005.44, 85.12) -> (1077.16, 350). Taking the
+claw in ours fired LOOT_SLOT_CLEARED(1), LOOT_CLOSED (the last item) and ITEM_PUSH(0, its icon), and the claw was in
+backpack slot 3.
+
 **Group loot (T-0338).** The roll windows (GroupLootFrame1..4) read the session's pending rolls through
 GetLootRollItemInfo (`0x005889D0`: texture, name, count, quality, bind-on-pickup, canNeed/canGreed/canDisenchant from
 the vote mask, the three LOOT_ROLL_INELIGIBLE_REASONn numbers, the disenchanting skill), GetLootRollItemLink,
