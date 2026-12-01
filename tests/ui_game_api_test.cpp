@@ -639,8 +639,9 @@ TEST_CASE("game API: GetPetActionCooldown asks for slots 1..9 on the pet's list"
 }
 
 // Script_GetPetActionInfo @ 0x005D4EC0 pushes seven values; commands and modes are global-string keys and
-// "on" is the number 1. Script_IsPetAttackAction @ 0x005D5A10, GetPetActionsUsable @ 0x005D53C0,
-// GetPetActionSlotUsable @ 0x005D5400 and PetHasActionBar @ 0x005D3720 all use the client's 1/nil.
+// "on" is the number 1. GetPetActionsUsable @ 0x005D53C0, GetPetActionSlotUsable @ 0x005D5400 and
+// PetHasActionBar @ 0x005D3720 use the client's 1/nil, but IsPetAttackAction @ 0x005D5A10 calls 0x0084E4D0
+// (lua_pushboolean): a real true/false, pinned live on Owhunt's boar (T-0512).
 TEST_CASE("game API: pet bar answers are Lua's 1 and nil") {
     GameUi ui;
     FakeWorld world;
@@ -667,7 +668,7 @@ TEST_CASE("game API: pet bar answers are Lua's 1 and nil") {
     };
     CHECK(ask(1) == "Growl|nil|icon|nil|1|1|nil");
     CHECK(world.petInfoSlot == 0);
-    CHECK(ui.eval("out = tostring(IsPetAttackAction(1)) .. '|' .. tostring(IsPetAttackAction(11))") == "nil|nil");
+    CHECK(ui.eval("out = tostring(IsPetAttackAction(1)) .. '|' .. tostring(IsPetAttackAction(11))") == "false|false");
 
     world.petInfo->name = "PET_ACTION_ATTACK";
     world.petInfo->texture = "PET_ATTACK_TEXTURE";
@@ -675,7 +676,7 @@ TEST_CASE("game API: pet bar answers are Lua's 1 and nil") {
     world.petInfo->autoCastAllowed = false;
     world.petInfo->attack = true;
     CHECK(ask(1) == "PET_ACTION_ATTACK|nil|PET_ATTACK_TEXTURE|1|1|nil|nil");
-    CHECK(ui.eval("out = tostring(IsPetAttackAction(1))") == "1");
+    CHECK(ui.eval("out = tostring(IsPetAttackAction(1))") == "true");
 
     CHECK(ui.eval("out = tostring(GetPetActionsUsable()) .. '|' .. tostring(GetPetActionSlotUsable(2)) .. '|' .. "
                   "tostring(PetHasActionBar())") == "nil|nil|nil");

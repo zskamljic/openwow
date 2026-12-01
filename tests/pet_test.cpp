@@ -64,6 +64,22 @@ TEST_CASE("pet: SMSG_PET_SPELLS gives the bar, the spells and their cooldowns") 
     CHECK(parsed->cooldowns[0].onHold);
 }
 
+TEST_CASE("pet: the spell-kind test includes an empty spell slot (T-0512)") {
+    // Owhunt's boar has slot 7 = 0x01000000 (kind 1, id 0). The original's slot-usable and cooldown functions
+    // (0x005D3FD0 / 0x005D5280) switch on the kind alone: the slot is not usable (spell 0 is not in the book) yet
+    // its cooldown reads as enabled. isPetSpellAction, used to press the bar, still refuses the empty id.
+    constexpr std::uint32_t kEmptySpellSlot = 0x01000000;
+    CHECK(petActionKindIsSpell(petActionKind(kEmptySpellSlot)));
+    CHECK_FALSE(isPetSpellAction(kEmptySpellSlot));
+    CHECK(petActionKindIsSpell(1));
+    CHECK(petActionKindIsSpell(8));
+    CHECK(petActionKindIsSpell(0x11));
+    CHECK_FALSE(petActionKindIsSpell(0));
+    CHECK_FALSE(petActionKindIsSpell(pet_action::Command));
+    CHECK_FALSE(petActionKindIsSpell(pet_action::Reaction));
+    CHECK_FALSE(petActionKindIsSpell(0x12));
+}
+
 TEST_CASE("pet: a zero guid is no pet, and a cut-off bar is refused") {
     ow::core::ByteWriter none;
     none.put(std::uint64_t{0});

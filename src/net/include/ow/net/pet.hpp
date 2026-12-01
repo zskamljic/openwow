@@ -25,10 +25,16 @@ inline constexpr std::uint8_t kCommandStay = 0, kCommandFollow = 1, kCommandAtta
 } // namespace pet_action
 [[nodiscard]] constexpr std::uint32_t petActionId(std::uint32_t slot) { return slot & 0x00FFFFFF; }
 [[nodiscard]] constexpr std::uint8_t petActionKind(std::uint32_t slot) { return (slot >> 24) & 0x3F; }
-// A spell slot: kind 1 or 8..0x11 (the client's spell cases; 0x81 disabled, 0xC1 enabled autocast).
+// The spell-kind test the original uses in 0x005D3FD0 (slot usable) and 0x005D5280 (cooldown): kind 1 or
+// 8..0x11. Unlike isPetSpellAction it includes an empty spell slot (id 0, e.g. 0x01000000): the original still
+// enters the spell branch for it, so the slot is not usable, but its cooldown reads as enabled. T-0512 live
+// parity on Owhunt's boar (slot 7 = 0x01000000) pinned both behaviours.
+[[nodiscard]] constexpr bool petActionKindIsSpell(std::uint8_t kind) {
+    return kind == 1 || (kind >= 8 && kind <= 0x11);
+}
+// A spell slot with a non-zero id (0x81 disabled, 0xC1 enabled autocast set the top two bits).
 [[nodiscard]] constexpr bool isPetSpellAction(std::uint32_t slot) {
-    const auto kind = petActionKind(slot);
-    return petActionId(slot) != 0 && (kind == 1 || (kind >= 8 && kind <= 0x11)); // id 0: an empty spell slot
+    return petActionId(slot) != 0 && petActionKindIsSpell(petActionKind(slot));
 }
 // The top two bits of a spell slot: allowed to autocast, and autocast on (0x005D4EC0's two flag tests).
 [[nodiscard]] constexpr bool petAutoCastAllowed(std::uint32_t slot) { return (slot & 0x80000000u) != 0; }

@@ -975,15 +975,17 @@ ui::SpellCooldown HudWorld::spellCooldown(std::uint32_t spellId) const {
 
 // orig: Script_GetPetActionCooldown @ 0x005D5280: the slot's spell on the pet list (index 1) through
 // Spell_C_SpellCooldownLeft @ 0x00809000, reported in GetTime seconds with the list's "not on event" flag.
+// The original gates on the kind only (0x005D5280's `uVar5 == 1 || uVar5 - 8 < 10`), not on a non-zero id: an
+// empty spell slot (0x01000000) still reads as enabled even with no cooldown (T-0512 live parity).
 ui::SpellCooldown HudWorld::petActionCooldown(std::size_t index) const {
     const auto& pet = m_session->pet();
-    if (!pet || index >= pet->actions.size() || !net::isPetSpellAction(pet->actions[index])) {
+    if (!pet || index >= pet->actions.size() || !net::petActionKindIsSpell(net::petActionKind(pet->actions[index]))) {
         return {.enabled = false};
     }
     const auto [start, duration, enabled] =
         m_hud->spellBar().petCooldownWindow(*m_session, net::petActionId(pet->actions[index]));
-    if (duration == 0) {
-        return {.enabled = false};
+    if (duration == 0) { // no cooldown running: the original still reports the slot as enabled
+        return {.enabled = true};
     }
     return {.start = seconds(start), .duration = duration / 1000.0, .enabled = enabled};
 }
@@ -1071,16 +1073,18 @@ bool HudWorld::petActionsUsable() const {
 }
 
 // orig: FUN_005D3FD0: commands and empty slots answer with the pet's usability, spells also need Spell_C_CanCast.
+// The spell branch is chosen by the kind alone (0x005D3FD0's `(bVar2 != 1) && (bVar2 < 8 || 0x11 < bVar2)`), so an
+// empty spell slot (0x01000000) looks up spell 0, finds nothing, and is not usable (T-0512 live parity).
 bool HudWorld::petActionSlotUsable(std::size_t index) const {
     const auto& pet = m_session->pet();
     if (!pet || !petActionsUsable()) {
         return false;
     }
-    if (index >= pet->actions.size() || pet->actions[index] == 0) {
-        return true;
+    if (index >= pet->actions.size()) {
+        return false;
     }
     const auto action = pet->actions[index];
-    if (!net::isPetSpellAction(action)) {
+    if (!net::petActionKindIsSpell(net::petActionKind(action))) {
         return true;
     }
     const auto* info = m_hud->spellBar().book().find(net::petActionId(action));

@@ -462,14 +462,17 @@ int getPetActionInfo(lua_State* L) {
     lua::pushFlag(L, info->autoCastEnabled);
     return 7;
 }
-// IsPetAttackAction(index) (orig: 0x005D5A10 -> 0x005D41B0): 1 for the attack command, nil otherwise.
+// IsPetAttackAction(index) (orig: 0x005D5A10 -> 0x005D41B0): a Lua boolean (0x0084E4D0 = lua_pushboolean),
+// true for the attack command, false otherwise. T-0512 live parity: the original pushes boolean true/false,
+// not the client's usual 1/nil flag.
 int isPetAttackAction(lua_State* L) {
     const int index = checkInt(L, 1, "Usage: IsPetAttackAction(index)");
     const GameWorld* world = lua::worldOf(L);
     const auto info = world != nullptr && index >= 1 && std::cmp_less_equal(index, net::kPetActionSlots)
                           ? world->petAction(static_cast<std::size_t>(index - 1))
                           : std::nullopt;
-    return lua::pushFlag(L, info.has_value() && info->attack);
+    lua::pushBoolean(L, info.has_value() && info->attack);
+    return 1;
 }
 // GetPetActionsUsable (orig: 0x005D53C0): 1 while we have a pet we control, nil otherwise.
 int getPetActionsUsable(lua_State* L) {

@@ -93,8 +93,14 @@ FrameXML reads the bar through `GetPetActionInfo(index)` (`0x005D4EC0`): seven v
 the slot's top two bits; commands and modes answer their global-string keys (`PET_ACTION_ATTACK`,
 `PET_AGGRESSIVE_TEXTURE`, ...), 1 for `isToken`, and `isActive` from the pet's react/command state (attack also when
 the pet has a target). Out of range 1..10, an empty slot or no pet: seven nils. `IsPetAttackAction(index)` is the
-attack command (`0x005D41B0`); `GetPetActionsUsable` and `GetPetActionSlotUsable` (`0x005D3E80`/`0x005D3FD0`)
-require a pet owned by us (a spell slot also needs `Spell_C_CanCast`); all three answer the client's 1 or nil.
+attack command (`0x005D41B0`) and pushes a **Lua boolean** (`0x0084E4D0` = lua_pushboolean), true only for the
+attack command; `GetPetActionsUsable` and `GetPetActionSlotUsable` (`0x005D3E80`/`0x005D3FD0`) require a pet
+owned by us and answer the client's 1 or nil. `GetPetActionSlotUsable` picks the spell branch by **kind alone**
+(`0x005D3FD0`), so an empty spell slot (kind 1, id 0) looks up spell 0, finds nothing and answers nil.
+`GetPetActionCooldown(index)` (`0x005D5280`, indices 1..9) gates on the same kind-only test: an empty spell slot
+still reports enabled = 1 with no cooldown, while commands and modes report 0. Live on Owhunt's boar (T-0512):
+slots 4..7 (Growl/Gore/Bite and the empty spell slot) answered 0, 0, 1 for start/duration/enabled and nil for
+slot 7's usability; slots 1..3 and 8..10 answered 0, 0, 0.
 `GetPetHappiness` (`0x005D3B00`) returns 1/2/3 and 75/100/125 from the pet's POWER5 against the one- and
 two-third steps, or nil, 0 without a hunter pet. `UnitName("pet")` reads the pet-name cache (`0x0067EA30`, the
 answer to CMSG_PET_NAME_QUERY keyed by UNIT_FIELD_PETNUMBER), not the creature cache's name: Owhunt's boar is
