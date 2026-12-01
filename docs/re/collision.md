@@ -283,17 +283,40 @@ separating axis instead of the face, both T-0317 routes get worse and the doorwa
 penetration correction; using only the push-out lost the doorway's ~2 yd/s +x momentum at 200 fps, while
 including the correction creeps a wall slide 0.07 yard off the wall (T-0317 wall test).
 
-The abbey door at 200 fps is still outside T-0450's 0.3 yard tolerance: max 0.776 yard, p95 0.726
-(60 fps max 0.154); the T-0216 hill is 0.401 / 0.749 yards at 60 / 200 fps. These measurements are of
-the branch's T-0450 code *on top of* T-0354's exact `collision.cpp::fallSlide`, `fallContactSlide`,
-`slideCarriedTooFar` and triangle-normal landing rule (`e4b23c9`): without them, the door's local face-normal
-slide reaches 0.697 but the Mudsprocket sill and the T-0317 wall test fail. If the parent resolves the
-collision/player.cpp overlap any other way, all four T-0317 traces must be rerun. The residual is a
-ground-step distinction, not the fall slide: our `CMovement_IsWalkable` 0x0075D1C0 `stoppedClimb` rule
-falls where the original keeps a walkable contact, and `CMovement_StepUp` 0x00761B00 starts a climb the
-original does not flag (0x4000000). GroundStep's `+0x88 + StepHeight` cap and `BeginFall(0)`/`StartJump(0)`
-exits (0x007620F0) explain the rock at y = -119, but removing our `climbGotNowhere` fall makes the 200 fps
-hill diverge by 64 yards, so it stays.
+### The abbey door's plinth (T-0553)
+
+T-0450's guess (our `stoppedClimb` falls where the original holds) was wrong: the original's own ground-step
+trace (hook `OW_TRACE_SWEEP_GROUND`, below) shows it ending its climbs on the plinth's near-vertical face
+(n.z -2.8e-6) with `CMovement_IsWalkable` 0x0075D1C0's stopped-climb flag and falling, exactly as ours. All 285
+of its ground and fall sweeps there replay identically through our `sweep()` on its own cache. What differed was
+around the sweep:
+
+- `CMovement_IsWalkable` runs the box-top test only for n.z < 0 (Ghidra's `0.0 < f == (f == 0.0)` is f < 0), and
+  a ceiling counts when -n.z > cos 50, strictly.
+- `CMovement_ExecuteMove` 0x00762E00 loops while milliseconds are left, and `CMovement_GroundStep` returns all of
+  them even after `CMovement_StartJump(0)`: a fall the ground step starts makes no fall step that frame. Only an
+  empty cache (count 0 at 0x00ADBA38) returns 0, and FallStep then takes the whole frame. Ours ran a full air move
+  in the same frame.
+- `CMovement_StartJump` 0x00988370 copies the position the step has reached (+0x18) to the fall start (+0x84).
+  `update()` overwrote it with the frame's starting z (a T-0060 leftover), so the first fall frame dropped 0.13
+  yard where the original drops 0.002.
+- `CMovement_FallSlide` adds 0.001 (0x009E1134 = 0x3A83126F), not the 1/720 skin (0x00A37F14).
+- `CMovement_FallSweep` lands through `CMovement_IsWalkableContactUnder` 0x0075D340: walkable **and**
+  `CMovement_IsOverTriangle` 0x0075D0A0 (triangle in EAX, the point position + motion in ESI, 1/12 yard at
+  0x00A37F38). T-0568 had dropped the second half, so the box's side touching the plinth top edge-on landed.
+- `CMovement_FallMove` 0x007612B0's sixth stuck contact goes straight down unless `local_1c`, the horizontal length
+  of the motion as last slid, is 0 (`CMovement_TimeLeft` against 0). Ours tested the contact's own motion, 0 at
+  distance 0, and landed in mid-air.
+
+With these the 200 fps walk is within 0.088 yard of every capture point (master 0.77; test "walking into
+Northshire Abbey's front door"). The plinth is a knife edge: whether the box's -y face is within the skin of the
+face (2 contact planes, a climb straight up by the rise budget) or not (1 pyramid plane, a ride up the pyramid) is
+decided by a few ulps of position (y -0x1.2e00fap+7 against -0x1.2e00f4p+7), and the frame length decides whether
+a climb clears the top edge. Two live 60 fps runs of the original miss the capture's plinth points by 0.35 and 0.41
+yards. At a constant 16.667 ms ours loops there (climb 0.56, stopped climb, six stuck contacts on the top edge,
+straight down) as the capture's five `MSG_MOVE_FALL_LAND`s at (-8912.16, -150.32) show the original doing for a
+while; with whole-millisecond frames (15-18 ms, what `CMovement_ExecuteMove` gets) it walks on.
+
 
 ### Porting the client's fall slide (T-0354)
 

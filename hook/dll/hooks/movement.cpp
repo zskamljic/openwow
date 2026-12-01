@@ -38,9 +38,41 @@ State read(const void* self) {
     return s;
 }
 
+const void* s_tracedFall =
+    nullptr; // the CMovement whose traced Fall/GroundStep is running, while OW_TRACE_SWEEP is set
+
+struct Point2 {
+    float x, y;
+};
+
+// OW_TRACE_SWEEP's "x y", or nothing when it is unset or does not parse.
+std::optional<Point2> tracePoint() {
+    const char* text = std::getenv("OW_TRACE_SWEEP");
+    if (text == nullptr) return std::nullopt;
+    const char* end = text + std::strlen(text);
+    Point2 p{};
+    auto r = std::from_chars(text, end, p.x);
+    if (r.ec != std::errc{} || r.ptr == end) return std::nullopt;
+    r = std::from_chars(r.ptr + 1, end, p.y);
+    if (r.ec != std::errc{}) return std::nullopt;
+    return p;
+}
+
+// Whether a step starting at `a` is traced: within 3 yards of OW_TRACE_SWEEP's point.
+bool traced(const State& a) {
+    static const auto s_near = tracePoint();
+    return s_near && (a.x - s_near->x) * (a.x - s_near->x) + (a.y - s_near->y) * (a.y - s_near->y) < 9.0f;
+}
+
 unsigned __fastcall groundStep(void* self, void* edx, int time, unsigned ms, float length, float* dir) {
     const State a = read(self);
+    // With OW_TRACE_SWEEP_GROUND, the ground steps near the point trace their sweeps and IsWalkable calls too (T-0553).
+    static const bool s_ground = std::getenv("OW_TRACE_SWEEP_GROUND") != nullptr;
+    if (s_ground && traced(a)) {
+        s_tracedFall = self;
+    }
     const unsigned r = s_groundStep(self, edx, time, ms, length, dir);
+    s_tracedFall = nullptr;
     const State b = read(self);
     log::print("gstep {} t={} ms={} len={:.4f} dir=({:.3f} {:.3f}) | {:.3f} {:.3f} {:.3f} f={:#x} c={:.3f} -> {:.3f} "
                "{:.3f} {:.3f} f={:#x} c={:.3f}",
@@ -59,7 +91,6 @@ using SweepFn = int(__fastcall*)(void* self, void* edx, const void* tris, const 
                                  std::uint32_t* triangle, float* contacts, std::uint32_t* contactCount, float* distance,
                                  const float* from);
 SweepFn s_sweep = nullptr;
-const void* s_tracedFall = nullptr; // the CMovement whose FallStep is running, while OW_TRACE_SWEEP is set
 
 int __fastcall sweep(void* self, void* edx, const void* tris, const float* dir, float length, std::uint32_t* triangle,
                      float* contacts, std::uint32_t* contactCount, float* distance, const float* from) {
@@ -109,21 +140,19 @@ int __fastcall sweep(void* self, void* edx, const void* tris, const float* dir, 
     return r;
 }
 
-struct Point2 {
-    float x, y;
-};
+// uint __thiscall CMovement_IsWalkable(CMovement* this, uint triangle, int* stoppedClimb) (0x0075D1C0). Inside a traced
+// ground step (OW_TRACE_SWEEP_GROUND): the triangle, the result, the stopped-climb flag and the flags around it.
+using IsWalkableFn = unsigned(__fastcall*)(void* self, void* edx, std::uint32_t triangle, int* stoppedClimb);
+IsWalkableFn s_isWalkable = nullptr;
 
-// OW_TRACE_SWEEP's "x y", or nothing when it is unset or does not parse.
-std::optional<Point2> tracePoint() {
-    const char* text = std::getenv("OW_TRACE_SWEEP");
-    if (text == nullptr) return std::nullopt;
-    const char* end = text + std::strlen(text);
-    Point2 p{};
-    auto r = std::from_chars(text, end, p.x);
-    if (r.ec != std::errc{} || r.ptr == end) return std::nullopt;
-    r = std::from_chars(r.ptr + 1, end, p.y);
-    if (r.ec != std::errc{}) return std::nullopt;
-    return p;
+unsigned __fastcall isWalkable(void* self, void* edx, std::uint32_t triangle, int* stoppedClimb) {
+    const State a = read(self);
+    const unsigned r = s_isWalkable(self, edx, triangle, stoppedClimb);
+    if (self != s_tracedFall) return r;
+    const State b = read(self);
+    log::print("  walkable {} tri={} -> {} stopped={} at {:a} {:a} {:a} f={:#x} -> {:#x}", self, triangle, r,
+               stoppedClimb ? *stoppedClimb : -1, b.x, b.y, b.z, a.flags, b.flags);
+    return r;
 }
 
 // int Collide_SweepFace(CollisionCache* tris, const C3Vector* dir, const C4Plane* prism, uint count,
@@ -152,8 +181,7 @@ int __cdecl sweepFace(const void* tris, const float* dir, const float* prism, st
 int __fastcall fallStep(void* self, void* edx, int time, int ms, float length, float* dir) {
     const State a = read(self);
     // Only the steps that start near the point given in OW_TRACE_SWEEP ("x y"), within 3 yards.
-    static const auto s_near = tracePoint();
-    if (s_near && (a.x - s_near->x) * (a.x - s_near->x) + (a.y - s_near->y) * (a.y - s_near->y) < 9.0f) {
+    if (traced(a)) {
         s_tracedFall = self;
     }
     std::uint32_t fallTime = 0;
@@ -190,6 +218,8 @@ bool installMovementHooks() {
            hooks::attach("CMovement_FallStep", 0x007618B0, &fallStep, &s_fallStep) &&
            (std::getenv("OW_TRACE_SWEEP") == nullptr ||
             hooks::attach("CMovement_Sweep", 0x0075F9D0, &sweep, &s_sweep)) &&
+           (std::getenv("OW_TRACE_SWEEP_GROUND") == nullptr ||
+            hooks::attach("CMovement_IsWalkable", 0x0075D1C0, &isWalkable, &s_isWalkable)) &&
            (std::getenv("OW_TRACE_SWEEP_FACES") == nullptr ||
             hooks::attach("Collide_SweepFace", 0x0075C5A0, &sweepFace, &s_sweepFace));
 }

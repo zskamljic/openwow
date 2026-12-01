@@ -878,13 +878,14 @@ glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> tria
     }
     out /= std::sqrt(out2);
     // CMovement_FallSlide's last three instructions: the remaining penetration along the normal, divided by the
-    // part of the normal the horizontal out direction has, then the 1/720-yard push-off (0x009E1134).
+    // part of the normal the horizontal out direction has, then the 0.001-yard push-off (0x009E1134).
     float push = (length - moved) * -glm::dot(n, dir);
     const float across = glm::dot(out, glm::vec2(n));
     if (std::abs(across) >= kAngleEpsilon) {
         push /= across;
     }
-    push += kCollisionSkin;
+    constexpr float kPushOff = 0.001f; // 0x009E1134 (not the 1/720-yard skin at 0x00A37F14)
+    push += kPushOff;
     return {out * push, 0.0f};
 }
 

@@ -504,15 +504,15 @@ void PlayerController::update(float dt, const PlayerInput& input, const Collisio
         }
         velocity = m_airVelocity;
     }
-    const double startZ = m_position.z; // the client's fall start (CMovement_BeginFall copies the position)
     if (!wasAirborne) {
         m_airVelocity = velocity; // a jump's or a fall's momentum, which moveInAir() turns along what it slides on
     }
     move(dt, velocity * dt, collide);
     updateCameraWater(dt, in);
-    if (!wasAirborne && m_airborne) { // jumped, or walked off a ledge in move()
+    // Jumped, or a fall move() started: the fall start is where it began (CMovement_StartJump @ 0x00988370 copies
+    // the position the step had reached into +0x84), set there.
+    if (!wasAirborne && m_airborne) {
         m_airMotion = keys;
-        m_fallStartZ = startZ;
     }
     updateMoveState(in, keys, velocity, wasAirborne, airStart, dt);
     updateModelYaw(dt, in);
@@ -819,6 +819,7 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
     }
 
     glm::vec3 p(0.0f);
+    bool frameUsed = false;
     if (!loaded) {
         // Nothing loaded here yet: move, but don't fall into the void while tiles stream in.
         p = glm::vec3(step, 0.0f);
@@ -831,9 +832,12 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
             startFalling(); // orig: FUN_0098B710, CMovement_StartJump(0), and the step goes on as a fall
         }
     } else if (!m_airborne) {
-        moveOnGround(p, step, dt);
+        // orig: CMovement_ExecuteMove @ 0x00762E00. A fall the ground step starts uses up the frame (GroundStep
+        // returns all its milliseconds), so the fall's first step comes next frame; only a fall from an empty
+        // collision cache returns none, and FallStep runs at once with the whole frame.
+        frameUsed = moveOnGround(p, step, dt);
     }
-    if (m_airborne) {
+    if (m_airborne && !frameUsed) {
         // Simplified air control: input still steers while airborne (the client keeps momentum, T-0082).
         const float vz = m_verticalSpeed;
         m_verticalSpeed -= kGravity * dt;
@@ -1199,14 +1203,14 @@ bool PlayerController::walkableContact(const CollisionTriangle& t, const glm::ve
         }
         return true;
     }
-    if (t.normal.z > 0.0f || !touchesBoxTop(t, p, m_shape)) {
+    if (!(t.normal.z < 0.0f) || !touchesBoxTop(t, p, m_shape)) {
         return m_stepping;
     }
     if (m_stepping) {
         stoppedClimb = true;
         m_stepping = false;
     }
-    return -t.normal.z >= kWalkableNormalZ;
+    return -t.normal.z > kWalkableNormalZ;
 }
 
 // What is left of the step height: a climb in progress (m_stepping) has used some of it already.
@@ -1471,7 +1475,7 @@ std::optional<glm::vec3> PlayerController::groundContactOffset(glm::vec3& p, con
 // only resets its fall start (CMovement_BeginFall(0)).
 // NOLINTBEGIN(readability-function-cognitive-complexity) one branch per test of CMovement_GroundStep 0x007620F0, in its
 // order
-void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float dt) {
+bool PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float dt) {
     constexpr int kStuckContacts = 6;
     constexpr int kMaxContacts = 256; // the time accounting ends the loop; this only guards rounding
     const float length = glm::length(step);
@@ -1479,7 +1483,11 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
         // Not the client's: it runs no ground step for a unit standing still. Ours still checks the ground just below
         // (what boards a transport moving under us and keeps water walking on its surface); kept from before T-0568.
         standOnGround(p);
-        return;
+        return false;
+    }
+    if (m_triangles.empty()) {
+        fallFrom(p); // orig: GroundStep with an empty collision cache: StartJump(0), and none of the frame is used
+        return false;
     }
     const float frameMs = dt * 1000.0f;
     const glm::vec2 input = step / length;
@@ -1512,7 +1520,7 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
             const float rest = frameMs - usedMs;
             if (rest < 1.0f) {
                 followGroundDown(p, length, heading, cutShort);
-                return;
+                return true;
             }
             heading = input;
             dir = glm::vec3(input, 0.0f);
@@ -1540,7 +1548,7 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
         }
         const auto offset = groundContactOffset(p, *hit, heading, dir, len, horizontalLeft, segmentMs, cutShort);
         if (!offset) {
-            return; // a fall, or no collision loaded
+            return true; // a fall, or no collision loaded
         }
         const glm::vec3 motion = (dir * len) + *offset;
         len = glm::length(motion);
@@ -1566,7 +1574,7 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
                 cutShort = cutShort || timeLeft(allowed, motion.z);
                 if (len < kMinMove) {
                     fallFrom(p);
-                    return;
+                    return true;
                 }
             }
         }
@@ -1579,6 +1587,7 @@ void PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
     if (hit) {
         m_transportContact.ground = m_triangles[hit->triangle].owner;
     }
+    return true;
 }
 // NOLINTEND(readability-function-cognitive-complexity)
 
@@ -1818,7 +1827,9 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
         length -= moved;
         if (spent <= kNoProgress) {
             if (++stuck >= kStuckContacts) {
-                if (straightDown || wideLength(glm::vec2(motion)) < kMoveEpsilon) {
+                // orig: FallMove 0x00761460: the second six, or no horizontal motion in what the last slide left
+                // (local_1c, CMovement_TimeLeft against 0) - not this contact's own motion, which is 0 at distance 0.
+                if (straightDown || !timeLeft(horizontal, 0.0f)) {
                     accounted = used;
                     land();
                     break;
@@ -1901,9 +1912,12 @@ float PlayerController::fallContactTime(float timeLeft, float timeSpent, bool re
 }
 
 // orig: CMovement_IsWalkableContactUnder @ 0x0075D340: the contact triangle is walkable (normal above cos 50) and the
-// unit is over it (ours: the sweep's reported triangle).
-bool PlayerController::walkableContactUnder(const SweepHit& hit, const glm::vec3& /*at*/) const {
-    return m_triangles[hit.triangle].normal.z > kWalkableNormalZ;
+// point the motion reaches, `at`, is over it (CMovement_IsOverTriangle 0x0075D0A0: within 1/12 yard, 0x00A37F38, of
+// each edge's side plane). A walkable face met edge-on by a side of the box (the abbey door's plinth top, T-0553) is
+// no landing.
+bool PlayerController::walkableContactUnder(const SweepHit& hit, const glm::vec3& at) const {
+    const auto& t = m_triangles[hit.triangle];
+    return t.normal.z > kWalkableNormalZ && overTriangle(t, at);
 }
 
 // orig: CMovement_FallMove 0x007612B0 at 0x007617AB: FallingFar (+0x44 | 0x2000), fall time +0x80 = 0, zSpeed +0xB8 =

@@ -98,6 +98,80 @@ Placement turned(const glm::dvec3& position, float degrees) {
 // with a length tolerance rather than exactly.
 bool close(const glm::vec3& a, const glm::vec3& b, float tol = 1e-4f) { return glm::length(a - b) < tol; }
 
+// Northshire Abbey as the movement sees it: the WMO at its MODF entry in Azeroth_32_48 as stored (rounded constants
+// put its walls 0.0003 yards off, and contacts are decided at the 1/720-yard skin), that tile's terrain, and the
+// abbey's doodad set 0 within 20 yards of `near` (the wall candelabra is the ceiling the T-0354 knockback restarts
+// under).
+struct AbbeyScene {
+    struct Placed {
+        M2Collision mesh;
+        glm::dvec3 position;
+        glm::mat3 rotationScale;
+    };
+    std::optional<WmoCollision> abbey;
+    std::optional<Placement> at;
+    TerrainCollision terrain;
+    std::vector<Placed> doodads;
+
+    AbbeyScene(ow::vfs::FileSystem& fs, const glm::dvec2& near) {
+        if (auto loaded = loadWmoCollision(fs, kAbbey)) {
+            abbey = std::move(*loaded);
+        }
+        const auto adtBytes = fs.read(ow::formats::adtPath("Azeroth", 32, 48));
+        const auto rootBytes = fs.read(kAbbey);
+        if (!abbey || !adtBytes || !rootBytes) {
+            return;
+        }
+        const auto adt = ow::formats::parseAdt(*adtBytes, false, 1);
+        const auto root = ow::formats::parseWmoRoot(*rootBytes);
+        if (!adt || !root || root->doodadSets.empty()) {
+            return;
+        }
+        for (const auto& w : adt->wmos) {
+            if (w.model.contains("NSABBEY")) {
+                at = placementToWorld(w.position, w.rotation);
+            }
+        }
+        if (!at) {
+            return;
+        }
+        terrain.addTile(32, 48, *adt);
+        const auto& set = root->doodadSets[0];
+        const std::string_view names(root->doodadNames.data(), root->doodadNames.size());
+        for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
+            const auto& d = root->doodads[i];
+            const glm::vec3 local(d.position[0], d.position[1], d.position[2]);
+            const glm::dvec3 position = at->position + glm::dvec3(at->rotation * local);
+            if (glm::length(glm::dvec2(position) - near) > 20.0) {
+                continue;
+            }
+            const auto offset = std::min<std::size_t>(d.nameOffset & 0xFFFFFFU, names.size());
+            const std::string name(names.substr(offset, names.substr(offset).find('\0')));
+            auto mesh = loadM2Collision(fs, name);
+            if (mesh && !mesh->empty()) {
+                const glm::quat q(d.rotation[3], d.rotation[0], d.rotation[1], d.rotation[2]);
+                doodads.push_back({
+                    .mesh = std::move(*mesh),
+                    .position = position,
+                    .rotationScale = at->rotation * glm::mat3_cast(q) * d.scale,
+                });
+            }
+        }
+    }
+    [[nodiscard]] bool loaded() const { return abbey && at; }
+    [[nodiscard]] PlayerController::CollisionFn collide() const {
+        return [this](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
+                      std::vector<CollisionTriangle>& out) {
+            collisionTriangles(*abbey, *at, origin, lo, hi, out);
+            terrain.collisionTriangles(origin, lo, hi, out);
+            for (const auto& d : doodads) {
+                collisionTriangles(d.mesh, d.position, d.rotationScale, origin, lo, hi, out);
+            }
+            return true;
+        };
+    }
+};
+
 } // namespace
 
 TEST_CASE("scene collision: an ADT placement converts to the world's corner-origin convention") {
@@ -195,75 +269,19 @@ TEST_CASE("scene collision: a knockback into Northshire Abbey's side door restar
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
-    const auto abbey = loadWmoCollision(fs, kAbbey);
-    REQUIRE(abbey);
-    // The abbey's MODF entry in Azeroth_32_48 as stored (rounded constants put its walls 0.0003 yards off, and the
-    // contacts here are decided at the 1/720-yard skin).
-    const auto adtBytes = fs.read(ow::formats::adtPath("Azeroth", 32, 48));
-    REQUIRE(adtBytes);
-    const auto adt = ow::formats::parseAdt(*adtBytes, false, 1);
-    REQUIRE(adt);
-    std::optional<Placement> at;
-    for (const auto& w : adt->wmos) {
-        if (w.model.contains("NSABBEY")) {
-            at = placementToWorld(w.position, w.rotation);
-        }
-    }
-    REQUIRE(at);
-    TerrainCollision terrain;
-    terrain.addTile(32, 48, *adt);
-    // The abbey's doodad set 0 (its wall candelabra is the ceiling the fall restarts under), and the Wooden Bench game
-    // object by the door (GO 26742, display 603, INNBENCH; its world matrix read live from the original at GO+0x1A8:
-    // facing 2.76634 about z, at (-8849.78, -192.784, 89.3158)). Our client does not collide with game objects yet
-    // (T-0569); the original's cache holds the bench's triangles with its GUID.
-    struct Placed {
-        M2Collision mesh;
-        glm::dvec3 position;
-        glm::mat3 rotationScale;
-    };
-    std::vector<Placed> doodads;
-    const auto rootBytes = fs.read(kAbbey);
-    REQUIRE(rootBytes);
-    const auto root = ow::formats::parseWmoRoot(*rootBytes);
-    REQUIRE(root);
-    REQUIRE_FALSE(root->doodadSets.empty());
-    const auto& set = root->doodadSets[0];
-    for (std::uint32_t i = set.first; i < set.first + set.count && i < root->doodads.size(); ++i) {
-        const auto& d = root->doodads[i];
-        const glm::vec3 local(d.position[0], d.position[1], d.position[2]);
-        const glm::dvec3 position = at->position + glm::dvec3(at->rotation * local);
-        if (glm::length(glm::dvec2(position) - glm::dvec2(-8848.54, -189.90)) > 20.0) {
-            continue;
-        }
-        const std::string_view names(root->doodadNames.data(), root->doodadNames.size());
-        const auto offset = std::min<std::size_t>(d.nameOffset & 0xFFFFFFU, names.size());
-        const std::string name(names.substr(offset, names.substr(offset).find('\0')));
-        auto mesh = loadM2Collision(fs, name);
-        if (mesh && !mesh->empty()) {
-            const glm::quat q(d.rotation[3], d.rotation[0], d.rotation[1], d.rotation[2]);
-            doodads.push_back({
-                .mesh = std::move(*mesh),
-                .position = position,
-                .rotationScale = at->rotation * glm::mat3_cast(q) * d.scale,
-            });
-        }
-    }
+    AbbeyScene scene(fs, {-8848.54, -189.90});
+    REQUIRE(scene.loaded());
+    // The Wooden Bench game object by the door (GO 26742, display 603, INNBENCH; its world matrix read live from the
+    // original at GO+0x1A8: facing 2.76634 about z, at (-8849.78, -192.784, 89.3158)). Our client does not collide with
+    // game objects yet (T-0569); the original's cache holds the bench's triangles with its GUID.
     auto bench = loadM2Collision(fs, R"(WORLD\GENERIC\HUMAN\PASSIVE DOODADS\BENCHES\INNBENCH.MDX)");
     REQUIRE(bench);
-    doodads.push_back({
+    scene.doodads.push_back({
         .mesh = std::move(*bench),
         .position = glm::dvec3(-8849.78f, -192.784f, 89.3158f),
         .rotationScale = glm::mat3(glm::rotate(glm::mat4(1.0f), 2.76634f, glm::vec3(0.0f, 0.0f, 1.0f))),
     });
-    const auto collide = [&](const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                             std::vector<CollisionTriangle>& out) {
-        collisionTriangles(*abbey, *at, origin, lo, hi, out);
-        terrain.collisionTriangles(origin, lo, hi, out);
-        for (const auto& d : doodads) {
-            collisionTriangles(d.mesh, d.position, d.rotationScale, origin, lo, hi, out);
-        }
-        return true;
-    };
+    const auto collide = scene.collide();
 
     // The original's sweeps of the like-for-like knockback (hook OW_TRACE_SWEEP_CACHE, 2026-11-30): start, unit
     // direction and length exactly as CMovement_Sweep 0x0075F9D0 got them, and what it returned.
@@ -526,4 +544,67 @@ TEST_CASE("scene collision: a tile's MFBO flight bounds as the client's ceiling 
     CHECK(count(-30.0, out) == 0);
     ground.removeTile(tile.tx, tile.ty);
     CHECK(count(97.5, out) == 0);
+}
+
+// The 200-fps check of T-0317's walk into Northshire Abbey's front door (T-0553). Each of the original's position
+// packets (captures/2026-10-22-113708.owpk, 62-73 s: MSG_MOVE_START_FORWARD, heartbeats, FALL_LANDs, STOP), with
+// Owbot (human female, the shape below) running forward facing -y from (-8915, -132.5). On the way the unit meets the
+// plinth by the door: it climbs, ends the climb on the plinth's near-vertical face (CMovement_IsWalkable 0x0075D1C0),
+// falls without a step in that frame (CMovement_ExecuteMove 0x00762E00), slides 0.001 yard off the face
+// (CMovement_FallSlide 0x0075E9C0), touches the plinth's top edge-on (no landing: CMovement_IsOverTriangle 0x0075D0A0)
+// and, stuck there, drops straight down (CMovement_FallMove 0x007612B0). Before those, the path missed the capture by
+// up to 0.77 yards at 200 fps.
+TEST_CASE("scene collision: walking into Northshire Abbey's front door follows the original's path (T-0317, T-0553)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const AbbeyScene scene(fs, {-8912.0, -146.0});
+    REQUIRE(scene.loaded());
+    const auto collide = scene.collide();
+    const std::vector<glm::dvec3> original{
+        {-8915.0000, -132.5000, 80.6944}, {-8915.0000, -136.0000, 80.4237}, {-8915.0000, -139.5000, 81.3798},
+        {-8913.9805, -141.4304, 82.2186}, {-8913.2607, -144.1253, 82.2051}, {-8912.1621, -146.4088, 81.9506},
+        {-8912.1621, -149.9081, 81.9545}, {-8912.1621, -150.3181, 81.9567}, {-8911.7832, -151.1689, 81.9537},
+        {-8911.6230, -151.5476, 81.9537}, {-8910.5898, -154.4841, 82.8568}, {-8909.4268, -157.1384, 82.8342},
+        {-8909.3965, -157.1259, 82.7865}, {-8909.3604, -157.1343, 82.7439}, {-8909.3262, -157.1240, 82.6942},
+        {-8909.2910, -157.1463, 82.6622}, {-8909.2529, -157.1608, 82.6214}, {-8909.2119, -157.1792, 82.5786},
+        {-8909.1807, -157.1900, 82.5440}, {-8909.1768, -157.1874, 81.9404}, {-8908.7363, -158.1714, 81.9396},
+        {-8908.7441, -158.1781, 81.9396},
+    };
+    const auto walk = [&](float ms, float seconds) {
+        PlayerController pc(original.front(), glm::radians(-90.0f));
+        pc.setShape({.radius = 0x1.aab368p-3f, .height = 0x1.e9ba5ep+0f, .stepHeight = 1.0f});
+        std::vector<glm::dvec3> path{pc.position()};
+        PlayerInput in;
+        in.forward = true;
+        for (int i = 0; i < static_cast<int>(seconds * 1000.0f / ms); ++i) {
+            pc.update(ms * 0.001f, in, collide);
+            path.push_back(pc.position());
+        }
+        return path;
+    };
+    // The distance from `p` to the path, its frames joined by straight lines.
+    const auto off = [](const std::vector<glm::dvec3>& path, const glm::dvec3& p) {
+        double best = 1e9;
+        for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+            const glm::dvec3 ab = path[i + 1] - path[i];
+            const double l2 = glm::dot(ab, ab);
+            const double t = l2 > 0.0 ? std::clamp(glm::dot(p - path[i], ab) / l2, 0.0, 1.0) : 0.0;
+            best = std::min(best, glm::length(path[i] + (ab * t) - p));
+        }
+        return best;
+    };
+    const auto at200 = walk(5.0f, 11.7f); // the capture's forward key: 62.45 s to 72.5 s, plus our start-up
+    for (const auto& p : original) {
+        CAPTURE(p);
+        CHECK(off(at200, p) < 0.3);
+    }
+    // At 60 fps the client's frames are 15 to 18 whole milliseconds (its ground-step trace); the walk gets past the
+    // plinth and ends where the original stopped. Which way it passes the plinth differs from run to run in the
+    // original itself (two live runs miss this capture's plinth points by 0.35 and 0.41 yards), and how long the hover
+    // past it lasts depends on the frame length, so only that it gets there (given 15 s) is checked.
+    for (const float ms : {15.0f, 16.0f, 17.0f, 18.0f}) {
+        CAPTURE(ms);
+        CHECK(glm::length(walk(ms, 15.0f).back() - original.back()) < 0.05);
+    }
 }

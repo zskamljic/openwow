@@ -490,7 +490,9 @@ private:
     void updateSwimAnimation(bool moving);
 
     // Movement in coordinates relative to the frame's collision origin (m_triangles).
-    void moveOnGround(glm::vec3& p, const glm::vec2& step, float dt);
+    // Whether the step used up the frame (orig: GroundStep's returned milliseconds; a fall it starts goes on next
+    // frame).
+    bool moveOnGround(glm::vec3& p, const glm::vec2& step, float dt);
     void followGroundDown(glm::vec3& p, float length, const glm::vec2& heading, bool cutShort);
     std::optional<glm::vec3> groundContactOffset(glm::vec3& p, const SweepHit& hit, const glm::vec2& heading,
                                                  const glm::vec3& dir, float& len, float horizontalLeft,
