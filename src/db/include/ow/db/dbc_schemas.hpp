@@ -2720,6 +2720,17 @@ struct TransportPhysics {
     static constexpr std::uint32_t kRecordSize = 44;
 
     static constexpr std::uint32_t kId = 0;
+    // Byte offsets as 0x007F7B30 and 0x007F7DD0 read them (docs/re/transports.md "The rock").
+    static constexpr std::uint32_t kWaveAmp = 4;
+    static constexpr std::uint32_t kWaveTimeScale = 8;
+    static constexpr std::uint32_t kRollAmp = 12;
+    static constexpr std::uint32_t kRollTimeScale = 16;
+    static constexpr std::uint32_t kPitchAmp = 20;
+    static constexpr std::uint32_t kPitchTimeScale = 24;
+    static constexpr std::uint32_t kMaxBank = 28;
+    static constexpr std::uint32_t kMaxBankTurnSpeed = 32;
+    static constexpr std::uint32_t kSpeedDampThreshold = 36;
+    static constexpr std::uint32_t kSpeedDamp = 40;
 };
 
 /// TransportRotation.dbc — 227 records, 7 fields, 28 bytes/record.

@@ -151,7 +151,12 @@ private:
         // A transport's motion (transportPose), built once: monostate until then, TransportNone when it has none.
         std::variant<std::monostate, TransportNone, world::TransportPath, world::TransportAnimation> transport;
         std::optional<std::pair<glm::dvec3, glm::quat>> transportPose; // type 15: its last pose on our map
-        std::uint32_t transportOwnTime = 0;  // transportPose: the time TransportFrame::time says
+        std::uint32_t transportOwnTime = 0; // transportPose: the time TransportFrame::time says
+        // type 15 with data8 (stoppable): the GO state last seen, and the time its last pose on our map used
+        // (handler +0x30) for the state-change slot.
+        bool shipStoppable = false;
+        std::uint8_t shipState = 0xFF;
+        std::uint32_t shipLastTime = 0;
         std::optional<TransportFrame> frame; // a transport's movable WMO, as last placed
         // T-0461: the seat this unit was last attached to; the ids make a look change reattach.
         std::optional<std::pair<std::uint64_t, std::uint8_t>> vehicleSeatKey;
@@ -197,6 +202,8 @@ private:
     // transportPose's two kinds, at the transport's own time: type 11 (TransportAnimation) and type 15 (TransportPath).
     bool elevatorPose(const object::Object& o, Shown& shown, std::uint32_t time, Pose& pose) const;
     bool shipPose(const object::Object& o, Shown& shown, std::uint32_t time, Pose& pose) const;
+    // The stoppable ship's per-frame steps (MoTransport_Update and the state-change slot) before its pose.
+    static void stopShip(const object::Object& o, Shown& shown, world::TransportPath& path, std::uint32_t time);
     // A type-15's path from its gameobject record; nullopt (logged) when the record can't make one.
     std::optional<world::TransportPath> shipPath(const object::Object& o, const net::GameObjectStats& stats) const;
 

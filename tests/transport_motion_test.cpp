@@ -6,6 +6,7 @@
 #include "test_env.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <doctest/doctest.h>
 #include <initializer_list>
@@ -96,6 +97,60 @@ TEST_CASE("transport: a stop slows the path into it, waits, and speeds it up out
     auto const starting = ow::test::requireValue(path.at(8000)); // 1 s out: 2.5 yards
     CHECK(starting.animation == TransportPath::kAnimAccelerate);
     CHECK(starting.position.x == doctest::Approx(52.5f).epsilon(0.001));
+}
+
+// A stoppable transport (gameobject data8), on the path above: period 12000, the stop at 5000 left at 7000.
+TEST_CASE("transport: a stoppable transport follows the server's progress and halts at the stop") {
+    auto nodes = straightNodes(11);
+    nodes[5].flags = ow::world::kTransportNodeStop;
+    nodes[5].delaySeconds = 2;
+    TransportPath path(nodes, 10.0f, 5.0f);
+    REQUIRE(path.period() == 12000);
+
+    // 0x007F8120: the progress puts the clock's time at that fraction of the period.
+    path.followProgress(100000, 0.25f);
+    CHECK(path.localTime(100000) == 3000);
+    CHECK(path.localTime(101000) == 4000);
+
+    // 0x007F80A0 (dynamic flag 0x10): halts at once at the departure of the stop ahead, so at the stop.
+    path.stopNow(100000);
+    CHECK(path.stopped());
+    CHECK(path.localTime(100000) == 7000);
+    CHECK(path.localTime(150000) == 7000);
+    const auto halted = ow::test::requireValue(path.at(150000));
+    CHECK(halted.position.x == doctest::Approx(50.0f).epsilon(0.001));
+    CHECK(halted.speed == 0.0f);
+}
+
+TEST_CASE("transport: a stop asked for latches when the path reaches it, and going on resumes from it") {
+    auto nodes = straightNodes(11);
+    nodes[5].flags = ow::world::kTransportNodeStop;
+    nodes[5].delaySeconds = 2;
+    TransportPath path(nodes, 10.0f, 5.0f);
+
+    // 0x007F8000 with the request set: the stop time is the next stop's departure; nothing halts yet.
+    path.requestStop(1000, true);
+    CHECK_FALSE(path.stopped());
+    // TransportPath_WrapTime with a window of 0 halts only at exactly that time.
+    path.latchStop(6999, 0);
+    CHECK_FALSE(path.stopped());
+    path.latchStop(7000, 0);
+    CHECK(path.stopped());
+    CHECK(path.localTime(9000) == 7000);
+    // The same request again changes nothing.
+    path.requestStop(9000, true);
+    CHECK(path.stopped());
+
+    // Cleared while halted: the clock is moved so now is the departure.
+    path.requestStop(9000, false);
+    CHECK_FALSE(path.stopped());
+    CHECK(path.localTime(9000) == 7000);
+    CHECK(path.localTime(10000) == 8000);
+
+    // Past the path's last stop, the next one is the first stop of the next lap.
+    path.requestStop(10000, true);    // local 8000
+    path.latchStop(10000 + 11000, 0); // local 7000 again
+    CHECK(path.stopped());
 }
 
 TEST_CASE("transport: a new map or a teleport node starts a new segment") {
@@ -464,10 +519,10 @@ TEST_CASE("transport: path poses match the original client" * doctest::skip(!ow:
                  },
                  0.02f);
 
+    // Without its TransportPhysics row (the rock test below has it): x/y from the spline agree to 0.001 yd, z
+    // is off by the wave, up to its 0.5 yd amplitude.
     TransportPath ship(ow::world::transportPathNodes(nodes, 292), 30.0f, 1.0f);
     ship.setPeriod(230246);
-    // z differs by up to 0.27 yd: the client's TransportPhysics rock is not reimplemented (see the
-    // header). x/y from the spline agree to 0.001 yd.
     checkSamples(ship,
                  {
                      {.time = 0, .position = {-4199.9365f, -372.2995f, 0.0f}},
@@ -476,4 +531,85 @@ TEST_CASE("transport: path poses match the original client" * doctest::skip(!ow:
                      {.time = 701836, .position = {-4079.7993f, -603.2003f, -0.2617f}},
                  },
                  0.3f);
+}
+
+// T-0360: the TransportPhysics rock. `OWGOAT 0x1fc0000000000004 <t>` on the original client (entry 176231, path
+// 292, data5 = row 1), every 6577 ms from 13 across the 230246 ms period: segment 0 on map 0, then map 1, with
+// the Menethil and Theramore stops. rotX is Evaluate's ninth argument (our roll), rotY the tenth (our pitch); the
+// hook printed them as "pitch" and "roll" when these were taken, fixed since.
+TEST_CASE("transport: the ship's rock matches the original client" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    auto nodeData = fs.read("DBFilesClient\\TaxiPathNode.dbc");
+    REQUIRE(nodeData.has_value());
+    ow::db::DbcStore<ow::db::schema::TaxiPathNode> nodes;
+    REQUIRE(nodes.load(std::move(*nodeData)).has_value());
+    auto physicsData = fs.read("DBFilesClient\\TransportPhysics.dbc");
+    REQUIRE(physicsData.has_value());
+    ow::db::DbcStore<ow::db::schema::TransportPhysics> physics;
+    REQUIRE(physics.load(std::move(*physicsData)).has_value());
+
+    TransportPath ship(ow::world::transportPathNodes(nodes, 292), 30.0f, 1.0f);
+    ship.setPeriod(230246);
+    const auto row = ow::world::transportPhysics(physics, 1);
+    REQUIRE(row.has_value());
+    CHECK(row->waveAmp == doctest::Approx(0.5f));
+    CHECK(row->speedDampThreshold == doctest::Approx(25.0f));
+    CHECK_FALSE(ow::world::transportPhysics(physics, 0).has_value());
+    ship.setPhysics(row);
+
+    struct OriginalSample {
+        std::uint32_t time;
+        glm::vec3 position;
+        float facing, rotX, rotY;
+    };
+    // NOLINTBEGIN(modernize-use-designated-initializers): 35 rows copied from the hook's output.
+    const std::array<OriginalSample, 35> samples{
+        {
+            {13, {-4199.8799f, -372.7642f, 0.0033f}, 1.692502f, 0.0483f, 0.0100f},
+            {6590, {-4145.5957f, -541.5663f, -0.0721f}, 2.068483f, 0.0817f, 0.0357f},
+            {13167, {-4043.9756f, -611.0934f, 0.1046f}, 3.041988f, -0.0382f, 0.0353f},
+            {19744, {-3954.6399f, -604.6565f, -0.1017f}, -2.898589f, -0.0341f, 0.0193f},
+            {26321, {-3911.2195f, -588.9444f, 0.0280f}, -2.679008f, 0.0072f, 0.0015f},
+            {32898, {-3905.2249f, -585.8085f, -0.0338f}, -2.639820f, 0.0064f, -0.0017f},
+            {39475, {-3905.2249f, -585.8085f, 0.0388f}, -2.639820f, -0.0081f, -0.0042f},
+            {46052, {-3905.2249f, -585.8085f, -0.0430f}, -2.639820f, -0.0053f, -0.0050f},
+            {52629, {-3905.2249f, -585.8085f, 0.0463f}, -2.639820f, 0.0089f, -0.0037f},
+            {59206, {-3905.2249f, -585.8085f, -0.0486f}, -2.639820f, 0.0039f, -0.0008f},
+            {65783, {-3905.2249f, -585.8085f, 0.0498f}, -2.639820f, -0.0095f, 0.0024f},
+            {72360, {-3905.2249f, -585.8085f, -0.0499f}, -2.639820f, -0.0026f, 0.0046f},
+            {78937, {-3905.2249f, -585.8085f, 0.0490f}, -2.639820f, 0.0098f, 0.0049f},
+            {85514, {-3905.2249f, -585.8085f, -0.0470f}, -2.639820f, 0.0011f, 0.0031f},
+            {92091, {-3903.4524f, -584.8356f, 0.0440f}, -2.639198f, -0.0100f, 0.0001f},
+            {98668, {-3874.5059f, -567.5688f, -0.1648f}, -2.541417f, 0.0023f, -0.0123f},
+            {105245, {-3826.1101f, -508.5025f, 0.2286f}, -2.006967f, 0.0672f, -0.0312f},
+            {111822, {-3800.9631f, -388.4344f, -0.2628f}, -1.402226f, -0.0075f, -0.0410f},
+            {118399, {-3886.1724f, -253.7426f, 0.2349f}, -0.818248f, -0.0943f, -0.0251f},
+            {124976, {-4185.7725f, -4708.4868f, -0.1333f}, -2.646016f, 0.0181f, 0.0052f},
+            {131553, {-4084.5149f, -4696.2007f, 0.0541f}, 2.812644f, 0.0469f, 0.0198f},
+            {138130, {-4031.0405f, -4728.6948f, -0.0046f}, 2.469682f, -0.0088f, 0.0094f},
+            {144707, {-4016.3899f, -4740.5884f, -0.0049f}, 2.455943f, -0.0085f, 0.0043f},
+            {151284, {-4016.3899f, -4740.5884f, 0.0122f}, 2.455943f, 0.0058f, 0.0019f},
+            {157861, {-4016.3899f, -4740.5884f, -0.0191f}, 2.455943f, 0.0077f, -0.0014f},
+            {164438, {-4016.3899f, -4740.5884f, 0.0257f}, 2.455943f, -0.0070f, -0.0040f},
+            {171015, {-4016.3899f, -4740.5884f, -0.0317f}, 2.455943f, -0.0066f, -0.0050f},
+            {177592, {-4016.3899f, -4740.5884f, 0.0370f}, 2.455943f, 0.0079f, -0.0039f},
+            {184169, {-4016.3899f, -4740.5884f, -0.0416f}, 2.455943f, 0.0055f, -0.0012f},
+            {190746, {-4016.3899f, -4740.5884f, 0.0452f}, 2.455943f, -0.0087f, 0.0021f},
+            {197323, {-4016.3899f, -4740.5884f, -0.0478f}, 2.455943f, -0.0042f, 0.0044f},
+            {203900, {-4016.3899f, -4740.5884f, 0.0494f}, 2.455943f, 0.0094f, 0.0049f},
+            {210477, {-4002.1309f, -4753.2393f, -0.0977f}, 2.378118f, 0.0054f, 0.0066f},
+            {217054, {-3961.3975f, -4800.8770f, 0.2771f}, 2.192472f, -0.0558f, 0.0024f},
+            {223631, {-3912.9487f, -4892.7153f, -0.3815f}, 1.879001f, -0.0145f, -0.0216f},
+        },
+    };
+    // NOLINTEND(modernize-use-designated-initializers)
+    for (const OriginalSample& sample : samples) {
+        CAPTURE(sample.time);
+        const auto pose = ow::test::requireValue(ship.at(sample.time));
+        CHECK(glm::length(pose.position - sample.position) < 0.002f);
+        CHECK(std::abs(pose.facing - sample.facing) < 2e-5f);
+        CHECK(std::abs(pose.roll - sample.rotX) < 1e-4f);
+        CHECK(std::abs(pose.pitch - sample.rotY) < 1e-4f);
+    }
 }

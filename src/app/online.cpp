@@ -38,6 +38,9 @@ EmoteUnit emoteUnit(const object::Object& o, std::optional<bool> swimming, bool 
 
 namespace {
 
+// GAMEOBJECT_DYNAMIC's low u16: a stoppable transport halts at once (MoTransport_Update @ 0x007100D0).
+constexpr std::uint32_t kGoDynamicStopped = 0x10;
+
 // On a spline: no flags to go by, so the speed of the path says walk or run.
 template <typename Estimate> auto splineAnimation(const Estimate& e) {
     if (e.backward) {
@@ -299,6 +302,14 @@ std::optional<world::TransportPath> ObjectPresenter::shipPath(const object::Obje
     }
     world::TransportPath path(nodes, speed, acceleration);
     path.setPeriod(o.u32(uf::GAMEOBJECT_LEVEL));
+    // data5: the TransportPhysics row the ship rocks by (0 or a missing id: none).
+    if (stats.data[5] != 0) {
+        if (const auto physics = m_db->table<db::schema::TransportPhysics>()) {
+            path.setPhysics(world::transportPhysics(physics->get(), stats.data[5]));
+        } else {
+            log::warn("transport {:#x}: {}", o.guid(), physics.error());
+        }
+    }
     log::debug("transport {:#x} (entry {}): TaxiPath {}, {} segments, period {} ms", o.guid(), entry, stats.data[0],
                path.segments().size(), path.period());
     return path;
@@ -319,19 +330,31 @@ bool ObjectPresenter::shipPose(const object::Object& o, Shown& shown, std::uint3
         auto path = stats->found ? shipPath(o, *stats) : std::nullopt;
         if (path) {
             shown.transport = std::move(*path);
+            shown.shipStoppable = stats->data[8] != 0;
+            shown.shipState = o.byte(net::uf::GAMEOBJECT_BYTES_1, 0);
         } else {
             shown.transport = TransportNone{};
         }
     }
-    const auto* path = std::get_if<world::TransportPath>(&shown.transport);
-    const auto at = path != nullptr ? path->at(time) : std::nullopt;
+    auto* path = std::get_if<world::TransportPath>(&shown.transport);
+    if (path == nullptr) {
+        return false;
+    }
+    if (shown.shipStoppable) {
+        stopShip(o, shown, *path, time);
+    }
+    // orig: TransportPath_Evaluate @ 0x007F82B0 halts a transport asked to stop when it reaches the stop
+    // (MoTransport_Place passes a window of 0).
+    path->latchStop(time, 0);
+    const auto at = path->at(time);
     if (!at) {
         return false;
     }
-    // orig: FUN_007F7810 (slot +0xA4 through 0x00714240): 0 without a period; the stoppable pause is not done.
-    shown.transportOwnTime = path->period() != 0 ? time % path->period() : 0;
-    // orig: MoTransport_Place @ 0x007134A0: translate to the path's point, turn about z by its facing (the
-    // TransportPhysics pitch and roll are not done). On another map than ours nothing moves: the last pose stays.
+    // orig: TransportPath_LocalTime @ 0x007F7810 (slot +0xA4 through 0x00714240).
+    shown.transportOwnTime = path->localTime(time);
+    // orig: MoTransport_Place @ 0x007134A0: translate to the path's point, turn about x by the roll, y by the
+    // pitch, z by the facing (Rx, Ry, Rz multiplied in that order onto the translation, row vectors). On another
+    // map than ours nothing moves: the last pose stays.
     if (m_session != nullptr && at->map != m_session->mapId()) {
         if (!shown.transportPose) {
             return false;
@@ -341,10 +364,34 @@ bool ObjectPresenter::shipPose(const object::Object& o, Shown& shown, std::uint3
         return true;
     }
     pose.position = glm::dvec3(at->position);
-    pose.rotation = glm::angleAxis(at->facing, glm::vec3(0.0f, 0.0f, 1.0f));
+    pose.rotation = glm::angleAxis(at->facing, glm::vec3(0.0f, 0.0f, 1.0f)) *
+                    glm::angleAxis(at->pitch, glm::vec3(0.0f, 1.0f, 0.0f)) *
+                    glm::angleAxis(at->roll, glm::vec3(1.0f, 0.0f, 0.0f));
     pose.animation = static_cast<std::uint16_t>(at->animation);
     shown.transportPose = {pose.position, pose.rotation};
+    shown.shipLastTime = time;
     return true;
+}
+
+void ObjectPresenter::stopShip(const object::Object& o, Shown& shown, world::TransportPath& path, std::uint32_t time) {
+    namespace uf = net::uf;
+    const auto state = o.byte(uf::GAMEOBJECT_BYTES_1, 0);
+    // orig: 0x007101C0, the type's state-change slot (+0x30, old and new state): a stop asked for in state 1
+    // (ready), at the time the last pose used. Seen here at the next frame instead of in the values update.
+    if (state != shown.shipState) {
+        path.requestStop(shown.shipLastTime, state == 1);
+        shown.shipState = state;
+    }
+    // orig: MoTransport_Update @ 0x007100D0: the server's progress (GAMEOBJECT_DYNAMIC's high u16 / 65535,
+    // 0x00A339E0) sets where on the path the transport is; then the dynamic flag 0x10 halts it at once, else the
+    // state asks it to halt at the next stop or to go on.
+    const auto dynamic = o.u32(uf::GAMEOBJECT_DYNAMIC);
+    path.followProgress(time, static_cast<float>(dynamic >> 16) * (1.0f / 65535.0f));
+    if ((dynamic & kGoDynamicStopped) != 0) {
+        path.stopNow(time);
+    } else {
+        path.requestStop(time, state == 1);
+    }
 }
 
 ObjectPresenter::Pose ObjectPresenter::gameObjectPose(const object::Object& o, Shown& shown, std::uint32_t now) const {

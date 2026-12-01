@@ -70,7 +70,7 @@ const auto kFindByGuid = reinterpret_cast<FindByGuidFn>(0x004D4DB0);
 const auto kGameObjectUse = reinterpret_cast<GameObjectUseFn>(0x0070F680);
 const auto kPlayerGetActive = reinterpret_cast<PlayerGetActiveFn>(0x004038F0);
 const auto kClickToGameObject = reinterpret_cast<ClickToGameObjectFn>(0x0072B730);
-// TransportPath_Evaluate @ 0x007F82B0 (thiscall): time, map id, out map/anim/xyz/facing/segment/pitch/roll, flag.
+// TransportPath_Evaluate @ 0x007F82B0 (thiscall): time, stop window, out map/anim/xyz/facing/segment/roll/pitch, flag.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattributes"
 using TransportPathEvaluateFn = void(__thiscall*)(void*, std::uint32_t, std::int32_t, std::int32_t*, std::int32_t*,
@@ -233,7 +233,9 @@ void gameObjectPoseAt(std::string_view args) {
     std::int32_t map = 0, anim = 0;
     float xyz[3] = {0.0f, 0.0f, 0.0f}, facing = 0.0f, pitch = 0.0f, roll = 0.0f;
     std::uint32_t segment = 0;
-    kTransportPathEvaluate(reinterpret_cast<void*>(path), time, 0, &map, &anim, xyz, &facing, &segment, &pitch, &roll,
+    // The ninth argument is the x rotation (roll), the tenth the y rotation (pitch): MoTransport_Place turns by them
+    // through 0x004C3300 and 0x004C3340 (T-0360; before it these two were printed under each other's names).
+    kTransportPathEvaluate(reinterpret_cast<void*>(path), time, 0, &map, &anim, xyz, &facing, &segment, &roll, &pitch,
                            0); // this = handler+0x40, by 0x007134F6
     appendResult(std::format("goat\t{:#018x}\tt={}\tmap={}\tanim={}\tx={:.4f}\ty={:.4f}\tz={:.4f}\t"
                              "facing={:.6f}\tseg={}\tpitch={:.4f}\troll={:.4f}\tperiod={}",

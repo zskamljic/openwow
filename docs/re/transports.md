@@ -76,15 +76,18 @@ acceleration, ramp time v/a over ramp distance v²/2a:
 
 Each leg is rounded to ms (FISTP). A stop's entry is {arrival time, distance, delay}; the list ends with
 an entry for the segment end. A stop on the last point is dropped, but the list keeps its size (the
-unfilled entries stay zero). Arrival and departure events are queued for scripts (path +0x18..+0x24).
+unfilled entries stay zero). Arrival and departure events go into a list at path +0x20 ({time, event id} pairs, count +0x1C, capacity
++0x18). None of Evaluate, Update, Place or the state-change slot reads it, and no TaxiPathNode row of the 30
+transport paths in the world database (gameobject type 15 data0) has an arrival or departure event (T-0360), so
+ours keeps nothing.
 Segment start = the running total; total += the end entry's time; all stop times are made absolute.
 
 ### Evaluating
 
 `TransportPath_Evaluate` (0x007F82B0), called by `MoTransport_Place` with `GO+0x200 + now`:
 
-1. t = (time + path+0x38) % period (`TransportPath_WrapTime` 0x007F7840; the stoppable-transport pause at
-   +0x34..+0x3D is not read yet).
+1. t = (time + path+0x38) % period (`TransportPath_WrapTime` 0x007F7840), or the stop time while a stoppable
+   transport is halted (below, "Stoppable transports").
 2. The first segment with t < its end (none: everything stays zero).
 3. Over the stops: before a stop's arrival, that leg; inside its delay, stopped there (animation 0); else
    the next leg starts at its departure.
@@ -94,9 +97,12 @@ Segment start = the running total; total += the end entry's time; all stop times
    The cruise and slowing formulas use the full ramp time and speed even on legs too short to reach them.
 5. The spline at distance / length, clamped; facing = atan2(−dy, −dx) of the direction there (FXCH
    before FPATAN at 0x007F85DA: the model faces backwards along the path).
-6. With a TransportPhysics row, pitch and roll from `TransportPath_Physics` (0x007F7DD0, not read yet).
+6. With a TransportPhysics row (path +0) and both angle outputs, the rock (`TransportPath_Physics` 0x007F7DD0,
+   below): the wave added to z, an x and a y rotation. The current speed it needs comes from the leg functions
+   (their fifth argument): 0 at a stop, v cruising, a·elapsed speeding up, a·ramp − a·slowing slowing down.
 
-`MoTransport_Place` then builds the matrix (translate, rotate z by the facing, the physics angles),
+`MoTransport_Place` then builds the matrix (translate, rotate z by the facing, then y by Evaluate's tenth argument
+and x by its ninth, each multiplied onto the left in row-vector form: column form T·Rz·Ry·Rx),
 packs the rotation, and plays the animation (0xA2..0xA4 are AnimationData ids) on the model. A pose on
 another map than ours moves nothing. It stores the evaluated `GO+0x200 + now` at `handler+0x30`
 (`param_1[0xc]`), after that map check; `handler+0x1C..+0x28` is the last position and `handler+0x40`
@@ -111,8 +117,63 @@ samples at 109052 / 211554 / 1700010 ms are (2218.4438, 479.0909, 118.2234),
 (2110.5178, 493.1816, 114.0481) and (2009.9175, 369.0672, 94.4157): our `TransportPath` matches them to
 0.001 yd. AzerothCore's create at 103290 and its 211554 position (2114.5, 495.8, 114.9) are 320 ms and
 4.8 yd off the client, so the wide bounds in `tests/transport_motion_test.cpp` are the server's error,
-not ours. Entry 176231 (path 292) likewise matches to 0.001 yd in x/y; its z differs by up to 0.27 yd
-because the client's TransportPhysics rock is still not reimplemented.
+not ours. Entry 176231 (path 292) likewise matches to 0.001 yd in x/y; its z differed by up to 0.27 yd
+until the TransportPhysics rock was reimplemented (T-0360, below), after which it matches to 0.0001 yd.
+
+### The rock (TransportPhysics, T-0360)
+
+`MoTransport_Setup` (0x00711B50) looks the row up by data5 in TransportPhysics.dbc's id index (0 or a missing id:
+none). Row fields (byte offsets): +4 WaveAmp, +8 WaveTimeScale, +0xC RollAmp, +0x10 RollTimeScale, +0x14
+PitchAmp, +0x18 PitchTimeScale, +0x1C MaxBank, +0x20 MaxBankTurnSpeed, +0x24 SpeedDampThresh, +0x28 SpeedDamp.
+The 3.3.5a file has rows 1 (nine ships, e.g. 176231), 21 and 61 (the Icecrown gunships and zeppelin).
+
+`TransportPath_Physics` (0x007F7DD0; args speed, facing, distance, segment, 0, local time, position, x out, y out):
+- Speed: ≤ 0 skips the turn estimate (turn 0). Else below 0.15·threshold (0x009F23D4) it counts as 0; up to
+  0.3·threshold (0x009E2EBC) it fades in as f²·speed, f = (speed − low)/(high − low).
+- Turn: from the facing, four points **behind** (distance − i·speed·0.45 for i = 1..4, 0x00A24020, clamped to 0,
+  over the segment length, clamped to [0, 1]): the spline's raw tangent there (`0x004C3920` mode 1 → vtable slot 4
+  `0x004C42C0`: SpanAt + Tangent, no chord fallback), atan2(−y, −x); each change previous − angle wrapped into
+  [−π, π], times 20/9 (0x00A42050), summed; the sum times 0.2 (0x009E8D84).
+
+`0x007F7B30` (time, damped speed, turn, position, x out, y out):
+- Damping: speed < threshold → s = √(speed/threshold), damp = (1 − SpeedDamp)·s² + SpeedDamp; else 1.
+- Each motion: period = trunc(6283.1855 / TimeScale) ms (0x00A4204C, FISTP with the truncating control word,
+  skipped when |TimeScale| < kAngleEpsilon), phase = (time % period)·2π/period.
+- z += sin(phase)·WaveAmp·damp. x rotation = (sin(phase + 0.5)·RollAmp + MaxBank/MaxBankTurnSpeed · turn clamped
+  to ±MaxBankTurnSpeed)·damp. y rotation = sin(phase + 0.2)·PitchAmp·damp.
+
+Ours: `TransportPath::rock`, the angles in `Pose::roll` (x) and `Pose::pitch` (y), drawn by
+`ObjectPresenter::shipPose`. **Checked against the original (2026-11-30):** `OWGOAT 0x1fc0000000000004 <t>` at 35
+times (13 + k·6577 ms across the period, both maps, both stops) match to 0.002 yd, facing 2e-5, angles 1e-4 (the
+hook prints four decimals; `tests/transport_motion_test.cpp`); `OWGO`'s matrix at the used time 23581480 equals
+T·Rz(facing)·Ry(y)·Rx(x) from the same time's OWGOAT.
+
+### Stoppable transports (data8, T-0360)
+
+Only the Icecrown Citadel / Isle of Conquest gunships (195121, 195276, 201580..201599, 201811, 201812, 201834)
+set data8; none is reachable on the test server without spawning one (a world-DB change), so this part rests on
+the decompile and doctests. Path state: +0x34 stop time, +0x38 time offset, +0x3C halt asked, +0x3D halted,
++0x3E cleared with them (not read here).
+
+`MoTransport_Update` (0x007100D0, from the per-frame slot 34 `0x00710190` and from Setup), with data8 set,
+time = GO+0x200 + now:
+1. `0x007F8120` (time, GAMEOBJECT_DYNAMIC high u16 × 1/65535 (0x00A339E0)): target = round(period × progress)
+   (FISTP, nearest); the offset is set so (time + offset) % period = target (`0x007F78C0` arithmetic). So the
+   server's progress places the transport every frame.
+2. GAMEOBJECT_DYNAMIC low u16 & 0x10: `0x007F80A0` halts at once, unless halted: stop time = the departure of the
+   stop that local time − 1 is before; asked = halted = 1.
+3. Else `0x007F8000` (time, state == 1): nothing if the request is unchanged. With the request set: stop time =
+   the departure of the stop ahead of (offset + time). Cleared while halted: the departure ahead of stop time − 1
+   becomes now (offset moved, `0x007F78C0`). Either way halted = 0 afterwards.
+4. `MoTransport_Place` (slot 35) with window 0: `TransportPath_WrapTime` halts when local time is in
+   (stop time, stop time + window] (`0x007F77D0`; equal ends match only themselves), so with window 0 only at
+   exactly the stop time.
+
+"The stop ahead" (`0x007F7D30`): the first segment whose end is after the time and that has stops, its first stop
+whose departure (arrival + delay) is after it; none: segment 0's first entry. The type's state-change slot 12
+(`0x007101C0`, old and new state) calls `0x007F8000` with handler+0x30 (the last placed time) and new == 1 (twice,
+toggled, when old == new). Ours: `TransportPath::followProgress`, `stopNow`, `requestStop`, `latchStop`,
+`localTime`, run from `ObjectPresenter::stopShip` (the state change seen at the next frame).
 
 ### The spline
 
@@ -154,7 +215,9 @@ every entry's keys start at 0 and rise (82 entries), and both files are sorted b
   slerp (0x00982460) between keys, where a key wrapping to key 0 ends at the translation's period. The
   call passes the parent rotation as a fifth argument the slerp does not read; unconfirmed.
 - `Transport_Place` puts the gameobject at its position plus the offset. When more than 250 ms passed
-  since the last frame it also places it 250 ms back first, for the passengers' collision (still not done).
+  since the last frame it first sets the last position (handler+0x20..+0x28) to the pose 250 ms back (or the
+  stop time when a stop-driven elevator is still before it) and clamps dt to 250; both only feed the passenger
+  sweep `Transport_SweepPassenger` (0x00760720), which is not ported, so neither is the step back (T-0592).
 
 ### Stop-driven elevators (T-0360)
 
@@ -273,7 +336,8 @@ a moving WMO are not in the collision yet), `PlayerController::transportContact`
 in world space; each frame after the move `Passenger::afterMove` boards or leaves and takes the local position from
 the world one, and after `ObjectPresenter::sync` moved the transports `Passenger::carry` puts the controller back at
 the local position on the transport's new pose (our camera turns with us). With the transport turning only about z
-the world-space moves are the client's local-space moves. `MovementSender` adds the block and judges facing changes
+the world-space moves are the client's local-space moves; since T-0360 a ship also rolls and pitches slightly, and
+`Passenger::toWorld` turns by the full rotation, as `Passenger_LocalToWorld` uses the full GO matrix. `MovementSender` adds the block and judges facing changes
 by the facing on the transport. `Session` keeps our own create block's transport block until the new map's
 transport is shown (`Passenger::boardFromServer`, T-0423), since the create block arrives before the transport;
 boarding uses the server's local coordinates, not a conversion of the world position.
@@ -297,6 +361,6 @@ Riding: the swim and hover steps' UpdateTransport, an M2 transport's collision (
 moving WMO's doodads in the collision, the elevator's passenger sweep (0x00760720), a knockback on a transport
 (0x006E9FF0's rotation), the move-event drops while 0x200 is set (0x006EF860), a separate capture of a teleport
 or worldport onto a transport (the create-block path is shared with the checked map change; T-0423),
-SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles (docs/re/vehicles.md), the
-stop-driven elevator mode, the TransportPhysics rock, stoppable ships (data8), the path events, the 250 ms
-step back for passengers, which doodad set a gameobject WMO shows. See the tasks filed from T-0355.
+SMSG_MONSTER_MOVE_TRANSPORT for units; vehicles (docs/re/vehicles.md), the 250 ms
+step back for passengers (with the sweep, T-0592), which doodad set a gameobject WMO shows. See the tasks filed
+from T-0355.

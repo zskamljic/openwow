@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <optional>
 #include <utility>
 
 namespace ow::world {
@@ -36,6 +39,8 @@ constexpr float kLengthStep = 0.05f;        // 0x009F1958
 constexpr float kNormalizeFloor = 0x1p-22f; // kAngleEpsilon 0x009EA27C
 constexpr float kTangentFloor = 1e-4f;      // 0x009E8CD0
 constexpr float kMsPerSecond = 1000.0f;     // 0x009EA080
+constexpr float kTwoPi = 6.2831855f;        // 0x009F193C
+constexpr float kTwoPiMs = 6283.1855f;      // 0x00A4204C
 
 glm::vec3 curvePoint(std::span<const glm::vec3, 4> p, float t) {
     glm::vec3 out(0.0f);
@@ -132,21 +137,7 @@ std::optional<CatmullRomSpline::Sample> CatmullRomSpline::evaluate(float fractio
     if (m_points.size() < 4) {
         return std::nullopt;
     }
-    const float f = std::clamp(fraction, 0.0f, 1.0f);
-    // The span and its t at the arc length (0x004C3BD0): walk the spans while the next one ends at or
-    // before the distance, never past the last.
-    const std::size_t spans = m_spanLength.size();
-    std::size_t span = 0;
-    float t = f;
-    if (spans >= 2) {
-        const float distance = m_length * f;
-        float before = 0.0f;
-        while (span + 1 < spans && before + m_spanLength[span] <= distance) {
-            before += m_spanLength[span];
-            ++span;
-        }
-        t = (distance - before) / m_spanLength[span];
-    }
+    const auto [span, t] = spanAt(std::clamp(fraction, 0.0f, 1.0f));
     const auto p = std::span<const glm::vec3>(m_points).subspan(span).first<4>();
     Sample out;
     out.position = curvePoint(p, t);
@@ -165,6 +156,31 @@ std::optional<CatmullRomSpline::Sample> CatmullRomSpline::evaluate(float fractio
         }
     }
     return out;
+}
+
+std::pair<std::size_t, float> CatmullRomSpline::spanAt(float fraction) const {
+    // Walk the spans while the next one ends at or before the distance, never past the last.
+    const std::size_t spans = m_spanLength.size();
+    std::size_t span = 0;
+    float t = fraction;
+    if (spans >= 2) {
+        const float distance = m_length * fraction;
+        float before = 0.0f;
+        while (span + 1 < spans && before + m_spanLength[span] <= distance) {
+            before += m_spanLength[span];
+            ++span;
+        }
+        t = (distance - before) / m_spanLength[span];
+    }
+    return {span, t};
+}
+
+std::optional<glm::vec3> CatmullRomSpline::tangent(float fraction) const {
+    if (m_points.size() < 4) {
+        return std::nullopt;
+    }
+    const auto [span, t] = spanAt(std::clamp(fraction, 0.0f, 1.0f));
+    return curveTangent(std::span<const glm::vec3>(m_points).subspan(span).first<4>(), t);
 }
 
 // ---- TransportPath -------------------------------------------------------------------------------
@@ -256,48 +272,55 @@ void TransportPath::setPeriod(std::uint32_t ms) {
 
 // The first leg of a segment, into its first stop: at full speed (the transport arrives moving), then
 // slowing (0x007F7660).
-float TransportPath::cruiseThenStop(float elapsed, float leg, std::uint32_t& animation) const {
+float TransportPath::cruiseThenStop(float elapsed, float leg, std::uint32_t& animation, float& speed) const {
     const float rampTime = std::min(m_speed / m_acceleration, leg);
     const float cruiseEnd = leg - rampTime;
     if (elapsed <= cruiseEnd) {
         animation = kAnimMove;
+        speed = m_speed;
         return elapsed * m_speed;
     }
     const float startSpeed = m_acceleration * rampTime;
     const float slowing = elapsed - cruiseEnd;
     animation = kAnimDecelerate;
+    speed = startSpeed - m_acceleration * slowing;
     return cruiseEnd * m_speed + ((startSpeed + startSpeed) - m_acceleration * slowing) * 0.5f * slowing;
 }
 
 // Between two stops: speeding up, cruising, slowing down (0x007F76F0). The cruise and the slowing use
 // the full ramp time and speed even on a leg too short to reach them, as the client does.
-float TransportPath::startCruiseStop(float elapsed, float leg, std::uint32_t& animation) const {
+float TransportPath::startCruiseStop(float elapsed, float leg, std::uint32_t& animation, float& speed) const {
     const float fullRamp = m_speed / m_acceleration;
     const float ramp = std::min(fullRamp, leg * 0.5f);
     if (leg - ramp < elapsed) {
         const float topSpeed = m_acceleration * ramp;
         const float slowing = elapsed - (leg - ramp);
         animation = kAnimDecelerate;
+        speed = topSpeed - m_acceleration * slowing;
         return (leg - 2.0f * ramp) * m_speed + (topSpeed * 2.0f - m_acceleration * slowing) * 0.5f * slowing +
                topSpeed * 0.5f * ramp;
     }
     if (ramp < elapsed) {
         animation = kAnimMove;
+        speed = m_speed;
         return (elapsed - fullRamp) * m_speed + m_speed * 0.5f * fullRamp;
     }
     animation = kAnimAccelerate;
+    speed = m_acceleration * elapsed;
     return elapsed * (m_acceleration * elapsed) * 0.5f;
 }
 
 // Out of the last stop to the segment's end: speeding up, then full speed (0x007F82B0 inline).
-float TransportPath::startThenCruise(float elapsed, float leg, std::uint32_t& animation) const {
+float TransportPath::startThenCruise(float elapsed, float leg, std::uint32_t& animation, float& speed) const {
     const float fullRamp = m_speed / m_acceleration;
     const float ramp = std::min(fullRamp, leg);
     if (elapsed <= ramp) {
         animation = kAnimAccelerate;
+        speed = m_acceleration * elapsed;
         return m_acceleration * elapsed * 0.5f * elapsed;
     }
     animation = kAnimMove;
+    speed = m_speed;
     return (elapsed - fullRamp) * m_speed + m_speed * 0.5f * fullRamp;
 }
 
@@ -305,7 +328,7 @@ std::optional<TransportPath::Pose> TransportPath::at(std::uint32_t timeMs) const
     if (m_segments.empty()) {
         return std::nullopt;
     }
-    const std::uint32_t t = m_period == 0 ? 0 : timeMs % m_period;
+    const std::uint32_t t = localTime(timeMs);
     std::size_t index = 0;
     while (index < m_segments.size() && t >= m_segments[index].end) {
         ++index;
@@ -343,15 +366,16 @@ std::optional<TransportPath::Pose> TransportPath::at(std::uint32_t timeMs) const
         float d = 0.0f;
         if (i == 0) {
             if (intoStop) {
-                d = cruiseThenStop(elapsed, leg, pose.animation);
+                d = cruiseThenStop(elapsed, leg, pose.animation, pose.speed);
             } else {
                 pose.animation = kAnimMove;
+                pose.speed = m_speed;
                 d = elapsed * m_speed;
             }
         } else if (intoStop) {
-            d = startCruiseStop(elapsed, leg, pose.animation);
+            d = startCruiseStop(elapsed, leg, pose.animation, pose.speed);
         } else {
-            d = startThenCruise(elapsed, leg, pose.animation);
+            d = startThenCruise(elapsed, leg, pose.animation, pose.speed);
         }
         distance = d + before;
     }
@@ -365,7 +389,184 @@ std::optional<TransportPath::Pose> TransportPath::at(std::uint32_t timeMs) const
     }
     pose.position = sample->position;
     pose.facing = std::atan2(-sample->direction.y, -sample->direction.x);
+    if (m_physics) {
+        rock(*m_physics, s, *distance, t, pose);
+    }
     return pose;
+}
+
+std::uint32_t TransportPath::localTime(std::uint32_t timeMs) const {
+    if (m_period == 0) {
+        return 0;
+    }
+    return m_stopped ? m_stopTime : (m_offset + timeMs) % m_period;
+}
+
+void TransportPath::alignTo(std::uint32_t timeMs, std::uint32_t local) {
+    const std::uint32_t t = timeMs % m_period;
+    m_offset = t < local ? local - t : m_period - t + local;
+}
+
+std::uint32_t TransportPath::departureAfter(std::uint32_t local) const {
+    // The first segment not yet over that has stops, and its first stop `local` is not past (the end entry is
+    // never one); none found: the first segment's first entry, as the client's (0, 0) gives.
+    for (const Segment& segment : m_segments) {
+        if (local >= segment.end || segment.stops.size() == 1) {
+            continue;
+        }
+        for (std::size_t k = 0; k + 1 < segment.stops.size(); ++k) {
+            const Stop& stop = segment.stops[k];
+            if (local < stop.time + stop.delay) {
+                return stop.time + stop.delay;
+            }
+        }
+    }
+    if (m_segments.empty()) {
+        return 0; // the client would read through a null segment list; it never has a period without segments
+    }
+    const Stop& first = m_segments.front().stops.front();
+    return first.time + first.delay;
+}
+
+void TransportPath::followProgress(std::uint32_t timeMs, float fraction) {
+    if (m_period == 0) {
+        return;
+    }
+    // FISTP in the default rounding mode: to nearest, ties to even.
+    const auto target = static_cast<std::uint32_t>(std::nearbyint(static_cast<float>(m_period) * fraction));
+    alignTo(timeMs, target);
+}
+
+void TransportPath::requestStop(std::uint32_t timeMs, bool stop) {
+    if (m_period == 0 || m_stopRequested == stop) {
+        return;
+    }
+    const bool wasStopped = m_stopped;
+    const std::uint32_t local = wasStopped ? m_stopTime + m_period - 1 : m_offset + timeMs;
+    const std::uint32_t departure = departureAfter(local % m_period);
+    if (stop) {
+        m_stopTime = departure % m_period;
+    } else if (wasStopped) {
+        alignTo(timeMs, departure);
+    }
+    m_stopRequested = stop;
+    m_stopped = false;
+}
+
+void TransportPath::stopNow(std::uint32_t timeMs) {
+    if (m_period == 0 || m_stopped) {
+        return;
+    }
+    m_stopTime = departureAfter((m_offset + m_period - 1 + timeMs) % m_period) % m_period;
+    m_stopRequested = true;
+    m_stopped = true;
+}
+
+void TransportPath::latchStop(std::uint32_t timeMs, std::uint32_t window) {
+    if (m_period == 0 || !m_stopRequested || m_stopped) {
+        return;
+    }
+    // orig: 0x007F77D0, whether `now` is in (from, to] on the wrapping clock; from == to only matches itself.
+    const std::uint32_t from = m_stopTime;
+    const std::uint32_t to = (window + m_stopTime) % m_period;
+    const std::uint32_t now = (m_offset + timeMs) % m_period;
+    bool inside = false;
+    if (from == to) {
+        inside = now == to;
+    } else if (from < to) {
+        inside = from < now && now <= to;
+    } else {
+        inside = now <= to || from < now;
+    }
+    if (inside) {
+        m_stopped = true;
+    }
+}
+
+void TransportPath::rock(const TransportPhysics& ph, const Segment& segment, float distance, std::uint32_t local,
+                         Pose& pose) {
+    // orig: TransportPath_Physics @ 0x007F7DD0. Under 15% of the damping threshold the ship counts as still,
+    // up to 30% the speed fades in quadratically. Then how fast it turns: the facing at four points behind it
+    // (0.45 s of travel apart, from the speed just faded), each change wrapped into [-pi, pi], scaled by 20/9,
+    // summed and the sum taken by 0.2.
+    float speed = pose.speed;
+    float turn = 0.0f;
+    if (speed > 0.0f) {
+        const float low = ph.speedDampThreshold * 0.15f; // 0x009F23D4
+        const float high = ph.speedDampThreshold * 0.3f; // 0x009E2EBC
+        if (speed < low) {
+            speed = 0.0f;
+        } else if (speed < high) {
+            const float f = (speed - low) / (high - low);
+            speed = f * f * speed;
+        }
+        float previous = pose.facing;
+        for (int i = 1; i < 5; ++i) {
+            const float back = std::max(distance - static_cast<float>(i) * speed * 0.45f, 0.0f); // 0x00A24020
+            const float raw = back / segment.spline.length();
+            const float fraction = raw >= 0.0f ? std::min(raw, 1.0f) : 0.0f; // NaN: 0, as the client's test gives
+            // The client normalises the tangent first (when longer than kAngleEpsilon); atan2 does not care.
+            const glm::vec3 d = segment.spline.tangent(fraction).value_or(glm::vec3(0.0f));
+            const float angle = std::atan2(-d.y, -d.x);
+            float change = previous - angle;
+            if (change > std::numbers::pi_v<float>) {
+                change -= 2.0f * std::numbers::pi_v<float>;
+            } else if (change < -std::numbers::pi_v<float>) {
+                change += 2.0f * std::numbers::pi_v<float>;
+            }
+            turn = change * (20.0f / 9.0f) + turn; // 0x00A42050
+            previous = angle;
+        }
+        turn *= 0.2f; // 0x009E8D84
+    }
+
+    // orig: 0x007F7B30. Below the threshold everything rocks less: by the speed damping at a standstill, rising
+    // to full along sqrt(speed / threshold) squared. Each motion is a sine of the path time with a period of
+    // 2000 pi / time scale ms (truncated), the roll a half radian and the pitch 0.2 radian out of phase with the
+    // wave; the roll adds the bank, the turn rate clamped to +-maxBankTurnSpeed scaled to maxBank.
+    float damp = 1.0f;
+    if (speed < ph.speedDampThreshold) {
+        const float s = std::sqrt(1.0f / ph.speedDampThreshold * speed);
+        damp = (1.0f - ph.speedDamp) * s * s + ph.speedDamp;
+    }
+    // A time scale above 2000 pi gives a 0 ms period, a division by zero in the client: no motion here.
+    const auto phase = [local](float timeScale, float offset) -> std::optional<float> {
+        if (std::abs(timeScale) < kNormalizeFloor) {
+            return std::nullopt;
+        }
+        const auto period = static_cast<std::uint32_t>(static_cast<std::int64_t>(kTwoPiMs / timeScale));
+        if (period == 0) {
+            return std::nullopt;
+        }
+        return std::sin(static_cast<float>(local % period) * kTwoPi / static_cast<float>(period) + offset);
+    };
+    if (const auto wave = phase(ph.waveTimeScale, 0.0f)) {
+        pose.position.z += *wave * ph.waveAmp * damp;
+    }
+    turn = std::clamp(turn, -ph.maxBankTurnSpeed, ph.maxBankTurnSpeed);
+    const auto roll = phase(ph.rollTimeScale, 0.5f); // 0x009E2EC4
+    pose.roll = roll ? (*roll * ph.rollAmp + ph.maxBank / ph.maxBankTurnSpeed * turn) * damp : 0.0f;
+    const auto pitch = phase(ph.pitchTimeScale, 0.2f); // 0x009E8D84
+    pose.pitch = pitch ? *pitch * ph.pitchAmp * damp : 0.0f;
+}
+
+std::optional<TransportPhysics> transportPhysics(const db::DbcStore<sc::TransportPhysics>& rows, std::uint32_t id) {
+    const auto r = rows.find(id);
+    if (!r) {
+        return std::nullopt;
+    }
+    return TransportPhysics{
+        .waveAmp = r->getFloat(sc::TransportPhysics::kWaveAmp),
+        .waveTimeScale = r->getFloat(sc::TransportPhysics::kWaveTimeScale),
+        .rollAmp = r->getFloat(sc::TransportPhysics::kRollAmp),
+        .rollTimeScale = r->getFloat(sc::TransportPhysics::kRollTimeScale),
+        .pitchAmp = r->getFloat(sc::TransportPhysics::kPitchAmp),
+        .pitchTimeScale = r->getFloat(sc::TransportPhysics::kPitchTimeScale),
+        .maxBank = r->getFloat(sc::TransportPhysics::kMaxBank),
+        .maxBankTurnSpeed = r->getFloat(sc::TransportPhysics::kMaxBankTurnSpeed),
+        .speedDampThreshold = r->getFloat(sc::TransportPhysics::kSpeedDampThreshold),
+        .speedDamp = r->getFloat(sc::TransportPhysics::kSpeedDamp),
+    };
 }
 
 std::vector<TransportPathNode> transportPathNodes(const db::DbcStore<sc::TaxiPathNode>& nodes, std::uint32_t pathId) {

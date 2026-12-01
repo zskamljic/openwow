@@ -162,8 +162,9 @@ use the handler's `used` time when comparing a matrix with a sampled pose.
 keeps its `TransportPath` **embedded at handler+0x40** (`0x007134F6: LEA ECX,[EDI+0x40]`), so the command
 calls `TransportPath_Evaluate` (`0x007F82B0`) on that object at the given time and prints its map,
 animation, xyz, facing, segment and period. A pose on another map is returned normally; the early
-return in `MoTransport_Place` is not involved. The `map` argument to `Evaluate` only feeds the
-stoppable-transport pause, which ships and zeppelins do not use.
+return in `MoTransport_Place` is not involved. The second argument to `Evaluate` (passed 0, as
+`MoTransport_Place` does) is the stoppable-transport halt window, not a map. `roll` and `pitch` are the x and y
+rotations of the TransportPhysics rock (T-0360; before it the two were printed under each other's names).
 
 ```sh
 tools/orig-lua.sh 'ConsoleExec("OWGOAT 0x1fc000000000000b 103610"); OwPrint("X")'

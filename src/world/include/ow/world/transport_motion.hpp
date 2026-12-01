@@ -18,6 +18,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ow::world {
@@ -46,8 +47,14 @@ public:
     // length, and the direction there: the curve's tangent when it is within 60 degrees of the span's
     // chord, else the chord. nullopt with fewer than 4 points (the client would read past them).
     [[nodiscard]] std::optional<Sample> evaluate(float fraction) const;
+    // orig: 0x004C42C0 (vtable slot 4). The curve's raw derivative at `fraction` (clamped to [0, 1]),
+    // neither normalised nor replaced by the chord. nullopt with fewer than 4 points.
+    [[nodiscard]] std::optional<glm::vec3> tangent(float fraction) const;
 
 private:
+    // orig: CatmullRomSpline_SpanAt @ 0x004C3BD0. The span and its t at `fraction` (already clamped).
+    [[nodiscard]] std::pair<std::size_t, float> spanAt(float fraction) const;
+
     std::vector<glm::vec3> m_points;
     std::vector<float> m_spanLength; // pointCount() - 3 spans
     float m_length = 0.0f;
@@ -62,6 +69,19 @@ struct TransportPathNode {
 };
 inline constexpr std::uint32_t kTransportNodeTeleport = 0x1; // the next node starts a new segment
 inline constexpr std::uint32_t kTransportNodeStop = 0x2;
+
+// One TransportPhysics.dbc row (a ship's data5): how it rocks on the waves and banks into turns
+// (docs/re/transports.md "The rock").
+struct TransportPhysics {
+    float waveAmp = 0.0f, waveTimeScale = 0.0f;   // z bob
+    float rollAmp = 0.0f, rollTimeScale = 0.0f;   // about the ship's x axis
+    float pitchAmp = 0.0f, pitchTimeScale = 0.0f; // about its y axis
+    float maxBank = 0.0f, maxBankTurnSpeed = 0.0f;
+    float speedDampThreshold = 0.0f, speedDamp = 0.0f; // slower than the threshold rocks less
+};
+// The row with this id, as MoTransport_Setup (0x00711B50) looks it up; nullopt for 0 or a missing id.
+std::optional<TransportPhysics> transportPhysics(const db::DbcStore<db::schema::TransportPhysics>& rows,
+                                                 std::uint32_t id);
 
 // The path of a type-15 transport (the path object at the type handler's +0x40).
 class TransportPath {
@@ -90,6 +110,10 @@ public:
         float facing = 0.0f; // radians, the direction of travel turned half way round
         std::uint32_t animation = kAnimStand;
         std::size_t segment = 0;
+        float speed = 0.0f; // yards per second along the path (0 at a stop)
+        // The TransportPhysics rock (0 without a row): turn about x by `roll`, then about y by `pitch`, then
+        // about z by `facing` (MoTransport_Place's matrix order). `position.z` already has the wave in it.
+        float pitch = 0.0f, roll = 0.0f;
     };
 
     // orig: TransportPath_Build @ 0x007F90F0 with TransportPath_BuildSegment @ 0x007F8660
@@ -103,11 +127,35 @@ public:
     // orig: TransportPath_SetPeriod @ 0x007F7FC0. The server's period (GAMEOBJECT_LEVEL) replaces the
     // computed one, and becomes the last segment's end.
     void setPeriod(std::uint32_t ms);
+    // orig: TransportPath_Init @ 0x007F92F0 keeps the row at path +0.
+    void setPhysics(std::optional<TransportPhysics> physics) { m_physics = physics; }
+
+    // orig: TransportPath_LocalTime @ 0x007F7810. The time on the path: `timeMs` plus the offset a stoppable
+    // transport's progress set (+0x38), wrapped by the period; while stopped, the stop's time (+0x34).
+    [[nodiscard]] std::uint32_t localTime(std::uint32_t timeMs) const;
+
+    // A stoppable transport (gameobject data8; docs/re/transports.md "Stoppable transports"). The client runs
+    // these from MoTransport_Update (0x007100D0) each frame and from the type's state-change slot.
+    // orig: 0x007F8120. Moves the offset so `timeMs` falls at `fraction` (GAMEOBJECT_DYNAMIC's high u16 /
+    // 65535) of the period.
+    void followProgress(std::uint32_t timeMs, float fraction);
+    // orig: 0x007F8000. `stop` asks the transport to halt at the next stop's departure; clearing it while
+    // stopped moves the offset so `timeMs` is that departure. Nothing changes when the request is the same.
+    void requestStop(std::uint32_t timeMs, bool stop);
+    // orig: 0x007F80A0 (GAMEOBJECT_DYNAMIC flag 0x10). Halts at once at the departure of the stop that
+    // `timeMs` - 1 is before, unless already halted.
+    void stopNow(std::uint32_t timeMs);
+    // orig: TransportPath_WrapTime @ 0x007F7840, the part that halts: with a stop asked for, the transport halts
+    // when its local time is in (stop time, stop time + window], or exactly the stop time for a window of 0
+    // (MoTransport_Place always passes 0).
+    void latchStop(std::uint32_t timeMs, std::uint32_t window);
+    [[nodiscard]] bool stopped() const { return m_stopped; }
 
     // orig: TransportPath_Evaluate @ 0x007F82B0. Where the transport is at `timeMs` (wrapped by the
     // period): the first segment that has not ended, stopped at a stop or on the leg between two,
-    // accelerating out of a stop and decelerating into one. nullopt for a path without segments.
-    // Not done: a stoppable transport's pause (data8, path +0x34..+0x3D) and the TransportPhysics rock.
+    // accelerating out of a stop and decelerating into one, with the TransportPhysics rock when there is a row.
+    // The time goes through localTime(); call latchStop() first, as Evaluate does. nullopt for a path without
+    // segments.
     [[nodiscard]] std::optional<Pose> at(std::uint32_t timeMs) const;
 
     [[nodiscard]] std::span<const Segment> segments() const { return m_segments; }
@@ -117,13 +165,25 @@ private:
                        std::span<const std::pair<std::size_t, std::uint32_t>> stops);
     [[nodiscard]] float rampedLegTime(float distance) const; // from or to a stop: seconds
     [[nodiscard]] float twoRampLegTime(float distance) const;
-    [[nodiscard]] float cruiseThenStop(float elapsed, float leg, std::uint32_t& animation) const;
-    [[nodiscard]] float startCruiseStop(float elapsed, float leg, std::uint32_t& animation) const;
-    [[nodiscard]] float startThenCruise(float elapsed, float leg, std::uint32_t& animation) const;
+    [[nodiscard]] float cruiseThenStop(float elapsed, float leg, std::uint32_t& animation, float& speed) const;
+    [[nodiscard]] float startCruiseStop(float elapsed, float leg, std::uint32_t& animation, float& speed) const;
+    [[nodiscard]] float startThenCruise(float elapsed, float leg, std::uint32_t& animation, float& speed) const;
+    // orig: 0x007F7D30. The departure time (arrival + delay) of the first stop `local` is before.
+    [[nodiscard]] std::uint32_t departureAfter(std::uint32_t local) const;
+    // orig: 0x007F78C0. The offset that puts `timeMs` at `local`.
+    void alignTo(std::uint32_t timeMs, std::uint32_t local);
+    // orig: TransportPath_Physics @ 0x007F7DD0 and 0x007F7B30.
+    static void rock(const TransportPhysics& ph, const Segment& segment, float distance, std::uint32_t local,
+                     Pose& pose);
 
     std::vector<Segment> m_segments;
     float m_speed = 0.0f, m_acceleration = 0.0f;
     std::uint32_t m_period = 0;
+    std::optional<TransportPhysics> m_physics; // +0
+    std::uint32_t m_stopTime = 0;              // +0x34
+    std::uint32_t m_offset = 0;                // +0x38
+    bool m_stopRequested = false;              // +0x3C
+    bool m_stopped = false;                    // +0x3D
 };
 
 // The path's TaxiPathNode rows: the run of rows with this path id starting at the first one the
