@@ -99,6 +99,7 @@ tools/orig-lua.sh 'SendChatMessage(".go xyz -9462 16 57 0", "SAY")'   # Lion's P
 | 21:05 | Lion's Pride Inn | 4394, 4516 | 4394 Tavern, 4516 Zone-TavernAlliance |
 | 21:05-21:08 | back in Elwynn | 4184, 2523 | 4184, 2523 |
 | 14:50 (2026-11-26) | Elwynn / inn / Elwynn | not run | 4183 ForestNormalDay, 2523 / 4394, 4516 / 4183, 2523 |
+| 06:33-06:34 (2026-12-01) | Elwynn / inn / Elwynn | index 0; 4183, 2523 / 4394, 4516 / 4183, 2523 | (the 14:50 run above) |
 
 ## Lua
 
