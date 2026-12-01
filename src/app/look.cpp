@@ -240,6 +240,18 @@ Look LookResolver::corpseLook(const object::Object& o) const {
     return look;
 }
 
+std::uint32_t LookResolver::modelFlags(std::uint32_t displayId) const {
+    if (m_creatureDisplays == nullptr || m_creatureModels == nullptr) {
+        return 0;
+    }
+    const auto display = m_creatureDisplays->find(displayId);
+    if (!display) {
+        return 0;
+    }
+    const auto model = m_creatureModels->find(display->getUInt32(db::schema::CreatureDisplayInfo::kModelId));
+    return model ? model->getUInt32(db::schema::CreatureModelData::kFlags) : 0;
+}
+
 Look LookResolver::lookOf(const object::Object& o, ItemLookup* items) const {
     switch (o.type()) {
     case net::ObjectTypeId::Player:

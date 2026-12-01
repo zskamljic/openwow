@@ -74,6 +74,20 @@ using Uniform01 = core::FunctionRef<float()>;
 // the client skips the turn: the raw matrix has [2][2] >= 1.
 [[nodiscard]] std::optional<glm::vec3> aimDirection(glm::vec3 direction, const glm::mat4& transform, float facing);
 
+// A ballistic shot at `pitch` (radians) over `delta` under `gravity` (orig: 0x0076C070). Kind::Degenerate when the
+// pitch is vertical, the horizontal distance or the gravity is ~0 (below 1e-4; nothing is written); Kind::None when no
+// speed reaches (2 (h tan(pitch) - dz) / g <= 0.01); else the launch speed, the flight time and the velocity.
+struct Ballistic {
+    enum class Kind : std::uint8_t { None, Degenerate, Solved };
+    Kind kind = Kind::None;
+    float speed = 0.0f, time = 0.0f;
+    glm::vec3 velocity{0.0f};
+};
+[[nodiscard]] Ballistic solveBallistic(float pitch, glm::vec3 delta, float gravity);
+// The flight time of a shot at `pitch` and `speed` over `delta` under `gravity` (orig: 0x0076BF80): horizontal
+// distance / horizontal speed, else (straight up or down) the time to cover dz; -1 when it never gets there.
+[[nodiscard]] float ballisticTime(float pitch, float speed, glm::vec3 delta, float gravity);
+
 // SpellVisual's MissileAttachment (+0x40) as the M2 attachment id it names (orig: the table at 0x00ADAA20 read by
 // 0x0071A7F0/0x0071A860; index 13, a mount's, is not done: nullopt), or nullopt for -1 and out of range.
 [[nodiscard]] std::optional<std::uint32_t> missileAttachmentId(std::int32_t index);

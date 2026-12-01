@@ -102,6 +102,9 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
         .castCount = cast.castCount,
         .endedCast = false,
         .castFlags = cast.castFlags,
+        .destination = std::nullopt,
+        .missileElevation = 0.0f,
+        .missileDelay = 0,
     });
 }
 
@@ -128,6 +131,11 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now, bool pet
         .castCount = cast.castCount,
         .endedCast = ended,
         .castFlags = cast.castFlags,
+        .destination = (cast.targets.mask & net::target_flag::DestLocation) != 0
+                           ? std::optional(std::array{cast.targets.dest.x, cast.targets.dest.y, cast.targets.dest.z})
+                           : std::nullopt,
+        .missileElevation = cast.missileElevation,
+        .missileDelay = cast.missileDelay,
     });
 }
 
@@ -150,6 +158,10 @@ void SpellState::castFailed(const net::CastFailed& failed, std::uint32_t now) {
         .at = now,
         .castCount = failed.castCount,
         .endedCast = ended,
+        .castFlags = 0,
+        .destination = std::nullopt,
+        .missileElevation = 0.0f,
+        .missileDelay = 0,
     });
 }
 
@@ -173,6 +185,10 @@ void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t no
         .at = now,
         .castCount = failure.castCount,
         .endedCast = true,
+        .castFlags = 0,
+        .destination = std::nullopt,
+        .missileElevation = 0.0f,
+        .missileDelay = 0,
     });
 }
 
@@ -214,6 +230,10 @@ void SpellState::castChanged(SpellEvent::Kind kind, std::uint64_t caster, std::u
         .at = now,
         .castCount = castCount,
         .endedCast = false,
+        .castFlags = 0,
+        .destination = std::nullopt,
+        .missileElevation = 0.0f,
+        .missileDelay = 0,
     });
 }
 

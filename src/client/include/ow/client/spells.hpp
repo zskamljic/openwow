@@ -89,6 +89,11 @@ struct SpellEvent {
     // orig 0x007FECC0 compares the castID and spell with CGUnit_C+0xA5C/+0xA6C).
     bool endedCast = false;
     std::uint32_t castFlags = 0; // Start, Go: the packet's cast flags (cast_flag::Pending 0x1 keeps it out of the log)
+    // Go: the target position (target_flag::DestLocation; a missile then flies to the point, orig: 0x008022D0), and
+    // the trajectory missile's pitch and delay (cast_flag::AdjustMissile).
+    std::optional<std::array<float, 3>> destination;
+    float missileElevation = 0.0f;
+    std::uint32_t missileDelay = 0;
 };
 
 // A cooldown on one of our spells. `duration` 0 means the spell's own (Spell.dbc's recovery time).

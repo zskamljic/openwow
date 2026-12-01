@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <flat_map>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ow::client {
@@ -53,8 +54,23 @@ public:
     }
     // The model alpha at `now`, 0..1 (1 for a unit not seen).
     float alpha(std::uint64_t unit, std::uint32_t now);
+    // CharProc 15 (CGUnit_C_FadeToAlphaTimed 0x0071A940): to round(opacity x factor) over fadeMs, and after fadeMs +
+    // holdMs back to the display's opacity over backMs (CGUnit_C_UpdateNameState 0x0073DAB0).
+    void timedFade(std::uint64_t unit, float factor, std::int32_t fadeMs, std::int32_t holdMs, std::int32_t backMs,
+                   std::uint32_t now);
+    // The state kits auraUpdate started (an aura's handle set) and stopped (its slot's spell went), in order, for
+    // SpellVisuals::auraKit.
+    struct KitEvent {
+        std::uint64_t unit = 0;
+        std::uint32_t spellId = 0;
+        bool applied = false;
+    };
+    [[nodiscard]] std::vector<KitEvent> takeKitEvents() { return std::exchange(m_kitEvents, {}); }
     void forget(std::uint64_t unit) { m_units.erase(unit); }
-    void clear() { m_units.clear(); }
+    void clear() {
+        m_units.clear();
+        m_kitEvents.clear();
+    }
 
 private:
     struct Node {
@@ -70,11 +86,15 @@ private:
         float opacity = 1.0f;
         ObjectFade fade;
         std::uint8_t camera = 255; // +0xCB
+        // CharProc 15's way back (+0xB28 start, +0xB2C fade + hold, +0xB30 the fade back); 0: none.
+        std::uint32_t timedStart = 0, timedUntil = 0;
+        std::int32_t timedBackMs = 0;
     };
     static void drop(Unit& u, std::uint32_t spellId);
     static void refade(Unit& u, std::uint32_t now);
 
     std::unordered_map<std::uint64_t, Unit> m_units;
+    std::vector<KitEvent> m_kitEvents;
 };
 
 } // namespace ow::app

@@ -219,6 +219,8 @@ public:
     // batch blended (the model colour and alpha a spell visual kit's CharProc 1 and 14 set, orig: 0x004E2CE0 into
     // CM2Model +0x180 and +0x178).
     void setUnitTint(UnitId id, const glm::vec4& tint);
+    // UnitAnimator::freeze for a unit (CharProc 11).
+    void freezeUnitAnimation(UnitId id, bool on, std::optional<double> atMs = std::nullopt);
     // Turns the unit's key bones 4 (SpineLow) and 6 (Head) about z by these angles (radians, counter-clockwise)
     // on top of the animation: the upper body keeping to the facing while the legs lag (UnitModelYaw), and key bone
     // 4 about y by `spinePitch` (a vehicle's pitch, UnitModelYaw::Result::spinePitch).
@@ -251,6 +253,9 @@ public:
     std::optional<glm::dvec3> unitPoint(UnitId id, const UnitPoint& point) const;
     // The unit whose pose prepare() keeps for unitPoint (our mover, whose spells leave its hands); 0 for none.
     void setTrackedUnit(UnitId id) { m_tracked = id; }
+    // The model events units' animations passed in the last prepare() (orig: 0x00830FB0 queues them for the unit's
+    // AnimEventCallback 0x00734A40); kept until the next prepare().
+    [[nodiscard]] std::span<const FiredUnitEvent> firedUnitEvents() const { return m_firedEvents; }
     // The middle of the model's collision box (header 0xBC) in the world (orig: 0x004F5DE0 in the trajectory solve).
     std::optional<glm::dvec3> unitCollisionCentre(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
@@ -441,8 +446,9 @@ private:
     mutable std::vector<GxPointLight> m_lightScratch;
     // After a unit's visit: its bones from m_boneScratch when it is the tracked one (posed), else nothing kept.
     void keepTrackedPose(UnitId id, bool posed);
-    UnitId m_tracked = 0;                  // setTrackedUnit
-    std::vector<glm::mat4> m_trackedBones; // its bones as last drawn posed (empty: bind pose)
+    UnitId m_tracked = 0;                      // setTrackedUnit
+    std::vector<FiredUnitEvent> m_firedEvents; // advanceUnitAnimations
+    std::vector<glm::mat4> m_trackedBones;     // its bones as last drawn posed (empty: bind pose)
     std::uint32_t m_boneCursor = 0;
     std::uint64_t m_frameId = 0;
     double m_lastTime = -1.0; // frame.time of the previous prepare(), seconds

@@ -9,7 +9,9 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace ow::world {
 
@@ -27,6 +29,12 @@ struct SequenceVariation {
 // and 0x00832AB0. `roll` is in [0, 0x7FFF].
 [[nodiscard]] SequenceVariation chooseSequenceVariation(const formats::M2Model& model, std::size_t sequence,
                                                         std::uint32_t roll);
+
+// A model event a unit's animation passed (M2Renderer::firedUnitEvents): the world unit and the event's id.
+struct FiredUnitEvent {
+    std::uint32_t unit = 0;
+    std::uint32_t id = 0; // "$CSL" as 0x4C534324
+};
 
 class UnitAnimator {
 public:
@@ -69,6 +77,12 @@ public:
 
     // Moves the clock on; units animate also off screen, so they stay in step.
     void advance(double dtMs);
+    // Holds the playing animation (at `atMs`, at most its length, when given) until unfrozen (orig: a kit's
+    // CharProc 11, 0x006F80B0 -> 0x00735BB0 sets the time, 0x00735DD0 stops the model).
+    void freeze(bool on, std::optional<double> atMs = std::nullopt);
+    [[nodiscard]] bool frozen() const { return m_frozen; }
+    // The ids of the model events ("$CSL" as 0x4C534324) the last advance() passed, in key order per event.
+    [[nodiscard]] std::span<const std::uint32_t> firedEvents() const { return m_fired; }
 
     [[nodiscard]] bool isPlaying() const { return m_anim.has_value(); }
     // The animation it plays (the mapped one), nullopt before the first.
@@ -91,6 +105,7 @@ public:
 private:
     void startAnimation(std::uint16_t animationId, std::size_t index, std::uint16_t variation, bool loop, float rate);
     [[nodiscard]] std::uint32_t nextVariationRoll();
+    void fireEvents(double before, double step, double duration);
 
     struct Anim {
         std::uint16_t animation = 0;
@@ -107,6 +122,8 @@ private:
     const formats::M2Model* m_model = nullptr;
     std::optional<Anim> m_anim;
     std::optional<Pending> m_pending;
+    std::vector<std::uint32_t> m_fired; // advance()'s events; cleared, not freed, each advance
+    bool m_frozen = false;
     std::uint32_t m_variationSeed = 1; // orig: MSVC rand's LCG at 0x0088B867; per-unit state, no shared RNG
 };
 

@@ -433,6 +433,9 @@ public:
     // Added to eyeHeight while we ride a mount (app::MountRig::cameraLift; orig: 0x00604E00). Not done: the client
     // eases the pivot to a new height (0x00603D30, cameraHeightSmoothSpeed); this one takes effect at once.
     void setCameraLift(float lift) noexcept { m_cameraLift = lift; }
+    // The spell kits' camera shake this frame (orig: Camera_Update 0x00606F90 adds 0x00606970's offset to the focus
+    // it hands Camera_Collide): the pivot and the whole view move by it.
+    void setCameraShake(const glm::vec3& offset) noexcept { m_cameraShake = offset; }
     [[nodiscard]] float cameraDistance() const noexcept { return m_cameraDistance; }
     void setCameraDistance(float distance) noexcept { m_cameraDistance = distance; }
     // The camera's pitch (radians, positive looks up), as the mouse sets it.
@@ -459,7 +462,8 @@ private:
     [[nodiscard]] glm::vec3 offWater(glm::vec3 eye, const glm::vec3& from, const glm::vec3& back, float distance) const;
     float m_runSpeed = kRunSpeed, m_walkSpeed = kWalkSpeed, m_backwardSpeed = kBackwardSpeed, m_turnRate = kTurnRate;
     float m_eyeHeight = 1.8f;
-    float m_cameraLift = 0.0f; // setCameraLift
+    float m_cameraLift = 0.0f;     // setCameraLift
+    glm::vec3 m_cameraShake{0.0f}; // setCameraShake
     float m_cameraDistance = 6.0f;
     std::uint8_t m_cameraFade = 255;
     // The steps of update().

@@ -103,6 +103,36 @@ TEST_CASE("aura fades: a state kit's alpha, newest first, gone with its aura") {
     CHECK(fades.alpha(kUnit, 8000) == doctest::Approx(1.0f));
 }
 
+TEST_CASE("aura fades: the state kits started and stopped, for the spell visuals") {
+    FakeCatalog catalog;
+    catalog.addAlphaSpell(44856, 0.5f);
+    AuraFades fades;
+    Slots slots;
+    put(slots, 1, 44856);
+    fades.auraUpdate(kUnit, &slots, catalog, 0, 0);
+    auto events = fades.takeKitEvents();
+    REQUIRE_EQ(events.size(), 1ul);
+    CHECK(events[0].applied);
+    CHECK_EQ(events[0].spellId, 44856u);
+    fades.auraUpdate(kUnit, &slots, catalog, 0, 10); // unchanged: nothing
+    CHECK(fades.takeKitEvents().empty());
+    fades.auraUpdate(kUnit, nullptr, catalog, 0, 20);
+    events = fades.takeKitEvents();
+    REQUIRE_EQ(events.size(), 1ul);
+    CHECK_FALSE(events[0].applied);
+}
+
+TEST_CASE("aura fades: CharProc 15's timed fade and its way back (0x0071A940, 0x0073DAB0)") {
+    AuraFades fades;
+    fades.display(kUnit, 49, 1.0f, 0, false);
+    // round(1.0 x 0.4) = 0: transparent over 500 ms, held 1000 ms, back to the display's over 500 ms.
+    fades.timedFade(kUnit, 0.4f, 500, 1000, 500, 1000);
+    CHECK(fades.alpha(kUnit, 1250) == doctest::Approx(128.0f / 255.0f));
+    CHECK(fades.alpha(kUnit, 2000) == doctest::Approx(0.0f));
+    CHECK(fades.alpha(kUnit, 2500) == doctest::Approx(0.0f)); // the way back starts here
+    CHECK(fades.alpha(kUnit, 3000) == doctest::Approx(1.0f));
+}
+
 TEST_CASE("aura fades: the display's opacity") {
     FakeCatalog catalog;
     catalog.addAlphaSpell(44856, 0.5f);

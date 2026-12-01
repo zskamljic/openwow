@@ -84,6 +84,7 @@ void AuraFades::auraUpdate(std::uint64_t unit, const std::flat_map<std::uint8_t,
             continue;
         }
         drop(u, it->second);
+        m_kitEvents.push_back({.unit = unit, .spellId = it->second, .applied = false});
         it = u.handles.erase(it);
         refade(u, now);
     }
@@ -101,6 +102,7 @@ void AuraFades::auraUpdate(std::uint64_t unit, const std::flat_map<std::uint8_t,
             continue;
         }
         u.handles.insert_or_assign(slot, spellId);
+        m_kitEvents.push_back({.unit = unit, .spellId = spellId, .applied = true});
         // The state kit (a kit of type 2 through CGUnit_C_PlaySpellVisualKit 0x00745230 -> 0x0073B140 -> 0x007265C0).
         // Not modelled: SpellVisual[1] when *0x00D3920C < 2, a kit with flag 1 held back by 0x0072AF60, and a
         // visual with a missile still in flight (it plays on impact).
@@ -138,10 +140,26 @@ void AuraFades::display(std::uint64_t unit, std::uint32_t displayId, float opaci
 
 void AuraFades::setCameraFade(std::uint64_t unit, std::uint8_t alpha) { m_units[unit].camera = alpha; }
 
+void AuraFades::timedFade(std::uint64_t unit, float factor, std::int32_t fadeMs, std::int32_t holdMs,
+                          std::int32_t backMs, std::uint32_t now) {
+    auto& u = m_units[unit];
+    // The alpha is passed as a byte from FUN_00407930(opacity x factor), an integer, read by CGObject_C_FadeAlpha as a
+    // 0..1 float: so 0 or 1.
+    const float alpha = std::round(u.opacity * factor);
+    u.timedStart = now;
+    u.timedUntil = static_cast<std::uint32_t>(fadeMs + holdMs);
+    u.timedBackMs = backMs;
+    u.fade.fadeTo(alpha, fadeMs, now);
+}
+
 float AuraFades::alpha(std::uint64_t unit, std::uint32_t now) {
     const auto it = m_units.find(unit);
     if (it == m_units.end()) {
         return 1.0f;
+    }
+    if (auto& u = it->second; u.timedStart != 0 && static_cast<std::int32_t>(now - u.timedStart - u.timedUntil) >= 0) {
+        u.fade.fadeTo(u.opacity, u.timedBackMs, now); // 0x0073DAB0: the display's opacity (vtable +0xE8) back
+        u.timedStart = 0;
     }
     // orig: 0x0071AC30: M2 alpha (+0x178) = the camera's fade byte (+0xCB, 0x00737390) times this one, times the
     // float 1/65025 (0x00A34C10).

@@ -61,6 +61,28 @@ TEST_CASE("unit animator: advance tracks time") {
     CHECK(animator.rate() == 1.0f);
 }
 
+TEST_CASE("unit animator: model events fire when the sequence's time passes their keys (0x00830FB0)") {
+    auto model = makeTestModel();
+    // An event keyed at 900 ms of Walk (sequence 1, 800 ms long: never), at 100 ms of Stand (sequence 0, 1000 ms).
+    M2Event e;
+    e.id = 0x4C534324;
+    e.times = {{100}, {900}};
+    model.events.push_back(e);
+    UnitAnimator animator(model);
+    REQUIRE(animator.setAnimation(0, true));
+    animator.advance(100.0); // (0, 100]: fires
+    CHECK(animator.firedEvents().size() == 1);
+    animator.advance(500.0);
+    CHECK(animator.firedEvents().empty());
+    animator.advance(500.0); // 600 -> 1100 wraps past 1000 + 100
+    CHECK(animator.firedEvents().size() == 1);
+    animator.advance(2000.0); // two whole loops: twice
+    CHECK(animator.firedEvents().size() == 2);
+    REQUIRE(animator.setAnimation(4, true));
+    animator.advance(800.0);
+    CHECK(animator.firedEvents().empty()); // a key past the sequence's end never fires
+}
+
 TEST_CASE("unit animator: same id updates loop and rate only") {
     const auto model = makeTestModel();
     UnitAnimator animator(model);

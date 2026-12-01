@@ -207,6 +207,14 @@ struct CameraShakes {
     static constexpr std::uint32_t kRecordSize = 32;
 
     static constexpr std::uint32_t kId = 0;
+    // orig: 0x00606410 hands these to 0x00606330 (docs/re/spell-visuals.md "Camera shakes").
+    static constexpr std::uint32_t kShakeType = 4;    // 0 sine, 1 decaying sine
+    static constexpr std::uint32_t kDirection = 8;    // 0 along the facing, 1 across it, 2 up
+    static constexpr std::uint32_t kAmplitude = 12;   // float, x 1/36 (0x00A3F854)
+    static constexpr std::uint32_t kFrequency = 16;   // float, Hz
+    static constexpr std::uint32_t kDuration = 20;    // float, seconds
+    static constexpr std::uint32_t kPhase = 24;       // float, seconds
+    static constexpr std::uint32_t kCoefficient = 28; // float, the decay
 };
 
 /// Cfg_Categories.dbc — 37 records, 21 fields, 84 bytes/record.
@@ -2255,6 +2263,7 @@ struct SpellEffectCameraShakes {
     static constexpr std::uint32_t kRecordSize = 16;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kCameraShake0 = 4; // three CameraShakes ids (orig: 0x007FA620)
 };
 
 /// SpellFocusObject.dbc — 379 records, 18 fields, 72 bytes/record.
@@ -2349,6 +2358,10 @@ struct SpellMissileMotion {
     static constexpr std::uint32_t kRecordSize = 20;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4;       // string
+    static constexpr std::uint32_t kScriptBody = 8; // string: Lua (spell_visuals.md "Missiles")
+    static constexpr std::uint32_t kFlags = 12;
+    static constexpr std::uint32_t kMissileCount = 16; // copies of the missile (orig: 0x00733E20 reads +0x10)
 };
 
 /// SpellRadius.dbc — 58 records, 4 fields, 16 bytes/record.

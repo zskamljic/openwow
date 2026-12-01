@@ -1040,7 +1040,7 @@ Camera PlayerController::camera(const CollisionFn& collide) {
     const auto ceiling = probe(glm::vec3(0.0f, 0.0f, start), glm::vec3(0.0f, 0.0f, 1.0f), rise);
     const float pivot = std::clamp(start + pulledIn(rise, ceiling, kCameraMargin, kCameraMargin), start, bound);
 
-    const glm::vec3 from(0.0f, 0.0f, pivot);
+    const glm::vec3 from = glm::vec3(0.0f, 0.0f, pivot) + m_cameraShake;
     float distance = m_cameraDistance;
     if (m_cameraDistance - kCameraNearClip > kCameraPullInMin) {
         if (const auto hit = probe(from, back, m_cameraDistance)) {

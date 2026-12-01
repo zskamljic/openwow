@@ -91,6 +91,10 @@ struct SpellCast {
     SpellTargets targets;
     std::uint32_t power = 0;       // cast_flag::PowerLeft
     std::optional<RuneList> runes; // cast_flag::RuneList
+    // GO, cast_flag::AdjustMissile: the trajectory missile's pitch and its delay in ms (orig: 0x0080E1B0 keeps them in
+    // the cast at +0x11C/+0x120; 0x00733E20 gives them to the missile with flags 0x10800).
+    float missileElevation = 0.0f;
+    std::uint32_t missileDelay = 0;
     // GO only: who it hit and who it missed (the guids are full u64s here, not packed).
     struct Miss {
         std::uint64_t guid = 0;

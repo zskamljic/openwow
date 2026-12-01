@@ -136,8 +136,17 @@ bool UnitAnimator::startPending() {
     return true;
 }
 
+void UnitAnimator::freeze(bool on, std::optional<double> atMs) {
+    m_frozen = on;
+    if (on && m_anim && atMs) {
+        m_anim->time = std::min(*atMs, static_cast<double>(duration()));
+        m_anim->blendLeft = 0.0f;
+    }
+}
+
 void UnitAnimator::advance(double dtMs) {
-    if (!m_anim.has_value()) {
+    m_fired.clear();
+    if (!m_anim.has_value() || m_frozen) {
         return;
     }
     auto& a = *m_anim;
@@ -157,10 +166,45 @@ void UnitAnimator::advance(double dtMs) {
             time = std::min(time, d);
         }
     };
+    const double before = a.time;
     step(a.time, a.sequence, a.loop);
+    fireEvents(before, dtMs * a.rate, durationFor(a.sequence));
     if (a.blendLeft > 0.0f) {
         step(a.fromTime, a.fromSequence, true);
         a.blendLeft = std::max(0.0f, a.blendLeft - static_cast<float>(dtMs));
+    }
+}
+
+// orig: 0x00830FB0 - an event fires when the playing sequence's time passes one of its keys: key + n * duration in
+// (before, before + step], over every loop period the step spans; an event on a global sequence uses key array 0.
+// Only the primary animation's events: the client filters an animation slot other than 0 by bone (not done, the
+// units here play one slot).
+void UnitAnimator::fireEvents(double before, double step, double duration) {
+    if (m_model == nullptr || step <= 0.0 || !m_anim) {
+        return;
+    }
+    const double after = before + step;
+    for (const auto& e : m_model->events) {
+        const std::size_t keysAt = e.globalSequence != -1 ? 0 : m_anim->sequence;
+        if (keysAt >= e.times.size()) {
+            continue;
+        }
+        const bool loops = m_anim->loop && duration > 0.0;
+        for (const auto key : e.times[keysAt]) {
+            // Loop period n holds the key at key + n * duration; a sequence that does not loop has only period 0.
+            for (std::uint32_t n = 0;; ++n) {
+                const double t = key + (n * duration);
+                if (t > after) {
+                    break;
+                }
+                if (t > before) {
+                    m_fired.push_back(e.id);
+                }
+                if (!loops) {
+                    break;
+                }
+            }
+        }
     }
 }
 

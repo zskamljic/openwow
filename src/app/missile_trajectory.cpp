@@ -134,6 +134,56 @@ Trajectory solveTrajectory(const SpellMissile& m, const TrajectoryCaster& caster
     return out;
 }
 
+namespace {
+constexpr float kTiny = 1e-4f;        // kParticleMinScale 0x009E8CD0
+constexpr float kLeastSquare = 0.01f; // kOneHundredth 0x009F1968
+} // namespace
+
+Ballistic solveBallistic(float pitch, glm::vec3 delta, float gravity) {
+    const float c = std::cos(pitch);
+    const float s = std::sin(pitch);
+    const float h = std::hypot(delta.x, delta.y);
+    if (std::abs(c) < kTiny || std::abs(h) < kTiny || std::abs(gravity) < kTiny) {
+        return {.kind = Ballistic::Kind::Degenerate};
+    }
+    // The time t from z(t) = h tan(pitch) - g t^2 / 2 = dz at the horizontal distance.
+    const float square = 2.0f * (h * s / c - delta.z) / gravity;
+    if (square <= kLeastSquare) {
+        return {};
+    }
+    const float time = std::sqrt(square);
+    const float speed = h / time / c;
+    return {
+        .kind = Ballistic::Kind::Solved,
+        .speed = speed,
+        .time = time,
+        .velocity = glm::vec3(speed * delta.x / h * c, speed / h * c * delta.y, s * speed),
+    };
+}
+
+float ballisticTime(float pitch, float speed, glm::vec3 delta, float gravity) {
+    const float c = std::cos(pitch);
+    if (c * speed > kTiny) {
+        return std::hypot(delta.x, delta.y) / (c * speed);
+    }
+    if (speed > kTiny && std::abs(gravity) <= kTiny) {
+        return std::abs(delta.z) / speed;
+    }
+    if (speed <= kTiny && std::abs(gravity) <= kTiny) {
+        return -1.0f;
+    }
+    // dz = v t - g t^2 / 2 with v the vertical speed: the root that is not negative, the smaller if both.
+    const float v = std::sin(pitch) * speed;
+    const float disc = v * v - 2.0f * delta.z * gravity;
+    if (disc < 0.0f) {
+        return -1.0f;
+    }
+    const float root = std::sqrt(disc);
+    const float a = (root - v) * (-1.0f / gravity);
+    const float b = (-v - root) * (-1.0f / gravity);
+    return (a >= 0.0f && (b < 0.0f || a < b)) ? a : b;
+}
+
 std::optional<std::uint32_t> missileAttachmentId(std::int32_t index) {
     // 0x00ADAA20: SpellVisual's attachment index -> M2 attachment id.
     constexpr std::array<std::uint32_t, 13> kIds{

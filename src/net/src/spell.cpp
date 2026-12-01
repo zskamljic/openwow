@@ -380,7 +380,8 @@ std::expected<SpellCast, std::string> parseSpellGo(std::span<const std::uint8_t>
         out.runes = readRunes(r);
     }
     if ((out.castFlags & cast_flag::AdjustMissile) != 0u) {
-        r.skip(8);
+        out.missileElevation = r.getOr<float>(0.0f);
+        out.missileDelay = r.getOr<std::uint32_t>(0);
     }
     if ((out.castFlags & cast_flag::Projectile) != 0u) {
         r.skip(8);

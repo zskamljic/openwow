@@ -476,6 +476,38 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
     }
 }
 
+bool ObjectPresenter::kitSheathe(std::uint64_t guid) {
+    // The model's CreatureModelData flag 0x10 (0x00717A20's row): only creature displays have it (3.3.5a: 39 models,
+    // none a character's; DemonForm the one with flag 4 too, and it is drawn as a creature look).
+    const auto shown = m_shown.find(guid);
+    const Look* look = m_self.known ? &m_self.look : nullptr;
+    if (shown != m_shown.end()) {
+        look = &shown->second.look;
+    }
+    if (look != nullptr && look->kind == Look::Kind::Creature && (m_looks.modelFlags(look->displayId) & 0x10) != 0) {
+        return false;
+    }
+    m_kitSheathe.insert(guid);
+    return true;
+}
+
+bool ObjectPresenter::applyKitSheath(const object::Object& o, Look& look) {
+    const auto bytes2 = o.u32(net::uf::UNIT_FIELD_BYTES_2);
+    if (m_kitSheathe.erase(o.guid()) != 0) {
+        m_kitSheathed[o.guid()] = bytes2;
+    }
+    const auto it = m_kitSheathed.find(o.guid());
+    if (it == m_kitSheathed.end()) {
+        return false;
+    }
+    if (it->second != bytes2) { // the server's sheath again (its field callback 0x00737AA0)
+        m_kitSheathed.erase(it);
+        return false;
+    }
+    look.sheathState = 0;
+    return true;
+}
+
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
                            std::uint32_t now, const client::AttackTargets& attacks, client::Session* session) {
     m_session = session;
@@ -506,11 +538,12 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     auto [it, inserted] = m_shown.try_emplace(o.guid());
     Shown& shown = it->second;
     shown.seen = true;
-    // The look is read from the update fields, so only after they changed.
-    if (inserted || shown.valuesVersion != o.valuesVersion()) {
+    // The look is read from the update fields, so only after they changed (or a kit put the weapons away).
+    if (inserted || shown.valuesVersion != o.valuesVersion() || m_kitSheathe.contains(o.guid())) {
         shown.valuesVersion = o.valuesVersion();
         const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
         auto look = m_session != nullptr ? m_looks.of(o, item) : m_looks.of(o);
+        applyKitSheath(o, look);
         if (!inserted) {
             LookResolver::keepAppliedItems(look, shown.look);
         }
@@ -609,10 +642,11 @@ std::optional<ObjectPresenter::SelfModel> ObjectPresenter::syncSelf(const object
     // orig: 0x00716860 (UNIT_FIELD_DISPLAYID's callback) -> CGUnit_C vtable +0x1C (0x0073E410), which rebuilds the
     // model when 0x0072A480 says the display's record, model or sound differ. Read, as syncObject, only after the
     // fields changed.
-    if (first || m_self.valuesVersion != self.valuesVersion()) {
+    if (first || m_self.valuesVersion != self.valuesVersion() || m_kitSheathe.contains(self.guid())) {
         m_self.valuesVersion = self.valuesVersion();
         const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
         auto look = m_session != nullptr ? m_looks.of(self, item) : m_looks.of(self);
+        applyKitSheath(self, look);
         bool same = false;
         if (first) {
             same = LookResolver::drawsAsBuilt(look, built);
@@ -802,11 +836,13 @@ void ObjectPresenter::fadeUnit(const object::Object& o, const object::ObjectMana
         m_fades.display(o.guid(), displayId, opacity, now, fadesIn(o, objects));
     }
     const float alpha = m_fades.alpha(o.guid(), now);
-    if (unit == 0 || (unit == tint.unit && alpha == tint.alpha)) {
+    // The model's colour: a kit's CharProc 13 flash or CharProc 1 colour (0x00720DB0 into CM2Model +0x180).
+    const glm::vec3 color = m_spells.unitColor(o.guid(), now);
+    if (unit == 0 || (unit == tint.unit && alpha == tint.alpha && color == tint.color)) {
         return;
     }
-    world.setUnitTint(unit, glm::vec4(1.0f, 1.0f, 1.0f, alpha));
-    tint = Tint{.unit = unit, .alpha = alpha};
+    world.setUnitTint(unit, glm::vec4(color, alpha));
+    tint = Tint{.unit = unit, .alpha = alpha, .color = color};
 }
 
 void ObjectPresenter::fadeUnits(const client::Session& session, world::World& world, std::uint32_t playerUnit,
@@ -817,6 +853,26 @@ void ObjectPresenter::fadeUnits(const client::Session& session, world::World& wo
     const auto vision = self != nullptr ? self->byte(uf::PLAYER_FIELD_BYTES2, 3) : std::uint8_t{0};
     for (const auto guid : session.auraUpdates()) {
         m_fades.auraUpdate(guid, session.spells().aurasOf(guid), m_catalog, vision, now);
+    }
+    // The state kits the auras started and stopped, and each unit's channel kit (UNIT_CHANNEL_SPELL's callback,
+    // 0x0072BC70), drawn by the spell visuals.
+    WorldModelHost host{world};
+    const auto unitOfGuid = [&](std::uint64_t guid) {
+        return guid == session.playerGuid() ? playerUnit : unitOf(guid);
+    };
+    for (const auto& e : m_fades.takeKitEvents()) {
+        m_spells.auraKit(e.unit, e.spellId, e.applied, host, unitOfGuid, now);
+    }
+    const auto channel = [&](const object::Object& o) {
+        m_spells.channelKit(o.guid(), o.u32(uf::UNIT_CHANNEL_SPELL), host, unitOfGuid, now);
+    };
+    if (self != nullptr) {
+        channel(*self);
+    }
+    for (const auto& [guid, shown] : m_shown) {
+        if (const auto* o = session.objects().find(guid); o != nullptr && object::isUnit(*o)) {
+            channel(*o);
+        }
     }
     if (self != nullptr) {
         // 0x004F8660: the camera's fade goes to the unit it looks at, which is us; in a vehicle (a unit carrying us,
@@ -1062,7 +1118,8 @@ void publishAnimationState(const client::Session& session, const world::World& w
 
 } // namespace
 
-void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book) {
+void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book,
+                   const world::Camera& camera) {
     namespace uf = net::uf;
     auto* player = scene.player();
     auto* world = scene.world();
@@ -1145,6 +1202,11 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     objects.spells().update(
         session.spellEvents(), host, [&](std::uint64_t guid) { return session.spells().castOf(guid) != nullptr; },
         [&](std::uint64_t guid) { return guid == me ? scene.playerUnit() : objects.unitOf(guid); }, session.now());
+    // A kit's CharProc 6 tints the world's light (DayNight_UpdateLight 0x007F3230).
+    world->setLightOverride(objects.spells().lightOverride(session.now()));
+    // The kits' camera shakes, weighed from this frame's eye and the player's facing, for the next frame's camera
+    // (the client's Camera_Update runs 0x00606970 before Camera_Collide; our spells update after the camera).
+    player->setCameraShake(objects.spells().cameraShake(camera.position, player->orientation(), session.now()));
     objects.startEmotes(session.takeEmotes(), session, *player, *world, scene.playerUnit());
     const auto emote = objects.selfEmote(*player, world->unitAnimationFinished(scene.playerUnit()));
     if (const auto spell = objects.spells().animationOf(me, session.now())) {

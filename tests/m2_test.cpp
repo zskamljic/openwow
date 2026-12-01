@@ -6,6 +6,7 @@
 #include "ow/world/m2.hpp" // detail::passOf
 #include "ow/world/m2_animation.hpp"
 #include "ow/world/model_prep.hpp" // skinVertices
+#include "ow/world/unit_animator.hpp"
 
 #include <doctest/doctest.h>
 
@@ -145,6 +146,25 @@ TEST_CASE("m2: external .anim sequences of HumanMale" * doctest::skip(!ow::test:
     REQUIRE(m->findCamera(1) != nullptr);
     CHECK(m->findCamera(1)->type == 1);
     CHECK(m->findCamera(7) == nullptr);
+
+    // The model events' key times (T-0150): SpellCastDirected (53, sequence 76, 1000 ms) fires $CSL at 200 ms, where
+    // the missile leaves the left hand (decoded by hand with struct.unpack from the event's M2TrackBase at +24).
+    const auto* csl = m->findEvent(0x4C534324);
+    REQUIRE(csl != nullptr);
+    CHECK(csl->globalSequence == -1);
+    REQUIRE(csl->times.size() == m->sequences.size());
+    CHECK(m->sequences[76].id == 53);
+    CHECK(csl->times[76] == std::vector<std::uint32_t>{200});
+    {
+        ow::world::UnitAnimator animator(*m);
+        REQUIRE(animator.setAnimation(53, false));
+        animator.advance(150.0);
+        CHECK(animator.firedEvents().empty());
+        animator.advance(100.0);
+        CHECK(std::ranges::contains(animator.firedEvents(), 0x4C534324u));
+        animator.advance(100.0);
+        CHECK_FALSE(std::ranges::contains(animator.firedEvents(), 0x4C534324u));
+    }
 
     // Walk (4) is in the .m2; EmoteBow (66) lives in HumanMale0066-00.anim: no keys until it is loaded.
     REQUIRE(m->findSequence(4).has_value());

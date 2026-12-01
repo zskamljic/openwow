@@ -46,6 +46,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <expected>
 #include <filesystem>
@@ -482,7 +483,8 @@ std::expected<void, std::string> stepWorld(const ow::app::Frame& f, const ow::ap
         wheel = 0.0f;
         if (session != nullptr) {
             phases.time(FramePhases::Phase::Publish, [&] {
-                ow::app::publishPlayer(*session, scene, presenter, hud != nullptr ? &hud->spellBar().book() : nullptr);
+                ow::app::publishPlayer(*session, scene, presenter, hud != nullptr ? &hud->spellBar().book() : nullptr,
+                                       camera);
             });
         }
         if ((session != nullptr) && (hud != nullptr)) {
@@ -1073,7 +1075,19 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
     ow::sound::SoundSystem sound(fs, db, config.cvars());
     ow::app::SoundFeed soundFeed;
     // Spell kits play their SoundId through the same sound system (T-0150).
-    presenter.spells().setKitSound([&sound](std::uint32_t id) { sound.playGameKit(id); });
+    // violenceLevel's callback (0x007F39B0): String_ToInt (0 for a value that is not a number), at least 0.
+    if (const auto* level = config.cvars().find("violenceLevel")) {
+        int value = 0;
+        const auto text = level->value();
+        if (std::from_chars(std::to_address(text.begin()), std::to_address(text.end()), value).ec != std::errc{}) {
+            value = 0;
+        }
+        presenter.visualCatalog().setVisualLevel(std::max(value, 0));
+    }
+    presenter.spells().setKitSound([&sound](std::uint32_t id) { return sound.playGameKit(id).value; },
+                                   [&sound](std::uint32_t voice, float seconds) {
+                                       sound.mixer().stop(ow::sound::VoiceId{.value = voice}, seconds);
+                                   });
 
     std::unique_ptr<ow::app::GlueScreen> glue; // the login and character screens: FrameLoop starts them on frame 1
 

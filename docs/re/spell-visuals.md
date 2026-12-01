@@ -77,6 +77,107 @@ which is what ours did before T-0126.
   (`SpellVisual +0x2C`) is a separate item: `Spell_C_HandleSpellGo` `0x0080E1B0` and
   `Unit_GetMissileCastPoint` `0x00720BF0` read other fields, but no playback site for `+0x2C` was identified.
 
+## Missiles (`CMissile`, Missile_C.cpp, T-0150)
+
+**Queued, then released by the cast animation.** `Spell_C_HandleSpellGo` `0x0080E1B0` calls `0x00733E20` per unit
+hit: it builds a `CMissile` (`0x00702B10`) on the caster's queue (`CGUnit_C+0x9EC`, queued at `+0x9E8`):
+
+- model: SpellVisual MissileModel (+0x20) through SpellVisualEffectName (scale at +0x10); -1/-2/-3 the caster's
+  weapon models (`0x00732400(0/1/2)`), -4/-5 `0x00732100`, 0 an item display; none: `Spells\ErrorCube.mdx`. Alpha 0
+  while the caster's animation has behaviour 0x31/0x6A/0x6E.
+- speed: Spell.dbc's; destination attachment `g_missileAttachmentIds[MissileDestinationAttachment (+0x28)]`
+  (the raw value when SpellVisual flags (+0x34) & 0x200); MissileImpactOffset (+0x74, y negated) beside it.
+- follow ground: FollowGroundHeight/DropSpeed/Approach (+0x44/+0x48/+0x4C) × 0.001 (height at least 0.25, drop
+  speed at least 0.01, approach held to 0..1), FollowGroundFlags (+0x50) (bit 1 sets missile flags 0x7800).
+- MissileMotion (+0x54): flags 0x3800, its script compiled (`0x006FF0A0`), and MissileCount copies
+  (`0x00702B60`, SpellMissileMotion +0x10, index and count kept per copy).
+- SpellVisual flags & 4: released at once.
+
+The unit tick `0x00734390` releases the queue (`0x0072DF00`): at the point the model event handler `0x00732650`
+stored (`0x00715A50`) when the animation passed `$CSL`, `$CSR` or `$CST` (the event's world position), or `$BWR`
+(attachment 0x23 with a bow animation, 0x24 with a rifle one); else 2000 ms after it was queued; else at once when
+the caster's animation (`+0xFA4`) is not a spell cast one (`0x0071DCC0`: AnimationData_IsSpellCast, behaviour 0x6B,
+0x2E or 0x31). Each missile leaves from `Unit_GetMissileCastPoint` `0x00720BF0` (MissileAttachment +0x40 with
+MissileCastOffset) when it has one, else from the given point. M2 events fire in `0x00830FB0`: when the playing
+sequence's time passes one of the event's keys (a global-sequence event uses key array 0).
+
+**Launch** (`0x007022D0`): totalDistance, three random numbers (rand1..3), the speed re-solved for the time already
+spent (`(distance / speed) - elapsed`, at most twice the speed); the missile model plays animation 0x90 (144) at a
+rate fitted to the flight; SpellVisual MissileTargetingKit (+0x58) plays on the target (kind 2) or at the
+destination (kind 7); MissileSound (+0x2C) plays at the missile (category switch 0x6E when the caster or target is
+the active player).
+
+**Flight** (`0x007015D0`, every frame): step = dt × speed towards the destination (`0x006FF6D0`: the target's
+destination attachment with the offset, or the target's position plus the offset with z + 0.75 × height × scale,
+through the unit's matrix; a moving target is led by solving the intercept with its velocity; FollowGroundFlags 1+8
+put z at the target's z + the follow height). Arrived when the remaining distance <= step: impact (`0x00703410`).
+Follow ground (flag 0x4000, `0x006FFFC0`): the step (at most 50) is swept against the world (`World_Intersect`
+0x111) up to 4 times, the missile kept FollowGroundHeight above what it hits, dropping by DropSpeed, and past
+Approach it blends towards the destination (FollowGroundFlags & 4: towards the straight-line point). The model's
+matrix (`0x00701230`): at the position, facing its travel direction (flag 0x800: from the last drawn position),
+scaled by the effect scale; with a motion script (`+0x17C != -1`) the script's outputs move the model off the
+line (`0x00700350`/`0x00700550` on the environment at 0x00ADA828). The motion progress (`0x006FFED0`) is
+1 - remaining / start distance, never decreasing.
+
+**Impact** (`0x00700700`): the model plays 0xBF (191) and is attached to the target's destination attachment
+(it sticks), the sound stops; then the impact kit plays (`0x00700E20`).
+
+**SpellMissileMotion.dbc** (204 rows): Lua bodies run per frame with `progress`, `time`, `missileIndex`,
+`missileCount`, `distanceToFirePos`, `distanceToImpactPos`, `startDistance`, `totalDistance`, `rand1..3`, `spellID`
+(table at 0x00ADA7C0) and set `transAngle`, `transMag`, `transRight`, `transUp`, `transFront`, `speedScalar`
+(0x00ADA7F4...).
+
+**Area targets** (`0x008022D0`, from SpellGo with a destination): InstantAreaKit (+0x5C) plays its BaseEffect
+(+0x14) and WorldEffect (+0x38) at the destination (`0x006F7D60`); with a missile it flies to the point (no
+target unit); without one ImpactAreaKit (+0x60) plays there after the delay.
+
+## Camera shakes (T-0150)
+
+A kit's ShakeId (+0x40) is a SpellEffectCameraShakes row (three CameraShakes ids); `0x0073B140` calls
+`SpellKit_PlayShake` `0x007FA620` with the explicit position or the unit's (vfunc +0x2C) unless its last argument
+is set. Each CameraShakes row goes to the active camera's list (`0x00606410` -> `0x00606330`, record 0x34 bytes:
+type, direction, amplitude x 1/36 (0x00A3F854), frequency, duration, phase, coefficient, position, start time).
+`Camera_Update` `0x00606F90` calls `0x00606970` with the eye (focus - forward x distance): per direction the
+strongest live shake (t = elapsed + phase < duration; none past 80 yards from the eye, x 0.7^((d - 9) / 9) past 9,
+`0x006004B0` with the CRT pow) becomes `0x005FE6C0`'s offset: sin(2 pi f t) x amplitude (type 1 x exp(-t x
+coefficient)) along the camera target's facing (`0x00717E50`, through transports), across it, or up. The offset
+is added to the focus that `Camera_Collide` gets. Ours: `SpellVisuals::cameraShake` into
+`PlayerController::setCameraShake` (the pivot), one frame late since our spells update after the camera.
+
+## Weapon effects (T-0150)
+
+The kit player's CGUnit_C vtable +0x100 call is `0x0073A6C0`: LeftWeaponEffect (+0x24) on attachment 2 and
+RightWeaponEffect (+0x28) on attachment 1, each only when the unit's CreatureModelData (`0x00717A20`) lacks flag
+0x10 (39 creature models have it), and each puts the weapons away first (`CGUnit_C_SetSheathState(0, 1, 0)`
+`0x00736D30`, from-server: no packet) unless the kit instance has flag 0x40000. The server's next
+UNIT_FIELD_BYTES_2 sets the sheath again. Ours: `ObjectPresenter::kitSheathe` / `applyKitSheath`.
+
+## Impact kits and area kits (T-0150)
+
+`0x00800D00(visual, onCaster)`: CasterImpactKit (+0x38) for the caster, TargetImpactKit (+0x3C) for any other unit,
+either falling back to ImpactKit (+0x0C). Area kits (`0x006F7D60`): a kit at a point places its BaseEffect and
+WorldEffect models there. A spell aimed at a point (`0x008022D0`) plays InstantAreaKit there at once; its missile
+flies there carrying the go's hits and on landing (`0x00700E20`) plays ImpactAreaKit there and each hit's impact
+kit (and the StateKit on a hit that has the aura); without a missile ImpactAreaKit plays at once.
+
+## Character procs (`CGUnit_C_ApplyKitCharProcs` `0x007265C0`)
+
+For each of the kit's four CharProc / CharParamZero..Three (3.3.5a use: 0 x745, 1 x335, 8 x130, 14 x93, 11 x90,
+9 x55, 12 x37, 13 x36, 7 x24, 2 x21, 17 x14, 15 x7, 6 x6, 10/3 x2-3, 16/5 x1; 2, 3, 5, 7, 9, 10 have no case):
+
+| proc | what |
+|---|---|
+| 0, 12 | an Effect_C (`0x006F8040`) and a chain/beam (`Math_TruncateToInt` 0x... -> `0x007FC950`) from the unit to its target(s) |
+| 1 | drop the unit's colour nodes of the spell (`0x007178E0`), push an Effect_C with colour param0 \| 0xFF000000 on list +0xAFC (unit +0x2BF) |
+| 6 | `0x007FA450`: a global colour (0x00D39798..) timed by the spell's cast time x param1 (+100 ms) |
+| 8 | unit +0xB34 = param0 \| (param3 << 24), +0xB38 = param2 |
+| 11 | an Effect_C (`0x006F80B0`) that plays the unit's (and its mount's) animation for param0 seconds |
+| 13 | unit +0xB10.. = {now, param0 \| 0xFF000000, param2 x 1000, param1 x 1000}: a timed colour flash |
+| 14 | the alpha node (above, "Unit alpha") |
+| 15 | `CGUnit_C_FadeToAlphaTimed(display alpha x param0, param1, 500, param3, param2)` |
+| 16 | an Effect_C (`0x006F9670`, type 0x13) from the spell's effect 6 / aura 0x4E |
+| 17 | an Effect_C (`0x006F8650`) for the item param1 (DBCache ItemStats) |
+
 ## What we do, and what is left out
 
 `SpellVisuals` plays the precast kit from `SMSG_SPELL_START` (cast time > 0) until the cast ends,
@@ -94,11 +195,18 @@ waits that long is skipped and its impact plays). `SMSG_SPELL_START` asks for al
 and its missile, so a cast-time spell has them read before it goes off. Live with Fireball: the first
 precast waited 161 ms, the first cast/impact kit 33 ms, later casts not at all.
 
-Kit `SoundID` is played through `ow::sound` (above); `MissileSound`, camera shakes, the character procs
-(glows and colour changes, `CharProc`/`CharParam*`; only CharProc 14 of state kits, below), the weapon
-effects, the state kits' models and animations, channel/area kits, missile
-arcs (`SpellMissile`/`SpellMissileMotion`), the missile's start at the hand bones (ours starts at
-the caster's chest height), and `MissileCastOffset`/`ImpactOffset`.
+Since T-0150: kit sounds; missiles as above (queued on the caster and released by its hand event, the cast
+point and offsets, the destination attachment and offset, catch-up speed, InFlight/Impact, MissileSound,
+MissileTargetingKit, SpellMissileMotion scripts and copies, follow-ground, leading a moving target, AdjustMissile
+arcs, area missiles with their hits); caster/target impact kits; Instant/ImpactArea kits; camera shakes; weapon
+effects with the weapons put away; state kits held per aura and StateDone kits; channel kits from
+UNIT_CHANNEL_SPELL; CharProcs 1, 6, 11, 13, 14 and 15; SpellVisual[1] at violenceLevel < 2. Live (2026-12-01, our
+client): Fireball's missile left on the cast animation's `$CSL` 361-450 ms after the go; `.aura 31256` held its
+state kit 6820's model on the unit and `.unaura` took it away. No player Frost Armor or Ice Armor rank has a state
+kit in 3.3.5a (only the NPC spell 31256), so the "Frost Armor ice" the ticket named does not exist for players.
+
+Left (filed): CharProcs 0/12 beams (T-0593), 8 swing trails (T-0594), 16/17 (T-0595), and the missile details
+listed in T-0596 (weapon-model missiles, targeting kits at a point, transports, InFlight rate, seat cast point).
 
 ## Unit alpha (T-0412)
 

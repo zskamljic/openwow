@@ -118,6 +118,38 @@ public:
     template <typename T> void integer(std::size_t header, M2Track<T>& t) {
         (*this)(header, t, sizeof(T), [](auto d, std::size_t o) { return core::readAt<T>(d, o); });
     }
+    // An M2TrackBase (12 bytes): u16 interpolation, i16 globalSequence, M2Array<M2Array<u32>> times; no values.
+    void timestamps(std::size_t header, std::int16_t& globalSequence, std::vector<std::vector<std::uint32_t>>& out) {
+        if (initial()) {
+            globalSequence = core::readAt<std::int16_t>(m_m2, header + 2);
+        }
+        const auto times = arrayAt(m_m2, header + 4);
+        if (!fits(m_m2, times, 8)) {
+            ++m_errors;
+            return;
+        }
+        if (initial()) {
+            out.resize(times.count);
+        }
+        const std::size_t first = m_only.value_or(0);
+        const std::size_t last = m_only ? *m_only + 1 : times.count;
+        for (std::size_t s = first; s < std::min<std::size_t>(last, times.count); ++s) {
+            const auto src = source(s);
+            if (src.empty() || s >= out.size()) {
+                continue;
+            }
+            const auto t = arrayAt(m_m2, times.offset + s * 8);
+            if (!fits(src, t, 4)) {
+                ++m_errors;
+                continue;
+            }
+            auto& keys = out[s];
+            keys.resize(t.count);
+            for (std::size_t i = 0; i < t.count; ++i) {
+                keys[i] = core::readAt<std::uint32_t>(src, t.offset + i * 4);
+            }
+        }
+    }
     void fixed16(std::size_t header, M2Track<float>& t) {
         (*this)(header, t, 2, [](auto d, std::size_t o) { return core::readAt<std::int16_t>(d, o) / 32767.0f; });
     }
@@ -383,6 +415,14 @@ std::expected<void, std::string> readAnimated(M2Model& m, std::span<const std::u
     }
     readLightsAndCameras(m, d, tracks, lights, cameras);
     readEmitters(m, d, tracks, ribbons, particles);
+    // The events' key times (readAttachments read the events themselves; 36 bytes each, the track base at +24).
+    const auto events = arrayAt(d, 0x100);
+    if (fits(d, events, 36) && events.count == m.events.size()) {
+        for (std::size_t i = 0; i < events.count; ++i) {
+            auto& e = m.events[i];
+            tracks.timestamps(events.offset + i * 36 + 24, e.globalSequence, e.times);
+        }
+    }
     if (tracks.errors() > 0) {
         return std::unexpected(std::format("{} M2 tracks out of range", tracks.errors()));
     }
@@ -570,6 +610,8 @@ void readAttachments(M2Model& m, std::span<const std::uint8_t> d) {
                 .data = core::readAt<std::uint32_t>(d, o + 4),
                 .bone = core::readAt<std::uint16_t>(d, o + 8),
                 .position = core::readVec3At<M2Vec3>(d, o + 12),
+                .globalSequence = -1,
+                .times = {},
             });
         }
     }

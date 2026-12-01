@@ -101,14 +101,18 @@ struct M2Attachment {
     M2Vec3 position{};
 };
 
-// A named point the client asks for by its four-character id (header 0x100, 36 bytes each: id, data, bone, position,
-// then an M2TrackBase we don't use): "$CSL"/"$CSR"/"$CST" where a spell leaves the left/right hand or the torso,
-// "$AIM" a vehicle's aim (orig: CM2Model 0x008275F0 finds one, 0x008317E0 places it on its bone).
+// A named point the client asks for by its four-character id (header 0x100, 36 bytes each: id, data, bone, pad,
+// position, then an M2TrackBase: interpolation, global sequence, per-sequence key times): "$CSL"/"$CSR"/"$CST" where
+// a spell leaves the left/right hand or the torso, "$AIM" a vehicle's aim (orig: CM2Model 0x008275F0 finds one,
+// 0x008317E0 places it on its bone). The key times are when the event fires while that sequence plays (orig:
+// 0x00830FB0; a global-sequence event uses sequence 0's keys).
 struct M2Event {
     std::uint32_t id = 0; // the four characters as a little-endian u32: "$CSL" is 0x4C534324
     std::uint32_t data = 0;
     std::uint16_t bone = 0;
     M2Vec3 position{};
+    std::int16_t globalSequence = -1;
+    std::vector<std::vector<std::uint32_t>> times; // per sequence (external ones filled by loadM2Anim), ms
 };
 
 // A curve over each particle's own life (the file's "fake track"): key times are fractions of the

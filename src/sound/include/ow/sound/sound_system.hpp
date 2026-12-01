@@ -85,7 +85,8 @@ public:
     // A kit from the game world (a spell kit through 0x006F7E40): SFX on no channel, with the SoundEntries
     // 0x200 loop flag deciding whether it repeats. There is no listener position yet, so the client's switch
     // to the AMBIENCE category when the listener is at the sound's source (0x006F7F56) is not made.
-    void playGameKit(std::uint32_t id);
+    // Returns the voice (none when nothing plays), for a caller that stops it again (a missile's sound, 0x00703410).
+    VoiceId playGameKit(std::uint32_t id);
     // PlaySoundFile (ScriptSound, once) and PlayMusic (ScriptMusic, looped; holds the zone music until StopMusic)
     // (0x004C9110); false when it cannot.
     bool playFile(std::string_view path, Category category);

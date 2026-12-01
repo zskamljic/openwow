@@ -875,6 +875,10 @@ std::optional<glm::dvec3> World::unitAttachmentPoint(std::uint32_t id, std::uint
 std::optional<glm::dvec3> World::unitPoint(std::uint32_t id, const UnitPoint& point) const {
     return m_m2s->unitPoint(id, point);
 }
+std::span<const FiredUnitEvent> World::firedUnitEvents() const { return m_m2s->firedUnitEvents(); }
+void World::freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) {
+    m_m2s->freezeUnitAnimation(id, on, atMs);
+}
 void World::setTrackedUnit(std::uint32_t id) {
     m_trackedUnit = id;
     m_m2s->setTrackedUnit(id);
@@ -1147,8 +1151,21 @@ LightState World::frameLight(const Camera& camera) const {
         return *m_sceneLight;
     }
     if (m_lights) {
-        return m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot, m_weatherIntensity,
-                                  m_dayCount);
+        auto light = m_lights->evaluate(m_mapId, camera.position, m_timeOfDay, m_lightParamsSlot, m_weatherIntensity,
+                                        m_dayCount);
+        if (m_lightOverride && m_lightOverride->second != 0) {
+            // CImVector_Fade: each channel += (to - it) * weight >> 8, on bytes.
+            const auto fade = [&](LightColor c) {
+                auto& v = light.colors.at(static_cast<std::size_t>(c));
+                const glm::vec3 from = glm::round(glm::clamp(v, 0.0f, 1.0f) * 255.0f);
+                const glm::vec3 to = glm::round(glm::clamp(m_lightOverride->first, 0.0f, 1.0f) * 255.0f);
+                v = (from + glm::floor((to - from) * static_cast<float>(m_lightOverride->second) / 256.0f)) / 255.0f;
+            };
+            for (const auto c : {LightColor::Fog, LightColor::Ambient, LightColor::Direct, LightColor::Sun}) {
+                fade(c);
+            }
+        }
+        return light;
     }
     LightState light;
     light.colors.fill(glm::vec3(0.6f)); // fallback: neutral daylight

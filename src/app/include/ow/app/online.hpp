@@ -25,6 +25,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 
@@ -49,7 +50,12 @@ class Scene;
 // placed by their packed rotation or transport motion.
 class ObjectPresenter {
 public:
-    explicit ObjectPresenter(const db::Database& db) : m_db(&db), m_catalog(db), m_looks(db), m_spells(m_catalog) {}
+    explicit ObjectPresenter(const db::Database& db) : m_db(&db), m_catalog(db), m_looks(db), m_spells(m_catalog) {
+        m_spells.setWeaponHands([this](std::uint64_t guid) { return kitSheathe(guid); });
+        m_spells.setTimedFade(
+            [this](std::uint64_t guid, float factor, std::int32_t fadeMs, std::int32_t holdMs, std::int32_t backMs,
+                   std::uint32_t now) { m_fades.timedFade(guid, factor, fadeMs, holdMs, backMs, now); });
+    }
     // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
     // something animate their swings; the server never sends those animations.
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
@@ -58,6 +64,8 @@ public:
     void clear() {
         m_shown.clear();
         m_spells.clear();
+        m_kitSheathe.clear();
+        m_kitSheathed.clear();
         m_fades.clear();
         m_selfTint = {};
         m_selfEmote.reset();
@@ -90,6 +98,7 @@ public:
     std::optional<std::uint16_t> selfEmote(const world::PlayerController& player, bool finished);
     // The spells' kits and animations on the units shown here (and on our own; publishPlayer).
     SpellVisuals& spells() { return m_spells; }
+    DbVisualCatalog& visualCatalog() { return m_catalog; }
     // Each unit's model alpha (AuraFades: the display's opacity and its auras' state kits), ours included. Call after
     // sync, so the units are there.
     // `cameraFade`: the camera's fade of our own unit (world::PlayerController::cameraFade, T-0420).
@@ -125,6 +134,7 @@ private:
     struct Tint {
         std::uint32_t unit = 0;
         float alpha = 1.0f;
+        glm::vec3 color{1.0f};
     };
     struct Shown {
         std::uint32_t unit = 0;   // 0: nothing drawn (no look, the model loading, or failed until the look changes)
@@ -212,6 +222,12 @@ private:
         bool handed = false; // the controller had it for a frame
     };
 
+    // A kit's weapon effect (orig: 0x0073A6C0): false when the unit's model takes none (CreatureModelData flag 0x10);
+    // else it puts the weapons away (CGUnit_C_SetSheathState(0, fromServer) 0x00736D30: no packet) on the next sync.
+    bool kitSheathe(std::uint64_t guid);
+    // The sheath a kit forced, kept on `look` until UNIT_FIELD_BYTES_2 next changes; true when the look was forced.
+    bool applyKitSheath(const object::Object& o, Look& look);
+
     const db::Database* m_db; // never null
     client::Session* m_session =
         nullptr; // during sync(): transports ask it for their gameobject records, players for their items
@@ -225,6 +241,8 @@ private:
     std::uint8_t m_selfCameraFade = 255;              // the last camera fade of our unit, for the log
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
     std::optional<SelfEmote> m_selfEmote;
+    std::unordered_set<std::uint64_t> m_kitSheathe;                 // asked by kitSheathe, applied at the sync
+    std::unordered_map<std::uint64_t, std::uint32_t> m_kitSheathed; // guid -> its UNIT_FIELD_BYTES_2 then
     // syncSelf's: the look our unit has (or is loading), from which update fields, and the model being loaded.
     struct SelfLook {
         bool known = false; // `look` is set: the scene's built look until our fields were first read
@@ -246,7 +264,9 @@ std::expected<void, std::string> applyServer(client::Session& session, Scene& sc
 
 // ...and after it moved: sends our movement and shows everyone else. `book` (null without one) finds the
 // spells of our auras, for the screen effect an aura gives (playerScreenEffect).
-void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book);
+// `camera`: this frame's, whose eye weighs the spell kits' camera shakes for the next frame.
+void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book,
+                   const world::Camera& camera);
 
 // Debug status line (objects, packets, other players' estimated positions).
 void logOnlineStatus(const client::Session& session, const ObjectPresenter& objects);

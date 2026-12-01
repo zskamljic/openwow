@@ -18,6 +18,7 @@
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/spell_shadow.hpp"
 #include "ow/world/textures.hpp"
+#include "ow/world/unit_animator.hpp"
 #include "ow/world/vehicle_seat.hpp"
 
 #include <glm/glm.hpp>
@@ -239,6 +240,11 @@ public:
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const;          // M2Renderer::unitAnimationFinished
     std::uint32_t unitAnimationBehavior(std::uint32_t id) const; // M2Renderer::unitAnimationBehavior
+    void freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs = std::nullopt); // M2Renderer's
+    // A spell kit's CharProc 6 (orig: 0x007FA450 -> 0x007EE300 into 0x00D38B50/51, read by DayNight_UpdateLight
+    // 0x007F3230): the fog, ambient, direct and sun colours each faded towards `color` by `weight` (0..255, as
+    // CImVector_Fade 0x006ACC50 does) after the light is evaluated. nullopt: none.
+    void setLightOverride(const std::optional<std::pair<glm::vec3, std::uint8_t>>& o) { m_lightOverride = o; }
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.
     bool unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const;
     // The melee swing animations for this unit. With a player's `equipment`, the client's weapon rules
@@ -263,6 +269,8 @@ public:
     std::optional<glm::dvec3> unitPoint(std::uint32_t id, const UnitPoint& point) const;
     void setTrackedUnit(std::uint32_t id);
     [[nodiscard]] std::uint32_t trackedUnit() const { return m_trackedUnit; }
+    // The model events the units' animations passed last frame (M2Renderer::firedUnitEvents).
+    [[nodiscard]] std::span<const FiredUnitEvent> firedUnitEvents() const;
     // The middle of the unit model's collision box (M2Renderer::unitCollisionCentre).
     std::optional<glm::dvec3> unitCollisionCentre(std::uint32_t id) const;
     // Spell effects (T-0126): a model on its own (a missile, a world effect), placed with
@@ -418,6 +426,7 @@ private:
     std::vector<GxPointLight> m_lightCandidates;                         // both sets, for nearestPointLights
     LightState m_drawnLight;                                             // drawnLight
     std::optional<std::size_t> m_lightParamsSlot;                        // setLightParamsSlot
+    std::optional<std::pair<glm::vec3, std::uint8_t>> m_lightOverride;   // setLightOverride
     float m_weatherIntensity = 0.0f;                                     // setWeatherIntensity
     std::optional<FogOverride> m_fogOverride;                            // setFogOverride
     std::array<std::optional<ModelLight>, kUnitLightSlots> m_unitLights; // setUnitLight

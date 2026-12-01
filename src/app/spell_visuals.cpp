@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <iterator>
+#include <numbers>
 
 namespace ow::app {
 
@@ -62,6 +63,53 @@ std::string DbVisualCatalog::effectModel(std::uint32_t effectNameId) const {
     return row ? std::string(row->getString(schema::SpellVisualEffectName::kFileName)) : std::string{};
 }
 
+// The missile's fields of a SpellVisual row (orig: 0x00733E20 and 0x008022D0 read them into the CMissile).
+void DbVisualCatalog::readMissile(SpellVisualData& v, const db::RecordView& row) const {
+    using V = schema::SpellVisual;
+    // orig: 0x00733E20 and 0x008022D0 read the missile's fields into the CMissile. A MissileModel below 0 is one of
+    // the caster's weapons (0x00732400 / 0x00732100: thrown weapons and the like), not drawn by us yet.
+    if (row.getUInt32(V::kHasMissile) != 0) {
+        const auto effect = row.getUInt32(V::kMissileModel);
+        v.missileModel = effectModel(effect);
+        if (const auto names = m_db.table<schema::SpellVisualEffectName>()) {
+            if (const auto e = names->get().find(effect)) {
+                v.missileScale = e->getFloat(schema::SpellVisualEffectName::kScale);
+            }
+        }
+    }
+    v.flags = row.getUInt32(V::kFlags);
+    v.missileSound = row.getUInt32(V::kMissileSound);
+    v.missileTargetingKit = row.getUInt32(V::kMissileTargetingKit);
+    v.missileAttachment = row.getInt32(V::kMissileAttachment);
+    v.missileDestinationAttachment = row.getInt32(V::kMissileDestinationAttachment);
+    const auto vec = [&](std::uint32_t at) {
+        return glm::vec3(row.getFloat(at), row.getFloat(at + 4), row.getFloat(at + 8));
+    };
+    v.missileCastOffset = vec(V::kMissileCastOffset);
+    v.missileImpactOffset = vec(V::kMissileImpactOffset);
+    // orig: 0x00733E20: the follow-ground fields are thousandths; the height at least 0.25, the drop speed at least
+    // 0.01, the approach held to 0..1.
+    constexpr float kThousandth = 0.001f;
+    v.followGroundHeight =
+        std::max(0.25f, static_cast<float>(row.getInt32(V::kMissileFollowGroundHeight)) * kThousandth);
+    v.followGroundDropSpeed =
+        std::max(0.01f, static_cast<float>(row.getInt32(V::kMissileFollowGroundDropSpeed)) * kThousandth);
+    v.followGroundApproach =
+        std::clamp(static_cast<float>(row.getInt32(V::kMissileFollowGroundApproach)) * kThousandth, 0.0f, 1.0f);
+    v.followGroundFlags = row.getUInt32(V::kMissileFollowGroundFlags);
+    if (const auto motion = row.getUInt32(V::kMissileMotion); motion != 0) {
+        if (const auto motions = m_db.table<schema::SpellMissileMotion>()) {
+            if (const auto m = motions->get().find(motion)) {
+                using M = schema::SpellMissileMotion;
+                v.motionId = motion;
+                v.motionScript = std::string(m->getString(M::kScriptBody));
+                v.missileCount =
+                    std::max<std::uint32_t>(1, static_cast<std::uint32_t>(std::max(0, m->getInt32(M::kMissileCount))));
+            }
+        }
+    }
+}
+
 const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     if (const auto it = m_visuals.find(spellId); it != m_visuals.end()) {
         return it->second ? &*it->second : nullptr;
@@ -78,7 +126,11 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     if (!spell) {
         return nullptr;
     }
-    const auto row = visuals->find(spell->getUInt32(schema::Spell::kSpellVisual0));
+    auto visualId = spell->getUInt32(schema::Spell::kSpellVisual0);
+    if (const auto second = spell->getUInt32(schema::Spell::kSpellVisual0 + 4); m_visualLevel < 2 && second != 0) {
+        visualId = second; // orig: Spell_GetVisual 0x007FA290
+    }
+    const auto row = visuals->find(visualId);
     if (!row) {
         return nullptr;
     }
@@ -87,7 +139,18 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     v.precastKit = row->getUInt32(V::kPrecastKit);
     v.castKit = row->getUInt32(V::kCastKit);
     v.impactKit = row->getUInt32(V::kImpactKit);
+    v.casterImpactKit = row->getUInt32(V::kCasterImpactKit);
+    v.targetImpactKit = row->getUInt32(V::kTargetImpactKit);
+    v.instantAreaKit = row->getUInt32(V::kInstantAreaKit);
+    v.impactAreaKit = row->getUInt32(V::kImpactAreaKit);
     v.stateKit = row->getUInt32(V::kStateKit);
+    v.stateDoneKit = row->getUInt32(V::kStateDoneKit);
+    v.channelKit = row->getUInt32(V::kChannelKit);
+    if (const auto times = m_db.table<schema::SpellCastTimes>()) {
+        if (const auto t = times->get().find(spell->getUInt32(schema::Spell::kCastingTimeIndex))) {
+            v.castTimeMs = static_cast<std::uint32_t>(std::max(0, t->getInt32(schema::SpellCastTimes::kBase)));
+        }
+    }
     // orig: 0x007FE3E0
     using S = schema::Spell;
     if (const auto vision = spell->getUInt32(S::kRequiredAuraVision); vision > 0) {
@@ -105,10 +168,17 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
             v.auraVisionMask |= 0x40u;
         }
     }
-    if (row->getUInt32(V::kHasMissile) != 0) {
-        v.missileModel = effectModel(row->getUInt32(V::kMissileModel));
-    }
+    readMissile(v, *row);
     v.speed = spell->getFloat(schema::Spell::kSpeed);
+    if (const auto missiles = m_db.table<schema::SpellMissile>()) {
+        if (const auto r = missiles->get().find(spell->getUInt32(schema::Spell::kSpellMissileId))) {
+            using M = schema::SpellMissile;
+            v.hasMissileRow = true;
+            v.missileGravity = r->getFloat(M::kGravity);
+            v.missileSpeedMin = r->getFloat(M::kSpeedMin);
+            v.missileSpeedMax = r->getFloat(M::kSpeedMax);
+        }
+    }
     slot = std::move(v);
     return &*slot;
 }
@@ -139,11 +209,30 @@ const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
         }
     }
     k.worldEffect = effectModel(row->getUInt32(schema::SpellVisualKit::kWorldEffect));
+    k.baseEffect = effectModel(row->getUInt32(schema::SpellVisualKit::kBaseEffect));
+    constexpr std::uint32_t kLeftHand = 2; // 0x0073A6C0's attachment ids
+    constexpr std::uint32_t kRightHand = 1;
+    for (const auto& [field, attachment] : {
+             std::pair{schema::SpellVisualKit::kLeftWeaponEffect, kLeftHand},
+             std::pair{schema::SpellVisualKit::kRightWeaponEffect, kRightHand},
+         }) {
+        if (auto model = effectModel(row->getUInt32(field)); !model.empty()) {
+            k.weaponEffects.emplace_back(attachment, std::move(model));
+        }
+    }
     k.soundId = row->getUInt32(schema::SpellVisualKit::kSoundId);
+    k.shakeId = row->getUInt32(schema::SpellVisualKit::kShakeId);
     constexpr std::uint32_t kProcColor = 1;
     constexpr std::uint32_t kProcAlpha = 14;
     constexpr std::uint32_t kProcs = 4;
     for (std::uint32_t i = 0; i < kProcs; ++i) {
+        using K = schema::SpellVisualKit;
+        SpellKitData::Proc kitProc;
+        kitProc.type = row->getUInt32(K::kCharProc0 + (i * 4));
+        for (std::uint32_t j = 0; j < 4; ++j) {
+            kitProc.param.at(j) = row->getFloat(K::kCharParamZero0 + (j * 16) + (i * 4));
+        }
+        k.procs.push_back(kitProc);
         const auto proc = row->getUInt32(schema::SpellVisualKit::kCharProc0 + (i * 4));
         const float param = row->getFloat(schema::SpellVisualKit::kCharParamZero0 + (i * 4));
         if (proc == kProcColor) {
@@ -162,6 +251,42 @@ const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
     return &*slot;
 }
 
+std::span<const CameraShake> DbVisualCatalog::shakesOf(std::uint32_t effectShakesId) {
+    if (effectShakesId == 0) {
+        return {};
+    }
+    if (const auto it = m_shakes.find(effectShakesId); it != m_shakes.end()) {
+        return it->second;
+    }
+    auto& out = m_shakes[effectShakesId];
+    const auto tables = m_db.tables<schema::SpellEffectCameraShakes, schema::CameraShakes>();
+    if (!tables) {
+        return out;
+    }
+    const auto& [effects, shakes] = *tables;
+    const auto row = effects.find(effectShakesId);
+    if (!row) {
+        return out;
+    }
+    constexpr float kAmplitudeScale = 1.0f / 36.0f; // 0x00A3F854
+    for (std::uint32_t i = 0; i < 3; ++i) {
+        using C = schema::CameraShakes;
+        const auto id = row->getUInt32(schema::SpellEffectCameraShakes::kCameraShake0 + (i * 4));
+        if (const auto c = id != 0 ? shakes.find(id) : std::nullopt) {
+            out.push_back({
+                .type = c->getUInt32(C::kShakeType),
+                .direction = c->getUInt32(C::kDirection),
+                .amplitude = c->getFloat(C::kAmplitude) * kAmplitudeScale,
+                .frequency = c->getFloat(C::kFrequency),
+                .duration = c->getFloat(C::kDuration),
+                .phase = c->getFloat(C::kPhase),
+                .coefficient = c->getFloat(C::kCoefficient),
+            });
+        }
+    }
+    return out;
+}
+
 bool WorldModelHost::modelReady(const std::string& model) { return m_world.modelReady(model); }
 
 std::uint32_t WorldModelHost::addModel(const std::string& model) { return m_world.addModel(model); }
@@ -172,8 +297,48 @@ std::uint32_t WorldModelHost::attachModel(std::uint32_t parent, std::uint32_t at
 
 void WorldModelHost::removeUnit(std::uint32_t id) { m_world.removeUnit(id); }
 
-void WorldModelHost::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation) {
-    m_world.setUnitTransform(id, position, rotation);
+void WorldModelHost::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation,
+                                      float scale) {
+    m_world.setUnitTransform(id, position, rotation, scale);
+}
+
+std::span<const world::FiredUnitEvent> WorldModelHost::firedEvents() const { return m_world.firedUnitEvents(); }
+
+std::optional<glm::dvec3> WorldModelHost::unitPoint(std::uint32_t unit, const world::UnitPoint& p) const {
+    return m_world.unitPoint(unit, p);
+}
+
+std::optional<world::UnitBounds> WorldModelHost::unitBounds(std::uint32_t unit) const {
+    return m_world.unitBounds(unit);
+}
+
+std::uint32_t WorldModelHost::unitAnimationBehavior(std::uint32_t unit) const {
+    return m_world.unitAnimationBehavior(unit);
+}
+
+std::optional<ModelHost::SegmentHit> WorldModelHost::segmentHit(const glm::dvec3& from, const glm::dvec3& to) {
+    const glm::vec3 way(to - from);
+    const float length = glm::length(way);
+    if (length <= 0.0f) {
+        return std::nullopt;
+    }
+    m_triangles.clear();
+    m_world.collisionTriangles(from, glm::min(way, glm::vec3(0.0f)) - 1.0f, glm::max(way, glm::vec3(0.0f)) + 1.0f,
+                               m_triangles);
+    const auto hit = world::sweep(world::ConvexShape::ray(), glm::vec3(0.0f), way / length, length, m_triangles);
+    if (!hit) {
+        return std::nullopt;
+    }
+    const float fraction = hit->distance / length;
+    return SegmentHit{.fraction = fraction, .point = from + glm::dvec3(way * fraction)};
+}
+
+void WorldModelHost::freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) {
+    m_world.freezeUnitAnimation(id, on, atMs);
+}
+
+void WorldModelHost::setUnitAnimation(std::uint32_t id, std::uint16_t animation, bool loop) {
+    (void)m_world.setUnitAnimation(id, animation, loop);
 }
 
 std::uint32_t WorldModelHost::unitAnimationDuration(std::uint32_t id) const {
@@ -210,11 +375,23 @@ bool SpellVisuals::ready(const SpellKitData& k, ModelHost& world) {
     for (const auto& [attachment, model] : k.effects) {
         all = world.modelReady(model) && all; // asks for every one
     }
+    for (const auto& [attachment, model] : k.weaponEffects) {
+        all = world.modelReady(model) && all;
+    }
     return all;
 }
 
 void SpellVisuals::warm(const SpellVisualData& v, ModelHost& world) {
-    for (const auto kitId : {v.precastKit, v.castKit, v.impactKit}) {
+    for (const auto kitId : {
+             v.precastKit,
+             v.castKit,
+             v.impactKit,
+             v.casterImpactKit,
+             v.targetImpactKit,
+             v.instantAreaKit,
+             v.impactAreaKit,
+             v.missileTargetingKit,
+         }) {
         if (const auto* k = kit(kitId)) {
             ready(*k, world);
         }
@@ -225,7 +402,7 @@ void SpellVisuals::warm(const SpellVisualData& v, ModelHost& world) {
 }
 
 void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost& world, const UnitOf& unitOf,
-                            std::uint32_t now, bool held) {
+                            std::uint32_t now, bool held, std::uint32_t spellId, std::uint32_t key) {
     if (unitOf(guid) == 0) {
         return;
     }
@@ -233,33 +410,19 @@ void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost
         m_animations[guid] = {.id = *k.animation, .loop = held, .until = held ? 0 : now + kOneShotAnimationMs};
     }
     if (!ready(k, world)) {
-        m_waiting.push_back({.kit = &k, .guid = guid, .since = now, .held = held});
+        m_waiting.push_back({.kit = &k, .guid = guid, .since = now, .held = held, .spellId = spellId, .key = key});
         return;
     }
-    auto placed = playKit(k, guid, world, unitOf, now, held);
+    auto placed = playKit(k, guid, world, unitOf, now, held, spellId, key);
     if (held) {
-        std::ranges::copy(placed, std::back_inserter(m_precast[guid]));
+        auto& into = key != 0 ? m_held[{guid, key}].models : m_precast[guid];
+        std::ranges::copy(placed, std::back_inserter(into));
     }
-}
-
-bool SpellVisuals::launchMissile(const SpellVisualData& v, std::uint32_t spellId, std::uint64_t caster,
-                                 std::uint64_t target, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
-    const auto from = chestOf(caster, world, unitOf);
-    if (!from) {
-        return false;
-    }
-    const auto id = world.addModel(v.missileModel);
-    if (id == 0) {
-        return false;
-    }
-    world.setUnitTransform(id, *from, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
-    m_missiles.push_back(
-        {.unit = id, .spellId = spellId, .target = target, .position = *from, .speed = v.speed, .last = now});
-    return true;
 }
 
 std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uint64_t guid, ModelHost& world,
-                                                 const UnitOf& unitOf, std::uint32_t now, bool held) {
+                                                 const UnitOf& unitOf, std::uint32_t now, bool held,
+                                                 std::uint32_t spellId, std::uint32_t key) {
     std::vector<std::uint32_t> placed;
     const auto unit = unitOf(guid);
     if (unit == 0) {
@@ -283,11 +446,18 @@ std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uin
         }
         keep(id);
     }
+    // orig: 0x0073A6C0, the kit player's vtable +0x100 call: the weapon effects when the unit's model takes them.
+    // (A kit instance with flag 0x40000 keeps the weapons drawn; none of the kits played here has it.)
+    if (!k.weaponEffects.empty() && (!m_weaponHands || m_weaponHands(guid))) {
+        for (const auto& [attachment, model] : k.weaponEffects) {
+            keep(world.attachModel(unit, attachment, model));
+        }
+    }
     if (!k.worldEffect.empty()) {
         if (const auto centre = chestOf(guid, world, unitOf)) {
             const auto id = world.addModel(k.worldEffect);
             if (id != 0) {
-                world.setUnitTransform(id, *centre, glm::quat{1.0f, 0.0f, 0.0f, 0.0f});
+                world.setUnitTransform(id, *centre, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, 1.0f);
             }
             keep(id);
         }
@@ -298,11 +468,25 @@ std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uin
     if (k.soundId != 0 && m_playKitSound) {
         m_playKitSound(k.soundId);
     }
+    applyProcs(k, guid, unit, spellId, key, world, now);
+    startShakes(k, unit, world, now);
     return placed;
 }
 
+// orig: 0x0073B140: ShakeId > 0 shakes the camera from the unit's position (SpellKit_PlayShake 0x007FA620).
+void SpellVisuals::startShakes(const SpellKitData& k, std::uint32_t unit, const ModelHost& world, std::uint32_t now) {
+    if (k.shakeId == 0) {
+        return;
+    }
+    if (const auto b = world.unitBounds(unit)) {
+        for (const auto& shake : m_catalog.shakesOf(k.shakeId)) {
+            m_cameraShakes.push_back({.shake = shake, .at = b->position, .start = now});
+        }
+    }
+}
+
 void SpellVisuals::endPrecast(std::uint64_t caster, ModelHost& world) {
-    std::erase_if(m_waiting, [&](const Waiting& w) { return w.held && w.guid == caster; });
+    std::erase_if(m_waiting, [&](const Waiting& w) { return w.held && w.key == 0 && w.guid == caster; });
     if (const auto it = m_precast.find(caster); it != m_precast.end()) {
         for (const auto id : it->second) {
             world.removeUnit(id);
@@ -314,49 +498,48 @@ void SpellVisuals::endPrecast(std::uint64_t caster, ModelHost& world) {
     }
 }
 
-void SpellVisuals::impact(std::uint32_t spellId, std::uint64_t target, ModelHost& world, const UnitOf& unitOf,
-                          std::uint32_t now) {
+void SpellVisuals::impact(std::uint32_t spellId, std::uint64_t target, std::uint64_t caster, ModelHost& world,
+                          const UnitOf& unitOf, std::uint32_t now) {
     const auto* v = visual(spellId);
     if (v == nullptr) {
         return;
     }
-    if (const auto* k = kit(v->impactKit)) {
-        startKit(*k, target, world, unitOf, now, false);
+    const auto* k = kit(target == caster ? v->casterImpactKit : v->targetImpactKit);
+    if (k == nullptr) {
+        k = kit(v->impactKit);
+    }
+    if (k != nullptr) {
+        startKit(*k, target, world, unitOf, now, false, spellId);
     }
 }
 
-// The spell's start of the flight from the caster's chest to the target's; a missed model is 0 and
-// the impact plays at once. `chestOf` looks the caster's unit up for the start point.
+// orig: 0x006F7D60, once for the kit's BaseEffect and once for its WorldEffect, at the point; models that are not
+// read yet wait like a unit's kit (kMaxWaitMs, placeWaiting).
+void SpellVisuals::playAreaKit(std::uint32_t kitId, const glm::dvec3& at, ModelHost& world, std::uint32_t now) {
+    const auto* k = kit(kitId);
+    if (k == nullptr || (k->baseEffect.empty() && k->worldEffect.empty())) {
+        return;
+    }
+    if (!ready(*k, world)) {
+        m_waitingAreas.push_back({.kit = k, .at = at, .since = now});
+        return;
+    }
+    placeAreaModels(*k, at, world, now);
+}
+
+void SpellVisuals::placeAreaModels(const SpellKitData& k, const glm::dvec3& at, ModelHost& world, std::uint32_t now) {
+    for (const auto* model : {&k.baseEffect, &k.worldEffect}) {
+        if (const auto id = model->empty() ? 0u : world.addModel(*model); id != 0) {
+            world.setUnitTransform(id, at, glm::quat{1.0f, 0.0f, 0.0f, 0.0f}, 1.0f);
+            const auto ms = std::clamp(world.unitAnimationDuration(id), kMinEffectMs, kMaxEffectMs);
+            m_effects.push_back({.unit = id, .until = now + ms});
+        }
+    }
+}
+
 std::optional<glm::dvec3> SpellVisuals::chestOf(std::uint64_t guid, ModelHost& world, const UnitOf& unitOf) {
     const auto unit = unitOf(guid);
     return (unit != 0) ? world.chestOf(unit) : std::nullopt;
-}
-
-void SpellVisuals::flyMissiles(ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
-    // The missiles fly straight at their target's chest; a target that is gone takes its missile.
-    std::erase_if(m_missiles, [&](Missile& m) {
-        const auto to = chestOf(m.target, world, unitOf);
-        if (!to) {
-            world.removeUnit(m.unit);
-            return true;
-        }
-        const double step = m.speed * (now - m.last) / 1000.0;
-        m.last = now;
-        const glm::dvec3 way = *to - m.position;
-        const double left = glm::length(way);
-        if (left <= step || left < 0.1) {
-            world.removeUnit(m.unit);
-            impact(m.spellId, m.target, world, unitOf, now);
-            return true;
-        }
-        m.position += way / left * step;
-        const auto facing = static_cast<float>(std::atan2(way.y, way.x));
-        const auto pitch = static_cast<float>(std::asin(way.z / left));
-        const glm::quat rotation =
-            glm::angleAxis(facing, glm::vec3(0.0f, 0.0f, 1.0f)) * glm::angleAxis(-pitch, glm::vec3(0.0f, 1.0f, 0.0f));
-        world.setUnitTransform(m.unit, m.position, rotation);
-        return false;
-    });
 }
 
 void SpellVisuals::castStarted(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
@@ -370,7 +553,7 @@ void SpellVisuals::castStarted(const client::SpellEvent& e, ModelHost& world, co
     }
     warm(*v, world); // the cast and impact models are read while it casts
     if (const auto* k = kit(v->precastKit)) {
-        startKit(*k, e.caster, world, unitOf, now, true);
+        startKit(*k, e.caster, world, unitOf, now, true, e.spellId);
     }
 }
 
@@ -381,57 +564,64 @@ void SpellVisuals::castWent(const client::SpellEvent& e, ModelHost& world, const
         return;
     }
     if (const auto* k = kit(v->castKit)) {
-        startKit(*k, e.caster, world, unitOf, now, false);
+        startKit(*k, e.caster, world, unitOf, now, false, e.spellId);
     }
     // Who it went to: the units it hit, or its target when the server lists none.
     std::vector<std::uint64_t> targets = e.hits;
     if (targets.empty() && e.target != 0 && e.target != e.caster) {
         targets.push_back(e.target);
     }
+    const bool flies = !v->missileModel.empty() && v->speed > 0.0f;
+    // orig: 0x008022D0 for a spell aimed at a point: InstantAreaKit there; its missile flies there carrying the
+    // units hit, which take their impacts when it lands (0x00700E20); without one ImpactAreaKit plays there now.
+    if (e.destination) {
+        const auto& d = *e.destination;
+        const glm::dvec3 point(d[0], d[1], d[2]);
+        playAreaKit(v->instantAreaKit, point, world, now);
+        if (flies) {
+            queueMissiles(*v, e, 0, point, now);
+            return;
+        }
+        playAreaKit(v->impactAreaKit, point, world, now);
+    }
     for (const auto target : targets) {
-        if (v->missileModel.empty() || v->speed <= 0.0f || target == e.caster) {
-            impact(e.spellId, target, world, unitOf, now);
+        if (!flies || target == e.caster || e.destination) {
+            impact(e.spellId, target, e.caster, world, unitOf, now);
             continue;
         }
-        if (world.modelReady(v->missileModel)) {
-            launchMissile(*v, e.spellId, e.caster, target, world, unitOf, now);
-        } else {
-            m_waitingMissiles.push_back({.spellId = e.spellId, .caster = e.caster, .target = target, .since = now});
-        }
+        queueMissiles(*v, e, target, std::nullopt, now);
     }
 }
 
 // Kits whose models were still being read: placed on the first frame they are ready. A precast
 // waits as long as its cast lasts; the others are dropped once they would show after the moment
-// they belong to. A missile that waits too long is skipped and the spell lands at once.
+// they belong to. (Missiles wait in releaseMissiles.)
 void SpellVisuals::placeWaiting(ModelHost& world, const CastingOf& casting, const UnitOf& unitOf, std::uint32_t now) {
+    std::erase_if(m_waitingAreas, [&](const WaitingArea& w) {
+        if (now - w.since > kMaxWaitMs) {
+            return true;
+        }
+        if (!ready(*w.kit, world)) {
+            return false;
+        }
+        placeAreaModels(*w.kit, w.at, world, now);
+        return true;
+    });
     std::erase_if(m_waiting, [&](const Waiting& w) {
-        if (w.held ? !casting(w.guid) : now - w.since > kMaxWaitMs) {
+        // A held kit waits as long as it is held: the precast while its cast lasts, the others while m_held has them.
+        const auto gone = [&] { return w.key != 0 ? !m_held.contains({w.guid, w.key}) : !casting(w.guid); };
+        if (w.held ? gone() : now - w.since > kMaxWaitMs) {
             return true;
         }
         if (!ready(*w.kit, world)) {
             return false;
         }
         log::debug("spell visuals: a kit's models were read in {} ms", now - w.since);
-        auto placed = playKit(*w.kit, w.guid, world, unitOf, now, w.held);
+        auto placed = playKit(*w.kit, w.guid, world, unitOf, now, w.held, w.spellId, w.key);
         if (w.held) {
-            std::ranges::copy(placed, std::back_inserter(m_precast[w.guid]));
+            auto& into = w.key != 0 ? m_held[{w.guid, w.key}].models : m_precast[w.guid];
+            std::ranges::copy(placed, std::back_inserter(into));
         }
-        return true;
-    });
-    std::erase_if(m_waitingMissiles, [&](const WaitingMissile& w) {
-        const auto* v = visual(w.spellId);
-        if (!v) {
-            return true;
-        }
-        if (now - w.since > kMaxWaitMs) {
-            impact(w.spellId, w.target, world, unitOf, now);
-            return true;
-        }
-        if (!world.modelReady(v->missileModel)) {
-            return false;
-        }
-        launchMissile(*v, w.spellId, w.caster, w.target, world, unitOf, now);
         return true;
     });
 }
@@ -460,6 +650,7 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
         }
     }
 
+    releaseMissiles(world, unitOf, now);
     flyMissiles(world, unitOf, now);
 
     std::erase_if(m_effects, [&](const Timed& t) {
@@ -470,6 +661,227 @@ void SpellVisuals::update(std::span<const client::SpellEvent> events, ModelHost&
         return true;
     });
     std::erase_if(m_animations, [&](const auto& a) { return a.second.until != 0 && now >= a.second.until; });
+}
+
+// orig: 0x00606970 with 0x006004B0 and 0x005FE6C0. Per direction the strongest shake whose time (since its start,
+// plus its phase) is within its duration and whose source is within 80 yards of the eye; past 9 yards its amplitude
+// is scaled by 0.7^((d - 9) / 9). Its offset is sin(2 pi f t) * amplitude (type 1: times exp(-t * coefficient)) along
+// the facing (0), across it (1) or up (2).
+glm::vec3 SpellVisuals::cameraShake(const glm::dvec3& eye, float facing, std::uint32_t now) {
+    constexpr double kNear = 9.0;
+    constexpr double kFar = 80.0;
+    constexpr double kFalloff = 0.7;
+    std::erase_if(m_cameraShakes,
+                  [&](const ActiveShake& a) { return (now - a.start) / 1000.0 + a.shake.phase >= a.shake.duration; });
+    std::array<const ActiveShake*, 3> strongest{};
+    std::array<double, 3> amplitude{};
+    for (const auto& a : m_cameraShakes) {
+        if (a.shake.direction > 2) {
+            continue;
+        }
+        const double d = glm::length(eye - a.at);
+        if (d > kFar) {
+            continue;
+        }
+        double amp = a.shake.amplitude;
+        if (d > kNear) {
+            amp *= std::pow(kFalloff, (d - kNear) / kNear);
+        }
+        if (amp > amplitude.at(a.shake.direction)) {
+            amplitude.at(a.shake.direction) = amp;
+            strongest.at(a.shake.direction) = &a;
+        }
+    }
+    glm::vec3 offset(0.0f);
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        const auto* a = strongest.at(axis);
+        if (a == nullptr) {
+            continue;
+        }
+        const double t = (now - a->start) / 1000.0 + a->shake.phase;
+        double v = std::sin(a->shake.frequency * t * 2.0 * std::numbers::pi) * amplitude.at(axis);
+        if (a->shake.type == 1) {
+            v *= std::exp(-t * a->shake.coefficient);
+        }
+        const auto f = static_cast<float>(v);
+        if (axis == 0) {
+            offset += glm::vec3(std::cos(facing), std::sin(facing), 0.0f) * f;
+        } else if (axis == 1) {
+            offset += glm::vec3(-std::sin(facing), std::cos(facing), 0.0f) * f;
+        } else {
+            offset.z += f;
+        }
+    }
+    return offset;
+}
+
+// orig: 0x007265C0, per CharProc in order. Here: 1 (a colour node, the spell's older ones dropped first, 0x007178E0),
+// 6 (the light override over the spell's cast time, 0x007FA450), 11 (the unit's animation held at param0 seconds for
+// as long as a held kit lasts, 0x006F80B0; the client's mount too, not here), 13 (a colour flash: param2 s held, param1
+// s fading), 15 (CGUnit_C_FadeToAlphaTimed: round(display alpha x param0) - 0 or 1 - over 500 ms, held param3 ms,
+// back over param2 ms). Case 14 is AuraFades' (state kits) and not repeated here. Not drawn: 0 and 12 (an Effect_C
+// beam to the unit's targets, 0x006F8040 -> 0x007FC950), 8 (a weapon swing trail, CSwingTrail "AUSWING" on the
+// weapons at +0xB50, coloured param0 | param3 << 24 for param2), 16 (0x006F9670) and 17 (0x006F8650); the other
+// types have no case. The client skips 1 and 13 when the unit's +0x964 has flag 0x40 and the spell's kind is 2,
+// which is not modelled.
+void SpellVisuals::applyProcs(const SpellKitData& k, std::uint64_t guid, std::uint32_t unit, std::uint32_t spellId,
+                              std::uint32_t key, ModelHost& world, std::uint32_t now) {
+    constexpr float kMs = 1000.0f; // 0x009EA080
+    const auto rgb = [](float p) { return static_cast<std::uint32_t>(std::lround(p)) & 0xFFFFFFu; };
+    for (const auto& proc : k.procs) {
+        const auto& p = proc.param;
+        switch (proc.type) {
+        case 1: {
+            auto& nodes = m_colors[guid].nodes;
+            std::erase_if(nodes, [&](const auto& n) { return n.first == spellId; });
+            nodes.insert(nodes.begin(), {spellId, rgb(p[0])});
+            break;
+        }
+        case 6: {
+            const auto* v = visual(spellId);
+            const auto cast = v != nullptr ? v->castTimeMs : 0u;
+            constexpr std::uint32_t kTail = 100;
+            m_lightTint = LightTint{
+                .color = rgb(p[0]),
+                .start = now,
+                .full = now + static_cast<std::uint32_t>(std::lround(static_cast<float>(cast) * p[1])),
+                .holdEnd = now + cast,
+                .end = now + cast + kTail,
+            };
+            break;
+        }
+        case 11:
+            if (key != 0) {
+                world.freezeUnitAnimation(unit, true,
+                                          p[0] > 0.0f ? std::optional(static_cast<double>(p[0] * kMs)) : std::nullopt);
+                m_held[{guid, key}].frozenUnit = unit;
+            }
+            break;
+        case 13:
+            m_colors[guid].flash = Flash{
+                .start = now,
+                .color = rgb(p[0]),
+                .holdMs = static_cast<std::uint32_t>(std::lround(std::max(0.0f, p[2] * kMs))),
+                .fadeMs = static_cast<std::uint32_t>(std::lround(std::max(0.0f, p[1] * kMs))),
+            };
+            break;
+        case 15:
+            if (m_timedFade) {
+                m_timedFade(guid, p[0], 500, static_cast<std::int32_t>(std::lround(p[3])),
+                            static_cast<std::int32_t>(std::lround(p[2])), now);
+            }
+            break;
+        default: break;
+        }
+    }
+}
+
+void SpellVisuals::stopHeld(std::uint64_t guid, std::uint32_t key, ModelHost& world) {
+    const auto it = m_held.find({guid, key});
+    if (it == m_held.end()) {
+        return;
+    }
+    for (const auto id : it->second.models) {
+        world.removeUnit(id);
+    }
+    if (it->second.frozenUnit != 0) {
+        world.freezeUnitAnimation(it->second.frozenUnit, false, std::nullopt);
+    }
+    m_held.erase(it);
+}
+
+void SpellVisuals::auraKit(std::uint64_t guid, std::uint32_t spellId, bool applied, ModelHost& world,
+                           const UnitOf& unitOf, std::uint32_t now) {
+    const auto* v = visual(spellId);
+    if (v == nullptr) {
+        return;
+    }
+    if (applied) {
+        // orig: 0x00724820 plays StateKit as kit type 2: held on the unit while the aura lasts.
+        if (const auto* k = kit(v->stateKit)) {
+            log::debug("spell visuals: {:#x} holds spell {}'s state kit {} ({} models)", guid, spellId, v->stateKit,
+                       k->effects.size() + k->weaponEffects.size() + (k->worldEffect.empty() ? 0 : 1));
+            stopHeld(guid, spellId, world);
+            m_held[{guid, spellId}].spellId = spellId;
+            startKit(*k, guid, world, unitOf, now, true, spellId, spellId);
+        }
+        return;
+    }
+    // orig: 0x0071E930: the spell's colour nodes go, its effects stop (0x00743B40), StateDoneKit plays (kit type 8).
+    if (const auto c = m_colors.find(guid); c != m_colors.end()) {
+        std::erase_if(c->second.nodes, [&](const auto& n) { return n.first == spellId; });
+    }
+    stopHeld(guid, spellId, world);
+    if (const auto* k = kit(v->stateDoneKit)) {
+        startKit(*k, guid, world, unitOf, now, false, spellId);
+    }
+}
+
+void SpellVisuals::channelKit(std::uint64_t guid, std::uint32_t spellId, ModelHost& world, const UnitOf& unitOf,
+                              std::uint32_t now) {
+    if (const auto it = m_held.find({guid, kHeldChannel}); it != m_held.end() && it->second.spellId == spellId) {
+        return;
+    }
+    stopHeld(guid, kHeldChannel, world);
+    const auto* v = spellId != 0 ? visual(spellId) : nullptr;
+    const auto* k = v != nullptr ? kit(v->channelKit) : nullptr;
+    if (k == nullptr) {
+        return;
+    }
+    m_held[{guid, kHeldChannel}].spellId = spellId;
+    startKit(*k, guid, world, unitOf, now, true, spellId, kHeldChannel);
+}
+
+// orig: 0x00720DB0 with 0x0071A9A0: the flash holds its colour, then CImVector_Fade(255 (1 - t / fade)) from white
+// towards it; past it, the newest colour node (CharProc 1), else white.
+glm::vec3 SpellVisuals::unitColor(std::uint64_t guid, std::uint32_t now) {
+    const auto it = m_colors.find(guid);
+    if (it == m_colors.end()) {
+        return glm::vec3(1.0f);
+    }
+    const auto toVec = [](std::uint32_t c) {
+        return glm::vec3(static_cast<float>((c >> 16) & 0xFFu), static_cast<float>((c >> 8) & 0xFFu),
+                         static_cast<float>(c & 0xFFu));
+    };
+    auto& colors = it->second;
+    if (colors.flash) {
+        const auto& f = *colors.flash;
+        const auto since = now - f.start;
+        if (since < f.holdMs) {
+            return toVec(f.color) / 255.0f;
+        }
+        if (since - f.holdMs < f.fadeMs) {
+            const auto weight = static_cast<int>(
+                std::lround((1.0f - static_cast<float>(since - f.holdMs) / static_cast<float>(f.fadeMs)) * 255.0f));
+            const glm::vec3 white(255.0f);
+            return (white + glm::floor((toVec(f.color) - white) * static_cast<float>(weight) / 256.0f)) / 255.0f;
+        }
+        colors.flash.reset();
+    }
+    return colors.nodes.empty() ? glm::vec3(1.0f) : toVec(colors.nodes.front().second) / 255.0f;
+}
+
+// orig: 0x007F9E10: rising from the start to `full`, whole until `holdEnd`, falling until `end`, then gone.
+std::optional<std::pair<glm::vec3, std::uint8_t>> SpellVisuals::lightOverride(std::uint32_t now) {
+    if (!m_lightTint) {
+        return std::nullopt;
+    }
+    const auto& t = *m_lightTint;
+    float f = 0.0f;
+    if (now < t.full) {
+        f = t.full > t.start ? static_cast<float>(now - t.start) / static_cast<float>(t.full - t.start) : 0.0f;
+    } else if (now < t.holdEnd) {
+        f = 1.0f;
+    } else if (now < t.end) {
+        f = 1.0f - static_cast<float>(now - t.holdEnd) / static_cast<float>(t.end - t.holdEnd);
+    } else {
+        m_lightTint.reset();
+        return std::nullopt;
+    }
+    const glm::vec3 color(static_cast<float>((t.color >> 16) & 0xFFu) / 255.0f,
+                          static_cast<float>((t.color >> 8) & 0xFFu) / 255.0f,
+                          static_cast<float>(t.color & 0xFFu) / 255.0f);
+    return std::pair{color, static_cast<std::uint8_t>(std::lround(std::clamp(f, 0.0f, 1.0f) * 255.0f))};
 }
 
 std::optional<std::pair<std::uint16_t, bool>> SpellVisuals::animationOf(std::uint64_t guid, std::uint32_t now) const {
@@ -485,8 +897,13 @@ void SpellVisuals::clear() {
     m_precast.clear();
     m_animations.clear();
     m_missiles.clear();
+    m_queued.clear();
     m_waiting.clear();
-    m_waitingMissiles.clear();
+    m_waitingAreas.clear();
+    m_cameraShakes.clear();
+    m_held.clear();
+    m_colors.clear();
+    m_lightTint.reset();
 }
 
 } // namespace ow::app

@@ -103,6 +103,9 @@ public:
                look.displayId == built.displayId && look.model == built.model;
     }
 
+    // CreatureModelData's flags for a creature display (orig: 0x00717A20's row); 0 when either row is missing.
+    [[nodiscard]] std::uint32_t modelFlags(std::uint32_t displayId) const;
+
     // The skeleton the client draws for bones of this race and gender (CORPSE_FIELD_BYTES_1 bytes 1, 2);
     // nullopt for a race ChrRaces.dbc does not have.
     [[nodiscard]] std::optional<std::string> bonesModel(std::uint8_t race, std::uint8_t gender) const;

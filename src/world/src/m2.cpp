@@ -1407,6 +1407,12 @@ std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {
     return it->second.animator.duration();
 }
 
+void M2Renderer::freezeUnitAnimation(UnitId id, bool on, std::optional<double> atMs) {
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        it->second.animator.freeze(on, atMs);
+    }
+}
+
 std::uint32_t M2Renderer::unitAnimationBehavior(UnitId id) const {
     const auto it = m_units.find(id);
     if (it == m_units.end() || it->second.model == nullptr) {
@@ -1484,8 +1490,12 @@ glm::mat3 billboardBasis(const glm::mat3& rotationScale, const glm::mat3& camera
 
 // Units animate also off screen, so they stay in step.
 void M2Renderer::advanceUnitAnimations(double dtMs) {
+    m_firedEvents.clear();
     for (auto& [id, inst] : m_units) {
         inst.animator.advance(dtMs);
+        for (const auto event : inst.animator.firedEvents()) {
+            m_firedEvents.push_back({.unit = id, .id = event});
+        }
     }
 }
 
