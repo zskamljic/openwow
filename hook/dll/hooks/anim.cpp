@@ -2,7 +2,7 @@
 // the sequence it was asked for, the variation it picked and the number of links walked (T-0099). This is the
 // oracle for how often the client re-picks an idle unit's Stand variation (docs/re/animation-variations.md).
 // No game state is changed. With OW_TRACE_ANIM_EVAL the same detour runs the evaluator oracle (anim_eval.cpp)
-// once, on the main thread.
+// on the main thread: at the first call and again 20 s later.
 //
 // ABI: __thiscall(CM2Model* this, int* outLinks, ushort* inoutSequence), RET 8 (two stack words; the entry
 // reads [EBP+8] as outLinks and [EBP+0xC] as the sequence, 0x00826E63 / 0x00826E80). The model's CM2Shared is
