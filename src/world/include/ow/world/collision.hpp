@@ -42,6 +42,16 @@ struct CollisionTriangle {
     static std::optional<CollisionTriangle> make(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 };
 
+// How the client sums a plane normal's squared length before RSQRTSS: in SSE floats (the terrain's FUN_007D8840) or on
+// the x87 stack and stored as a float (Collide_AppendMapObjTriangles 0x00782740).
+enum class ClientNormalSum : std::uint8_t { Sse, X87 };
+
+// The client's unit-ish plane normal from an unnormalized one, as its collision cache keeps it on a CPU with SSE (the
+// DAT_00CF08F8 path): |n|^2, the hardware's approximate reciprocal square root (RSQRTSS, about 12 bits; it differs
+// between CPU vendors, as the client's does), each component times it stored as a float. The result is up to a few
+// 1e-4 off unit length, and the walkable and climb tests see that.
+glm::vec3 clientNormal(const glm::vec3& n, ClientNormalSum sum);
+
 // A surface is walkable when its normal is at most 50 degrees from up (orig: 0x00A37F0C, cos 50;
 // units the client doesn't control use cos 80 at 0x00A37F10).
 inline constexpr float kWalkableNormalZ = 0.64278764f;
@@ -121,8 +131,10 @@ std::optional<glm::vec3> pyramidContactNormal(const SweepHit& hit);
 // untouched. The normal is the contact face's nearest edge (FUN_0075DB00) on a walkable face or ceiling. On a steep
 // face FUN_0075E760 negates a single pyramid plane, crosses two non-pyramid planes, or falls back to the contact
 // normal.
+// With `origin` (the triangles' world origin), the edge normal is worked in the client's world floats.
 glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const ConvexShape& shape,
-                    const glm::vec3& dir, float moved, float length, const glm::vec3& from);
+                    const glm::vec3& dir, float moved, float length, const glm::vec3& from,
+                    const glm::dvec3* origin = nullptr);
 
 // Moves `shape` from `from` along unit vector `direction` for up to `length` and returns the first contact.
 // A shape with faces (ConvexShape::unit) is swept as the client's CMovement_Sweep 0x0075F9D0 does: each face facing

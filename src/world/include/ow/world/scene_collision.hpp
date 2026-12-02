@@ -47,6 +47,9 @@ struct Placement {
 
     // The client's world position of `model` (FUN_004C21B0 @ 0x004C21B0); only with hasClient.
     [[nodiscard]] glm::vec3 clientPoint(const glm::vec3& model) const;
+    // The client's plane normal of the model-space triangle (a, b, c) placed here; only with hasClient.
+    [[nodiscard]] glm::vec3 clientNormal(const std::array<float, 3>& a, const std::array<float, 3>& b,
+                                         const std::array<float, 3>& c) const;
 
     [[nodiscard]] glm::dvec3 toModel(const glm::dvec3& point) const {
         return glm::transpose(rotation) * (point - position);
@@ -62,6 +65,10 @@ template <class Wmo>
 // Converts an ADT/WDT placement (MODF/MDDF: position (x, y=up, z), rotation in degrees) into a
 // world transform: world = rotation * modelPoint + position.
 Placement placementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees);
+// A doodad placed by its MDDF entry: as placementToWorld, the client's matrix (FUN_007BECD0, built as CMapObjDef's)
+// then scaled by `scale` (FUN_004C1BF0, each of its 3x3 floats times the scale). `rotation` stays unscaled.
+Placement doodadPlacementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees,
+                                 float scale);
 
 struct WmoCollision {
     // Per loaded group, in the order they were added: only the collision fields are filled (bounds,
@@ -155,6 +162,7 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
 
 struct M2Collision {
     std::vector<glm::vec3> triangles; // 3 vertices each, model space
+    std::vector<glm::vec3> normals;   // the file's face normal of each triangle (model space), or empty
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
 
     // From the parsed model's collision indices and positions (which it leaves in place).
@@ -168,12 +176,19 @@ std::expected<M2Collision, std::string> loadM2Collision(const vfs::FileSystem& f
 // A doodad's world transform: world = rotationScale * model + position (doodads may scale and tilt).
 std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
                                  const glm::dvec3& point);
+// With `client` (a doodadPlacementToWorld of the same placement) and the file's normals, the triangles are the
+// client's to the bit (FUN_0082EC30): world vertices through its float matrix, the box's outcodes, the file normal
+// turned by the matrix's normalised rows.
 void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
                         const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                        std::vector<CollisionTriangle>& out);
+                        std::vector<CollisionTriangle>& out, const Placement* client = nullptr);
 // The placed mesh's bounding sphere (centre, radius), the one the two queries above cull with first.
 std::pair<glm::dvec3, double> collisionSphere(const M2Collision& m2, const glm::dvec3& position,
                                               const glm::mat3& rotationScale);
+
+// The world x (of a global chunk row) or y (of a global chunk column) of a terrain chunk's corner, as the client keeps
+// it: 17066.666 - 33.333332 * index in floats (FUN_007C64B0). The ADT's MCNK x and y can be a millimetre off it.
+float terrainChunkCorner(int index);
 
 class TerrainCollision {
 public:

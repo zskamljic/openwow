@@ -63,6 +63,9 @@ struct DoodadInstance {
     // A movable WMO's doodad: its placement in the WMO (rotation with scale), which
     // M2Renderer::setOwnerPlacement turns into world space. nullopt for everything placed once.
     std::optional<Placement> local = std::nullopt;
+    // A doodad placed by its MDDF entry: the client's float matrix (doodadPlacementToWorld), so its collision triangles
+    // are the client's to the bit. nullopt for the others.
+    std::optional<Placement> client = std::nullopt;
 };
 // Whether a WMO's doodad shows this frame (owner: wmoDoodadOwner(MODF uniqueId), its MODD index); WmoRenderer.
 using WmoDoodadFilter = std::function<bool(std::uint64_t owner, std::uint32_t modd)>;
@@ -318,6 +321,7 @@ private:
         float spinePitch = 0.0f;                            // setUnitKeyBoneTwist
         std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's name attachment this frame (unitNamePoint)
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
+        std::optional<Placement> client = std::nullopt;     // DoodadInstance::client
     };
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     // Keeps a visible M2's current light pose while bonesFor's matrices are still current (M2 light sources).

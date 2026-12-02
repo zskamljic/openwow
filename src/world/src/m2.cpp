@@ -736,6 +736,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
         .animator = {},
         .id = m_nextInstanceId++,
         .local = d.local,
+        .client = d.client,
     };
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
@@ -753,13 +754,14 @@ void M2Renderer::addPlacements(std::span<const formats::AdtDoodadPlacement> plac
         if (!m_placedIds.insert(p.uniqueId).second) {
             continue;
         }
-        const auto placement = placementToWorld(p.position, p.rotation);
+        const auto placement = doodadPlacementToWorld(p.position, p.rotation, p.scale);
         add(
             {
                 .model = p.model,
                 .position = placement.position,
                 .rotationScale = placement.rotation * p.scale,
                 .owner = p.uniqueId,
+                .client = placement,
             },
             true, uploader);
     }
@@ -807,7 +809,8 @@ void M2Renderer::collisionTriangles(const glm::dvec3& origin, const glm::vec3& l
                           m_collisionCandidates);
     for (const auto i : m_collisionCandidates) {
         const auto& inst = m_instances[i];
-        world::collisionTriangles(inst.model->collision, inst.position, inst.rotationScale, origin, lo, hi, out);
+        world::collisionTriangles(inst.model->collision, inst.position, inst.rotationScale, origin, lo, hi, out,
+                                  inst.client ? &*inst.client : nullptr);
     }
 }
 

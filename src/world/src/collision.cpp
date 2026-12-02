@@ -1,6 +1,9 @@
 #include "ow/world/collision.hpp"
 
 #include <algorithm>
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+#include <xmmintrin.h>
+#endif
 #include <cmath>
 #include <limits>
 #include <span>
@@ -44,6 +47,59 @@ glm::vec3 faceSlideNormal(const CollisionTriangle& t, const glm::vec3& point, co
     return n;
 }
 
+// orig: FUN_0075DB00 @ 0x0075DB00 in world floats: the client's cached vertices and plane, the contact point the
+// unit's float position plus dir * moved (stored as floats), each edge's unit direction on the x87 stack stored as
+// floats, the point's squared distance to each edge's line, and cross(nearest edge, plane normal) turned along `dir`.
+// At |x| near 8900 a float vertex is only good to 2^-10 yard, which tilts a short edge by 1e-4: the slide's push-off
+// cancels against the penetration there, so the tilt decides the slide (T-0600).
+glm::vec3 faceSlideNormalWorld(const CollisionTriangle& t, const glm::dvec3& origin, const glm::vec3& from,
+                               const glm::vec3& dir, float moved) {
+    std::array<glm::dvec3, 3> v{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        v[k] = glm::dvec3(t.exactWorld ? t.world[k] : glm::vec3(origin + glm::dvec3(t.v[k])));
+    }
+    const glm::vec3 position(origin + glm::dvec3(from));
+    glm::dvec3 point;
+    for (int i = 0; i < 3; ++i) {
+        point[i] = static_cast<float>(static_cast<double>(position[i]) + (static_cast<double>(dir[i]) * moved));
+    }
+    // Each edge's unit direction on the x87 stack (FUN_004C3600's sums, 1 / length unrounded). The first edge stays
+    // there unrounded; the second and third are stored as floats and reloaded when they win (0x0075DC9D, 0x0075DDA2).
+    // The nearest distance so far is kept as a float (0x0075DBB8, 0x0075DC94) for the comparisons.
+    const auto unitEdge = [](const glm::dvec3& a, const glm::dvec3& b) {
+        glm::dvec3 e = b - a;
+        const double l2 = ((e.x * e.x) + (e.y * e.y)) + (e.z * e.z);
+        if (static_cast<double>(kAngleEpsilon) < l2) {
+            e *= 1.0 / std::sqrt(l2);
+        }
+        return e;
+    };
+    const auto offLine = [&](const glm::dvec3& start, const glm::dvec3& unit) {
+        const double along = glm::dot(point - start, unit);
+        const glm::dvec3 off = point - (start + (unit * along));
+        return glm::dot(off, off);
+    };
+    glm::dvec3 best = unitEdge(v[0], v[1]);
+    auto nearest = static_cast<float>(offLine(v[0], best));
+    for (const auto& [a, b] : {std::pair{v[1], v[2]}, std::pair{v[2], v[0]}}) {
+        const glm::dvec3 e = unitEdge(a, b);
+        const double d = offLine(a, e);
+        if (d < static_cast<double>(nearest)) {
+            nearest = static_cast<float>(d);
+            best = glm::dvec3(glm::vec3(e));
+        }
+    }
+    const glm::dvec3 nn(t.normal);
+    glm::vec3 n(static_cast<float>((nn.z * best.y) - (nn.y * best.z)),
+                static_cast<float>((best.z * nn.x) - (nn.z * best.x)),
+                static_cast<float>((nn.y * best.x) - (best.y * nn.x)));
+    if ((static_cast<double>(n.x) * dir.x) + (static_cast<double>(dir.y) * n.y) + (static_cast<double>(dir.z) * n.z) <
+        0.0) {
+        n = -n;
+    }
+    return n;
+}
+
 } // namespace
 
 std::optional<CollisionTriangle> CollisionTriangle::make(const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
@@ -53,6 +109,26 @@ std::optional<CollisionTriangle> CollisionTriangle::make(const glm::vec3& a, con
         return std::nullopt;
     }
     return CollisionTriangle{.v = {a, b, c}, .normal = n / length};
+}
+
+glm::vec3 clientNormal(const glm::vec3& n, ClientNormalSum sum) {
+    float lengthSquared = 0.0f;
+    if (sum == ClientNormalSum::Sse) {
+        lengthSquared = ((n.x * n.x) + (n.y * n.y)) + (n.z * n.z); // MULSS, ADDSS in floats
+    } else {
+        lengthSquared = static_cast<float>((static_cast<double>(n.x) * n.x) + (static_cast<double>(n.y) * n.y) +
+                                           (static_cast<double>(n.z) * n.z));
+    }
+    if (lengthSquared == 0.0f) {
+        return {0.0f, 0.0f, 1.0f}; // the client's degenerate triangle ("data needs to be fixed")
+    }
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+    const float r = _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(lengthSquared)));
+#else
+    const float r = 1.0f / std::sqrt(lengthSquared); // no RSQRTSS: the exact value (the client's non-SSE path)
+#endif
+    const auto times = [r](float v) { return static_cast<float>(static_cast<double>(r) * v); };
+    return {times(n.x), times(n.y), times(n.z)};
 }
 
 UnitShape UnitShape::fromModel(float collisionWidth, float collisionHeight, float scale) {
@@ -334,19 +410,24 @@ std::optional<float> sweepPolygonDistance(SweepPolygon& polygon, std::span<const
     constexpr float kBehind = -0x1p-20f;
     constexpr float kInsideFar = -1.0f / 36.0f;
     const SweepPlane& plane = planes[face];
-    const float speed = glm::dot(plane.n, dir);
+    // 0x0075C0F1..0x0075C13B: the face's speed along dir stays on the x87 stack (never stored), and so does each
+    // vertex's ((z nz + x nx) + y ny) + d and its quotient; only the best is kept as a float.
+    const double speed = ((static_cast<double>(dir.z) * plane.n.z) + (static_cast<double>(dir.y) * plane.n.y)) +
+                         (static_cast<double>(plane.n.x) * dir.x);
     const auto distance = [&](const glm::vec3& p) {
-        const double along = wideDot(plane.n, p) + plane.d;
-        return static_cast<float>(std::abs(speed) >= kAngleEpsilon ? along / speed : along);
+        const double along = (((static_cast<double>(p.z) * plane.n.z) + (static_cast<double>(p.x) * plane.n.x)) +
+                              (static_cast<double>(p.y) * plane.n.y)) +
+                             static_cast<double>(plane.d);
+        return std::abs(speed) >= static_cast<double>(kAngleEpsilon) ? along / speed : along;
     };
     float best = std::numeric_limits<float>::max();
     bool behind = true;
     for (std::size_t i = 0; i < polygon.count; ++i) {
-        const float t = distance(polygon.v[i]);
-        if (t < best) {
-            best = t > 0.0f ? t : 0.0f;
+        const double t = distance(polygon.v[i]);
+        if (t < static_cast<double>(best)) {
+            best = t > 0.0 ? static_cast<float>(t) : 0.0f;
         }
-        if (kBehind < t) {
+        if (static_cast<double>(kBehind) < t) {
             behind = false;
         }
     }
@@ -740,47 +821,22 @@ std::array<glm::vec3, 9> clientShapePoints(const ConvexShape& shape, const glm::
     };
 }
 
-float planeAt(const CollisionTriangle& tri, const glm::vec3& p) { return glm::dot(tri.normal, p - tri.v[0]); }
-
 // orig: FUN_0075D740 @ 0x0075D740: one of the pyramid's points (the feet and the waist corners) lies within the
 // contact skin of the triangle's plane.
 bool pyramidTouchesPlane(const CollisionTriangle& tri, const std::array<glm::vec3, 9>& points) {
+    // The client's cached plane: n . p + d on the x87 stack, d = -(v0 . n) stored as a float (0x00782A58).
+    const glm::dvec3 n(tri.normal);
+    const auto d =
+        static_cast<float>(-((static_cast<double>(tri.v[0].x) * n.x) + (static_cast<double>(tri.v[0].y) * n.y) +
+                             (static_cast<double>(tri.v[0].z) * n.z)));
     for (std::size_t i = 0; i < 5; ++i) {
-        if (std::abs(planeAt(tri, points[i])) < kCollisionSkin) {
+        const glm::dvec3 q(points[i]);
+        const double side = ((q.y * n.y) + (q.z * n.z) + (q.x * n.x)) + static_cast<double>(d);
+        if (std::abs(side) < static_cast<double>(kCollisionSkin)) {
             return true;
         }
     }
     return false;
-}
-
-// orig: FUN_0075D890 @ 0x0075D890: one of the shape's 16 edges (the table at 0x00A37F3C, two of whose "sides" are
-// waist diagonals, as there) has its ends on both sides of the triangle's plane.
-bool shapeEdgeCrossesPlane(const CollisionTriangle& tri, const std::array<glm::vec3, 9>& points) {
-    static constexpr std::array<std::pair<int, int>, 16> kEdges{
-        {
-            {0, 1},
-            {0, 2},
-            {0, 3},
-            {0, 4},
-            {1, 2},
-            {2, 3},
-            {3, 4},
-            {4, 1},
-            {1, 5},
-            {2, 6},
-            {3, 7},
-            {4, 8},
-            {5, 6},
-            {6, 7},
-            {7, 8},
-            {8, 5},
-        },
-    };
-    return std::ranges::any_of(kEdges, [&](const auto& e) {
-        return planeAt(tri, points[static_cast<std::size_t>(e.first)]) *
-                   planeAt(tri, points[static_cast<std::size_t>(e.second)]) <
-               0.0f;
-    });
 }
 
 // orig: FUN_0075D4B0 @ 0x0075D4B0: of the triangle's edges (v0-v1, v1-v2, v2-v0, unit length), the one whose line
@@ -791,12 +847,15 @@ glm::vec3 nearestEdge(const CollisionTriangle& tri, const glm::vec3& along, cons
     float bestDistance = std::numeric_limits<float>::max();
     for (std::size_t k = 0; k < 3; ++k) {
         const glm::vec3& a = tri.v[k];
-        glm::vec3 e = a - tri.v[(k + 1) % 3];
-        const float l = glm::length(e);
-        if (!(l >= kAngleEpsilon)) {
+        // FUN_0075D4B0: the edge on the x87 stack, times 1 / its length, kept as floats.
+        const glm::dvec3 d = glm::dvec3(a) - glm::dvec3(tri.v[(k + 1) % 3]);
+        const double l = std::sqrt((d.x * d.x) + (d.y * d.y) + (d.z * d.z));
+        if (!(std::abs(l) >= static_cast<double>(kAngleEpsilon))) {
             continue;
         }
-        e /= l;
+        const double inverse = 1.0 / l;
+        const glm::vec3 e(static_cast<float>(inverse * d.x), static_cast<float>(d.y * inverse),
+                          static_cast<float>(d.z * inverse));
         float distance = 0.0f;
         if (std::abs(glm::dot(along, e) - 1.0f) >= 0x1p-20f) {
             const glm::vec3 m = glm::cross(e, along);
@@ -824,14 +883,19 @@ glm::vec3 steepSlideNormal(const SweepHit& hit, const CollisionTriangle& tri, co
                            const glm::vec3& from) {
     constexpr float kOnAxis = 0x1p-20f; // kCameraPullInMin
     const auto points = clientShapePoints(shape, from);
-    if (hit.planeCount == 1) {
-        if (shapeEdgeCrossesPlane(tri, points)) {
-            return -hit.planes[0].normal;
-        }
-    } else if (hit.planeCount == 2) {
+    // One contact plane: FUN_0075E760 returns -plane when FUN_0075D890 says a shape edge crosses the triangle's plane,
+    // but that test (0x0075DAAB..0x0075DACF) compares |side a| * |side b| < 0, which never holds: the client always
+    // slides on the triangle's own plane there, and so do we (T-0600).
+    if (hit.planeCount == 2) {
         const glm::vec3 n0 = hit.planes[0].normal;
         const glm::vec3 n1 = hit.planes[1].normal;
-        const glm::vec3 c = glm::normalize(glm::cross(n0, n1));
+        // FUN_0075E760: the planes' line n0 x n1, times 1 / its length, kept as floats.
+        const glm::dvec3 cd((static_cast<double>(n1.z) * n0.y) - (static_cast<double>(n0.z) * n1.y),
+                            (static_cast<double>(n1.x) * n0.z) - (static_cast<double>(n0.x) * n1.z),
+                            (static_cast<double>(n0.x) * n1.y) - (static_cast<double>(n1.x) * n0.y));
+        const double cInverse = 1.0 / std::sqrt((cd.z * cd.z) + (cd.x * cd.x) + (cd.y * cd.y));
+        const glm::vec3 c(static_cast<float>(cd.x * cInverse), static_cast<float>(cd.y * cInverse),
+                          static_cast<float>(cInverse * cd.z));
         if (std::abs(c.z) >= kOnAxis && std::abs(glm::dot(c, tri.normal)) >= kOnAxis &&
             (std::abs(c.z - 1.0f) < kOnAxis || !pyramidTouchesPlane(tri, points))) {
             // The point on all three planes (FUN_0075D680): each face plane through its own face at `from`.
@@ -843,13 +907,23 @@ glm::vec3 steepSlideNormal(const SweepHit& hit, const CollisionTriangle& tri, co
             const float det = glm::determinant(rows);
             const glm::vec3 meet = std::abs(det) > kAngleEpsilon ? glm::inverse(rows) * rhs : from;
             const glm::vec3 e = nearestEdge(tri, c, meet);
-            glm::vec3 n = glm::cross(c, e);
-            const float l = glm::length(n);
+            // FUN_005FEC70 (c x e, stored as floats), its length rooted on the x87 stack ((y^2 + z^2) + x^2) and kept
+            // as a float, then FUN_004C35D0: 1 / length on the x87 stack (not rounded), each component times it stored.
+            glm::vec3 n(static_cast<float>((static_cast<double>(e.z) * c.y) - (static_cast<double>(c.z) * e.y)),
+                        static_cast<float>((static_cast<double>(c.z) * e.x) - (static_cast<double>(e.z) * c.x)),
+                        static_cast<float>((static_cast<double>(e.y) * c.x) - (static_cast<double>(e.x) * c.y)));
+            const auto l =
+                static_cast<float>(std::sqrt(((static_cast<double>(n.y) * n.y) + (static_cast<double>(n.z) * n.z)) +
+                                             (static_cast<double>(n.x) * n.x)));
             if (std::abs(l) < kAngleEpsilon) {
                 return glm::vec3(0.0f);
             }
-            n /= l;
-            return glm::dot(n, n0) <= 0.0f ? n : -n;
+            const double inverse = 1.0 / static_cast<double>(l);
+            n = glm::vec3(static_cast<float>(n.x * inverse), static_cast<float>(inverse * n.y),
+                          static_cast<float>(inverse * n.z));
+            const double side = (static_cast<double>(n.y) * n0.y) + (static_cast<double>(n0.x) * n.x) +
+                                (static_cast<double>(n0.z) * n.z);
+            return side <= 0.0 ? n : -n;
         }
     }
     return tri.normal;
@@ -858,7 +932,7 @@ glm::vec3 steepSlideNormal(const SweepHit& hit, const CollisionTriangle& tri, co
 } // namespace
 
 glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> triangles, const ConvexShape& shape,
-                    const glm::vec3& dir, float moved, float length, const glm::vec3& from) {
+                    const glm::vec3& dir, float moved, float length, const glm::vec3& from, const glm::dvec3* origin) {
     if (hit.triangle >= triangles.size()) {
         return glm::vec3(0.0f);
     }
@@ -867,26 +941,40 @@ glm::vec3 fallSlide(const SweepHit& hit, std::span<const CollisionTriangle> tria
     // to FUN_0075E760 above.
     glm::vec3 n = hit.normal;
     if (tri.normal.z > kWalkableNormalZ || -tri.normal.z >= kWalkableNormalZ) {
-        n = faceSlideNormal(tri, from + dir * moved, dir);
+        n = origin != nullptr ? faceSlideNormalWorld(tri, *origin, from, dir, moved)
+                              : faceSlideNormal(tri, from + dir * moved, dir);
+    } else if (origin != nullptr) {
+        // The client's FUN_0075E760 works on its cache: world-float vertices and the unit's world-float position.
+        CollisionTriangle world = tri;
+        for (std::size_t k = 0; k < 3; ++k) {
+            world.v[k] = tri.exactWorld ? tri.world[k] : glm::vec3(*origin + glm::dvec3(tri.v[k]));
+        }
+        n = steepSlideNormal(hit, world, shape, glm::vec3(*origin + glm::dvec3(from)));
     } else {
         n = steepSlideNormal(hit, tri, shape, from);
     }
-    glm::vec2 out(n);
-    const float out2 = glm::dot(out, out);
-    if (out2 <= kAngleEpsilon) {
-        return glm::vec3(0.0f);
+    // CMovement_FallSlide's tail, on the x87 stack: the normal's horizontal part made unit length only when it is
+    // longer than kAngleEpsilon (a nearly flat normal keeps its tiny x and y, so the slide is tiny, not none), the
+    // remaining penetration along the normal over the part of the normal that direction has, plus the 0.001-yard
+    // push-off (0x009E1134, not the 1/720-yard skin at 0x00A37F14); only the result is stored.
+    double outX = n.x;
+    double outY = n.y;
+    const double out2 = (outX * outX) + (outY * outY);
+    if (static_cast<double>(kAngleEpsilon) < out2) {
+        const double inverse = 1.0 / std::sqrt(out2);
+        outX *= inverse;
+        outY *= inverse;
     }
-    out /= std::sqrt(out2);
-    // CMovement_FallSlide's last three instructions: the remaining penetration along the normal, divided by the
-    // part of the normal the horizontal out direction has, then the 0.001-yard push-off (0x009E1134).
-    float push = (length - moved) * -glm::dot(n, dir);
-    const float across = glm::dot(out, glm::vec2(n));
-    if (std::abs(across) >= kAngleEpsilon) {
+    double push = (static_cast<double>(length) - static_cast<double>(moved)) *
+                  (((-static_cast<double>(n.z) * dir.z) + (static_cast<double>(dir.y) * -n.y)) +
+                   (static_cast<double>(dir.x) * -n.x));
+    const double across = ((static_cast<double>(n.z) * 0.0) + (static_cast<double>(n.y) * outY)) + (outX * n.x);
+    if (std::abs(across) >= static_cast<double>(kAngleEpsilon)) {
         push /= across;
     }
-    constexpr float kPushOff = 0.001f; // 0x009E1134 (not the 1/720-yard skin at 0x00A37F14)
-    push += kPushOff;
-    return {out * push, 0.0f};
+    constexpr float kPushOff = 0.001f;
+    push += static_cast<double>(kPushOff);
+    return {static_cast<float>(outX * push), static_cast<float>(push * outY), 0.0f};
 }
 
 } // namespace ow::world

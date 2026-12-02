@@ -1,7 +1,9 @@
 // Collision and floor queries on real models, without a GPU (T-0178): Northshire Abbey's WMO, an Elwynn
 // stone fence and the Elwynn terrain tile 32_48. Each query is checked against a brute-force reading
 // of the same geometry (every BSP face, every triangle), not against itself.
+#include "abbey_door_200fps_frames.hpp"
 #include "abbey_door_frames.hpp"
+#include "hill_fence_frames.hpp"
 #include "hill_stall_frames.hpp"
 #include "ow/formats/adt.hpp"
 #include "ow/formats/wmo.hpp"
@@ -111,6 +113,7 @@ struct AbbeyScene {
         M2Collision mesh;
         glm::dvec3 position;
         glm::mat3 rotationScale;
+        std::optional<Placement> client; // the client's matrix, for a doodad placed by its MDDF entry
     };
     std::optional<WmoCollision> abbey;
     std::optional<Placement> at;
@@ -158,6 +161,7 @@ struct AbbeyScene {
                     .mesh = std::move(*mesh),
                     .position = position,
                     .rotationScale = at->rotation * glm::mat3_cast(q) * d.scale,
+                    .client = std::nullopt,
                 });
             }
         }
@@ -284,6 +288,7 @@ TEST_CASE("scene collision: a knockback into Northshire Abbey's side door restar
         .mesh = std::move(*bench),
         .position = glm::dvec3(-8849.78f, -192.784f, 89.3158f),
         .rotationScale = glm::mat3(glm::rotate(glm::mat4(1.0f), 2.76634f, glm::vec3(0.0f, 0.0f, 1.0f))),
+        .client = std::nullopt,
     });
     const auto collide = scene.collide();
 
@@ -418,8 +423,14 @@ TEST_CASE("scene collision: Elwynn's terrain as heights and as triangles agree" 
             const double y = c.position[1] - (1.0f - f) * ow::formats::kChunkSize;
             REQUIRE(ground.hasTileAt(x, y));
             const auto h = ground.height(x, y);
-            const auto direct = ow::formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x),
-                                                           static_cast<float>(y));
+            // The chunk at the client's corner (terrainChunkCorner), as the collision keeps it.
+            const std::array<float, 3> corner{
+                terrainChunkCorner((48 * 16) + static_cast<int>(c.indexY)),
+                terrainChunkCorner((32 * 16) + static_cast<int>(c.indexX)),
+                c.position[2],
+            };
+            const auto direct =
+                ow::formats::terrainHeight(corner, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
             REQUIRE(h.has_value() == direct.has_value());
             if (!h) {
                 continue; // a hole
@@ -575,18 +586,6 @@ TEST_CASE("scene collision: walking into Northshire Abbey's front door follows t
         {-8909.1807, -157.1900, 82.5440}, {-8909.1768, -157.1874, 81.9404}, {-8908.7363, -158.1714, 81.9396},
         {-8908.7441, -158.1781, 81.9396},
     };
-    const auto walk = [&](float ms, float seconds) {
-        PlayerController pc(original.front(), glm::radians(-90.0f));
-        pc.setShape({.radius = 0x1.aab368p-3f, .height = 0x1.e9ba5ep+0f, .stepHeight = 1.0f});
-        std::vector<glm::dvec3> path{pc.position()};
-        PlayerInput in;
-        in.forward = true;
-        for (int i = 0; i < static_cast<int>(seconds * 1000.0f / ms); ++i) {
-            pc.update(ms * 0.001f, in, collide);
-            path.push_back(pc.position());
-        }
-        return path;
-    };
     // The distance from `p` to the path, its frames joined by straight lines.
     const auto off = [](const std::vector<glm::dvec3>& path, const glm::dvec3& p) {
         double best = 1e9;
@@ -598,10 +597,38 @@ TEST_CASE("scene collision: walking into Northshire Abbey's front door follows t
         }
         return best;
     };
-    const auto at200 = walk(5.0f, 11.7f); // the capture's forward key: 62.45 s to 72.5 s, plus our start-up
+    // At 200 fps (T-0600), given the original's own frames from where it stood, facing as it faced (the float 4.712389
+    // the teleport gave it, not -90 degrees: the direction's cosine differs in its last bits), each of three runs is
+    // where the original was after every frame to the millimetre its trace prints (nine live runs replayed, every frame
+    // compared), though the original's own runs part by up to 0.82 yards on the plinth.
+    const auto replay200 = [&](std::span<const int> frames, std::span<const ow::test::abbeyDoor200::Checkpoint> path,
+                               double along) {
+        PlayerController pc(original.front(), 4.712389f);
+        pc.setShape({.radius = 0x1.aab368p-3f, .height = 0x1.e9ba5ep+0f, .stepHeight = 1.0f});
+        PlayerInput in;
+        in.forward = true;
+        std::vector<glm::dvec3> ours{pc.position()};
+        std::size_t next = 0;
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
+            ours.push_back(pc.position());
+            if (next < path.size() && std::cmp_equal(path[next].frame, i)) {
+                CAPTURE(i);
+                CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < along);
+                ++next;
+            }
+        }
+        CHECK(next == path.size());
+        CHECK(glm::length(ours.back() - glm::dvec3(path.back().x, path.back().y, path.back().z)) < 0.003);
+        return ours;
+    };
+    const auto runA = replay200(ow::test::abbeyDoor200::kRunAMs, ow::test::abbeyDoor200::kRunAPath, 0.002);
+    replay200(ow::test::abbeyDoor200::kRunBMs, ow::test::abbeyDoor200::kRunBPath, 0.002);
+    replay200(ow::test::abbeyDoor200::kRunCMs, ow::test::abbeyDoor200::kRunCPath, 0.002);
+    // And the 2026-10-22 capture's points (a 60 fps run) lie on run A's path.
     for (const auto& p : original) {
         CAPTURE(p);
-        CHECK(off(at200, p) < 0.3);
+        CHECK(off(runA, p) < 0.3);
     }
     // At 60 fps the client's frames are whole milliseconds, 15 to 17 mostly, and which way it passes the plinth depends
     // on them: two live runs miss this capture's plinth points by 0.35 and 0.41 yards, and a third hovered on the
@@ -641,7 +668,7 @@ TEST_CASE("scene collision: a climb up the hill above the abbey stalls at its st
     const AbbeyScene scene(fs, {-8945.6, -7.3});
     REQUIRE(scene.loaded());
     const auto collide = scene.collide();
-    PlayerController pc({-8945.5227, -10.6943, 106.6453}, glm::radians(90.0f));
+    PlayerController pc({-8945.5227, -10.6943, 106.6453}, 1.5707963f); // the teleport's float facing
     PlayerInput in;
     in.forward = true;
     const auto& frames = ow::test::hillStall::kAt200Ms;
@@ -651,11 +678,72 @@ TEST_CASE("scene collision: a climb up the hill above the abbey stalls at its st
         pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
         if (next < path.size() && std::cmp_equal(path[next].frame, i)) {
             CAPTURE(i);
-            CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < 0.01);
+            CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < 0.002);
             ++next;
         }
         if (i >= 100) {
             CHECK_FALSE(pc.airborne());
+        }
+    }
+    CHECK(next == path.size());
+}
+
+// Running up the hill above the abbey at 200 fps from its foot (T-0600): the climb goes up the terrain and over the
+// rock, then the unit slides along ElwynnWoodFence01 at y -119.5 (an M2 doodad of the tile, placed with the client's
+// matrix and its collision planes from the file's normals) and, past its end, stays wedged there with forward held,
+// stepping back and forth by a millimetre each frame while its height creeps by a millimetre or two. Given the
+// original's frames from where it stood (45 s, 8960 frames), ours is where it was at every checkpoint to the
+// millimetre.
+TEST_CASE("scene collision: running up the hill above the abbey slides along the wood fence as the original does "
+          "(T-0600)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const AbbeyScene scene(fs, {-8949.9, -119.5});
+    REQUIRE(scene.loaded());
+    const auto adtBytes = fs.read(ow::formats::adtPath("Azeroth", 32, 48));
+    REQUIRE(adtBytes);
+    const auto adt = ow::formats::parseAdt(*adtBytes, false, 1);
+    REQUIRE(adt);
+    // The tile's own M2 doodads near the fence, after what AbbeyScene has.
+    std::vector<AbbeyScene::Placed> doodads;
+    for (const auto& d : adt->doodads) {
+        const auto at = placementToWorld(d.position, d.rotation);
+        if (glm::length(glm::dvec2(at.position) - glm::dvec2(-8948.0, -119.0)) > 30.0) {
+            continue;
+        }
+        auto mesh = loadM2Collision(fs, d.model);
+        if (mesh && !mesh->empty()) {
+            doodads.push_back({
+                .mesh = std::move(*mesh),
+                .position = at.position,
+                .rotationScale = at.rotation * d.scale,
+                .client = doodadPlacementToWorld(d.position, d.rotation, d.scale),
+            });
+        }
+    }
+    REQUIRE_FALSE(doodads.empty());
+    const auto base = scene.collide();
+    const PlayerController::CollisionFn collide = [&](const glm::dvec3& origin, const glm::vec3& lo,
+                                                      const glm::vec3& hi, std::vector<CollisionTriangle>& out) {
+        base(origin, lo, hi, out);
+        for (const auto& d : doodads) {
+            collisionTriangles(d.mesh, d.position, d.rotationScale, origin, lo, hi, out, &*d.client);
+        }
+        return true;
+    };
+    PlayerController pc({-8949.95, -132.49, 83.53}, 1.5707963f);
+    PlayerInput in;
+    in.forward = true;
+    const auto& frames = ow::test::hillFence::kAt200Ms;
+    const auto& path = ow::test::hillFence::kAt200Path;
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
+        if (next < path.size() && std::cmp_equal(path[next].frame, i)) {
+            CAPTURE(i);
+            CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < 0.002);
+            ++next;
         }
     }
     CHECK(next == path.size());

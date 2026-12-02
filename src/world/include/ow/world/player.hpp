@@ -471,11 +471,20 @@ private:
     // The steps of update().
     void steer(float dt, const PlayerInput& in);
     [[nodiscard]] glm::vec2 groundVelocity(float fwd, float side, bool walk) const;
+    // The keys' ground motion split as the client keeps it: the unit direction (CMovement +0x64) and the speed (+0x8C).
+    struct GroundMotion {
+        glm::vec2 direction{0.0f};
+        float speed = 0.0f;
+    };
+    [[nodiscard]] GroundMotion groundMotion(float fwd, float side, bool walk) const;
+    // The frame's ground step toward the move start plus the motion's offset after the move's milliseconds so far.
+    [[nodiscard]] glm::vec2 stepToTarget(std::uint32_t ms, const GroundMotion& motion);
     // The whole milliseconds this frame steps (see update()).
     std::uint32_t advanceClock(float frameSeconds);
     void move(float dt, const glm::vec2& step, const CollisionFn& collide);
     // A landing's leftover milliseconds, as a ground step at the keys' velocity.
-    void moveAfterLanding(std::uint32_t frameMs, const glm::vec2& keyVelocity, const CollisionFn& collide);
+    void moveAfterLanding(std::uint32_t frameMs, const GroundMotion& keyMotion, const glm::vec2& keyVelocity,
+                          const CollisionFn& collide);
     void updateMoveState(const PlayerInput& in, const MoveState::Motion& keys, const glm::vec2& velocity,
                          bool wasAirborne, bool airStart, float dt);
     void updateAnimation(bool walk);
@@ -500,6 +509,10 @@ private:
     // frame).
     bool moveOnGround(glm::vec3& p, const glm::vec2& step, float dt);
     void followGroundDown(glm::vec3& p, float length, const glm::vec2& heading, bool cutShort);
+    // Adds `move` to the frame's move so far as the client adds it to the unit's float world position.
+    [[nodiscard]] std::pair<glm::vec3, glm::vec3> gatherBox(const glm::vec2& step, float dt) const;
+    void addMove(glm::vec3& p, const glm::vec3& move) const;
+    void addMove(glm::vec3& p, const glm::dvec3& move) const; // a move still on the x87 stack (not rounded to floats)
     std::optional<glm::vec3> groundContactOffset(glm::vec3& p, const SweepHit& hit, const glm::vec2& heading,
                                                  const glm::vec3& dir, float& len, float horizontalLeft,
                                                  float& segmentMs, bool& cutShort);
@@ -512,9 +525,11 @@ private:
     void restoreFall(const FallSnapshot& s);
     bool walkableContact(const CollisionTriangle& t, const glm::vec3& p, bool& stoppedClimb);
     [[nodiscard]] float stepHeightLeft(double z) const;
-    [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const;
+    [[nodiscard]] float climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, glm::vec3 n,
+                                    double z) const;
     void moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float verticalAtStart);
     void turnAirMomentum(const glm::vec2& slid);
+    void setAirMomentum(const GroundMotion& momentum);
     // moveInAir()'s restart when a rising jump meets a ceiling; `z` is where it starts falling from.
     void restartFall(double z);
     // A fall starts here with the current vertical speed: the start z, speed and time moveInAir() measures from.
@@ -522,9 +537,21 @@ private:
     // orig: CMovement_FallStep @ 0x007618B0: the fall's vertical motion over the next `dt`, from the fall clock: to
     // where the fall's own curve puts the unit (start z less FUN_00987050's drop at the clock's whole milliseconds).
     [[nodiscard]] float fallStepRise(double z, float dt) const;
-    float fallContactTime(float timeLeft, float timeSpent, bool restart, const glm::vec3& from, glm::vec3& motion,
-                          float& moved, float horizontal) const;
-    [[nodiscard]] bool walkableContactUnder(const SweepHit& hit, const glm::vec3& at) const;
+    double fallContactTime(float timeLeft, float timeSpent, bool restart, const glm::vec3& from, glm::vec3& motion,
+                           float& moved, float horizontal) const;
+    [[nodiscard]] bool walkableContactUnder(const SweepHit& hit, const glm::vec3& from, const glm::vec3& motion) const;
+    [[nodiscard]] bool overTriangle(const CollisionTriangle& t, const glm::dvec3& point) const;
+    std::optional<SweepHit> moveSweep(const glm::vec3& from, const glm::vec3& dir, float length);
+    void requestStop();
+    void updateDead(PlayerInput in, float dt);
+    void jump();
+    void fallFromEmptyCache(const glm::vec3& p, float dt);
+    static bool holdToRiseBudget(glm::dvec3& move, float& distance, float& riseBudget);
+    [[nodiscard]] bool capClimb(const glm::vec3& p, float rise, float& len, bool& cutShort) const;
+    void addFallClock(float seconds);
+    void fallOnAfterRestart(glm::vec3& p, float dt, float used);
+    [[nodiscard]] bool headOnCeiling(const SweepHit& hit, const glm::vec3& dir, float toTop) const;
+    void landOn(const SweepHit& hit, float used);
     [[nodiscard]] bool moveSwimming(glm::vec3& p, glm::vec3 motion) const;
     void gatherFlightCollision(const glm::vec3& lo, const glm::vec3& hi);
     // Water-walking query flag 0x10000: appends the flag-4 liquids (turned face-up) to this frame's ground triangles.
@@ -568,11 +595,19 @@ private:
     // key, at walk speed), and the height the fall started at (FallingFar).
     glm::vec2 m_airVelocity{0.0f};
     MoveState::Motion m_airMotion;
+    GroundMotion m_airMomentum; // the fall's direction (+0x70/+0x74) and speed (+0x8C); m_airVelocity is their product
+    GroundMotion m_keyMotion;   // the frame's key motion, which a landing takes as the new direction and speed
     double m_fallStartZ = 0.0;
     // The client's fall clock (CMovement +0xB8, +0x80): the vertical speed the fall started with at m_fallStartZ
     // (ours upward positive; the client keeps it downward positive) and the time since (beginFall()). The client counts
     // whole milliseconds because its frames are whole milliseconds; ours are not, so the seconds are kept exactly.
     float m_fallStartSpeed = 0.0f;
+    // orig: the move start (CMovement +0x4C, x and y), the milliseconds moved since (+0x60), and the motion they belong
+    // to; CMovement_BeginFall 0x009881D0 / CMovement_Land 0x00988490 restart it here (m_moveRestart).
+    glm::vec2 m_moveStart{0.0f};
+    GroundMotion m_moveMotion;
+    std::uint32_t m_moveMs = 0;
+    bool m_moveRestart = true;
     float m_fallSeconds = 0.0f;
     glm::vec2 m_moveDirection{1.0f, 0.0f}; // CMovement +0x70/+0x74: the ground step's direction
     bool m_fallReset = false;              // moveInAir() restarted the fall this frame (MoveState::fallReset)
@@ -629,6 +664,11 @@ private:
     // A climb over a step in progress (the client's movement flag 0x4000000) and the height it began
     // at (CMovement +0x88): set by stepUpProbe, ended on walkable ground or by a fall.
     bool m_stepping = false;
+    // The collision cache's box (CMovement_GatherMoveCollision / CMovement_GatherCollision, 0x00CA1660) in world
+    // floats, and the world's triangles while move() runs, for the sweeps that gather again (moveSweep).
+    glm::vec3 m_cacheLo{0.0f}, m_cacheHi{0.0f};
+    const CollisionFn* m_collide = nullptr;
+    MoveState::Motion m_heldKeys{}; // last frame's keys (CMovement_RequestStop on letting go)
     double m_stepStartZ = 0.0;
     std::vector<CollisionTriangle> m_triangles; // this frame's, reused to avoid allocating per frame
 };

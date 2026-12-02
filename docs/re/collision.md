@@ -248,7 +248,8 @@ and `+0x88` 107.699 throughout, until the key is released (then it falls, flags 
 its frames, ours is within 0.005 yard of it on every frame (tests/scene_collision_test.cpp). From the route's own
 start the original never gets there at 200 fps: what T-0216 called "the rock at y = -118.6" is
 `ElwynnWoodFence01.M2` (MDDF in Azeroth_32_48 at (-8950.49, -119.05)), and the original slides along its face
-n = (0.095, -0.993, -0.070) at about 0.003 yard a frame for the whole 45 s run, where ours walks through (T-0600).
+n = (0.095, -0.993, -0.070) at about 0.003 yard a frame for the whole 45 s run; ours does the same since T-0600 (below,
+"The client's arithmetic").
 Traces: `.re-cache/t0598-*`.
 
 **The fall step, ported (T-0548, T-0568).** `PlayerController::moveInAir` follows `CMovement_FallMove` 0x007612B0
@@ -367,6 +368,61 @@ its path, the two original runs being 0.385 off each other's) and ends 0.15 / 0.
 (door) from where it did. The 2026-11-30 Mudsprocket run's frames were not kept; ours given the 200 fps run's frames
 before the leftover ground step was ported hung on an edge at z 36.3 inside the door.
 
+
+### The client's arithmetic (T-0600)
+
+The movement code runs on the x87 stack at double precision (the client sets the FPU so; extended precision changes
+nothing measured here) and stores floats only where the code does. Its skin-sized decisions (1/720 yard against world
+floats of a few thousand) follow those roundings, so a replay of a live run (the hook's frames, `OW_TRACE_MOVE`) only
+stays on the original's path when ours rounds where it does. With what is below, ours replays twelve live runs into
+the Mudsprocket lab at 30, 60 and 200 fps (one of them letting go of forward mid-climb) to the bit against the hook's hex
+traces (`OW_TRACE_SWEEP_CACHE`), and nine at the abbey door at 200 fps and the hill stall to the trace's printed
+millimetre on every frame, as do two fence runs along `ElwynnWoodFence01` (one of them, 4708 frames, bit-exact against
+its hex trace). Each item names the code it comes from.
+
+- **The position is three world floats** (+0x10) and every sub-move is added to it there; the move chain
+  (`CMovement_MoveFrame` 0x006EAC40, `CMovement_MoveToOffset` 0x006E9E20, `CMovement_OffsetLinear` 0x009876B0: start
+  + dir * float(ms * 0.001) * speed, the step float((start + offset) - position)) restarts at BeginFall (0x009881D0),
+  Land and key or direction changes. When a step restarts it mid-frame, `CMovement_ExecuteMove` (0x00762E00,
+  0x00763108..0x0076311C) puts the milliseconds the step left on the new move's clock: a ground step with an empty
+  collision cache starts a fall that uses none, so the new move's clock starts at the whole frame.
+- **Normals.** Terrain planes (FUN_007D8840) and WMO planes (0x00782740) are made unit with RSQRTSS (`clientNormal`);
+  the terrain's chunk corners are float(17066.666f - 33.333332f * index) (FUN_007C3C60 / 007C64B0); a WMO placement's z
+  angle is rounded once (0x007BF50B). The per-triangle box outcodes (WMO FUN_007C7230 in model space, terrain
+  FUN_007A61D0 with 0.019444 slack) drop a triangle whose three outcodes share a bit; the WMO BSP walk (FUN_007CA920)
+  visits the positive child first and each face once.
+- **An M2 doodad's triangles** (`Collide_AppendDoodadTriangles` 0x007A4AF0, FUN_0082EC30): each collision vertex
+  through the doodad's float matrix (FUN_007BECD0 from its MDDF entry, built as a WMO's, then scaled by FUN_004C1BF0;
+  FUN_004C21B0), per-vertex box outcodes (a triangle whose three share a bit is dropped), and the plane from the M2
+  file's own face normal (0xE8) turned by the matrix's rows made unit (0x0082ED99, 0x0082F04A), not from the
+  vertices. Ours with the vertices' cross product was 10 ulps off on the fence's end, enough to miss a walkable face
+  and let the original's height creep where ours stayed.
+- **The cache is gathered again.** `CMovement_Sweep` (0x0075F9D0) as the ground, climb and fall steps call it (no start
+  point) first runs `CMovement_GatherCollision` (0x0075F0A0): the unit's bounds where the sweep starts
+  (`CMovement_CollisionBounds` 0x0075CD00), moved by dir * max(length, 1/36), must lie inside the box the cache was
+  gathered for (0x00CA1660, `CAaBox_ContainsPoint` 0x0075B5B0 with the bounds included); else the cache is queried
+  again for that moved box grown by 1/6 yard (0x00A33B7C) joined with the old box (FUN_00715130), which is the box from
+  then on. GroundStep copies the hit plane and GUID right after each sweep (0x007624C6, 0x00762317), since StepUp's
+  sweeps may replace the cache.
+- **A sweep moves nothing under the skin**: its distance is 0 below 1/720 yard even with no contact, and GroundStep and
+  StepUp move by that distance (FallSweep does not use it without a contact).
+- **IsOverTriangle** (0x0075D0A0) extrudes the triangle's edges straight up ((0, 0, 1) at [EBP-0x10], not the
+  triangle's normal): a point-in-triangle test in x and y, within 1/12 yard (0x00A37F38), in world floats.
+- **The fall** (`CMovement_FallMove` 0x007612B0): FallSweep's unit direction is the motion times 1/(float length);
+  FallMove keeps its own, times 1/length on the x87 stack (stored as a float on entry, unrounded after a slide), and
+  the next motion is that direction times (length - moved) plus the slide, stored as floats.
+  `CMovement_FallContactTime` (0x0075EB00) and `CMovement_FallTimeFromDrop` (0x00988280, FUN_00988220) run on the x87
+  stack with the client's stored constants (1/g 0x00A37F8C, 2/g 0x00AA33D4, 2g 0x00AA33D8, g/2 0x00AA33AC); the scaled
+  length comes from the unrounded products; on the way-up root FallTimeFromDrop returns the earlier root or, when it is
+  negative, 0 (0x00988351 pops the later one first). The fall clock (+0x80) is whole milliseconds: it gains
+  FISTP(float(seconds * 1000)) and is read back as float(ms * 0.001f) (0x00761582, 0x007612E8). The time spent is
+  added to the frame's on the x87 stack (0x00761467).
+- **Slide normals**: FUN_0075E760's two-plane edge normal is made unit by FUN_004C35D0 (1/length unrounded,
+  (y^2 + z^2) + x^2); FUN_0075DB00 keeps its first edge's unit direction unrounded on the x87 stack (the second and
+  third are stored and reloaded as floats when they win) and the nearest distance as a float.
+- **Letting go of forward or backward** (`CMovement_RequestStop` 0x0098C8D0) ends a climb (+0x44 0x04000000) and,
+  unless FUN_006EABA0 says the unit cannot fall, starts a fall from rest (`CMovement_StartJump(0)`); falling, the stop
+  waits for the landing (PendingStop 0x4000), so the fall keeps the held motion and momentum.
 
 ### Porting the client's fall slide (T-0354)
 

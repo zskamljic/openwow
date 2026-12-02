@@ -245,6 +245,9 @@ struct M2Model {
     // Collision mesh (0xD8 indices, 0xE0 positions): what units walk on and bump into.
     std::vector<M2Vec3> collisionPositions;
     std::vector<std::uint16_t> collisionIndices;
+    // 0xE8: the file's face normal of each triangle kept in collisionIndices (empty when the file has too few); the
+    // client's collision planes are these turned by the placement (FUN_0082EC30), not the vertices' cross product.
+    std::vector<M2Vec3> collisionNormals;
     std::vector<M2Attachment> attachments;
     std::vector<std::int16_t> attachmentLookup;      // 0xF8: attachment id -> index, -1 if absent
     std::vector<M2Event> events;                     // 0x100

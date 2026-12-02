@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -55,7 +56,9 @@ Matrix44 clientPlacement(const std::array<float, 3>& position, const std::array<
     constexpr float kPi = std::numbers::pi_v<float>; // 0x00A401C0
     constexpr float kOrigin = 17066.666f;            // 0x009E2ACC
     Matrix44 m{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, kOrigin - position[2], kOrigin - position[0], position[1], 1};
-    m = multiply44(rotation44(2, (rotationDegrees[1] * kDeg) + kPi), m);
+    // 0x007BF4E1..0x007BF58E: rot.y * deg + pi on the x87 stack, rounded once as RotateZ's float argument.
+    const auto angleZ = static_cast<float>((static_cast<double>(rotationDegrees[1]) * kDeg) + static_cast<double>(kPi));
+    m = multiply44(rotation44(2, angleZ), m);
     m = multiply44(rotation44(1, rotationDegrees[0] * kDeg), m);
     m = multiply44(rotation44(0, rotationDegrees[2] * kDeg), m);
     return m;
@@ -70,6 +73,33 @@ glm::vec3 Placement::clientPoint(const glm::vec3& model) const {
         out[c] = static_cast<float>((static_cast<double>(model.x) * client[i]) +
                                     (static_cast<double>(model.y) * client[4 + i]) +
                                     (static_cast<double>(model.z) * client[8 + i]) + client[12 + i]);
+    }
+    return out;
+}
+
+// orig: Collide_AppendMapObjTriangles @ 0x00782740 (0x007828C0..0x00782A22): the model-space (v1 - v0) x (v2 - v0) on
+// the x87 stack, turned by the placement's float matrix ((m[8 + c] * z + m[4 + c] * y) + m[c] * x), each component
+// stored, then clientNormal's RSQRTSS with the squared length summed on the x87 stack.
+glm::vec3 Placement::clientNormal(const std::array<float, 3>& a, const std::array<float, 3>& b,
+                                  const std::array<float, 3>& c) const {
+    const glm::dvec3 v0(a[0], a[1], a[2]);
+    const glm::dvec3 e1 = glm::dvec3(b[0], b[1], b[2]) - v0;
+    const glm::dvec3 e2 = glm::dvec3(c[0], c[1], c[2]) - v0;
+    const glm::dvec3 cross((e1.y * e2.z) - (e1.z * e2.y), (e1.z * e2.x) - (e2.z * e1.x), (e2.y * e1.x) - (e1.y * e2.x));
+    glm::vec3 raw;
+    for (int k = 0; k < 3; ++k) {
+        const auto i = static_cast<std::size_t>(k);
+        raw[k] = static_cast<float>(((client[8 + i] * cross.z) + (client[4 + i] * cross.y)) + (client[i] * cross.x));
+    }
+    return world::clientNormal(raw, ClientNormalSum::X87);
+}
+
+Placement doodadPlacementToWorld(const std::array<float, 3>& position, const std::array<float, 3>& rotationDegrees,
+                                 float scale) {
+    Placement out = placementToWorld(position, rotationDegrees);
+    // FUN_004C1BF0: the 3x3 times the scale, each product stored as a float.
+    for (const std::size_t i : {0U, 1U, 2U, 4U, 5U, 6U, 8U, 9U, 10U}) {
+        out.client[i] = out.client[i] * scale;
     }
     return out;
 }
@@ -431,8 +461,38 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
         if (mhi.x < b[0] || mhi.y < b[1] || mhi.z < b[2] || mlo.x > b[3] || mlo.y > b[4] || mlo.z > b[5]) {
             continue;
         }
+        // orig: CMapObjGroup_GatherFace 0x007C9B10 marks a face visited (MOPY | 0x80) the first time a leaf gives it:
+        // the cache keeps each face once, where the walk first met it (a later copy would win a sweep's ties).
+        thread_local std::vector<std::uint32_t> seen;
+        thread_local std::uint32_t walkStamp = 0;
+        if (seen.size() < c.indices.size() / 3) {
+            seen.resize(c.indices.size() / 3, 0);
+        }
+        if (++walkStamp == 0) {
+            std::ranges::fill(seen, 0U);
+            walkStamp = 1;
+        }
         c.forEachFaceInBox({mlo.x, mlo.y, mlo.z}, {mhi.x, mhi.y, mhi.z}, [&](std::size_t face) {
+            if (face < seen.size()) {
+                if (seen[face] == walkStamp) {
+                    return;
+                }
+                seen[face] = walkStamp;
+            }
             const std::size_t i = face * 3;
+            // orig: FUN_007C7230 @ 0x007C7230 (the BSP walk's leaf faces with the leaf vertex cache): a face goes into
+            // the collision cache only when its three model-space vertices are not all beyond one side of the model
+            // box (outcodes: v <= min, max < v).
+            if (i + 2 < c.indices.size()) {
+                const auto outcode = [&](std::size_t k) {
+                    const auto& v = c.positions[c.indices[i + k]];
+                    return (v[0] <= mlo.x ? 0x20 : 0) | (mhi.x < v[0] ? 0x10 : 0) | (v[1] <= mlo.y ? 0x08 : 0) |
+                           (mhi.y < v[1] ? 0x04 : 0) | (v[2] <= mlo.z ? 0x02 : 0) | (mhi.z < v[2] ? 0x01 : 0);
+                };
+                if ((outcode(0) & outcode(1) & outcode(2)) != 0) {
+                    return;
+                }
+            }
             bool hit = false;
             switch (use) {
             case CollisionUse::Movement: hit = c.collides(face); break;
@@ -453,6 +513,8 @@ void collisionTriangles(const WmoCollision& wmo, const Placement& at, const glm:
                         t->world[k] = at.clientPoint({p[0], p[1], p[2]});
                     }
                     t->exactWorld = true;
+                    t->normal = at.clientNormal(c.positions[c.indices[i]], c.positions[c.indices[i + 1]],
+                                                c.positions[c.indices[i + 2]]);
                 }
                 out.push_back(*t);
             }
@@ -473,6 +535,11 @@ M2Collision M2Collision::from(const formats::M2Model& m2) {
         out.triangles.emplace_back(p[0], p[1], p[2]);
     }
     out.triangles.resize(out.triangles.size() / 3 * 3);
+    if (m2.collisionNormals.size() == out.triangles.size() / 3) {
+        for (const auto& n : m2.collisionNormals) {
+            out.normals.emplace_back(n[0], n[1], n[2]);
+        }
+    }
     if (out.triangles.empty()) {
         return out;
     }
@@ -543,14 +610,85 @@ std::optional<double> floorBelow(const M2Collision& m2, const glm::dvec3& positi
     return best;
 }
 
+namespace {
+
+constexpr float kAngleEpsilon = 0x1p-22f; // 0x009EA27C
+
+// orig: FUN_0082EC30 (Collide_AppendDoodadTriangles 0x007A4AF0's CM2Model part). Each collision vertex through the
+// placement's float matrix (FUN_004C21B0) and its outcode against the query box (below the min 1/4/0x10, above the max
+// 2/8/0x20, in world floats); a triangle whose three outcodes share a bit is dropped. Its plane is the file's normal
+// turned by the matrix's 3x3 rows made unit (0x0082ED99: (y^2 + z^2) + x^2 for the first, (z^2 + y^2) + x^2 for the
+// others, 1/sqrt on the x87 stack, stored as floats), each component a sum on the x87 stack stored as a float
+// (0x0082F04A).
+void clientDoodadTriangles(const M2Collision& m2, const Placement& at, const glm::dvec3& origin, const glm::vec3& lo,
+                           const glm::vec3& hi, std::vector<CollisionTriangle>& out) {
+    const glm::vec3 boxLo(origin + glm::dvec3(lo));
+    const glm::vec3 boxHi(origin + glm::dvec3(hi));
+    const auto outcode = [&](const glm::vec3& p) {
+        unsigned code = 0;
+        for (int c = 0; c < 3; ++c) {
+            if (p[c] < boxLo[c]) {
+                code |= 1U << (2 * c);
+            } else if (boxHi[c] < p[c]) {
+                code |= 2U << (2 * c);
+            }
+        }
+        return code;
+    };
+    const auto& m = at.client;
+    std::array<glm::dvec3, 3> rows{};
+    for (std::size_t r = 0; r < 3; ++r) {
+        const double x = m[(4 * r) + 0];
+        const double y = m[(4 * r) + 1];
+        const double z = m[(4 * r) + 2];
+        const double l2 = r == 0 ? ((y * y) + (z * z)) + (x * x) : ((z * z) + (y * y)) + (x * x);
+        glm::vec3 row(m[(4 * r) + 0], m[(4 * r) + 1], m[(4 * r) + 2]);
+        if (static_cast<double>(kAngleEpsilon) < l2) {
+            const double inverse = 1.0 / std::sqrt(l2);
+            row = glm::vec3(static_cast<float>(x * inverse), static_cast<float>(y * inverse),
+                            static_cast<float>(z * inverse));
+        }
+        rows[r] = glm::dvec3(row);
+    }
+    const auto& tri = m2.triangles;
+    for (std::size_t i = 0; i + 2 < tri.size(); i += 3) {
+        const std::array<glm::vec3, 3> w{
+            at.clientPoint(tri[i]),
+            at.clientPoint(tri[i + 1]),
+            at.clientPoint(tri[i + 2]),
+        };
+        if ((outcode(w[0]) & outcode(w[2]) & outcode(w[1])) != 0) {
+            continue;
+        }
+        const glm::dvec3 n(m2.normals[i / 3]);
+        const glm::vec3 normal(static_cast<float>(((n.y * rows[1].x) + (n.z * rows[2].x)) + (n.x * rows[0].x)),
+                               static_cast<float>(((n.z * rows[2].y) + (n.x * rows[0].y)) + (n.y * rows[1].y)),
+                               static_cast<float>(((n.x * rows[0].z) + (n.y * rows[1].z)) + (n.z * rows[2].z)));
+        CollisionTriangle t;
+        for (std::size_t k = 0; k < 3; ++k) {
+            t.world[k] = w[k];
+            t.v[k] = glm::vec3(glm::dvec3(w[k]) - origin);
+        }
+        t.normal = normal;
+        t.exactWorld = true;
+        out.push_back(t);
+    }
+}
+
+} // namespace
+
 void collisionTriangles(const M2Collision& m2, const glm::dvec3& position, const glm::mat3& rotationScale,
                         const glm::dvec3& origin, const glm::vec3& lo, const glm::vec3& hi,
-                        std::vector<CollisionTriangle>& out) {
+                        std::vector<CollisionTriangle>& out, const Placement* client) {
     if (m2.empty()) {
         return;
     }
     const auto [centre, radius] = sphereOf(m2.boundsMin, m2.boundsMax, position, rotationScale);
     if (glm::length(origin + glm::dvec3((lo + hi) * 0.5f) - centre) > radius + glm::length(hi - lo) * 0.5) {
+        return;
+    }
+    if (client != nullptr && client->hasClient && m2.normals.size() == m2.triangles.size() / 3) {
+        clientDoodadTriangles(m2, *client, origin, lo, hi, out);
         return;
     }
     const glm::vec3 shift(position - origin);
@@ -577,12 +715,27 @@ std::pair<glm::dvec3, double> collisionSphere(const M2Collision& m2, const glm::
 
 // --- terrain -----------------------------------------------------------------------------------
 
+// A chunk's world corner as the client keeps it (FUN_007C64B0: chunk +0x7C/+0x80 from its global row and column, the
+// float 33.333332 (0x00A3E554) and kMapHalfExtent 17066.666 (0x009E2ACC), stored as floats; +0x84 the MCNK header's z).
+// The file's own MCNK x and y are not used, and they differ from these by up to a millimetre.
+float terrainChunkCorner(int index) {
+    constexpr double kChunk = std::bit_cast<float>(0x42055555U);
+    constexpr double kHalf = std::bit_cast<float>(0x46855555U);
+    return static_cast<float>(kHalf - (kChunk * static_cast<double>(index)));
+}
+
 void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
     std::vector<Chunk> chunks(256);
     for (const auto& c : adt.chunks) {
         if (c.indexX < 16 && c.indexY < 16) {
+            // The client's corner, not the file's (terrainChunkCorner): rows count down x, columns down y.
             chunks[c.indexY * 16 + c.indexX] = {
-                .position = c.position,
+                .position =
+                    {
+                        terrainChunkCorner((ty * 16) + static_cast<int>(c.indexY)),
+                        terrainChunkCorner((tx * 16) + static_cast<int>(c.indexX)),
+                        c.position[2],
+                    },
                 .heights = c.heights,
                 .holes = c.holes,
                 .areaId = c.areaId,
@@ -706,46 +859,108 @@ std::optional<std::uint32_t> TerrainCollision::areaAt(double x, double y) const 
 
 namespace {
 
+// The client's chunk-local vertex grid (FUN_007C3C60 fills DAT_00D25498 once): an outer row r lies at x = r * -kUnit
+// (the float 0xC0855555, multiplied in double and stored as a float), its inner row half a unit further, and the
+// columns at these float constants (0x00A3FDB0, 0x00A40328..0x00A4035C).
+constexpr float kGridUnit = std::bit_cast<float>(0xC0855555U);     // -4.1666665
+constexpr float kGridHalfUnit = std::bit_cast<float>(0x40055555U); // 2.0833333
+constexpr std::array<float, 9> kOuterColumn{
+    0.0F,
+    std::bit_cast<float>(0xC0855555U),
+    std::bit_cast<float>(0xC1055555U),
+    std::bit_cast<float>(0xC1480000U),
+    std::bit_cast<float>(0xC1855555U),
+    std::bit_cast<float>(0xC1A6AAAAU),
+    std::bit_cast<float>(0xC1C80000U),
+    std::bit_cast<float>(0xC1E95555U),
+    std::bit_cast<float>(0xC2055555U),
+};
+constexpr std::array<float, 8> kInnerColumn{
+    std::bit_cast<float>(0xC0055555U), std::bit_cast<float>(0xC0C80000U), std::bit_cast<float>(0xC126AAAAU),
+    std::bit_cast<float>(0xC1695555U), std::bit_cast<float>(0xC1960000U), std::bit_cast<float>(0xC1B75555U),
+    std::bit_cast<float>(0xC1D8AAAAU), std::bit_cast<float>(0xC1F9FFFFU),
+};
+
 // One chunk's ground triangles under [x0, x1] x [y0, y1]: four per cell around its inner vertex, facing up, holes
-// left out; relative to `origin`.
+// left out; relative to `origin`. Their world vertices are the client's floats, local grid plus the chunk's corner
+// (FUN_007D8840, the terrain step of CMap_QueryCollision 0x007A5F20): the movement sweep runs on them (T-0600).
+// NOLINTBEGIN(readability-function-cognitive-complexity) the client's fan per cell and its per-triangle box test
 template <typename Chunk>
-void chunkTriangles(const Chunk& c, const glm::dvec3& origin, double x0, double x1, double y0, double y1,
+void chunkTriangles(const Chunk& c, const glm::dvec3& origin, const glm::dvec3& boxLo, const glm::dvec3& boxHi,
                     std::vector<CollisionTriangle>& out) {
+    const double x0 = boxLo.x;
+    const double x1 = boxHi.x;
+    const double y0 = boxLo.y;
+    const double y1 = boxHi.y;
+    // orig: FUN_007A61D0 @ 0x007A61D0: a vertex's outcode against the box, each side by its sign with 0.019444
+    // (0x00A3FDB8) of slack; FUN_007D8840 caches a triangle unless its three outcodes share a side.
+    constexpr double kSlack = static_cast<double>(std::bit_cast<float>(0x3C9F49F4U));
+    const auto outcode = [&](const glm::vec3& w) {
+        const glm::dvec3 v(w);
+        return ((v.x - boxLo.x) + kSlack < 0.0 ? 0x01 : 0) | ((v.y - boxLo.y) + kSlack < 0.0 ? 0x02 : 0) |
+               ((v.z - boxLo.z) + kSlack < 0.0 ? 0x04 : 0) | ((boxHi.x - v.x) + kSlack < 0.0 ? 0x08 : 0) |
+               ((boxHi.y - v.y) + kSlack < 0.0 ? 0x10 : 0) | ((boxHi.z - v.z) + kSlack < 0.0 ? 0x20 : 0);
+    };
     constexpr double kUnit = formats::kUnitSize;
+    const float cornerX = c.position[0]; // the client's corner (addTile)
+    const float cornerY = c.position[1];
     const auto cell = [&](float corner, double w) {
         return std::clamp(static_cast<int>(std::floor((corner - w) / kUnit)), 0, 7);
     };
-    const auto vertex = [&](float r, float q, std::size_t i) {
-        return glm::vec3(static_cast<float>(c.position[0] - r * kUnit - origin.x),
-                         static_cast<float>(c.position[1] - q * kUnit - origin.y),
-                         static_cast<float>(c.position[2] + c.heights[i] - origin.z));
+    const auto add = [](float local, float corner) {
+        return static_cast<float>(static_cast<double>(local) + static_cast<double>(corner));
     };
-    for (int r = cell(c.position[0], x1); r <= cell(c.position[0], x0); ++r) {
-        for (int q = cell(c.position[1], y1); q <= cell(c.position[1], y0); ++q) {
+    // `inner`: the inner vertex of cell (r, q); else the outer vertex (r, q).
+    const auto vertex = [&](int r, int q, bool inner) {
+        const auto outerX = static_cast<float>(static_cast<double>(r) * static_cast<double>(kGridUnit));
+        const float localX =
+            inner ? static_cast<float>(static_cast<double>(outerX) - static_cast<double>(kGridHalfUnit)) : outerX;
+        const float localY =
+            inner ? kInnerColumn[static_cast<std::size_t>(q)] : kOuterColumn[static_cast<std::size_t>(q)];
+        const std::size_t i = (static_cast<std::size_t>(r) * 17) + static_cast<std::size_t>(q) + (inner ? 9 : 0);
+        return glm::vec3(add(localX, cornerX), add(localY, cornerY), add(c.heights[i], c.position[2]));
+    };
+    for (int r = cell(cornerX, x1); r <= cell(cornerX, x0); ++r) {
+        for (int q = cell(cornerY, y1); q <= cell(cornerY, y0); ++q) {
             if ((c.holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0) {
                 continue;
             }
-            const auto rf = static_cast<float>(r);
-            const auto qf = static_cast<float>(q);
-            const auto outer = [&](int dr, int dq) {
-                return vertex(rf + static_cast<float>(dr), qf + static_cast<float>(dq),
-                              (static_cast<std::size_t>(r + dr) * 17) + static_cast<std::size_t>(q + dq));
+            // FUN_007D8840's index table 0x00A405E8: offsets from the cell's outer vertex (0 = (r, q), 1 = (r, q + 1),
+            // 17 = (r + 1, q), 18 = (r + 1, q + 1), 9 = the inner one), all facing up as listed.
+            const glm::vec3 centre = vertex(r, q, true);
+            const glm::vec3 o00 = vertex(r, q, false);
+            const glm::vec3 o01 = vertex(r, q + 1, false);
+            const glm::vec3 o10 = vertex(r + 1, q, false);
+            const glm::vec3 o11 = vertex(r + 1, q + 1, false);
+            const std::array fan{
+                std::array{o10, centre, o00},
+                std::array{centre, o01, o00},
+                std::array{centre, o10, o11},
+                std::array{centre, o11, o01},
             };
-            const glm::vec3 centre =
-                vertex(rf + 0.5f, qf + 0.5f, (static_cast<std::size_t>(r) * 17) + 9 + static_cast<std::size_t>(q));
-            const std::array<glm::vec3, 4> ring{outer(0, 0), outer(0, 1), outer(1, 1), outer(1, 0)};
-            for (std::size_t k = 0; k < 4; ++k) {
-                auto t = CollisionTriangle::make(centre, ring[k], ring[(k + 1) % 4]);
-                if (t && t->normal.z < 0.0f) {
-                    t = CollisionTriangle::make(centre, ring[(k + 1) % 4], ring[k]);
+            const auto local = [&](const glm::vec3& w) { return glm::vec3(glm::dvec3(w) - origin); };
+            for (const auto& w : fan) {
+                if ((outcode(w[0]) & outcode(w[1]) & outcode(w[2])) != 0) {
+                    continue;
                 }
-                if (t) {
+                if (auto t = CollisionTriangle::make(local(w[0]), local(w[1]), local(w[2]))) {
+                    // The plane as FUN_007D8840 makes it (0x007D8C8F): (v1 - v0) x (v2 - v0) on the x87 stack from
+                    // the world floats, each component stored, then clientNormal's RSQRTSS.
+                    const glm::dvec3 e1 = glm::dvec3(w[1]) - glm::dvec3(w[0]);
+                    const glm::dvec3 e2 = glm::dvec3(w[2]) - glm::dvec3(w[0]);
+                    const glm::vec3 raw(static_cast<float>((e1.y * e2.z) - (e1.z * e2.y)),
+                                        static_cast<float>((e1.z * e2.x) - (e2.z * e1.x)),
+                                        static_cast<float>((e2.y * e1.x) - (e1.y * e2.x)));
+                    t->normal = clientNormal(raw, ClientNormalSum::Sse);
+                    t->world = w;
+                    t->exactWorld = true;
                     out.push_back(*t);
                 }
             }
         }
     }
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 } // namespace
 
@@ -765,8 +980,8 @@ void TerrainCollision::collisionTriangles(const glm::dvec3& origin, const glm::v
         for (int col = std::max(chunkIndex(y1), 0); col <= std::min(chunkIndex(y0), kLast); ++col) {
             const auto it = m_tiles.find(formats::TileCoord{.tx = col / 16, .ty = row / 16}.key());
             if (it != m_tiles.end()) {
-                chunkTriangles(it->second[static_cast<std::size_t>((row % 16) * 16 + col % 16)], origin, x0, x1, y0, y1,
-                               out);
+                chunkTriangles(it->second[static_cast<std::size_t>((row % 16) * 16 + col % 16)], origin,
+                               origin + glm::dvec3(lo), origin + glm::dvec3(hi), out);
             }
         }
     }

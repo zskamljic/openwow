@@ -43,9 +43,10 @@ const void* s_tracedFall =
 
 struct Point2 {
     float x, y;
+    float radius = 3.0f;
 };
 
-// OW_TRACE_SWEEP's "x y", or nothing when it is unset or does not parse.
+// OW_TRACE_SWEEP's "x y [radius]" (3 yards by default), or nothing when it is unset or does not parse.
 std::optional<Point2> tracePoint() {
     const char* text = std::getenv("OW_TRACE_SWEEP");
     if (text == nullptr) return std::nullopt;
@@ -55,13 +56,19 @@ std::optional<Point2> tracePoint() {
     if (r.ec != std::errc{} || r.ptr == end) return std::nullopt;
     r = std::from_chars(r.ptr + 1, end, p.y);
     if (r.ec != std::errc{}) return std::nullopt;
+    if (r.ptr != end) {
+        float radius = 0.0f;
+        const auto rr = std::from_chars(r.ptr + 1, end, radius);
+        if (rr.ec == std::errc{} && radius > 0.0f) p.radius = radius;
+    }
     return p;
 }
 
-// Whether a step starting at `a` is traced: within 3 yards of OW_TRACE_SWEEP's point.
+// Whether a step starting at `a` is traced: within OW_TRACE_SWEEP's radius of its point.
 bool traced(const State& a) {
     static const auto s_near = tracePoint();
-    return s_near && (a.x - s_near->x) * (a.x - s_near->x) + (a.y - s_near->y) * (a.y - s_near->y) < 9.0f;
+    return s_near && (a.x - s_near->x) * (a.x - s_near->x) + (a.y - s_near->y) * (a.y - s_near->y) <
+                         s_near->radius * s_near->radius;
 }
 
 unsigned __fastcall groundStep(void* self, void* edx, int time, unsigned ms, float length, float* dir) {
@@ -210,6 +217,40 @@ int __fastcall fallStep(void* self, void* edx, int time, int ms, float length, f
     return r;
 }
 
+// float* __thiscall CMovement_FallSlide(CMovement* this, float* out, const float* dir, float moved, float length,
+// uint triangle, const float* planes, uint planeCount) (0x0075E9C0). Inside a traced fall (OW_TRACE_SWEEP): its inputs
+// and the slide it returns, as exact hex floats (T-0600).
+using FallSlideFn = float*(__fastcall*)(void* self, void* edx, float* out, const float* dir, float moved, float length,
+                                        std::uint32_t triangle, const float* planes, std::uint32_t planeCount);
+FallSlideFn s_fallSlide = nullptr;
+
+float* __fastcall fallSlide(void* self, void* edx, float* out, const float* dir, float moved, float length,
+                            std::uint32_t triangle, const float* planes, std::uint32_t planeCount) {
+    float* r = s_fallSlide(self, edx, out, dir, moved, length, triangle, planes, planeCount);
+    if (self != s_tracedFall || dir == nullptr || r == nullptr) return r;
+    log::print("  fallslide dir {:a} {:a} {:a} moved {:a} len {:a} tri={} planes={} -> {:a} {:a}", dir[0], dir[1],
+               dir[2], moved, length, triangle, planeCount, r[0], r[1]);
+    return r;
+}
+
+// int __thiscall CMovement_GatherMoveCollision(CMovement* this, float seconds, int ms, float dx, float dy, float dz)
+// (0x0075FF90). With OW_TRACE_SWEEP, near the point: the box it queried (0x00CA1660, min then max) and how many
+// triangles the cache got (0x00ADBA38), as exact hex floats (T-0600).
+using GatherFn = int(__fastcall*)(void* self, void* edx, float seconds, int ms, float dx, float dy, float dz);
+GatherFn s_gather = nullptr;
+
+int __fastcall gather(void* self, void* edx, float seconds, int ms, float dx, float dy, float dz) {
+    const int r = s_gather(self, edx, seconds, ms, dx, dy, dz);
+    const State a = read(self);
+    if (!traced(a)) return r;
+    const auto* box = reinterpret_cast<const float*>(0x00CA1660);
+    const auto count = *reinterpret_cast<const std::uint32_t*>(0x00ADBA38);
+    log::print(
+        "  gather {} -> {} at {:a} {:a} {:a} d {:a} {:a} {:a} s {:a} box {:a} {:a} {:a} .. {:a} {:a} {:a} count {}",
+        self, r, a.x, a.y, a.z, dx, dy, dz, seconds, box[0], box[1], box[2], box[3], box[4], box[5], count);
+    return r;
+}
+
 } // namespace
 
 bool installMovementHooks() {
@@ -217,7 +258,9 @@ bool installMovementHooks() {
     return hooks::attach("CMovement_GroundStep", 0x007620F0, &groundStep, &s_groundStep) &&
            hooks::attach("CMovement_FallStep", 0x007618B0, &fallStep, &s_fallStep) &&
            (std::getenv("OW_TRACE_SWEEP") == nullptr ||
-            hooks::attach("CMovement_Sweep", 0x0075F9D0, &sweep, &s_sweep)) &&
+            (hooks::attach("CMovement_Sweep", 0x0075F9D0, &sweep, &s_sweep) &&
+             hooks::attach("CMovement_FallSlide", 0x0075E9C0, &fallSlide, &s_fallSlide) &&
+             hooks::attach("CMovement_GatherMoveCollision", 0x0075FF90, &gather, &s_gather))) &&
            (std::getenv("OW_TRACE_SWEEP_GROUND") == nullptr ||
             hooks::attach("CMovement_IsWalkable", 0x0075D1C0, &isWalkable, &s_isWalkable)) &&
            (std::getenv("OW_TRACE_SWEEP_FACES") == nullptr ||

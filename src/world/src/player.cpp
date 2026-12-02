@@ -60,6 +60,7 @@ PlayerController::PlayerController(glm::dvec3 position, float orientation)
 
 void PlayerController::teleport(const glm::dvec3& position, float orientation) {
     m_position = position;
+    m_moveRestart = true; // placed from outside: the move starts again here
     m_orientation = orientation;
     m_cameraYaw = orientation;
     m_airborne = m_jumped = false;
@@ -72,6 +73,7 @@ void PlayerController::teleport(const glm::dvec3& position, float orientation) {
 
 void PlayerController::carry(const glm::dvec3& position, float orientation) {
     m_position = position;
+    m_moveRestart = true; // placed from outside: the move starts again here
     // The camera turns with us: our camera yaw is a world angle, and mouse steering sets the facing from it.
     m_cameraYaw += orientation - m_orientation;
     m_orientation = orientation;
@@ -80,6 +82,7 @@ void PlayerController::carry(const glm::dvec3& position, float orientation) {
 void PlayerController::followServerPath(const glm::dvec3& position, float orientation) {
     m_onServerPath = true;
     m_position = position;
+    m_moveRestart = true; // placed from outside: the move starts again here
     m_orientation = orientation;
     m_airborne = m_jumped = false;
     m_verticalSpeed = 0.0f;
@@ -92,7 +95,7 @@ void PlayerController::endServerPath() {
     m_onServerPath = false;
     startFalling();
     // A fall from a standstill: no horizontal speed, the jump block's direction the facing, the fall time 0.
-    m_airVelocity = glm::vec2(0.0f);
+    setAirMomentum({});
     m_airMotion = {};
     beginFall(m_position.z);
     m_move.airborne = true;
@@ -114,7 +117,7 @@ void PlayerController::knockBack(glm::vec2 direction, float horizontalSpeed, flo
     m_airborne = m_jumped = true;
     m_verticalSpeed = -verticalSpeed; // ours is upward positive
     m_stateTime = 0.0f;
-    m_airVelocity = direction * horizontalSpeed;
+    setAirMomentum({.direction = direction, .speed = horizontalSpeed});
     m_airMotion = MoveState::Motion{.forward = true};
     beginFall(m_position.z);
     m_move.airborne = m_move.jumped = true;
@@ -337,42 +340,51 @@ double fallDrop(float seconds, float zSpeed) {
     return ((t * kHalfG) + v) * t;
 }
 
-// orig: FUN_00988220 @ 0x00988220: the time a fall from rest takes to drop `drop`, at most terminal speed.
-float fallTimeFromRest(float drop) {
-    constexpr float kGravity = PlayerController::kGravity;
-    const float terminalDrop = (1.0f / kGravity) * kFallTerminalSpeed * kFallTerminalSpeed * 0.5f;
-    if (terminalDrop <= drop) {
-        return ((1.0f / kGravity) * kFallTerminalSpeed) + ((drop - terminalDrop) / kFallTerminalSpeed);
+// The client's fall constants as it stores them (0x00A37F8C, 0x00AA33D4, 0x00AA33D8, 0x00AA33AC): 1/g, 2/g, 2g, g/2.
+constexpr double kInverseG = 0x1.a8a6d4p-5f;
+constexpr double kTwoOverG = 0x1.a8a6d4p-4f;
+constexpr double kTwoG = 0x1.34a85ep+5f;
+constexpr double kHalfGStored = 0x1.34a85ep+3f;
+
+// orig: FUN_00988220 @ 0x00988220: the time a fall from rest takes to drop `drop`, at most terminal speed. All on the
+// x87 stack: the result is not rounded.
+double fallTimeFromRest(float drop) {
+    constexpr double kTerminal = kFallTerminalSpeed;
+    const double toTerminal = kInverseG * kTerminal;
+    const double terminalDrop = toTerminal * kTerminal * 0.5;
+    if (!(static_cast<double>(drop) < terminalDrop)) {
+        return toTerminal + ((static_cast<double>(drop) - terminalDrop) / kTerminal);
     }
-    if (drop <= 0.0f) {
-        return 0.0f;
+    if (!(0.0 < drop)) {
+        return 0.0;
     }
-    return std::sqrt(drop * (2.0f / kGravity));
+    return std::sqrt(static_cast<double>(drop) * kTwoOverG);
 }
 
 // orig: CMovement_FallTimeFromDrop @ 0x00988280: the fall time at which a fall that started with vertical speed
-// `zSpeed` (downward positive, CMovement +0xB8, capped by the terminal speed) has dropped `drop` below its start
-// (+0x84): drop = zSpeed t + g/2 t^2. `rising`: the earlier root while it is not negative (the way up of a jump);
-// otherwise the later one, which past the terminal speed goes on at that speed.
-float fallTimeFromDrop(float drop, float zSpeed, bool rising) {
-    constexpr float kGravity = PlayerController::kGravity;
-    const float v = std::min(zSpeed, kFallTerminalSpeed);
-    if (std::abs(v) < kAngleEpsilon) {
+// `zSpeed` (downward positive, CMovement +0xB8, capped by the kTerminal speed) has dropped `drop` below its start
+// (+0x84): drop = zSpeed t + g/2 t^2, on the x87 stack (not rounded). Not `rising`: the later root, which past the
+// kTerminal speed goes on at that speed. `rising`: the earlier root when it is not negative, else 0 (0x00988351: the
+// later root is popped before the test; Ghidra's C reads it as returning the later one).
+double fallTimeFromDrop(float drop, float zSpeed, bool rising) {
+    const double v = std::min(zSpeed, kFallTerminalSpeed);
+    if (std::abs(v) < static_cast<double>(kAngleEpsilon)) {
         return fallTimeFromRest(drop);
     }
-    const float inside = (v * v) + (2.0f * kGravity * drop);
-    const float root = inside > 0.0f ? std::sqrt(inside) : 0.0f;
-    const float up = (-v - root) / kGravity;
-    if (rising && up >= 0.0f) {
-        return up;
+    const double inside = (v * v) + (kTwoG * static_cast<double>(drop));
+    const double root = 0.0 < inside ? std::sqrt(inside) : 0.0;
+    const double up = (-v - root) * kInverseG;
+    if (rising) {
+        return 0.0 <= up ? up : 0.0;
     }
-    float down = (root - v) / kGravity;
-    const float atTerminal = (kFallTerminalSpeed - v) / kGravity;
-    if (down > atTerminal) {
-        const float dropAtTerminal = (v * atTerminal) + (kGravity * 0.5f * atTerminal * atTerminal);
-        down = atTerminal + ((drop - dropAtTerminal) / kFallTerminalSpeed);
+    const double down = (root - v) * kInverseG;
+    constexpr double kTerminal = kFallTerminalSpeed;
+    const double atTerminal = (kTerminal - v) * kInverseG;
+    if (!(down > atTerminal)) {
+        return down;
     }
-    return down;
+    const double dropAtTerminal = (v + (atTerminal * kHalfGStored)) * atTerminal;
+    return atTerminal + ((static_cast<double>(drop) - dropAtTerminal) / kTerminal);
 }
 
 // Pulls `length` in to a hit along a probe, keeping `margin` from it, as the client does: only when the
@@ -443,18 +455,60 @@ std::uint32_t PlayerController::advanceClock(float frameSeconds) {
 // the step that lands, returning the milliseconds the fall used (CMovement_FallMove 0x007612B0 rounds its seconds to
 // nearest), and the frame's rest is moved from where it landed: the keys' motion for those milliseconds, its
 // collision gathered afresh, as a ground step.
-void PlayerController::moveAfterLanding(std::uint32_t frameMs, const glm::vec2& keyVelocity,
-                                        const CollisionFn& collide) {
+void PlayerController::moveAfterLanding(std::uint32_t frameMs, const GroundMotion& keyMotion,
+                                        const glm::vec2& keyVelocity, const CollisionFn& collide) {
     if (m_landedAfter < 0.0f || m_airborne) {
         return;
     }
     const auto usedMs = static_cast<std::uint32_t>(std::nearbyint(m_landedAfter * 1000.0f));
     if (usedMs < frameMs) {
         const float left = static_cast<float>(frameMs - usedMs) * 0.001f;
-        move(left, keyVelocity * left, collide);
+        // The landing restarted the move (CMovement_Land): the rest is the offset after those ms from where it landed.
+        const bool plain = keyMotion.speed != 0.0f && !m_flying && !swimming();
+        move(left, plain ? stepToTarget(frameMs - usedMs, keyMotion) : keyVelocity * left, collide);
     }
 }
 
+// orig: CMovement_RequestStop @ 0x0098C8D0, on letting go of forward or backward: a climb (+0x44 0x04000000) ends,
+// and unless FUN_006EABA0 says the unit cannot fall (swimming, flying, falling, rooted; or a transport's flags, which
+// we do not have) it falls from rest where it is (CMovement_StartJump(0)). Falling now, the stop waits for the landing
+// (PendingStop 0x4000, CMovement_ApplyPendingOnLanding): the fall keeps the held keys' motion and momentum.
+// Dead: we lie where we fell and nothing moves us. The ghost the server makes of us afterwards is a different thing -
+// it walks, slowly - so only the death itself takes the keys away.
+void PlayerController::updateDead(PlayerInput in, float dt) {
+    in.forward = in.backward = in.strafeLeft = in.strafeRight = false;
+    in.jump = false;
+    m_airborne = m_jumped = false;
+    m_verticalSpeed = 0.0f;
+    updateMoveState(in, kNoMotion, glm::vec2(0.0f), false, false, dt);
+    updateModelYaw(dt, in);
+    // No updateAnimation() call: the death pose stays until we are back on our feet.
+    updateCombat(dt);
+}
+
+void PlayerController::requestStop() {
+    if (!m_stepping) {
+        return;
+    }
+    m_stepping = false;
+    if (!m_airborne && !swimming() && !m_flying && !rooted) {
+        const GroundMotion held = m_keyMotion;
+        fallFrom(glm::vec3(0.0f));
+        m_airMotion = m_heldKeys;
+        setAirMomentum(held);
+    }
+}
+
+void PlayerController::jump() {
+    m_airborne = m_jumped = true;
+    m_verticalSpeed = kJumpVelocity;
+    m_stateTime = 0.0f;
+    beginFall(m_position.z);
+    m_move.launch.reset();
+    m_move.takeoffPosition = m_position;
+}
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) one branch per movement mode, in the client's order
 void PlayerController::update(float frameSeconds, const PlayerInput& input, const CollisionFn& collide) {
     const std::uint32_t ms = advanceClock(frameSeconds);
     const float dt = static_cast<float>(ms) * 0.001f;
@@ -462,17 +516,8 @@ void PlayerController::update(float frameSeconds, const PlayerInput& input, cons
     if (rooted) {
         in.forward = in.backward = in.strafeLeft = in.strafeRight = in.jump = false;
     }
-    // Dead: we lie where we fell and nothing moves us. The ghost the server makes of us afterwards
-    // is a different thing - it walks, slowly - so only the death itself takes the keys away.
     if (m_dead) {
-        in.forward = in.backward = in.strafeLeft = in.strafeRight = false;
-        in.jump = false;
-        m_airborne = m_jumped = false;
-        m_verticalSpeed = 0.0f;
-        updateMoveState(in, kNoMotion, glm::vec2(0.0f), false, false, dt);
-        updateModelYaw(dt, in);
-        // No updateAnimation() call: the death pose stays until we are back on our feet.
-        updateCombat(dt);
+        updateDead(in, dt);
         return;
     }
     // On a server spline the server moves us: no keys, just the run (the app places us every frame).
@@ -494,6 +539,9 @@ void PlayerController::update(float frameSeconds, const PlayerInput& input, cons
     const bool moving = fwd != 0.0f || side != 0.0f;
 
     updateFlying(in);
+    if (fwd == 0.0f && (m_heldKeys.forward || m_heldKeys.backward)) {
+        requestStop();
+    }
     const bool wasAirborne = m_airborne;
     m_stateTime += dt;
     // While swimming the key ascends instead (Script_JumpOrAscendStart 0x005FBF80: no jump while swimming or flying);
@@ -501,12 +549,7 @@ void PlayerController::update(float frameSeconds, const PlayerInput& input, cons
     // orig: CMovement_Jump @ 0x009883F0 (docs/re/vehicles.md): a mover with MovementFlags2 0x2 (a vehicle) refuses
     // the key's jump outright (the flag2 & 2 == 0 gate before CMovement_StartJump).
     if (!m_flying && !swimming() && !m_airborne && !hover && !noJumping && in.jump) {
-        m_airborne = m_jumped = true;
-        m_verticalSpeed = kJumpVelocity;
-        m_stateTime = 0.0f;
-        beginFall(m_position.z);
-        m_move.launch.reset();
-        m_move.takeoffPosition = m_position;
+        jump();
     }
     // Wading slows the step itself, so the slower move still goes through the collision sweep.
     glm::vec2 velocity = groundVelocity(fwd, side, in.walk);
@@ -527,25 +570,49 @@ void PlayerController::update(float frameSeconds, const PlayerInput& input, cons
     // jump's first key starts it moving at once, at walk speed (CMovement 0x00988A20 / 0x00988B00 with
     // nothing moving: the direction is recomputed and the speed is FUN_00987570(1)).
     bool airStart = false;
+    const auto keyMotion = groundMotion(fwd, side, in.walk);
+    const bool keysPlain = velocity == keyMotion.direction * keyMotion.speed;
+    m_keyMotion = keysPlain ? keyMotion : GroundMotion{}; // what a landing this frame moves on with (land())
     if (wasAirborne && m_airborne) {
         if (m_airMotion == MoveState::Motion{} && moving) {
             m_airMotion = keys;
-            m_airVelocity = groundVelocity(fwd, side, true);
+            setAirMomentum(groundMotion(fwd, side, true));
+            m_moveRestart = true; // orig: CMovement_StartForwardBackward 0x00988A20 restarts the move
             airStart = true;
         }
         velocity = m_airVelocity;
     }
     if (!wasAirborne) {
-        m_airVelocity = velocity; // a jump's or a fall's momentum, which moveInAir() turns along what it slides on
+        // a jump's or a fall's momentum, which moveInAir() turns along what it slides on
+        setAirMomentum(keysPlain
+                           ? keyMotion
+                           : GroundMotion{
+                                 .direction = glm::length(velocity) > 0.0f ? glm::normalize(velocity) : glm::vec2(0.0f),
+                                 .speed = glm::length(velocity),
+                             });
     }
-    move(dt, velocity * dt, collide);
-    moveAfterLanding(ms, keyVelocity, collide);
+    // On the ground with the keys' own motion, and in the air with the momentum, the step is the client's: toward the
+    // move start plus its offset (turning follows arcs there, CMovement_OffsetAt's other cases, which we do not port:
+    // we restart the move every frame).
+    const bool chained = !m_flying && !swimming() && (m_airborne || (!wasAirborne && keysPlain));
+    if (chained) {
+        if (!m_airborne && in.turnLeft != in.turnRight && !in.steer) {
+            m_moveRestart = true;
+        }
+        move(dt, stepToTarget(ms, m_airborne ? m_airMomentum : keyMotion), collide);
+    } else {
+        m_moveRestart = true;
+        move(dt, velocity * dt, collide);
+    }
+    const bool keysOwnMotion = keyVelocity == keyMotion.direction * keyMotion.speed;
+    moveAfterLanding(ms, keysOwnMotion ? keyMotion : GroundMotion(), keyVelocity, collide);
     updateCameraWater(dt, in);
     // Jumped, or a fall move() started: the fall start is where it began (CMovement_StartJump @ 0x00988370 copies
     // the position the step had reached into +0x84), set there.
     if (!wasAirborne && m_airborne) {
         m_airMotion = keys;
     }
+    m_heldKeys = keys;
     updateMoveState(in, keys, velocity, wasAirborne, airStart, dt);
     updateModelYaw(dt, in);
     updateSwimAnimation(moving);
@@ -556,6 +623,7 @@ void PlayerController::update(float frameSeconds, const PlayerInput& input, cons
     }
     updateCombat(dt);
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 // Water. We ask the terrain for the surface under the character and then:
 //   - deeper than the client's swim height (kSwimStart of the unit's height) above the feet: we swim, with gravity off,
@@ -787,10 +855,10 @@ void PlayerController::steer(float dt, const PlayerInput& in) {
 
 // World-space horizontal velocity (yards/s) for the movement axes, relative to the facing: +x of the
 // facing is forward, +y (left) strafes left.
-glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) const {
+PlayerController::GroundMotion PlayerController::groundMotion(float fwd, float side, bool walk) const {
     glm::vec2 dir(fwd, side);
     if (dir == glm::vec2(0.0f)) {
-        return dir;
+        return {};
     }
     dir = glm::normalize(dir);
     float speed = m_runSpeed;
@@ -801,12 +869,123 @@ glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) con
     }
     const float c = std::cos(m_orientation);
     const float s = std::sin(m_orientation);
-    return glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y) * speed;
+    return {.direction = glm::vec2(c * dir.x - s * dir.y, s * dir.x + c * dir.y), .speed = speed};
+}
+
+glm::vec2 PlayerController::groundVelocity(float fwd, float side, bool walk) const {
+    const auto m = groundMotion(fwd, side, walk);
+    return m.direction * m.speed;
+}
+
+// orig: CMovement_MoveFrame @ 0x006EAC40 and CMovement_MoveToOffset @ 0x006E9E20 (docs/re/collision.md "The move
+// start"): the client does not step speed * ms. It adds the frame's ms to those since the move began (+0x60), takes the
+// offset from the move start after that long (CMovement_OffsetLinear 0x009876B0: direction * float(ms * 0.001) * speed,
+// stored as floats), and moves by (start + offset) - position, that sum in double and the step stored as floats. A step
+// the collision shortened is made up next frame unless the move restarted.
+glm::vec2 PlayerController::stepToTarget(std::uint32_t ms, const GroundMotion& motion) {
+    const auto here = glm::vec2(glm::vec3(m_position));
+    if (m_moveRestart || motion.direction != m_moveMotion.direction || motion.speed != m_moveMotion.speed) {
+        m_moveStart = here;
+        m_moveMotion = motion;
+        m_moveMs = 0;
+        m_moveRestart = false;
+    }
+    m_moveMs += ms;
+    const auto seconds = static_cast<double>(static_cast<float>(m_moveMs) * 0.001f);
+    glm::vec2 step(0.0f);
+    for (int i = 0; i < 2; ++i) {
+        const auto offset =
+            static_cast<float>(static_cast<double>(motion.direction[i]) * seconds * static_cast<double>(motion.speed));
+        // CMovement_MoveToOffset keeps the target on the x87 stack (0x006E9E38 FST stores a copy): only the step is a
+        // float.
+        const double target = static_cast<double>(m_moveStart[i]) + static_cast<double>(offset);
+        step[i] = static_cast<float>(target - static_cast<double>(here[i]));
+    }
+    return step;
+}
+
+namespace {
+
+// orig: CMovement_ExecuteMove @ 0x00762E00 (0x00762E80..0x00762EE5): the move it hands the ground and fall steps is a
+// float unit direction (the step times 1 / its length, on the x87 stack) and a float length, the frame's seconds times
+// the step's speed (its length over those seconds, stored as a float at 0x00762EB7).
+struct ClientMove {
+    glm::vec2 unit{0.0f};
+    float length = 0.0f;
+};
+ClientMove clientMove(const glm::vec2& step, float dt) {
+    const double stepLength =
+        std::sqrt((static_cast<double>(step.y) * step.y) + (static_cast<double>(step.x) * step.x));
+    if (stepLength < static_cast<double>(kCameraPullInMin)) {
+        return {};
+    }
+    const auto ms = static_cast<float>(std::lround(dt * 1000.0f));
+    const double seconds = static_cast<double>(ms) * static_cast<double>(0.001f);
+    const auto speed = static_cast<float>(stepLength / seconds);
+    const double inverse = 1.0 / stepLength;
+    return {
+        .unit = glm::vec2(static_cast<float>(step.x * inverse), static_cast<float>(step.y * inverse)),
+        .length = static_cast<float>(seconds * static_cast<double>(speed)),
+    };
+}
+
+} // namespace
+
+// orig: CMovement_GatherMoveCollision @ 0x0075FF90 (the box at 0x00CA1660, docs/re/collision.md "The gather box"): the
+// shape's bounds at the unit's float position (CMovement_CollisionBounds 0x0075CD00); falling, joined with them moved
+// by the step (its z the fall's own) and widened by -1.18666613 (0x00A37F80) times a drop; on the ground, joined with
+// them moved by the step-up probe plus the step and with a flat square at the step's middle (radius * sqrt 2,
+// 0x00A37F7C, plus half the step), raised by max(step, two step heights) and lowered by the step * tan 50 plus a step
+// height; then grown by the skin. Relative to m_position.
+std::pair<glm::vec3, glm::vec3> PlayerController::gatherBox(const glm::vec2& step, float dt) const {
+    const glm::vec3 pos(m_position);
+    const float r = m_shape.radius;
+    const glm::vec3 baseLo(pos.x - r, pos.y - r, pos.z);
+    const glm::vec3 baseHi(pos.x + r, pos.y + r, m_shape.height + pos.z);
+    glm::vec3 lo = baseLo;
+    glm::vec3 hi = baseHi;
+    const auto unite = [&](const glm::vec3& a, const glm::vec3& b) {
+        lo = glm::min(lo, a);
+        hi = glm::max(hi, b);
+    };
+    const auto moved = [](const glm::vec3& v, const glm::dvec3& by) { return glm::vec3(glm::dvec3(v) + by); };
+    const auto split = clientMove(step, dt);
+    const auto length = static_cast<double>(split.length);
+    if (m_airborne) {
+        const glm::dvec3 motion(static_cast<double>(split.unit.x) * length, static_cast<double>(split.unit.y) * length,
+                                static_cast<double>(fallStepRise(m_position.z, dt)));
+        unite(moved(baseLo, motion), moved(baseHi, motion));
+        const float widen = static_cast<float>(motion.z) * -1.18666613f;
+        if (widen > 0.0f) {
+            lo.x -= widen;
+            hi.x += widen;
+            lo.y -= widen;
+            hi.y += widen;
+        }
+    } else {
+        const double probe =
+            static_cast<double>(std::max(r + kCollisionSkin, m_shape.stepHeight * kStepProbe)) + length;
+        const glm::dvec3 ahead(static_cast<double>(split.unit.x) * probe, static_cast<double>(split.unit.y) * probe,
+                               0.0);
+        unite(moved(baseLo, ahead), moved(baseHi, ahead));
+        const float half = split.length * 0.5f;
+        const glm::vec3 middle((split.unit.x * half) + pos.x, (split.unit.y * half) + pos.y, (0.0f * half) + pos.z);
+        const float across = (r * std::numbers::sqrt2_v<float>)+half;
+        unite({middle.x - across, middle.y - across, middle.z}, {middle.x + across, middle.y + across, middle.z});
+        const double up = std::max(length, static_cast<double>(m_shape.stepHeight + m_shape.stepHeight));
+        hi.z = static_cast<float>(up + static_cast<double>(hi.z));
+        lo.z = static_cast<float>(static_cast<double>(lo.z) - ((length * static_cast<double>(kStepProbe)) +
+                                                               static_cast<double>(m_shape.stepHeight)));
+    }
+    lo -= glm::vec3(kCollisionSkin);
+    hi += glm::vec3(kCollisionSkin);
+    return {glm::vec3(glm::dvec3(lo) - m_position), glm::vec3(glm::dvec3(hi) - m_position)};
 }
 
 // The frame's movement against the triangles it can reach, gathered relative to the start position
 // (the client gathers them the same way, once per move: CMovement_GatherMoveCollision @ 0x0075FF90).
 void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& collide) {
+    m_position = glm::dvec3(glm::vec3(m_position)); // the client's unit holds its position as floats (addMove)
     m_transportContact = {};
     m_fallReset = false;
     m_landedAfter = -1.0f;
@@ -835,20 +1014,33 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         }
         return;
     }
-    const float fall = std::abs(m_verticalSpeed) * dt + kGravity * dt * dt;
     // A hover looks twice its height down for the ground and may rise by its rate (CMovement_HoverStep's probe).
     const bool hovering = hover && !m_airborne;
     const float rise = hovering ? kHoverRate * dt : 0.0f;
-    const float below =
-        std::max(glm::length(step) * kPyramidHeight + fall, hovering ? (2.0f * hoverHeight) + rise : 0.0f) +
-        kGatherMargin;
     m_triangles.clear();
-    const glm::vec3 lo(-reach, -reach, -below);
-    const glm::vec3 hi(reach, reach, m_shape.height + m_shape.stepHeight + fall + rise + kGatherMargin);
+    auto [lo, hi] = gatherBox(step, dt);
+    if (hovering) {
+        lo.z = std::min(lo.z, -((2.0f * hoverHeight) + rise + kGatherMargin));
+        hi.z = std::max(hi.z, m_shape.height + m_shape.stepHeight + rise + kGatherMargin);
+    }
     const bool loaded = collide(m_position, lo, hi, m_triangles);
     if (loaded) {
         gatherWaterWalkCollision(lo, hi);
     }
+    // CMovement_GatherMoveCollision keeps the box it queried (0x00CA1660), in world floats; the sweeps check it.
+    m_cacheLo = glm::vec3(m_position + glm::dvec3(lo));
+    m_cacheHi = glm::vec3(m_position + glm::dvec3(hi));
+    m_collide = loaded ? &collide : nullptr;
+    struct ForgetCollide { // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members) a scope guard on the member
+        explicit ForgetCollide(const CollisionFn*& c) : collide(c) {}
+        ForgetCollide(const ForgetCollide&) = delete;
+        ForgetCollide(ForgetCollide&&) = delete;
+        ForgetCollide& operator=(const ForgetCollide&) = delete;
+        ForgetCollide& operator=(ForgetCollide&&) = delete;
+        ~ForgetCollide() { collide = nullptr; }
+        const CollisionFn*& collide;
+    };
+    const ForgetCollide forget{m_collide};
 
     glm::vec3 p(0.0f);
     bool frameUsed = false;
@@ -873,7 +1065,11 @@ void PlayerController::move(float dt, const glm::vec2& step, const CollisionFn& 
         // Simplified air control: input still steers while airborne (the client keeps momentum, T-0082).
         const float vz = m_verticalSpeed;
         m_verticalSpeed -= kGravity * dt;
-        moveInAir(p, glm::vec3(step, fallStepRise(m_position.z + p.z, dt)), dt, vz);
+        // FallStep 0x007618B0 multiplies ExecuteMove's direction and length back on the x87 stack (clientMove).
+        const auto split = clientMove(step, dt);
+        const glm::vec2 horizontal(static_cast<float>(static_cast<double>(split.unit.x) * split.length),
+                                   static_cast<float>(static_cast<double>(split.unit.y) * split.length));
+        moveInAir(p, glm::vec3(horizontal, fallStepRise(m_position.z + p.z, dt)), dt, vz);
     }
     m_position += glm::dvec3(p);
 }
@@ -1155,6 +1351,9 @@ void PlayerController::startFalling() {
 }
 
 void PlayerController::land() {
+    // orig: CMovement_Land 0x00988490 restarts the move where it lands, with the direction and speed from the keys.
+    m_moveRestart = true;
+    setAirMomentum(m_keyMotion);
     m_airborne = false;
     m_verticalSpeed = 0.0f;
     m_stateTime = 0.0f;
@@ -1172,39 +1371,38 @@ glm::vec3 wallSlide(const glm::vec3& dir, float length, float horizontalLeft, co
     if (n.z < 0.0f && -n.z >= kWalkableNormalZ) {
         return glm::vec3(0.0f);
     }
-    glm::vec2 out(n);
-    const float out2 = glm::dot(out, out);
-    if (out2 > kAngleEpsilon) {
-        out /= std::sqrt(out2);
+    // The client's x87 arithmetic (0x0075E29E..0x0075E3A3): the unit outward vector stays on the stack (its float
+    // copies are not used), the push-off and the horizontal cap are worked there too; only the result is stored.
+    double outX = n.x;
+    double outY = n.y;
+    const double out2 = (outY * outY) + (outX * outX);
+    if (static_cast<double>(kAngleEpsilon) < out2) {
+        const double inverse = 1.0 / std::sqrt(out2);
+        outX *= inverse;
+        outY *= inverse;
     }
-    float into = -glm::dot(n, dir) * length;
-    const float across = glm::dot(glm::vec2(n), out); // n.z * 0 (0x009E418C) + the horizontal part
-    if (std::abs(across) >= kAngleEpsilon) {
+    double into = (((-static_cast<double>(n.y) * dir.y) + (-static_cast<double>(n.z) * dir.z)) +
+                   (-static_cast<double>(n.x) * dir.x)) *
+                  static_cast<double>(length);
+    const double across = ((static_cast<double>(n.y) * outY) + (static_cast<double>(n.x) * outX)) +
+                          (static_cast<double>(n.z) * 0.0); // n.z * 0x009E418C (0)
+    if (std::abs(across) >= static_cast<double>(kAngleEpsilon)) {
         into /= across;
     }
-    glm::vec2 offset = out * (into + kMinMove);
-    const glm::vec2 forward = glm::vec2(dir) * length;
-    const glm::vec2 total = forward + offset;
-    const float total2 = glm::dot(total, total);
-    if (horizontalLeft * horizontalLeft < total2) {
-        offset = total * (horizontalLeft / std::sqrt(total2)) - forward;
+    const double push = into + static_cast<double>(kMinMove);
+    glm::vec2 offset(static_cast<float>(outX * push), static_cast<float>(outY * push));
+    const double forwardX = static_cast<double>(dir.x) * length;
+    const double forwardY = static_cast<double>(length) * dir.y;
+    const double totalX = forwardX + offset.x;
+    const double totalY = forwardY + offset.y;
+    const double total2 = (totalX * totalX) + (totalY * totalY);
+    const auto cap = static_cast<double>(horizontalLeft);
+    if (cap * cap < total2) {
+        const double scale = cap / std::sqrt(total2);
+        offset =
+            glm::vec2(static_cast<float>((totalX * scale) - forwardX), static_cast<float>((totalY * scale) - forwardY));
     }
     return {offset, 0.0f};
-}
-
-// orig: FUN_0075D0A0. The position inside the triangle's three edge planes, 1/12 yard of slack
-// (0x00A37F38).
-bool overTriangle(const CollisionTriangle& t, const glm::vec3& p) {
-    constexpr float kOver = 1.0f / 12.0f;
-    for (std::size_t i = 0; i < 3; ++i) {
-        const glm::vec3& a = t.v[i];
-        const glm::vec3 out = glm::cross(t.v[(i + 1) % 3] - a, t.normal);
-        const float l = glm::length(out);
-        if (l > kAngleEpsilon && glm::dot(p - a, out / l) > kOver) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // orig: FUN_0075CFE0. Any of the four top corners of the unit's box on the triangle's plane, within the
@@ -1230,7 +1428,7 @@ bool touchesBoxTop(const CollisionTriangle& t, const glm::vec3& p, const UnitSha
 bool PlayerController::walkableContact(const CollisionTriangle& t, const glm::vec3& p, bool& stoppedClimb) {
     stoppedClimb = false;
     if (walkable(t)) {
-        if (overTriangle(t, p)) {
+        if (overTriangle(t, glm::dvec3(glm::vec3(m_position + glm::dvec3(p))))) {
             m_stepping = false;
         }
         return true;
@@ -1262,21 +1460,25 @@ float PlayerController::stepHeightLeft(double z) const {
 // only (pyramidContactNormal): then the shape rides the edge up its own face, the outward face turned inward
 // (T-0317: the abbey doorway's plinth).
 // orig: CMovement_ClimbOffset @ 0x0075E0C0 (its horizontal part is always 0: 0x009E418C).
-float PlayerController::climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, double z) const {
+float PlayerController::climbOffset(const glm::vec3& dir, float& length, const SweepHit& hit, glm::vec3 n,
+                                    double z) const {
     constexpr float kHuge = 1e30f;
-    glm::vec3 n = m_triangles[hit.triangle].normal;
     if (n.z <= kWalkableNormalZ) {
         const auto ride = pyramidContactNormal(hit);
         if (ride && glm::dot(*ride, *ride) >= kAngleEpsilon) {
             n = -*ride;
         }
     }
-    const float along = -glm::dot(n, dir) * length;
+    // 0x0075E143..0x0075E1AF: the rise on the x87 stack, ((-nz dz + -ny dy) + -nx dx) * length / nz, kept as a float;
+    // a clamp scales the length by (length / rise) * limit there too.
+    const double along = (((-static_cast<double>(n.z) * dir.z) + (-static_cast<double>(n.y) * dir.y)) +
+                          (-static_cast<double>(n.x) * dir.x)) *
+                         static_cast<double>(length);
     float rise = 0.0f;
     if (std::abs(n.z) >= kAngleEpsilon) {
-        rise = along / n.z;
+        rise = static_cast<float>(along / static_cast<double>(n.z));
     } else {
-        rise = along < 0.0f ? -kHuge : kHuge;
+        rise = along < 0.0 ? -kHuge : kHuge;
     }
     if (m_stepping && rise < 0.0f) {
         length = 0.0f;
@@ -1284,10 +1486,10 @@ float PlayerController::climbOffset(const glm::vec3& dir, float& length, const S
     }
     const float left = stepHeightLeft(z);
     if (rise > left) {
-        length *= left / rise;
+        length = static_cast<float>((static_cast<double>(length) / rise) * left);
         rise = left;
     } else if (rise < -m_shape.stepHeight) {
-        length *= m_shape.stepHeight / -rise;
+        length = static_cast<float>(-((static_cast<double>(length) / rise) * m_shape.stepHeight));
         rise = -m_shape.stepHeight;
     }
     return rise;
@@ -1314,10 +1516,11 @@ bool timeLeft(float total, float used) { return std::abs(total - used) >= 0x1p-2
 // What a simulated fall (stepLandingCarriesOn) changes and puts back (FUN_0075B480 / FUN_0075B4F0 save and restore the
 // CMovement).
 struct PlayerController::FallSnapshot {
-    bool airborne, jumped, stepping, fallReset;
+    bool airborne, jumped, stepping, fallReset, moveRestart;
     float verticalSpeed, stateTime, fallStartSpeed, fallSeconds;
     double fallStartZ, stepStartZ;
     glm::vec2 airVelocity;
+    GroundMotion airMomentum;
     std::uint16_t animation;
     MoveState move;
     TransportContact transportContact;
@@ -1329,6 +1532,7 @@ PlayerController::FallSnapshot PlayerController::saveFall() const {
         .jumped = m_jumped,
         .stepping = m_stepping,
         .fallReset = m_fallReset,
+        .moveRestart = m_moveRestart,
         .verticalSpeed = m_verticalSpeed,
         .stateTime = m_stateTime,
         .fallStartSpeed = m_fallStartSpeed,
@@ -1336,6 +1540,7 @@ PlayerController::FallSnapshot PlayerController::saveFall() const {
         .fallStartZ = m_fallStartZ,
         .stepStartZ = m_stepStartZ,
         .airVelocity = m_airVelocity,
+        .airMomentum = m_airMomentum,
         .animation = m_animation,
         .move = m_move,
         .transportContact = m_transportContact,
@@ -1347,6 +1552,7 @@ void PlayerController::restoreFall(const FallSnapshot& s) {
     m_jumped = s.jumped;
     m_stepping = s.stepping;
     m_fallReset = s.fallReset;
+    m_moveRestart = s.moveRestart;
     m_verticalSpeed = s.verticalSpeed;
     m_stateTime = s.stateTime;
     m_fallStartSpeed = s.fallStartSpeed;
@@ -1354,6 +1560,7 @@ void PlayerController::restoreFall(const FallSnapshot& s) {
     m_fallStartZ = s.fallStartZ;
     m_stepStartZ = s.stepStartZ;
     m_airVelocity = s.airVelocity;
+    m_airMomentum = s.airMomentum;
     m_animation = s.animation;
     m_move = s.move;
     m_transportContact = s.transportContact;
@@ -1394,6 +1601,67 @@ bool PlayerController::stepLandingCarriesOn(const glm::vec3& p, const glm::vec2&
     return m_shape.radius <= l && glm::dot(forward, d / l) > kTenDegrees;
 }
 
+namespace {
+
+// How far CMovement_Sweep @ 0x0075F9D0 says the shape moved: the contact's distance, else the whole length; either way
+// under the 1/720-yard skin it is 0 (T-0548), so a move shorter than the skin moves nothing even with nothing in the
+// way. 0x0076245B: `left` less the horizontal length of the float copies of a move, summed and rooted on the x87 stack.
+float lessMoved(float left, const glm::vec3& moved) {
+    return static_cast<float>(static_cast<double>(left) - std::sqrt((static_cast<double>(moved.y) * moved.y) +
+                                                                    (static_cast<double>(moved.x) * moved.x)));
+}
+
+// `v` times `inverse` on the x87 stack, each component stored as a float (FallMove's and FallSweep's unit directions).
+glm::vec3 timesInverse(const glm::vec3& v, double inverse) {
+    return {static_cast<float>(v.x * inverse), static_cast<float>(v.y * inverse), static_cast<float>(v.z * inverse)};
+}
+
+float sweptDistance(const std::optional<SweepHit>& hit, float length) {
+    if (hit) {
+        return hit->distance;
+    }
+    return length >= kCollisionSkin ? length : 0.0f;
+}
+
+} // namespace
+
+// orig: CMovement_Sweep @ 0x0075F9D0 as the ground, climb and fall steps call it (no start point): first
+// CMovement_GatherCollision @ 0x0075F0A0. The unit's bounds where the sweep starts (CMovement_CollisionBounds
+// 0x0075CD00: radius about x and y, height up), moved by the motion (the direction times the length, at least 1/36
+// yard, 0x00A3F854), must lie inside the box the cache was gathered for (CAaBox_ContainsPoint 0x0075B5B0, both corners,
+// bounds included); else the cache is gathered again for that moved box grown by 1/6 yard (0x00A33B7C) and joined with
+// the cache's box (FUN_00715130), which is the box from then on. All in world floats.
+std::optional<SweepHit> PlayerController::moveSweep(const glm::vec3& from, const glm::vec3& dir, float length) {
+    if (m_collide != nullptr) {
+        constexpr float kMinMotion = 0x1.c71c72p-6f; // 1/36
+        constexpr float kPad = 0x1.555556p-3f;       // 1/6
+        const float reach = std::max(length, kMinMotion);
+        const glm::vec3 motion(reach * dir.x, dir.y * reach, dir.z * reach);
+        const glm::vec3 at(m_position + glm::dvec3(from));
+        const glm::vec3 lo(at.x - m_shape.radius, at.y - m_shape.radius, at.z);
+        const glm::vec3 hi(at.x + m_shape.radius, at.y + m_shape.radius, m_shape.height + at.z);
+        const glm::vec3 a = lo + motion;
+        const glm::vec3 b = hi + motion;
+        const auto inside = [&](const glm::vec3& q) {
+            return glm::all(glm::lessThanEqual(m_cacheLo, q)) && glm::all(glm::lessThanEqual(q, m_cacheHi));
+        };
+        if (!inside(a) || !inside(b)) {
+            // FUN_00715130: the grown box joined with the cache's old one (0x0075F2E2).
+            const glm::vec3 qlo = glm::min(a - glm::vec3(kPad), m_cacheLo);
+            const glm::vec3 qhi = glm::max(b + glm::vec3(kPad), m_cacheHi);
+            const glm::vec3 rlo(glm::dvec3(qlo) - m_position);
+            const glm::vec3 rhi(glm::dvec3(qhi) - m_position);
+            m_triangles.clear();
+            if ((*m_collide)(m_position, rlo, rhi, m_triangles)) {
+                gatherWaterWalkCollision(rlo, rhi);
+            }
+            m_cacheLo = qlo;
+            m_cacheHi = qhi;
+        }
+    }
+    return sweep(m_convex, from, dir, length, m_triangles, m_position);
+}
+
 // orig: CMovement_StepUp @ 0x00761B00. Whether the steep contact with normal `n` met at `p` can be climbed: up by the
 // step height left, forward max(radius + skin, step height * kStepProbe) (into the face when a probe that way meets the
 // same plane, else along `heading`), up a walkable slope met there (CMovement_ClimbOffset), then down onto what is
@@ -1406,45 +1674,47 @@ bool PlayerController::stepUp(const glm::vec3& p, const glm::vec2& heading, cons
     glm::vec2 forward = heading;
     if (n.z < kWalkableNormalZ && n.z > 0.0f) {
         const glm::vec2 into = -glm::normalize(glm::vec2(n));
-        const auto face = sweep(m_convex, p, glm::vec3(into, 0.0f), probe, m_triangles, m_position);
+        const auto face = moveSweep(p, glm::vec3(into, 0.0f), probe);
         if (face && m_triangles[face->triangle].normal == n) {
             forward = into;
         }
     }
     const double z = m_position.z + p.z;
     const float left = stepHeightLeft(z);
-    const auto up = sweep(m_convex, p, {0.0f, 0.0f, 1.0f}, left, m_triangles, m_position);
-    float rise = up ? up->distance : left;
+    const auto up = moveSweep(p, {0.0f, 0.0f, 1.0f}, left);
+    float rise = sweptDistance(up, left);
     const float climbed = rise + (m_stepping ? static_cast<float>(z - m_stepStartZ) : 0.0f);
     if (std::abs(climbed) < kAngleEpsilon) {
         m_stepping = false;
         return true;
     }
-    glm::vec3 q = p + glm::vec3(0.0f, 0.0f, rise);
-    const auto ahead = sweep(m_convex, q, glm::vec3(forward, 0.0f), probe, m_triangles, m_position);
-    float moved = ahead ? ahead->distance : probe;
-    q += glm::vec3(forward * moved, 0.0f);
+    // The probe is a copy of the unit's float world position, rounded as it moves (addMove).
+    glm::vec3 q = p;
+    addMove(q, glm::vec3{0.0f, 0.0f, rise});
+    const auto ahead = moveSweep(q, glm::vec3(forward, 0.0f), probe);
+    float moved = sweptDistance(ahead, probe);
+    addMove(q, glm::vec3(forward * moved, 0.0f));
     std::optional<SweepHit> last = ahead;
     bool fallFlag = false;
     if (timeLeft(moved, probe) && ahead && walkableContact(m_triangles[ahead->triangle], q, fallFlag)) {
         float rest = probe - moved;
         const glm::vec3 fwd3(forward, 0.0f);
-        const float lift = climbOffset(fwd3, rest, *ahead, m_position.z + q.z);
+        const float lift = climbOffset(fwd3, rest, *ahead, m_triangles[ahead->triangle].normal, m_position.z + q.z);
         glm::vec3 m = (fwd3 * rest) + glm::vec3(0.0f, 0.0f, lift);
         const float ml = glm::length(m);
         if (ml != 0.0f) {
             m /= ml;
-            last = sweep(m_convex, q, m, ml, m_triangles, m_position);
-            m *= last ? last->distance : ml;
+            last = moveSweep(q, m, ml);
+            m *= sweptDistance(last, ml);
             moved += glm::length(glm::vec2(m));
-            q += m;
+            addMove(q, m);
             rise += m.z;
         }
     }
     if (!last || m_shape.radius < moved) {
-        const auto land = sweep(m_convex, q, {0.0f, 0.0f, -1.0f}, rise, m_triangles, m_position);
-        const float down = land ? land->distance : rise;
-        q.z -= down;
+        const auto land = moveSweep(q, {0.0f, 0.0f, -1.0f}, rise);
+        const float down = sweptDistance(land, rise);
+        addMove(q, glm::vec3{0.0f, 0.0f, -down});
         if (!land || walkable(m_triangles[land->triangle]) || stepLandingCarriesOn(q, forward, p, rise - down)) {
             if (!m_stepping) {
                 m_stepStartZ = z;
@@ -1466,11 +1736,12 @@ std::optional<glm::vec3> PlayerController::groundContactOffset(glm::vec3& p, con
                                                                const glm::vec2& heading, const glm::vec3& dir,
                                                                float& len, float horizontalLeft, float& segmentMs,
                                                                bool& cutShort) {
-    const auto& t = m_triangles[hit.triangle];
+    // A copy: StepUp's sweeps may gather the cache again (GroundStep copies the plane, 0x007624C6).
+    const CollisionTriangle t = m_triangles[hit.triangle];
     const glm::vec3 n = t.normal;
     const auto climb = [&] {
         const float before = len;
-        const glm::vec3 offset(0.0f, 0.0f, climbOffset(dir, len, hit, m_position.z + p.z));
+        const glm::vec3 offset(0.0f, 0.0f, climbOffset(dir, len, hit, n, m_position.z + p.z));
         segmentMs = before > 0.0f ? (len / before) * segmentMs : 0.0f;
         return offset;
     };
@@ -1507,10 +1778,50 @@ std::optional<glm::vec3> PlayerController::groundContactOffset(glm::vec3& p, con
 // only resets its fall start (CMovement_BeginFall(0)).
 // NOLINTBEGIN(readability-function-cognitive-complexity) one branch per test of CMovement_GroundStep 0x007620F0, in its
 // order
+// orig: GroundStep with an empty collision cache: StartJump(0), and none of the frame is used. CMovement_BeginFall
+// restarted the move here (+0x4C, +0x60 = 0); ExecuteMove then puts the milliseconds the step left, all of them, on the
+// new move's clock (0x00763108..0x0076311C): the fall step that follows in this frame does not count again, and next
+// frame's target is this start plus the frame's and the next one's.
+void PlayerController::fallFromEmptyCache(const glm::vec3& p, float dt) {
+    fallFrom(p);
+    m_moveRestart = false;
+    m_moveStart = glm::vec2(glm::vec3(m_position + glm::dvec3(p)));
+    m_moveMotion = m_airMomentum;
+    m_moveMs = static_cast<std::uint32_t>(std::lround(dt * 1000.0f));
+}
+
+// GroundStep's rise budget (0x007622C4..): a move that rises more than what is left of it is cut to fit. True: cut.
+bool PlayerController::holdToRiseBudget(glm::dvec3& move, float& distance, float& riseBudget) {
+    if (move.z <= static_cast<double>(riseBudget)) {
+        riseBudget = static_cast<float>(static_cast<double>(riseBudget) - move.z);
+        return false;
+    }
+    const double scale = static_cast<double>(riseBudget) / move.z;
+    move *= scale;
+    distance = static_cast<float>(static_cast<double>(distance) * scale);
+    riseBudget = 0.0f;
+    return true;
+}
+
+// 0x0076275C: a climb's next move rising `rise` from `p`: its top as a float against the cap (+0x88 plus the step
+// height) on the x87 stack; above it the move is shortened to the cap. False: too short to go on (the unit falls).
+bool PlayerController::capClimb(const glm::vec3& p, float rise, float& len, bool& cutShort) const {
+    const auto top = static_cast<float>(static_cast<double>(rise) + (m_position.z + p.z));
+    const double cap = static_cast<double>(m_shape.stepHeight) + static_cast<double>(static_cast<float>(m_stepStartZ));
+    if (cap < static_cast<double>(top)) {
+        const double allowed = cap - (m_position.z + p.z);
+        len = static_cast<float>((allowed / static_cast<double>(rise)) * static_cast<double>(len));
+        cutShort = cutShort || timeLeft(static_cast<float>(allowed), rise);
+        return len >= kMinMove;
+    }
+    return true;
+}
+
 bool PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float dt) {
     constexpr int kStuckContacts = 6;
-    constexpr int kMaxContacts = 256; // the time accounting ends the loop; this only guards rounding
-    const float length = glm::length(step);
+    constexpr int kMaxContacts = 256;        // the time accounting ends the loop; this only guards rounding
+    const auto split = clientMove(step, dt); // ExecuteMove's direction and length
+    const float length = split.length;
     if (length < kMoveEpsilon) {
         // Not the client's: it runs no ground step for a unit standing still. Ours still checks the ground just below
         // (what boards a transport moving under us and keeps water walking on its surface); kept from before T-0568.
@@ -1518,11 +1829,11 @@ bool PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
         return false;
     }
     if (m_triangles.empty()) {
-        fallFrom(p); // orig: GroundStep with an empty collision cache: StartJump(0), and none of the frame is used
+        fallFromEmptyCache(p, dt);
         return false;
     }
     const float frameMs = dt * 1000.0f;
-    const glm::vec2 input = step / length;
+    const glm::vec2 input = split.unit;
     m_moveDirection = input;
     glm::vec2 heading = input;
     glm::vec3 dir(input, 0.0f);
@@ -1533,20 +1844,17 @@ bool PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
     float segmentMs = frameMs;
     int stuck = 0;
     bool cutShort = false;
-    auto hit = sweep(m_convex, p, dir, len, m_triangles, m_position);
+    auto hit = moveSweep(p, dir, len);
+    // GroundStep copies the hit triangle's GUID right after each sweep (0x00762317, 0x007623A8): a later sweep may
+    // gather the cache again.
+    std::uint32_t hitOwner = hit ? m_triangles[hit->triangle].owner : 0;
     for (int contact = 0; contact < kMaxContacts; ++contact) {
-        float distance = hit ? hit->distance : len;
-        glm::vec3 move = dir * distance;
-        if (move.z <= riseBudget) {
-            riseBudget -= move.z;
-        } else {
-            const float scale = riseBudget / move.z;
-            cutShort = true;
-            move *= scale;
-            distance *= scale;
-            riseBudget = 0.0f;
-        }
-        p += move;
+        float distance = sweptDistance(hit, len);
+        // 0x00762310..0x007623A6: the move's products stay on the x87 stack for the position's sum (addMove); its
+        // float copies go to the horizontal bookkeeping.
+        glm::dvec3 move = glm::dvec3(dir) * static_cast<double>(distance);
+        cutShort = holdToRiseBudget(move, distance, riseBudget) || cutShort;
+        addMove(p, move);
         if (!hit) {
             usedMs += segmentMs;
             const float rest = frameMs - usedMs;
@@ -1558,12 +1866,13 @@ bool PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
             dir = glm::vec3(input, 0.0f);
             len = (rest / frameMs) * length;
             segmentMs = rest;
-            hit = sweep(m_convex, p, dir, len, m_triangles, m_position);
+            hit = moveSweep(p, dir, len);
+            hitOwner = hit ? m_triangles[hit->triangle].owner : hitOwner;
             continue;
         }
         const float progressMs = (distance / len) * segmentMs;
         len -= distance;
-        horizontalLeft -= glm::length(glm::vec2(move));
+        horizontalLeft = lessMoved(horizontalLeft, glm::vec3(move));
         if (progressMs < 1.0f) {
             if (++stuck >= kStuckContacts) {
                 cutShort = true;
@@ -1582,46 +1891,63 @@ bool PlayerController::moveOnGround(glm::vec3& p, const glm::vec2& step, float d
         if (!offset) {
             return true; // a fall, or no collision loaded
         }
-        const glm::vec3 motion = (dir * len) + *offset;
-        len = glm::length(motion);
+        // 0x0076264F..0x0076272A: the motion on the x87 stack (its float copies kept), its length rooted from the
+        // unrounded sum, the direction the copies times 1 / that length, the heading the copies' x and y over their own
+        // length.
+        const glm::dvec3 exact = (glm::dvec3(dir) * static_cast<double>(len)) + glm::dvec3(*offset);
+        const glm::vec3 motion(exact);
+        len = static_cast<float>(std::sqrt((exact.x * exact.x) + ((exact.y * exact.y) + (exact.z * exact.z))));
         if (len < kMinMove) {
             cutShort = true;
             break;
         }
         heading = glm::vec2(motion);
-        dir = motion / len;
-        const float horizontal = glm::length(heading);
+        const double inverse = 1.0 / static_cast<double>(len);
+        dir = glm::vec3(static_cast<float>(motion.x * inverse), static_cast<float>(motion.y * inverse),
+                        static_cast<float>(motion.z * inverse));
+        const double horizontalExact =
+            std::sqrt((static_cast<double>(heading.y) * heading.y) + (static_cast<double>(heading.x) * heading.x));
+        const auto horizontal = static_cast<float>(horizontalExact);
         if (std::abs(horizontal) >= kAngleEpsilon) {
-            heading /= horizontal;
+            const double toUnit = 1.0 / horizontalExact;
+            heading = glm::vec2(static_cast<float>(heading.x * toUnit), static_cast<float>(heading.y * toUnit));
         }
-        if (horizontalLeft - horizontal > kMoveEpsilon) {
+        if (static_cast<double>(horizontalLeft) - horizontalExact > static_cast<double>(kMoveEpsilon)) {
             cutShort = true;
         }
         horizontalLeft = horizontal;
-        if (m_stepping && motion.z > kMoveEpsilon) {
-            const double top = (m_position.z + p.z) + motion.z;
-            if (m_stepStartZ + m_shape.stepHeight < top) {
-                const auto allowed = static_cast<float>((m_stepStartZ + m_shape.stepHeight) - (m_position.z + p.z));
-                len = (allowed / motion.z) * len;
-                cutShort = cutShort || timeLeft(allowed, motion.z);
-                if (len < kMinMove) {
-                    fallFrom(p);
-                    return true;
-                }
-            }
+        if (m_stepping && motion.z > kMoveEpsilon && !capClimb(p, motion.z, len, cutShort)) {
+            fallFrom(p);
+            return true;
         }
-        hit = sweep(m_convex, p, dir, len, m_triangles, m_position);
+        hit = moveSweep(p, dir, len);
+        hitOwner = hit ? m_triangles[hit->triangle].owner : hitOwner;
     }
     // Ended on a contact: stays here.
     if (cutShort) {
-        m_fallStartZ = m_position.z + p.z; // orig: CMovement_BeginFall(0) resets the fall start only
+        m_fallStartZ = static_cast<float>(m_position.z + p.z); // orig: CMovement_BeginFall(0); the move restarts here
+        m_moveRestart = true;
     }
     if (hit) {
-        m_transportContact.ground = m_triangles[hit->triangle].owner;
+        m_transportContact.ground = hitOwner;
     }
     return true;
 }
 // NOLINTEND(readability-function-cognitive-complexity)
+
+// orig: the unit's position (+0x10, +0x14, +0x18) is three floats in world coordinates, and every step function adds
+// its sub-moves to them in place (CMovement_GroundStep 0x007620F0, CMovement_FallMove 0x007612B0, CMovement_SwimStep
+// 0x00760B40, CMovement_HoverStep 0x00762980): far from the origin each sub-move lands on the float grid (2^-10 yard
+// at |x| 8192 to 16384), which slows a wall slide's creep there by a tenth (T-0600). `p` is the move since
+// m_position, which move() keeps on that grid, so the world sum is exact in double before it is rounded.
+void PlayerController::addMove(glm::vec3& p, const glm::dvec3& move) const {
+    for (int i = 0; i < 3; ++i) {
+        const double world = m_position[i] + static_cast<double>(p[i]) + move[i];
+        p[i] = static_cast<float>(static_cast<double>(static_cast<float>(world)) - m_position[i]);
+    }
+}
+
+void PlayerController::addMove(glm::vec3& p, const glm::vec3& move) const { addMove(p, glm::dvec3(move)); }
 
 // A unit standing still: down to the ground within 0.05 yards (and the skin); nothing there is a fall.
 void PlayerController::standOnGround(glm::vec3& p) {
@@ -1629,13 +1955,13 @@ void PlayerController::standOnGround(glm::vec3& p) {
     const auto ground = sweep(m_convex, p, {0.0f, 0.0f, -1.0f}, kProbe, m_triangles, m_position);
     if (!ground) {
         if (m_stepping) {
-            p.z -= kProbe;
+            addMove(p, glm::vec3{0.0f, 0.0f, -kProbe});
         } else {
             fallFrom(p);
         }
         return;
     }
-    p.z -= ground->distance;
+    addMove(p, glm::vec3{0.0f, 0.0f, -ground->distance});
     const auto& below = m_triangles[ground->triangle];
     if (walkable(below)) {
         m_stepping = false;
@@ -1651,8 +1977,8 @@ void PlayerController::standOnGround(glm::vec3& p) {
 void PlayerController::followGroundDown(glm::vec3& p, float length, const glm::vec2& heading, bool cutShort) {
     constexpr float kIntoSlope = -1e-5f; // 0x00A34EEC
     const float down = length * kPyramidHeight;
-    const auto ground = sweep(m_convex, p, {0.0f, 0.0f, -1.0f}, down, m_triangles, m_position);
-    p.z -= ground ? ground->distance : down;
+    const auto ground = moveSweep(p, {0.0f, 0.0f, -1.0f}, down);
+    addMove(p, glm::vec3{0.0f, 0.0f, -sweptDistance(ground, down)});
     if (!ground) {
         if (!m_stepping) {
             fallFrom(p);
@@ -1667,7 +1993,8 @@ void PlayerController::followGroundDown(glm::vec3& p, float length, const glm::v
         return;
     }
     if (cutShort) {
-        m_fallStartZ = m_position.z + p.z; // CMovement_BeginFall(0)
+        m_fallStartZ = static_cast<float>(m_position.z + p.z); // CMovement_BeginFall(0)
+        m_moveRestart = true;
     }
     m_transportContact.ground = below.owner; // orig: CMovement_GroundStep's last CMovement_UpdateTransport
 }
@@ -1714,10 +2041,10 @@ bool PlayerController::moveSwimming(glm::vec3& p, glm::vec3 motion) const {
             liquid = hit.has_value();
         }
         if (!hit) {
-            p += motion;
+            addMove(p, motion);
             break;
         }
-        p += dir * hit->distance;
+        addMove(p, dir * hit->distance);
         if (liquid && m_move.rising) {
             return true;
         }
@@ -1763,14 +2090,26 @@ void PlayerController::swimJump(const glm::vec2& velocity) {
 // to the slid motion's horizontal direction and keeps only its part along that, none if it turned back or the motion
 // has no horizontal part. A fall started into a wall corner so creeps along it instead of pressing on (T-0317).
 void PlayerController::turnAirMomentum(const glm::vec2& slid) {
-    const float l = glm::length(slid);
-    const float speed = glm::length(m_airVelocity);
-    if (l < kCameraPullInMin || speed <= 0.0f) {
-        m_airVelocity = glm::vec2(0.0f);
+    // 0x00761687..0x007616DF: the slid motion's horizontal length on the x87 stack, the direction its x and y times
+    // 1 / that (stored as floats, but the cosine with the old direction +0x70/+0x74 uses the unrounded values), the
+    // speed +0x8C times that cosine; none when it turned back or the motion has no horizontal part.
+    const double l = std::sqrt((static_cast<double>(slid.y) * slid.y) + (static_cast<double>(slid.x) * slid.x));
+    if (std::abs(l) < static_cast<double>(kCameraPullInMin)) {
+        setAirMomentum({.direction = slid, .speed = 0.0f});
         return;
     }
-    const glm::vec2 dir = slid / l;
-    m_airVelocity = dir * std::max(glm::dot(dir, m_airVelocity), 0.0f);
+    const double inverse = 1.0 / l;
+    const double x = inverse * slid.x;
+    const double y = slid.y * inverse;
+    const double cosine = (y * m_airMomentum.direction.y) + (static_cast<double>(m_airMomentum.direction.x) * x);
+    const auto speed = static_cast<float>(cosine * static_cast<double>(m_airMomentum.speed));
+    setAirMomentum(
+        {.direction = glm::vec2(static_cast<float>(x), static_cast<float>(y)), .speed = std::max(speed, 0.0f)});
+}
+
+void PlayerController::setAirMomentum(const GroundMotion& momentum) {
+    m_airMomentum = momentum;
+    m_airVelocity = momentum.direction * momentum.speed;
 }
 
 // Jumping and falling: the frame's `motion` (the fall's displacement over `dt`) swept contact by contact.
@@ -1800,67 +2139,73 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
     const float startVertical = std::abs(motion.z);
     float horizontal = startHorizontal; // the horizontal length the time shares are measured against
     float length = wideLength(motion);
+    // FallMove's own length on the x87 stack: stored as a float on entry (0x0076135C), kept unrounded after a slide
+    // (0x00761723) or a straight-down restart (0x00761661).
+    double moveLength = length;
     float used = 0.0f;
     float accounted = dt; // the time added to the fall clock (all of it, unless the unit lands)
     int stuck = 0;
     bool straightDown = false;
+    bool slidAny = false;
+    const GroundMotion momentumAtStart = m_airMomentum;
+    // orig: FallMove 0x00761845..0x00761889: a jump (zSpeed +0xB8 not 0) with a direction key gets its momentum back
+    // after the step, and a slide restarts the move.
+    const auto finish = [&] {
+        if (m_airborne && zSpeed != 0.0f && m_airMotion != MoveState::Motion{}) {
+            setAirMomentum(momentumAtStart);
+        }
+        if (slidAny) {
+            m_moveRestart = true;
+        }
+    };
     for (int contact = 0; contact < kMaxContacts && length >= kMoveEpsilon; ++contact) {
-        // FallSweep 0x00760FC0: the unit direction is the motion times the float 1/length (not a division).
-        const auto inverse = static_cast<float>(1.0 / static_cast<double>(length));
-        const glm::vec3 dir(motion.x * inverse, motion.y * inverse, motion.z * inverse);
+        // FallMove 0x007613BD..0x007613ED: the unit direction is the motion times 1/length on the x87 stack (not a
+        // division, and the inverse is not rounded), stored as floats.
+        const glm::vec3 dir = timesInverse(motion, 1.0 / static_cast<double>(length));
+        // FallSweep (0x00761111) divides by the float length for the sweep and the slide; FallMove (0x007613BD)
+        // keeps its own direction, from its own length, for what follows the contact.
+        const glm::vec3 moveDir = timesInverse(motion, 1.0 / moveLength);
         const float timeSpent = fallTime + used;
-        const auto hit = sweep(m_convex, p, dir, length, m_triangles, m_position);
+        const auto hit = moveSweep(p, dir, length);
         if (!hit) {
-            p += motion;
+            addMove(p, motion);
             break;
         }
         // CMovement_FallSweep: the motion up to the contact, then the landing, the restart, or the slide.
         motion = dir * hit->distance;
         const glm::vec3 from = p;
-        const bool landed = walkableContactUnder(*hit, p + motion);
+        const bool landed = walkableContactUnder(*hit, p, motion);
         // orig: CMovement_FallSweep 0x00760FC0 with Collide_HasTopContactPlane 0x0075DE40: moving up, before the
         // jump's top (CMovement_TimeToJumpTop 0x00986E80 less the fall time so far), no further than that time at the
         // horizontal speed, and the top face among the contact planes. No test of the hit's normal.
-        const float toTop = (zSpeed * (-1.0f / kGravity)) - timeSpent;
-        const bool restart =
-            !landed && dir.z > 0.0f && toTop > 0.0f && hit->distance <= toTop * glm::length(m_airVelocity) &&
-            std::ranges::any_of(std::span(hit->planes).first(hit->planeCount),
-                                [](const auto& c) { return std::abs(c.normal.z - 1.0f) < kMoveEpsilon; });
-        const glm::vec3 slide = landed || restart
-                                    ? glm::vec3(0.0f)
-                                    : fallSlide(*hit, m_triangles, m_convex, dir, hit->distance, length, from);
+        const bool restart = !landed && headOnCeiling(*hit, dir, (zSpeed * (-1.0f / kGravity)) - timeSpent);
+        const glm::vec3 slide =
+            landed || restart ? glm::vec3(0.0f)
+                              : fallSlide(*hit, m_triangles, m_convex, dir, hit->distance, length, from, &m_position);
         // FallMove times every contact, the landing's and the restart's too, before it moves the unit.
         float moved = hit->distance;
-        const float spent = fallContactTime(dt - used, timeSpent, restart, from, motion, moved, horizontal);
-        p += motion;
-        used += spent;
+        const double spent = fallContactTime(dt - used, timeSpent, restart, from, motion, moved, horizontal);
+        addMove(p, motion);
+        used = static_cast<float>(used + spent); // 0x00761467: on the x87 stack, the sum stored as a float
         if (restart) {
             restartFall(m_position.z + p.z); // p is the frame's move so far, which move() adds; no time is added
-            // orig: CMovement_ExecuteMove @ 0x00762E00 runs the fall step again with the milliseconds it did not use
-            // (FallMove returns the whole milliseconds it spent): a fall from rest at the kept momentum.
-            const float left = dt - used;
-            if (left > 0.0f && left < dt) { // only with time spent: a restart that spends none ends the frame
-                m_verticalSpeed = -kGravity * left;
-                moveInAir(p, glm::vec3(m_airVelocity * left, fallStepRise(m_position.z + p.z, left)), left, 0.0f);
-                if (m_landedAfter >= 0.0f) {
-                    m_landedAfter += used; // the restarted fall's landing, counted from the frame's start
-                }
-            }
+            finish();
+            fallOnAfterRestart(p, dt, used);
             return;
         }
         if (landed) {
-            land();
-            m_landedAfter = used;
-            // orig: CMovement_FallMove 0x007612B0 hands the landing's GUID on only when it is not 0.
-            if (m_triangles[hit->triangle].owner != 0) {
-                m_transportContact.ground = m_triangles[hit->triangle].owner;
-            }
+            landOn(*hit, used);
+            finish();
             return;
         }
         if (dt <= used + kNoProgress) {
             break;
         }
-        length -= moved;
+        slidAny = true; // local_40: the move restarts after the step (CMovement_BeginFall(0))
+        // 0x0076149F: length - moved on the x87 stack, a float copy stored; the motion below goes on with the
+        // unrounded value.
+        const double remaining = static_cast<double>(length) - static_cast<double>(moved);
+        length = static_cast<float>(remaining);
         if (spent <= kNoProgress) {
             if (++stuck >= kStuckContacts) {
                 // orig: FallMove 0x00761460: the second six, or no horizontal motion in what the last slide left
@@ -1873,15 +2218,17 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
                 }
                 stuck = 0;
                 straightDown = true;
-                m_airVelocity = glm::vec2(0.0f);
-                motion = glm::vec3(0.0f, 0.0f, dir.z * length);
+                setAirMomentum({.direction = m_airMomentum.direction, .speed = 0.0f}); // +0x8C = 0
+                motion = glm::vec3(0.0f, 0.0f, moveDir.z * length);
                 length = std::abs(motion.z);
+                moveLength = length;
                 continue;
             }
         } else {
             stuck = 1;
         }
-        motion = (dir * length) + glm::vec3(glm::vec2(slide), 0.0f);
+        // 0x007614BE: dir * length plus the slide on the x87 stack, stored as floats.
+        motion = glm::vec3(glm::dvec3(moveDir) * remaining + glm::dvec3(slide.x, slide.y, 0.0));
         if (slideCarriedTooFar(contact, frameStart, glm::vec2(p), glm::vec2(motion), startHorizontal, startVertical)) {
             accounted = used;
             land();
@@ -1890,22 +2237,67 @@ void PlayerController::moveInAir(glm::vec3& p, glm::vec3 motion, float dt, float
         }
         horizontal = wideLength(glm::vec2(motion));
         turnAirMomentum(glm::vec2(motion));
-        length = wideLength(motion);
+        moveLength = std::sqrt(glm::dot(glm::dvec3(motion), glm::dvec3(motion)));
+        length = static_cast<float>(moveLength);
     }
-    // orig: FallMove 0x00761585: the fall clock (+0x80) gains the frame's time (the client's in whole milliseconds).
     if (m_airborne) {
-        m_fallSeconds += accounted;
+        addFallClock(accounted);
     }
+    finish();
 }
 // NOLINTEND(readability-function-cognitive-complexity,misc-no-recursion)
+
+// orig: FallMove 0x00761582..0x0076159E: the fall clock (+0x80) is whole milliseconds; it gains the frame's time times
+// 1000 (0x009EA080), stored as a float and rounded to the nearest (FISTP). FallMove reads it back as float(ms * 0.001f)
+// (0x007612E8), which is what m_fallSeconds holds.
+void PlayerController::addFallClock(float seconds) {
+    const long ms = std::lrint(static_cast<double>(m_fallSeconds) * 1000.0) +
+                    std::lrint(static_cast<float>(static_cast<double>(seconds) * 1000.0));
+    m_fallSeconds = static_cast<float>(static_cast<double>(ms) * static_cast<double>(0.001f));
+}
+
+// After a fall restart: CMovement_ExecuteMove @ 0x00762E00 runs the fall step again with the milliseconds FallMove did
+// not use (it returns the whole milliseconds it spent), a fall from rest at the kept momentum; the move's milliseconds
+// (+0x60) give those back (FallMove 0x00761424). A restart that spent none ends the frame.
+// NOLINTNEXTLINE(misc-no-recursion) one level: the restarted fall
+void PlayerController::fallOnAfterRestart(glm::vec3& p, float dt, float used) {
+    const float left = dt - used;
+    m_moveMs -= static_cast<std::uint32_t>(std::lround(left * 1000.0f));
+    if (left > 0.0f && left < dt) {
+        m_verticalSpeed = -kGravity * left;
+        moveInAir(p, glm::vec3(m_airVelocity * left, fallStepRise(m_position.z + p.z, left)), left, 0.0f);
+        if (m_landedAfter >= 0.0f) {
+            m_landedAfter += used; // the restarted fall's landing, counted from the frame's start
+        }
+    }
+}
+
+// orig: CMovement_FallSweep 0x00760FC0 with Collide_HasTopContactPlane 0x0075DE40: moving up, before the jump's top
+// (`toTop`: CMovement_TimeToJumpTop 0x00986E80 less the fall time so far), no further than that time at the horizontal
+// speed, and the top face among the contact planes. No test of the hit's normal.
+bool PlayerController::headOnCeiling(const SweepHit& hit, const glm::vec3& dir, float toTop) const {
+    return dir.z > 0.0f && toTop > 0.0f && hit.distance <= toTop * glm::length(m_airVelocity) &&
+           std::ranges::any_of(std::span(hit.planes).first(hit.planeCount),
+                               [](const auto& c) { return std::abs(c.normal.z - 1.0f) < kMoveEpsilon; });
+}
+
+// A fall's landing on `hit` after `used` seconds; CMovement_FallMove 0x007612B0 hands the landing's GUID on only when
+// it is not 0.
+void PlayerController::landOn(const SweepHit& hit, float used) {
+    land();
+    m_landedAfter = used;
+    if (m_triangles[hit.triangle].owner != 0) {
+        m_transportContact.ground = m_triangles[hit.triangle].owner;
+    }
+}
 
 // orig: CMovement_FallContactTime @ 0x0075EB00. The fall time a contact's `motion` (from `from`, `moved` long)
 // spends: the time the drop below the fall's start says (CMovement_FallTimeFromDrop 0x00988280, the way-up root while
 // FUN_0075E040 allows it) less the time already spent, at most `timeLeft`. A contact no later than that is no motion
 // at all. When the horizontal share of the time left (the motion's horizontal part over `horizontal`) is longer, the
 // motion's x and y shrink to the time the drop allows.
-float PlayerController::fallContactTime(float timeLeft, float timeSpent, bool restart, const glm::vec3& from,
-                                        glm::vec3& motion, float& moved, float horizontal) const {
+double PlayerController::fallContactTime(float timeLeft, float timeSpent, bool restart, const glm::vec3& from,
+                                         glm::vec3& motion, float& moved, float horizontal) const {
     const float zSpeed = -m_fallStartSpeed;
     // orig: FUN_0075E040 @ 0x0075E040: the way up still applies after a restart, and when the fall started upward and
     // its top is not behind this contact (by time, or by the horizontal distance to it at +0x8C).
@@ -1925,26 +2317,36 @@ float PlayerController::fallContactTime(float timeLeft, float timeSpent, bool re
             }
         }
     }
+    // 0x0075EB3F..0x0075EB5D: the horizontal share of the time left, on the x87 stack and stored as a float.
     float share = 0.0f;
-    if (horizontal > kMoveEpsilon) {
-        share = (glm::length(glm::vec2(motion)) / horizontal) * timeLeft;
+    if (kMoveEpsilon < horizontal) {
+        const double h =
+            std::sqrt((static_cast<double>(motion.x) * motion.x) + (static_cast<double>(motion.y) * motion.y));
+        share = static_cast<float>(h / horizontal * timeLeft);
     }
-    const auto drop = static_cast<float>(m_fallStartZ - (m_position.z + from.z)) - motion.z;
-    const float at = fallTimeFromDrop(drop, zSpeed, rising);
-    if (at <= timeSpent) {
+    // 0x0075EB60..0x0075EB70: start z less the unit's z less the motion's, rounded once as the float argument.
+    const auto z = static_cast<float>(m_position.z + from.z);
+    const auto drop = static_cast<float>((static_cast<double>(m_fallStartZ) - z) - motion.z);
+    const double at = fallTimeFromDrop(drop, zSpeed, rising);
+    if (at <= static_cast<double>(timeSpent)) {
         motion = glm::vec3(0.0f);
         moved = 0.0f;
-        return 0.0f;
+        return 0.0;
     }
-    const float spent = at - timeSpent;
-    if (timeLeft <= spent) {
+    // From here on all of it on the x87 stack: the time spent, the scale, and the new length from the unrounded
+    // products (0x0075EBA0..0x0075EBF2).
+    const double spent = at - timeSpent;
+    if (static_cast<double>(timeLeft) < spent) {
         return timeLeft;
     }
-    if (spent < share) {
-        const float scale = spent / share;
-        motion.x *= scale;
-        motion.y *= scale;
-        moved = glm::length(motion);
+    if (spent < static_cast<double>(share)) {
+        const double scale = spent / share;
+        const double x = motion.x * scale;
+        const double y = scale * motion.y;
+        motion.x = static_cast<float>(x);
+        motion.y = static_cast<float>(y);
+        const double z2 = static_cast<double>(motion.z) * motion.z;
+        moved = static_cast<float>(std::sqrt(z2 + ((y * y) + (x * x))));
     }
     return spent;
 }
@@ -1953,16 +2355,61 @@ float PlayerController::fallContactTime(float timeLeft, float timeSpent, bool re
 // point the motion reaches, `at`, is over it (CMovement_IsOverTriangle 0x0075D0A0: within 1/12 yard, 0x00A37F38, of
 // each edge's side plane). A walkable face met edge-on by a side of the box (the abbey door's plinth top, T-0553) is
 // no landing.
-bool PlayerController::walkableContactUnder(const SweepHit& hit, const glm::vec3& at) const {
+bool PlayerController::walkableContactUnder(const SweepHit& hit, const glm::vec3& from, const glm::vec3& motion) const {
     const auto& t = m_triangles[hit.triangle];
-    return t.normal.z > kWalkableNormalZ && overTriangle(t, at);
+    if (!(t.normal.z > kWalkableNormalZ)) {
+        return false;
+    }
+    // The point the motion reaches, stored as floats (0x0075D349..0x0075D366).
+    const glm::vec3 position(m_position + glm::dvec3(from));
+    glm::dvec3 point;
+    for (int i = 0; i < 3; ++i) {
+        point[i] = static_cast<float>(static_cast<double>(position[i]) + static_cast<double>(motion[i]));
+    }
+    return overTriangle(t, point);
+}
+
+// orig: CMovement_IsOverTriangle @ 0x0075D0A0 in the client's world floats: FUN_0075BC50 builds a plane through each
+// edge of the cached triangle extruded straight up ((0, 0, 1), the vector at [EBP-0x10], not the triangle's normal):
+// the edge crossed with it on the x87 stack, made unit and stored, d from the unrounded normal, turned away from the
+// third vertex. The point is over the triangle when no plane has it more than 1/12 yard (0x00A37F38) outside: a
+// point-in-triangle test in x and y only.
+bool PlayerController::overTriangle(const CollisionTriangle& t, const glm::dvec3& point) const {
+    std::array<glm::dvec3, 3> v{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        v[k] = glm::dvec3(t.exactWorld ? t.world[k] : glm::vec3(m_position + glm::dvec3(t.v[k])));
+    }
+    constexpr std::array<std::array<std::size_t, 3>, 3> kEdges{{{0, 1, 2}, {1, 2, 0}, {2, 0, 1}}};
+    for (const auto& [a, b, other] : kEdges) {
+        const glm::dvec3 e = v[b] - v[a];
+        const glm::dvec3 c(e.y, -e.x, 0.0); // e x (0, 0, 1)
+        const double l2 = (c.x * c.x) + (c.y * c.y) + (c.z * c.z);
+        if (l2 < static_cast<double>(kCameraPullInMin)) {
+            return false;
+        }
+        const glm::dvec3 u = c * (1.0 / std::sqrt(l2));
+        glm::dvec3 plane(static_cast<float>(u.x), static_cast<float>(u.y), static_cast<float>(u.z));
+        double d = static_cast<float>(-((u.x * v[a].x) + (u.y * v[a].y) + (u.z * v[a].z)));
+        const glm::dvec3 toOther = v[other] - v[a];
+        if (0.0 < (u.x * toOther.x) + (u.z * toOther.z) + (toOther.y * u.y)) {
+            plane = -plane;
+            d = -d;
+        }
+        const double side = (((plane.z * point.z) + (plane.x * point.x)) + (plane.y * point.y)) + d;
+        if (static_cast<double>(1.0f / 12.0f) < side) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // orig: CMovement_FallMove 0x007612B0 at 0x007617AB: FallingFar (+0x44 | 0x2000), fall time +0x80 = 0, zSpeed +0xB8 =
 // 0, fall start z +0x84 = here. The packets from now on carry zSpeed 0 and the momentum (+0x70/+0x74, +0x8C) as it is.
 void PlayerController::restartFall(double z) {
     m_verticalSpeed = 0.0f;
+    const bool restartMove = m_moveRestart;
     beginFall(z);
+    m_moveRestart = restartMove; // orig: FallMove's restart sets +0x84/+0x80/+0xB8, not the move start (+0x4C)
     m_fallReset = true;
     m_move.fallingFar = true; // sticky until the landing (updateMoveState)
     const float speed = glm::length(m_airVelocity);
@@ -1983,7 +2430,8 @@ float PlayerController::fallStepRise(double z, float dt) const {
 }
 
 void PlayerController::beginFall(double z) {
-    m_fallStartZ = z;
+    m_moveRestart = true;                 // CMovement_BeginFall restarts the move here
+    m_fallStartZ = static_cast<float>(z); // +0x84 is a float
     m_fallStartSpeed = m_verticalSpeed;
     m_fallSeconds = 0.0f;
 }
@@ -2091,14 +2539,14 @@ bool PlayerController::moveHovering(glm::vec3& p, const glm::vec2& step, float d
     for (;;) {
         const auto hit = sweep(m_convex, p, dir, length, m_triangles, m_position);
         if (!hit) {
-            p += dir * length;
+            addMove(p, dir * length);
             break;
         }
         const auto& t = m_triangles[hit->triangle];
         if (t.owner != 0) {
             owner = t.owner;
         }
-        p += dir * hit->distance;
+        addMove(p, dir * hit->distance);
         const float spentMs = (hit->distance / length) * (timeMs - usedMs);
         length -= hit->distance;
         if (spentMs + kCameraPullInMin <= 1.0f) {

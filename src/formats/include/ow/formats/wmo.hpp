@@ -220,8 +220,8 @@ struct WmoGroup {
     };
     [[nodiscard]] std::optional<FaceBelow> faceBelow(const std::array<float, 3>& point,
                                                      std::uint8_t skipFlags = 0) const;
-    // Calls f(face) for the triangles in BSP leaves that overlap the box [lo, hi] (model space). A
-    // triangle may be reported more than once (it can sit in several leaves).
+    // Calls f(face) for the triangles in BSP leaves that overlap the box [lo, hi] (model space), in the client's walk
+    // order. A triangle may be reported more than once (it can sit in several leaves).
     template <typename F>
     void forEachFaceInBox(const std::array<float, 3>& lo, const std::array<float, 3>& hi, F f) const;
 
@@ -256,11 +256,13 @@ void WmoGroup::forEachFaceInBox(const std::array<float, 3>& lo, const std::array
         if (axis > 2) {
             return;
         }
-        if (lo[axis] <= n.distance) {
-            self(n.negative, depth + 1);
-        }
+        // orig: FUN_007CA920 @ 0x007CA920: wholly above the plane the positive child, wholly below the negative one,
+        // across it the positive child first (the order the client's collision cache gets its faces in).
         if (hi[axis] >= n.distance) {
             self(n.positive, depth + 1);
+        }
+        if (lo[axis] <= n.distance) {
+            self(n.negative, depth + 1);
         }
     };
     // NOLINTEND(misc-no-recursion)

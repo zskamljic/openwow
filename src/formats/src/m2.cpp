@@ -593,10 +593,15 @@ void readCollision(M2Model& m, std::span<const std::uint8_t> d) {
         m.collisionPositions.push_back(core::readVec3At<M2Vec3>(d, pos.offset + i * 12));
     }
     const auto raw = readArray<std::uint16_t>(d, idx);
+    const auto nrm = arrayAt(d, 0xE8);
+    const bool normals = fits(d, nrm, 12) && nrm.count >= raw.size() / 3;
     for (std::size_t i = 0; i + 2 < raw.size(); i += 3) {
         if (raw[i] < pos.count && raw[i + 1] < pos.count && raw[i + 2] < pos.count) {
             m.collisionIndices.insert(m.collisionIndices.end(), raw.begin() + static_cast<std::ptrdiff_t>(i),
                                       raw.begin() + static_cast<std::ptrdiff_t>(i + 3));
+            if (normals) {
+                m.collisionNormals.push_back(core::readVec3At<M2Vec3>(d, nrm.offset + (i / 3) * 12));
+            }
         }
     }
 }

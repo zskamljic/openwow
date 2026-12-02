@@ -3,6 +3,7 @@
 // "Wedged in a fall", docs/formats/wmo.md "What is drawn").
 
 #include "mudsprocket_k1_frames.hpp"
+#include "mudsprocket_live_frames.hpp"
 #include "test_env.hpp"
 
 #include "ow/formats/adt.hpp"
@@ -17,6 +18,7 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -49,50 +51,61 @@ TEST_CASE("mudsprocket lab: walking in up the steps lands on the door sill inste
     terrain.addTile(37, 40, *adt);
     const PlayerController::CollisionFn collide = [&](const glm::dvec3& origin, const glm::vec3& lo,
                                                       const glm::vec3& hi, std::vector<CollisionTriangle>& out) {
-        terrain.collisionTriangles(origin, lo, hi, out);
+        // The client's cache order: map objects, then the terrain (CMap_QueryCollision 0x007A5F20).
         collisionTriangles(*lab, at, origin, lo, hi, out);
+        terrain.collisionTriangles(origin, lo, hi, out);
         return true;
     };
-    // From the foot of the steps towards the door (orientation 202.5 degrees), the original's walk. Before T-0475 about
-    // half of these starts hung airborne at (-4600.0, -3173.9, 38.4), wedged between two steep faces of the sill; the
-    // original lands there (MSG_MOVE_FALL_LAND at -4599.94, -3173.19, 38.30) and walks on, down to the floor (34.81 at
-    // x -4616.8).
-    for (const float fps : {30.0f, 60.0f, 144.0f}) {
-        // further left the walk goes under the porch; k = 1 and 2 stop on the first step (below)
-        for (int k = -4; k <= 0; ++k) {
-            CAPTURE(fps);
-            CAPTURE(k);
-            const double y = -3168.6 + (0.25 * k);
-            const auto z0 = terrain.height(-4590.1, y);
-            REQUIRE(z0);
-            PlayerController pc({-4590.1, y, *z0}, glm::radians(202.5f));
-            PlayerInput in;
-            in.forward = true;
-            int air = 0;
-            int longest = 0;
-            bool inside = false; // on the floor past the door
-            for (int i = 0; i < static_cast<int>(6.0f * fps); ++i) {
-                pc.update(1.0f / fps, in, collide);
-                air = pc.airborne() ? air + 1 : 0;
-                longest = std::max(longest, air);
-                const auto p = pc.position();
-                inside = inside || (!pc.airborne() && p.x < -4614.0 && p.z > 34.7 && p.z < 35.0);
+    // From the foot of the steps towards the door, the original's own walks (T-0600), each replayed from where it
+    // stood with its own frames: before T-0475 about half of these starts hung airborne at (-4600.0, -3173.9, 38.4),
+    // wedged between two steep faces of the sill; the original glides down the sill (in the air for 544 ms of its 60
+    // fps walk from k = 0 and 1389 ms of its 30 fps walk from k = -2) and walks on into the lab. Ours, given its
+    // frames, is where it was after every frame (to the bit, against the hook's hex traces; the checkpoints here are
+    // printed to the millimetre) and is in the air exactly as long.
+    const auto replay = [&](std::span<const int> frames, std::span<const ow::test::mudsprocketLive::Checkpoint> path,
+                            const glm::dvec3& start, float facing,
+                            std::size_t letGo = std::numeric_limits<std::size_t>::max()) {
+        constexpr double kAlong = 0.002; // the trace's positions are printed to the millimetre
+        PlayerController pc(start, facing);
+        PlayerInput in;
+        std::size_t next = 0;
+        int airMs = 0;
+        int longestAirMs = 0;
+        for (std::size_t i = 0; i < frames.size(); ++i) {
+            in.forward = i < letGo;
+            pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
+            airMs = pc.airborne() ? airMs + frames[i] : 0;
+            longestAirMs = std::max(longestAirMs, airMs);
+            if (next < path.size() && std::cmp_equal(path[next].frame, i)) {
+                CAPTURE(i);
+                CHECK(glm::length(pc.position() - glm::dvec3(path[next].x, path[next].y, path[next].z)) < kAlong);
+                ++next;
             }
-            CHECK(static_cast<float>(longest) / fps < 1.0f);
-            CHECK(inside);
         }
-    }
+        return longestAirMs;
+    };
+    namespace live = ow::test::mudsprocketLive;
+    CHECK(replay(live::kK0At60Ms, live::kK0At60Path, {-4590.1, -3168.6, 34.1237}, 3.5342917f) == 544);
+    CHECK(replay(live::kKm2At30Ms, live::kKm2At30Path, {-4590.1, -3169.1, 34.1214}, 3.5342917f) == 1389);
+    // From k = 1 at 200 fps (the teleport stood it at z 0x1.110026p+5, not the .go's 34.13): over the sill, a fall into
+    // the lab whose collision cache comes back empty, and across its floor (docs/re/collision.md "The client's
+    // arithmetic").
+    replay(live::kK1At200Ms, live::kK1At200Path, {-4590.1, -3168.35, 0x1.110026p+5}, 3.53429f);
+    // Letting go of forward while climbing into the lab's back wall (CMovement_RequestStop 0x0098C8D0): the climb ends
+    // in a fall from rest, which keeps the forward motion until it lands (PendingStop), wedged in the corner, straight
+    // down to the floor.
+    replay(live::kK0ReleaseAt60Ms, live::kK0ReleaseAt60Path, {-4590.1, -3168.6, 34.1237}, 3.5342917f,
+           live::kK0ReleaseAt60LetGo);
     // From k = 1 whether the walk gets in depends on the frames' milliseconds, in the original too: one live run at
-    // 60 fps (2026-11-30) climbed to (-4592.423, -3169.312, 35.175) and stayed there, two others (2026-12-01, at 200
-    // and 60 fps) walked in. Ours, given each run's own frames (whole milliseconds, as CMovement_ExecuteMove steps),
-    // follows its path and ends where it did. (Ours at constant 18 ms frames stays where the 2026-11-30 run did.)
-    const auto replay = [&](std::span<const int> frames, std::span<const ow::test::mudsprocketK1::Checkpoint> path) {
-        const double y = -3168.6 + 0.25;
-        const auto z0 = terrain.height(-4590.1, y);
-        REQUIRE(z0);
-        PlayerController pc({-4590.1, y, *z0}, glm::radians(202.5f));
+    // 60 fps (2026-11-30) climbed to (-4592.423, -3169.312, 35.175) and stayed there, others walked in. Ours, given a
+    // 60 fps run's frames (2026-12-01, T-0597; its exact start was not traced, its z was the teleport's 34.125),
+    // follows it and ends where it did.
+    {
+        PlayerController pc({-4590.1, -3168.35, 0x1.110026p+5}, 3.53429f);
         PlayerInput in;
         in.forward = true;
+        const auto& frames = ow::test::mudsprocketK1::kAt60Ms;
+        const auto& path = ow::test::mudsprocketK1::kAt60Path;
         std::size_t next = 0;
         for (std::size_t i = 0; i < frames.size(); ++i) {
             pc.update(static_cast<float>(frames[i]) * 0.001f, in, collide);
@@ -104,9 +117,7 @@ TEST_CASE("mudsprocket lab: walking in up the steps lands on the door sill inste
         }
         const auto& end = path.back();
         CHECK(glm::length(pc.position() - glm::dvec3(end.x, end.y, end.z)) < 0.2);
-    };
-    replay(ow::test::mudsprocketK1::kAt200Ms, ow::test::mudsprocketK1::kAt200Path);
-    replay(ow::test::mudsprocketK1::kAt60Ms, ow::test::mudsprocketK1::kAt60Path);
+    }
     // From k = 2 the original does not get in: walking on, it climbs the first step's riser to its step height and
     // stays there, Ascending its climb, for as long as the key is held (live, 2026-11-30, the hooked original at 250 ms
     // frames: CMovement_GroundStep ends every step at (-4592.490, -3169.090, 35.182), +0x44 0x84000001, climb start
