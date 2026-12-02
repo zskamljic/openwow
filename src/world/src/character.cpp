@@ -130,13 +130,14 @@ std::optional<ItemDisplay> heldDisplay(const db::DbcStore<db::schema::ItemDispla
 // The rows of what the character holds: the weapons in hand and the last bag with a model, the quiver (orig:
 // 0x004E3CD0 hands every bag to component slot 11 in slot order). They own the rows HeldItems points into.
 struct HeldDisplays {
-    std::optional<ItemDisplay> mainHand, offHand, quiver;
+    std::optional<ItemDisplay> mainHand, offHand, ranged, quiver;
     [[nodiscard]] HeldItems items(bool offHandIsShield) const {
         const auto pointer = [](const std::optional<ItemDisplay>& d) { return d ? &*d : nullptr; };
         return HeldItems{
             .mainHand = pointer(mainHand),
             .offHand = pointer(offHand),
             .offHandIsShield = offHandIsShield,
+            .ranged = pointer(ranged),
             .quiver = pointer(quiver),
         };
     }
@@ -145,6 +146,7 @@ HeldDisplays heldDisplays(const db::DbcStore<db::schema::ItemDisplayInfo>& table
     HeldDisplays held{
         .mainHand = heldDisplay(table, equipment.displayId(EquipmentSlot::MainHand)),
         .offHand = heldDisplay(table, equipment.displayId(EquipmentSlot::OffHand)),
+        .ranged = heldDisplay(table, equipment.displayId(EquipmentSlot::Ranged)),
         .quiver = std::nullopt,
     };
     for (const auto id : equipment.bagDisplayIds) {
@@ -310,6 +312,10 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
     hands.sheathState = sheathState;
     hands.mainHandSheatheType = equipment.sheatheType(EquipmentSlot::MainHand);
+    hands.offHandSheatheType = equipment.sheatheType(EquipmentSlot::OffHand);
+    // orig: 0x0072B7F0 / 0x0072DBC0: inventory type 25 (thrown) or 26 (ranged right) -> FUN_004EACD0's `ranged`.
+    const auto rangedType = equipment.inventoryType(EquipmentSlot::Ranged);
+    hands.rangedInMainHandBranch = rangedType == kInventoryTypeThrown || rangedType == kInventoryTypeRangedRight;
     if (const auto race = m_races.find(a.race)) {
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
         // orig: 0x004F24D0 sets component flag 0x10 from the race's flag 0x2 (Tauren, Troll, Draenei).

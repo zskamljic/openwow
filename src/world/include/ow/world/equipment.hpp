@@ -71,6 +71,8 @@ struct Equipment {
     bool operator==(const Equipment&) const = default;
 };
 inline constexpr std::uint8_t kInventoryTypeShield = 14;
+inline constexpr std::uint8_t kInventoryTypeThrown = 25;
+inline constexpr std::uint8_t kInventoryTypeRangedRight = 26; // guns, crossbows, wands
 
 // The client's own slot order inside CCharacterComponent (its item array at +0x428).
 enum class ComponentSlot : std::uint8_t { Head, Shoulder, Shirt, Chest, Belt, Legs, Feet, Wrist, Hands, Tabard, Cape };
@@ -122,8 +124,8 @@ std::vector<BodyLayer> equipmentBodyLayers(const Dressed& dressed, std::uint8_t 
 // Texture of the cape (texture type 2), empty without one.
 std::string capeTexture(const Dressed& dressed);
 
-// M2 attachment point ids (the M2 attachment table's `id`; wowdev names). The sheathed points by
-// sheathe type are in docs/re/character.md; only the main-hand type 3 point is drawn so far (T-0076).
+// M2 attachment point ids (the M2 attachment table's `id`; wowdev names). The sheathed points by sheathe type
+// are in docs/re/character.md (orig: FUN_004EACD0 0x004EACD0, FUN_004EB070 0x004EB070).
 enum class AttachmentPoint : std::uint8_t {
     Shield = 0,
     HandRight = 1, // main hand
@@ -131,8 +133,14 @@ enum class AttachmentPoint : std::uint8_t {
     ShoulderRight = 5,
     ShoulderLeft = 6,
     Helm = 11,
-    Quiver = 26,            // orig: 0x004EF3B0
-    SheathedMainType3 = 32, // orig: FUN_004EACD0, slot 15, sheathe type 3
+    Quiver = 26,           // orig: 0x004EF3B0
+    SheathMainHand = 26,   // sheathe type 1, main-hand branch (back)
+    SheathOffHand = 27,    // sheathe type 1, off-hand branch
+    SheathShield = 28,     // sheathe type 4, both branches
+    LargeWeaponLeft = 30,  // sheathe type 2, main-hand branch
+    LargeWeaponRight = 31, // sheathe type 2, off-hand branch
+    HipWeaponLeft = 32,    // sheathe type 3, main-hand branch
+    HipWeaponRight = 33,   // sheathe type 3, off-hand branch
 };
 
 // A model hung on the character: M2 attachment point, model path, its texture (type 2).
@@ -142,23 +150,28 @@ struct ItemModel {
     std::string texture;
 };
 
-// Weapons are not component slots: main hand, off hand (and whether that is a shield).
+// Weapons are not component slots: main hand, off hand (and whether that is a shield), the ranged slot.
 struct HeldItems {
     const ItemDisplay* mainHand = nullptr;
     const ItemDisplay* offHand = nullptr;
     bool offHandIsShield = false;
+    const ItemDisplay* ranged = nullptr;
+    // Inventory type 25 (thrown) or 26 (gun, crossbow, wand): the ranged slot takes the main-hand branch of
+    // 0x004EACD0 (`param_7`, 0x0072B7F0); a bow (15) and anything else takes the off-hand one.
+    bool rangedInMainHandBranch = false;
     const ItemDisplay* quiver = nullptr; // a bag with a model (Equipment::bagDisplayIds)
-    // UNIT_FIELD_BYTES_2 byte 0: 0 sheathed, 1 melee drawn, 2 ranged drawn (0x0073F660, 0x00736D30). 1 keeps the
-    // character screen's weapons in hand; only state 0 with a main-hand sheathe type 3 is placed so far.
+    // UNIT_FIELD_BYTES_2 byte 0: 0 sheathed, 1 melee drawn, 2 ranged drawn (0x0073F660, 0x00736D30). 1 is the
+    // character screen's: weapons in hand, no ranged weapon.
     std::uint8_t sheathState = 1;
     std::uint8_t mainHandSheatheType = 0; // Item.dbc @28 / item cache @0x198 (0x00758F50)
+    std::uint8_t offHandSheatheType = 0;
 };
 
 // The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands
 // (a shield on its own point) and the quiver on the back as the character select shows them. `racePrefix` is ChrRaces'
 // client prefix ("Hu"). orig: helm path FUN_004E7800, shoulders FUN_004EF4B0/FUN_004EF840, quiver 0x004EF250/0x004EF3B0
-// ("Quiver\\" + model 0 on point 26, its texture 0), weapons FUN_004EACD0 (whose sheathed attachment ids by sheathe
-// type are documented in docs/re/character.md; T-0076 uses the main-hand type 3 point when sheathed).
+// ("Quiver\\" + model 0 on point 26, its texture 0), weapons by the sheath state as a fresh refresh of the three
+// weapon slots leaves them (Player_RefreshWeaponSlot 0x0072DBC0 -> FUN_004EACD0, docs/re/character.md).
 std::vector<ItemModel> equipmentModels(const Dressed& dressed, const HeldItems& held, std::string_view racePrefix,
                                        std::uint8_t gender);
 

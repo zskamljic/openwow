@@ -2,11 +2,20 @@
 
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
+#include "ow/db/dbc_schemas.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/vfs/filesystem.hpp"
 #include "ow/world/character.hpp"
 #include "ow/world/model_prep.hpp"
 
 #include <doctest/doctest.h>
+
+#include <algorithm>
+#include <format>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace ow::world;
 
@@ -141,3 +150,123 @@ TEST_CASE("character: prepareLook prepares a unit's files" * doctest::skip(!ow::
     prepareLook(*look, once, third);
     CHECK(third.images.empty());
 }
+
+namespace {
+
+using ow::db::schema::Item;
+
+// A character's equipment from real Item.dbc rows: display, inventory type, sheathe type (@28, the fallback of
+// VisibleItem_SheatheType 0x00758F50 when the item cache has no record).
+Equipment itemsFromDbc(const ow::db::DbcStore<Item>& items,
+                       std::initializer_list<std::pair<EquipmentSlot, std::uint32_t>> worn) {
+    Equipment e;
+    for (const auto& [slot, entry] : worn) {
+        const auto row = items.find(entry);
+        REQUIRE_MESSAGE(row.has_value(), entry);
+        const auto s = std::to_underlying(slot);
+        e.displayIds[s] = row->getUInt32(Item::kDisplayInfoId);
+        e.inventoryTypes[s] = static_cast<std::uint8_t>(row->getUInt32(Item::kInventoryType));
+        e.sheatheTypes[s] = static_cast<std::uint8_t>(row->getUInt32(Item::kSheatheType));
+    }
+    return e;
+}
+
+struct Hung {
+    int point;
+    std::string dir; // "Weapon" or "Shield"
+};
+
+// The weapons and shields hung on a human male, in the order equipmentModels adds them.
+std::vector<Hung> weaponsOf(const CharacterLibrary& lib, const Equipment& e, std::uint8_t sheathState) {
+    const auto look = lib.character({.race = 1, .gender = 0}, e, sheathState);
+    REQUIRE_MESSAGE(look.has_value(), (look ? "" : look.error()));
+    std::vector<Hung> out;
+    for (const auto& item : look->attachments) {
+        for (const std::string_view dir : {"Weapon", "Shield"}) {
+            if (item.model.starts_with(std::format(R"(Item\ObjectComponents\{}\)", dir))) {
+                out.push_back({.point = std::to_underlying(item.attachment), .dir = std::string(dir)});
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+// orig: Player_RefreshWeaponSlot 0x0072DBC0 -> CCharacterComponent_WeaponAttachment 0x004EACD0. Sheathed (state 0,
+// or melee at state 2) by sheathe type: main-hand branch 1->26, 2->30, 3->32, 4->28; off-hand branch 1->27, 2->31,
+// 3->33, 4->28; any other type -> -1, nothing attached. The ranged slot is drawn only at state 2, in hand 1 for
+// inventory types 25/26 (`param_7`) and in hand 2 otherwise (0x0072B7F0). Item rows are from Item.dbc (names from
+// AzerothCore's item_template): entry, display, inventory type, sheathe type.
+// NOLINTBEGIN(readability-trailing-comma) doctest's CHECK expansion of a string comparison
+TEST_CASE("character: sheathed weapons hang on the client's points by sheathe type" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lib = CharacterLibrary::load(db);
+    REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
+    const auto table = db.table<Item>();
+    REQUIRE(table.has_value());
+    const auto& items = table->get();
+
+    // Every point used below exists on the human male, so the client's FUN_008273D0 check passes.
+    const auto bytes = fs.read(R"(Character\Human\Male\HumanMale.m2)");
+    REQUIRE(bytes.has_value());
+    const auto m2 = ow::formats::parseM2(*bytes);
+    REQUIRE(m2.has_value());
+    for (const std::uint32_t id : {0u, 1u, 2u, 26u, 27u, 28u, 30u, 31u, 32u, 33u}) {
+        CHECK_MESSAGE(std::ranges::any_of(m2->attachments, [&](const auto& a) { return a.id == id; }), id);
+    }
+    const auto points = [](const std::vector<Hung>& hung) {
+        std::vector<int> out;
+        out.reserve(hung.size());
+        for (const auto& h : hung) {
+            out.push_back(h.point);
+        }
+        return out;
+    };
+    using enum EquipmentSlot;
+
+    SUBCASE("type 1: Battleworn Hammer (2361, display 8690, two-hand, 1) on the back, Heavy Copper Longsword "
+            "(33791, display 46839, one-hand, 1) in the off hand") {
+        const auto e = itemsFromDbc(items, {{MainHand, 2361}, {OffHand, 33791}});
+        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{26, 27});
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1, 2});
+    }
+    SUBCASE("type 2: Handcrafted Staff (3661, display 18530, 2), Prophetic Cane (6803, display 15430, held in "
+            "off hand, 2)") {
+        const auto e = itemsFromDbc(items, {{MainHand, 3661}, {OffHand, 6803}});
+        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{30, 31});
+    }
+    SUBCASE("type 3: Worn Shortsword (25, display 1542, 3) and Worn Dagger (2092, display 6442, 3) at the hips") {
+        const auto e = itemsFromDbc(items, {{MainHand, 25}, {OffHand, 2092}});
+        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{32, 33});
+    }
+    SUBCASE("type 4: Worn Wooden Shield (2362, display 18730, shield, 4) on the back, still under Shield") {
+        const auto e = itemsFromDbc(items, {{OffHand, 2362}});
+        const auto sheathed = weaponsOf(*lib, e, 0);
+        REQUIRE(sheathed.size() == 1);
+        CHECK(sheathed[0].point == 28);
+        CHECK(sheathed[0].dir == "Shield");
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{0});
+    }
+    SUBCASE("types 0 and 7: Blacksmith Hammer (5956, display 8568, 0) and Smoky Torch (2410, display 12312, 7) "
+            "vanish when sheathed") {
+        const auto e = itemsFromDbc(items, {{MainHand, 5956}, {OffHand, 2410}});
+        CHECK(weaponsOf(*lib, e, 0).empty());
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1, 2});
+    }
+    SUBCASE("state 2: the melee sheathed, Worn Shortbow (2504, display 8106, ranged 15) in hand 2") {
+        const auto e = itemsFromDbc(items, {{MainHand, 25}, {OffHand, 2092}, {Ranged, 2504}});
+        CHECK(points(weaponsOf(*lib, e, 2)) == std::vector{32, 33, 2});
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1, 2}); // no ranged weapon unless drawn
+        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{32, 33});
+    }
+    SUBCASE("state 2: Old Blunderbuss (2508, display 6606, ranged right 26) in hand 1") {
+        const auto e = itemsFromDbc(items, {{Ranged, 2508}});
+        CHECK(points(weaponsOf(*lib, e, 2)) == std::vector{1});
+        CHECK(weaponsOf(*lib, e, 1).empty());
+    }
+}
+// NOLINTEND(readability-trailing-comma)

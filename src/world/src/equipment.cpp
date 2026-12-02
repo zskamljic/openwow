@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 
 namespace ow::world {
 
@@ -223,6 +224,33 @@ std::string capeTexture(const Dressed& d) {
     return R"(Item\ObjectComponents\Cape\)" + cape->modelTextures[0] + ".blp";
 }
 
+namespace {
+
+// orig: FUN_004EACD0's sheathe type switch (FUN_004EB070 0x004EB070 repeats it): the main-hand branch (slot 15, or a
+// slot-17 thrown/gun) and the off-hand branch (16, 17) differ for types 1..3; any other type is -1.
+std::optional<AttachmentPoint> sheathedPoint(bool mainHandBranch, std::uint8_t sheatheType) {
+    switch (sheatheType) {
+    case 1: return mainHandBranch ? AttachmentPoint::SheathMainHand : AttachmentPoint::SheathOffHand;
+    case 2: return mainHandBranch ? AttachmentPoint::LargeWeaponLeft : AttachmentPoint::LargeWeaponRight;
+    case 3: return mainHandBranch ? AttachmentPoint::HipWeaponLeft : AttachmentPoint::HipWeaponRight;
+    case 4: return AttachmentPoint::SheathShield;
+    default: return std::nullopt;
+    }
+}
+
+// orig: FUN_004EACD0: in hand point 1 (main-hand branch), 2 (off-hand branch) or 0 (a shield), else the sheathed point.
+std::optional<AttachmentPoint> weaponPoint(bool sheathed, bool mainHandBranch, std::uint8_t sheatheType, bool shield) {
+    if (sheathed) {
+        return sheathedPoint(mainHandBranch, sheatheType);
+    }
+    if (shield) {
+        return AttachmentPoint::Shield;
+    }
+    return mainHandBranch ? AttachmentPoint::HandRight : AttachmentPoint::HandLeft;
+}
+
+} // namespace
+
 std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, std::string_view racePrefix,
                                        std::uint8_t gender) {
     std::vector<ItemModel> out;
@@ -251,25 +279,32 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::ShoulderLeft, "Shoulder", shoulder->models[0], shoulder->modelTextures[0]);
         add(AttachmentPoint::ShoulderRight, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
     }
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0 passes "sheathed" to FUN_004EACD0: for slots 0/1 it is
+    // state == 0, or true at state 2 (the ranged weapon drawn). Not modelled: the off hand's override while an
+    // unarmed or weaponless combat animation plays (0x00721ED0 -> 0x00715D00), the disarm flags and the off hand
+    // hidden behind a two-hander; nor the ranged weapon left on its sheath point after a 2 -> 1 change
+    // (0x00731F40), which a fresh refresh at state 1 removes (T-0550).
+    const bool meleeSheathed = held.sheathState == 0 || held.sheathState == 2;
+    const auto weapon = [&](const ItemDisplay& item, bool mainHandBranch, std::uint8_t sheatheType, bool shield) {
+        // No point: FUN_008273D0(-1) fails and nothing is attached.
+        if (const auto point = weaponPoint(meleeSheathed, mainHandBranch, sheatheType, shield)) {
+            add(*point, shield ? "Shield" : "Weapon", item.models[0], item.modelTextures[0]);
+        }
+    };
     if (held.mainHand != nullptr) {
-        // orig: FUN_004EACD0 (0x004EACD0), slot 15: hand point 1, but a sheathed weapon with sheathe type 3 hangs
-        // on point 0x20 (32). Sheath state 0 means fully sheathed (UNIT_FIELD_BYTES_2 byte 0; 0x0073F660,
-        // 0x00736D30, 0x0072DBC0). Only this one case is reimplemented: the other sheathe types, the off hand
-        // and the ranged slot are left as the character screen draws them (T-0076).
-        const AttachmentPoint point = (held.sheathState == 0 && held.mainHandSheatheType == 3)
-                                          ? AttachmentPoint::SheathedMainType3
-                                          : AttachmentPoint::HandRight;
-        add(point, "Weapon", held.mainHand->models[0], held.mainHand->modelTextures[0]);
+        weapon(*held.mainHand, true, held.mainHandSheatheType, false);
     }
     if (held.quiver != nullptr) {
         add(AttachmentPoint::Quiver, "Quiver", held.quiver->models[0], held.quiver->modelTextures[0]);
     }
     if (held.offHand != nullptr) {
-        if (held.offHandIsShield) {
-            add(AttachmentPoint::Shield, "Shield", held.offHand->models[0], held.offHand->modelTextures[0]);
-        } else {
-            add(AttachmentPoint::HandLeft, "Weapon", held.offHand->models[0], held.offHand->modelTextures[0]);
-        }
+        weapon(*held.offHand, false, held.offHandSheatheType, held.offHandIsShield);
+    }
+    // orig: 0x0072DBC0(2) only clears hand point 2 (FUN_004EB070) unless the state is 2; then
+    // Player_RefreshRangedWeapon 0x0072B7F0 draws it, never sheathed and never a shield, in the hand of its branch.
+    if (held.ranged != nullptr && held.sheathState == 2) {
+        add(held.rangedInMainHandBranch ? AttachmentPoint::HandRight : AttachmentPoint::HandLeft, "Weapon",
+            held.ranged->models[0], held.ranged->modelTextures[0]);
     }
     return out;
 }

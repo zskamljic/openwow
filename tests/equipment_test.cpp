@@ -193,7 +193,7 @@ TEST_CASE("equipment: a sheathed Worn Dagger hangs on point 32") {
     HeldItems held{.mainHand = &dagger, .sheathState = 0, .mainHandSheatheType = 3};
     const auto sheathed = equipmentModels(Dressed{}, held, "Hu", 0);
     REQUIRE(sheathed.size() == 1);
-    CHECK(sheathed[0].attachment == AttachmentPoint::SheathedMainType3);
+    CHECK(sheathed[0].attachment == AttachmentPoint::HipWeaponLeft);
     CHECK(std::to_underlying(sheathed[0].attachment) == 32);
     CHECK(sheathed[0].model == "Item\\ObjectComponents\\Weapon\\Knife_1H_Dagger_A_01.mdx");
 
