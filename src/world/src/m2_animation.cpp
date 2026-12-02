@@ -20,45 +20,79 @@ std::uint8_t toGlm(std::uint8_t v) { return v; }
 
 // The client's quaternion normalize (orig: 0x00982570): a linear fit of 1/sqrt(len2) near 1, refined by one
 // Newton step when len2 <= 0.91521 and another when len2 <= 0.65212. Not exact: a unit quaternion comes out
-// 0.99963 long, and the matrix (0x004C1C40, like glm::mat4_cast) takes it as it is.
+// 0.99963 long, and the matrix (0x004C1C40, like glm::mat4_cast) takes it as it is. The client runs it on the
+// x87 at double precision (control word 0x027F on its main thread) and stores floats only at the end, so this
+// computes in double: bit-identical to the client's results (tests/m2_oracle_test.cpp).
 glm::quat approxNormalize(const glm::quat& q) {
-    constexpr auto kBias = std::bit_cast<float>(0x3F82BE62u);   // 1.02143
-    constexpr auto kSlope = std::bit_cast<float>(0x3F0852F8u);  // 0.53252
-    constexpr auto kCentre = std::bit_cast<float>(0x3F758559u); // 0.95906
-    constexpr auto kOnce = std::bit_cast<float>(0x3F6A4B55u);   // 0.91521
-    constexpr auto kTwice = std::bit_cast<float>(0x3F26F151u);  // 0.65212
-    const float len2 = (q.x * q.x) + (q.y * q.y) + (q.z * q.z) + (q.w * q.w);
-    float f = kBias - ((len2 - kCentre) * kSlope);
+    constexpr double kBias = std::bit_cast<float>(0x3F82BE62u);   // 1.02143
+    constexpr double kSlope = std::bit_cast<float>(0x3F0852F8u);  // 0.53252
+    constexpr double kCentre = std::bit_cast<float>(0x3F758559u); // 0.95906
+    constexpr double kOnce = std::bit_cast<float>(0x3F6A4B55u);   // 0.91521
+    constexpr double kTwice = std::bit_cast<float>(0x3F26F151u);  // 0.65212
+    const double x = q.x;
+    const double y = q.y;
+    const double z = q.z;
+    const double w = q.w;
+    const double len2 = (x * x) + (y * y) + (z * z) + (w * w);
+    double f = kBias - ((len2 - kCentre) * kSlope);
     if (len2 <= kOnce) {
         f = (kBias - (((f * f * len2) - kCentre) * kSlope)) * f;
         if (len2 <= kTwice) {
             f = f * (kBias - (kSlope * ((f * f * len2) - kCentre)));
         }
     }
-    return {q.w * f, q.x * f, q.y * f, q.z * f};
+    return {static_cast<float>(w * f), static_cast<float>(x * f), static_cast<float>(y * f), static_cast<float>(z * f)};
 }
 
-glm::vec3 mix(const glm::vec3& a, const glm::vec3& b, float f) { return a + ((b - a) * f); }
-// orig: 0x00982630: componentwise lerp, no hemisphere flip, then the approximate normalize.
-glm::quat mix(const glm::quat& a, const glm::quat& b, float f) {
-    return approxNormalize(
-        glm::quat(a.w + ((b.w - a.w) * f), a.x + ((b.x - a.x) * f), a.y + ((b.y - a.y) * f), a.z + ((b.z - a.z) * f)));
+// The samplers' linear mix `(b - a) * f + a`, one double-precision x87 expression stored as a float
+// (orig: 0x0082B0A0, 0x0082B460, 0x0082B8A0).
+float lerp(float a, float b, float f) {
+    return static_cast<float>(((static_cast<double>(b) - a) * f) + static_cast<double>(a));
 }
-float mix(float a, float b, float f) { return a + (b - a) * f; }
+glm::vec3 mix(const glm::vec3& a, const glm::vec3& b, float f) {
+    return {lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f)};
+}
+// orig: 0x00982630: componentwise lerp, no hemisphere flip, stored as floats, then the approximate normalize.
+// Each component is one double-precision expression on the client's x87, rounded once.
+glm::quat mix(const glm::quat& a, const glm::quat& b, float f) {
+    const auto lerp = [f](float p, float n) {
+        return static_cast<float>(static_cast<double>(p) + ((static_cast<double>(n) - p) * f));
+    };
+    return approxNormalize(glm::quat(lerp(a.w, b.w), lerp(a.x, b.x), lerp(a.y, b.y), lerp(a.z, b.z)));
+}
+float mix(float a, float b, float f) { return lerp(a, b, f); }
 std::uint8_t mix(std::uint8_t a, std::uint8_t /*b*/, float /*f*/) { return a; } // flags: hold the earlier key
 
 // The client's spline segment between keys p (value, out-tangent) and n (value, in-tangent) (orig: 0x0082B460
 // vec3, 0x0082B8A0 float): 2 = cubic Bezier with the tangents as control points, 3 = Hermite with the
-// tangents unscaled by the key span.
+// tangents unscaled by the key span. Weights and sums in double as on the client's x87, one rounding per value.
 template <typename V> V spline(std::uint16_t interpolation, V p, V pOut, V nIn, V n, float f) {
-    const float f2 = f * f;
-    const float f3 = f2 * f;
+    const double t = f;
+    const double t2 = t * t;
+    const double t3 = t2 * t;
+    double wp = 0.0;
+    double wOut = 0.0;
+    double wIn = 0.0;
+    double wn = 0.0;
     if (interpolation == 2) {
-        return (p * ((3.0f * f2) - f3 - (3.0f * f) + 1.0f)) + (pOut * ((3.0f * f3) - (6.0f * f2) + (3.0f * f))) +
-               (nIn * ((3.0f * f2) - (3.0f * f3))) + (n * f3);
+        wp = ((t2 * 3.0) - t3 - (t * 3.0)) + 1.0;
+        wOut = ((t3 * 3.0) - (t2 * 6.0)) + (t * 3.0);
+        wIn = (t2 * 3.0) - (t3 * 3.0);
+        wn = t3;
+    } else {
+        wp = ((t3 * 2.0) - (t2 * 3.0)) + 1.0;
+        wOut = (t3 - (t2 * 2.0)) + t;
+        wIn = t3 - t2;
+        wn = (t2 * 3.0) - (t3 * 2.0);
     }
-    return (p * ((2.0f * f3) - (3.0f * f2) + 1.0f)) + (pOut * (f3 - (2.0f * f2) + f)) + (nIn * (f3 - f2)) +
-           (n * ((3.0f * f2) - (2.0f * f3)));
+    const auto one = [&](float a, float aOut, float bIn, float b) {
+        return static_cast<float>((a * wp) + (aOut * wOut) + (bIn * wIn) + (b * wn));
+    };
+    if constexpr (std::is_same_v<V, float>) {
+        return one(p, pOut, nIn, n);
+    } else {
+        return V(one(p.x, pOut.x, nIn.x, n.x), one(p.y, pOut.y, nIn.y, n.y), one(p.z, pOut.z, nIn.z, n.z));
+    }
 }
 
 // The key list a track uses for `sequence` (orig: 0x008284D0 and its callers): global-sequence tracks keep
@@ -169,6 +203,29 @@ glm::mat4 billboardMatrix(const glm::mat4& parent, const glm::mat4& local, const
 
 } // namespace
 
+// orig: Quaternion_Slerp 0x00982460 (docs/re/m2-animation.md "Cross-fade"): the shortest arc, `a` itself when
+// sin(theta) is under 2^-21 (0x35000000; glm::slerp lerps there instead), in x87 double precision with the
+// result stored as floats.
+glm::quat slerp(const glm::quat& a, const glm::quat& b, float t) {
+    constexpr double kTiny = std::bit_cast<float>(0x35000000u);
+    double cosine = (static_cast<double>(b.w) * a.w) + (static_cast<double>(a.x) * b.x) +
+                    (static_cast<double>(a.y) * b.y) + (static_cast<double>(a.z) * b.z);
+    double sign = 1.0;
+    if (cosine < 0.0) {
+        sign = -1.0;
+        cosine = -cosine;
+    }
+    const double sine = std::sqrt(std::abs(1.0 - (cosine * cosine)));
+    if (std::abs(sine) < kTiny) {
+        return a;
+    }
+    const double angle = std::atan2(sine, cosine);
+    const double ka = std::sin((1.0 - t) * angle) * (1.0 / sine);
+    const double kb = sign * std::sin(angle * t) * (1.0 / sine);
+    const auto blend = [&](float p, float n) { return static_cast<float>((p * ka) + (n * kb)); };
+    return {blend(a.w, b.w), blend(a.x, b.x), blend(a.y, b.y), blend(a.z, b.z)};
+}
+
 glm::vec3 sampleTrack(const M2Track<formats::M2Vec3>& track, const AnimTime& t, std::span<const std::uint32_t> loops,
                       glm::vec3 fallback) {
     return sample(track, t, loops, fallback);
@@ -218,10 +275,12 @@ void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::
         glm::vec3 scale = sampleTrack(b.scale, t, loops, glm::vec3(1.0f));
         if ((blend != nullptr) && blend->weight > 0.0f) {
             const float w = blend->weight;
-            translation = glm::mix(translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
+            // orig: 0x0082B0A0 fades `(source - current) * w + current` (with the source still unrounded:
+            // within 1 ulp of this), 0x00828680 slerps.
+            translation = mix(translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
             rotation =
-                glm::slerp(rotation, sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
-            scale = glm::mix(scale, sampleTrack(b.scale, blend->from, loops, glm::vec3(1.0f)), w);
+                slerp(rotation, sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
+            scale = mix(scale, sampleTrack(b.scale, blend->from, loops, glm::vec3(1.0f)), w);
         }
 
         glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot + translation);

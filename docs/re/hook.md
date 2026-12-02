@@ -66,7 +66,7 @@ Every address you hook must also be in `re/symbols/functions.tsv`.
 | trajectory | `Spell_C_WatermarkTrajectory` `0x7FE520`, the solve `0x6FCD60` (only with `OW_TRACE_TRAJECTORY`) | logs the missile-trajectory casts (T-0260) |
 | movement | `CMovement_GroundStep` `0x7620F0`, `CMovement_FallStep` `0x7618B0` (only with `OW_TRACE_MOVE`), `CMovement_Sweep` `0x75F9D0` (also needs `OW_TRACE_SWEEP`), `CMovement_IsWalkable` `0x75D1C0` (also needs `OW_TRACE_SWEEP_GROUND`) | logs each ground and fall step of every unit the client moves (T-0317), and the sweeps of one fall (T-0548; see the switches below) |
 | detail | `CDetailDoodad_AddInstance` `0x7B31E0` (only with `OW_TRACE_DETAIL`) | logs one `detail` line per generated ground clutter instance: batch, chunk, seed coords, density, id, position, rotation, scale, normal, tri and colour (T-0046) |
-| anim | `CM2Model_ChooseSequenceVariation` `0x826E60` (only with `OW_TRACE_ANIM`) | logs one `anim pick` line per animation request: model, its file, asked and picked sequence, id/variation, links walked, caller (T-0099; docs/re/animation-variations.md) |
+| anim | `CM2Model_ChooseSequenceVariation` `0x826E60` (only with `OW_TRACE_ANIM` or `OW_TRACE_ANIM_EVAL`) | logs one `anim pick` line per animation request: model, its file, asked and picked sequence, id/variation, links walked, caller (T-0099; docs/re/animation-variations.md); with `OW_TRACE_ANIM_EVAL` runs the track-evaluator oracle (T-0549) |
 
 ## Driving the original client without a GUI
 
@@ -251,6 +251,7 @@ now refreshes `g_lastInputEventTime` on every poll. It was found by logging a st
 | `OW_TRACE_SWEEP_GROUND=1` | with `OW_TRACE_MOVE` and `OW_TRACE_SWEEP`: the ground steps (`CMovement_GroundStep`) that start within 3 yards of the point trace their sweeps too (and their caches with `OW_TRACE_SWEEP_CACHE`), and each `CMovement_IsWalkable` (0x0075D1C0) call inside them logs a `walkable` line: triangle, result, stopped-climb flag, position (hex) and +0x44 before and after (T-0553) |
 | `OW_TRACE_DETAIL=1` | the `detail` group detours `CDetailDoodad_AddInstance` (0x007B31E0) and logs one `detail` line per generated ground clutter instance: batch and chunk pointers, the chunk's seed coords (+0x34/+0x38), `groundEffectDensity`, id, position, rotation, scale, terrain normal, triangle index and colour (a D3DCOLOR word: `00ffffff` is white with alpha 0, not RGBA bytes) (T-0046). It changes no game state |
 | `OW_TRACE_ANIM=1` | the `anim` group detours `CM2Model_ChooseSequenceVariation` (0x00826E60) and logs `anim pick model=… path=… asked=… picked=… id=… variation=… links=… caller=…` for every pick (T-0099). It changes no game state |
+| `OW_TRACE_ANIM_EVAL=1` | calls the client's samplers 0x00828680/0x0082B460 and Quaternion_Slerp/NormalizeApprox on fixed synthetic tracks and logs `animeval <where> …` lines of hex floats: at init, at the first `CM2Model_ChooseSequenceVariation` (main thread) and 20 s later, each with the x87 control word. `tests/m2_oracle_test.cpp` holds the expected values (T-0549; docs/re/m2-animation.md "Live oracle"). It changes no game state |
 | `OW_HOOK_LOG` | hook log path (default `./openwow-hook.log` in the overlay) |
 
 ### Pitfall: the stack scan used to crash the client (fixed 2026-10-13)

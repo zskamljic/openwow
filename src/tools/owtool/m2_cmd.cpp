@@ -207,8 +207,20 @@ int runBatches(const ow::vfs::FileSystem& fs, const std::string& path) {
 
 // The client samples bone tracks with fixed strides and no spline branch (0x0082B0A0, 0x00828680), and only the
 // camera samplers evaluate splines (0x0082B460, 0x0082B8A0): count what the data uses (docs/re/m2-animation.md).
+// A global-sequence track takes its key times from sub-array 0 but the client's samplers pick the values by the
+// model's sequence (docs/re/m2-animation.md "Key search"): count those with more than one sub-array.
+template <typename T>
+void countGlobalSubArrays(std::map<std::string, std::size_t>& histogram, const fmt::M2Track<T>& t) {
+    if (t.globalSequence >= 0) {
+        ++histogram[t.sequences.size() > 1 ? "global track, >1 sub-arrays" : "global track, 1 sub-array"];
+    }
+}
+
 void countInterpolations(std::map<std::string, std::size_t>& histogram, const fmt::M2Model& m) {
     for (const auto& b : m.bones) {
+        countGlobalSubArrays(histogram, b.translation);
+        countGlobalSubArrays(histogram, b.rotation);
+        countGlobalSubArrays(histogram, b.scale);
         ++histogram[std::format("bone T interp {}", b.translation.interpolation)];
         ++histogram[std::format("bone R interp {}", b.rotation.interpolation)];
         ++histogram[std::format("bone S interp {}", b.scale.interpolation)];

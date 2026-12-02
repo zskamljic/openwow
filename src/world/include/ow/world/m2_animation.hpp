@@ -33,6 +33,10 @@ float sampleTrack(const formats::M2Track<float>& track, const AnimTime& t, std::
 std::uint8_t sampleTrack(const formats::M2Track<std::uint8_t>& track, const AnimTime& t,
                          std::span<const std::uint32_t> globalLoops, std::uint8_t fallback);
 
+// The client's quaternion slerp (Quaternion_Slerp 0x00982460): shortest arc, `a` when the two are within
+// 2^-21 of parallel. Used for the cross-fade of bone rotations.
+glm::quat slerp(const glm::quat& a, const glm::quat& b, float t);
+
 // True if any bone has keys for `sequence` (or a global sequence) or is a billboard.
 bool hasAnimatedBones(const formats::M2Model& model, std::size_t sequence);
 bool hasBillboards(const formats::M2Model& model);

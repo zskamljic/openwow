@@ -21,10 +21,16 @@ current sequence at +0x40 (time) / +0x44 (sequence) and the cross-fade source at
 **Key search, 0x008284D0.** A sequence index at or past the track's sequence count uses **sequence 0's**
 keys (the caller's `seq < count ? seq : 0`); an empty key list gives the default. A global-sequence track
 reads its time from the model's global clock array (+0x70). Fewer than 2 keys: key 0 with factor 0. It
-caches the last key index: a time within 500 ms after it scans forward, otherwise binary search (from 0 when
-the time is under 500). At or past the last key both indices are the last key, factor 0. Otherwise
+caches the last key index: a time within 500 ms after it scans forward, one within 500 ms before it scans
+backward, otherwise binary search (a linear scan from 0 when the time is under 500). At or past the last key both indices are the last key, factor 0. Otherwise
 `f = (t - t0) / (t1 - t0)` with both differences taken unsigned (a time before the first key would wrap; the
 data's first keys are at 0, so openwow clamps there).
+
+A global-sequence track takes its key **times** from sub-array 0 (above) but the sampler picks its **values**
+by the record's sequence (`seq < valueCount ? seq : 0`): with one sub-array, as every global-sequence track in
+the data has, both are sequence 0. With more, sequence 1 would pair sequence 0's key indices with its own
+values; openwow reads sub-array 0 for both (T-0549, seen with the oracle below). `owtool m2 scan` counts them:
+all 29492 global-sequence bone tracks in this client have one sub-array.
 
 Because the end cases still go through the mixer with factor 0, a linear quaternion track's lone or end key
 is normalized while a step track's key is not.
@@ -49,7 +55,8 @@ some portrait cameras), roll 10; none Hermite.
 
 Each sampler, when the record's weight +0xA8 is non-zero and the track is not on a global sequence, samples
 the source (+0x64/+0x68) the same way and mixes `current + (source - current) * w`; rotations use
-Quaternion_Slerp 0x00982460 (shortest arc, returns the first when sin θ is tiny).
+Quaternion_Slerp 0x00982460 (shortest arc; returns the first unchanged when sin θ < 2^-21, 0x35000000, where
+glm::slerp would lerp; `ow::world::slerp`).
 
 The weight (AnimateBones, per record): `f = (end +0x9C - now) * rate +0xA0` clamped to [0, 1], then
 `w = (3 - 2f) f^2 * scale +0xA4` (a smoothstep, not linear); 0 when the source and current are the same
@@ -61,3 +68,34 @@ otherwise the current record (9 dwords from +0x40) becomes the source, `end = no
 (+0x1C), `rate = 1 / blendTime` (1.0 when 0), scale 1.0. A non-blending request clears the source (+0x6C =
 0xFFFF). 0x00826DD0 is the other branch (CM2Model_SetAnimation's last argument 0): it loads the *source*
 record with the new sequence at scale 0.75 (0x3F400000); not reimplemented (no caller in openwow yet).
+
+## Precision
+
+The client evaluates all of this on the x87 FPU with the **precision control at double** (control word 0x027F,
+read on the main thread at the login screen and again in the world; Direct3D does not lower it) and stores
+floats only where the code writes memory: the decoded key components, each mixed component, each sampler
+output. openwow therefore computes the lerp, the approximate normalize, the spline weights and sums and the
+slerp in `double` and rounds once per value, which reproduces the client bit for bit. In plain float the
+normalized quaternions were off by up to 173 ulps on near-zero components (12 ulps for Bezier points).
+The one place that is not exact: a cross-fade mixes toward the *source* value while it is still a double on
+the x87 stack, and ours is rounded first, so translation/scale/spline fades can differ by 1 ulp.
+
+## Live oracle (T-0549)
+
+`OW_TRACE_ANIM_EVAL=1` (hook group `anim`, `hook/dll/hooks/anim_eval.cpp`) calls the client's own 0x00828680,
+0x0082B460, 0x00982460 and 0x00982570 on synthetic tracks built in local buffers (model +0x70 clocks, a 0xAC
+record, M2Track with pointer arrays) and logs each result as hex: once from `OwHookInit` (control word 0x007F,
+not representative), on the first `CM2Model_ChooseSequenceVariation` call (main thread) and again 20 s later.
+`tests/m2_oracle_test.cpp` holds the same inputs and the main-thread results: 36 compressed-quaternion samples
+(step and linear, the key cache carried across calls), 5 rotation cross-fades, a global-sequence track,
+30 spline samples (linear, Bezier, Hermite) and 3 spline fades, 5 normalizes, 3 slerps. All are bit-identical
+except the fades noted above (1 ulp once). Run (2026-12-02):
+
+```sh
+cmake --build --preset hook
+OW_TRACE_ANIM_EVAL=1 OW_HOOK_DISABLE=packets tools/run-original.sh --hook <worktree>/build/hook/hook/openwow_hook.dll
+# "main" appears at the login screen; for "late", log in and enter the world:
+tools/orig-lua.sh 'DefaultServerLogin("owtest", "owtest")'
+tools/orig-lua.sh 'for i=1,GetNumCharacters() do if GetCharacterInfo(i)=="Owcastbar" then CharacterSelect_SelectCharacter(i) end end; CharSelectEnterWorldButton:Click()'
+grep -a "animeval main" .re-cache/client-run/openwow-hook.log
+```

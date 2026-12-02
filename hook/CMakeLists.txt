@@ -28,7 +28,8 @@ add_library(openwow_hook SHARED
     dll/hooks/lighting.cpp
     dll/hooks/trajectory.cpp
     dll/hooks/detail.cpp
-    dll/hooks/anim.cpp)
+    dll/hooks/anim.cpp
+    dll/hooks/anim_eval.cpp)
 set_target_properties(openwow_hook PROPERTIES PREFIX "")
 # dll/ is this target's own code. src/formats/include is added for ONE dependency-free
 # header, ow/formats/capture_format.hpp: the .owpk container, which our own client

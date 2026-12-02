@@ -1,7 +1,8 @@
 // With OW_TRACE_ANIM set, logs every CM2Model_ChooseSequenceVariation call (0x00826E60): the model, its file,
 // the sequence it was asked for, the variation it picked and the number of links walked (T-0099). This is the
 // oracle for how often the client re-picks an idle unit's Stand variation (docs/re/animation-variations.md).
-// No game state is changed.
+// No game state is changed. With OW_TRACE_ANIM_EVAL the same detour runs the evaluator oracle (anim_eval.cpp)
+// once, on the main thread.
 //
 // ABI: __thiscall(CM2Model* this, int* outLinks, ushort* inoutSequence), RET 8 (two stack words; the entry
 // reads [EBP+8] as outLinks and [EBP+0xC] as the sequence, 0x00826E63 / 0x00826E80). The model's CM2Shared is
@@ -9,6 +10,7 @@
 // CM2Shared_BuildAnimPath, 0x0083DB11), and the sequence table pointer is at shared+0x150 -> +0x20 (64-byte
 // records: id u16 at +0, variation u16 at +2).
 
+#include "anim_eval.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
 
@@ -24,6 +26,9 @@ namespace {
 
 using ChooseFn = void(__fastcall*)(void* model, void* edx, int* outLinks, std::uint16_t* inoutSequence);
 ChooseFn s_choose = nullptr;
+bool s_tracePicks = false;
+bool s_evalPending = false; // OW_TRACE_ANIM_EVAL: run the evaluator oracle on the main thread
+DWORD s_evalFirst = 0;      // tick of the first run; it runs again 20 s later ("late", device and UI up)
 
 template <typename T> T at(const void* p, std::size_t offset) {
     T value{};
@@ -67,6 +72,19 @@ std::uint32_t idOf(const ModelInfo& info, std::uint16_t sequence) {
 }
 
 void __fastcall choose(void* model, void* edx, int* outLinks, std::uint16_t* inoutSequence) {
+    if (s_evalPending) {
+        if (s_evalFirst == 0) {
+            s_evalFirst = GetTickCount();
+            runAnimEval("main");
+        } else if (GetTickCount() - s_evalFirst >= 20000) {
+            s_evalPending = false;
+            runAnimEval("late");
+        }
+    }
+    if (!s_tracePicks) {
+        s_choose(model, edx, outLinks, inoutSequence);
+        return;
+    }
     const std::uint16_t asked = inoutSequence != nullptr ? *inoutSequence : 0xFFFF;
     s_choose(model, edx, outLinks, inoutSequence);
     const std::uint16_t picked = inoutSequence != nullptr ? *inoutSequence : 0xFFFF;
@@ -80,7 +98,12 @@ void __fastcall choose(void* model, void* edx, int* outLinks, std::uint16_t* ino
 } // namespace
 
 bool installAnimHooks() {
-    if (std::getenv("OW_TRACE_ANIM") == nullptr) {
+    s_tracePicks = std::getenv("OW_TRACE_ANIM") != nullptr;
+    if (std::getenv("OW_TRACE_ANIM_EVAL") != nullptr) {
+        runAnimEval("init");
+        s_evalPending = true;
+    }
+    if (!s_tracePicks && !s_evalPending) {
         return true;
     }
     return hooks::attach("CM2Model_ChooseSequenceVariation", 0x00826E60, &choose, &s_choose);

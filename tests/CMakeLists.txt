@@ -97,6 +97,7 @@ add_executable(ow_tests
     lua_taint_enforcement_test.cpp
     lua_test.cpp
     m2_test.cpp
+    m2_oracle_test.cpp
     model_prep_test.cpp
     movement_sender_test.cpp
     movement_test.cpp
