@@ -37,7 +37,8 @@ SpellMissile readSpellMissile(const db::RecordView& row) {
     };
 }
 
-// orig: the $AIM turn in 0x006FCD60. 0x006F1D20 builds `transform` as unit+0xF4 * (model+0x28)+0xC4; the solve
+// orig: the $AIM turn in 0x006FCD60. 0x006F1D20 reads `transform` from (model+0x28)+0xC4, refreshed from the
+// model+0xB4 frame written by CM2Model_SetLocalTransform (0x0082DD80); the solve
 // skips it unless the unit's movement flags lack 0x2200000 and its loaded model has +0x10 flag 0x8000 (the caller's
 // `aimOrientation`), then scales the three columns by 1/length(column 0) (0x004C1BF0), drops the translation,
 // right-multiplies Rz(-facing) (0x004C3380) and applies the upper 3x3 to the direction (0x0057C2E0). The raw [2][2]

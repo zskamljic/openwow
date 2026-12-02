@@ -254,6 +254,14 @@ public:
     // in the bind pose; nullopt when the model has no such point (orig: 0x008317E0 for an event, 0x00746BD0 for an
     // attachment with an offset).
     std::optional<glm::dvec3> unitPoint(UnitId id, const UnitPoint& point) const;
+    // The model-local frame read by 0x006F1D20 (model+0xB4, written by CM2Model_SetLocalTransform 0x0082DD80):
+    // Rz(facing) tilted to `up` as the client does in FUN_00824A80, with this instance's position. GLM columns are
+    // the client's rows. Nullopt for an unknown unit or a model without $AIM. The solve uses the rotation only
+    // (orig: Spell_C_SolveTrajectory, T-0463/T-0564).
+    [[nodiscard]] std::optional<glm::mat4> unitAimMatrix(UnitId id, float facing, glm::vec3 up) const;
+    // The $AIM event placed through that frame and the tracked unit's bone pose. This is the source the client
+    // reads in 0x006FCD60 when the model has the frame's flag 0x8000 (CM2Model_PlaceEvent 0x008317E0).
+    [[nodiscard]] std::optional<glm::dvec3> unitAimEventPoint(UnitId id, float facing, glm::vec3 up) const;
     // The unit whose pose prepare() keeps for unitPoint (our mover, whose spells leave its hands); 0 for none.
     void setTrackedUnit(UnitId id) { m_tracked = id; }
     // The model events units' animations passed in the last prepare() (orig: 0x00830FB0 queues them for the unit's

@@ -108,6 +108,7 @@ struct M2Attachment {
 // a spell leaves the left/right hand or the torso, "$AIM" a vehicle's aim (orig: CM2Model 0x008275F0 finds one,
 // 0x008317E0 places it on its bone). The key times are when the event fires while that sequence plays (orig:
 // 0x00830FB0; a global-sequence event uses sequence 0's keys).
+inline constexpr std::uint32_t kEventAim = 0x4D494124; // "$AIM"
 struct M2Event {
     std::uint32_t id = 0; // the four characters as a little-endian u32: "$CSL" is 0x4C534324
     std::uint32_t data = 0;

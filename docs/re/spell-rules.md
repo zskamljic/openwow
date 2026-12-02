@@ -549,19 +549,50 @@ collision radius.
   (its last argument set: no spread; the original solves that way every frame while we sit in an aiming vehicle,
   for its aim display). The `$AIM` turn is described below.
 
-**$AIM's orientation (T-0463).** Between the facing/pitch spread and the flight, 0x006FCD60 turns the direction when
-`(unit+0xD8 object +0x44 & 0x2200000) == 0` (not swimming/flying), the unit's model (vtable +0xd4) is loaded and has
-`+0x10` flag 0x8000. That flag is not an unknown any more: 0x0072DF00 sets it on a vehicle's model when the unit's
-combat state has flag 0x2000000 and it copies the same combined matrix into the model's local matrix +0xB4;
-`CM2Model_SetLocalTransform` (0x008251D0) sets it too. 0x006F1D20 builds the matrix as
-`unit+0xF4 * (model+0x28)+0xC4` (after animating the bones through 0x00830DC0); the solve skips the turn when its raw
-`[2][2] >= 1`. Otherwise it scales all three matrix columns by `1/sqrt(column0·column0)` (0x004C1BF0), zeroes the
-translation, right-multiplies `Rz(-facing)` (0x004C3380, 0x004C1F00) and applies the upper 3x3 to the direction
+**$AIM's orientation (T-0463/T-0564).** Between the facing/pitch spread and the flight, 0x006FCD60 turns the direction
+when `(unit+0xD8 object +0x44 & 0x2200000) == 0` (not swimming/flying), the unit's model (vtable +0xd4) is loaded and
+has `+0x10` flag 0x8000. That flag is set together with the model's local frame by
+`CM2Model_SetLocalTransform` (0x0082DD80, the address sometimes called 0x008251D0 in older notes). The solve reads
+that frame from `(model+0x28)+0xC4` (a copy of `model+0xB4..+0xF0`) through 0x006F1D20; in the live vehicle
+`unit+0xF4` is zero, so it is not a second factor. 0x0082DD80 takes `(position, yaw, scale, up, mode)`; with
+`mode & 3 == 3` its helper FUN_00824A80 starts from `Rz(yaw)` and sets
+`row1 = normalize(cross(up, row0))`, `row0 = cross(row1, up)`, `row2 = up`; `up` comes from the vtable +0x7c call in
+FUN_007193F0. That function smooths unit `+0x9d8..+0x9e0` toward movement `+0x38..+0x40` (FUN_00987490, transported
+when present) with FUN_0088D0C0, then passes the result to 0x0082DD80. The raw `[2][2] >= 1` guard skips the turn.
+Otherwise the solve scales all three matrix columns by `1/sqrt(column0·column0)` (0x004C1BF0), zeroes the translation,
+right-multiplies `Rz(-facing)` (0x004C3380, 0x004C1F00) and applies the upper 3x3 to the direction
 `(cos p cos f, sin p cos f, sin p)` (0x0057C2E0). The packet's pitch becomes `asin(turned.z)` (0x0088D9B0); the
-turned direction then flies under gravity as above. Ours: `ow::app::aimDirection`, applied by `solveTrajectory` when
-the caller sets `TrajectoryCaster::aimOrientation` and supplies the combined matrix. Our M2 renderer does not expose
-that matrix yet (which bone `(model+0x28)+0xC4` is, is not established), so the app leaves both unset: the rule is
-unit-tested, not observed live against the original.
+turned direction then flies under gravity as above.
+
+M2 events are a separate path: 0x008317E0 poses an event's point through `(bone & 0xffff)*0x40 + model+0x98`; the
+matrix above is not an animated bone pose. The `$AIM` event itself is present in
+`Creature\ForsakenCatapult\ForsakenCatapult.M2` (event 13, bone 68, point `(0.014, 0, 6.426)`, M2 header 0x100 at
+file offset `0x273b0`), `Creature\DemolisherVehicle\DemolisherVehicle.M2` (bone 92) and
+`Creature\GLAIVETHROWERVEHICLE\GlaiveThrowerVehicle.M2` (bone 68); the Goblin_Cannon.m2 behind the Antipersonnel
+Cannon display 32795 has no `$AIM` (T-0564). Hook10-12 confirmed this by detouring 0x0082DD80: the live catapult at
+`(1994.0236, 770.4730, 40.3573)` used yaw `4.727990` and `up=(0.073502,-0.072847,0.994631)`, giving row-major rows
+`(0.01019,-0.99722,-0.07379)`, `(0.99724,0.01556,-0.07256)`, `(0.07350,-0.07285,0.99463)` and solve pitch
+`-0.073857` (speed 60, source `(1994.4958,770.0396,46.7509)`, dest `(1994.8889,731.5870,39.8756)`, 0.6427 s).
+
+Ours: `ow::app::aimDirection`, applied by `solveTrajectory` when `TrajectoryCaster::aimOrientation` is set and a
+matrix is supplied. `M2Renderer::unitAimMatrix(id, facing, up)` (through `World`) builds the client rows above and
+returns them transposed for GLM; `SpellBar::trajectory` supplies the active mover's facing and opens the gate only
+when the mover has neither MOVEMENTFLAG_SWIMMING (0x200000) nor MOVEMENTFLAG_FLYING (0x2000000).
+
+The up is no longer an MCNR point sample. `CMovement_SetGroundUpFromCollision` (0x0075EE60) builds six planes around
+the movement's feet (x/y +- its radius +0xC8, z from the feet to feet + height +0xCC) and calls
+`FUN_0075EC10` (0x0075EC10) to average the cached collision polygons that survive clipping by those planes
+(`FUN_0075B710`, contact skin 1/720, slopes with normal.z <= sin(1 degree) skipped). Hook29 logged the live catapult's
+six planes and 16 cached polygons: five survive, and their normalized mean is `(0.073502,-0.072847,0.994631)`, the
+exact up the client uses. `World::groundUpNormal` and `ow::world::clippedGroundNormal` port that query, clipping with
+the sweep's `clipSweepPolygon` (the same `FUN_0075B710`). The radius and height are the unit's CreatureModelData
+collision size (`CMovement_SetCollisionSize` 0x006E9570: width x scale / 2, height x scale; ForsakenCatapult row 2726:
+3.889 / 2 = 1.9445 and 4.167, the 4.167 between hook29's z planes), which `World` keeps per unit from its look; the
+M2's own 0xBC box (1.94444, 4.16667) is not what the movement uses. Where the unit's size or the ground under it is not
+known, the up is (0, 0, 1), the client's answer when no polygon survives. With the random spread suppressed, a live native cast from
+the same catapult solves to pitch `-0.073858`, speed `60`, source `(1994.4959,770.0370,46.7505)`, destination
+`(1994.8888,731.5919,39.8774)` and time `0.6425`, matching the original's `norand=1` trace (the leftover few thousandths
+in the landing point are our separate ray-vs-terrain collision difference, not the aim matrix).
 
 **The 0x69 window (T-0463).** `FUN_006FBEB0` refuses a trajectory cast when the caster's +0xF6C and +0xF70 are both
 non-zero. On a successful send, 0x0080B479..0x0080B480 calls `FUN_006FBE30(caster, cast+0x20, OsGetAsyncTimeMs())`:
@@ -606,5 +637,5 @@ apart (the original's own source moves 0.6 yards as the model animates).
 ## Not done yet
 
 Using an item (tomes, T-0194). The trajectory's remaining leftovers above (the precast pass, refusal 0x69, a
-passenger's seat point, and `$AIM`'s model matrix plus its live hook comparison; the pure turn was implemented in
-T-0463), plus the vehicle's aim angle and power as the UI sets them (T-0460).
+passenger's seat point, and `$AIM`'s live hook comparison; the pure turn was implemented in T-0463 and the combined
+matrix exposed in T-0564), plus the vehicle's aim angle and power as the UI sets them (T-0460).

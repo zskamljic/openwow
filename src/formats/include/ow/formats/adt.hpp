@@ -141,6 +141,13 @@ std::optional<float> terrainHeight(const std::array<float, 3>& position,
                                    const std::array<float, kChunkVertices>& heights, std::uint16_t holes, float x,
                                    float y);
 
+// MCNR vertex normal at world (x, y), interpolated with the same barycentric weights as terrainHeight
+// (the client's ground normal, orig: CMovement's surface normal through FUN_00987490). The stored bytes are
+// signed /127; nullopt in a hole or outside the chunk.
+std::optional<std::array<float, 3>> terrainNormal(const std::array<float, 3>& position,
+                                                  const std::array<std::array<std::int8_t, 3>, kChunkVertices>& normals,
+                                                  std::uint16_t holes, float x, float y);
+
 struct AdtChunk {
     std::uint32_t flags = 0; // 0x1 has MCSH, 0x8000 "do not fix alpha map" …
     std::uint32_t indexX = 0, indexY = 0;

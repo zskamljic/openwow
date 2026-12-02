@@ -1120,6 +1120,57 @@ std::optional<glm::dvec3> M2Renderer::unitPoint(UnitId id, const UnitPoint& poin
     return inst.position + glm::dvec3(inst.rotationScale * at);
 }
 
+// orig: the frame CM2Model_SetLocalTransform writes to model+0xB4 (0x0082DD80, via FUN_00824A80), which
+// 0x006F1D20 reads through model+0x28+0xC4. It starts at Rz(facing), then
+// row1 = normalize(cross(up, row0)), row0 = cross(row1, up), row2 = up. The client only opens the gate for a
+// loaded model with flag 0x8000, set with that frame; a model with $AIM is the application's equivalent. The solve
+// ignores translation, but keeping it makes the matrix a complete instance transform.
+std::optional<glm::mat4> M2Renderer::unitAimMatrix(UnitId id, float facing, glm::vec3 up) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr ||
+        it->second.model->anim.findEvent(formats::kEventAim) == nullptr) {
+        return std::nullopt;
+    }
+    if (glm::length(up) <= 1e-6f) {
+        return std::nullopt;
+    }
+    up = glm::normalize(up);
+    const glm::vec3 forward(std::cos(facing), std::sin(facing), 0.0f);
+    const glm::vec3 row1 = glm::normalize(glm::cross(up, forward));
+    if (!std::isfinite(row1.x) || !std::isfinite(row1.y) || !std::isfinite(row1.z)) {
+        return std::nullopt;
+    }
+    const glm::vec3 row0 = glm::cross(row1, up);
+    const auto& position = it->second.position;
+    // GLM stores columns; the client's matrix stores rows, so column i is client row i (the transpose).
+    return glm::mat4(glm::vec4(row0.x, row0.y, row0.z, 0.0f), glm::vec4(row1.x, row1.y, row1.z, 0.0f),
+                     glm::vec4(up.x, up.y, up.z, 0.0f),
+                     glm::vec4(static_cast<float>(position.x), static_cast<float>(position.y),
+                               static_cast<float>(position.z), 1.0f));
+}
+
+std::optional<glm::dvec3> M2Renderer::unitAimEventPoint(UnitId id, float facing, glm::vec3 up) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return std::nullopt;
+    }
+    const auto* event = it->second.model->anim.findEvent(formats::kEventAim);
+    if (event == nullptr) {
+        return std::nullopt;
+    }
+    const auto frame = unitAimMatrix(id, facing, up);
+    if (!frame) {
+        return std::nullopt;
+    }
+    glm::vec3 at(event->position[0], event->position[1], event->position[2]);
+    // orig: CM2Model_PlaceEvent 0x008317E0 poses the event by its bone ((bone & 0xffff) * 0x40 + model+0x98),
+    // then places it through the model's local frame (header+0xC4, the copy of model+0xB4).
+    if (id == m_tracked && event->bone < m_trackedBones.size()) {
+        at = glm::vec3(m_trackedBones[event->bone] * glm::vec4(at, 1.0f));
+    }
+    return glm::dvec3(*frame * glm::vec4(at, 1.0f));
+}
+
 void M2Renderer::keepTrackedPose(UnitId id, bool posed) {
     if (id == m_tracked) {
         m_trackedBones.assign(m_boneScratch.begin(), posed ? m_boneScratch.end() : m_boneScratch.begin());

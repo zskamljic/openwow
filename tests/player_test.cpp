@@ -53,6 +53,33 @@ TEST_CASE("terrain: height interpolation on a chunk") {
     CHECK(ow::test::requireValue(ow::formats::terrainHeight(pos, h, 0, pos[0], pos[1])) == doctest::Approx(10.0f));
 }
 
+TEST_CASE("terrain: MCNR interpolation on a chunk") {
+    std::array<float, 3> pos{100.0f, 200.0f, 10.0f};
+    using Normal = std::array<std::int8_t, 3>;
+    std::array<Normal, kChunkVertices> normals{};
+    for (auto& n : normals) {
+        n = {0, 0, 127};
+    }
+    const auto x = pos[0] - 3.5f * kUnitSize;
+    const auto y = pos[1] - 4.5f * kUnitSize;
+    const auto flat = ow::formats::terrainNormal(pos, normals, 0, x, y);
+    REQUIRE(flat.has_value());
+    CHECK((*flat)[0] == doctest::Approx(0.0f));
+    CHECK((*flat)[1] == doctest::Approx(0.0f));
+    CHECK((*flat)[2] == doctest::Approx(1.0f));
+
+    // The inner vertex of cell (3, 4) points along +x; at the cell centre it owns the whole weight.
+    normals[(3 * 17) + 9 + 4] = {127, 0, 0};
+    const auto tilted = ow::formats::terrainNormal(pos, normals, 0, x, y);
+    REQUIRE(tilted.has_value());
+    CHECK((*tilted)[0] == doctest::Approx(1.0f));
+    CHECK((*tilted)[1] == doctest::Approx(0.0f));
+    CHECK((*tilted)[2] == doctest::Approx(0.0f));
+
+    CHECK_FALSE(ow::formats::terrainNormal(pos, normals, 0, pos[0] + 1.0f, pos[1]).has_value());
+    CHECK_FALSE(ow::formats::terrainNormal(pos, normals, 0x40, x, y).has_value());
+}
+
 TEST_CASE("terrain: heights at the vertices of a real chunk" * doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);

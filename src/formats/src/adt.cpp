@@ -118,6 +118,65 @@ std::optional<float> terrainHeight(const std::array<float, 3>& position,
     return position[2] + a * s + b * t + centre * (1.0f - s - t);
 }
 
+std::optional<std::array<float, 3>> terrainNormal(const std::array<float, 3>& position,
+                                                  const std::array<std::array<std::int8_t, 3>, kChunkVertices>& normals,
+                                                  std::uint16_t holes, float x, float y) {
+    constexpr float kEdge = 1e-3f;
+    float row = (position[0] - x) / kUnitSize;
+    float col = (position[1] - y) / kUnitSize;
+    if (row < -kEdge || row > 8.0f + kEdge || col < -kEdge || col > 8.0f + kEdge) {
+        return std::nullopt;
+    }
+    row = std::clamp(row, 0.0f, 8.0f);
+    col = std::clamp(col, 0.0f, 8.0f);
+    const int r = std::min(static_cast<int>(row), 7);
+    const int q = std::min(static_cast<int>(col), 7);
+    if ((holes & (1u << ((r / 2) * 4 + (q / 2)))) != 0u) {
+        return std::nullopt;
+    }
+    const float u = row - static_cast<float>(r);
+    const float v = col - static_cast<float>(q);
+    const auto at = [&](int rr, int qq) {
+        return normals[(static_cast<std::size_t>(rr) * 17) + static_cast<std::size_t>(qq)];
+    };
+    std::array<std::int8_t, 3> a{};
+    std::array<std::int8_t, 3> b{};
+    float s = 0.0f;
+    float t = 0.0f;
+    if (std::abs(u - 0.5f) >= std::abs(v - 0.5f)) {
+        const int rr = u < 0.5f ? r : r + 1;
+        a = at(rr, q);
+        b = at(rr, q + 1);
+        const float d = std::abs(u - 0.5f) * 2.0f;
+        s = d * 0.5f - (v - 0.5f);
+        t = d * 0.5f + (v - 0.5f);
+    } else {
+        const int qq = v < 0.5f ? q : q + 1;
+        a = at(r, qq);
+        b = at(r + 1, qq);
+        const float d = std::abs(v - 0.5f) * 2.0f;
+        s = d * 0.5f - (u - 0.5f);
+        t = d * 0.5f + (u - 0.5f);
+    }
+    const auto middle = normals[(static_cast<std::size_t>(r) * 17) + 9 + static_cast<std::size_t>(q)];
+    std::array<float, 3> out{};
+    float length = 0.0f;
+    for (std::size_t k = 0; k < 3; ++k) {
+        const float value = (static_cast<float>(a[k]) / 127.0f) * s + (static_cast<float>(b[k]) / 127.0f) * t +
+                            (static_cast<float>(middle[k]) / 127.0f) * (1.0f - s - t);
+        out[k] = value;
+        length += value * value;
+    }
+    if (length <= 1e-12f) {
+        return std::nullopt;
+    }
+    const float scale = 1.0f / std::sqrt(length);
+    for (float& value : out) {
+        value *= scale;
+    }
+    return out;
+}
+
 std::array<float, 3> AdtChunk::vertexPosition(int i) const {
     const int row2 = i / 17; // pair of (outer, inner) rows
     const int rem = i % 17;  // 0..8 outer, 9..16 inner

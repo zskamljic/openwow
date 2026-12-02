@@ -616,6 +616,7 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
     const auto id = m_m2s->addUnit(look.model, std::move(appearance), uploader, look.mapEntity);
     if (id != 0) {
         m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
+        m_unitShapes[id] = look.collision;
         for (const auto& item : look.attachments) { // helm, shoulders, weapons: texture type 2
             auto skin = std::make_shared<ModelAppearance>();
             if (!item.texture.empty()) {
@@ -741,6 +742,7 @@ void World::setUnitTransform(std::uint32_t id, const glm::dvec3& position, const
 void World::removeUnit(std::uint32_t id) {
     m_m2s->removeUnit(id);
     m_entityLinks.erase(id);
+    m_unitShapes.erase(id);
 }
 bool World::setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, const VehicleSeatPose& seat) {
     return m_m2s->attachExistingUnit(vehicle, passenger, seat);
@@ -879,13 +881,34 @@ std::span<const FiredUnitEvent> World::firedUnitEvents() const { return m_m2s->f
 void World::freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) {
     m_m2s->freezeUnitAnimation(id, on, atMs);
 }
+std::optional<glm::mat4> World::unitAimMatrix(std::uint32_t id, float facing, glm::vec3 up) const {
+    return m_m2s->unitAimMatrix(id, facing, up);
+}
+std::optional<glm::dvec3> World::unitAimEventPoint(std::uint32_t id, float facing, glm::vec3 up) const {
+    return m_m2s->unitAimEventPoint(id, facing, up);
+}
 void World::setTrackedUnit(std::uint32_t id) {
     m_trackedUnit = id;
     m_m2s->setTrackedUnit(id);
 }
 std::optional<glm::dvec3> World::unitCollisionCentre(std::uint32_t id) const { return m_m2s->unitCollisionCentre(id); }
+std::optional<std::pair<float, float>> World::unitCollisionExtents(std::uint32_t id) const {
+    const auto it = m_unitShapes.find(id);
+    if (it == m_unitShapes.end()) {
+        return std::nullopt;
+    }
+    return std::pair{it->second.radius, it->second.height};
+}
 
 std::optional<double> World::terrainHeight(double x, double y) const { return m_ground.height(x, y); }
+
+std::optional<glm::vec3> World::groundUpNormal(const glm::dvec3& feet, float radius, float height) const {
+    std::vector<CollisionTriangle> triangles;
+    if (!collisionTriangles(feet, {-radius, -radius, 0.0f}, {radius, radius, height}, triangles)) {
+        return std::nullopt;
+    }
+    return clippedGroundNormal(triangles, radius, height);
+}
 
 std::optional<double> World::groundHeight(const glm::dvec3& position, double stepUp) const {
     const double top = position.z + stepUp;

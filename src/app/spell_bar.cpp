@@ -12,6 +12,7 @@
 #include "ow/net/spell.hpp"
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/net/update_object.hpp"
 #include "ow/object/item.hpp"
 #include "ow/object/skills.hpp"
 #include "ow/ui/draw2d.hpp"
@@ -1097,6 +1098,29 @@ std::optional<Trajectory> SpellBar::trajectory(const client::Session& session, c
     aim.source = missileSource(unit, info, position, facing);
     const auto centre = m_world != nullptr && unit != 0 ? m_world->unitCollisionCentre(unit) : std::nullopt;
     aim.base = centre ? glm::vec3(*centre) : position;
+    // The $AIM turn (0x006FCD60): the client asks only when the mover is neither swimming nor flying and its loaded
+    // model carries the vehicle's local frame (flag 0x8000, set with it by CM2Model_SetLocalTransform 0x0082DD80).
+    // Our renderer builds that frame from the facing and the movement's up vector for a loaded model with $AIM; only
+    // its rotation is used by the solve (T-0564). No turn on a swimming/flying mover, or without such a model.
+    if ((session.moverFlags() & (net::movement_flag::Swimming | net::movement_flag::Flying)) == 0 && unit != 0 &&
+        m_world != nullptr) {
+        // The up is the movement's (CMovement_SetGroundUpFromCollision 0x0075EE60): the clipped average of the
+        // collision polygons in the box of the mover's collision size around its feet; (0, 0, 1) where none survive,
+        // and here also where the unit's size or the ground under it is not known.
+        glm::vec3 up(0.0f, 0.0f, 1.0f);
+        if (const auto extents = m_world->unitCollisionExtents(unit)) {
+            up = m_world->groundUpNormal(p, extents->first, extents->second).value_or(up);
+        }
+        aim.aimTransform = m_world->unitAimMatrix(unit, facing, up);
+        aim.aimOrientation = aim.aimTransform.has_value();
+        // The client takes the source from the model's $AIM event through this same frame (0x008317E0), not
+        // from the yaw-only unitPoint the fallback above uses.
+        if (aim.aimOrientation) {
+            if (const auto at = m_world->unitAimEventPoint(unit, facing, up)) {
+                aim.source = *at;
+            }
+        }
+    }
     // The vehicle kit's Vehicle.dbc row (+0xF5C -> +0xC): its aim angle and power. The angle the vehicle UI turns
     // (+0x7AC, VehicleAimIncrement) and the power (0x00C24958, VehicleAimSetNormPower) are not kept yet (T-0460): both
     // stay where the client starts them, 0 (the original in Antipersonnel Cannon 27894: VehicleAimGetAngle() 0,

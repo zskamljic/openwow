@@ -42,6 +42,17 @@ glm::mat4 rotationYUp(float a) {
     return {{c, 0.0f, s, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {-s, 0.0f, c, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
 }
 
+// The model-local frame CM2Model_SetLocalTransform writes (row-major in the client), transposed for GLM columns.
+glm::mat4 clientAimFrame(float facing, const glm::vec3& up) {
+    const glm::vec3 forward(std::cos(facing), std::sin(facing), 0.0f);
+    const glm::vec3 row0 = glm::cross(glm::normalize(glm::cross(up, forward)), up);
+    const glm::vec3 row1 = glm::normalize(glm::cross(up, forward));
+    return {{row0.x, row0.y, row0.z, 0.0f},
+            {row1.x, row1.y, row1.z, 0.0f},
+            {up.x, up.y, up.z, 0.0f},
+            {0.0f, 0.0f, 0.0f, 1.0f}};
+}
+
 // The ground: the plane z = `height`.
 struct Plane {
     float height = 0.0f;
@@ -134,9 +145,36 @@ TEST_CASE("missile trajectory: the $AIM transform turns the direction and the pi
     CHECK(withFacing->y == doctest::Approx(0.0f));
     CHECK(withFacing->z == doctest::Approx(std::sin(kTilt)));
 
+    // The renderer's combined instance transform is unit facing * model local transform. With an identity local
+    // transform it is a pure yaw, which the raw [2][2] guard skips; with a tilt it gives the same turn as above, and
+    // the translation (kept only to mirror unit+0xF4) has no effect.
+    glm::mat4 instance = rotationZ(kHalfPi) * rotationYUp(kTilt);
+    instance[3] = glm::vec4(1800.0f, 790.0f, 30.0f, 1.0f);
+    const auto throughInstance = aimDirection(up, instance, kHalfPi);
+    REQUIRE(throughInstance.has_value());
+    CHECK(throughInstance->x == doctest::Approx(0.0f));
+    CHECK(throughInstance->y == doctest::Approx(std::cos(kTilt)));
+    CHECK(throughInstance->z == doctest::Approx(std::sin(kTilt)));
+    CHECK_FALSE(aimDirection(up, rotationZ(kHalfPi), kHalfPi).has_value());
+
     // Raw [2][2] >= 1 skips the turn: a pure yaw's bottom corner is exactly 1, and a scaled transform exceeds it.
     CHECK_FALSE(aimDirection(up, rotationZ(kHalfPi), 0.0f).has_value());
     CHECK_FALSE(aimDirection(up, glm::mat4(2.0f), 0.0f).has_value());
+}
+
+TEST_CASE("missile trajectory: the live ForsakenCatapult frame reproduces the observed Launch pitch") {
+    // hooks 12, Owtwo's catapult at (1994.0236, 770.4730, 40.3573): CM2Model_SetLocalTransform's yaw and up,
+    // and the solve's logged pitch. The up is rounded in the log, hence the 2e-4 tolerance.
+    constexpr float kFacing = 4.727990f;
+    const glm::vec3 up(0.073502f, -0.072847f, 0.994631f);
+    const auto frame = clientAimFrame(kFacing, up);
+    CHECK(frame[2][2] < 1.0f);
+    CHECK(frame[0][2] == doctest::Approx(-0.07379f).epsilon(0.001f));
+
+    const glm::vec3 direction(std::cos(kFacing), std::sin(kFacing), 0.0f);
+    const auto turned = aimDirection(direction, frame, kFacing);
+    REQUIRE(turned.has_value());
+    CHECK(std::asin(turned->z) == doctest::Approx(-0.073857f).epsilon(0.005f));
 }
 
 TEST_CASE("missile trajectory: the solve uses the $AIM turn only when the caller opens the gate") {

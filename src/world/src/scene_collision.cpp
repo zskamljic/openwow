@@ -737,6 +737,7 @@ void TerrainCollision::addTile(int tx, int ty, const formats::AdtFile& adt) {
                         c.position[2],
                     },
                 .heights = c.heights,
+                .normals = c.normals,
                 .holes = c.holes,
                 .areaId = c.areaId,
             };
@@ -846,6 +847,20 @@ std::optional<double> TerrainCollision::height(double x, double y) const {
     const auto& c = it->second[at.index()];
     const auto h = formats::terrainHeight(c.position, c.heights, c.holes, static_cast<float>(x), static_cast<float>(y));
     return h ? std::optional<double>(*h) : std::nullopt;
+}
+
+std::optional<glm::vec3> TerrainCollision::normal(double x, double y) const {
+    const auto at = formats::TileCoord::chunkAt(x, y);
+    const auto it = m_tiles.find(at.tile.key());
+    if (it == m_tiles.end()) {
+        return std::nullopt;
+    }
+    const auto& c = it->second[at.index()];
+    const auto n = formats::terrainNormal(c.position, c.normals, c.holes, static_cast<float>(x), static_cast<float>(y));
+    if (!n) {
+        return std::nullopt;
+    }
+    return glm::vec3((*n)[0], (*n)[1], (*n)[2]);
 }
 
 std::optional<std::uint32_t> TerrainCollision::areaAt(double x, double y) const {

@@ -267,12 +267,21 @@ public:
     std::optional<glm::dvec3> unitAttachmentPoint(std::uint32_t id, std::uint32_t attachmentId) const;
     // A point on a unit's model and the unit whose pose is kept for it (M2Renderer::unitPoint, setTrackedUnit).
     std::optional<glm::dvec3> unitPoint(std::uint32_t id, const UnitPoint& point) const;
+    // The model-local frame for the trajectory solve (M2Renderer::unitAimMatrix, 0x0082DD80); nullopt without a
+    // loaded model carrying $AIM. GLM columns are the client's rows.
+    std::optional<glm::mat4> unitAimMatrix(std::uint32_t id, float facing, glm::vec3 up) const;
+    // The $AIM event point in that frame (M2Renderer::unitAimEventPoint, 0x008317E0).
+    std::optional<glm::dvec3> unitAimEventPoint(std::uint32_t id, float facing, glm::vec3 up) const;
     void setTrackedUnit(std::uint32_t id);
     [[nodiscard]] std::uint32_t trackedUnit() const { return m_trackedUnit; }
     // The model events the units' animations passed last frame (M2Renderer::firedUnitEvents).
     [[nodiscard]] std::span<const FiredUnitEvent> firedUnitEvents() const;
     // The middle of the unit model's collision box (M2Renderer::unitCollisionCentre).
     std::optional<glm::dvec3> unitCollisionCentre(std::uint32_t id) const;
+    // The unit's movement collision size, half-width and height above the feet: the CreatureModelData shape addUnit's
+    // look carried (CMovement_SetCollisionSize 0x006E9570 writes them to +0xC8/+0xCC), which bounds the ground-up
+    // normal query. nullopt for an unknown unit.
+    std::optional<std::pair<float, float>> unitCollisionExtents(std::uint32_t id) const;
     // Spell effects (T-0126): a model on its own (a missile, a world effect), placed with
     // setUnitTransform, or one hung on a unit's M2 attachment point (20 head, 21/22 the spell hands,
     // ...). Both are units for everything else - animation, removal - and an attached one goes when
@@ -347,6 +356,12 @@ public:
                                                    float maxDistance) const;
     // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
     std::optional<double> terrainHeight(double x, double y) const;
+    // The interpolated MCNR ground normal at (x, y), which the client smooths into its units' up vector.
+    [[nodiscard]] std::optional<glm::vec3> terrainNormal(double x, double y) const { return m_ground.normal(x, y); }
+    // The clipped cached-polygon average the movement writes into its up vector (0x0075EE60 -> 0x0075EC10), from
+    // the world's collision triangles around a mover's feet. `radius`/`height` are the movement's collision size
+    // (+0xc8/+0xcc, in yards); nullopt where the terrain tile under `feet` isn't loaded.
+    [[nodiscard]] std::optional<glm::vec3> groundUpNormal(const glm::dvec3& feet, float radius, float height) const;
     // The terrain chunk's AreaTable id at (x, y); nullopt where no tile is loaded (TerrainCollision::areaAt).
     [[nodiscard]] std::optional<std::uint32_t> terrainAreaId(double x, double y) const { return m_ground.areaAt(x, y); }
     // The water surface under (x, y) - ADT MH2O and WMO MLIQ - `has == false` when there is none. The
@@ -436,6 +451,7 @@ private:
         std::optional<MapEntityLink> link; // the placement/group the ray hit, for the portal-rect cull
     };
     std::unordered_map<std::uint32_t, EntityLink> m_entityLinks; // linkMapEntity, by unit id
+    std::unordered_map<std::uint32_t, UnitShape> m_unitShapes;   // addUnit's look.collision, by unit id
 
     // Streaming state.
     std::string m_mapDirectory;

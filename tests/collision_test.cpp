@@ -273,3 +273,174 @@ TEST_CASE("collision: the pyramid faces combine as FUN_0075DE80 combines them (T
     CHECK_FALSE(
         pyramidContactNormal(hit({face(1, 0), ContactPlane{.normal = {1, 0, 0}, .pyramid = false}})).has_value());
 }
+
+TEST_CASE("collision: the ground up is the six-plane clip's mean of the surviving cached normals (T-0564)") {
+    // Hook29, the catapult at (1994.0236, 770.4730, 40.3573), radius 1.9445 and height 4.1670. The client's
+    // FUN_0075EC10 kept polygons 7, 8, 9, 10 and 12 of this cache; their mean is the exact up its movement wrote.
+    struct Sample {
+        std::array<glm::vec3, 3> v;
+        glm::vec3 n;
+    };
+    const glm::vec3 feet(1994.0236f, 770.4730f, 40.3573f);
+    const std::vector<Sample> cache{
+        Sample{
+            .v =
+                {
+                    glm::vec3{1997.916500f, 772.916700f, 40.324500f},
+                    glm::vec3{1995.833300f, 775.000000f, 40.413800f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                },
+            .n = glm::vec3{0.006870f, -0.035942f, 0.999337f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1997.916500f, 772.916700f, 40.324500f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                    glm::vec3{1999.999900f, 770.833300f, 40.066700f},
+                },
+            .n = glm::vec3{0.047132f, -0.076102f, 0.995937f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                    glm::vec3{1997.916500f, 768.750000f, 39.858100f},
+                    glm::vec3{1999.999900f, 770.833300f, 40.066700f},
+                },
+            .n = glm::vec3{0.046767f, -0.145707f, 0.988226f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1997.916500f, 768.750000f, 39.858100f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                    glm::vec3{1995.833300f, 766.666700f, 39.635500f},
+                },
+            .n = glm::vec3{0.043417f, -0.148974f, 0.987799f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1991.666500f, 775.000000f, 40.660200f},
+                    glm::vec3{1993.749900f, 772.916700f, 40.486900f},
+                    glm::vec3{1995.833300f, 775.000000f, 40.413800f},
+                },
+            .n = glm::vec3{0.059026f, -0.024014f, 0.997924f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1993.749900f, 772.916700f, 40.486900f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                    glm::vec3{1995.833300f, 775.000000f, 40.413800f},
+                },
+            .n = glm::vec3{0.070829f, -0.035853f, 0.996879f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1993.749900f, 772.916700f, 40.486900f},
+                    glm::vec3{1991.666500f, 775.000000f, 40.660200f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                },
+            .n = glm::vec3{0.067426f, -0.015582f, 0.997541f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1993.749900f, 772.916700f, 40.486900f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                },
+            .n = glm::vec3{0.079215f, -0.027426f, 0.996496f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                    glm::vec3{1993.749900f, 768.750000f, 40.136900f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                },
+            .n = glm::vec3{0.078476f, -0.138674f, 0.987195f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1993.749900f, 768.750000f, 40.136900f},
+                    glm::vec3{1995.833300f, 766.666700f, 39.635500f},
+                    glm::vec3{1995.833300f, 770.833300f, 40.263900f},
+                },
+            .n = glm::vec3{0.088482f, -0.148543f, 0.984943f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1993.749900f, 768.750000f, 40.136900f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                    glm::vec3{1991.666500f, 766.666700f, 39.978200f},
+                },
+            .n = glm::vec3{0.070946f, -0.146087f, 0.986665f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1993.749900f, 768.750000f, 40.136900f},
+                    glm::vec3{1991.666500f, 766.666700f, 39.978200f},
+                    glm::vec3{1995.833300f, 766.666700f, 39.635500f},
+                },
+            .n = glm::vec3{0.080964f, -0.155933f, 0.984413f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1989.583300f, 772.916700f, 40.924200f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                    glm::vec3{1991.666500f, 775.000000f, 40.660200f},
+                },
+            .n = glm::vec3{0.140909f, -0.015461f, 0.989801f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1989.583300f, 772.916700f, 40.924200f},
+                    glm::vec3{1987.499900f, 770.833300f, 40.970000f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                },
+            .n = glm::vec3{0.089412f, -0.067590f, 0.993818f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1987.499900f, 770.833300f, 40.970000f},
+                    glm::vec3{1989.583300f, 768.750000f, 40.510900f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                },
+            .n = glm::vec3{0.088861f, -0.128769f, 0.987696f},
+        },
+        Sample{
+            .v =
+                {
+                    glm::vec3{1989.583300f, 768.750000f, 40.510900f},
+                    glm::vec3{1991.666500f, 766.666700f, 39.978200f},
+                    glm::vec3{1991.666500f, 770.833300f, 40.595100f},
+                },
+            .n = glm::vec3{0.105901f, -0.145647f, 0.983694f},
+        },
+    };
+    std::vector<CollisionTriangle> triangles;
+    triangles.reserve(cache.size());
+    for (const auto& s : cache) {
+        auto t = ow::test::requireValue(CollisionTriangle::make(s.v[0] - feet, s.v[1] - feet, s.v[2] - feet));
+        t.normal = s.n; // the cache holds the triangle's normal, not the clipped polygon's
+        triangles.push_back(t);
+    }
+    const auto up = clippedGroundNormal(triangles, 1.9445f, 4.1667f);
+    CHECK(std::abs(up.x - 0.073502236f) < 1e-5f);
+    CHECK(std::abs(up.y + 0.072847132f) < 1e-5f);
+    CHECK(std::abs(up.z - 0.994630945f) < 1e-5f);
+
+    // The zero-answer fallback is still the client's straight up, and a degenerate box cannot produce a tilt.
+    CHECK(clippedGroundNormal({}, 1.9445f, 4.1667f) == glm::vec3(0.0f, 0.0f, 1.0f));
+    CHECK(clippedGroundNormal(triangles, 0.0f, 4.1667f) == glm::vec3(0.0f, 0.0f, 1.0f));
+}

@@ -150,6 +150,13 @@ std::optional<SweepHit> sweep(const ConvexShape& shape, const glm::vec3& from, c
 
 inline bool walkable(const CollisionTriangle& t) { return t.normal.z >= kWalkableNormalZ; }
 
+// The ground up vector CMovement_SetGroundUpFromCollision writes (0x0075EE60, through the cached-polygon average
+// 0x0075EC10): with the triangles' origin at the mover's feet, keep each triangle whose intersection with the box
+// x/y in [-radius, radius], z in [0, height] survives clipping by all six planes (FUN_0075B710, as the sweep clips:
+// docs/re/collision.md), then normalize the mean of their normals. Slopes with normal.z <= sin(1°) are skipped. The
+// result is (0, 0, 1) when none survive.
+[[nodiscard]] glm::vec3 clippedGroundNormal(std::span<const CollisionTriangle> triangles, float radius, float height);
+
 // The camera's near-plane rectangle as the client's frustum test projects it: `fov` is the camera's
 // diagonal field of view, which the projection turns into a vertical one as fov / sqrt(1 + aspect^2)
 // (0x006BFE00, then 0x006BF370 builds the matrix; docs/re/camera.md).

@@ -571,6 +571,44 @@ std::optional<SweepHit> sweepFaces(const ConvexShape& shape, const glm::vec3& fr
 
 } // namespace
 
+// orig: CMovement_SetGroundUpFromCollision @ 0x0075EE60 and FUN_0075EC10 @ 0x0075EC10 (docs/re/spell-rules.md): six
+// planes around the movement's feet, each cached polygon clipped by all of them (FUN_0075B710, clipSweepPolygon), the
+// mean of the survivors' normals.
+glm::vec3 clippedGroundNormal(std::span<const CollisionTriangle> triangles, float radius, float height) {
+    constexpr float kMinNormalZ = 0.017452405765652657f; // 0x00A37F64, sin(1 degree)
+    const glm::vec3 up(0.0f, 0.0f, 1.0f);
+    if (!(radius > 0.0f) || !(height > 0.0f)) {
+        return up;
+    }
+    // The six planes FUN_0075EE60 builds around the movement's feet (+0x10), using its collision size (+0xc8/+0xcc).
+    const std::array<SweepPlane, 6> planes{
+        SweepPlane{.n = {1.0f, 0.0f, 0.0f}, .d = -radius}, SweepPlane{.n = {-1.0f, 0.0f, 0.0f}, .d = -radius},
+        SweepPlane{.n = {0.0f, 1.0f, 0.0f}, .d = -radius}, SweepPlane{.n = {0.0f, -1.0f, 0.0f}, .d = -radius},
+        SweepPlane{.n = {0.0f, 0.0f, 1.0f}, .d = -height}, SweepPlane{.n = {0.0f, 0.0f, -1.0f}, .d = 0.0f},
+    };
+    glm::vec3 sum(0.0f);
+    std::size_t kept = 0;
+    for (const auto& triangle : triangles) {
+        if (!(triangle.normal.z > kMinNormalZ)) {
+            continue;
+        }
+        SweepPolygon polygon;
+        std::copy_n(triangle.v.begin(), triangle.v.size(), polygon.v.begin());
+        polygon.count = triangle.v.size();
+        for (const auto& plane : planes) {
+            clipSweepPolygon(polygon, plane);
+            if (polygon.count == 0) {
+                break;
+            }
+        }
+        if (polygon.count != 0) {
+            sum += triangle.normal;
+            ++kept;
+        }
+    }
+    return kept != 0 ? glm::normalize(sum / static_cast<float>(kept)) : up;
+}
+
 namespace {
 
 // NOLINTBEGIN(readability-function-cognitive-complexity) one branch per test of CMovement_Sweep and its world-float

@@ -11,6 +11,7 @@
 // flight (T-0463).
 
 #include "ow/core/function_ref.hpp"
+#include "ow/formats/m2.hpp"
 
 #include <glm/glm.hpp>
 
@@ -45,12 +46,13 @@ struct TrajectoryCaster {
     float vehiclePitchMin = 0.0f, vehiclePitchMax = 0.0f; // Vehicle.dbc +0x10/+0x14
     float aimAngle = 0.0f;                                // the unit's aim angle (+0x7AC; VehicleAimGetAngle)
     float aimPower = 0.0f;                                // VehicleAimGetNormPower (0x00C24958)
-    // The client turns the direction by the combined unit/muzzle matrix only when its movement flags do not have
-    // 0x2200000 (swimming/flying) and its loaded model has +0x10 flag 0x8000. We cannot read either from the world
-    // yet, so callers must set this gate themselves; unset leaves the direction as before (T-0260).
+    // The client turns the direction by the combined unit/model matrix only when its movement flags do not have
+    // 0x2200000 (swimming/flying) and its loaded model has +0x10 flag 0x8000. Callers set this from the mover's flags
+    // and a loaded model with $AIM; unset leaves the direction as before (T-0260, T-0564).
     bool aimOrientation = false;
-    // The combined matrix the client builds at 0x006F1D20: unit+0xF4 * (model+0x28)+0xC4. A nullopt means no such
-    // model transform was supplied. The solve uses its rotation only; its translation is ignored.
+    // The combined matrix the client builds at 0x006F1D20: unit+0xF4 * (model+0x28)+0xC4, i.e. the unit's instance
+    // transform times the model's local/vehicle transform (model+0xB4..+0xF0, not an M2 bone). A nullopt means the
+    // unit has no loaded model with an $AIM event. The solve uses its rotation only; its translation is ignored.
     std::optional<glm::mat4> aimTransform = std::nullopt;
 };
 
@@ -94,7 +96,7 @@ struct Ballistic {
 
 // The M2 events a missile leaves a unit's model from, in the order the client tries them (0x0071A720): $CSL, $CSR,
 // $CST; and $AIM (0x4D494124), which the solve tries first.
-inline constexpr std::uint32_t kEventAim = 0x4D494124;
+inline constexpr std::uint32_t kEventAim = formats::kEventAim;
 inline constexpr std::array<std::uint32_t, 3> kCastEvents{0x4C534324, 0x52534324, 0x54534324};
 
 } // namespace ow::app
