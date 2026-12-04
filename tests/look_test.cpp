@@ -344,3 +344,32 @@ TEST_CASE("unit: dead is no health, or Feign Death's flag on anyone but us (0x00
     const Object chest(0x5, ow::object::ObjectTypeId::GameObject);
     CHECK_FALSE(ow::object::isUnit(chest));
 }
+
+// The client's own IsDead vfunc (T-0572; CGUnit_C 0x00716490, CGPlayer_C's override 0x006DAC10): health
+// compared as signed <= 0, and a player's ghost flag. It ignores Feign Death's dynamic flag, unlike isDead.
+TEST_CASE("unit: the IsDead vfunc is signed health or a player's ghost (0x00716490 / 0x006DAC10)") {
+    Object player(0x4, ow::object::ObjectTypeId::Player);
+    Object wolf(0x5, ow::object::ObjectTypeId::Unit);
+    player.applyValues({{uf::UNIT_FIELD_HEALTH, 100}, {uf::PLAYER_FLAGS, 0}});
+    wolf.applyValues({{uf::UNIT_FIELD_HEALTH, 100}});
+    CHECK_FALSE(ow::object::isGhost(player));
+    CHECK_FALSE(ow::object::isDeadOrGhost(player));
+    CHECK_FALSE(ow::object::isDeadOrGhost(wolf));
+
+    wolf.applyValues({{uf::UNIT_FIELD_HEALTH, static_cast<std::uint32_t>(-5)}}); // dead: signed <= 0
+    CHECK(ow::object::isDeadOrGhost(wolf));
+    wolf.applyValues({{uf::UNIT_FIELD_HEALTH, 100}});
+
+    player.applyValues({{uf::UNIT_FIELD_HEALTH, 0}}); // dying, the ghost bit comes later
+    CHECK(ow::object::isDeadOrGhost(player));
+    player.applyValues({{uf::UNIT_FIELD_HEALTH, 100}, {uf::PLAYER_FLAGS, ow::net::player_flag::Ghost}});
+    CHECK(ow::object::isGhost(player));
+    CHECK(ow::object::isDeadOrGhost(player));
+
+    // The ghost bit is read only on a player (CGPlayer_C's override), and Feign Death's flag is not this test.
+    wolf.applyValues({{uf::UNIT_FIELD_HEALTH, 100}, {uf::PLAYER_FLAGS, ow::net::player_flag::Ghost}});
+    CHECK_FALSE(ow::object::isDeadOrGhost(wolf));
+    wolf.applyValues({{uf::UNIT_DYNAMIC_FLAGS, ow::object::kDynamicFlagDead}});
+    CHECK_FALSE(ow::object::isDeadOrGhost(wolf));
+    CHECK(ow::object::isDead(wolf));
+}

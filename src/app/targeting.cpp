@@ -207,7 +207,7 @@ constexpr std::uint8_t kSanctuary = 0x8;
     if (object::isPlayer(unit) && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::CannotAttack) != 0) {
         return false;
     }
-    if (object::isPlayer(target) && (target.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0) {
+    if (object::isPlayer(target) && object::isGhost(target)) {
         return false;
     }
     const std::uint32_t selfFlags = unit.u32(uf::UNIT_FIELD_FLAGS);

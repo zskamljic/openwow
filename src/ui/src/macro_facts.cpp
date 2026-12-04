@@ -66,9 +66,8 @@ const object::Object* unitObject(const GameWorld* world, std::string_view unit) 
 }
 
 bool unitIsDead(const object::Object& object) {
-    const bool ghost =
-        object.type() == net::ObjectTypeId::Player && (object.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
-    return object.u32(uf::UNIT_FIELD_HEALTH) == 0 || ghost;
+    // 0x005EF8B0's [dead]: the unit's own IsDead vfunc, health <= 0 or a player's ghost (T-0572).
+    return object::isDeadOrGhost(object);
 }
 
 /// Whether the unit is a member of our party or raid: 0x005EED70's fallback for a member whose object is absent.

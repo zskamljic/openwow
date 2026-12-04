@@ -2273,7 +2273,7 @@ bool Session::dead() const {
 // or a resurrect.
 bool Session::ghost() const {
     const auto* self = m_objects.find(playerGuid());
-    return (self != nullptr) && (self->u32(net::uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
+    return (self != nullptr) && object::isGhost(*self);
 }
 
 void Session::checkLifeState(std::uint32_t now) {

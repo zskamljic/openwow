@@ -311,10 +311,7 @@ bool creatureTypeFlag(const GameWorld& world, const object::Object& unit, std::u
 /// The unit's own dead test (vfunc +0x128: no health, or a player's ghost), the dead dynamic flag, or the dead
 /// stand state (vfunc +0x138 == 7): GameUI_TabFilter's mode 1 test, the name search's 10000-yard penalty.
 bool looksDead(const object::Object& unit) {
-    const bool ghost =
-        unit.type() == object::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
-    return static_cast<std::int32_t>(unit.u32(uf::UNIT_FIELD_HEALTH)) <= 0 || ghost ||
-           (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0 ||
+    return object::isDeadOrGhost(unit) || (unit.u32(uf::UNIT_DYNAMIC_FLAGS) & object::kDynamicFlagDead) != 0 ||
            unit.byte(uf::UNIT_FIELD_BYTES_1, 0) == kStandStateDead;
 }
 

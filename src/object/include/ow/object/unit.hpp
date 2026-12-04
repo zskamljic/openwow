@@ -3,6 +3,7 @@
 // What every part of the client asks of a unit's fields, answered once: the HUD, the presenter, the
 // spell checks and the session's own life state used to each have a copy, and they disagreed.
 
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 
@@ -48,6 +49,21 @@ inline bool isDead(const Object& o, std::uint64_t self = 0) {
         return true;
     }
     return (o.u32(net::uf::UNIT_DYNAMIC_FLAGS) & kDynamicFlagDead) != 0 && o.guid() != self;
+}
+
+// A player's ghost: PLAYER_FLAGS 0x10 (the player block's +8, bit 4; UnitIsGhost's 0x0060F580 tests
+// the object type and that bit).
+inline bool isGhost(const Object& o) {
+    return o.type() == net::ObjectTypeId::Player && (o.u32(net::uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
+}
+
+// The unit's own dead test, the vfunc behind plenty of client code (GameUI_TabFilter's !IsDead,
+// UnitIsDeadOrGhost, the macro [dead] condition): health (the unit field block's +0x48) compared as a
+// signed dword <= 0; a player is also dead while it is a ghost. Unlike isDead this ignores the dead
+// dynamic flag (Feign Death). orig: CGUnit_C vtable 0x00A34D90 +0x128 = 0x00716490 (SETLE on +0x48),
+// overridden by CGPlayer_C 0x00A326C8 +0x128 = 0x006DAC10 (health, else PLAYER_FLAGS bit 4).
+inline bool isDeadOrGhost(const Object& o) {
+    return static_cast<std::int32_t>(o.u32(net::uf::UNIT_FIELD_HEALTH)) <= 0 || isGhost(o);
 }
 
 // UNIT_FIELD_BYTES_1 byte 2, the visibility flags (orig: unit fields +0x112): 0x02 the stealth's creep

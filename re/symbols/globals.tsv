@@ -44,13 +44,13 @@ address	name	status	type	notes
 0x00A2E868	kWmoFogPortalRange	understood	float	25: portals farther than this do not count for the WMO fog depth (0x007D77C0)
 0x00A318D8	Sha1_PadByte	understood	const uint8_t	0x00, appended by Sha1_Final (0x006CB6F0) while padding the message to 56 mod 64.
 0x00A318DC	Sha1_Pad80	understood	const uint8_t	0x80, the single bit-1 padding byte appended first by Sha1_Final (0x006CB6F0).
-0x00A326C8	CGPlayer_C_vtable	named	void*[]	stored by the player constructor 0x006E6B40; +0x118 = 0x007631A0 (T-0301)
+0x00A326C8	CGPlayer_C_vtable	named	void*[]	stored by the player constructor 0x006E6B40; +0x118 = 0x007631A0 (T-0301); +0x128 = 0x006DAC10 CGPlayer_C_IsDead (health or the ghost flag, T-0572)
 0x00A32830	g_collisionPyramidHeight	understood	float	1.8494: the unit shape's bottom pyramid is radius * this tall; the ground is followed down by the move length * this
 0x00A32E2C	kWmoFogDepthScale	understood	float	0.04: WMO fog weight = depth to the nearest exterior portal * this, clamped (0x007F16F0)
 0x00A34640	CGGameObject_C_vftable	understood	void*[]	+0xC4 GetWorldMatrix 0x00712EE0 (T-0355)
 0x00A34808	TransportHandler_vftable	understood	void*[]	type-11 handler; slot 35 Transport_Place 0x007139E0 (T-0355)
 0x00A348C0	MoTransportHandler_vftable	understood	void*[]	type-15 handler; slot 30 MoTransport_Setup 0x00711B50, slot 35 MoTransport_Place 0x007134A0 (T-0355)
-0x00A34D90	CGUnit_C_vtable	named	void*[]	stored by the unit constructor 0x0073F660; +0x118 = 0x00747310 (T-0301)
+0x00A34D90	CGUnit_C_vtable	named	void*[]	stored by the unit constructor 0x0073F660; +0x118 = 0x00747310 (T-0301); +0x128 = 0x00716490 CGUnit_C_IsDead (signed health <= 0, T-0572)
 0x00A34F5C	g_questGiverMarkerKind	understood	const uint32_t[10]	status -> marker kind for the quest-giver "!"/"?" over a unit: 0,6,1,2,3,5,10,11,4,9 for statuses 0..9; read by CGObject_C_SetQuestGiverStatus (0x00744400). docs/protocol/quests.md
 0x00A37F0C	g_walkableNormalZ	understood	float	cos 50 = 0.6428: walkable surface normal z for the locally controlled unit
 0x00A37F10	g_walkableNormalZOther	understood	float	cos 80 = 0.1736: walkable normal z for other units

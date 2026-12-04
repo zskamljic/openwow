@@ -70,7 +70,8 @@ mover (the player, or its vehicle):
    index alone.
 3. From the index on, the first entry that still passes the filter becomes the target.
 
-**The enemy filter** (mode 1): `CGUnit_C::CanAttack(player, unit)` `0x00729740`, not dead (vfunc `+0x128`), not
+**The enemy filter** (mode 1): `CGUnit_C::CanAttack(player, unit)` `0x00729740`, not dead (vfunc `+0x128`:
+`CGUnit_C_IsDead` `0x00716490`, signed health ≤ 0; `CGPlayer_C_IsDead` `0x006DAC10` also a ghost), not
 `UNIT_DYNAMIC_FLAGS & 0x20`, and vfunc `+0x138 != 7` (unknown). CanAttack rejects target `UNIT_FIELD_FLAGS`
 `0x2 | 0x80 | 0x10000 | 0x100000 | 0x2000000`, and then:
 

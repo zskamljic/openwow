@@ -396,15 +396,10 @@ int unitIsCharmed(lua_State* L) {
     return lua::pushFlag(L, unit != nullptr && unit->u64(uf::UNIT_FIELD_CHARMEDBY) != 0);
 }
 
-/// A player's ghost: PLAYER_FLAGS 0x10 (orig: the type test and +0x1008 +8 bit 4 in 0x0060F580).
-bool isGhost(const object::Object& unit) {
-    return unit.type() == net::ObjectTypeId::Player && (unit.u32(uf::PLAYER_FLAGS) & net::player_flag::Ghost) != 0;
-}
-
 // UnitIsGhost("unit") (orig: 0x0060F580).
 int unitIsGhost(lua_State* L) {
     const auto* unit = unitOf(L, lua::checkString(L, 1, "Usage: UnitIsGhost(\"unit\")"));
-    return lua::pushFlag(L, unit != nullptr && isGhost(*unit));
+    return lua::pushFlag(L, unit != nullptr && object::isGhost(*unit));
 }
 
 // UnitIsDeadOrGhost("unit") (orig: 0x0060F680): the unit's own dead test (vfunc +0x128: no health; a player's
@@ -414,8 +409,7 @@ int unitIsDeadOrGhost(lua_State* L) {
     if (unit == nullptr) {
         return lua::pushFlag(L, false);
     }
-    const bool dead = static_cast<std::int32_t>(unit->u32(uf::UNIT_FIELD_HEALTH)) <= 0 || isGhost(*unit);
-    return lua::pushFlag(L, dead || showsFeigned(L, *unit));
+    return lua::pushFlag(L, object::isDeadOrGhost(*unit) || showsFeigned(L, *unit));
 }
 
 // UnitIsConnected("unit") (orig: 0x0060F790): 1 while the unit's object is there; without one, the party
