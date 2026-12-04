@@ -23,6 +23,7 @@
 // `OWPOKE <addr> <u64>` (set a global), `OWUSE <guid>` (call a game object's use path) and
 // `OWCTM <guid> <range>` (start its action-7 walk) so right-clicks can be reproduced without
 // driving the pointer. T-0543 adds `OWUNIT <guid> <offset> [count]`: OWPEEK relative to a unit.
+// T-0497 adds `OWNAMECOLOR <guid>`: call that unit's name-colour method and print its CImVector.
 // T-0356 adds `OWGO <guid> [<offset> <count>]`: the transport's time base (GO+0x200), the last
 // time MoTransport_Place used (type handler +0x30) and the world matrix at GO+0x1A8. Its
 // `OWGOAT <guid> <time>` calls TransportPath_Evaluate (0x007F82B0) on the handler's path directly,
@@ -65,11 +66,14 @@ using PlayerGetActiveFn = void*(__cdecl*)();
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattributes" // thiscall on a free function typedef: the client's calling convention
 using ClickToGameObjectFn = bool(__thiscall*)(void* self, const std::uint64_t* guid, float range);
+// CGUnit_C::GetNameColor (0x00718AC0), reached through vtable +0x78. The one stack argument is a CImVector out.
+using GetNameColorFn = void(__thiscall*)(void* self, std::uint32_t* out);
 #pragma GCC diagnostic pop
 const auto kFindByGuid = reinterpret_cast<FindByGuidFn>(0x004D4DB0);
 const auto kGameObjectUse = reinterpret_cast<GameObjectUseFn>(0x0070F680);
 const auto kPlayerGetActive = reinterpret_cast<PlayerGetActiveFn>(0x004038F0);
 const auto kClickToGameObject = reinterpret_cast<ClickToGameObjectFn>(0x0072B730);
+const auto kGetNameColor = reinterpret_cast<GetNameColorFn>(0x00718AC0);
 // TransportPath_Evaluate @ 0x007F82B0 (thiscall): time, stop window, out map/anim/xyz/facing/segment/roll/pitch, flag.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattributes"
@@ -98,6 +102,7 @@ constexpr std::string_view kPokeMarker = "OWPOKE ";
 constexpr std::string_view kUseMarker = "OWUSE ";
 constexpr std::string_view kWalkMarker = "OWCTM ";
 constexpr std::string_view kUnitPeekMarker = "OWUNIT ";
+constexpr std::string_view kNameColorMarker = "OWNAMECOLOR ";
 constexpr std::string_view kGameObjectPeekMarker = "OWGO ";
 constexpr std::string_view kGameObjectAtMarker = "OWGOAT ";
 constexpr unsigned long kMaxPeekDwords = 1024;
@@ -158,6 +163,29 @@ void peekUnit(std::string_view args) {
         return;
     }
     peek(std::format("{} {}", reinterpret_cast<std::uintptr_t>(unit) + offset, rest));
+}
+
+// T-0497 test tooling: "OWNAMECOLOR <guid>" calls the original unit's name-colour method (vtable +0x78,
+// 0x00718AC0 -> 0x00521BF0 with its name flag 1) and prints the CImVector dword it writes. Nameplate
+// FontStrings read white in 3.3.5, so this is the only live observation of the party/friend colours.
+void nameColor(std::string_view args) {
+    const std::string text(args);
+    char* rest = nullptr;
+    const std::uint64_t guid = std::strtoull(text.c_str(), &rest, 0);
+    if (rest == text.c_str()) {
+        appendResult("ERROR: OWNAMECOLOR needs a numeric guid");
+        return;
+    }
+    void* unit = kFindByGuid(static_cast<std::uint32_t>(guid), static_cast<std::uint32_t>(guid >> 32), 8,
+                             ".\\Unit_C.cpp", 0x4C74);
+    if (unit == nullptr) {
+        appendResult(std::format("ERROR: unit {:#018x} not found", guid));
+        return;
+    }
+    std::uint32_t color = 0;
+    kGetNameColor(unit, &color);
+    appendResult(std::format("namecolor\t{:#018x}\targb={:08x}\tr={}\tg={}\tb={}\ta={}", guid, color,
+                             (color >> 16) & 0xFFU, (color >> 8) & 0xFFU, color & 0xFFU, (color >> 24) & 0xFFU));
 }
 
 // T-0356 test tooling: "OWGO <guid> [<offset> <count>]" reads a game object the same way OWUNIT reads
@@ -324,6 +352,10 @@ void __cdecl consoleExec(const char* command) {
     }
     if (line.starts_with(kUnitPeekMarker)) {
         peekUnit(line.substr(kUnitPeekMarker.size()));
+        return;
+    }
+    if (line.starts_with(kNameColorMarker)) {
+        nameColor(line.substr(kNameColorMarker.size()));
         return;
     }
     if (line.starts_with(kGameObjectPeekMarker)) {

@@ -88,6 +88,12 @@ not 4 (that state is not kept). Since T-0379 both `canAttack` questions use `CGU
 (0x00729740) from the unit named in the call, not just from the player, so an enemy attacking us now turns
 its name red even when we are not the attacker.
 
+Live check (2026-12-04, private hooked original): Owgrpa and Owgrpb formed a party; from Owgrpa the hook
+command `ConsoleExec("OWNAMECOLOR " .. UnitGUID("party1"))` printed
+`argb=ffaaaaff r=170 g=170 b=255 a=255` for Owgrpb, i.e. `AAAAFF`, the non-PvP party colour. The same
+command on Owgrpa itself printed `ffaaaaff` too. openwow's `unitNameColor` returns `kParty = AA AA FF` for a
+group member without PvP (tests/ui_unit_names_test.cpp), so the live original matches it.
+
 ## UnitSelectionColor: the same function with its name flag 0 (`0x0060DA00`, T-0344)
 
 TargetFrame colours its name background by `UnitSelectionColor("unit")`. The Lua entry resolves the token

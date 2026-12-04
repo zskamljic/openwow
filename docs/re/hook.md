@@ -151,6 +151,15 @@ tools/orig-lua.sh -q 'local f, n = CreateFrame("Frame"), 0 f:SetScript("OnUpdate
   if n <= 600 then ConsoleExec("OWUNIT 0xF1500072AE0044D3 0xA94 4") else ConsoleExec("OWRES DONE") f:SetScript("OnUpdate", nil) end end)'
 ```
 
+`OWNAMECOLOR <guid>` (T-0497) calls the unit's vtable +0x78 method `CGUnit_C_GetNameColor`
+(`0x00718AC0` -> `0x00521BF0` with name flag 1) and prints the `CImVector` dword it writes, as
+`argb=AARRGGBB` plus separate channels. The nameplate FontStrings read white even for NPCs, so this is
+the live way to observe the client's party/friend name colours:
+
+```sh
+tools/orig-lua.sh 'ConsoleExec("OWNAMECOLOR " .. UnitGUID("party1"))'
+```
+
 ### Sampling transports (`OWGO`, `OWGOAT`, T-0356)
 
 `OWGO <guid> [<offset> <count>]` (`ObjectManager_FindByGuid`, type mask `0x20`) reports a game object's
