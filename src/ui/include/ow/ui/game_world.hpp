@@ -443,9 +443,11 @@ public:
     [[nodiscard]] virtual std::string trackingTexture() const { return R"(Interface\Minimap\Tracking\None)"; }
     /// The active static tracking selection (orig: DAT_00BEBA64 record); empty when none.
     [[nodiscard]] virtual std::optional<TrackingSelection> trackingSelection() const { return std::nullopt; }
-    /// MINIMAP_UPDATE_TRACKING (event 0xAA) since the last call.
-    [[nodiscard]] virtual bool takeTrackingUpdate() const { return false; }
-    virtual void clearTrackingUpdate() {}
+    /// Rebuilds the known-spells tracking list when the known spells changed, once a frame before any query
+    /// (T-0571, as syncAuraLists).
+    virtual void syncTracking() {}
+    /// MINIMAP_UPDATE_TRACKING (event 0xAA) since the last call, clearing it.
+    [[nodiscard]] virtual bool takeTrackingUpdate() { return false; }
     /// The unit's name as UnitName answers it (the name caches; asking the server the first time); empty
     /// while the answer is out.
     [[nodiscard]] virtual std::string_view name(const object::Object& unit) const = 0;

@@ -691,7 +691,10 @@ bool HudWorld::takeFactionUpdate() {
     return update;
 }
 
-void HudWorld::syncTracking() const {
+// The known spells' tracking list (0x0057F170's spell half) follows SMSG_INITIAL_SPELLS and the later learn/remove
+// packets, so rebuild it once a frame from the generation the session bumps on those packets, like syncAuraLists.
+// A query only reads the result (T-0571).
+void HudWorld::syncTracking() {
     const auto& known = m_session->spells().known();
     const std::uint64_t gen = m_session->spells().knownGeneration();
     if (m_trackingBuilt && gen == m_trackingKnownGeneration) {
@@ -702,13 +705,9 @@ void HudWorld::syncTracking() const {
     m_tracking.rebuild(m_hud->spellBar().book(), known, m_session->character().race);
 }
 
-int HudWorld::numTrackingTypes() const {
-    syncTracking();
-    return m_tracking.count();
-}
+int HudWorld::numTrackingTypes() const { return m_tracking.count(); }
 
 std::optional<ui::GameWorld::TrackingInfoView> HudWorld::trackingInfo(int index) const {
-    syncTracking();
     return m_tracking.info(index, m_hud->spellBar().book());
 }
 
@@ -733,14 +732,14 @@ void HudWorld::setTracking(int index) {
     m_trackingUpdate = true;
 }
 
-std::string HudWorld::trackingTexture() const {
-    syncTracking();
-    return m_tracking.texture(m_hud->spellBar().book());
-}
+std::string HudWorld::trackingTexture() const { return m_tracking.texture(m_hud->spellBar().book()); }
 
-std::optional<ui::GameWorld::TrackingSelection> HudWorld::trackingSelection() const {
-    syncTracking();
-    return m_tracking.selection();
+std::optional<ui::GameWorld::TrackingSelection> HudWorld::trackingSelection() const { return m_tracking.selection(); }
+
+bool HudWorld::takeTrackingUpdate() {
+    const bool update = m_trackingUpdate;
+    m_trackingUpdate = false;
+    return update;
 }
 
 std::vector<ui::FactionStandingEventView> HudWorld::takeFactionStandingEvents() {
@@ -2152,6 +2151,7 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
     // PLAYER_ENTERING_WORLD, so PetPaperDollFrame's PET_BAR_UPDATE counts them for the Pets tab.
     if (world != nullptr) {
         world->syncAuraLists(); // PLAYER_ENTERING_WORLD's handlers may ask for auras (T-0536)
+        world->syncTracking();  // and GetNumTrackingTypes, before enterWorld loads the minimap (T-0571)
         auto& script = gameUi->m_ui->script();
         fireCompanionEvents(script, *world, script.environment().chat,
                             [&script](std::string_view key) { return script.globalText(key); });
@@ -2532,7 +2532,6 @@ GameUi::fireStandingPartyInventoryEvents(ui::FrameScript& script) {
         script.fireEvent("PLAYER_TARGET_CHANGED");
     }
     if (m_world->takeTrackingUpdate()) {
-        m_world->clearTrackingUpdate();
         script.fireEvent("MINIMAP_UPDATE_TRACKING");
     }
     // Standing changes (0x005D20A0): the client prints the two GlobalStrings lines, rebuilds the quest log
@@ -2603,6 +2602,7 @@ void GameUi::fireWorldEvents() {
     // to both the standing chat lines and the UPDATE_FACTION flag in this frame.
     m_world->syncReputation();
     m_world->syncAuraLists(); // before this frame's events and Lua can read UnitAura (T-0536)
+    m_world->syncTracking();  // likewise for GetNumTrackingTypes/GetTrackingInfo (T-0571)
     auto& script = m_ui->script();
     auto& env = script.environment();
     const auto globalText = [&script](std::string_view key) { return script.globalText(key); };

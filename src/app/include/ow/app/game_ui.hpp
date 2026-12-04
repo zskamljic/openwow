@@ -120,8 +120,7 @@ public:
     void collapseAllFactionHeaders() override;
     void expandAllFactionHeaders() override;
     [[nodiscard]] bool takeFactionUpdate() override;
-    [[nodiscard]] bool takeTrackingUpdate() const override { return m_trackingUpdate; }
-    void clearTrackingUpdate() override { m_trackingUpdate = false; }
+    [[nodiscard]] bool takeTrackingUpdate() override;
     [[nodiscard]] std::vector<ui::FactionStandingEventView> takeFactionStandingEvents() override;
     [[nodiscard]] std::optional<Loot> loot() const override;
     [[nodiscard]] bool autoLoot() const override;
@@ -267,6 +266,8 @@ public:
     void setTracking(int index) override;
     [[nodiscard]] std::string trackingTexture() const override;
     [[nodiscard]] std::optional<ui::GameWorld::TrackingSelection> trackingSelection() const override;
+    // Rebuilds the tracking list once a frame when the known spells changed, before Lua reads it (T-0571).
+    void syncTracking() override;
     [[nodiscard]] std::optional<VehicleSeatState> vehicleSeat(std::uint64_t unit) const override;
     [[nodiscard]] bool possessBarVisible() const override;
     [[nodiscard]] std::uint64_t activeMover() const override;
@@ -338,7 +339,6 @@ public:
     void syncPacketState() override;
 
 private:
-    void syncTracking() const;
     /// Resolves the pending item pushes and stages their chat lines in m_postedLines (0x00512B60's callback).
     void resolveItemPushes();
 
@@ -370,10 +370,10 @@ private:
     std::uint64_t m_reputationVersion = 0;
     bool m_reputationLoaded = false;
     bool m_factionUpdate = false; // UPDATE_FACTION since the last fireWorldEvents
-    mutable TrackingState m_tracking;
-    mutable std::uint64_t m_trackingKnownGeneration = 0;
-    mutable bool m_trackingBuilt = false;
-    mutable bool m_trackingUpdate = false;          // MINIMAP_UPDATE_TRACKING since the last fireWorldEvents
+    TrackingState m_tracking;     // rebuilt by syncTracking when the known spells change
+    std::uint64_t m_trackingKnownGeneration = 0;
+    bool m_trackingBuilt = false;
+    bool m_trackingUpdate = false;                  // MINIMAP_UPDATE_TRACKING since the last fireWorldEvents
     std::optional<std::uint32_t> m_areaUnderPlayer; // the tenth-frame area id, before one is sampled: init's
     bool m_quit = false;                            // forceQuit
 };
