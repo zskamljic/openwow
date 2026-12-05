@@ -479,6 +479,15 @@ Our `ow::ui::fontPixelSize` and `FontMeasure::measure/layout` take `pixelsPerUni
 the drawing divides the screen wrap width by the scale first and `TextSizeFn` passes the scale through so
 `GetStringWidth/GetStringHeight` keep answering unscaled units. Glue screens (scale 1) are unchanged.
 
+**Effective alpha (T-0599).** `Frame:GetEffectiveAlpha()` is `Script_GetEffectiveAlpha` @ 0x0049F900: the
+object's own alpha byte (+0xBC) times its parent's effective alpha byte (+0xBD), returned as a 0..1 number
+(the 1/255 factor is the double at 0x009ECE88; colour getters use the float 0x3B80806E). `CSimpleFrame_SetParent`
+(0x004911B0) keeps +0xBD = `(parent +0xBD * parent +0xBC) / 0xFF` (0xFF at the root), so the product is
+truncated to a byte at each level. Our alphas are floats and multiply without that per-level byte rounding.
+`IsRaidLeader()` is `Script_IsRaidLeader` @ 0x00573A60: 1 when the local player's guid equals the group leader
+guid at 0x00BD1968, nil otherwise (the same comparison as `IsPartyLeader` 0x0052CCD0; 0x00BD1990 is the old
+leader used by IsReal*).
+
 **How it was checked.** The prototype formula against the original's GetWidth on 291 glue FontStrings left a
 constant 3 pixels. Grouped by font, it was 1 + round(shadow x in pixels): 1 with no shadow, 3 with a shadow
 of 1, 4 with 2. That is the shadow in the pen, plus the bearing's ceil. The few cases still 1 pixel off were

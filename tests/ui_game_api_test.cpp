@@ -461,6 +461,27 @@ TEST_CASE("game API: logout and exit functions call world methods") {
     CHECK(world.forceQuitRequested);
 }
 
+// orig: Script_IsRaidLeader @ 0x00573A60 / Script_IsPartyLeader @ 0x0052CCD0: 1 when the leader guid is ours.
+TEST_CASE("game API: IsRaidLeader follows the party leader guid like IsPartyLeader") {
+    GameUi ui;
+    MockLogoutWorld world;
+    ui.script->environment().world = &world;
+    CHECK(ui.eval("out = tostring(IsPartyLeader())") == "nil");
+    CHECK(ui.eval("out = tostring(IsRaidLeader())") == "nil");
+
+    struct LeaderWorld : MockLogoutWorld {
+        std::uint64_t leader = 0;
+        std::uint64_t partyLeader() const override { return leader; }
+    } lw;
+    ui.script->environment().world = &lw;
+    lw.leader = 2; // not us
+    CHECK(ui.eval("out = tostring(IsPartyLeader())") == "nil");
+    CHECK(ui.eval("out = tostring(IsRaidLeader())") == "nil");
+    lw.leader = 1; // us
+    CHECK(ui.eval("out = tostring(IsPartyLeader())") == "1");
+    CHECK(ui.eval("out = tostring(IsRaidLeader())") == "1");
+}
+
 // T-0362: the five calls FrameXML makes every frame at world entry. Without a world the client's own answers are
 // three numbers from GetNetStats (0x00510AC0), three nils from GetRestState (0x0051B8B0), six nils from
 // GetWeaponEnchantInfo (0x005EACA0) and no value from IsXPUserDisabled (0x00614140).

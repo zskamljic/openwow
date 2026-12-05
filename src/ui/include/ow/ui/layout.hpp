@@ -85,6 +85,13 @@ struct Screen {
 // The product of the scales from the object up to the top (a region uses its frame's).
 [[nodiscard]] float effectiveScale(const ScriptObject& object);
 
+// The product of the alphas from the object up to the top (orig: Script_GetEffectiveAlpha 0x0049F900, which
+// reads the object's own alpha byte +0xBC times its parent's effective alpha byte +0xBD). The client keeps
+// each level's alpha in a byte and truncates the product at every step (CSimpleFrame_SetParent 0x004911B0
+// sets +0xBD = parent +0xBD * parent +0xBC / 0xFF); ours are floats, so the answer can differ by that 8-bit
+// rounding.
+[[nodiscard]] float effectiveAlpha(const ScriptObject& object);
+
 // A region created without a point of its own: a Texture fills its frame, a FontString sits on its
 // frame's LEFT, RIGHT or CENTER by its horizontal justification ("LEFT", "RIGHT", anything else).
 // The client does this once a region is loaded or created (orig: 0x004830E0, 0x004836D0).

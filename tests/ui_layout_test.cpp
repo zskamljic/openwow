@@ -62,6 +62,26 @@ TEST_CASE("ui layout: a point and a size place a frame, offsets are in its own s
     CHECK(inner.right - inner.left == doctest::Approx(10.0));
 }
 
+TEST_CASE("ui layout: effective alpha multiplies up the parent chain") {
+    // orig: Script_GetEffectiveAlpha @ 0x0049F900: own alpha byte times the parent's effective alpha byte,
+    // /255 truncated at each level (CSimpleFrame_SetParent 0x004911B0). The expected numbers match the
+    // original client (tools/orig-lua.sh): 0.5 is stored as 127/255.
+    ow::ui::FrameRegistry registry;
+    auto& root = registry.createFrame("Frame", "Root", nullptr);
+    root.setAlpha(0.5f);
+    auto& child = registry.createFrame("Frame", "Child", &root);
+    child.setAlpha(0.25f);
+    auto& grand = registry.createFrame("Frame", "Grand", &child);
+    grand.setAlpha(0.8f);
+
+    CHECK(ow::ui::effectiveAlpha(root) == doctest::Approx(127.0 / 255.0));
+    CHECK(ow::ui::effectiveAlpha(child) == doctest::Approx(31.0 / 255.0)); // (127*63)/255 = 31
+    CHECK(ow::ui::effectiveAlpha(grand) == doctest::Approx(24.0 / 255.0)); // (31*204)/255 = 24
+
+    root.setAlpha(1.0f);
+    CHECK(ow::ui::effectiveAlpha(grand) == doctest::Approx(50.0 / 255.0)); // (63*204)/255 = 50
+}
+
 TEST_CASE("ui layout: each edge falls back as the client's does") {
     ow::ui::FrameRegistry registry;
     auto& f = registry.createFrame("Frame", "F", nullptr);

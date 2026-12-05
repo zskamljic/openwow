@@ -171,6 +171,38 @@ float effectiveScale(const ScriptObject& object) {
     return scale;
 }
 
+float effectiveAlpha(const ScriptObject& object) {
+    // orig: 0x0049F900/0x004911B0: each level keeps a byte; the product is (parent * own) / 255 truncated.
+    const auto alphaByte = [](float alpha) {
+        return static_cast<std::uint8_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f);
+    };
+    std::array<const ScriptObject*, 64> chain = {};
+    std::size_t count = 0;
+    bool tooDeep = false;
+    for (const ScriptObject* o = &object; o != nullptr; o = o->parent()) {
+        if (count < chain.size()) {
+            chain[count++] = o;
+        } else {
+            tooDeep = true;
+            break;
+        }
+    }
+    if (tooDeep) {
+        // Unexpected depth: fall back to a float product (no per-level byte truncation).
+        float alpha = 1.0f;
+        for (const ScriptObject* o = &object; o != nullptr; o = o->parent()) {
+            alpha *= o->alpha();
+        }
+        return alpha;
+    }
+    std::uint8_t alpha = alphaByte(chain[count - 1]->alpha());
+    for (std::size_t i = count - 1; i > 0; --i) {
+        alpha = static_cast<std::uint8_t>(
+            (static_cast<int>(alpha) * static_cast<int>(alphaByte(chain[i - 1]->alpha()))) / 255);
+    }
+    return static_cast<float>(alpha) / 255.0f;
+}
+
 void placeUnanchored(ScriptObject& region, std::string_view justifyH) {
     if (region.pointCount() != 0) {
         return;

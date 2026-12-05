@@ -519,6 +519,12 @@ int getEffectiveScale(lua_State* L) {
     lua_pushnumber(L, effectiveScale(frameSelf(L)));
     return 1;
 }
+int getEffectiveAlpha(lua_State* L) {
+    // orig: Script_GetEffectiveAlpha @ 0x0049F900: the object's own alpha times its parent's effective alpha
+    // (the client's bytes +0xBC and +0xBD), as a number (1/255 per byte).
+    lua_pushnumber(L, effectiveAlpha(self(L)));
+    return 1;
+}
 
 // --- regions -----------------------------------------------------------------------------------
 
@@ -1472,7 +1478,7 @@ int getDepth(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 65> kFrameMethods{
+constexpr std::array<luaL_Reg, 66> kFrameMethods{
     luaL_Reg{.name = "SetClampRectInsets", .func = setClampRectInsets},
     luaL_Reg{.name = "GetClampRectInsets", .func = getClampRectInsets},
     luaL_Reg{.name = "IgnoreDepth", .func = ignoreDepth},
@@ -1504,6 +1510,7 @@ constexpr std::array<luaL_Reg, 65> kFrameMethods{
     luaL_Reg{.name = "IsMouseOver", .func = isMouseOver},
     luaL_Reg{.name = "GetScale", .func = getScale},
     luaL_Reg{.name = "GetEffectiveScale", .func = getEffectiveScale},
+    luaL_Reg{.name = "GetEffectiveAlpha", .func = getEffectiveAlpha},
     luaL_Reg{.name = "GetFrameLevel", .func = getFrameLevel},
     luaL_Reg{.name = "GetFrameStrata", .func = getFrameStrata},
     luaL_Reg{.name = "IsMouseEnabled", .func = getFrameFlag<&Frame::mouseEnabled>},

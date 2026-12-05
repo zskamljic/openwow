@@ -15,15 +15,6 @@ namespace ow::ui {
 
 namespace {
 
-// A frame's alpha times its ancestors' (the client keeps it as the frame's effective alpha, 0x004911B0).
-float effectiveAlpha(const Frame& frame) {
-    float alpha = frame.alpha();
-    for (const Frame* parent = frame.parent(); parent != nullptr; parent = parent->parent()) {
-        alpha *= parent->alpha();
-    }
-    return alpha;
-}
-
 // A status bar's texture shows the value's share of the bar from its left (the fill). The texture is cut with it,
 // not squeezed: its right texture coordinate is the share too. Nothing shows for an empty bar or an empty range.
 // (What the client's update does is not read yet - CSimpleStatusBar's SetValue is vfunc +0xE4 - so vertical bars

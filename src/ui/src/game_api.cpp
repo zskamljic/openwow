@@ -844,6 +844,8 @@ int getNumPartyMembers(lua_State* L) {
     return 1;
 }
 // IsPartyLeader() (orig: 0x0052CCD0): the leader guid is our own.
+// IsRaidLeader() (orig: 0x00573A60): the same comparison (leader guid at the global is our own). No raid
+// roster is kept yet; the answer is the party leader test, which is also right for a party.
 int isPartyLeader(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
     return lua::pushFlag(L, world != nullptr && world->partyLeader() != 0 && world->partyLeader() == world->player());
@@ -1814,6 +1816,7 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetNumRaidMembers", .func = returnZero},          // orig: 0x00572B40
     {.name = "GetPartyMember", .func = getPartyMember},
     {.name = "IsPartyLeader", .func = isPartyLeader}, // orig: 0x0052CCD0
+    {.name = "IsRaidLeader", .func = isPartyLeader},  // orig: 0x00573A60
     {.name = "IsPartyLFG", .func = returnNil},        // orig: 0x0052C310
     {.name = "RequestRaidInfo", .func = accept},      // orig: 0x00500BE0, asks the server
     {.name = "GetLFGInfoServer", .func = getLFGInfoServer},
