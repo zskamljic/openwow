@@ -65,8 +65,9 @@ const object::Object* usedItemObject(const client::Session& session, std::uint32
 // The commands the bindings run for now: the action bars' (T-0328), opening the chat edit box (T-0329), the
 // movement keys and the game menu (T-0341: Escape's TOGGLEGAMEMENU also stops a cast, drops a spell's targeting and
 // clears the target, in FrameXML's ToggleGameMenu), the bags (T-0472: B, F8-F12 and Shift-B toggle FrameXML's
-// ContainerFrames), the quest log (T-0473: L, FrameXML's ToggleFrame(QuestLogFrame)). The rest (targeting, the camera,
-// the other windows) still go to the HUD.
+// ContainerFrames), the quest log (T-0473: L, FrameXML's ToggleFrame(QuestLogFrame)), and every other window toggle
+// Bindings.xml has (T-0615: C, P, N, O, H, Y, M, U, Shift-I, ...; each is one FrameXML Toggle* call, which the client
+// runs like any other binding). The rest (targeting, the camera, the debug toggles) still go to the HUD.
 bool isActionCommand(std::string_view command) {
     for (const std::string_view prefix :
          {"ACTIONBUTTON", "MULTIACTIONBAR", "BONUSACTIONBUTTON", "SHAPESHIFTBUTTON", "ACTIONPAGE"}) {
@@ -81,7 +82,17 @@ bool isActionCommand(std::string_view command) {
         "TOGGLEGAMEMENU", "TOGGLEBACKPACK",     "TOGGLEBAG1",     "TOGGLEBAG2",    "TOGGLEBAG3", "TOGGLEBAG4",
         "OPENALLBAGS",    "TOGGLEKEYRING",      "TOGGLEQUESTLOG",
     });
-    return std::ranges::contains(kCommands, command);
+    // The windows (Bindings.xml: ToggleCharacter, ToggleSpellBook, ToggleTalentFrame, ToggleFriendsFrame, ...).
+    static constexpr auto kWindows = std::to_array<std::string_view>({
+        "TOGGLECHARACTER0",       "TOGGLECHARACTER1",     "TOGGLECHARACTER2",  "TOGGLECHARACTER3",
+        "TOGGLECHARACTER4",       "TOGGLECURRENCY",       "TOGGLESPELLBOOK",   "TOGGLEPETBOOK",
+        "TOGGLEINSCRIPTION",      "TOGGLETALENTS",        "TOGGLEACHIEVEMENT", "TOGGLESTATISTICS",
+        "TOGGLESOCIAL",           "TOGGLEFRIENDSTAB",     "TOGGLEWHOTAB",      "TOGGLEGUILDTAB",
+        "TOGGLECHATTAB",          "TOGGLERAIDTAB",        "TOGGLELFGPARENT",   "TOGGLELFRPARENT",
+        "TOGGLEWORLDMAP",         "TOGGLEWORLDMAPSIZE",   "TOGGLEMINIMAP",     "TOGGLEBATTLEFIELDMINIMAP",
+        "TOGGLEWORLDSTATESCORES", "TOGGLECHANNELPULLOUT",
+    });
+    return std::ranges::contains(kCommands, command) || std::ranges::contains(kWindows, command);
 }
 
 // A key as the bindings name it (bindings.hpp): ALT-, CTRL-, SHIFT-, then the key's name; empty for a key the
