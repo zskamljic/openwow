@@ -4,6 +4,7 @@
 #include "ow/ui/quest_frame.hpp"
 
 #include "lua_helpers.hpp"
+#include "money_text.hpp"
 
 #include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
@@ -51,27 +52,6 @@ void gameError(GameWorld& world, std::string key, std::vector<std::string> args,
 }
 
 bool isObjectType(const object::Object& o, net::ObjectTypeId t) { return o.type() == t; }
-
-/// The money as 0x007E7D80 writes it with ", " between the parts.
-std::string moneyText(const QuestFrame::GlobalText& text, std::int64_t copper) {
-    const std::array parts{
-        std::pair<const char*, std::int64_t>{"GOLD_AMOUNT", copper / 10000},
-        std::pair<const char*, std::int64_t>{"SILVER_AMOUNT", copper / 100 % 100},
-        std::pair<const char*, std::int64_t>{"COPPER_AMOUNT", copper % 100},
-    };
-    std::string out;
-    for (const auto& [global, amount] : parts) {
-        if (amount == 0) {
-            continue;
-        }
-        const std::array arg{std::to_string(amount)};
-        if (!out.empty()) {
-            out += ", ";
-        }
-        out += fillFormat(text ? text(global) : std::string("%d"), arg);
-    }
-    return out;
-}
 
 } // namespace
 
@@ -416,7 +396,12 @@ bool QuestFrame::completed(GameWorld& world, const GossipFrame& gossip, const ne
         gameError(world, "ERR_QUEST_REWARD_EXP_I", {std::to_string(done.xp)});
     }
     if (static_cast<std::int32_t>(done.money) > 0) {
-        gameError(world, "ERR_QUEST_REWARD_MONEY_S", {moneyText(text, done.money)});
+        // 0x007E7D80 with ", " between the parts.
+        const auto part = [&text](const char* global, std::int64_t amount) {
+            const std::array arg{std::to_string(amount)};
+            return fillFormat(text ? text(global) : std::string("%d"), arg);
+        };
+        gameError(world, "ERR_QUEST_REWARD_MONEY_S", {moneyText(done.money, ", ", part)});
     }
     // Not done: the honor (COMBATLOG_HONORAWARD), talent point (LEVEL_UP_CHAR_POINTS) and arena point lines the
     // client adds to the chat, and their counters.

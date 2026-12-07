@@ -3,6 +3,7 @@
 /// world's item cache. docs/re/ui.md "Loot".
 
 #include "lua_helpers.hpp"
+#include "money_text.hpp"
 
 #include "ow/core/log.hpp"
 #include "ow/net/update_fields.hpp"
@@ -41,32 +42,17 @@ const char* coinIcon(std::int64_t copper) {
     return "INV_Misc_Coin_02";
 }
 
-/// The money's text (orig: 0x007E7D80 with "\n"): GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT (global strings,
-/// "%d Gold") for each non-zero part, gold first.
-std::string moneyText(lua_State* L, std::int64_t copper) {
-    const std::array parts{
-        std::pair<const char*, std::int64_t>{"GOLD_AMOUNT", copper / 10000},
-        std::pair<const char*, std::int64_t>{"SILVER_AMOUNT", copper / 100 % 100},
-        std::pair<const char*, std::int64_t>{"COPPER_AMOUNT", copper % 100},
-    };
-    std::string text;
-    for (const auto& [global, amount] : parts) {
-        if (amount == 0) {
-            continue;
-        }
-        lua_getglobal(L, global);
-        const char* format = lua_tostring(L, -1);
-        std::string part = format != nullptr ? format : "%d";
-        lua_pop(L, 1);
-        if (const auto at = part.find("%d"); at != std::string::npos) {
-            part.replace(at, 2, std::to_string(amount));
-        }
-        if (!text.empty()) {
-            text += '\n';
-        }
-        text += part;
+/// One part of the money's text (0x007E7D80 with "\n"): the global string ("%d Gold", "%d" when not set) with its
+/// first %d replaced by the amount.
+std::string moneyPart(lua_State* L, const char* global, std::int64_t amount) {
+    lua_getglobal(L, global);
+    const char* format = lua_tostring(L, -1);
+    std::string part = format != nullptr ? format : "%d";
+    lua_pop(L, 1);
+    if (const auto at = part.find("%d"); at != std::string::npos) {
+        part.replace(at, 2, std::to_string(amount));
     }
-    return text;
+    return part;
 }
 
 /// An item's name as the client builds it (orig: 0x00706D70): the cached base name, joined with the random
@@ -108,7 +94,8 @@ int getLootSlotInfo(lua_State* L) {
         } else {
             lua_pushstring(L, std::format("Interface\\Icons\\{}", coinIcon(loot.money())).c_str());
         }
-        lua_pushstring(L, loot.money() > 0 ? moneyText(L, loot.money()).c_str() : "");
+        const auto part = [L](const char* global, std::int64_t amount) { return moneyPart(L, global, amount); };
+        lua_pushstring(L, loot.money() > 0 ? moneyText(loot.money(), "\n", part).c_str() : "");
         lua_pushnumber(L, 0);
         lua_pushnumber(L, 0);
         lua_pushnil(L);

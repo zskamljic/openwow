@@ -187,9 +187,11 @@ end)
             return ow::ui::QuestTextSubject{.name = "Owcastbar", .className = "Mage", .raceName = "Human", .sex = 0};
         };
         const ow::ui::QuestFrame::GlobalText text = [](std::string_view key) {
-            for (const auto& [global, format] : {std::pair{"GOLD_AMOUNT", "%d Gold"},
-                                                 std::pair{"SILVER_AMOUNT", "%d Silver"},
-                                                 std::pair{"COPPER_AMOUNT", "%d Copper"}}) {
+            for (const auto& [global, format] : {
+                     std::pair{"GOLD_AMOUNT", "%d Gold"},
+                     std::pair{"SILVER_AMOUNT", "%d Silver"},
+                     std::pair{"COPPER_AMOUNT", "%d Copper"},
+                 }) {
                 if (key == global) {
                     return std::string(format);
                 }
@@ -438,10 +440,12 @@ TEST_CASE("quest dialog: a reward choice is required; the completion's messages,
 
 // The reward money's text (0x007E7D80 with ", "): gold, silver and copper, zero parts left out (T-0606).
 TEST_CASE("quest dialog: the completion's money text") {
-    for (const auto& [money, text] : {std::pair<std::uint32_t, const char*>{50000, "5 Gold"},
-                                      std::pair<std::uint32_t, const char*>{10203, "1 Gold, 2 Silver, 3 Copper"},
-                                      std::pair<std::uint32_t, const char*>{7, "7 Copper"},
-                                      std::pair<std::uint32_t, const char*>{0, nullptr}}) {
+    for (const auto& [money, text] : {
+             std::pair<std::uint32_t, const char*>{50000, "5 Gold"},
+             std::pair<std::uint32_t, const char*>{10203, "1 Gold, 2 Silver, 3 Copper"},
+             std::pair<std::uint32_t, const char*>{7, "7 Copper"},
+             std::pair<std::uint32_t, const char*>{0, nullptr},
+         }) {
         CAPTURE(money);
         QuestUi ui;
         ow::net::QuestOfferReward o;

@@ -195,9 +195,11 @@ TEST_CASE("loot window: opens once the items are cached, rows packed after the m
 
 // The money row's name (0x007E7D80 with "\n"): gold, silver and copper, zero parts left out (T-0606).
 TEST_CASE("loot window: the money row's text") {
-    for (const auto& [money, text] : {std::pair<std::uint32_t, const char*>{50000, "5 Gold"},
-                                      std::pair<std::uint32_t, const char*>{10203, "1 Gold\n2 Silver\n3 Copper"},
-                                      std::pair<std::uint32_t, const char*>{7, "7 Copper"}}) {
+    for (const auto& [money, text] : {
+             std::pair<std::uint32_t, const char*>{50000, "5 Gold"},
+             std::pair<std::uint32_t, const char*>{10203, "1 Gold\n2 Silver\n3 Copper"},
+             std::pair<std::uint32_t, const char*>{7, "7 Copper"},
+         }) {
         CAPTURE(money);
         LootUi ui;
         ui.world.window->money = money;
