@@ -246,7 +246,7 @@ TEST_CASE("character: equipmentModels hides weapons on disarm and behind a two-h
         CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
         CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
     }
-    SUBCASE("off hand remains with a two-hander when Titan's Grip bit is set") {
+    SUBCASE("off hand remains with a two-hander when the client override bit is set") {
         held.mainHand = &twoHand;
         held.mainHandClass = 2;
         held.mainHandSubclass = 8;

@@ -64,7 +64,7 @@ struct Equipment {
     // orig: Player_RefreshWeaponSlot 0x0072DBC0 (T-0602): UNIT_FIELD_FLAGS / _FLAGS_2 and the unit's +8 bit 4.
     std::uint32_t unitFlags = 0;
     std::uint32_t unitFlags2 = 0;
-    bool canDualWieldTwoHanded = false;
+    bool canDualWieldTwoHanded = false; // Player_RefreshWeaponSlot's CGPlayer_C+8 pointee bit 4; not replicated here.
 
     [[nodiscard]] std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
     [[nodiscard]] std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
@@ -176,7 +176,7 @@ struct HeldItems {
     std::uint8_t mainHandClass = 0;
     std::uint8_t mainHandSubclass = 0;
     std::uint8_t offHandClass = 0;
-    bool canDualWieldTwoHanded = false; // unit +8 bit 4 (Titan's Grip); decompile TODO
+    bool canDualWieldTwoHanded = false; // Client bit 4 bypasses the two-hander check; owner/meaning unresolved.
 };
 
 // The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands

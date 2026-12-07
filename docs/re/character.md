@@ -224,9 +224,10 @@ is texture type 2.
   `0x0072B7F0(sheathed = 0)` detaches points 1/2/0 and draws it in its hand, never as a shield.
   The disarm and two-hander checks are reimplemented in `equipmentModels` (T-0602): `UNIT_FIELD_FLAGS` 0x200000
   hides a main-hand weapon (class 2); it also hides an off-hand weapon if the main slot is not class 2. The off hand
-  is hidden by `UNIT_FIELD_FLAGS_2` 0x80 or behind a main-hand class 2 subclass 1/5/6/8/10/12/17/20 item. The
-  client's `CGPlayer_C+8` bit 4 bypasses the two-hander check; our current look data leaves this false (Titan's Grip
-  is not represented). Still not reimplemented: the off hand's state override while an unarmed or weaponless combat
+  is hidden by `UNIT_FIELD_FLAGS_2` 0x80 or behind a main-hand class 2 subclass 1/5/6/8/10/12/17/20 item. A bit 4
+  read through the pointer at `CGPlayer_C+8` bypasses the two-hander check; the decompile does not identify that
+  field's owner or meaning, and our update-field model cannot supply it, so the override remains false. Still not
+  reimplemented: the off hand's state override while an unarmed or weaponless combat
   animation plays (`0x00721ED0`: current animation against the lists at `0x0071D450`/`0x0071D590`, then
   `0x00715D00`; `CGUnit_C_SetSheathState` applies the same override to the stored state); the ranged weapon put on
   its sheath point by `0x00731F40` on a 2 → 1 change (it stays there until the next refresh of slot 17).

@@ -163,7 +163,7 @@ Look LookResolver::unitLook(const object::Object& o, ItemLookup* items) const {
         // the unit +8 bit 4 for Titan's Grip (T-0602); carrying them here lets a flags change rebuild the look.
         look.equipment.unitFlags = o.u32(uf::UNIT_FIELD_FLAGS);
         look.equipment.unitFlags2 = o.u32(uf::UNIT_FIELD_FLAGS_2);
-        // +8 bit 4 is not exposed by our object view yet; default false (no Titan's Grip).
+        // The bit read through the CGPlayer_C +8 pointer is not in our update fields; keep its override false.
         for (std::size_t slot = 0; slot < look.itemEntries.size(); ++slot) {
             look.itemEntries[slot] = o.u32(visibleItemField(slot));
         }
