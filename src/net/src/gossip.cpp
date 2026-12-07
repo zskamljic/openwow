@@ -1,5 +1,6 @@
 #include "ow/net/gossip.hpp"
 
+#include "guid_quest_packet.hpp"
 #include "lenient_reader.hpp"
 
 #include "ow/core/bytes.hpp"
@@ -113,9 +114,7 @@ std::vector<std::uint8_t> buildQuestGiverQueryQuest(std::uint64_t guid, std::uin
 }
 
 std::vector<std::uint8_t> buildQuestGiverCompleteQuest(std::uint64_t guid, std::uint32_t quest) {
-    core::ByteWriter w;
-    w.put(guid).put(quest);
-    return std::move(w).data();
+    return buildGuidQuestPacket(guid, quest);
 }
 
 } // namespace ow::net

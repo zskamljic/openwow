@@ -51,6 +51,12 @@ TEST_CASE("quest: CMSG_QUESTGIVER_STATUS_QUERY is the npc's guid") {
     CHECK(query == std::vector<std::uint8_t>{0xee, 0x17, 0x00, 0x02, 0x02, 0x00, 0x30, 0xf1});
 }
 
+TEST_CASE("quest: CMSG_QUESTGIVER_REQUEST_REWARD is the npc's guid then the quest id") {
+    // 0x006D4DD0 writes the guid and the u32 quest, the same layout as CMSG_QUESTGIVER_COMPLETE_QUEST (0x006D4D40).
+    const auto reward = ow::net::buildQuestGiverRequestReward(0xF130000337000325ULL, 5544);
+    CHECK(reward == std::vector<std::uint8_t>{0x25, 0x03, 0x00, 0x37, 0x03, 0x00, 0x30, 0xf1, 0xa8, 0x15, 0x00, 0x00});
+}
+
 TEST_CASE("quest: SMSG_QUESTGIVER_STATUS is a guid and a status byte") {
     const auto giver = ow::net::parseQuestGiverStatus(kGiver8);
     REQUIRE(giver.has_value());
