@@ -98,20 +98,11 @@ std::vector<std::uint8_t> buildItemQuery(std::uint32_t entry) {
     return std::move(w).data();
 }
 
-std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std::uint8_t> payload) {
-    core::ByteReader r(payload);
-    const auto entry = r.get<std::uint32_t>();
-    if (!entry) {
-        return std::unexpected("item query response: truncated");
-    }
-    ItemStats out;
-    out.entry = *entry & 0x7FFFFFFFu;
-    if ((*entry & 0x80000000u) != 0) {
-        return out;
-    }
+namespace {
+
+void parseItemHeader(core::ByteReader& r, ItemStats& out) {
     const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
     const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
-    const auto f32 = [&r] { return r.getOr<float>(0.0f); };
     out.itemClass = u32();
     out.subClass = u32();
     out.soundOverrideSubClass = i32();
@@ -119,33 +110,32 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
     for (int i = 0; i < 3; ++i) {
         (void)r.cstring(); // names 2..4, empty in 3.3.5a
     }
-    const std::array header{
-        &out.displayId,
-        &out.quality,
-        &out.flags,
-        &out.flags2,
-        &out.buyPrice,
-        &out.sellPrice,
-        &out.inventoryType,
-        &out.allowableClass,
-        &out.allowableRace,
-        &out.itemLevel,
-        &out.requiredLevel,
-        &out.requiredSkill,
-        &out.requiredSkillRank,
-        &out.requiredSpell,
-        &out.requiredHonorRank,
-        &out.requiredCityRank,
-        &out.requiredReputationFaction,
-        &out.requiredReputationRank,
-    };
-    for (auto* field : header) {
-        *field = u32();
-    }
+    out.displayId = u32();
+    out.quality = u32();
+    out.flags = u32();
+    out.flags2 = u32();
+    out.buyPrice = u32();
+    out.sellPrice = u32();
+    out.inventoryType = u32();
+    out.allowableClass = u32();
+    out.allowableRace = u32();
+    out.itemLevel = u32();
+    out.requiredLevel = u32();
+    out.requiredSkill = u32();
+    out.requiredSkillRank = u32();
+    out.requiredSpell = u32();
+    out.requiredHonorRank = u32();
+    out.requiredCityRank = u32();
+    out.requiredReputationFaction = u32();
+    out.requiredReputationRank = u32();
     out.maxCount = i32();
     out.stackable = i32();
     out.containerSlots = u32();
-    // The client reads as many stats as the count says into room for ten; a count above ten is refused here.
+}
+
+std::expected<void, std::string> parseItemStatsAndScaling(core::ByteReader& r, ItemStats& out) {
+    const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
+    const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
     const auto statCount = u32();
     if (statCount > ItemStats::kMaxStats) {
         return std::unexpected(std::format("item query response: {} stats", statCount));
@@ -158,6 +148,12 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
     }
     out.scalingStatDistribution = u32();
     out.scalingStatValue = u32();
+    return {};
+}
+
+void parseItemDamageAndArmor(core::ByteReader& r, ItemStats& out) {
+    const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
+    const auto f32 = [&r] { return r.getOr<float>(0.0f); };
     for (auto& d : out.damage) {
         d.min = f32();
         d.max = f32();
@@ -169,27 +165,47 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
     out.delay = u32();
     out.ammoType = u32();
     out.rangedModRange = f32();
+}
+
+void parseItemSpells(core::ByteReader& r, ItemStats& out) {
+    const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
+    const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
     for (auto& spell : out.spells) {
         spell.id = u32();
         spell.trigger = u32();
-        spell.charges = i32();
-        spell.cooldown = i32();
+        spell.charges = static_cast<std::int32_t>(i32());
+        spell.cooldown = static_cast<std::int32_t>(i32());
         spell.category = u32();
-        spell.categoryCooldown = i32();
+        spell.categoryCooldown = static_cast<std::int32_t>(i32());
     }
+}
+
+void parseItemTailPart1(core::ByteReader& r, ItemStats& out) {
+    const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
+    const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
     out.bonding = u32();
     out.description = r.cstring().value_or("");
-    for (auto* field : {&out.pageText, &out.language, &out.pageMaterial, &out.startQuest, &out.lockId}) {
-        *field = u32();
-    }
+    out.pageText = u32();
+    out.language = u32();
+    out.pageMaterial = u32();
+    out.startQuest = u32();
+    out.lockId = u32();
     out.material = i32();
-    const std::array tail{
-        &out.sheath,        &out.randomProperty, &out.randomSuffix, &out.block,     &out.itemSet,
-        &out.maxDurability, &out.area,           &out.map,          &out.bagFamily, &out.totemCategory,
-    };
-    for (auto* field : tail) {
-        *field = u32();
-    }
+    out.sheath = u32();
+    out.randomProperty = u32();
+    out.randomSuffix = u32();
+    out.block = u32();
+    out.itemSet = u32();
+    out.maxDurability = u32();
+    out.area = u32();
+    out.map = u32();
+    out.bagFamily = u32();
+    out.totemCategory = u32();
+}
+
+void parseItemTailPart2(core::ByteReader& r, ItemStats& out) {
+    const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
+    const auto f32 = [&r] { return r.getOr<float>(0.0f); };
     for (auto& socket : out.sockets) {
         socket.colour = u32();
         socket.content = u32();
@@ -201,6 +217,29 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
     out.duration = u32();
     out.itemLimitCategory = u32();
     out.holiday = u32();
+}
+
+} // namespace
+
+std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std::uint8_t> payload) {
+    core::ByteReader r(payload);
+    const auto entry = r.get<std::uint32_t>();
+    if (!entry) {
+        return std::unexpected("item query response: truncated");
+    }
+    ItemStats out;
+    out.entry = *entry & 0x7FFFFFFFu;
+    if ((*entry & 0x80000000u) != 0) {
+        return out;
+    }
+    parseItemHeader(r, out);
+    if (auto statsRes = parseItemStatsAndScaling(r, out); !statsRes) {
+        return std::unexpected(statsRes.error());
+    }
+    parseItemDamageAndArmor(r, out);
+    parseItemSpells(r, out);
+    parseItemTailPart1(r, out);
+    parseItemTailPart2(r, out);
     if (!r.ok()) {
         return std::unexpected("item query response: truncated");
     }

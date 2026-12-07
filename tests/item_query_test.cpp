@@ -193,20 +193,20 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     for (int i = 0; i < 18; ++i) {
         w.put(std::uint32_t{100});
     }
-    w.put(std::int32_t{1});   // maxCount
-    w.put(std::int32_t{20});  // stackable
-    w.put(std::uint32_t{0});  // containerSlots
-    w.put(std::uint32_t{1});  // statCount
-    w.put(std::uint32_t{3});  // stat.type (agility)
-    w.put(std::int32_t{15});  // stat.value
+    w.put(std::int32_t{1});  // maxCount
+    w.put(std::int32_t{20}); // stackable
+    w.put(std::uint32_t{0}); // containerSlots
+    w.put(std::uint32_t{1}); // statCount
+    w.put(std::uint32_t{3}); // stat.type (agility)
+    w.put(std::int32_t{15}); // stat.value
 
     w.put(std::uint32_t{1000}); // scalingStatDistribution
     w.put(std::uint32_t{500});  // scalingStatValue
 
     // Damage (2 entries: min, max, school)
     for (int i = 0; i < 2; ++i) {
-        w.put(float(10.0f));
-        w.put(float(20.0f));
+        w.put(10.0f);
+        w.put(20.0f);
         w.put(std::uint32_t{0});
     }
 
@@ -217,7 +217,7 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
 
     w.put(std::uint32_t{2000}); // delay
     w.put(std::uint32_t{2});    // ammoType
-    w.put(float(30.0f));        // rangedModRange
+    w.put(30.0f);               // rangedModRange
 
     // Spells (5 entries: id, trigger, charges, cooldown, category, categoryCooldown)
     for (int i = 0; i < 5; ++i) {
@@ -232,12 +232,12 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     w.put(std::uint32_t{2}); // bonding
     w.cstring("A test description.");
 
-    w.put(std::uint32_t{10}); // pageText
-    w.put(std::uint32_t{1});  // language
-    w.put(std::uint32_t{2});  // pageMaterial
+    w.put(std::uint32_t{10});   // pageText
+    w.put(std::uint32_t{1});    // language
+    w.put(std::uint32_t{2});    // pageMaterial
     w.put(std::uint32_t{5000}); // startQuest
-    w.put(std::uint32_t{42}); // lockId
-    w.put(std::int32_t{3});   // material
+    w.put(std::uint32_t{42});   // lockId
+    w.put(std::int32_t{3});     // material
 
     // Tail (10 u32 fields)
     for (int i = 0; i < 10; ++i) {
@@ -250,13 +250,13 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
         w.put(std::uint32_t{2});
     }
 
-    w.put(std::uint32_t{99});  // socketBonus
-    w.put(std::uint32_t{88});  // gemProperties
-    w.put(std::uint32_t{375}); // requiredDisenchantSkill
-    w.put(float(1.5f));        // armorDamageModifier
+    w.put(std::uint32_t{99});    // socketBonus
+    w.put(std::uint32_t{88});    // gemProperties
+    w.put(std::uint32_t{375});   // requiredDisenchantSkill
+    w.put(1.5f);                 // armorDamageModifier
     w.put(std::uint32_t{86400}); // duration
-    w.put(std::uint32_t{5});   // itemLimitCategory
-    w.put(std::uint32_t{123}); // holiday
+    w.put(std::uint32_t{5});     // itemLimitCategory
+    w.put(std::uint32_t{123});   // holiday
 
     const auto item = ow::net::parseItemQueryResponse(w.data());
     REQUIRE(item);
