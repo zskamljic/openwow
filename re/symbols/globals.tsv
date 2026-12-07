@@ -752,6 +752,7 @@ address	name	status	type	notes
 0x00BD07B8	g_lastTargetGuid	understood	uint64	the previous target
 0x00BD07D0	g_focusGuid	understood	uint64	the focus (0x0051FF20 sets it, fires PLAYER_FOCUS_CHANGED 0x9E) (T-0327)
 0x00BD07FC	g_inCinematic	named	int	InCinematic answers 1 while set (T-0349)
+0x00BD08A0	g_predictedPowerLastTick	understood	uint32	OsGetAsyncTimeMs of the last predicted-power tick (0x005196F0), 0 before the first. docs/re/power-prediction.md
 0x00BD08C8	g_tabIndex	understood	uint32	index into the Tab list
 0x00BD08CC	g_tabListBuiltMs	understood	uint32	OsGetAsyncTimeMs when the Tab list was built; 0 = none
 0x00BD08D0	g_tabLastPressMs	understood	uint32	time of the last Tab press

@@ -1282,7 +1282,7 @@ showing the Feign Death flag (`UNIT_DYNAMIC_FLAGS & 0x20`) unless it is us or ou
 answers another type than the unit's own (`UNIT_FIELD_BYTES_0` byte 3) only for the player, and divides by
 `0x00AF5220` (rage and runic power by 10, happiness by 1000); with `predictedHealth`/`predictedPower` on (the
 defaults, `0x00BD0A04`/`0x00BD0A08`) the client reads `CGUnit_C+0xFB0`/`+0xFB4`: health is copied there on
-every change (`0x0073F330`), power is regenerated locally between updates (not done: we show the field).
+every change (`0x0073F330`), power is regenerated locally between updates (docs/re/power-prediction.md; not done yet: we show the field).
 UnitLevel answers -1 (the skull) for a creature with type flag 0x4 (`0x00715D70`) or a unit hostile to us
 (reaction <= 1) ten or more levels above us; the client also lowers it while we are drunk. UnitName,
 UnitClass, UnitRace and UnitSex take the exact token `"player"` from the selected character (`0x006B1060`...).
