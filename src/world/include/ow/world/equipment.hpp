@@ -61,6 +61,10 @@ struct Equipment {
     // The four bag slots (19..22); the last whose display has a model hangs on the back as the quiver or ammo
     // pouch (the character screen's, orig: 0x004E3CD0 -> 0x004F2640 component slot 11). Empty in the world.
     std::array<std::uint32_t, 4> bagDisplayIds{};
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0 (T-0602): UNIT_FIELD_FLAGS / _FLAGS_2 and the unit's +8 bit 4.
+    std::uint32_t unitFlags = 0;
+    std::uint32_t unitFlags2 = 0;
+    bool canDualWieldTwoHanded = false;
 
     [[nodiscard]] std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
     [[nodiscard]] std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
@@ -165,6 +169,14 @@ struct HeldItems {
     std::uint8_t sheathState = 1;
     std::uint8_t mainHandSheatheType = 0; // Item.dbc @28 / item cache @0x198 (0x00758F50)
     std::uint8_t offHandSheatheType = 0;
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0 hides weapons on disarm/2H (T-0602). Flags are
+    // UNIT_FIELD_FLAGS / _FLAGS_2; main-hand class/subclass are the record's first bytes (class 2 = weapon).
+    std::uint32_t unitFlags = 0;
+    std::uint32_t unitFlags2 = 0;
+    std::uint8_t mainHandClass = 0;
+    std::uint8_t mainHandSubclass = 0;
+    std::uint8_t offHandClass = 0;
+    bool canDualWieldTwoHanded = false; // unit +8 bit 4 (Titan's Grip); decompile TODO
 };
 
 // The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands

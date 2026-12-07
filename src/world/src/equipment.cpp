@@ -249,6 +249,49 @@ std::optional<AttachmentPoint> weaponPoint(bool sheathed, bool mainHandBranch, s
     return mainHandBranch ? AttachmentPoint::HandRight : AttachmentPoint::HandLeft;
 }
 
+template <typename Add>
+void addWeapon(const Add& add, const ItemDisplay& item, bool sheathed, bool mainHandBranch, std::uint8_t sheatheType,
+               bool shield) {
+    // No point: FUN_008273D0(-1) fails and nothing is attached.
+    if (const auto point = weaponPoint(sheathed, mainHandBranch, sheatheType, shield)) {
+        add(*point, shield ? "Shield" : "Weapon", item.models[0], item.modelTextures[0]);
+    }
+}
+
+bool isTwoHandedWeapon(const HeldItems& held) {
+    if (held.mainHandClass != 2) {
+        return false;
+    }
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0 checks these subclass bytes (including 12).
+    switch (held.mainHandSubclass) {
+    case 1:  // 2H axe
+    case 5:  // 2H mace
+    case 6:  // polearm
+    case 8:  // 2H sword
+    case 10: // staff
+    case 12: // exotic 2H
+    case 17: // spear
+    case 20: // fishing pole
+        return true;
+    default: return false;
+    }
+}
+
+bool hidesMainHand(const HeldItems& held) {
+    constexpr std::uint32_t kDisarmed = 0x00200000;
+    return (held.unitFlags & kDisarmed) != 0 && held.mainHandClass == 2;
+}
+
+bool hidesOffHand(const HeldItems& held) {
+    constexpr std::uint32_t kDisarmed = 0x00200000;
+    constexpr std::uint32_t kDisarmOffhand = 0x00000080;
+    // orig: Unit_IsDisarmed(0) is false when the main slot is not a weapon; in that branch the
+    // off-hand weapon is also suppressed while UNIT_FLAG_DISARMED is set.
+    const bool disarmedOffHand = (held.unitFlags & kDisarmed) != 0 && held.mainHandClass != 2 && held.offHandClass == 2;
+    return (held.unitFlags2 & kDisarmOffhand) != 0 || disarmedOffHand ||
+           (!held.canDualWieldTwoHanded && isTwoHandedWeapon(held));
+}
+
 } // namespace
 
 std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, std::string_view racePrefix,
@@ -279,26 +322,18 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::ShoulderLeft, "Shoulder", shoulder->models[0], shoulder->modelTextures[0]);
         add(AttachmentPoint::ShoulderRight, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
     }
-    // orig: Player_RefreshWeaponSlot 0x0072DBC0 passes "sheathed" to FUN_004EACD0: for slots 0/1 it is
-    // state == 0, or true at state 2 (the ranged weapon drawn). Not modelled: the off hand's override while an
-    // unarmed or weaponless combat animation plays (0x00721ED0 -> 0x00715D00), the disarm flags and the off hand
-    // hidden behind a two-hander; nor the ranged weapon left on its sheath point after a 2 -> 1 change
-    // (0x00731F40), which a fresh refresh at state 1 removes (T-0550).
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0. Not modelled: off-hand sheath override while an unarmed/weaponless
+    // combat animation plays (0x00721ED0 -> 0x00715D00), nor the ranged weapon left on its sheath point after a 2 ->
+    // 1 change (0x00731F40) (T-0550).
     const bool meleeSheathed = held.sheathState == 0 || held.sheathState == 2;
-    const auto weapon = [&](const ItemDisplay& item, bool mainHandBranch, std::uint8_t sheatheType, bool shield) {
-        // No point: FUN_008273D0(-1) fails and nothing is attached.
-        if (const auto point = weaponPoint(meleeSheathed, mainHandBranch, sheatheType, shield)) {
-            add(*point, shield ? "Shield" : "Weapon", item.models[0], item.modelTextures[0]);
-        }
-    };
-    if (held.mainHand != nullptr) {
-        weapon(*held.mainHand, true, held.mainHandSheatheType, false);
+    if (held.mainHand != nullptr && !hidesMainHand(held)) {
+        addWeapon(add, *held.mainHand, meleeSheathed, true, held.mainHandSheatheType, false);
     }
     if (held.quiver != nullptr) {
         add(AttachmentPoint::Quiver, "Quiver", held.quiver->models[0], held.quiver->modelTextures[0]);
     }
-    if (held.offHand != nullptr) {
-        weapon(*held.offHand, false, held.offHandSheatheType, held.offHandIsShield);
+    if (held.offHand != nullptr && !hidesOffHand(held)) {
+        addWeapon(add, *held.offHand, meleeSheathed, false, held.offHandSheatheType, held.offHandIsShield);
     }
     // orig: 0x0072DBC0(2) only clears hand point 2 (FUN_004EB070) unless the state is 2; then
     // Player_RefreshRangedWeapon 0x0072B7F0 draws it, never sheathed and never a shield, in the hand of its branch.

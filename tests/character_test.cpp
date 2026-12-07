@@ -166,6 +166,8 @@ Equipment itemsFromDbc(const ow::db::DbcStore<Item>& items,
         const auto s = std::to_underlying(slot);
         e.displayIds[s] = row->getUInt32(Item::kDisplayInfoId);
         e.inventoryTypes[s] = static_cast<std::uint8_t>(row->getUInt32(Item::kInventoryType));
+        e.itemClasses[s] = static_cast<std::uint8_t>(row->getUInt32(Item::kClass));
+        e.itemSubclasses[s] = static_cast<std::uint8_t>(row->getUInt32(Item::kSubclass));
         e.sheatheTypes[s] = static_cast<std::uint8_t>(row->getUInt32(Item::kSheatheType));
     }
     return e;
@@ -199,6 +201,83 @@ std::vector<Hung> weaponsOf(const CharacterLibrary& lib, const Equipment& e, std
 // inventory types 25/26 (`param_7`) and in hand 2 otherwise (0x0072B7F0). Item rows are from Item.dbc (names from
 // AzerothCore's item_template): entry, display, inventory type, sheathe type.
 // NOLINTBEGIN(readability-trailing-comma) doctest's CHECK expansion of a string comparison
+TEST_CASE("character: equipmentModels hides weapons on disarm and behind a two-hander (T-0602)") {
+    ow::world::ItemDisplay weapon;
+    weapon.models[0] = "Axe_1H_Horde_A_01.mdx";
+    ow::world::ItemDisplay twoHand;
+    twoHand.models[0] = "Sword_2H_Claymore_A_01.mdx";
+    const ow::world::Dressed dressed;
+    ow::world::HeldItems held;
+    held.mainHand = &weapon;
+    held.offHand = &weapon;
+    held.sheathState = 1;
+    const auto hasAttachment = [](const auto& items, ow::world::AttachmentPoint point) {
+        return std::ranges::any_of(items, [&](const auto& item) { return item.attachment == point; });
+    };
+
+    constexpr std::uint32_t kDisarmed = 0x00200000;
+    constexpr std::uint32_t kDisarmOffhand = 0x00000080;
+
+    SUBCASE("main hand hidden when disarmed and main hand is a weapon (0x0072DBC0/0x00718FC0)") {
+        held.unitFlags = kDisarmed;
+        held.mainHandClass = 2;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandRight));
+        CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+    SUBCASE("main hand stays when disarmed flag set but main hand is not a weapon class") {
+        held.unitFlags = kDisarmed;
+        held.mainHandClass = 4;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
+    }
+    SUBCASE("off hand hidden by UNIT_FIELD_FLAGS_2 disarm offhand (0x0072DBC0)") {
+        held.unitFlags2 = kDisarmOffhand;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
+        CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+    SUBCASE("off hand hidden behind a two-hander main hand without Titan's Grip (0x0072DBC0)") {
+        held.mainHand = &twoHand;
+        held.mainHandClass = 2;
+        held.mainHandSubclass = 1;
+        held.canDualWieldTwoHanded = false;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
+        CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+    SUBCASE("off hand remains with a two-hander when Titan's Grip bit is set") {
+        held.mainHand = &twoHand;
+        held.mainHandClass = 2;
+        held.mainHandSubclass = 8;
+        held.canDualWieldTwoHanded = true;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
+        CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+    SUBCASE("off hand hidden behind a fishing pole (subclass 20, 0x0072DBC0)") {
+        held.mainHand = &twoHand;
+        held.mainHandClass = 2;
+        held.mainHandSubclass = 20;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+    SUBCASE("off hand hidden when disarmed and only the off-hand slot has a weapon") {
+        held.unitFlags = kDisarmed;
+        held.mainHandClass = 0;
+        held.offHandClass = 2;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+    SUBCASE("off hand hidden behind an exotic two-hander (subclass 12, 0x0072DBC0)") {
+        held.mainHand = &twoHand;
+        held.mainHandClass = 2;
+        held.mainHandSubclass = 12;
+        const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
+        CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
+    }
+}
+
 TEST_CASE("character: sheathed weapons hang on the client's points by sheathe type" *
           doctest::skip(!ow::test::clientDir())) {
     ow::vfs::FileSystem fs;
@@ -228,16 +307,16 @@ TEST_CASE("character: sheathed weapons hang on the client's points by sheathe ty
     };
     using enum EquipmentSlot;
 
-    SUBCASE("type 1: Battleworn Hammer (2361, display 8690, two-hand, 1) on the back, Heavy Copper Longsword "
-            "(33791, display 46839, one-hand, 1) in the off hand") {
+    SUBCASE("type 1: Battleworn Hammer (2361, display 8690, two-hand, 1) on the back hides the Heavy Copper "
+            "Longsword (33791, display 46839, one-hand, 1) in the off hand") {
         const auto e = itemsFromDbc(items, {{MainHand, 2361}, {OffHand, 33791}});
-        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{26, 27});
-        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1, 2});
+        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{26});
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1});
     }
-    SUBCASE("type 2: Handcrafted Staff (3661, display 18530, 2), Prophetic Cane (6803, display 15430, held in "
-            "off hand, 2)") {
+    SUBCASE("type 2: Handcrafted Staff (3661, display 18530, 2) hides the Prophetic Cane (6803, display 15430) "
+            "in the off hand") {
         const auto e = itemsFromDbc(items, {{MainHand, 3661}, {OffHand, 6803}});
-        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{30, 31});
+        CHECK(points(weaponsOf(*lib, e, 0)) == std::vector{30});
     }
     SUBCASE("type 3: Worn Shortsword (25, display 1542, 3) and Worn Dagger (2092, display 6442, 3) at the hips") {
         const auto e = itemsFromDbc(items, {{MainHand, 25}, {OffHand, 2092}});
@@ -266,6 +345,25 @@ TEST_CASE("character: sheathed weapons hang on the client's points by sheathe ty
     SUBCASE("state 2: Old Blunderbuss (2508, display 6606, ranged right 26) in hand 1") {
         const auto e = itemsFromDbc(items, {{Ranged, 2508}});
         CHECK(points(weaponsOf(*lib, e, 2)) == std::vector{1});
+        CHECK(weaponsOf(*lib, e, 1).empty());
+    }
+    SUBCASE("disarmed main hand hidden; off hand remains, using Item.dbc weapon classes") {
+        auto e = itemsFromDbc(items, {{MainHand, 25}, {OffHand, 2092}});
+        e.unitFlags = 0x00200000;
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{2});
+    }
+    SUBCASE("off-hand disarm flag hides the off-hand weapon, using Item.dbc") {
+        auto e = itemsFromDbc(items, {{MainHand, 25}, {OffHand, 2092}});
+        e.unitFlags2 = 0x80;
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1});
+    }
+    SUBCASE("two-handed Item.dbc row hides an off-hand weapon") {
+        const auto e = itemsFromDbc(items, {{MainHand, 2361}, {OffHand, 33791}});
+        CHECK(points(weaponsOf(*lib, e, 1)) == std::vector{1});
+    }
+    SUBCASE("disarm hides an off-hand weapon when the main slot is not a weapon") {
+        auto e = itemsFromDbc(items, {{OffHand, 2092}});
+        e.unitFlags = 0x00200000;
         CHECK(weaponsOf(*lib, e, 1).empty());
     }
 }

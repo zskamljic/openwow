@@ -218,17 +218,18 @@ is texture type 2.
   (slots 15/16/17 through `Player_ApplyVisibleItem` 0x006E08C0). The client's field block starts after
   the six object dwords, so update-field index `0x7A` maps to `0x7A*4 - 0x18 = 0x1D0` (byte 1 `+0x1D1` is PvP,
   byte 3 `+0x1D3` the shapeshift form).
-- **What a refresh draws** (`Player_RefreshWeaponSlot` 0x0072DBC0, T-0550): for the main and off hand
+- **What a refresh draws** (`Player_RefreshWeaponSlot` 0x0072DBC0, T-0550/T-0602): for the main and off hand
   "sheathed" is `state == 0`, or true at state 2. The ranged slot at state 0/1 only clears hand point 2
   (`FUN_004EB070(model, 0x11, 0, 0)`): **no ranged weapon is shown unless it is drawn**; at state 2
   `0x0072B7F0(sheathed = 0)` detaches points 1/2/0 and draws it in its hand, never as a shield.
-  Not yet reimplemented (follow-up tasks): the off hand's state override while an unarmed or weaponless combat
-  animation plays (`0x00721ED0`: the current animation against the lists at `0x0071D450`/`0x0071D590`, then
-  `0x00715D00`; `CGUnit_C_SetSheathState` applies the same override to the stored state); the main hand hidden
-  while disarmed (`UNIT_FIELD_FLAGS` 0x200000, checked against the main-hand record); the off hand hidden by
-  `UNIT_FIELD_FLAGS_2` 0x80 or behind a two-hander (main-hand class 2, subclass 1/5/6/8/10/17/20, unless the
-  unit's `+8` bit 4); the ranged weapon put on its sheath point by `0x00731F40` on a 2 → 1 change (it stays there
-  until the next refresh of slot 17).
+  The disarm and two-hander checks are reimplemented in `equipmentModels` (T-0602): `UNIT_FIELD_FLAGS` 0x200000
+  hides a main-hand weapon (class 2); it also hides an off-hand weapon if the main slot is not class 2. The off hand
+  is hidden by `UNIT_FIELD_FLAGS_2` 0x80 or behind a main-hand class 2 subclass 1/5/6/8/10/12/17/20 item. The
+  client's `CGPlayer_C+8` bit 4 bypasses the two-hander check; our current look data leaves this false (Titan's Grip
+  is not represented). Still not reimplemented: the off hand's state override while an unarmed or weaponless combat
+  animation plays (`0x00721ED0`: current animation against the lists at `0x0071D450`/`0x0071D590`, then
+  `0x00715D00`; `CGUnit_C_SetSheathState` applies the same override to the stored state); the ranged weapon put on
+  its sheath point by `0x00731F40` on a 2 → 1 change (it stays there until the next refresh of slot 17).
 - **openwow:** `LookResolver::visibleEquipment` reads the item entry of every visible slot, including 17, and
   `Look::sheathState` carries byte 0 (T-0076). `equipmentModels` places every case above as a fresh refresh
   leaves it (T-0550): tested with real Item.dbc rows in `tests/character_test.cpp` ("sheathed weapons hang on

@@ -159,6 +159,11 @@ Look LookResolver::unitLook(const object::Object& o, ItemLookup* items) const {
             .facialHair = o.byte(uf::PLAYER_BYTES_2, 0),
         };
         look.equipment = visibleEquipment(o, items);
+        // orig: Player_RefreshWeaponSlot 0x0072DBC0 reads UNIT_FIELD_FLAGS/FLAGS_2 for disarm and
+        // the unit +8 bit 4 for Titan's Grip (T-0602); carrying them here lets a flags change rebuild the look.
+        look.equipment.unitFlags = o.u32(uf::UNIT_FIELD_FLAGS);
+        look.equipment.unitFlags2 = o.u32(uf::UNIT_FIELD_FLAGS_2);
+        // +8 bit 4 is not exposed by our object view yet; default false (no Titan's Grip).
         for (std::size_t slot = 0; slot < look.itemEntries.size(); ++slot) {
             look.itemEntries[slot] = o.u32(visibleItemField(slot));
         }

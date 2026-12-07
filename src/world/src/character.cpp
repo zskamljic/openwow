@@ -313,6 +313,12 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     hands.sheathState = sheathState;
     hands.mainHandSheatheType = equipment.sheatheType(EquipmentSlot::MainHand);
     hands.offHandSheatheType = equipment.sheatheType(EquipmentSlot::OffHand);
+    hands.unitFlags = equipment.unitFlags;
+    hands.unitFlags2 = equipment.unitFlags2;
+    hands.mainHandClass = equipment.itemClass(EquipmentSlot::MainHand);
+    hands.mainHandSubclass = equipment.itemSubclass(EquipmentSlot::MainHand);
+    hands.offHandClass = equipment.itemClass(EquipmentSlot::OffHand);
+    hands.canDualWieldTwoHanded = equipment.canDualWieldTwoHanded;
     // orig: 0x0072B7F0 / 0x0072DBC0: inventory type 25 (thrown) or 26 (ranged right) -> FUN_004EACD0's `ranged`.
     const auto rangedType = equipment.inventoryType(EquipmentSlot::Ranged);
     hands.rangedInMainHandBranch = rangedType == kInventoryTypeThrown || rangedType == kInventoryTypeRangedRight;
