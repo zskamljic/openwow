@@ -320,6 +320,8 @@ STRUCTURAL_WHY = (
                     "spell out every entry (a zeroed luaL_Reg is a null func and segfaults, see T-0210)"),
     ("duplicate-body", "a function body copied into another file: move the helper where both can use it (a "
                        "module's shared header, ow::core), or mark a real exception (see T-0323, T-0375)"),
+    ("doc-stale-symbol", "docs name `Class::member` of one of our classes, but no such member is left in src/ or "
+                         "hook/: say what the code is called now (see T-0609)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -756,6 +758,33 @@ def symbol_tsv_findings() -> list[Finding]:
     return out
 
 
+# `Class::member` in backticks in docs/, where Class is a class or struct of ours and `member` a lowerCamel name.
+DOC_MEMBER = re.compile(r"`((?:[A-Z]\w*::)*([A-Z]\w*)::([a-z]\w*))(?:\([^`]*\))?`")
+CLASS_DECL = re.compile(r"\b(?:class|struct)\s+([A-Z]\w*)\b")
+IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+
+
+def doc_stale_symbol_findings(files: list[Path]) -> list[Finding]:
+    # Renames and removals leave docs/ naming functions that are gone (T-0609: docs/re/collision.md still listed
+    # PlayerController's helpers after the T-0548/T-0568 port replaced them).
+    classes: set[str] = set()
+    names: set[str] = set()
+    for path in files:
+        if path.relative_to(ROOT).as_posix().startswith("tests/"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        classes.update(CLASS_DECL.findall(text))
+        names.update(IDENTIFIER.findall(text))
+    out: list[Finding] = []
+    for path in sorted((ROOT / "docs").rglob("*.md")):
+        rel = path.relative_to(ROOT).as_posix()
+        for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for m in DOC_MEMBER.finditer(line):
+                if m.group(2) in classes and m.group(3) not in names:
+                    out.append(Finding("doc-stale-symbol", rel, no, f"`{m.group(1)}` is not in the code"))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update-baseline", action="store_true")
@@ -764,7 +793,7 @@ def main() -> int:
     a = ap.parse_args()
     files = source_files()
     findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
-    findings += duplicate_body_findings(files)
+    findings += duplicate_body_findings(files) + doc_stale_symbol_findings(files)
     if a.report:
         return report(findings)
     if a.update_baseline:

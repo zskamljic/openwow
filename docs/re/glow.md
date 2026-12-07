@@ -142,7 +142,7 @@ nether world effect (for invisibility)", default 1). Two passes; shaders `FFXNet
 - **Render targets** (`0x008C15F0`): scene full size, two halves, two quarters; `0x008C1100` rounds to powers of two
   unless the device uses RECT textures (`*0x00D45768`).
 
-openwow: `gx::ScreenEffect::NetherWorld` (`Glow::recordNether`, `netherBlur.vert/.frag`, `netherCombine.frag`), the
+openwow: `gx::ScreenEffect::NetherWorld` (`EffectNetherWorld::record`, `netherBlur.vert/.frag`, `netherCombine.frag`), the
 state between frames in `app::NetherWorldMotion` (its own random sequence, not CRandom's; the fade restarts only
 when the row changes). Verified (T-0410, Owshield with aura 44856 at the Northshire graveyard): the combine formula
 applied to the original's `ffxNetherWorld 0` capture predicts its `1` capture within 0–2 levels on flat patches
@@ -199,7 +199,7 @@ Three passes:
 - **D3D pixel centres:** the passes put texel centres on D3D9's integer pixel centres, so the inject and propagate
   taps are texel exact.
 
-openwow: `gx::ScreenEffect::Special` (`Glow::recordSpecial`, `specialInject.frag`, `specialPropagate.frag`,
+openwow: `gx::ScreenEffect::Special` (`EffectSpecial::record`, `specialInject.frag`, `specialPropagate.frag`,
 `specialCombine.vert/.frag`; the noise in `gx::specialNoise`), the state between frames in `app::SpecialMotion`.
 The fog is ping-ponged between two images where the original reads and writes one. Verified (T-0411, Owshield at
 the Northshire graveyard): with Kvaldir (50203: white, 6, 40) the combine formula applied to the original's

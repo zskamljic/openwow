@@ -45,7 +45,7 @@ The sequence the server runs (AzerothCore, `MiscHandler.cpp:57`):
 ### Death extras
 
 `SMSG_DEATH_RELEASE_LOC` is dispatched by the opcode switch at `0x006E2E90` (case `0x378`), which reads
-map then three floats. `Session::deathReleaseLocation()` retains that graveyard location.
+map then three floats. `Session::deathState().releaseLocation` retains that graveyard location.
 `SMSG_CORPSE_RECLAIM_DELAY` (`0x00526530`, case `0x269`) is a u32 duration;
 `Session::corpseReclaimDelay()` returns the duration and client clock when it arrived, so callers can
 calculate the remaining wait. `MSG_CORPSE_QUERY` (case `0x216`) is sent empty by `Session::queryCorpse()`;

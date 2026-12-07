@@ -234,7 +234,7 @@ carry full GUIDs.
 | `0x13C` | `SMSG_AI_REACTION` | full u64 unit, u32 reaction (2 is hostile) |
 | `0x103` | `SMSG_EMOTE` | u32 Emotes.dbc id, full u64 unit |
 
-`Session::threatLists()` holds each unit's current victims and threat values. Only
+`Session::threatState().lists` holds each unit's current victims and threat values. Only
 `SMSG_HIGHEST_THREAT_UPDATE` sets the highest-threat victim (the unit's `+0xFD8` in `0x007417A0`); a plain update
 keeps it even when another victim's threat is now larger, and removing that victim zeroes it (`0x00737750`)
 without picking the next one. Clear and remove update that state. Like the original handlers, Session drops these

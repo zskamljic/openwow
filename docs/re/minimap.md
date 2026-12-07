@@ -374,9 +374,9 @@ Only outdoor positions are used: the client transforms indoor coordinates at 0x0
 
 `ow::ui::minimapPoiBlipUv` and `minimapTrackedBlipUv` hold the two atlas rules (tests/ui_minimap_test.cpp). Their
 same placement helper `minimapBlipPosition` and one Draw2d quad helper serve all three passes; `MinimapMap::paint`
-draws POIIcons before the party blips, then ObjectIcons after them, then the arrow. `MinimapView::poiBlips` and
-`trackedBlips` carry the records (brightness 0xB0/0xFF for a tracked source-1 blip), but our client does not read
-the original's POI/tracking arrays yet, so both start empty: the draw rules are exercised by doctests, not live.
+draws POIIcons before the party blips, then ObjectIcons after them, then the arrow. `MinimapView::pois` and
+`trackedBlips` carry the records (brightness 0xB0/0xFF for a tracked source-1 blip); `main.cpp` fills them each frame
+from `MinimapPois::update` (T-0527) and `trackedMinimapBlips` (T-0531).
 
 ### rotateMinimap (T-0426)
 
