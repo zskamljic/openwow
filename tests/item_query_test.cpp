@@ -178,3 +178,161 @@ TEST_CASE("item query: Session asks once and keeps the answer") {
     CHECK(dagger->name == "Worn Dagger");
     CHECK(s.itemStats(0) == nullptr);
 }
+
+TEST_CASE("item query: parse a full record with every part non-zero and check each field") {
+    ow::core::ByteWriter w;
+    w.put(std::uint32_t{2092}); // entry
+    w.put(std::uint32_t{2});    // itemClass
+    w.put(std::uint32_t{15});   // subClass
+    w.put(std::int32_t{-1});    // soundOverrideSubClass
+    w.cstring("Test Item");
+    for (int i = 0; i < 3; ++i) {
+        w.cstring(""); // names 2..4
+    }
+    // Header (18 u32 fields)
+    for (int i = 0; i < 18; ++i) {
+        w.put(std::uint32_t{100});
+    }
+    w.put(std::int32_t{1});   // maxCount
+    w.put(std::int32_t{20});  // stackable
+    w.put(std::uint32_t{0});  // containerSlots
+    w.put(std::uint32_t{1});  // statCount
+    w.put(std::uint32_t{3});  // stat.type (agility)
+    w.put(std::int32_t{15});  // stat.value
+
+    w.put(std::uint32_t{1000}); // scalingStatDistribution
+    w.put(std::uint32_t{500});  // scalingStatValue
+
+    // Damage (2 entries: min, max, school)
+    for (int i = 0; i < 2; ++i) {
+        w.put(float(10.0f));
+        w.put(float(20.0f));
+        w.put(std::uint32_t{0});
+    }
+
+    // Armor and resistances (7 fields)
+    for (int i = 0; i < 7; ++i) {
+        w.put(std::uint32_t{50});
+    }
+
+    w.put(std::uint32_t{2000}); // delay
+    w.put(std::uint32_t{2});    // ammoType
+    w.put(float(30.0f));        // rangedModRange
+
+    // Spells (5 entries: id, trigger, charges, cooldown, category, categoryCooldown)
+    for (int i = 0; i < 5; ++i) {
+        w.put(std::uint32_t{1000});
+        w.put(std::uint32_t{1});
+        w.put(std::int32_t{-1});
+        w.put(std::int32_t{0});
+        w.put(std::uint32_t{5});
+        w.put(std::int32_t{1000});
+    }
+
+    w.put(std::uint32_t{2}); // bonding
+    w.cstring("A test description.");
+
+    w.put(std::uint32_t{10}); // pageText
+    w.put(std::uint32_t{1});  // language
+    w.put(std::uint32_t{2});  // pageMaterial
+    w.put(std::uint32_t{5000}); // startQuest
+    w.put(std::uint32_t{42}); // lockId
+    w.put(std::int32_t{3});   // material
+
+    // Tail (10 u32 fields)
+    for (int i = 0; i < 10; ++i) {
+        w.put(std::uint32_t{3});
+    }
+
+    // Sockets (3 entries, each with colour (u32) and content (u32))
+    for (int i = 0; i < 3; ++i) {
+        w.put(std::uint32_t{1});
+        w.put(std::uint32_t{2});
+    }
+
+    w.put(std::uint32_t{99});  // socketBonus
+    w.put(std::uint32_t{88});  // gemProperties
+    w.put(std::uint32_t{375}); // requiredDisenchantSkill
+    w.put(float(1.5f));        // armorDamageModifier
+    w.put(std::uint32_t{86400}); // duration
+    w.put(std::uint32_t{5});   // itemLimitCategory
+    w.put(std::uint32_t{123}); // holiday
+
+    const auto item = ow::net::parseItemQueryResponse(w.data());
+    REQUIRE(item);
+    CHECK(item->found);
+    CHECK(item->entry == 2092);
+    CHECK(item->itemClass == 2);
+    CHECK(item->subClass == 15);
+    CHECK(item->soundOverrideSubClass == -1);
+    CHECK(item->name == "Test Item");
+    CHECK(item->displayId == 100);
+    CHECK(item->quality == 100);
+    CHECK(item->flags == 100);
+    CHECK(item->flags2 == 100);
+    CHECK(item->buyPrice == 100);
+    CHECK(item->sellPrice == 100);
+    CHECK(item->inventoryType == 100);
+    CHECK(item->allowableClass == 100);
+    CHECK(item->allowableRace == 100);
+    CHECK(item->itemLevel == 100);
+    CHECK(item->requiredLevel == 100);
+    CHECK(item->requiredSkill == 100);
+    CHECK(item->requiredSkillRank == 100);
+    CHECK(item->requiredSpell == 100);
+    CHECK(item->requiredHonorRank == 100);
+    CHECK(item->requiredCityRank == 100);
+    CHECK(item->requiredReputationFaction == 100);
+    CHECK(item->requiredReputationRank == 100);
+    CHECK(item->maxCount == 1);
+    CHECK(item->stackable == 20);
+    CHECK(item->containerSlots == 0);
+    REQUIRE(item->stats.size() == 1);
+    CHECK(item->stats[0].type == 3);
+    CHECK(item->stats[0].value == 15);
+    CHECK(item->scalingStatDistribution == 1000);
+    CHECK(item->scalingStatValue == 500);
+    CHECK(item->damage[0].min == doctest::Approx(10.0f));
+    CHECK(item->damage[0].max == doctest::Approx(20.0f));
+    CHECK(item->armorAndResistances[0] == 50);
+    CHECK(item->delay == 2000);
+    CHECK(item->ammoType == 2);
+    CHECK(item->rangedModRange == doctest::Approx(30.0f));
+    CHECK(item->spells[0].id == 1000);
+    CHECK(item->spells[0].trigger == 1);
+    CHECK(item->spells[0].charges == -1);
+    CHECK(item->spells[0].cooldown == 0);
+    CHECK(item->spells[0].category == 5);
+    CHECK(item->spells[0].categoryCooldown == 1000);
+    CHECK(item->bonding == 2);
+    CHECK(item->description == "A test description.");
+    CHECK(item->pageText == 10);
+    CHECK(item->language == 1);
+    CHECK(item->pageMaterial == 2);
+    CHECK(item->startQuest == 5000);
+    CHECK(item->lockId == 42);
+    CHECK(item->material == 3);
+    CHECK(item->sheath == 3);
+    CHECK(item->randomProperty == 3);
+    CHECK(item->randomSuffix == 3);
+    CHECK(item->block == 3);
+    CHECK(item->itemSet == 3);
+    CHECK(item->maxDurability == 3);
+    CHECK(item->area == 3);
+    CHECK(item->map == 3);
+    CHECK(item->bagFamily == 3);
+    CHECK(item->totemCategory == 3);
+    CHECK(item->sockets[0].colour == 1);
+    CHECK(item->sockets[0].content == 2);
+    CHECK(item->sockets[1].colour == 1);
+    CHECK(item->sockets[1].content == 2);
+    CHECK(item->sockets[2].colour == 1);
+    CHECK(item->sockets[2].content == 2);
+    CHECK(item->socketBonus == 99);
+    CHECK(item->gemProperties == 88);
+    CHECK(item->requiredDisenchantSkill == 375);
+    CHECK(item->armorDamageModifier == doctest::Approx(1.5f));
+    CHECK(item->duration == 86400);
+    CHECK(item->itemLimitCategory == 5);
+    CHECK(item->holiday == 123);
+}
