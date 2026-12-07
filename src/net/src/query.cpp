@@ -136,6 +136,7 @@ void parseItemHeader(core::ByteReader& r, ItemStats& out) {
 std::expected<void, std::string> parseItemStatsAndScaling(core::ByteReader& r, ItemStats& out) {
     const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
     const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
+    // The client reads as many stats as the count says into room for ten; a count above ten is refused here.
     const auto statCount = u32();
     if (statCount > ItemStats::kMaxStats) {
         return std::unexpected(std::format("item query response: {} stats", statCount));
@@ -173,14 +174,14 @@ void parseItemSpells(core::ByteReader& r, ItemStats& out) {
     for (auto& spell : out.spells) {
         spell.id = u32();
         spell.trigger = u32();
-        spell.charges = static_cast<std::int32_t>(i32());
-        spell.cooldown = static_cast<std::int32_t>(i32());
+        spell.charges = i32();
+        spell.cooldown = i32();
         spell.category = u32();
-        spell.categoryCooldown = static_cast<std::int32_t>(i32());
+        spell.categoryCooldown = i32();
     }
 }
 
-void parseItemTailPart1(core::ByteReader& r, ItemStats& out) {
+void parseItemDescriptionAndTail(core::ByteReader& r, ItemStats& out) {
     const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
     const auto i32 = [&r] { return r.getOr<std::int32_t>(0); };
     out.bonding = u32();
@@ -203,7 +204,7 @@ void parseItemTailPart1(core::ByteReader& r, ItemStats& out) {
     out.totemCategory = u32();
 }
 
-void parseItemTailPart2(core::ByteReader& r, ItemStats& out) {
+void parseItemSocketsAndLimits(core::ByteReader& r, ItemStats& out) {
     const auto u32 = [&r] { return r.getOr<std::uint32_t>(0); };
     const auto f32 = [&r] { return r.getOr<float>(0.0f); };
     for (auto& socket : out.sockets) {
@@ -238,8 +239,8 @@ std::expected<ItemStats, std::string> parseItemQueryResponse(std::span<const std
     }
     parseItemDamageAndArmor(r, out);
     parseItemSpells(r, out);
-    parseItemTailPart1(r, out);
-    parseItemTailPart2(r, out);
+    parseItemDescriptionAndTail(r, out);
+    parseItemSocketsAndLimits(r, out);
     if (!r.ok()) {
         return std::unexpected("item query response: truncated");
     }

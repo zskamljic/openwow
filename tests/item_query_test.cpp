@@ -190,8 +190,8 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
         w.cstring(""); // names 2..4
     }
     // Header (18 u32 fields)
-    for (int i = 0; i < 18; ++i) {
-        w.put(std::uint32_t{100});
+    for (std::uint32_t i = 0; i < 18; ++i) {
+        w.put(100 + i); // displayId .. requiredReputationRank: each its own value, so the order shows
     }
     w.put(std::int32_t{1});  // maxCount
     w.put(std::int32_t{20}); // stackable
@@ -204,15 +204,15 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     w.put(std::uint32_t{500});  // scalingStatValue
 
     // Damage (2 entries: min, max, school)
-    for (int i = 0; i < 2; ++i) {
-        w.put(10.0f);
-        w.put(20.0f);
-        w.put(std::uint32_t{0});
+    for (std::uint32_t i = 0; i < 2; ++i) {
+        w.put(10.0f + static_cast<float>(i));
+        w.put(20.0f + static_cast<float>(i));
+        w.put(1 + i);
     }
 
     // Armor and resistances (7 fields)
-    for (int i = 0; i < 7; ++i) {
-        w.put(std::uint32_t{50});
+    for (std::uint32_t i = 0; i < 7; ++i) {
+        w.put(50 + i);
     }
 
     w.put(std::uint32_t{2000}); // delay
@@ -220,13 +220,14 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     w.put(30.0f);               // rangedModRange
 
     // Spells (5 entries: id, trigger, charges, cooldown, category, categoryCooldown)
-    for (int i = 0; i < 5; ++i) {
-        w.put(std::uint32_t{1000});
-        w.put(std::uint32_t{1});
-        w.put(std::int32_t{-1});
-        w.put(std::int32_t{0});
-        w.put(std::uint32_t{5});
-        w.put(std::int32_t{1000});
+    for (std::int32_t i = 0; i < 5; ++i) {
+        const auto u = static_cast<std::uint32_t>(i);
+        w.put(1000 + u);
+        w.put(1 + u);
+        w.put(-1 - i);
+        w.put(3000 + i);
+        w.put(5 + u);
+        w.put(4000 + i);
     }
 
     w.put(std::uint32_t{2}); // bonding
@@ -240,14 +241,14 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     w.put(std::int32_t{3});     // material
 
     // Tail (10 u32 fields)
-    for (int i = 0; i < 10; ++i) {
-        w.put(std::uint32_t{3});
+    for (std::uint32_t i = 0; i < 10; ++i) {
+        w.put(200 + i); // sheath .. totemCategory
     }
 
     // Sockets (3 entries, each with colour (u32) and content (u32))
-    for (int i = 0; i < 3; ++i) {
-        w.put(std::uint32_t{1});
-        w.put(std::uint32_t{2});
+    for (std::uint32_t i = 0; i < 3; ++i) {
+        w.put(1 + i);
+        w.put(10 + i);
     }
 
     w.put(std::uint32_t{99});    // socketBonus
@@ -267,23 +268,23 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     CHECK(item->soundOverrideSubClass == -1);
     CHECK(item->name == "Test Item");
     CHECK(item->displayId == 100);
-    CHECK(item->quality == 100);
-    CHECK(item->flags == 100);
-    CHECK(item->flags2 == 100);
-    CHECK(item->buyPrice == 100);
-    CHECK(item->sellPrice == 100);
-    CHECK(item->inventoryType == 100);
-    CHECK(item->allowableClass == 100);
-    CHECK(item->allowableRace == 100);
-    CHECK(item->itemLevel == 100);
-    CHECK(item->requiredLevel == 100);
-    CHECK(item->requiredSkill == 100);
-    CHECK(item->requiredSkillRank == 100);
-    CHECK(item->requiredSpell == 100);
-    CHECK(item->requiredHonorRank == 100);
-    CHECK(item->requiredCityRank == 100);
-    CHECK(item->requiredReputationFaction == 100);
-    CHECK(item->requiredReputationRank == 100);
+    CHECK(item->quality == 101);
+    CHECK(item->flags == 102);
+    CHECK(item->flags2 == 103);
+    CHECK(item->buyPrice == 104);
+    CHECK(item->sellPrice == 105);
+    CHECK(item->inventoryType == 106);
+    CHECK(item->allowableClass == 107);
+    CHECK(item->allowableRace == 108);
+    CHECK(item->itemLevel == 109);
+    CHECK(item->requiredLevel == 110);
+    CHECK(item->requiredSkill == 111);
+    CHECK(item->requiredSkillRank == 112);
+    CHECK(item->requiredSpell == 113);
+    CHECK(item->requiredHonorRank == 114);
+    CHECK(item->requiredCityRank == 115);
+    CHECK(item->requiredReputationFaction == 116);
+    CHECK(item->requiredReputationRank == 117);
     CHECK(item->maxCount == 1);
     CHECK(item->stackable == 20);
     CHECK(item->containerSlots == 0);
@@ -292,18 +293,26 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     CHECK(item->stats[0].value == 15);
     CHECK(item->scalingStatDistribution == 1000);
     CHECK(item->scalingStatValue == 500);
-    CHECK(item->damage[0].min == doctest::Approx(10.0f));
-    CHECK(item->damage[0].max == doctest::Approx(20.0f));
-    CHECK(item->armorAndResistances[0] == 50);
+    for (std::size_t i = 0; i < 2; ++i) {
+        CHECK(item->damage[i].min == doctest::Approx(10.0f + static_cast<float>(i)));
+        CHECK(item->damage[i].max == doctest::Approx(20.0f + static_cast<float>(i)));
+        CHECK(item->damage[i].school == 1 + i);
+    }
+    for (std::size_t i = 0; i < 7; ++i) {
+        CHECK(item->armorAndResistances[i] == 50 + i);
+    }
     CHECK(item->delay == 2000);
     CHECK(item->ammoType == 2);
     CHECK(item->rangedModRange == doctest::Approx(30.0f));
-    CHECK(item->spells[0].id == 1000);
-    CHECK(item->spells[0].trigger == 1);
-    CHECK(item->spells[0].charges == -1);
-    CHECK(item->spells[0].cooldown == 0);
-    CHECK(item->spells[0].category == 5);
-    CHECK(item->spells[0].categoryCooldown == 1000);
+    for (std::size_t i = 0; i < 5; ++i) {
+        const auto n = static_cast<std::int32_t>(i);
+        CHECK(item->spells[i].id == 1000 + i);
+        CHECK(item->spells[i].trigger == 1 + i);
+        CHECK(item->spells[i].charges == -1 - n);
+        CHECK(item->spells[i].cooldown == 3000 + n);
+        CHECK(item->spells[i].category == 5 + i);
+        CHECK(item->spells[i].categoryCooldown == 4000 + n);
+    }
     CHECK(item->bonding == 2);
     CHECK(item->description == "A test description.");
     CHECK(item->pageText == 10);
@@ -312,22 +321,20 @@ TEST_CASE("item query: parse a full record with every part non-zero and check ea
     CHECK(item->startQuest == 5000);
     CHECK(item->lockId == 42);
     CHECK(item->material == 3);
-    CHECK(item->sheath == 3);
-    CHECK(item->randomProperty == 3);
-    CHECK(item->randomSuffix == 3);
-    CHECK(item->block == 3);
-    CHECK(item->itemSet == 3);
-    CHECK(item->maxDurability == 3);
-    CHECK(item->area == 3);
-    CHECK(item->map == 3);
-    CHECK(item->bagFamily == 3);
-    CHECK(item->totemCategory == 3);
-    CHECK(item->sockets[0].colour == 1);
-    CHECK(item->sockets[0].content == 2);
-    CHECK(item->sockets[1].colour == 1);
-    CHECK(item->sockets[1].content == 2);
-    CHECK(item->sockets[2].colour == 1);
-    CHECK(item->sockets[2].content == 2);
+    CHECK(item->sheath == 200);
+    CHECK(item->randomProperty == 201);
+    CHECK(item->randomSuffix == 202);
+    CHECK(item->block == 203);
+    CHECK(item->itemSet == 204);
+    CHECK(item->maxDurability == 205);
+    CHECK(item->area == 206);
+    CHECK(item->map == 207);
+    CHECK(item->bagFamily == 208);
+    CHECK(item->totemCategory == 209);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(item->sockets[i].colour == 1 + i);
+        CHECK(item->sockets[i].content == 10 + i);
+    }
     CHECK(item->socketBonus == 99);
     CHECK(item->gemProperties == 88);
     CHECK(item->requiredDisenchantSkill == 375);
