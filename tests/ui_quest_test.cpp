@@ -186,7 +186,16 @@ end)
         const auto who = [] {
             return ow::ui::QuestTextSubject{.name = "Owcastbar", .className = "Mage", .raceName = "Human", .sex = 0};
         };
-        const ow::ui::QuestFrame::GlobalText text = [](std::string_view key) { return std::string(key); };
+        const ow::ui::QuestFrame::GlobalText text = [](std::string_view key) {
+            for (const auto& [global, format] : {std::pair{"GOLD_AMOUNT", "%d Gold"},
+                                                 std::pair{"SILVER_AMOUNT", "%d Silver"},
+                                                 std::pair{"COPPER_AMOUNT", "%d Copper"}}) {
+                if (key == global) {
+                    return std::string(format);
+                }
+            }
+            return std::string(key);
+        };
         for (const auto& e : env.quest.sync(world, env.gossip, env.questLog, who, text)) {
             script->fireEvent(e.name, std::span<const ow::ui::EventArg>(e.args));
         }
@@ -425,6 +434,32 @@ TEST_CASE("quest dialog: a reward choice is required; the completion's messages,
     CHECK(ui.world.posted[0].notice == "ERR_QUEST_COMPLETE_S");
     CHECK(ui.world.posted[1].notice == "ERR_QUEST_REWARD_EXP_I");
     CHECK(ui.world.posted[1].noticeArgs == std::vector<std::string>{"355"});
+}
+
+// The reward money's text (0x007E7D80 with ", "): gold, silver and copper, zero parts left out (T-0606).
+TEST_CASE("quest dialog: the completion's money text") {
+    for (const auto& [money, text] : {std::pair<std::uint32_t, const char*>{50000, "5 Gold"},
+                                      std::pair<std::uint32_t, const char*>{10203, "1 Gold, 2 Silver, 3 Copper"},
+                                      std::pair<std::uint32_t, const char*>{7, "7 Copper"},
+                                      std::pair<std::uint32_t, const char*>{0, nullptr}}) {
+        CAPTURE(money);
+        QuestUi ui;
+        ow::net::QuestOfferReward o;
+        o.npc = kNpc;
+        o.quest = 18;
+        o.title = "Brotherhood of Thieves";
+        ui.world.inbox.emplace_back(o);
+        ui.sync();
+        ui.world.inbox.emplace_back(ow::net::QuestComplete{.quest = 18, .xp = 0, .money = money});
+        ui.sync();
+        std::vector<std::string> got;
+        for (const auto& line : ui.world.posted) {
+            if (line.notice == "ERR_QUEST_REWARD_MONEY_S") {
+                got = line.noticeArgs;
+            }
+        }
+        CHECK(got == (text != nullptr ? std::vector<std::string>{text} : std::vector<std::string>{}));
+    }
 }
 
 // GetQuestLogRewardXP's base (0x005E0420) for Owcastbar (level 10) as the original showed it (T-0473): quests 5545

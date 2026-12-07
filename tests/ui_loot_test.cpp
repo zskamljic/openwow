@@ -193,6 +193,21 @@ TEST_CASE("loot window: opens once the items are cached, rows packed after the m
     CHECK(ui.eval("out = tostring(GetLootSlotLink(1))") == "nil");
 }
 
+// The money row's name (0x007E7D80 with "\n"): gold, silver and copper, zero parts left out (T-0606).
+TEST_CASE("loot window: the money row's text") {
+    for (const auto& [money, text] : {std::pair<std::uint32_t, const char*>{50000, "5 Gold"},
+                                      std::pair<std::uint32_t, const char*>{10203, "1 Gold\n2 Silver\n3 Copper"},
+                                      std::pair<std::uint32_t, const char*>{7, "7 Copper"}}) {
+        CAPTURE(money);
+        LootUi ui;
+        ui.world.window->money = money;
+        ui.world.cacheItem(4865, "Ruined Pelt", 0);
+        ui.world.cacheItem(3300, "Rabbit's Foot", 1);
+        CHECK(ui.sync() == "LOOT_OPENED(0) ");
+        CHECK(ui.eval("local _, n = GetLootSlotInfo(1) out = n") == text);
+    }
+}
+
 TEST_CASE("loot window: taking the money keeps its row; removed items clear their row; empty closes") {
     LootUi ui;
     ui.world.cacheItem(4865, "Ruined Pelt", 0);
