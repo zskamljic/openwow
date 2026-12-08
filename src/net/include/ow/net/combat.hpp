@@ -184,5 +184,7 @@ struct Emote {
 // CDataStore::PutUInt64(target). (AzerothCore reads it with `recvData >> guid` on an ObjectGuid,
 // which is the unpacked form too; a packed guid here makes the server throw a ByteBufferException.)
 [[nodiscard]] std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target);
+// CMSG_SETSHEATHED: the sheath state our unit stored (orig: CGUnit_C_SetSheathState 0x00736D30, u32).
+[[nodiscard]] std::vector<std::uint8_t> buildSetSheathed(std::uint8_t state);
 
 } // namespace ow::net

@@ -1264,7 +1264,20 @@ void M2Renderer::applyAnimFiles() {
         }
         log::debug("m2: {} read off the main thread", r.request.animPath);
     }
+    startUnitsWithKeys();
+}
+
+// The units' animations (and upper-body ones) waiting for keys that are now in start; ones whose keys failed are
+// dropped.
+void M2Renderer::startUnitsWithKeys() {
     for (auto& [id, inst] : m_units) {
+        if (const auto upper = inst.animator.upperPendingSequence()) {
+            if (const auto state = ensureSequence(*inst.model, *upper); state == Keys::Loaded) {
+                inst.animator.startUpperPending();
+            } else if (state != Keys::Loading) {
+                inst.animator.clearUpperPending();
+            }
+        }
         const auto& pending = inst.animator.pending();
         if (!pending) {
             continue;
@@ -1329,6 +1342,22 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     }
     return inst.animator.setAnimation(animationId, loop, rate,
                                       [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });
+}
+
+std::optional<std::uint32_t> M2Renderer::playUnitUpperAnimation(UnitId id, std::uint16_t animationId) {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr ||
+        !it->second.model->anim.findKeyBone(kKeyBoneSpineLow).has_value()) {
+        return std::nullopt;
+    }
+    auto& inst = it->second;
+    Model& m = *inst.model;
+    const auto mapped = m_animationMap != nullptr ? unitMappedAnimation(id, animationId) : std::optional(animationId);
+    if (!mapped ||
+        !inst.animator.playUpper(*mapped, [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); })) {
+        return std::nullopt;
+    }
+    return inst.animator.upperDuration();
 }
 
 void M2Renderer::setUnitTint(UnitId id, const glm::vec4& tint) {
@@ -1485,13 +1514,36 @@ std::uint32_t M2Renderer::unitAnimationBehavior(UnitId id) const {
     if (it == m_units.end() || it->second.model == nullptr) {
         return kNoBehavior;
     }
-    const auto playing = it->second.animator.animation();
+    // The key bone's: the upper body's one-shot while it plays (UnitAnimator::currentAnimation).
+    const auto playing = it->second.animator.currentAnimation();
     // A one-shot that has played out is no longer current: the client's animation-ended callback (0x0073B510) has
     // chosen the next one by then, and clears the +0xA38 bits its start set (JumpEnd, Birth, Submerge).
-    if (!playing || it->second.animator.finished()) {
+    if (!playing || (!it->second.animator.upperAnimation() && it->second.animator.finished())) {
         return kNoBehavior;
     }
     return m_animationMap != nullptr ? m_animationMap->behaviorId(*playing) : *playing;
+}
+
+World::UnitAnimationStart M2Renderer::unitAnimationStart(UnitId id) const {
+    World::UnitAnimationStart out;
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return out;
+    }
+    out.starts = it->second.animator.starts();
+    const auto playing = it->second.animator.currentAnimation(); // the key bone's (0x00717260)
+    if (!playing) {
+        return out;
+    }
+    out.animation = *playing;
+    out.upper = it->second.animator.upperAnimation().has_value();
+    if (m_animationMap != nullptr) {
+        out.behavior = m_animationMap->behaviorId(*playing);
+        out.weaponFlags = m_animationMap->weaponFlags(*playing);
+    } else {
+        out.behavior = *playing;
+    }
+    return out;
 }
 
 bool M2Renderer::unitAnimationFinished(UnitId id) const {
@@ -1533,7 +1585,14 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
     if (animator != nullptr && animator->isPlaying()) {
         const AnimTime t = animator->animTime(globalMs);
         const auto blend = animator->animBlend(globalMs);
-        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend ? &*blend : nullptr, extra);
+        std::optional<BoneLayer> upper;
+        if (const auto ut = animator->upperAnimTime(globalMs)) {
+            if (const auto root = model.anim.findKeyBone(kKeyBoneSpineLow)) {
+                upper = BoneLayer{.time = *ut, .root = *root};
+            }
+        }
+        computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend ? &*blend : nullptr, extra,
+                            upper ? &*upper : nullptr);
     } else {
         computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel, nullptr, extra);
     }

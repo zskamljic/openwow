@@ -107,13 +107,15 @@ public:
     // Player-style character. Unknown style/colour values fall back to 0 (as the client does
     // for invalid customisations) and are logged.
     // `equipment` adds worn items: textures, geosets and the cape (equipment.hpp). `sheathState` is
-    // UNIT_FIELD_BYTES_2 byte 0 (0 sheathed, 1 melee drawn, 2 ranged drawn); the character screen keeps
-    // its default of 1, so its weapons stay in hand.
+    // the unit's stored state (CGUnit_C +0x2D7, from UNIT_FIELD_BYTES_2 byte 0: 0 sheathed, 1 melee drawn, 2 ranged
+    // drawn); `offHandSheathState` the off hand's when it differs (HeldItems::offHandSheathState). The character
+    // screen keeps the default of 1, so its weapons stay in hand.
     std::expected<CharacterLook, std::string> character(const CharacterAppearance& a, const Equipment& equipment,
-                                                        std::uint8_t sheathState) const;
+                                                        std::uint8_t sheathState,
+                                                        std::optional<std::uint8_t> offHandSheathState) const;
     std::expected<CharacterLook, std::string> character(const CharacterAppearance& a,
                                                         const Equipment& equipment = {}) const {
-        return character(a, equipment, 1);
+        return character(a, equipment, 1, std::nullopt);
     }
     // Creature by CreatureDisplayInfo id (humanoid NPCs via CreatureDisplayInfoExtra).
     // `virtualWeapons` carries UNIT_VIRTUAL_ITEM_SLOT_ID[0..2] (MainHand, OffHand, Ranged) from Item.dbc;
@@ -140,10 +142,13 @@ private:
     // and the worn items' textures, attachments, geosets and cape.
     void raceCollision(const CharacterAppearance& a, CharacterLook& look) const;
     std::expected<void, std::string> bodyTextures(const CharacterAppearance& a, CharacterLook& look) const;
-    void dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState, bool baked,
-               CharacterLook& look, GeosetSelection& geosets) const;
+    void dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
+               std::optional<std::uint8_t> offHandSheathState, bool baked, CharacterLook& look,
+               GeosetSelection& geosets) const;
     std::expected<CharacterLook, std::string> buildCharacter(const CharacterAppearance& a, const Equipment& equipment,
-                                                             std::uint8_t sheathState, bool baked) const;
+                                                             std::uint8_t sheathState,
+                                                             std::optional<std::uint8_t> offHandSheathState,
+                                                             bool baked) const;
 
     using CharSectionsTable = db::DbcStore<db::schema::CharSections>;
     using HairGeosetsTable = db::DbcStore<db::schema::CharHairGeosets>;

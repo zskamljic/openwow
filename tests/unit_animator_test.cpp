@@ -442,3 +442,46 @@ TEST_CASE("unit animator: every Stand cycle picks its variation anew (0x00832260
     animator.advance(5000.0);
     CHECK_FALSE(animator.cycleEnded());
 }
+
+TEST_CASE("unit animator: an upper-body one-shot holds the key bone for its sequence (0x00738B84)") {
+    auto model = makeTestModel();
+    model.sequences.push_back(M2Sequence{.id = 61, .duration = 2600}); // EmoteEat
+    UnitAnimator animator(model);
+    CHECK(animator.setAnimation(17));
+    const auto starts = animator.starts();
+    CHECK_FALSE(animator.playUpper(99)); // not in the model: nothing changes
+    CHECK_EQ(animator.starts(), starts);
+
+    CHECK(animator.playUpper(61));
+    CHECK_EQ(animator.starts(), starts + 1); // a PlayAnimation start (FUN_00738180 runs after it)
+    CHECK_EQ(animator.currentAnimation(), std::optional<std::uint16_t>(61));
+    CHECK_EQ(animator.animation(), std::optional<std::uint16_t>(17)); // the whole body keeps its animation
+    CHECK_EQ(animator.upperDuration(), 2600u);
+    REQUIRE(animator.upperAnimTime(5).has_value());
+    CHECK_EQ(animator.upperAnimTime(5)->sequence, 4u);
+
+    // Another start of the whole body leaves the upper body be; the key bone still reads the emote.
+    CHECK(animator.setAnimation(18));
+    CHECK_EQ(animator.currentAnimation(), std::optional<std::uint16_t>(61));
+    animator.advance(2500.0);
+    CHECK_EQ(animator.currentAnimation(), std::optional<std::uint16_t>(61));
+    animator.advance(100.0); // its sequence is over: the key bone follows the whole body again
+    CHECK_FALSE(animator.upperAnimation().has_value());
+    CHECK_EQ(animator.currentAnimation(), std::optional<std::uint16_t>(18));
+}
+
+TEST_CASE("unit animator: an upper-body one-shot waits for its keys") {
+    auto model = makeTestModel();
+    model.sequences.push_back(M2Sequence{.id = 61, .duration = 2600});
+    UnitAnimator animator(model);
+    CHECK(animator.setAnimation(0));
+    const auto starts = animator.starts();
+    CHECK(animator.playUpper(61, [](std::size_t) { return UnitAnimator::KeyStatus::Pending; }));
+    CHECK_EQ(animator.upperPendingSequence(), std::optional<std::size_t>(4));
+    CHECK_FALSE(animator.upperAnimation().has_value());
+    CHECK_EQ(animator.starts(), starts);
+    animator.startUpperPending();
+    CHECK_EQ(animator.upperAnimation(), std::optional<std::uint16_t>(61));
+    CHECK_EQ(animator.starts(), starts + 1);
+    CHECK_FALSE(animator.playUpper(61, [](std::size_t) { return UnitAnimator::KeyStatus::Failed; }));
+}

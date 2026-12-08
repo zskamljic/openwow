@@ -56,13 +56,20 @@ struct BoneRotation {
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// A second animation on one bone and everything under it (a unit's upper body under its SpineLow key bone,
+// UnitAnimator::playUpper): those bones take `time` instead of the model's animation, without its cross-fade.
+struct BoneLayer {
+    AnimTime time;
+    std::size_t root = 0;
+};
+
 // Model-space bone matrices; `out` must hold model.bones.size() entries. `cameraToModel`
 // (columns: towards the camera, camera left, camera up, in model space) orients billboard bones;
 // without it they keep their animated orientation. With `blend`, each bone's local translation,
 // rotation and scale are interpolated between the two poses before the hierarchy is applied.
-void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::span<glm::mat4> out,
-                         const glm::mat3* cameraToModel = nullptr, const AnimBlend* blend = nullptr,
-                         std::span<const BoneRotation> extra = {});
+void computeBoneMatrices(const formats::M2Model& model, const AnimTime& time, std::span<glm::mat4> out,
+                         const glm::mat3* cameraToModel = nullptr, const AnimBlend* fade = nullptr,
+                         std::span<const BoneRotation> extra = {}, const BoneLayer* layer = nullptr);
 
 // Texture coordinate transform (applied to (u, v, 0, 1)).
 glm::mat4 textureMatrix(const formats::M2TextureTransform& transform, const AnimTime& t,

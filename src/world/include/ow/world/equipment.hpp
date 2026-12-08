@@ -171,6 +171,9 @@ struct HeldItems {
     // UNIT_FIELD_BYTES_2 byte 0: 0 sheathed, 1 melee drawn, 2 ranged drawn (0x0073F660, 0x00736D30). 1 is the
     // character screen's: weapons in hand, no ranged weapon.
     std::uint8_t sheathState = 1;
+    // The off hand's state when it differs: 0x0072DBC0 passes slot 1's through Unit_AdjustSheathForAnim 0x00715D00
+    // while CGUnit_C_SheathAnimOverride 0x00721ED0 holds (offHandSheathState below). Read only below state 2.
+    std::optional<std::uint8_t> offHandSheathState = std::nullopt;
     std::uint8_t mainHandSheatheType = 0; // Item.dbc @28 / item cache @0x198 (0x00758F50)
     std::uint8_t offHandSheatheType = 0;
     // orig: Player_RefreshWeaponSlot 0x0072DBC0 hides weapons on disarm/2H (T-0602). Flags are
@@ -190,5 +193,42 @@ struct HeldItems {
 // weapon slots leaves them (Player_RefreshWeaponSlot 0x0072DBC0 -> FUN_004EACD0, docs/re/character.md).
 std::vector<ItemModel> equipmentModels(const Dressed& dressed, const HeldItems& held, std::string_view racePrefix,
                                        std::uint8_t gender);
+
+// orig: Anim_IsUnarmedCombat 0x0071D450: the BehaviorID (AnimationData +0x18; a missing row reads 0x1FA) is an
+// unarmed attack, parry, ready or special (16, 20, 25, 117, 118).
+[[nodiscard]] bool isUnarmedCombatBehavior(std::uint32_t behavior);
+// orig: Anim_IsCombat 0x0071D590: the BehaviorID is on its list of attack, parry, ready and block animations.
+[[nodiscard]] bool isCombatBehavior(std::uint32_t behavior);
+// orig: CGUnit_C_SheathAnimOverride 0x00721ED0: the unit's current animation (CGUnit_C_CurrentAnimation's lookup,
+// inlined; no loaded model reads -1, BehaviorID 0x1FA) is an unarmed combat one, or a combat one while the main hand
+// holds nothing.
+[[nodiscard]] bool sheathAnimOverride(std::uint32_t behavior, bool hasMainHand);
+// orig: Unit_AdjustSheathForAnim 0x00715D00, from the main- and off-hand visible-item records (+0 class, +4
+// inventory type; an empty slot has none): drawn (1) with nothing in the main hand and nothing or a held-in-off-hand
+// item (23) in the off hand is sheathed (0); sheathed with a shield or a weapon (class 2) in either hand is drawn.
+[[nodiscard]] std::uint8_t adjustSheathForAnimation(std::uint8_t state, const Equipment& equipment);
+
+// orig: 0x0071D2E0: the BehaviorID of a ranged attack or ready animation (46, 49, 105..112).
+[[nodiscard]] bool isRangedBehavior(std::uint32_t behavior);
+
+// What FUN_00738180 0x00738180 reads at the end of CGUnit_C_PlayAnimation 0x007385C0, once the animation started.
+struct AnimationSheath {
+    std::int32_t animation = -1;                 // CGUnit_C_CurrentAnimation's (inline): -1 without a loaded model
+    std::uint32_t behavior = 0x1FA;              // its AnimationData BehaviorID (+0x18)
+    std::optional<std::uint32_t> weaponFlags;    // its AnimationData WeaponFlags (+8); nullopt without a row
+    bool keepWeapons = false;                    // PlayAnimation's flag 0x20 (a kit's, 0x0073B140)
+    std::uint8_t stored = 1;                     // CGUnit_C +0x2D7 (byte +0xB5C)
+    bool activePlayer = false;                   // 0x004CEE50
+    bool casting = false;                        // +0xA60: the spell it casts (Spell_C_HandleSpellStart 0x00806700)
+    std::optional<std::uint32_t> castAttributes; // ... its Spell.dbc Attributes; nullopt without a record
+    bool meleeTarget = false;                    // +0xA20/+0xA24: what its swing is on
+    std::uint8_t field = 1;                      // UNIT_FIELD_BYTES_2 byte 0
+};
+// orig: FUN_00738180: the state it passes to CGUnit_C_SetSheathState 0x00736D30, nullopt when it calls none (or only
+// one that changes nothing). WeaponFlags 4 sheathes (unless kept); with the ranged weapon drawn a non-ranged animation
+// sheathes (0x10) or draws (0x20); a cast without SPELL_ATTR0_DO_NOT_SHEATH (0x40000) sheathes; a swing in a combat
+// animation draws; then 0x10 sheathes (unless kept), 0x20 or a swing draws, and another unit falls back to its field.
+// Not modelled: its aura state kits (+0xA30 0x10000, 0x00720400, 0x00726090).
+[[nodiscard]] std::optional<std::uint8_t> animationSheathState(const AnimationSheath& a);
 
 } // namespace ow::world

@@ -160,6 +160,7 @@ void UnitAnimator::startAnimation(std::uint16_t animationId, std::size_t index, 
     m_anim = next;
     m_pending.reset();
     m_cycleEnded = false;
+    ++m_starts;
 }
 
 bool UnitAnimator::startPending() {
@@ -180,8 +181,64 @@ void UnitAnimator::freeze(bool on, std::optional<double> atMs) {
     }
 }
 
+bool UnitAnimator::playUpper(std::uint16_t animationId,
+                             std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey) {
+    if (m_model == nullptr) {
+        return false;
+    }
+    const auto index = m_model->findSequence(animationId);
+    if (!index) {
+        return false;
+    }
+    const auto variation = chooseSequenceVariation(*m_model, *index, nextVariationRoll());
+    const auto seq = m_model->dataSequence(variation.sequence);
+    const auto status = checkKey ? (*checkKey)(seq) : KeyStatus::Ready;
+    if (status == KeyStatus::Failed) {
+        return false;
+    }
+    m_upperPending = Upper{.animation = animationId, .sequence = seq, .time = 0.0};
+    if (status == KeyStatus::Ready) {
+        startUpperPending();
+    }
+    return true;
+}
+
+void UnitAnimator::startUpperPending() {
+    if (!m_upperPending) {
+        return;
+    }
+    m_upper = m_upperPending;
+    m_upperPending.reset();
+    ++m_starts;
+}
+
+std::uint32_t UnitAnimator::upperDuration() const {
+    const auto& u = m_upperPending ? m_upperPending : m_upper;
+    if (!u || m_model == nullptr || u->sequence >= m_model->sequences.size()) {
+        return 0;
+    }
+    return m_model->sequences[u->sequence].duration;
+}
+
+std::optional<AnimTime> UnitAnimator::upperAnimTime(std::uint64_t globalMs) const {
+    if (!m_upper) {
+        return std::nullopt;
+    }
+    return AnimTime{
+        .sequence = m_upper->sequence,
+        .time = static_cast<std::uint32_t>(m_upper->time),
+        .global = globalMs,
+    };
+}
+
 void UnitAnimator::advance(double dtMs) {
     m_fired.clear();
+    if (m_upper && !m_frozen) {
+        m_upper->time += dtMs;
+        if (m_upper->time >= static_cast<double>(upperDuration())) {
+            m_upper.reset(); // orig: the key bone's record goes back to -1 (bone 2 in the 2026-12-08 trace)
+        }
+    }
     if (!m_anim.has_value() || m_frozen) {
         return;
     }

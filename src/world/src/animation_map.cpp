@@ -37,6 +37,7 @@ AnimationMap AnimationMap::load(const db::Database& db) {
             .fallback = r.getUInt32(A::kFallback),
             .behaviorId = r.getUInt32(A::kBehaviorId),
             .behaviorTier = r.getUInt32(A::kBehaviorTier),
+            .weaponFlags = r.getUInt32(A::kWeaponFlags),
         });
     }
     return AnimationMap(std::move(rows));
@@ -49,6 +50,11 @@ std::uint32_t AnimationMap::behaviorId(std::uint32_t animation) const {
     }
     const Row* row = find(animation);
     return row != nullptr ? row->behaviorId : kNoBehavior;
+}
+
+std::optional<std::uint32_t> AnimationMap::weaponFlags(std::uint32_t animation) const {
+    const Row* row = find(animation);
+    return row != nullptr ? std::optional(row->weaponFlags) : std::nullopt;
 }
 
 const AnimationMap::Row* AnimationMap::find(std::uint32_t id) const {

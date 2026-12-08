@@ -95,7 +95,35 @@ public:
     // The ids of the model events ("$CSL" as 0x4C534324) the last advance() passed, in key order per event.
     [[nodiscard]] std::span<const std::uint32_t> firedEvents() const { return m_fired; }
 
+    // The upper body's one-shot (orig: CGUnit_C_PlayAnimation 0x007385C0 at 0x00738B84: EmoteEat goes to the animation
+    // set of the unit's key bone, +0xB84 = 4 SpineLow, while the rest keeps its animation). It plays once from its
+    // start, without a cross-fade (not modelled: the set's own blend), and ends with its sequence, when the key bone
+    // follows the whole body again. Counts as a start; with its keys still loading (checkKey Pending) it waits for
+    // them (startUpperPending). Returns false (nothing changes) when the model lacks it or its keys failed.
+    bool playUpper(std::uint16_t animationId,
+                   std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt);
+    // The upper body's sequence waiting for its keys (playUpper while they load), and starting it once they are in.
+    [[nodiscard]] std::optional<std::size_t> upperPendingSequence() const {
+        return m_upperPending ? std::optional(m_upperPending->sequence) : std::nullopt;
+    }
+    void startUpperPending();
+    void clearUpperPending() { m_upperPending.reset(); }
+    [[nodiscard]] std::optional<std::uint16_t> upperAnimation() const {
+        return m_upper ? std::optional(m_upper->animation) : std::nullopt;
+    }
+    // The upper body's sequence time, nullopt when it follows the whole body.
+    [[nodiscard]] std::optional<AnimTime> upperAnimTime(std::uint64_t globalMs) const;
+    [[nodiscard]] std::uint32_t upperDuration() const;
+    // What the key bone plays: the upper body's animation, else the whole body's (orig: CGUnit_C_CurrentAnimation
+    // 0x00717260 reads the key bone's animation record, bone 0's without the key bone).
+    [[nodiscard]] std::optional<std::uint16_t> currentAnimation() const {
+        return m_upper ? std::optional(m_upper->animation) : animation();
+    }
+
     [[nodiscard]] bool isPlaying() const { return m_anim.has_value(); }
+    // How many animations have started (each start of a sequence: a new animation, a replay, a pending one once its
+    // keys are in), so a caller can act once per start, as CGUnit_C_PlayAnimation's end does (FUN_00738180).
+    [[nodiscard]] std::uint32_t starts() const { return m_starts; }
     // The animation it plays (the mapped one), nullopt before the first.
     [[nodiscard]] std::optional<std::uint16_t> animation() const {
         return m_anim ? std::optional(m_anim->animation) : std::nullopt;
@@ -132,10 +160,19 @@ private:
         float blendLeft = 0.0f, blendTotal = 0.0f; // ms
     };
 
+    struct Upper {
+        std::uint16_t animation = 0;
+        std::size_t sequence = 0; // data sequence
+        double time = 0.0;        // ms into it
+    };
+
     const formats::M2Model* m_model = nullptr;
     std::optional<Anim> m_anim;
+    std::optional<Upper> m_upper;
+    std::optional<Upper> m_upperPending;
     std::optional<Pending> m_pending;
     bool m_cycleEnded = false;          // see cycleEnded()
+    std::uint32_t m_starts = 0;         // see starts()
     std::vector<std::uint32_t> m_fired; // advance()'s events; cleared, not freed, each advance
     bool m_frozen = false;
 };

@@ -46,6 +46,13 @@ namespace ow::app {
 // What a spell looks like, as far as the player reads from the DBCs (Spell.dbc, SpellVisual.dbc).
 struct SpellVisualData {
     std::uint32_t precastKit = 0, castKit = 0, impactKit = 0;
+    // The spell's Attributes (Spell.dbc +0x10): 2 (SPELL_ATTR0_USES_RANGED_SLOT) draws the ranged weapon at the
+    // precast (Spell_C_PlayPrecastKit 0x007FA2E0, CGUnit_C_PlayKitAnimAndProcs 0x0073B140); 0x40000
+    // (SPELL_ATTR0_DO_NOT_SHEATH) keeps the weapons as they are while its kit's animation plays.
+    std::uint32_t spellAttributes = 0;
+    // HasMissile (+0x1C) with MissileModel (+0x20) -1 or -2, one of the caster's weapons: 0x007FA2E0 draws the melee
+    // weapons at the precast.
+    bool weaponMissile = false;
     // +0x38 / +0x3C: the impact kit on the caster / on any other unit, each falling back to impactKit (0x00800D00).
     std::uint32_t casterImpactKit = 0, targetImpactKit = 0;
     // +0x5C / +0x60: a spell aimed at a point plays these there (0x008022D0, 0x00700E20).
@@ -108,6 +115,9 @@ struct SpellKitData {
     std::uint32_t soundId = 0;
     // +0x40: a SpellEffectCameraShakes id (orig: 0x0073B140 -> SpellKit_PlayShake 0x007FA620), 0 for none.
     std::uint32_t shakeId = 0;
+    // +0x94 Flags: 0x100 plays the animation with CGUnit_C_PlayAnimation's flag 0x20, which keeps the weapons as they
+    // are (0x0073B140, FUN_00738180).
+    std::uint32_t flags = 0;
     // The model's colour and alpha the kit sets (CharProc 1: CharParamZero as a packed 0xRRGGBB; CharProc 14: its
     // alpha, held to 0..1; orig: 0x004E2CE0's loop over the four CharProcs). Not applied by SpellVisuals yet.
     std::optional<glm::vec3> modelColor;
@@ -170,6 +180,8 @@ public:
     // The BehaviorID of the animation the unit plays (World::unitAnimationBehavior).
     [[nodiscard]] virtual std::uint32_t unitAnimationBehavior(std::uint32_t unit) const = 0;
     virtual void setUnitAnimation(std::uint32_t id, std::uint16_t animation, bool loop) = 0;
+    // World::playUnitUpperAnimation: a one-shot on the unit's upper body, its length in ms; nullopt when it cannot.
+    virtual std::optional<std::uint32_t> playUnitUpperAnimation(std::uint32_t id, std::uint16_t animation) = 0;
     // CharProc 11: hold the unit's animation (at `atMs` when given) or let it run again (World::freezeUnitAnimation).
     virtual void freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) = 0;
     // The first thing the segment from -> to hits (terrain, map objects, doodads: World_Intersect with flags 0x111):
@@ -229,6 +241,7 @@ public:
     [[nodiscard]] std::optional<world::UnitBounds> unitBounds(std::uint32_t unit) const override;
     [[nodiscard]] std::uint32_t unitAnimationBehavior(std::uint32_t unit) const override;
     void setUnitAnimation(std::uint32_t id, std::uint16_t animation, bool loop) override;
+    std::optional<std::uint32_t> playUnitUpperAnimation(std::uint32_t id, std::uint16_t animation) override;
     void freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) override;
     [[nodiscard]] std::optional<SegmentHit> segmentHit(const glm::dvec3& from, const glm::dvec3& to) override;
 
@@ -256,9 +269,20 @@ public:
                                          std::int32_t backMs, std::uint32_t now)>;
     void setTimedFade(TimedFade fade) { m_timedFade = std::move(fade); }
     // A kit's weapon effects ask the unit's owner first (0x0073A6C0): false when its model takes none; true when the
-    // effects go on (and the unit puts its weapons away). Unset: they go on.
-    using WeaponHands = std::function<bool(std::uint64_t guid)>;
+    // effects go on (and the unit puts its weapons away). `behavior` is the BehaviorID the unit's model plays then,
+    // before the kit's own animation (0x00745230 calls vtable +0x100 at 0x00745931, +0xFC at 0x00745D47). Unset: they
+    // go on.
+    using WeaponHands = std::function<bool(std::uint64_t guid, std::uint32_t behavior)>;
     void setWeaponHands(WeaponHands hands) { m_weaponHands = std::move(hands); }
+    // Whether the unit rides a mount (CGUnit_C +0x98C): CGUnit_C_PlayAnimation plays EmoteEat on the upper body only
+    // without one. Unset: never mounted.
+    using Mounted = std::function<bool(std::uint64_t guid)>;
+    void setMounted(Mounted mounted) { m_mounted = std::move(mounted); }
+    // A spell's start asks the caster to draw its weapons (orig: Spell_C_PlayPrecastKit 0x007FA2E0 ->
+    // CGUnit_C_SetSheathState 0x00736D30): `state` 2 for a ranged spell, 1 for one whose missile is a weapon;
+    // `behavior` as for WeaponHands.
+    using SheathCall = std::function<void(std::uint64_t guid, std::uint8_t state, std::uint32_t behavior)>;
+    void setSheathCall(SheathCall call) { m_sheathCall = std::move(call); }
     void setKitSound(KitSound play, StopSound stop = {}) {
         m_playKitSound = std::move(play);
         m_stopSound = std::move(stop);
@@ -288,6 +312,10 @@ public:
     glm::vec3 cameraShake(const glm::dvec3& eye, float facing, std::uint32_t now);
     // The animation a spell has `guid` play now, and whether it loops; nullopt when none does.
     std::optional<std::pair<std::uint16_t, bool>> animationOf(std::uint64_t guid, std::uint32_t now) const;
+    // Whether `animation` is the kit animation the unit plays (animationOf's, or the upper body's) and it keeps the
+    // weapons as they are
+    // (CGUnit_C_PlayAnimation's flag 0x20, read by FUN_00738180).
+    [[nodiscard]] bool animationKeepsWeapons(std::uint64_t guid, std::uint16_t animation, std::uint32_t now) const;
     // The world was recreated (a map change): every unit id is gone, nothing to remove.
     void clear();
 
@@ -368,6 +396,8 @@ private:
     KitSound m_playKitSound;
     StopSound m_stopSound;
     WeaponHands m_weaponHands;
+    Mounted m_mounted;
+    SheathCall m_sheathCall;
     TimedFade m_timedFade;
     std::unordered_map<std::uint32_t, const SpellVisualData*> m_visuals; // by spell id
     std::unordered_map<std::uint32_t, const SpellKitData*> m_kits;
@@ -384,6 +414,8 @@ private:
         std::uint16_t id = 0;
         bool loop = false;
         std::uint32_t until = 0;
+        bool keepWeapons = false; // played with PlayAnimation's flag 0x20 (SpellKitData::flags, spellAttributes)
+        bool upper = false;       // on the upper body (playUnitUpperAnimation): not the whole body's (animationOf)
     };
     std::unordered_map<std::uint64_t, Animation> m_animations;
     // The client's CMissile, as far as it is drawn: the fields keep the client's offsets in their comments.

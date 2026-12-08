@@ -25,7 +25,6 @@
 #include <span>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <variant>
 
@@ -51,7 +50,9 @@ class Scene;
 class ObjectPresenter {
 public:
     explicit ObjectPresenter(const db::Database& db) : m_db(&db), m_catalog(db), m_looks(db), m_spells(m_catalog) {
-        m_spells.setWeaponHands([this](std::uint64_t guid) { return kitSheathe(guid); });
+        m_spells.setWeaponHands(
+            [this](std::uint64_t guid, std::uint32_t behavior) { return kitSheathe(guid, behavior); });
+        m_spells.setMounted([this](std::uint64_t guid) { return mounted(guid); });
         m_spells.setTimedFade(
             [this](std::uint64_t guid, float factor, std::int32_t fadeMs, std::int32_t holdMs, std::int32_t backMs,
                    std::uint32_t now) { m_fades.timedFade(guid, factor, fadeMs, holdMs, backMs, now); });
@@ -65,7 +66,6 @@ public:
         m_shown.clear();
         m_spells.clear();
         m_kitSheathe.clear();
-        m_kitSheathed.clear();
         m_fades.clear();
         m_selfTint = {};
         m_selfEmote.reset();
@@ -136,6 +136,17 @@ private:
         float alpha = 1.0f;
         glm::vec3 color{1.0f};
     };
+    // CGUnit_C's stored sheath state (+0x2D7), which the weapon refresh reads instead of the field (0x0072DBC0).
+    struct UnitSheath {
+        std::uint32_t bytes2 = 0;       // UNIT_FIELD_BYTES_2 last seen: its callback 0x00737AA0 fires on a change
+        std::uint8_t state = 1;         // +0x2D7
+        std::uint8_t offHand = 1;       // the state slot 1 was last refreshed at (0x0072DBC0 -> 0x00715D00)
+        std::uint32_t offHandEntry = 0; // ... and the off-hand item entry it refreshed
+        // driveSheath: the swings and animation starts already acted on (primed when the model is first driven).
+        bool primed = false;
+        std::uint32_t swings = 0;
+        std::uint32_t animationStarts = 0;
+    };
     struct Shown {
         std::uint32_t unit = 0;   // 0: nothing drawn (no look, the model loading, or failed until the look changes)
         std::uint32_t ticket = 0; // World::requestUnit while the model loads; 0 once it is added (or none)
@@ -173,7 +184,8 @@ private:
         std::uint32_t vehicleSeatPassenger = 0;
         std::uint32_t vehicleSeatParent = 0;
         std::uint16_t vehicleSeatAnimation = 0xFFFF;
-        MountRig mount; // units: the mount it rides (T-0517), kept over a change of its own look
+        MountRig mount;    // units: the mount it rides (T-0517), kept over a change of its own look
+        UnitSheath sheath; // units: applySheath
     };
     void fadeUnit(const object::Object& o, const object::ObjectManager& objects, std::uint32_t unit, Tint& tint,
                   world::World& world, std::uint32_t now);
@@ -223,10 +235,38 @@ private:
     };
 
     // A kit's weapon effect (orig: 0x0073A6C0): false when the unit's model takes none (CreatureModelData flag 0x10);
-    // else it puts the weapons away (CGUnit_C_SetSheathState(0, fromServer) 0x00736D30: no packet) on the next sync.
-    bool kitSheathe(std::uint64_t guid);
-    // The sheath a kit forced, kept on `look` until UNIT_FIELD_BYTES_2 next changes; true when the look was forced.
-    bool applyKitSheath(const object::Object& o, Look& look);
+    // else it puts the weapons away (CGUnit_C_SetSheathState(0, 1, 0) 0x00736D30) on the next sync, with the override
+    // of the animation the unit played when the kit came (`behavior`).
+    bool kitSheathe(std::uint64_t guid, std::uint32_t behavior);
+    // The unit's stored sheath state onto `look` (a character's weapons read it): `first` copies the field
+    // (0x0073F660); a UNIT_FIELD_BYTES_2 change (0x00737AA0) and a kit's sheathe store a new state through
+    // setSheathState; a new off-hand item refreshes slot 1. `behavior` is the BehaviorID the unit's model plays.
+    // `activePlayer`: our own unit, whose kit sheathe is sent to the server (0x00736D30 fromServer 0).
+    void applySheath(const object::Object& o, UnitSheath& sheath, bool first, Look& look, std::uint32_t behavior,
+                     bool activePlayer);
+    // orig: CGUnit_C_SetSheathState 0x00736D30's stored state: `state` passed through Unit_AdjustSheathForAnim
+    // 0x00715D00 while CGUnit_C_SheathAnimOverride 0x00721ED0 holds; a new state refreshes the off hand.
+    // The unit's own actions that store a sheath state, once its model is loaded: a melee swing of the unit
+    // (NetClient_HandleCombat 0x00756800 on SMSG_ATTACKERSTATEUPDATE, and for us SendAttackSwing 0x006E2610) stores 1
+    // when the state is not 1; each animation start runs FUN_00738180 (the last call of CGUnit_C_PlayAnimation
+    // 0x007385C0). Our own changes go to the server (0x00736D30 with fromServer 0: CMSG_SETSHEATHED). A changed state
+    // swaps the held items on `unit` (World::setUnitAttachments) instead of rebuilding the model.
+    void driveSheath(const object::Object& o, UnitSheath& sheath, Look& look, std::uint32_t unit, world::World& world,
+                     bool activePlayer);
+    // The stored state onto `look` (sheathState and the off hand's when it differs).
+    [[nodiscard]] bool mounted(std::uint64_t guid) const; // UNIT_FIELD_MOUNTDISPLAYID set
+    [[nodiscard]] std::optional<std::uint8_t> sheathAfterPlay(const object::Object& o,
+                                                              const world::World::UnitAnimationStart& start,
+                                                              std::uint8_t stored, bool activePlayer) const;
+    // Builds our model for m_self.look (dropping one still loading).
+    void requestSelfModel(world::World& world);
+    // Swaps the unit's held items for the look's (World::setUnitAttachments); nothing for unit 0.
+    static void reattach(std::uint32_t unit, const Look& look, world::World& world);
+    // Reads the object's look from its fields again (after they changed, or a kit sheathe) and applies it.
+    void updateLook(const object::Object& o, Shown& shown, bool inserted, bool isUnit, world::World& world);
+    static void lookSheath(const UnitSheath& sheath, Look& look);
+    static void setSheathState(UnitSheath& sheath, std::uint8_t state, const world::Equipment& equipment,
+                               std::uint32_t behavior);
 
     const db::Database* m_db; // never null
     client::Session* m_session =
@@ -241,8 +281,8 @@ private:
     std::uint8_t m_selfCameraFade = 255;              // the last camera fade of our unit, for the log
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
     std::optional<SelfEmote> m_selfEmote;
-    std::unordered_set<std::uint64_t> m_kitSheathe;                 // asked by kitSheathe, applied at the sync
-    std::unordered_map<std::uint64_t, std::uint32_t> m_kitSheathed; // guid -> its UNIT_FIELD_BYTES_2 then
+    // asked by kitSheathe, applied at the sync (applySheath): guid -> the BehaviorID its model played then
+    std::unordered_map<std::uint64_t, std::uint32_t> m_kitSheathe;
     // syncSelf's: the look our unit has (or is loading), from which update fields, and the model being loaded.
     struct SelfLook {
         bool known = false; // `look` is set: the scene's built look until our fields were first read
@@ -251,6 +291,7 @@ private:
         std::uint32_t ticket = 0; // World::requestUnit while the new look's model loads
         float scale = 1.0f;       // ... and the resolved look's scale and collision size
         world::UnitShape collision;
+        UnitSheath sheath; // applySheath
     };
     SelfLook m_self;
 };

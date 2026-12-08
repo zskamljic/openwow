@@ -175,4 +175,10 @@ std::vector<std::uint8_t> buildAttackSwing(std::uint64_t target) {
     return std::move(w).data();
 }
 
+std::vector<std::uint8_t> buildSetSheathed(std::uint8_t state) {
+    core::ByteWriter w;
+    w.put(static_cast<std::uint32_t>(state)); // orig: 0x00736D30 CDataStore__PutUInt32(+0x2D7)
+    return std::move(w).data();
+}
+
 } // namespace ow::net

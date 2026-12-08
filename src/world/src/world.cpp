@@ -617,20 +617,39 @@ std::uint32_t World::addUnit(const CharacterLook& look) {
     if (id != 0) {
         m_m2s->setUnitTransform(id, glm::dvec3(0.0), 0.0f, look.scale);
         m_unitShapes[id] = look.collision;
-        for (const auto& item : look.attachments) { // helm, shoulders, weapons: texture type 2
-            auto skin = std::make_shared<ModelAppearance>();
-            if (!item.texture.empty()) {
-                skin->held.push_back(m_textures->acquire(item.texture, uploader));
-                skin->textures[std::to_underlying(TextureType::ObjectSkin)] = skin->held.back().slot();
-            }
-            const auto point = std::to_underlying(item.attachment);
-            if (m_m2s->attachUnit(id, point, item.model, std::move(skin), uploader) == 0) {
-                log::debug("world: {} not attached (point {})", item.model, point);
-            }
-        }
+        attachLookItems(id, look.attachments, uploader);
     }
     uploader.flush();
     return id;
+}
+
+void World::attachLookItems(std::uint32_t id, std::span<const ItemModel> items, gx::Uploader& uploader) {
+    auto& attached = m_lookAttachments[id];
+    for (const auto& item : items) { // helm, shoulders, weapons: texture type 2
+        auto skin = std::make_shared<ModelAppearance>();
+        if (!item.texture.empty()) {
+            skin->held.push_back(m_textures->acquire(item.texture, uploader));
+            skin->textures[std::to_underlying(TextureType::ObjectSkin)] = skin->held.back().slot();
+        }
+        const auto point = std::to_underlying(item.attachment);
+        if (const auto child = m_m2s->attachUnit(id, point, item.model, std::move(skin), uploader); child != 0) {
+            attached.push_back(child);
+        } else {
+            log::debug("world: {} not attached (point {})", item.model, point);
+        }
+    }
+}
+
+void World::setUnitAttachments(std::uint32_t id, std::span<const ItemModel> items) {
+    if (const auto it = m_lookAttachments.find(id); it != m_lookAttachments.end()) {
+        for (const auto child : it->second) {
+            m_m2s->removeUnit(child);
+        }
+        it->second.clear();
+    }
+    gx::Uploader uploader(m_device);
+    attachLookItems(id, items, uploader);
+    uploader.flush();
 }
 
 std::uint32_t World::requestUnit(CharacterLook look) { return m_unitLoader->request(std::move(look)); }
@@ -743,6 +762,7 @@ void World::removeUnit(std::uint32_t id) {
     m_m2s->removeUnit(id);
     m_entityLinks.erase(id);
     m_unitShapes.erase(id);
+    m_lookAttachments.erase(id);
 }
 bool World::setUnitVehicleSeat(std::uint32_t vehicle, std::uint32_t passenger, const VehicleSeatPose& seat) {
     return m_m2s->attachExistingUnit(vehicle, passenger, seat);
@@ -823,6 +843,10 @@ std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2
 
 void World::setUnitAnimationTier(std::uint32_t id, std::uint8_t tier) { m_m2s->setUnitAnimationTier(id, tier); }
 
+std::optional<std::uint32_t> World::playUnitUpperAnimation(std::uint32_t id, std::uint16_t animationId) {
+    return m_m2s->playUnitUpperAnimation(id, animationId);
+}
+
 bool World::indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const {
     return m_wmos->indoorMinimap(player, radius, out);
 }
@@ -835,6 +859,7 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> World::zoneKey(const glm:
 
 bool World::unitAnimationFinished(std::uint32_t id) const { return m_m2s->unitAnimationFinished(id); }
 std::uint32_t World::unitAnimationBehavior(std::uint32_t id) const { return m_m2s->unitAnimationBehavior(id); }
+World::UnitAnimationStart World::unitAnimationStart(std::uint32_t id) const { return m_m2s->unitAnimationStart(id); }
 
 bool World::unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const {
     return m_m2s->unitHasAnimation(id, animationId);

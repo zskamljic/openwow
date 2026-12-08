@@ -198,6 +198,9 @@ public:
     void setAnimationMap(const AnimationMap* map) { m_animationMap = map; }
     // A unit's behaviour tier, UNIT_FIELD_BYTES_1 byte 3 (0 ground, 3 flying; orig: +0xB80).
     void setUnitAnimationTier(UnitId id, std::uint8_t tier);
+    // A one-shot on the unit's upper body (UnitAnimator::playUpper, under key bone 4 SpineLow), mapped as any
+    // other; its length in ms, nullopt when the model has no SpineLow or no such animation (nothing changes).
+    std::optional<std::uint32_t> playUnitUpperAnimation(UnitId id, std::uint16_t animationId);
     // `animationId` as the unit would play it (the mapping above); nullopt when it plays nothing.
     [[nodiscard]] std::optional<std::uint16_t> unitMappedAnimation(UnitId id, std::uint16_t animationId) const;
     // Duration in ms of the unit's current sequence (0 if unknown).
@@ -205,10 +208,14 @@ public:
     // Whether the unit's current animation is a one-shot that has reached its end (it holds the last
     // frame then). False for a loop and for a unit without an animation.
     bool unitAnimationFinished(UnitId id) const;
-    // The BehaviorID of the animation the unit's model plays now, kNoBehavior without a model or animation, or once a
+    // The BehaviorID of the animation the unit's model plays now (its key bone's: an upper-body one-shot while it
+    // plays), kNoBehavior without a model or animation, or once a
     // one-shot has played out (orig: AnimationData_BehaviorId over CGUnit_C_CurrentAnimation 0x00717260, which answers
     // -1 without a model; the client's ended callback 0x0073B510 has moved on from a finished one by then).
     [[nodiscard]] std::uint32_t unitAnimationBehavior(UnitId id) const;
+    // The unit's started-animation count and the animation it plays with its AnimationData BehaviorID and
+    // WeaponFlags, a finished one-shot included (FUN_00738180 runs as it starts).
+    [[nodiscard]] World::UnitAnimationStart unitAnimationStart(UnitId id) const;
     // Whether the unit's model has this animation (AnimationData.dbc id) at all. Not every model
     // carries every one: Kobold.m2 has Attack1H but no Attack2H.
     bool unitHasAnimation(UnitId id, std::uint16_t animationId) const;
@@ -370,6 +377,7 @@ private:
     // the reader thread (Loading until it arrives, see applyAnimFiles).
     enum class Keys : std::uint8_t { Missing, Loaded, Loading, Failed };
     Keys ensureSequence(Model& model, std::size_t sequence);
+    void startUnitsWithKeys();
     // A sequence's key state as a unit animator's request sees it.
     static UnitAnimator::KeyStatus keyStatus(Keys keys);
     // Puts the .anim files the reader has finished into their models, then starts the units' pending

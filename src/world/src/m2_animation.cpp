@@ -182,6 +182,46 @@ bool unanimatedBone(const formats::M2Bone& b, const AnimTime& t, const AnimBlend
     return (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) == 0;
 }
 
+// Whether bone i is `root` or under it: parents come before their children, so the walk ends.
+bool inBoneLayer(const formats::M2Model& model, std::size_t i, std::size_t root) {
+    for (std::size_t at = i;;) {
+        if (at == root) {
+            return true;
+        }
+        const auto parent = model.bones[at].parent;
+        if (parent < 0 || std::cmp_greater_equal(parent, at)) {
+            return false;
+        }
+        at = static_cast<std::size_t>(parent);
+    }
+}
+
+struct BonePose {
+    glm::vec3 translation;
+    glm::quat rotation;
+    glm::vec3 scale;
+};
+
+// A bone's local translation, rotation and scale at `t`, faded towards `blend`'s pose.
+BonePose bonePose(const formats::M2Bone& b, const AnimTime& t, const AnimBlend* blend,
+                  std::span<const std::uint32_t> loops) {
+    BonePose p{
+        .translation = sampleTrack(b.translation, t, loops, glm::vec3(0.0f)),
+        .rotation = sampleTrack(b.rotation, t, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)),
+        .scale = sampleTrack(b.scale, t, loops, glm::vec3(1.0f)),
+    };
+    if ((blend != nullptr) && blend->weight > 0.0f) {
+        const float w = blend->weight;
+        // orig: 0x0082B0A0 fades `(source - current) * w + current` (with the source still unrounded:
+        // within 1 ulp of this), 0x00828680 slerps.
+        p.translation = mix(p.translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
+        p.rotation =
+            slerp(p.rotation, sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
+        p.scale = mix(p.scale, sampleTrack(b.scale, blend->from, loops, glm::vec3(1.0f)), w);
+    }
+    return p;
+}
+
 // The billboard's x axis faces the camera (z kept for cylindrical ones). The parent's rotation is
 // cancelled, so the orientation is in model space; its scale is kept.
 glm::mat4 billboardMatrix(const glm::mat4& parent, const glm::mat4& local, const glm::vec3& pivot,
@@ -259,29 +299,22 @@ bool hasBillboards(const formats::M2Model& model) {
     });
 }
 
-void computeBoneMatrices(const formats::M2Model& model, const AnimTime& t, std::span<glm::mat4> out,
-                         const glm::mat3* cameraToModel, const AnimBlend* blend, std::span<const BoneRotation> extra) {
+void computeBoneMatrices(const formats::M2Model& model, const AnimTime& time, std::span<glm::mat4> out,
+                         const glm::mat3* cameraToModel, const AnimBlend* fade, std::span<const BoneRotation> extra,
+                         const BoneLayer* layer) {
     const std::span<const std::uint32_t> loops = model.globalLoops;
     for (std::size_t i = 0; i < model.bones.size() && i < out.size(); ++i) {
         const auto& b = model.bones[i];
         const bool parented = b.parent >= 0 && std::cmp_less(b.parent, i);
+        const bool layered = layer != nullptr && inBoneLayer(model, i, layer->root);
+        const AnimTime& t = layered ? layer->time : time;
+        const AnimBlend* blend = layered ? nullptr : fade;
         if (unanimatedBone(b, t, blend, extra, i)) {
             out[i] = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);
             continue;
         }
         const glm::vec3 pivot = toGlm(b.pivot);
-        glm::vec3 translation = sampleTrack(b.translation, t, loops, glm::vec3(0.0f));
-        glm::quat rotation = sampleTrack(b.rotation, t, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
-        glm::vec3 scale = sampleTrack(b.scale, t, loops, glm::vec3(1.0f));
-        if ((blend != nullptr) && blend->weight > 0.0f) {
-            const float w = blend->weight;
-            // orig: 0x0082B0A0 fades `(source - current) * w + current` (with the source still unrounded:
-            // within 1 ulp of this), 0x00828680 slerps.
-            translation = mix(translation, sampleTrack(b.translation, blend->from, loops, glm::vec3(0.0f)), w);
-            rotation =
-                slerp(rotation, sampleTrack(b.rotation, blend->from, loops, glm::quat(1.0f, 0.0f, 0.0f, 0.0f)), w);
-            scale = mix(scale, sampleTrack(b.scale, blend->from, loops, glm::vec3(1.0f)), w);
-        }
+        const auto [translation, rotation, scale] = bonePose(b, t, blend, loops);
 
         glm::mat4 local = glm::translate(glm::mat4(1.0f), pivot + translation);
         const glm::mat4 parent = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);

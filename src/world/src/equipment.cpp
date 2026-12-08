@@ -324,10 +324,12 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::ShoulderLeft, "Shoulder", shoulder->models[0], shoulder->modelTextures[0]);
         add(AttachmentPoint::ShoulderRight, "Shoulder", shoulder->models[1], shoulder->modelTextures[1]);
     }
-    // orig: Player_RefreshWeaponSlot 0x0072DBC0. Not modelled: off-hand sheath override while an unarmed/weaponless
-    // combat animation plays (0x00721ED0 -> 0x00715D00), nor the ranged weapon left on its sheath point after a 2 ->
-    // 1 change (0x00731F40) (T-0550).
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0. For slots 0/1 "sheathed" is state == 0, or true at state 2 (the
+    // ranged weapon drawn); below state 2 the off hand reads its own state (0x00721ED0 -> 0x00715D00,
+    // HeldItems::offHandSheathState). Not modelled: the ranged weapon left on its sheath point after a 2 -> 1 change
+    // (0x00731F40), which a fresh refresh at state 1 removes (T-0550).
     const bool meleeSheathed = held.sheathState == 0 || held.sheathState == 2;
+    const bool offHandSheathed = held.sheathState == 2 || held.offHandSheathState.value_or(held.sheathState) == 0;
     if (held.mainHand != nullptr && !hidesMainHand(held)) {
         addWeapon(add, *held.mainHand, meleeSheathed, true, held.mainHandSheatheType, false);
     }
@@ -335,7 +337,7 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
         add(AttachmentPoint::Quiver, "Quiver", held.quiver->models[0], held.quiver->modelTextures[0]);
     }
     if (held.offHand != nullptr && !hidesOffHand(held)) {
-        addWeapon(add, *held.offHand, meleeSheathed, false, held.offHandSheatheType, held.offHandIsShield);
+        addWeapon(add, *held.offHand, offHandSheathed, false, held.offHandSheatheType, held.offHandIsShield);
     }
     // orig: 0x0072DBC0(2) only clears hand point 2 (FUN_004EB070) unless the state is 2; then
     // Player_RefreshRangedWeapon 0x0072B7F0 draws it, never sheathed and never a shield, in the hand of its branch.
@@ -344,6 +346,147 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
             held.ranged->models[0], held.ranged->modelTextures[0]);
     }
     return out;
+}
+
+bool isUnarmedCombatBehavior(std::uint32_t behavior) {
+    // orig: 0x0071D450. AnimationData.dbc: 16 AttackUnarmed, 20 ParryUnarmed, 25 ReadyUnarmed, 117 AttackUnarmedOff,
+    // 118 SpecialUnarmed.
+    switch (behavior) {
+    case 16:
+    case 20:
+    case 25:
+    case 117:
+    case 118: return true;
+    default: return false;
+    }
+}
+
+bool isCombatBehavior(std::uint32_t behavior) {
+    switch (behavior) { // orig: 0x0071D590
+    case 10:
+    case 16:
+    case 17:
+    case 18:
+    case 19:
+    case 20:
+    case 21:
+    case 22:
+    case 23:
+    case 24:
+    case 30:
+    case 36:
+    case 57:
+    case 58:
+    case 59:
+    case 85:
+    case 86:
+    case 87:
+    case 88:
+    case 95:
+    case 117:
+    case 118:
+    case 170:
+    case 171:
+    case 172:
+    case 173:
+    case 174:
+    case 175:
+    case 176:
+    case 177:
+    case 178:
+    case 179:
+    case 212: return true;
+    default: return false;
+    }
+}
+
+bool sheathAnimOverride(std::uint32_t behavior, bool hasMainHand) {
+    // orig: 0x00721ED0
+    return isUnarmedCombatBehavior(behavior) || (isCombatBehavior(behavior) && !hasMainHand);
+}
+
+std::uint8_t adjustSheathForAnimation(std::uint8_t state, const Equipment& equipment) {
+    // orig: 0x00715D00. A slot with an item record has an inventory type (Equipment::itemClasses: 0 is none).
+    constexpr std::uint8_t kItemClassWeapon = 2;
+    constexpr std::uint8_t kInventoryTypeHoldable = 23;
+    const bool mainHand = equipment.inventoryType(EquipmentSlot::MainHand) != 0;
+    const bool offHand = equipment.inventoryType(EquipmentSlot::OffHand) != 0;
+    const bool mainWeapon = mainHand && equipment.itemClass(EquipmentSlot::MainHand) == kItemClassWeapon;
+    const bool offWeapon = offHand && equipment.itemClass(EquipmentSlot::OffHand) == kItemClassWeapon;
+    const auto offType = equipment.inventoryType(EquipmentSlot::OffHand);
+    if (state == 1 && !mainHand && (!offHand || offType == kInventoryTypeHoldable)) {
+        return 0;
+    }
+    if (state == 0 && ((offHand && offType == kInventoryTypeShield) || mainWeapon || offWeapon)) {
+        return 1;
+    }
+    return state;
+}
+
+bool isRangedBehavior(std::uint32_t behavior) {
+    switch (behavior) { // orig: 0x0071D2E0
+    case 46:
+    case 49:
+    case 105:
+    case 106:
+    case 107:
+    case 108:
+    case 109:
+    case 110:
+    case 111:
+    case 112: return true;
+    default: return false;
+    }
+}
+
+std::optional<std::uint8_t> animationSheathState(const AnimationSheath& a) {
+    // orig: FUN_00738180
+    constexpr std::uint32_t kSheatheAlways = 0x4;
+    constexpr std::uint32_t kSheathe = 0x10;
+    constexpr std::uint32_t kDraw = 0x20;
+    constexpr std::uint32_t kDoNotSheath = 0x40000; // SPELL_ATTR0_DO_NOT_SHEATH
+    const auto flags = a.weaponFlags;
+    if (flags && (*flags & kSheatheAlways) != 0 && !a.keepWeapons) {
+        return 0;
+    }
+    if (a.stored == 2) {
+        // Another unit's SetSheathState(2) here changes nothing (it is 2 already).
+        if (a.animation == 0x69 || a.animation == 0x6A || a.animation == 0x70 || isRangedBehavior(a.behavior) ||
+            !flags) {
+            return std::nullopt;
+        }
+        if ((*flags & kSheathe) != 0) {
+            return 0; // not tested against keepWeapons on this path
+        }
+        if ((*flags & kDraw) != 0) {
+            return 1;
+        }
+        return std::nullopt;
+    }
+    if (a.casting) {
+        if (a.castAttributes && (*a.castAttributes & kDoNotSheath) == 0) {
+            return 0;
+        }
+        return std::nullopt;
+    }
+    if (a.meleeTarget && isCombatBehavior(a.behavior)) {
+        return 1;
+    }
+    if (flags) {
+        if ((*flags & kSheathe) != 0 && !a.keepWeapons) {
+            return 0;
+        }
+        if ((*flags & kDraw) != 0) {
+            return 1;
+        }
+    }
+    if (a.meleeTarget) {
+        return 1;
+    }
+    if (!a.activePlayer && a.stored != a.field) {
+        return a.field;
+    }
+    return std::nullopt;
 }
 
 } // namespace ow::world

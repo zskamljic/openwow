@@ -149,8 +149,11 @@ is added to the focus that `Camera_Collide` gets. Ours: `SpellVisuals::cameraSha
 The kit player's CGUnit_C vtable +0x100 call is `0x0073A6C0`: LeftWeaponEffect (+0x24) on attachment 2 and
 RightWeaponEffect (+0x28) on attachment 1, each only when the unit's CreatureModelData (`0x00717A20`) lacks flag
 0x10 (39 creature models have it), and each puts the weapons away first (`CGUnit_C_SetSheathState(0, 1, 0)`
-`0x00736D30`, from-server: no packet) unless the kit instance has flag 0x40000. The server's next
-UNIT_FIELD_BYTES_2 sets the sheath again. Ours: `ObjectPresenter::kitSheathe` / `applyKitSheath`.
+`0x00736D30`, fromServer 0: for the active player it **sends CMSG_SETSHEATHED**, T-0601 corrected "no packet")
+unless the kit instance has flag 0x40000. It runs before the kit's animation (`0x00745931` before `0x00745D47`), so
+the override reads the animation playing before it. Ours: `ObjectPresenter::kitSheathe` / `applySheath`; the
+stored state and its other writers: docs/re/character.md "The stored sheath state". A kit's EmoteEat plays on the
+upper body (`SpellVisuals::startKit`, `0x00738B84`).
 
 ## Impact kits and area kits (T-0150)
 

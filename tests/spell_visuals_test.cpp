@@ -113,6 +113,14 @@ public:
         return it == behaviorOf.end() ? 0 : it->second;
     }
     void setUnitAnimation(std::uint32_t id, std::uint16_t animation, bool) override { animationOf[id] = animation; }
+    std::map<std::uint32_t, std::uint16_t> upperOf; // playUnitUpperAnimation, latest per id
+    std::optional<std::uint32_t> upperMs;           // what playUnitUpperAnimation returns
+    std::optional<std::uint32_t> playUnitUpperAnimation(std::uint32_t id, std::uint16_t animation) override {
+        if (upperMs) {
+            upperOf[id] = animation;
+        }
+        return upperMs;
+    }
     std::map<std::uint32_t, std::optional<double>> frozen; // freezeUnitAnimation: held units, at the time given
     void freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) override {
         if (on) {
@@ -669,7 +677,7 @@ TEST_CASE("spell visuals: weapon effects go on the hands when the unit takes the
     std::vector<std::uint64_t> asked;
     bool takes = true;
     auto v = s.make();
-    v.setWeaponHands([&](std::uint64_t guid) {
+    v.setWeaponHands([&](std::uint64_t guid, std::uint32_t /*behavior*/) {
         asked.push_back(guid);
         return takes;
     });
@@ -852,4 +860,34 @@ TEST_CASE("spell visuals: a kit's model colour and alpha from its CharProcs" * d
     REQUIRE(kit->effects.size() == 1);
     CHECK(kit->effects[0].first == 19);
     CHECK(kit->effects[0].second.find("Ghost_state") != std::string::npos);
+}
+
+TEST_CASE("spell visuals: a kit's EmoteEat plays on the upper body of an unmounted unit (0x00738B84)") {
+    Setup s;
+    s.visual().speed = 0;
+    s.catalog.kits[6].animation = 61;
+    s.world.ready = {"FireHand.m2", "FlameBase.m2", "CombatWound.m2"};
+    s.world.upperMs = 2600;
+    {
+        auto v = s.make();
+        step(v, s.world, {goCast(kCaster, kTarget, 101)}, 1000);
+        CHECK_EQ(s.world.upperOf.at(kCasterUnit), 61);
+        CHECK_FALSE(v.animationOf(kCaster, 1001).has_value()); // not the whole body's
+        CHECK(v.animationKeepsWeapons(kCaster, 61, 1001) == false);
+    }
+    // Mounted, or a model without SpineLow: the whole body plays it, as any other kit animation.
+    s.world.upperOf.clear();
+    {
+        auto v = s.make();
+        v.setMounted([](std::uint64_t) { return true; });
+        step(v, s.world, {goCast(kCaster, kTarget, 101)}, 1000);
+        CHECK(s.world.upperOf.empty());
+        CHECK(v.animationOf(kCaster, 1001) == std::optional{std::pair{std::uint16_t{61}, false}});
+    }
+    s.world.upperMs.reset();
+    {
+        auto v = s.make();
+        step(v, s.world, {goCast(kCaster, kTarget, 101)}, 1000);
+        CHECK(v.animationOf(kCaster, 1001) == std::optional{std::pair{std::uint16_t{61}, false}});
+    }
 }

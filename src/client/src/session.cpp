@@ -779,6 +779,7 @@ void Session::objectGone(std::uint64_t guid) {
     // The client keeps a unit's attack target on the unit itself, so it goes with the object.
     m_attacks.erase(guid);
     m_attackHands.erase(guid); // the last swung hand lives on the unit too (T-0459)
+    m_swings.erase(guid);
     m_threatState.lists.erase(guid);
     // The quest-giver and taxi-node status live on the unit, as does its looter list (+0xC40/+0xC48).
     m_questGiverStatus.erase(guid);
@@ -1283,6 +1284,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_objects.clear(); // the server sends everything again after the worldport ack
     m_attacks.clear();
     m_attackHands.clear();
+    m_swings.clear();
     m_threatState.lists.clear();
     m_mirrorTimers = {};    // our player object goes too, and with it the timers (see objectGone)
     m_vehicleState.reset(); // per-object state and everything pending from the old map
@@ -1460,8 +1462,11 @@ void Session::attack(std::uint64_t target) {
         requestStandState(0);
     }
     send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
+    ++m_attackSwingsSent;
     stopAutoRepeat(true); // orig: 0x006E2610 after the swing
 }
+
+void Session::setSheathed(std::uint8_t state) { send(opcode::CMSG_SETSHEATHED, net::buildSetSheathed(state)); }
 
 void Session::stopAttack() {
     if (!attacking()) {
@@ -1600,6 +1605,7 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now
     m_attacks.insert_or_assign(swing->attacker, swing->target);
     // The client's melee animator picks a different animation for the off hand on hitInfo & 0x4.
     m_attackHands.insert_or_assign(swing->attacker, static_cast<std::uint8_t>(swing->hit(net::hit_flag::Offhand)));
+    ++m_swings[swing->attacker]; // orig: 0x00756800 draws the attacker's weapons before it looks at the hit
     if (swing->miss() && swing->damage == 0) {
         return; // a refused swing is not an event to draw
     }

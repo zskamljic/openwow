@@ -57,6 +57,7 @@ struct AnimationData {
     static constexpr std::uint32_t kRecordSize = 32;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kWeaponFlags = 8;   // +8: 4/0x10 sheathe, 0x20 draw (FUN_00738180)
     static constexpr std::uint32_t kFallback = 20;     // the client's +0x14 (0x007176F0)
     static constexpr std::uint32_t kBehaviorId = 24;   // +0x18: the tier-0 animation this one stands for
     static constexpr std::uint32_t kBehaviorTier = 28; // +0x1C: 0 ground, 3 flying (UNIT_FIELD_BYTES_1 byte 3)

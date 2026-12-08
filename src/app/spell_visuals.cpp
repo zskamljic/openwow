@@ -70,6 +70,7 @@ void DbVisualCatalog::readMissile(SpellVisualData& v, const db::RecordView& row)
     // the caster's weapons (0x00732400 / 0x00732100: thrown weapons and the like), not drawn by us yet.
     if (row.getUInt32(V::kHasMissile) != 0) {
         const auto effect = row.getUInt32(V::kMissileModel);
+        v.weaponMissile = row.getInt32(V::kMissileModel) == -1 || row.getInt32(V::kMissileModel) == -2;
         v.missileModel = effectModel(effect);
         if (const auto names = m_db.table<schema::SpellVisualEffectName>()) {
             if (const auto e = names->get().find(effect)) {
@@ -153,6 +154,7 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     }
     // orig: 0x007FE3E0
     using S = schema::Spell;
+    v.spellAttributes = spell->getUInt32(S::kAttributes);
     if (const auto vision = spell->getUInt32(S::kRequiredAuraVision); vision > 0) {
         v.auraVisionMask = static_cast<std::uint8_t>(1u << ((vision - 1u) & 31u));
     }
@@ -222,6 +224,7 @@ const SpellKitData* DbVisualCatalog::kitOf(std::uint32_t kitId) {
     }
     k.soundId = row->getUInt32(schema::SpellVisualKit::kSoundId);
     k.shakeId = row->getUInt32(schema::SpellVisualKit::kShakeId);
+    k.flags = row->getUInt32(schema::SpellVisualKit::kFlags);
     constexpr std::uint32_t kProcColor = 1;
     constexpr std::uint32_t kProcAlpha = 14;
     constexpr std::uint32_t kProcs = 4;
@@ -333,6 +336,10 @@ std::optional<ModelHost::SegmentHit> WorldModelHost::segmentHit(const glm::dvec3
     return SegmentHit{.fraction = fraction, .point = from + glm::dvec3(way * fraction)};
 }
 
+std::optional<std::uint32_t> WorldModelHost::playUnitUpperAnimation(std::uint32_t id, std::uint16_t animation) {
+    return m_world.playUnitUpperAnimation(id, animation);
+}
+
 void WorldModelHost::freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) {
     m_world.freezeUnitAnimation(id, on, atMs);
 }
@@ -407,7 +414,34 @@ void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost
         return;
     }
     if (k.animation) {
-        m_animations[guid] = {.id = *k.animation, .loop = held, .until = held ? 0 : now + kOneShotAnimationMs};
+        // orig: 0x0073B140 plays it with flag 0x20 for a kit flagged 0x100 or a spell with SPELL_ATTR0_DO_NOT_SHEATH.
+        const auto* v = spellId != 0 ? visual(spellId) : nullptr;
+        const bool keep = (k.flags & 0x100) != 0 || (v != nullptr && (v->spellAttributes & 0x40000) != 0);
+        // orig: CGUnit_C_PlayAnimation 0x007385C0 sends EmoteEat (0x3D) of an unmounted unit to its key bone's
+        // animation set (0x00738B84), so it eats from the waist up while the legs keep what they play, for the
+        // sequence's length. Not modelled: the other animations its split sends there (AnimationData_IsEmote but
+        // 0x45, 0x3E with movement flags 0x2200000, the combat and spell-cast cases, FUN_0071E400).
+        constexpr std::uint16_t kEmoteEat = 0x3D;
+        std::optional<std::uint32_t> upperMs;
+        if (*k.animation == kEmoteEat && !held && !(m_mounted && m_mounted(guid))) {
+            upperMs = world.playUnitUpperAnimation(unitOf(guid), kEmoteEat);
+        }
+        if (upperMs) {
+            m_animations[guid] = {
+                .id = kEmoteEat,
+                .loop = false,
+                .until = now + std::max(*upperMs, 1u),
+                .keepWeapons = keep,
+                .upper = true,
+            };
+        } else {
+            m_animations[guid] = {
+                .id = *k.animation,
+                .loop = held,
+                .until = held ? 0 : now + kOneShotAnimationMs,
+                .keepWeapons = keep,
+            };
+        }
     }
     if (!ready(k, world)) {
         m_waiting.push_back({.kit = &k, .guid = guid, .since = now, .held = held, .spellId = spellId, .key = key});
@@ -448,7 +482,7 @@ std::vector<std::uint32_t> SpellVisuals::playKit(const SpellKitData& k, std::uin
     }
     // orig: 0x0073A6C0, the kit player's vtable +0x100 call: the weapon effects when the unit's model takes them.
     // (A kit instance with flag 0x40000 keeps the weapons drawn; none of the kits played here has it.)
-    if (!k.weaponEffects.empty() && (!m_weaponHands || m_weaponHands(guid))) {
+    if (!k.weaponEffects.empty() && (!m_weaponHands || m_weaponHands(guid, world.unitAnimationBehavior(unit)))) {
         for (const auto& [attachment, model] : k.weaponEffects) {
             keep(world.attachModel(unit, attachment, model));
         }
@@ -543,6 +577,19 @@ std::optional<glm::dvec3> SpellVisuals::chestOf(std::uint64_t guid, ModelHost& w
 }
 
 void SpellVisuals::castStarted(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
+    // orig: FUN_00805330 -> Spell_C_PlayPrecastKit 0x007FA2E0 for every start (an instant's too): Attributes & 2 ->
+    // SetSheathState(2), a weapon missile -> SetSheathState(1); then the precast kit through 0x0073B140 (kind 4),
+    // which sets 2 again for a ranged spell.
+    if (const auto* v = m_sheathCall ? visual(e.spellId) : nullptr) {
+        const auto unit = unitOf(e.caster);
+        const auto behavior = unit != 0 ? world.unitAnimationBehavior(unit) : 0x1FAU;
+        if ((v->spellAttributes & 2) != 0) {
+            m_sheathCall(e.caster, 2, behavior);
+        }
+        if (v->weaponMissile) {
+            m_sheathCall(e.caster, 1, behavior);
+        }
+    }
     if (e.castTime == 0) {
         return; // an instant: its go follows in the same breath
     }
@@ -886,10 +933,16 @@ std::optional<std::pair<glm::vec3, std::uint8_t>> SpellVisuals::lightOverride(st
 
 std::optional<std::pair<std::uint16_t, bool>> SpellVisuals::animationOf(std::uint64_t guid, std::uint32_t now) const {
     const auto it = m_animations.find(guid);
-    if (it == m_animations.end() || (it->second.until != 0 && now >= it->second.until)) {
+    if (it == m_animations.end() || it->second.upper || (it->second.until != 0 && now >= it->second.until)) {
         return std::nullopt;
     }
     return std::pair{it->second.id, it->second.loop};
+}
+
+bool SpellVisuals::animationKeepsWeapons(std::uint64_t guid, std::uint16_t animation, std::uint32_t now) const {
+    const auto it = m_animations.find(guid);
+    return it != m_animations.end() && (it->second.until == 0 || now < it->second.until) &&
+           it->second.id == animation && it->second.keepWeapons;
 }
 
 void SpellVisuals::clear() {

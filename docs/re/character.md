@@ -263,15 +263,66 @@ is texture type 2.
   two-hander check runs only when `*(this+8)+8` bit 4 is clear: that is OBJECT_FIELD_TYPE's TYPEMASK_PLAYER
   (the same test picks `Player_ApplyVisibleItems` in 0x00730100 and the player-only `0x006E1290` call at the end of
   0x0072DBC0), so **a player's off hand is never hidden behind a two-hander**, a creature's is (T-0551;
-  `Equipment::player`). Still not
-  reimplemented: the off hand's state override while an unarmed or weaponless combat
-  animation plays (`0x00721ED0`: current animation against the lists at `0x0071D450`/`0x0071D590`, then
-  `0x00715D00`; `CGUnit_C_SetSheathState` applies the same override to the stored state); the ranged weapon put on
-  its sheath point by `0x00731F40` on a 2 → 1 change (it stays there until the next refresh of slot 17).
+  `Equipment::player`). The off hand's
+  state override while an unarmed or weaponless combat animation plays is in "The stored sheath state" below
+  (T-0601). Still not reimplemented: the ranged weapon put on its sheath point by `0x00731F40` on a 2 → 1 change (it
+  stays there until the next refresh of slot 17).
 - **openwow:** `LookResolver::visibleEquipment` reads the item entry of every visible slot, including 17, and
   `Look::sheathState` carries byte 0 (T-0076). `equipmentModels` places every case above as a fresh refresh
   leaves it (T-0550): tested with real Item.dbc rows in `tests/character_test.cpp` ("sheathed weapons hang on
   the client's points by sheathe type"), whose points all exist on `HumanMale.m2`.
+
+### The stored sheath state (T-0601)
+
+The client draws from its own `CGUnit_C +0x2D7` (byte `+0xB5C`; the old one in `+0x2D6`), not from the field.
+`CGUnit_C_SetSheathState 0x00736D30(state, animate, fromServer)` first passes the state through the override
+(`0x00721ED0`: the **current animation**, against the unarmed list 16/20/25/117/118 at `0x0071D450`, or the combat
+list at `0x0071D590` with an empty main hand; then `Unit_AdjustSheathForAnim 0x00715D00` by what the hands hold),
+stores it when it differs, and for the active player with fromServer 0 sends `CMSG_SETSHEATHED` (0x1E0). The
+refresh after it reads `+0x2D7` for the main hand and the ranged slot; only slot 1 at a state other than 2 goes
+through `0x00715D00` again (`0x0072DBC0`), which is idempotent, so the off hand differs from the stored state only
+when it is refreshed alone (an item change) while an override animation plays.
+
+The current animation (`CGUnit_C_CurrentAnimation 0x00717260`, inlined) is the animation on the unit's **key bone**
+(`+0xB84`, 4 = SpineLow for characters), else on bone 0: `CGUnit_C_PlayAnimation 0x007385C0` can play an animation
+on the upper body alone. EmoteEat (0x3D) of an unmounted unit always goes there (`0x00738B84`): the potion's eating
+plays from the waist up while the legs keep ReadyUnarmed/AttackUnarmed, for the sequence's length (2.6 s), and the
+key bone reads -1 again when it ends (the end callback `0x0073BBD0` with the key bone runs `0x00737BD0`).
+
+Who calls SetSheathState (state; all animate 1, fromServer 0 unless said):
+- the field callback `CGUnit_C_OnSheathStateChanged 0x00737AA0` (field byte, fromServer 1);
+- `FUN_00738180`, the last call of every PlayAnimation start (`keepWeapons` = flags & 0x20): over the current
+  animation's AnimationData row: WeaponFlags 4 → 0 unless kept; at stored 2: (a remote unit: 2, no-op) unless the
+  animation is 0x69/0x6A/0x70 or a ranged behaviour (`0x0071D2E0`), 0x10 → 0, 0x20 → 1; casting (`+0xA60`): 0 unless
+  the spell has SPELL_ATTR0_DO_NOT_SHEATH 0x40000, and nothing else; a melee target (`+0xA20/+0xA24`) and a combat
+  animation (`0x0071D590`, ReadyUnarmed 25 not among them) → 1; 0x10 → 0 unless kept, 0x20 → 1; a melee target → 1;
+  another unit whose stored state differs from its field → the field; (aura-state kits, `+0xA30 0x10000`);
+- `NetClient_HandleCombat 0x00756800` on SMSG_ATTACKERSTATEUPDATE when the attacker's `+0xB5C` is not 1 → 1, then
+  `CGUnit_C_PlayMeleeSwingAnimation 0x00755130` → PlayAnimation → `FUN_00738180` in the same frame;
+- `SendAttackSwing 0x006E2610` → 1 after CMSG_ATTACKSWING; the kit's weapon effects `0x0073A6C0` → 0 (before the
+  kit's animation `0x0073B140`; fromServer 0, so **our own sends CMSG_SETSHEATHED**); the precast kit `0x007FA2E0`
+  and `0x0073B140` → 2 for a spell with Attributes & 2; `DoTextEmote 0x006DD9E0` → 0; `OnStandStateChanged
+  0x0073F060` → 0; the fishing bobber `0x0073A520` → 1; `OnModelAnimationEnd 0x0073BBD0` → `+0x2D6` after an emote
+  chain (`+0xA38 & 0x8000`, set only by `0x0073ADC0`); ToggleSheath `0x006E23A0`.
+
+A shield-only warrior's potion mid-fight (live, 2026-12-08, `.re-cache/t0601/orig7.txt`, Owshield auto-attacking a
+training dummy, `.cast 439` three times): the kit sheathe's 0 is overridden to 1 (the current animation is 16 or
+25); EmoteEat's start stores 0; every start and swing under the emote stores 0 again (the key bone reads 61, flags
+0x10, no override); 0.4 s after the emote ends, the next ReadyUnarmed start's 0 is overridden to 1. The shield sits
+on the back for the ~3 s of the emote, then is in hand again.
+
+**openwow** (`ObjectPresenter::applySheath/setSheathState/driveSheath`, `world::sheathAnimOverride`,
+`adjustSheathForAnimation`, `animationSheathState`): per unit the stored state, primed from the field at first
+sight; a field change, the kit sheathe, each swing (`swingsOf`, our `attackSwingsSent`) and each animation start
+(`UnitAnimator::starts`, counted for the upper body's too) go through the client's paths; a change swaps the held
+items in place (`World::setUnitAttachments`) and our own change sends CMSG_SETSHEATHED. The upper body:
+`UnitAnimator::playUpper` / `M2Renderer::playUnitUpperAnimation` (bones under key bone 4 on their own sequence,
+`BoneLayer`), started by `SpellVisuals::startKit` for EmoteEat; `unitAnimationBehavior` and `unitAnimationStart`
+read the key bone's animation. Not modelled: openwow's swing animations run on the presenter's clock, so a swing's
+start under the emote is read when the swing comes in; the upper body's cross-fade; the other animations
+PlayAnimation splits (filed as a task); stand state, text emotes, precast kits, the fishing bobber, emote chains and
+ToggleSheath as SetSheathState callers. Live comparison: the same sequence for all three potions (log
+`.agentwork/log/2026-12-02-1244-claude-opus-5.5-T-0601.md`).
 
 Verified against the original's character select (Owbot): the rogue starting gear (shirt 9906, legs 9913,
 feet 9915, daggers 6442 in both hands), and with a hood (15339), shoulders (20715) and a cape (23061) added

@@ -217,6 +217,10 @@ public:
     const CharacterLibrary* characters() const { return m_characters.get(); }
     // Spawns a unit with `look` (CharacterLibrary::character / creature); 0 if its model fails.
     std::uint32_t addUnit(const CharacterLook& look);
+    // Replaces what addUnit hung on the unit's attachment points from its look (helm, shoulders, weapons, quiver) with
+    // `items`, keeping the model: a weapon refresh changes the client's own model the same way (0x0072DBC0 detaches
+    // and attaches, 0x004EACD0). The item models are read on the spot.
+    void setUnitAttachments(std::uint32_t id, std::span<const ItemModel> items);
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, float orientation, float scale = 1.0f);
     void setUnitTransform(std::uint32_t id, const glm::dvec3& position, const glm::quat& rotation, float scale = 1.0f);
     void removeUnit(std::uint32_t id);
@@ -230,6 +234,8 @@ public:
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
     // A unit's behaviour tier for the animation mapping (UNIT_FIELD_BYTES_1 byte 3; M2Renderer::setUnitAnimationTier).
     void setUnitAnimationTier(std::uint32_t id, std::uint8_t tier);
+    // M2Renderer::playUnitUpperAnimation.
+    std::optional<std::uint32_t> playUnitUpperAnimation(std::uint32_t id, std::uint16_t animationId);
     // The minimap indoors (WmoRenderer::indoorMinimap, T-0528): the WMO tiles around `player` when it stands in an
     // interior group; false outdoors.
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
@@ -240,6 +246,15 @@ public:
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
     bool unitAnimationFinished(std::uint32_t id) const;          // M2Renderer::unitAnimationFinished
     std::uint32_t unitAnimationBehavior(std::uint32_t id) const; // M2Renderer::unitAnimationBehavior
+    // What FUN_00738180 reads once a unit's animation has started (M2Renderer::unitAnimationStart).
+    struct UnitAnimationStart {
+        std::uint32_t starts = 0;                 // UnitAnimator::starts: changes with each start
+        std::int32_t animation = -1;              // the key bone's animation (-1: no model or none yet)
+        bool upper = false;                       // ... the upper body's (UnitAnimator::playUpper), not the whole
+        std::uint32_t behavior = 0x1FA;           // its AnimationData BehaviorID (kNoBehavior without a row)
+        std::optional<std::uint32_t> weaponFlags; // its AnimationData WeaponFlags (+8); nullopt without a row
+    };
+    [[nodiscard]] UnitAnimationStart unitAnimationStart(std::uint32_t id) const;
     void freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs = std::nullopt); // M2Renderer's
     // A spell kit's CharProc 6 (orig: 0x007FA450 -> 0x007EE300 into 0x00D38B50/51, read by DayNight_UpdateLight
     // 0x007F3230): the fog, ambient, direct and sun colours each faded towards `color` by `weight` (0..255, as
@@ -399,6 +414,8 @@ private:
     void addTile(int tx, int ty, formats::AdtFile& adt, TileAssets& assets, TerrainMesh* terrain,
                  std::vector<DetailChunk>* details);
     void removeTile(int key);
+    // addUnit's and setUnitAttachments' look items on the unit's points; their ids go to m_lookAttachments.
+    void attachLookItems(std::uint32_t id, std::span<const ItemModel> items, gx::Uploader& uploader);
     // What a map entity at `start` is lit by: an interior WMO group's colour above the terrain, else nullopt
     // (the scene's light). Shared by linkMapEntity (game objects) and the WMO doodad placement pass.
     [[nodiscard]] std::optional<ModelLight> entityLightAt(const glm::dvec3& start, double depth) const;
@@ -451,6 +468,7 @@ private:
     };
     std::unordered_map<std::uint32_t, EntityLink> m_entityLinks; // linkMapEntity, by unit id
     std::unordered_map<std::uint32_t, UnitShape> m_unitShapes;   // addUnit's look.collision, by unit id
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> m_lookAttachments; // attachLookItems' ids, by unit
 
     // Streaming state.
     std::string m_mapDirectory;

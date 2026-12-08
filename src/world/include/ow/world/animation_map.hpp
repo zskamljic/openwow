@@ -33,9 +33,12 @@ public:
     // The animation's AnimationData BehaviorID (+0x18), kNoBehavior (0x1FA) without a row (orig:
     // AnimationData_BehaviorId 0x007176B0); an empty map answers the animation itself.
     [[nodiscard]] std::uint32_t behaviorId(std::uint32_t animation) const;
+    // The animation's AnimationData WeaponFlags (+8), which FUN_00738180 reads to sheathe or draw the weapons; nullopt
+    // without a row (also with no table).
+    [[nodiscard]] std::optional<std::uint32_t> weaponFlags(std::uint32_t animation) const;
 
     struct Row {
-        std::uint32_t id = 0, fallback = 0, behaviorId = 0, behaviorTier = 0;
+        std::uint32_t id = 0, fallback = 0, behaviorId = 0, behaviorTier = 0, weaponFlags = 0;
     };
     // For tests: the rows in table order.
     explicit AnimationMap(std::vector<Row> rows) : m_rows(std::move(rows)) {}

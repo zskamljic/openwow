@@ -846,3 +846,28 @@ TEST_CASE("m2: blended sort is a strict weak order with non-finite keys") {
     CHECK(mixed[1].key == 2.0f);
     CHECK(std::isnan(mixed[2].key));
 }
+
+TEST_CASE("m2: a bone layer animates its root and the bones under it on its own sequence") {
+    using namespace ow::world;
+    // Root (0) -> spine (1) -> arm (2), and a leg (3) under the root: each translates +z by its sequence's index.
+    M2Model m;
+    m.sequences.resize(2);
+    m.sequences[0].duration = m.sequences[1].duration = 1000;
+    M2Bone bone;
+    bone.translation.interpolation = 0;
+    bone.translation.sequences = {
+        {.times = {0}, .values = {M2Vec3{0, 0, 0}}},
+        {.times = {0}, .values = {M2Vec3{0, 0, 1}}},
+    };
+    m.bones = {bone, bone, bone, bone};
+    m.bones[1].parent = 0;
+    m.bones[2].parent = 1;
+    m.bones[3].parent = 0;
+    std::array<glm::mat4, 4> out{};
+    const BoneLayer upper{.time = {.sequence = 1, .time = 0, .global = 0}, .root = 1};
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, nullptr, {}, &upper);
+    CHECK(glm::vec3(out[0][3]).z == doctest::Approx(0.0f)); // the root keeps sequence 0
+    CHECK(glm::vec3(out[1][3]).z == doctest::Approx(1.0f)); // the layer's root
+    CHECK(glm::vec3(out[2][3]).z == doctest::Approx(2.0f)); // under it, on top of its parent's +1
+    CHECK(glm::vec3(out[3][3]).z == doctest::Approx(0.0f)); // the leg keeps sequence 0
+}

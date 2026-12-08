@@ -310,7 +310,8 @@ void CharacterLibrary::applyHairGeosets(GeosetSelection& geosets, const Characte
 
 // Worn items (equipment.hpp): textures over the skin, geosets, cape.
 void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
-                             bool baked, CharacterLook& look, GeosetSelection& geosets) const {
+                             std::optional<std::uint8_t> offHandSheathState, bool baked, CharacterLook& look,
+                             GeosetSelection& geosets) const {
     std::array<std::optional<ItemDisplay>, kComponentSlots> items;
     Dressed dressed;
     dressed.baked = baked;
@@ -326,7 +327,8 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     }
     // Weapons hang on the hands, the quiver on the back (no body component slot).
     const HeldDisplays held = heldDisplays(m_itemDisplay, equipment);
-    const HeldItems hands = held.items(equipment, sheathState);
+    HeldItems hands = held.items(equipment, sheathState);
+    hands.offHandSheathState = offHandSheathState;
     if (const auto race = m_races.find(a.race)) {
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
         // orig: 0x004F24D0 sets component flag 0x10 from the race's flag 0x2 (Tauren, Troll, Draenei).
@@ -350,9 +352,9 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     look.cape = capeTexture(dressed);
 }
 
-std::expected<CharacterLook, std::string> CharacterLibrary::buildCharacter(const CharacterAppearance& a,
-                                                                           const Equipment& equipment,
-                                                                           std::uint8_t sheathState, bool baked) const {
+std::expected<CharacterLook, std::string>
+CharacterLibrary::buildCharacter(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
+                                 std::optional<std::uint8_t> offHandSheathState, bool baked) const {
     auto model = raceModel(a.race, a.gender);
     if (!model) {
         return std::unexpected(model.error());
@@ -365,15 +367,16 @@ std::expected<CharacterLook, std::string> CharacterLibrary::buildCharacter(const
     }
     GeosetSelection geosets = GeosetSelection::naked();
     applyHairGeosets(geosets, a);
-    dress(a, equipment, sheathState, baked, look, geosets);
+    dress(a, equipment, sheathState, offHandSheathState, baked, look, geosets);
 
     look.geosets = geosets;
     return look;
 }
 
 std::expected<CharacterLook, std::string>
-CharacterLibrary::character(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState) const {
-    return buildCharacter(a, equipment, sheathState, false);
+CharacterLibrary::character(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
+                            std::optional<std::uint8_t> offHandSheathState) const {
+    return buildCharacter(a, equipment, sheathState, offHandSheathState, false);
 }
 
 std::expected<CharacterLook, std::string>
@@ -421,7 +424,7 @@ CharacterLibrary::creature(std::uint32_t displayId, const Equipment& virtualWeap
         }
         const auto bake = extra->getString(CreatureDisplayInfoExtra::kBakeName);
         const bool baked = !bake.empty();
-        auto base = buildCharacter(a, npcEquipment, sheathState, baked);
+        auto base = buildCharacter(a, npcEquipment, sheathState, std::nullopt, baked);
         if (!base) {
             return std::unexpected(base.error());
         }

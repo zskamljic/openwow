@@ -314,7 +314,8 @@ std::optional<std::string> LookResolver::bonesModel(std::uint8_t race, std::uint
 std::expected<world::CharacterLook, std::string> LookResolver::resolve(const Look& look,
                                                                        const world::CharacterLibrary& library) {
     switch (look.kind) {
-    case Look::Kind::Character: return library.character(look.character, look.equipment, look.sheathState);
+    case Look::Kind::Character:
+        return library.character(look.character, look.equipment, look.sheathState, look.offHandSheathState);
     case Look::Kind::Creature: return library.creature(look.displayId, look.equipment, look.sheathState);
     case Look::Kind::Model: { // its textures come with the model
         world::CharacterLook model;

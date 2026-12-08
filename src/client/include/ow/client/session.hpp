@@ -912,6 +912,17 @@ public:
         const auto it = m_attackHands.find(attacker);
         return it == m_attackHands.end() ? std::nullopt : std::optional<bool>{it->second != 0};
     }
+    // How many SMSG_ATTACKERSTATEUPDATEs named `attacker` (NetClient_HandleCombat 0x00756800 draws the attacker's
+    // weapons on each: CGUnit_C_SetSheathState(1) unless they are), refused swings included.
+    std::uint32_t swingsOf(std::uint64_t attacker) const {
+        const auto it = m_swings.find(attacker);
+        return it == m_swings.end() ? 0 : it->second;
+    }
+    // How many CMSG_ATTACKSWINGs we sent (ClientServices_SendAttackSwing 0x006E2610 then draws our weapons).
+    std::uint32_t attackSwingsSent() const { return m_attackSwingsSent; }
+    // CMSG_SETSHEATHED with the sheath state our unit stored (CGUnit_C_SetSheathState 0x00736D30, not from the
+    // server's field).
+    void setSheathed(std::uint8_t state);
 
     struct ThreatList {
         std::uint64_t highest = 0;
@@ -1314,6 +1325,8 @@ private:
     // attacker -> the hand of its last reported swing (hitInfo & 0x4), for the swing animation.
     std::flat_map<std::uint64_t, std::uint8_t>
         m_attackHands; // 0 main hand, 1 off hand (flat_map's vector<bool> has proxy refs)
+    std::flat_map<std::uint64_t, std::uint32_t> m_swings; // swingsOf
+    std::uint32_t m_attackSwingsSent = 0;                 // attackSwingsSent
     ThreatState m_threatState;
     std::vector<net::Emote> m_emotes;
     std::vector<CombatEvent> m_combatEvents;

@@ -237,6 +237,7 @@ inline constexpr std::uint32_t SMSG_STOP_MIRROR_TIMER = 0x1DB;
 inline constexpr std::uint32_t CMSG_PING = 0x1DC;
 inline constexpr std::uint32_t SMSG_PONG = 0x1DD;
 inline constexpr std::uint32_t SMSG_CLEAR_COOLDOWN = 0x1DE;
+inline constexpr std::uint32_t CMSG_SETSHEATHED = 0x1E0;              // u32 state (CGUnit_C_SetSheathState 0x00736D30)
 inline constexpr std::uint32_t SMSG_SPELL_DELAYED = 0x1E2;            // a cast pushed back (FUN_00801B80)
 inline constexpr std::uint32_t SMSG_ITEM_ENCHANT_TIME_UPDATE = 0x1EB; // guid item, u32 slot, u32 seconds, guid player
 inline constexpr std::uint32_t SMSG_AUTH_CHALLENGE = 0x1EC;

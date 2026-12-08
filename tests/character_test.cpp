@@ -262,7 +262,7 @@ struct Hung {
 
 // The weapons and shields hung on a human male, in the order equipmentModels adds them.
 std::vector<Hung> weaponsOf(const CharacterLibrary& lib, const Equipment& e, std::uint8_t sheathState) {
-    const auto look = lib.character({.race = 1, .gender = 0}, e, sheathState);
+    const auto look = lib.character({.race = 1, .gender = 0}, e, sheathState, std::nullopt);
     REQUIRE_MESSAGE(look.has_value(), (look ? "" : look.error()));
     std::vector<Hung> out;
     for (const auto& item : look->attachments) {

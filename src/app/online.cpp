@@ -441,6 +441,7 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
     // The mount stays: only the rider's model is new (orig: the display callback 0x0073E410 rebuilds the unit's own
     // model, 0x00740450 is not called).
     const MountRig mount = shown.mount;
+    const UnitSheath sheath = shown.sheath; // the unit's stored state (+0x2D7), not its model's
     shown = Shown{
         .look = std::move(look),
         .valuesVersion = o.valuesVersion(),
@@ -459,6 +460,7 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
         .vehicleSeatParent = 0,
         .vehicleSeatAnimation = 0xFFFF,
         .mount = mount,
+        .sheath = sheath,
     };
     shown.mount.riderChanged();
     // A WMO (a transport's) is placed by sync() once its first pose is known.
@@ -476,7 +478,7 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
     }
 }
 
-bool ObjectPresenter::kitSheathe(std::uint64_t guid) {
+bool ObjectPresenter::kitSheathe(std::uint64_t guid, std::uint32_t behavior) {
     // The model's CreatureModelData flag 0x10 (0x00717A20's row): only creature displays have it (3.3.5a: 39 models,
     // none a character's; DemonForm the one with flag 4 too, and it is drawn as a creature look).
     const auto shown = m_shown.find(guid);
@@ -487,25 +489,162 @@ bool ObjectPresenter::kitSheathe(std::uint64_t guid) {
     if (look != nullptr && look->kind == Look::Kind::Creature && (m_looks.modelFlags(look->displayId) & 0x10) != 0) {
         return false;
     }
-    m_kitSheathe.insert(guid);
+    m_kitSheathe[guid] = behavior;
     return true;
 }
 
-bool ObjectPresenter::applyKitSheath(const object::Object& o, Look& look) {
+void ObjectPresenter::setSheathState(UnitSheath& sheath, std::uint8_t state, const world::Equipment& equipment,
+                                     std::uint32_t behavior) {
+    // orig: 0x00736D30: the main hand is the visible-item record of slot 0 (vtable +0x12C).
+    const bool mainHand = equipment.inventoryType(world::EquipmentSlot::MainHand) != 0;
+    if (world::sheathAnimOverride(behavior, mainHand)) {
+        const auto asked = state;
+        state = world::adjustSheathForAnimation(state, equipment);
+        log::debug("sheath: {} stored as {} during animation {}", asked, state, behavior);
+    }
+    // Stored only when it differs (and, not modelled, unless state 2 is refused by the unit's +8 bit 4 or its
+    // shapeshift form's flag 8, or the vehicle's flag 0x10000000 refuses a local change). The refresh it starts
+    // (0x00736B60 or the animated 0x00731F40) refreshes slot 1 through the same override, which gives the same state
+    // (0x00715D00 is idempotent).
+    if (state == sheath.state) {
+        return;
+    }
+    sheath.state = state;
+    sheath.offHand = state;
+}
+
+void ObjectPresenter::applySheath(const object::Object& o, UnitSheath& sheath, bool first, Look& look,
+                                  std::uint32_t behavior, bool activePlayer) {
     const auto bytes2 = o.u32(net::uf::UNIT_FIELD_BYTES_2);
-    if (m_kitSheathe.erase(o.guid()) != 0) {
-        m_kitSheathed[o.guid()] = bytes2;
+    const auto field = static_cast<std::uint8_t>(bytes2 & 0xFF);
+    const auto offHandEntry = look.itemEntries[std::to_underlying(world::EquipmentSlot::OffHand)];
+    const auto kit = m_kitSheathe.find(o.guid());
+    if (first) {
+        // orig: CGUnit_C_Ctor 0x0073F660 copies the field's byte 0 into +0x2D6/+0x2D7, with no override.
+        sheath = {.bytes2 = bytes2, .state = field, .offHand = field, .offHandEntry = offHandEntry};
+    } else if (bytes2 != sheath.bytes2) {
+        // orig: CGUnit_C_OnSheathStateChanged 0x00737AA0 -> 0x00736D30(byte 0, animate, fromServer).
+        sheath.bytes2 = bytes2;
+        setSheathState(sheath, field, look.equipment, behavior);
     }
-    const auto it = m_kitSheathed.find(o.guid());
-    if (it == m_kitSheathed.end()) {
-        return false;
+    if (kit != m_kitSheathe.end()) {
+        const auto old = sheath.state;
+        setSheathState(sheath, 0, look.equipment, kit->second); // orig: 0x0073A6C0 -> 0x00736D30(0, 1, 0)
+        if (activePlayer && sheath.state != old && m_session != nullptr) {
+            m_session->setSheathed(sheath.state); // fromServer 0: the active player tells the server
+        }
+        m_kitSheathe.erase(kit);
     }
-    if (it->second != bytes2) { // the server's sheath again (its field callback 0x00737AA0)
-        m_kitSheathed.erase(it);
-        return false;
+    if (offHandEntry != sheath.offHandEntry) {
+        // orig: Player_ApplyVisibleItem 0x006E08C0 -> Player_RefreshWeaponSlot 0x0072DBC0(1): the off hand alone,
+        // through the override while it holds (the main hand and the ranged slot read +0x2D7 as it is).
+        sheath.offHandEntry = offHandEntry;
+        const bool mainHand = look.equipment.inventoryType(world::EquipmentSlot::MainHand) != 0;
+        sheath.offHand = world::sheathAnimOverride(behavior, mainHand)
+                             ? world::adjustSheathForAnimation(sheath.state, look.equipment)
+                             : sheath.state;
     }
-    look.sheathState = 0;
-    return true;
+    lookSheath(sheath, look);
+}
+
+bool ObjectPresenter::mounted(std::uint64_t guid) const {
+    const auto* o = m_session != nullptr ? m_session->objects().find(guid) : nullptr;
+    return o != nullptr && o->u32(net::uf::UNIT_FIELD_MOUNTDISPLAYID) != 0;
+}
+
+void ObjectPresenter::lookSheath(const UnitSheath& sheath, Look& look) {
+    look.sheathState = sheath.state;
+    look.offHandSheathState = sheath.offHand != sheath.state ? std::optional(sheath.offHand) : std::nullopt;
+}
+
+// orig: FUN_00738180, run at the end of CGUnit_C_PlayAnimation 0x007385C0 over the key bone's animation.
+std::optional<std::uint8_t> ObjectPresenter::sheathAfterPlay(const object::Object& o,
+                                                             const world::World::UnitAnimationStart& start,
+                                                             std::uint8_t stored, bool activePlayer) const {
+    const auto* cast = m_session->spells().castOf(o.guid());
+    std::optional<std::uint32_t> attributes;
+    if (cast != nullptr) {
+        if (const auto spells = m_db->table<db::schema::Spell>()) {
+            if (const auto row = spells->get().find(cast->spellId)) {
+                attributes = row->getUInt32(db::schema::Spell::kAttributes);
+            }
+        }
+    }
+    return world::animationSheathState({
+        .animation = start.animation,
+        .behavior = start.behavior,
+        .weaponFlags = start.weaponFlags,
+        // PlayAnimation's flag 0x20 for a kit's animation (0x0073B140: kit +0x94 & 0x100 or the spell's attribute
+        // 0x40000) while it plays; a start of anything else under it reads as a plain PlayAnimation.
+        .keepWeapons =
+            m_spells.animationKeepsWeapons(o.guid(), static_cast<std::uint16_t>(start.animation), m_session->now()),
+        .stored = stored,
+        .activePlayer = activePlayer,
+        .casting = cast != nullptr,
+        .castAttributes = attributes,
+        .meleeTarget = m_session->attackTargetOf(o.guid()) != 0,
+        .field = static_cast<std::uint8_t>(o.u32(net::uf::UNIT_FIELD_BYTES_2) & 0xFF),
+    });
+}
+
+void ObjectPresenter::driveSheath(const object::Object& o, UnitSheath& sheath, Look& look, std::uint32_t unit,
+                                  world::World& world, bool activePlayer) {
+    if (m_session == nullptr || unit == 0 || look.kind == Look::Kind::None || world.characters() == nullptr) {
+        return;
+    }
+    const auto start = world.unitAnimationStart(unit);
+    const auto swings = m_session->swingsOf(o.guid()) + (activePlayer ? m_session->attackSwingsSent() : 0);
+    if (!sheath.primed) { // what happened before the model was driven is already in the stored state
+        sheath = {
+            .bytes2 = sheath.bytes2,
+            .state = sheath.state,
+            .offHand = sheath.offHand,
+            .offHandEntry = sheath.offHandEntry,
+            .primed = true,
+            .swings = swings,
+            .animationStarts = start.starts,
+        };
+        return;
+    }
+    const auto before = std::pair{sheath.state, sheath.offHand};
+    const auto set = [&](std::uint8_t state) {
+        const auto old = sheath.state;
+        setSheathState(sheath, state, look.equipment, start.behavior);
+        if (activePlayer && sheath.state != old) {
+            m_session->setSheathed(sheath.state); // orig: 0x00736D30, fromServer 0 on the active player
+        }
+    };
+    const auto afterPlay = [&] { return sheathAfterPlay(o, start, sheath.state, activePlayer); };
+    if (swings != sheath.swings) {
+        sheath.swings = swings;
+        if (sheath.state != 1) {
+            log::debug("sheath {:x}: a swing stores 1", o.guid());
+            set(1);
+        }
+        // orig: NetClient_HandleCombat 0x00756800 then plays the swing (CGUnit_C_PlayMeleeSwingAnimation 0x00755130 ->
+        // PlayAnimation), whose end reads the key bone: under the upper body's emote, the emote's flags. openwow plays
+        // its swings on its own clock (ObjectPresenter::swing), so that start is read here only while the upper body
+        // holds the key bone; otherwise the swing animation itself (a combat one, on a melee target) keeps the 1.
+        if (start.upper) {
+            if (const auto state = afterPlay()) {
+                log::debug("sheath {:x}: the swing under animation {} stores {}", o.guid(), start.animation, *state);
+                set(*state);
+            }
+        }
+    }
+    if (start.starts != sheath.animationStarts) {
+        sheath.animationStarts = start.starts;
+        if (const auto state = afterPlay()) {
+            log::debug("sheath {:x}: animation {} (behavior {}) stores {}", o.guid(), start.animation, start.behavior,
+                       *state);
+            set(*state);
+        }
+    }
+    if (std::pair{sheath.state, sheath.offHand} == before) {
+        return;
+    }
+    lookSheath(sheath, look);
+    reattach(unit, look, world);
 }
 
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
@@ -527,6 +666,35 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
     forgetUnseen(world);
 }
 
+void ObjectPresenter::updateLook(const object::Object& o, Shown& shown, bool inserted, bool isUnit,
+                                 world::World& world) {
+    shown.valuesVersion = o.valuesVersion();
+    const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
+    auto look = m_session != nullptr ? m_looks.of(o, item) : m_looks.of(o);
+    if (!inserted) {
+        LookResolver::keepAppliedItems(look, shown.look);
+    }
+    if (isUnit) {
+        const auto behavior = shown.unit != 0 ? world.unitAnimationBehavior(shown.unit) : world::kNoBehavior;
+        applySheath(o, shown.sheath, inserted, look, behavior, false);
+    }
+    if (inserted || !LookResolver::sameButSheath(look, shown.look)) {
+        relook(o, shown, std::move(look), world);
+    } else if (look != shown.look) { // only the stored sheath state: swap the held items (0x0072DBC0)
+        shown.look = std::move(look);
+        reattach(shown.unit, shown.look, world);
+    }
+}
+
+void ObjectPresenter::reattach(std::uint32_t unit, const Look& look, world::World& world) {
+    if (unit == 0) {
+        return;
+    }
+    if (auto resolved = LookResolver::resolve(look, *world.characters())) {
+        world.setUnitAttachments(unit, resolved->attachments);
+    }
+}
+
 void ObjectPresenter::syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked,
                                  std::optional<bool> offhand) {
     const bool isUnit = object::isUnit(o);
@@ -540,19 +708,13 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     shown.seen = true;
     // The look is read from the update fields, so only after they changed (or a kit put the weapons away).
     if (inserted || shown.valuesVersion != o.valuesVersion() || m_kitSheathe.contains(o.guid())) {
-        shown.valuesVersion = o.valuesVersion();
-        const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
-        auto look = m_session != nullptr ? m_looks.of(o, item) : m_looks.of(o);
-        applyKitSheath(o, look);
-        if (!inserted) {
-            LookResolver::keepAppliedItems(look, shown.look);
-        }
-        if (inserted || look != shown.look) {
-            relook(o, shown, std::move(look), world);
-        }
+        updateLook(o, shown, inserted, isUnit, world);
     }
     if (!takeLoadedModel(shown, world)) {
         return;
+    }
+    if (isUnit && shown.ticket == 0) {
+        driveSheath(o, shown.sheath, shown.look, shown.unit, world, false);
     }
     if (isUnit) {
         shown.mount.setDisplay(
@@ -629,6 +791,20 @@ void ObjectPresenter::placeVehicleSeat(const object::Object& o, Shown& shown, wo
     }
 }
 
+void ObjectPresenter::requestSelfModel(world::World& world) {
+    if (m_self.ticket != 0) {
+        world.cancelUnit(m_self.ticket);
+        m_self.ticket = 0;
+    }
+    if (auto resolved = LookResolver::resolve(m_self.look, *world.characters())) {
+        m_self.scale = resolved->scale;
+        m_self.collision = resolved->collision;
+        m_self.ticket = world.requestUnit(std::move(*resolved));
+    } else {
+        log::debug("our unit: {}", resolved.error());
+    }
+}
+
 std::optional<ObjectPresenter::SelfModel> ObjectPresenter::syncSelf(const object::Object& self, world::World& world,
                                                                     const Look& built) {
     if (world.characters() == nullptr) {
@@ -646,31 +822,25 @@ std::optional<ObjectPresenter::SelfModel> ObjectPresenter::syncSelf(const object
         m_self.valuesVersion = self.valuesVersion();
         const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
         auto look = m_session != nullptr ? m_looks.of(self, item) : m_looks.of(self);
-        applyKitSheath(self, look);
-        bool same = false;
-        if (first) {
-            same = LookResolver::drawsAsBuilt(look, built);
-        } else {
+        if (!first) {
             LookResolver::keepAppliedItems(look, m_self.look);
-            same = look == m_self.look;
         }
-        const bool load = !same && look.kind != Look::Kind::None;
+        const auto behavior = m_selfUnit != 0 ? world.unitAnimationBehavior(m_selfUnit) : world::kNoBehavior;
+        applySheath(self, m_self.sheath, first, look, behavior, true);
+        const bool same = first ? LookResolver::drawsAsBuilt(look, built) : look == m_self.look;
+        const bool held =
+            !first && !same && m_selfUnit != 0 && m_self.ticket == 0 && LookResolver::sameButSheath(look, m_self.look);
+        if (held) { // only the stored sheath state: swap the held items on our unit (0x0072DBC0)
+            reattach(m_selfUnit, look, world);
+        }
+        const bool load = !same && !held && look.kind != Look::Kind::None;
         m_self.look = std::move(look);
         if (load) {
-            if (m_self.ticket != 0) {
-                world.cancelUnit(m_self.ticket);
-                m_self.ticket = 0;
-            }
-            if (auto resolved = LookResolver::resolve(m_self.look, *world.characters())) {
-                m_self.scale = resolved->scale;
-                m_self.collision = resolved->collision;
-                m_self.ticket = world.requestUnit(std::move(*resolved));
-            } else {
-                log::debug("our unit: {}", resolved.error());
-            }
+            requestSelfModel(world);
         }
     }
     if (m_self.ticket == 0) {
+        driveSheath(self, m_self.sheath, m_self.look, m_selfUnit, world, true);
         return std::nullopt;
     }
     const auto unit = world.takeUnit(m_self.ticket);
