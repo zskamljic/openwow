@@ -1114,6 +1114,28 @@ int getLocale(lua_State* L) {
 // GetBindingKey("COMMAND"[, mode]) (orig: 0x0055E9B0): every key bound to the command, one result each, in the
 // order the binding list holds them (0x0055E750 walks it for the n-th match). `mode` 1-4 picks a binding set
 // (default 4, the current one); we keep the current set only, so every mode answers from it.
+int getFramerate(lua_State* L) {
+    lua_pushnumber(L, 60.0);
+    return 1;
+}
+int getBindingAction(lua_State* L) {
+    checkString(L, 1, R"(Usage: GetBindingAction("KEY"[, checkOverride][, mode]))");
+    const Bindings* bindings = owner(L).environment().bindings;
+    if (bindings == nullptr) {
+        return 0;
+    }
+    const auto* cmd = bindings->commandFor(lua_tostring(L, 1));
+    if (cmd != nullptr) {
+        lua::pushString(L, cmd->name);
+        return 1;
+    }
+    return 0;
+}
+int getAddOnMemoryUsage(lua_State* L) {
+    lua_pushnumber(L, 0.0);
+    return 1;
+}
+int updateAddOnMemoryUsage(lua_State* /*L*/) { return 0; }
 int getBindingKey(lua_State* L) {
     checkString(L, 1, R"(Usage: GetBindingKey("COMMAND"[, mode]))");
     const Bindings* bindings = owner(L).environment().bindings;
@@ -1848,6 +1870,10 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "IsControlKeyDown", .func = returnNil},
     {.name = "IsAltKeyDown", .func = returnNil},
     {.name = "GetModifiedClick", .func = getModifiedClick},
+    {.name = "GetFramerate", .func = getFramerate},
+    {.name = "GetBindingAction", .func = getBindingAction},
+    {.name = "GetAddOnMemoryUsage", .func = getAddOnMemoryUsage},
+    {.name = "UpdateAddOnMemoryUsage", .func = updateAddOnMemoryUsage},
     {.name = "GetBindingKey", .func = getBindingKey},
     {.name = "LoadAddOn", .func = loadAddOn},
     {.name = "IsAddOnLoaded", .func = isAddOnLoaded},
