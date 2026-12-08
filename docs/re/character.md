@@ -119,9 +119,37 @@ A real row: `CreatureDisplayInfo` id 1278 -> extra id 46 (Scourge male): NPCItem
 `Helm_Robe_C_01Purple`, and helmet vis ids 265/265. The model and texture exist in the client MPQs as
 `Item\ObjectComponents\Head\Helm_Robe_C_01_ScM.m2` and `...\Helm_Robe_C_01Purple.blp`.
 
-openwow: `CharacterLibrary::creature` applies only NPCItemDisplay0 (slot 0, the helm) through
-`character(a, equipment)`; the baked body replaces the composited body as before. The other ten ids are
-not applied yet (T-0077), so no shoulder/cape attachment or unbaked item geoset is claimed.
+In `0x004F2640` component slots 2..9 run the body-region handlers (`g_itemRegionHandlers`) only while
+component `+0x3C` bit 0 is clear; `0x0071D010` sets that bit when the extra row has a bake name, so a baked NPC's
+shirt/chest/belt/legs/feet/wrist/hands/tabard put **no** texture layers on the body, and region 1's layer mask
+stays 0 for `0x004ED900`'s sleeve test (the shirt's sleeves win). Slot 3 still copies `ItemDisplayInfo` flag 0x4
+into component flag 0x20 before the region step. Geosets of all eleven slots apply either way (`0x004EFED0`).
+
+Then, for every unit that is not `TYPEMASK_PLAYER` (`*(this+8)+8` bit 4, OBJECT_FIELD_TYPE; a player takes
+`Player_ApplyVisibleItems` instead), `0x00730100` calls `Player_RefreshWeaponSlot(0..2)`, with or without a
+character component, so monsters get their virtual weapons on the model itself (T-0551).
+
+openwow (T-0551): `CharacterLibrary::creature(display, virtualWeapons, sheathState)` applies all eleven ids
+through the player dressing path; with a bake name the body layers are skipped (`Dressed::baked`, also in the
+sleeve test) and the baked texture replaces the body. A real row for the other slots: display 16024 -> extra 11015
+(human male, baked): shoulders 52736 (`L/RShoulder_Robe_RaidMage_G_01.mdx` on points 6/5) and cape 53263
+(`Cape_Robe_Sunwell_D_02Purple`). Tests: `tests/character_test.cpp` "NPCItemDisplay shoulders and cape" and
+"a creature's virtual weapons".
+
+### Creature virtual weapons (T-0551)
+- `UNIT_VIRTUAL_ITEM_SLOT_ID` (0x38, three dwords: main hand, off hand, ranged) are item entries. `CGUnit_C_Ctor`
+  0x0073F660 and the field callback `0x00728E20 -> 0x00725010` resolve them through **Item.dbc only** (never the
+  item cache): the display id goes to unit `+0x998 + 4*slot`, an 8-byte record (class, subclass, sound override,
+  material, inventory type, sheathe type) to `+0x9A4 + 8*slot`.
+- The creature's record getter `0x0071F440` (CGUnit_C vtable +0x12C) returns no record for the main hand while
+  disarmed with a class-2 main hand, for the off hand on the same disarm edge as 0x0072DBC0 or on
+  `UNIT_FIELD_FLAGS_2` 0x80, and for the ranged slot on `UNIT_FIELD_FLAGS_2` 0x400.
+- `Player_RefreshWeaponSlot` returns at once when `CreatureModelData` flag 0x10 is set (the record at unit
+  `+0x970`, `+4`): wolves, tigers, bears and 36 other models never show weapons.
+- openwow: `LookResolver::virtualEquipment` builds the `Equipment` from Item.dbc and the unit flags (clearing the
+  ranged slot on 0x400); `Look::sheathState` is byte 0 of `UNIT_FIELD_BYTES_2` for creatures too;
+  `CharacterLibrary::creature` drops the weapons for model flag 0x10 and otherwise hands them to
+  `equipmentModels`, which applies the disarm and two-hander rules below.
 
 ## Equipment (T-0056)
 Implementation: `src/world/src/equipment.cpp`, used by `CharacterLibrary::character(appearance, equipment)`.
@@ -224,9 +252,11 @@ is texture type 2.
   `0x0072B7F0(sheathed = 0)` detaches points 1/2/0 and draws it in its hand, never as a shield.
   The disarm and two-hander checks are reimplemented in `equipmentModels` (T-0602): `UNIT_FIELD_FLAGS` 0x200000
   hides a main-hand weapon (class 2); it also hides an off-hand weapon if the main slot is not class 2. The off hand
-  is hidden by `UNIT_FIELD_FLAGS_2` 0x80 or behind a main-hand class 2 subclass 1/5/6/8/10/12/17/20 item. A bit 4
-  read through the pointer at `CGPlayer_C+8` bypasses the two-hander check; the decompile does not identify that
-  field's owner or meaning, and our update-field model cannot supply it, so the override remains false. Still not
+  is hidden by `UNIT_FIELD_FLAGS_2` 0x80 or behind a main-hand class 2 subclass 1/5/6/8/10/12/17/20 item. The
+  two-hander check runs only when `*(this+8)+8` bit 4 is clear: that is OBJECT_FIELD_TYPE's TYPEMASK_PLAYER
+  (the same test picks `Player_ApplyVisibleItems` in 0x00730100 and the player-only `0x006E1290` call at the end of
+  0x0072DBC0), so **a player's off hand is never hidden behind a two-hander**, a creature's is (T-0551;
+  `Equipment::player`). Still not
   reimplemented: the off hand's state override while an unarmed or weaponless combat
   animation plays (`0x00721ED0`: current animation against the lists at `0x0071D450`/`0x0071D590`, then
   `0x00715D00`; `CGUnit_C_SetSheathState` applies the same override to the stored state); the ranged weapon put on

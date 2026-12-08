@@ -107,6 +107,88 @@ TEST_CASE("character: NPCItemDisplay0 hangs a real helm on a baked-body NPC" * d
     CHECK(fs.read(look->attachments[0].texture).has_value());
 }
 
+// T-0551: the other ten NPCItemDisplay ids go through the same loop (0x00730100 -> 0x004F2640 component slot i).
+// CreatureDisplayInfo 16024 -> CreatureDisplayInfoExtra 11015 (human male, baked): no helm, shoulders 52736
+// (case 1, 0x004EF840: model 0 on the left point, model 1 on the right) and cape 53263 (case 10, 0x004F21E0).
+TEST_CASE("character: NPCItemDisplay shoulders and cape on a baked-body NPC (T-0551)" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lib = CharacterLibrary::load(db);
+    REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
+
+    auto look = lib->creature(16024);
+    REQUIRE_MESSAGE(look.has_value(), (look ? "" : look.error()));
+    CHECK(look->bakedBody.ends_with("CreatureDisplayExtra-11015.blp"));
+    CHECK(look->body.empty());
+    REQUIRE(look->attachments.size() == 2);
+    CHECK(look->attachments[0].attachment == AttachmentPoint::ShoulderLeft);
+    CHECK(look->attachments[0].model.ends_with(R"(LShoulder_Robe_RaidMage_G_01.mdx)"));
+    CHECK(look->attachments[1].attachment == AttachmentPoint::ShoulderRight);
+    CHECK(look->attachments[1].model.ends_with(R"(RShoulder_Robe_RaidMage_G_01.mdx)"));
+    CHECK(look->cape == R"(Item\ObjectComponents\Cape\Cape_Robe_Sunwell_D_02Purple.blp)");
+    CHECK(fs.read(look->cape).has_value());
+}
+
+namespace {
+// Item.dbc rows as LookResolver::virtualEquipment reads them (12340): 25 Worn Shortsword (1H sword, display 1542,
+// main hand 21, sheathe 3), 647 a two-handed sword (subclass 8, display 20190, 17, sheathe 1) and 2209 a dagger
+// (subclass 15, display 22139, 13, sheathe 3).
+void virtualWeapon(ow::world::Equipment& eq, ow::world::EquipmentSlot slot, std::uint32_t display,
+                   std::uint8_t inventoryType, std::uint8_t subclass, std::uint8_t sheathe) {
+    const auto s = std::to_underlying(slot);
+    eq.displayIds[s] = display;
+    eq.inventoryTypes[s] = inventoryType;
+    eq.itemClasses[s] = 2;
+    eq.itemSubclasses[s] = subclass;
+    eq.sheatheTypes[s] = sheathe;
+}
+} // namespace
+
+// orig: 0x00730100 calls Player_RefreshWeaponSlot(0..2) for every creature, with or without a character component;
+// 0x0072DBC0 returns first when CreatureModelData flag 0x10 is set. Display 123 is GnollMelee (model flags 0),
+// display 161 the Wolf (model 43, flags 0x10).
+TEST_CASE("character: a creature's virtual weapons, and the models that take none (T-0551)" *
+          doctest::skip(!ow::test::clientDir())) {
+    using ow::world::EquipmentSlot;
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    auto lib = CharacterLibrary::load(db);
+    REQUIRE_MESSAGE(lib.has_value(), (lib ? "" : lib.error()));
+
+    ow::world::Equipment sword;
+    virtualWeapon(sword, EquipmentSlot::MainHand, 1542, 21, 7, 3);
+    auto gnoll = lib->creature(123, sword, 1);
+    REQUIRE_MESSAGE(gnoll.has_value(), (gnoll ? "" : gnoll.error()));
+    REQUIRE(gnoll->attachments.size() == 1);
+    CHECK(gnoll->attachments[0].attachment == AttachmentPoint::HandRight);
+    CHECK(gnoll->attachments[0].model.ends_with("Sword_1H_Short_A_02.mdx"));
+    // Sheathed (state 0) the sword hangs on sheathe type 3's point instead of the hand.
+    auto sheathed = lib->creature(123, sword, 0);
+    REQUIRE(sheathed.has_value());
+    REQUIRE(sheathed->attachments.size() == 1);
+    CHECK(sheathed->attachments[0].attachment != AttachmentPoint::HandRight);
+
+    auto wolf = lib->creature(161, sword, 1);
+    REQUIRE(wolf.has_value());
+    CHECK(wolf->attachments.empty());
+
+    // A creature is not TYPEMASK_PLAYER, so a two-hander hides its off hand (0x0072DBC0).
+    ow::world::Equipment pair;
+    virtualWeapon(pair, EquipmentSlot::MainHand, 20190, 17, 8, 1);
+    virtualWeapon(pair, EquipmentSlot::OffHand, 22139, 13, 15, 3);
+    auto twoHanded = lib->creature(123, pair, 1);
+    REQUIRE(twoHanded.has_value());
+    REQUIRE(twoHanded->attachments.size() == 1);
+    CHECK(twoHanded->attachments[0].model.ends_with("Sword_2H_Claymore_C_01.mdx"));
+    pair.player = true;
+    auto both = lib->creature(123, pair, 1);
+    REQUIRE(both.has_value());
+    CHECK(both->attachments.size() == 2);
+}
+
 // What World's unit loader prepares on its thread (T-0398): the files realizeLook and M2Renderer::addUnit load, by
 // the keys they take them by, and nothing the renderers hold already.
 TEST_CASE("character: prepareLook prepares a unit's files" * doctest::skip(!ow::test::clientDir())) {
@@ -237,20 +319,20 @@ TEST_CASE("character: equipmentModels hides weapons on disarm and behind a two-h
         CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
         CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
     }
-    SUBCASE("off hand hidden behind a two-hander main hand without Titan's Grip (0x0072DBC0)") {
+    SUBCASE("a creature's off hand hidden behind a two-hander main hand (0x0072DBC0)") {
         held.mainHand = &twoHand;
         held.mainHandClass = 2;
         held.mainHandSubclass = 1;
-        held.canDualWieldTwoHanded = false;
+        held.player = false;
         const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
         CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
         CHECK(!hasAttachment(a, ow::world::AttachmentPoint::HandLeft));
     }
-    SUBCASE("off hand remains with a two-hander when the client override bit is set") {
+    SUBCASE("a player's off hand remains with a two-hander (TYPEMASK_PLAYER, 0x0072DBC0)") {
         held.mainHand = &twoHand;
         held.mainHandClass = 2;
         held.mainHandSubclass = 8;
-        held.canDualWieldTwoHanded = true;
+        held.player = true;
         const auto a = ow::world::equipmentModels(dressed, held, "Hu", 0);
         CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandRight));
         CHECK(hasAttachment(a, ow::world::AttachmentPoint::HandLeft));

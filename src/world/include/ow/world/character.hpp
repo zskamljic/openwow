@@ -116,7 +116,14 @@ public:
         return character(a, equipment, 1);
     }
     // Creature by CreatureDisplayInfo id (humanoid NPCs via CreatureDisplayInfoExtra).
-    std::expected<CharacterLook, std::string> creature(std::uint32_t displayId) const;
+    // `virtualWeapons` carries UNIT_VIRTUAL_ITEM_SLOT_ID[0..2] (MainHand, OffHand, Ranged) from Item.dbc;
+    // `sheathState` is UNIT_FIELD_BYTES_2 byte 0 (0 sheathed, 1 melee drawn, 2 ranged drawn).
+    // CreatureModelData.flags & 0x10 suppresses weapon attachments (0x0072DBC0).
+    std::expected<CharacterLook, std::string> creature(std::uint32_t displayId, const Equipment& virtualWeapons,
+                                                       std::uint8_t sheathState) const;
+    std::expected<CharacterLook, std::string> creature(std::uint32_t displayId) const {
+        return creature(displayId, Equipment(), 1);
+    }
     // Model of a race/gender: "Character\<ClientFileString>\<Male|Female>\<..>.m2".
     std::expected<std::string, std::string> raceModel(std::uint8_t race, std::uint8_t gender) const;
 
@@ -133,8 +140,10 @@ private:
     // and the worn items' textures, attachments, geosets and cape.
     void raceCollision(const CharacterAppearance& a, CharacterLook& look) const;
     std::expected<void, std::string> bodyTextures(const CharacterAppearance& a, CharacterLook& look) const;
-    void dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState, CharacterLook& look,
-               GeosetSelection& geosets) const;
+    void dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState, bool baked,
+               CharacterLook& look, GeosetSelection& geosets) const;
+    std::expected<CharacterLook, std::string> buildCharacter(const CharacterAppearance& a, const Equipment& equipment,
+                                                             std::uint8_t sheathState, bool baked) const;
 
     using CharSectionsTable = db::DbcStore<db::schema::CharSections>;
     using HairGeosetsTable = db::DbcStore<db::schema::CharHairGeosets>;

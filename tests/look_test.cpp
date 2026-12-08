@@ -79,6 +79,7 @@ TEST_CASE("look: our own unit, built from the character list, is rebuilt only fo
     Look built;
     built.kind = Look::Kind::Character;
     built.character = {.race = 1, .gender = 0, .skin = 5, .face = 4, .hairStyle = 3, .hairColor = 2, .facialHair = 6};
+    built.equipment.player = true; // as Scene::load builds it
     CHECK(LookResolver::drawsAsBuilt(own, built));
     own.itemEntries[4] = 1234; // an item entry the list does not carry: still the same model
     CHECK(LookResolver::drawsAsBuilt(own, built));
@@ -193,6 +194,40 @@ TEST_CASE("look: worn items, a shield in the off hand, and a gear change" * doct
     CHECK(unarmed.equipment.displayIds[16] == 0);
     p.applyValues({{visibleItem(16), 1957}});
     CHECK(looks.of(p) == armed);
+}
+
+// T-0551: a creature's UNIT_VIRTUAL_ITEM_SLOT_ID[0..2] are Item.dbc entries (0x0073F660 / 0x00725010), never the
+// item cache; UNIT_FIELD_FLAGS_2 0x400 leaves no ranged record (0x0071F440).
+TEST_CASE("look: a creature's virtual weapons from Item.dbc and its byte-0 sheath state" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    const LookResolver looks(db);
+
+    Object creature(0x2, ow::object::ObjectTypeId::Unit);
+    creature.applyValues({
+        {uf::UNIT_FIELD_DISPLAYID, 123},
+        {uf::UNIT_VIRTUAL_ITEM_SLOT_ID, 25},
+        {static_cast<std::uint16_t>(uf::UNIT_VIRTUAL_ITEM_SLOT_ID + 2), 2209},
+        {uf::UNIT_FIELD_BYTES_2, 0x00000000},
+        {uf::UNIT_FIELD_FLAGS, 0x00200000},
+    });
+    const auto look = looks.of(creature);
+    REQUIRE(look.kind == Look::Kind::Creature);
+    CHECK(look.sheathState == 0);
+    CHECK(look.equipment.displayIds[15] == 1542);
+    CHECK(look.equipment.itemClasses[15] == 2);
+    CHECK(look.equipment.sheatheTypes[15] == 3);
+    CHECK(look.equipment.displayIds[17] == 22139);
+    CHECK(look.equipment.unitFlags == 0x00200000); // the disarm is applied by equipmentModels
+    CHECK_FALSE(look.equipment.player);
+
+    creature.applyValues({{uf::UNIT_FIELD_FLAGS_2, 0x400}});
+    const auto noRanged = looks.of(creature);
+    CHECK(noRanged != look);
+    CHECK(noRanged.equipment.displayIds[17] == 0);
+    CHECK(noRanged.equipment.displayIds[15] == 1542);
 }
 
 TEST_CASE("look: a visible item's display comes from the item cache, else Item.dbc (0x00758E50)" *

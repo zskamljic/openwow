@@ -142,10 +142,13 @@ void applyEquipmentGeosets(GeosetSelection& g, const Dressed& d) {
     } else if (group(ComponentSlot::Chest, 0) != 0) {
         g[Sleeves] = value(group(ComponentSlot::Chest, 0));
     }
-    // The shirt's sleeves only when no other item textures the lower arm (orig: region 1, layers 1..6).
-    const bool armCovered = std::ranges::any_of(
-        std::array{ComponentSlot::Chest, ComponentSlot::Wrist, ComponentSlot::Hands},
-        [&](ComponentSlot s) { return d[s] && !d[s]->textures[std::to_underlying(BodyRegion::ArmLower)].empty(); });
+    // The shirt's sleeves only when no other item textures the lower arm (orig: region 1, layers 1..6;
+    // when baked, 0x004F2640 skips g_itemRegionHandlers so region 1's layer mask stays 0 in 0x004ED900).
+    const bool armCovered =
+        !d.baked &&
+        std::ranges::any_of(
+            std::array{ComponentSlot::Chest, ComponentSlot::Wrist, ComponentSlot::Hands},
+            [&](ComponentSlot s) { return d[s] && !d[s]->textures[std::to_underlying(BodyRegion::ArmLower)].empty(); });
     if (!armCovered && group(ComponentSlot::Shirt, 0) != 0) {
         g[Sleeves] = value(group(ComponentSlot::Shirt, 0));
     }
@@ -288,8 +291,7 @@ bool hidesOffHand(const HeldItems& held) {
     // orig: Unit_IsDisarmed(0) is false when the main slot is not a weapon; in that branch the
     // off-hand weapon is also suppressed while UNIT_FLAG_DISARMED is set.
     const bool disarmedOffHand = (held.unitFlags & kDisarmed) != 0 && held.mainHandClass != 2 && held.offHandClass == 2;
-    return (held.unitFlags2 & kDisarmOffhand) != 0 || disarmedOffHand ||
-           (!held.canDualWieldTwoHanded && isTwoHandedWeapon(held));
+    return (held.unitFlags2 & kDisarmOffhand) != 0 || disarmedOffHand || (!held.player && isTwoHandedWeapon(held));
 }
 
 } // namespace

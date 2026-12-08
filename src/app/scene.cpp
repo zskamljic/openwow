@@ -66,11 +66,12 @@ std::expected<void, std::string> Scene::load(const std::string& map, glm::dvec3 
         m_builtLook.kind = Look::Kind::Character;
         m_builtLook.character = *character;
         m_builtLook.equipment = m_options.equipment;
+        m_builtLook.equipment.player = true; // our own unit is TYPEMASK_PLAYER, as LookResolver::unitLook sets it
     } else {
         m_builtLook.kind = Look::Kind::Creature;
         m_builtLook.displayId = *creature;
     }
-    auto look = character ? m_world->characters()->character(*character, m_options.equipment)
+    auto look = character ? m_world->characters()->character(*character, m_builtLook.equipment)
                           : m_world->characters()->creature(*creature);
     if (!look) {
         return std::unexpected(look.error());

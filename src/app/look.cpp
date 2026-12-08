@@ -4,6 +4,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/net/query.hpp"
+#include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/object_manager.hpp"
 
@@ -20,7 +21,6 @@ constexpr std::uint32_t kCorpseBones = 0x01, kCorpseHideHelm = 0x08, kCorpseHide
 // CreatureModelData flag 4: a character model, dressed from race/skin/face/hair instead of the
 // display's own textures.
 constexpr std::uint32_t kModelCharacter = 0x04;
-
 // PLAYER_VISIBLE_ITEM_n_ENTRYID of equipment slot `slot`.
 std::uint16_t visibleItemField(std::size_t slot) {
     constexpr std::size_t kStride = uf::PLAYER_VISIBLE_ITEM_2_ENTRYID - uf::PLAYER_VISIBLE_ITEM_1_ENTRYID;
@@ -76,6 +76,31 @@ world::Equipment LookResolver::visibleEquipment(const object::Object& o, ItemLoo
         entries[slot] = o.u32(visibleItemField(slot));
     }
     return equipmentForItems(entries, items);
+}
+
+world::Equipment LookResolver::virtualEquipment(const object::Object& o) const {
+    using world::EquipmentSlot;
+    std::array<std::uint32_t, world::kEquipmentSlots> entries{};
+    constexpr std::array kSlots{EquipmentSlot::MainHand, EquipmentSlot::OffHand, EquipmentSlot::Ranged};
+    for (std::size_t i = 0; i < kSlots.size(); ++i) {
+        entries[std::to_underlying(kSlots[i])] = o.u32(static_cast<std::uint16_t>(uf::UNIT_VIRTUAL_ITEM_SLOT_ID + i));
+    }
+    // orig: CGUnit_C_Ctor (0x0073F660) and 0x00725010 read Item.dbc only, never the item cache.
+    world::Equipment eq = equipmentForItems(entries, nullptr);
+    // The disarm and two-hander checks of 0x0072DBC0 run in equipmentModels from these flags.
+    eq.unitFlags = o.u32(uf::UNIT_FIELD_FLAGS);
+    eq.unitFlags2 = o.u32(uf::UNIT_FIELD_FLAGS_2);
+    // orig: the creature's record getter 0x0071F440 (CGUnit_C vtable +0x12C) returns no ranged record while
+    // UNIT_FIELD_FLAGS_2 0x400 is set, so 0x0072DBC0 draws nothing for slot 2.
+    if ((eq.unitFlags2 & net::unit_flag2::DisarmRanged) != 0) {
+        const auto s = std::to_underlying(EquipmentSlot::Ranged);
+        eq.displayIds[s] = 0;
+        eq.inventoryTypes[s] = 0;
+        eq.itemClasses[s] = 0;
+        eq.itemSubclasses[s] = 0;
+        eq.sheatheTypes[s] = 0;
+    }
+    return eq;
 }
 
 // orig: a DressUpModel's item override on the model copy (Script_TryOn 0x00598830 -> 0x005980D0; Undress
@@ -163,7 +188,8 @@ Look LookResolver::unitLook(const object::Object& o, ItemLookup* items) const {
         // the unit +8 bit 4 for Titan's Grip (T-0602); carrying them here lets a flags change rebuild the look.
         look.equipment.unitFlags = o.u32(uf::UNIT_FIELD_FLAGS);
         look.equipment.unitFlags2 = o.u32(uf::UNIT_FIELD_FLAGS_2);
-        // The bit read through the CGPlayer_C +8 pointer is not in our update fields; keep its override false.
+        // orig: 0x0072DBC0 skips the two-hander check when OBJECT_FIELD_TYPE has TYPEMASK_PLAYER (T-0551).
+        look.equipment.player = true;
         for (std::size_t slot = 0; slot < look.itemEntries.size(); ++slot) {
             look.itemEntries[slot] = o.u32(visibleItemField(slot));
         }
@@ -173,6 +199,8 @@ Look LookResolver::unitLook(const object::Object& o, ItemLookup* items) const {
     } else {
         look.kind = Look::Kind::Creature;
         look.displayId = display;
+        look.sheathState = o.byte(uf::UNIT_FIELD_BYTES_2, 0);
+        look.equipment = virtualEquipment(o); // CreatureModelData flag 0x10 is checked in CharacterLibrary::creature
     }
     return look;
 }
@@ -287,7 +315,7 @@ std::expected<world::CharacterLook, std::string> LookResolver::resolve(const Loo
                                                                        const world::CharacterLibrary& library) {
     switch (look.kind) {
     case Look::Kind::Character: return library.character(look.character, look.equipment, look.sheathState);
-    case Look::Kind::Creature: return library.creature(look.displayId);
+    case Look::Kind::Creature: return library.creature(look.displayId, look.equipment, look.sheathState);
     case Look::Kind::Model: { // its textures come with the model
         world::CharacterLook model;
         model.model = look.model;

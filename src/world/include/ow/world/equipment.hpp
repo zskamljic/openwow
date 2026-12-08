@@ -61,10 +61,11 @@ struct Equipment {
     // The four bag slots (19..22); the last whose display has a model hangs on the back as the quiver or ammo
     // pouch (the character screen's, orig: 0x004E3CD0 -> 0x004F2640 component slot 11). Empty in the world.
     std::array<std::uint32_t, 4> bagDisplayIds{};
-    // orig: Player_RefreshWeaponSlot 0x0072DBC0 (T-0602): UNIT_FIELD_FLAGS / _FLAGS_2 and the unit's +8 bit 4.
+    // orig: Player_RefreshWeaponSlot 0x0072DBC0 (T-0602): UNIT_FIELD_FLAGS / _FLAGS_2, and OBJECT_FIELD_TYPE's
+    // TYPEMASK_PLAYER (the field block at CGObject +8, dword 2, bit 4; T-0551).
     std::uint32_t unitFlags = 0;
     std::uint32_t unitFlags2 = 0;
-    bool canDualWieldTwoHanded = false; // Player_RefreshWeaponSlot's CGPlayer_C+8 pointee bit 4; not replicated here.
+    bool player = false;
 
     [[nodiscard]] std::uint32_t displayId(EquipmentSlot s) const { return displayIds[std::to_underlying(s)]; }
     [[nodiscard]] std::uint8_t inventoryType(EquipmentSlot s) const { return inventoryTypes[std::to_underlying(s)]; }
@@ -104,6 +105,9 @@ inline constexpr std::uint32_t kRaceBareFeet = 0x2;
 struct Dressed {
     std::array<const ItemDisplay*, kComponentSlots> items{};
     bool bareFeet = false; // the race's kRaceBareFeet: boots put no texture on the Foot region
+    // Baked NPC texture (CreatureDisplayInfoExtra::bakeName, CCharacterComponent +0x3c bit 0):
+    // 0x004F2640 skips body-region compositing, so ArmLower layers 1..6 stay 0 in 0x004ED900.
+    bool baked = false;
 
     const ItemDisplay*& operator[](ComponentSlot s) { return items[std::to_underlying(s)]; }
     const ItemDisplay* operator[](ComponentSlot s) const { return items[std::to_underlying(s)]; }
@@ -176,7 +180,7 @@ struct HeldItems {
     std::uint8_t mainHandClass = 0;
     std::uint8_t mainHandSubclass = 0;
     std::uint8_t offHandClass = 0;
-    bool canDualWieldTwoHanded = false; // Client bit 4 bypasses the two-hander check; owner/meaning unresolved.
+    bool player = false; // TYPEMASK_PLAYER: a player's off hand is never hidden behind a two-hander
 };
 
 // The helm, shoulders (model 0 on the left point, model 1 on the right) and weapons in the hands

@@ -39,10 +39,10 @@ struct Look {
     };
     Kind kind = Kind::None;
     world::CharacterAppearance character; // Character
-    world::Equipment equipment;           // Character
+    world::Equipment equipment;           // Character, and Creature virtual weapons (MainHand, OffHand, Ranged)
     // Character: the PLAYER_VISIBLE_ITEM_n_ENTRYID each equipment slot was read from (0 for a corpse's).
     std::array<std::uint32_t, world::kEquipmentSlots> itemEntries{};
-    // Character: UNIT_FIELD_BYTES_2 byte 0 (field block +0x1D0, copied into CGUnit_C +0x2D7 by 0x0073F660).
+    // UNIT_FIELD_BYTES_2 byte 0 (field block +0x1D0, copied into CGUnit_C +0x2D7 by 0x0073F660).
     // 0 sheathed, 1 melee drawn, 2 ranged drawn; the weapon attachment reads it (0x0072DBC0, 0x004EACD0).
     std::uint8_t sheathState = 1;
     std::uint32_t displayId = 0; // Creature, a gameobject's Model
@@ -81,6 +81,9 @@ public:
     // change of its field, 0x006E1E10). The class and subclass choose a melee swing animation (T-0459); the sheathe
     // type and UNIT_FIELD_BYTES_2 byte 0 choose the weapon's attachment point (T-0076).
     [[nodiscard]] world::Equipment visibleEquipment(const object::Object& o, ItemLookup* items = nullptr) const;
+    // A creature's virtual weapons: UNIT_VIRTUAL_ITEM_SLOT_ID[0..2] resolved from Item.dbc alone (0x0073F660,
+    // 0x00725010), filtered by UNIT_FIELD_FLAGS/FLAGS_2 and the non-player two-hander rule (0x0072DBC0, 0x0071F440).
+    [[nodiscard]] world::Equipment virtualEquipment(const object::Object& o) const;
     // The same display ids and inventory types from item entries in equipment-slot order (a DressUpModel's
     // overridden slots); 0 leaves the slot empty.
     [[nodiscard]] world::Equipment equipmentForItems(std::span<const std::uint32_t> entries,

@@ -127,18 +127,34 @@ std::optional<ItemDisplay> heldDisplay(const db::DbcStore<db::schema::ItemDispla
     return item;
 }
 
+// CreatureModelData flag 0x10: suppresses weapon attachments (orig: Player_RefreshWeaponSlot 0x0072DBC0).
+constexpr std::uint32_t kModelNoWeapons = 0x10;
+
 // The rows of what the character holds: the weapons in hand and the last bag with a model, the quiver (orig:
 // 0x004E3CD0 hands every bag to component slot 11 in slot order). They own the rows HeldItems points into.
 struct HeldDisplays {
     std::optional<ItemDisplay> mainHand, offHand, ranged, quiver;
-    [[nodiscard]] HeldItems items(bool offHandIsShield) const {
+    [[nodiscard]] HeldItems items(const Equipment& equipment, std::uint8_t sheathState) const {
         const auto pointer = [](const std::optional<ItemDisplay>& d) { return d ? &*d : nullptr; };
+        const auto rangedType = equipment.inventoryType(EquipmentSlot::Ranged);
         return HeldItems{
             .mainHand = pointer(mainHand),
             .offHand = pointer(offHand),
-            .offHandIsShield = offHandIsShield,
+            .offHandIsShield = equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield,
             .ranged = pointer(ranged),
+            // orig: 0x0072B7F0 / 0x0072DBC0: inventory type 25 (thrown) or 26 (ranged right) -> FUN_004EACD0's
+            // `ranged`.
+            .rangedInMainHandBranch = rangedType == kInventoryTypeThrown || rangedType == kInventoryTypeRangedRight,
             .quiver = pointer(quiver),
+            .sheathState = sheathState,
+            .mainHandSheatheType = equipment.sheatheType(EquipmentSlot::MainHand),
+            .offHandSheatheType = equipment.sheatheType(EquipmentSlot::OffHand),
+            .unitFlags = equipment.unitFlags,
+            .unitFlags2 = equipment.unitFlags2,
+            .mainHandClass = equipment.itemClass(EquipmentSlot::MainHand),
+            .mainHandSubclass = equipment.itemSubclass(EquipmentSlot::MainHand),
+            .offHandClass = equipment.itemClass(EquipmentSlot::OffHand),
+            .player = equipment.player,
         };
     }
 };
@@ -294,9 +310,10 @@ void CharacterLibrary::applyHairGeosets(GeosetSelection& geosets, const Characte
 
 // Worn items (equipment.hpp): textures over the skin, geosets, cape.
 void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState,
-                             CharacterLook& look, GeosetSelection& geosets) const {
+                             bool baked, CharacterLook& look, GeosetSelection& geosets) const {
     std::array<std::optional<ItemDisplay>, kComponentSlots> items;
     Dressed dressed;
+    dressed.baked = baked;
     for (std::size_t s = 0; s < kEquipmentSlots; ++s) {
         const auto component = componentSlot(static_cast<EquipmentSlot>(s));
         const auto row = equipment.displayIds[s] != 0 ? m_itemDisplay.find(equipment.displayIds[s]) : std::nullopt;
@@ -309,19 +326,7 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
     }
     // Weapons hang on the hands, the quiver on the back (no body component slot).
     const HeldDisplays held = heldDisplays(m_itemDisplay, equipment);
-    HeldItems hands = held.items(equipment.inventoryType(EquipmentSlot::OffHand) == kInventoryTypeShield);
-    hands.sheathState = sheathState;
-    hands.mainHandSheatheType = equipment.sheatheType(EquipmentSlot::MainHand);
-    hands.offHandSheatheType = equipment.sheatheType(EquipmentSlot::OffHand);
-    hands.unitFlags = equipment.unitFlags;
-    hands.unitFlags2 = equipment.unitFlags2;
-    hands.mainHandClass = equipment.itemClass(EquipmentSlot::MainHand);
-    hands.mainHandSubclass = equipment.itemSubclass(EquipmentSlot::MainHand);
-    hands.offHandClass = equipment.itemClass(EquipmentSlot::OffHand);
-    hands.canDualWieldTwoHanded = equipment.canDualWieldTwoHanded;
-    // orig: 0x0072B7F0 / 0x0072DBC0: inventory type 25 (thrown) or 26 (ranged right) -> FUN_004EACD0's `ranged`.
-    const auto rangedType = equipment.inventoryType(EquipmentSlot::Ranged);
-    hands.rangedInMainHandBranch = rangedType == kInventoryTypeThrown || rangedType == kInventoryTypeRangedRight;
+    const HeldItems hands = held.items(equipment, sheathState);
     if (const auto race = m_races.find(a.race)) {
         look.attachments = equipmentModels(dressed, hands, race->getString(ChrRaces::kClientPrefix), a.gender);
         // orig: 0x004F24D0 sets component flag 0x10 from the race's flag 0x2 (Tauren, Troll, Draenei).
@@ -337,14 +342,17 @@ void CharacterLibrary::dress(const CharacterAppearance& a, const Equipment& equi
             applyHelmGeosets(geosets, masks, a.race);
         }
     }
-    for (auto& item : equipmentBodyLayers(dressed, a.gender)) {
-        look.body.push_back(std::move(item));
+    if (!baked) {
+        for (auto& item : equipmentBodyLayers(dressed, a.gender)) {
+            look.body.push_back(std::move(item));
+        }
     }
     look.cape = capeTexture(dressed);
 }
 
-std::expected<CharacterLook, std::string>
-CharacterLibrary::character(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState) const {
+std::expected<CharacterLook, std::string> CharacterLibrary::buildCharacter(const CharacterAppearance& a,
+                                                                           const Equipment& equipment,
+                                                                           std::uint8_t sheathState, bool baked) const {
     auto model = raceModel(a.race, a.gender);
     if (!model) {
         return std::unexpected(model.error());
@@ -357,13 +365,19 @@ CharacterLibrary::character(const CharacterAppearance& a, const Equipment& equip
     }
     GeosetSelection geosets = GeosetSelection::naked();
     applyHairGeosets(geosets, a);
-    dress(a, equipment, sheathState, look, geosets);
+    dress(a, equipment, sheathState, baked, look, geosets);
 
     look.geosets = geosets;
     return look;
 }
 
-std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32_t displayId) const {
+std::expected<CharacterLook, std::string>
+CharacterLibrary::character(const CharacterAppearance& a, const Equipment& equipment, std::uint8_t sheathState) const {
+    return buildCharacter(a, equipment, sheathState, false);
+}
+
+std::expected<CharacterLook, std::string>
+CharacterLibrary::creature(std::uint32_t displayId, const Equipment& virtualWeapons, std::uint8_t sheathState) const {
     const auto info = m_displayInfo.find(displayId);
     if (!info) {
         return std::unexpected(std::format("unknown creature display {}", displayId));
@@ -372,6 +386,7 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
     if (!modelData) {
         return std::unexpected(std::format("display {}: unknown model", displayId));
     }
+    const bool allowWeapons = (modelData->getUInt32(CreatureModelData::kFlags) & kModelNoWeapons) == 0;
 
     CharacterLook look;
     if (const auto extraId = info->getUInt32(CreatureDisplayInfo::kExtendedDisplayId); extraId != 0) {
@@ -389,25 +404,38 @@ std::expected<CharacterLook, std::string> CharacterLibrary::creature(std::uint32
             .hairColor = byte(CreatureDisplayInfoExtra::kHairColorId),
             .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId),
         };
-        // orig: FUN_00730100 @ 0x00730100 (loop init 0x00730207, head 0x00730210, call 0x00730227; the same
-        // loop is in FUN_00730290 at init 0x007303F6 / head 0x00730400 / call 0x00730417). It reads
-        // CreatureDisplayInfoExtra +0x20 + 4*i for i = 0..10 and calls
-        // CCharacterComponent_SetItemByDisplay(i, id, 0) (0x004F2830 -> 0x004F2640): id 0 is component slot 0,
-        // the head. docs/re/character.md. This first narrow case applies only that helm's model and geosets;
-        // the NPC's body texture is baked with the other items' textures, and their attachments are not added yet.
-        Equipment npcEquipment;
-        npcEquipment.displayIds[std::to_underlying(EquipmentSlot::Head)] =
-            extra->getUInt32(CreatureDisplayInfoExtra::kNpcItemDisplay0);
-        auto base = character(a, npcEquipment);
+        // orig: CGUnit_C_ApplyCreatureDisplayItems (0x00730100, loop 0x00730207..0x00730232; identical loop in
+        // 0x00730290 at 0x007303F6..0x00730422). Reads CreatureDisplayInfoExtra +0x20 + 4*i for i = 0..10 (head,
+        // shoulder, shirt, chest, belt, legs, feet, wrist, hands, tabard, cape) and applies each nonzero id
+        // through CCharacterComponent_SetItemByDisplay(i, id, 0) (0x004F2830 -> 0x004F2640).
+        // The virtual weapons and unit flags come with the unit (0x0072DBC0 is skipped for CreatureModelData 0x10).
+        Equipment npcEquipment = allowWeapons ? virtualWeapons : Equipment{};
+        constexpr std::array kNpcSlots{
+            EquipmentSlot::Head,  EquipmentSlot::Shoulders, EquipmentSlot::Shirt, EquipmentSlot::Chest,
+            EquipmentSlot::Waist, EquipmentSlot::Legs,      EquipmentSlot::Feet,  EquipmentSlot::Wrists,
+            EquipmentSlot::Hands, EquipmentSlot::Tabard,    EquipmentSlot::Back,
+        };
+        for (std::size_t i = 0; i < kNpcSlots.size(); ++i) {
+            npcEquipment.displayIds[std::to_underlying(kNpcSlots[i])] =
+                extra->getUInt32(CreatureDisplayInfoExtra::kNpcItemDisplay0 + (i * 4));
+        }
+        const auto bake = extra->getString(CreatureDisplayInfoExtra::kBakeName);
+        const bool baked = !bake.empty();
+        auto base = buildCharacter(a, npcEquipment, sheathState, baked);
         if (!base) {
             return std::unexpected(base.error());
         }
         look = std::move(*base);
         // Humanoid NPCs ship their body (skin + equipment) pre-composited.
-        if (const auto bake = extra->getString(CreatureDisplayInfoExtra::kBakeName); !bake.empty()) {
+        if (baked) {
             look.bakedBody = std::format("Textures\\BakedNpcTextures\\{}", bake);
             look.body.clear();
         }
+    } else if (allowWeapons) {
+        // orig: CGUnit_C_ApplyCreatureDisplayItems (0x00730100) calls Player_RefreshWeaponSlot(0..2)
+        // even without a character component (unit +0xB4C == 0), attaching weapons onto CM2Model (0x0072DBC0).
+        const HeldDisplays held = heldDisplays(m_itemDisplay, virtualWeapons);
+        look.attachments = equipmentModels(Dressed(), held.items(virtualWeapons, sheathState), std::string_view(), 0);
     }
     look.model = formats::m2Path(modelData->getString(CreatureModelData::kModelName));
     const auto dir = directoryOf(look.model);
