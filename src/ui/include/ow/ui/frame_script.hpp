@@ -7,6 +7,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/ui/chat.hpp"
 #include "ow/ui/combat_log.hpp"
+#include "ow/ui/friends_api.hpp"
 #include "ow/ui/gossip_frame.hpp"
 #include "ow/ui/input.hpp"
 #include "ow/ui/input_control.hpp"
@@ -18,7 +19,6 @@
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/trainer_frame.hpp"
 #include "ow/ui/widget.hpp"
-#include "ow/ui/friends_api.hpp"
 
 #include <array>
 #include <cstdint>

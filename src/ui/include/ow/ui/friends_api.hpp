@@ -7,7 +7,7 @@
 #include "ow/ui/game_world.hpp"
 
 extern "C" {
-    struct lua_State;
+struct lua_State;
 }
 
 #include <expected>
@@ -45,19 +45,19 @@ class FriendsState {
 public:
     // Load friends from saved data (TODO: implement persistence)
     void load();
-    
+
     // Save friends to saved data (TODO: implement persistence)
     void save();
-    
+
     // Add a friend
     bool addFriend(const std::string& name, const std::string& note = "") {
-        auto it = std::find_if(m_friends.begin(), m_friends.end(), 
-            [&](const FriendInfo& fr) { return fr.name == name; });
-        
+        auto it =
+            std::find_if(m_friends.begin(), m_friends.end(), [&](const FriendInfo& fr) { return fr.name == name; });
+
         if (it != m_friends.end()) {
             return false; // Friend already exists
         }
-        
+
         FriendInfo info;
         info.name = name;
         info.note = note;
@@ -65,154 +65,151 @@ public:
         m_friends.push_back(info);
         return true;
     }
-    
+
     // Remove a friend
     bool removeFriend(const std::string& name) {
-        auto it = std::find_if(m_friends.begin(), m_friends.end(), 
-            [&](const FriendInfo& fr) { return fr.name == name; });
-        
+        auto it =
+            std::find_if(m_friends.begin(), m_friends.end(), [&](const FriendInfo& fr) { return fr.name == name; });
+
         if (it != m_friends.end()) {
             m_friends.erase(it);
             return true;
         }
-        
+
         return false;
     }
-    
+
     // Add to ignore list
     bool addIgnore(const std::string& name) {
-        auto it = std::find_if(m_ignores.begin(), m_ignores.end(), 
-            [&](const IgnoreInfo& ignore) { return ignore.name == name; });
-        
+        auto it = std::find_if(m_ignores.begin(), m_ignores.end(),
+                               [&](const IgnoreInfo& ignore) { return ignore.name == name; });
+
         if (it != m_ignores.end()) {
             return false; // Already ignored
         }
-        
+
         IgnoreInfo info;
         info.name = name;
         m_ignores.push_back(info);
         return true;
     }
-    
+
     // Remove from ignore list
     bool removeIgnore(const std::string& name) {
-        auto it = std::find_if(m_ignores.begin(), m_ignores.end(), 
-            [&](const IgnoreInfo& ignore) { return ignore.name == name; });
-        
+        auto it = std::find_if(m_ignores.begin(), m_ignores.end(),
+                               [&](const IgnoreInfo& ignore) { return ignore.name == name; });
+
         if (it != m_ignores.end()) {
             m_ignores.erase(it);
             return true;
         }
-        
+
         return false;
     }
-    
+
     // Add to mute list
     bool addMute(const std::string& name) {
-        auto it = std::find_if(m_mutes.begin(), m_mutes.end(), 
-            [&](const MuteInfo& mute) { return mute.name == name; });
-        
+        auto it = std::find_if(m_mutes.begin(), m_mutes.end(), [&](const MuteInfo& mute) { return mute.name == name; });
+
         if (it != m_mutes.end()) {
             return false; // Already muted
         }
-        
+
         MuteInfo info;
         info.name = name;
         m_mutes.push_back(info);
         return true;
     }
-    
+
     // Remove from mute list
     bool removeMute(const std::string& name) {
-        auto it = std::find_if(m_mutes.begin(), m_mutes.end(), 
-            [&](const MuteInfo& mute) { return mute.name == name; });
-        
+        auto it = std::find_if(m_mutes.begin(), m_mutes.end(), [&](const MuteInfo& mute) { return mute.name == name; });
+
         if (it != m_mutes.end()) {
             m_mutes.erase(it);
             return true;
         }
-        
+
         return false;
     }
-    
+
     // Get friend info by name or index
     std::optional<FriendInfo> getFriendInfo(const std::string& name) {
-        auto it = std::find_if(m_friends.begin(), m_friends.end(), 
-            [&](const FriendInfo& fr) { return fr.name == name; });
-        
+        auto it =
+            std::find_if(m_friends.begin(), m_friends.end(), [&](const FriendInfo& fr) { return fr.name == name; });
+
         if (it != m_friends.end()) {
             return *it;
         }
-        
+
         return std::nullopt;
     }
-    
+
     std::optional<FriendInfo> getFriendInfoByIndex(std::size_t index) {
         if (index < m_friends.size()) {
             return m_friends[index];
         }
         return std::nullopt;
     }
-    
+
     // Get ignore info by name or index
     std::optional<IgnoreInfo> getIgnoreInfo(const std::string& name) {
-        auto it = std::find_if(m_ignores.begin(), m_ignores.end(), 
-            [&](const IgnoreInfo& ignore) { return ignore.name == name; });
-        
+        auto it = std::find_if(m_ignores.begin(), m_ignores.end(),
+                               [&](const IgnoreInfo& ignore) { return ignore.name == name; });
+
         if (it != m_ignores.end()) {
             return *it;
         }
-        
+
         return std::nullopt;
     }
-    
+
     std::optional<IgnoreInfo> getIgnoreInfoByIndex(std::size_t index) {
         if (index < m_ignores.size()) {
             return m_ignores[index];
         }
         return std::nullopt;
     }
-    
+
     // Get mute info by name or index
     std::optional<MuteInfo> getMuteInfo(const std::string& name) {
-        auto it = std::find_if(m_mutes.begin(), m_mutes.end(), 
-            [&](const MuteInfo& mute) { return mute.name == name; });
-        
+        auto it = std::find_if(m_mutes.begin(), m_mutes.end(), [&](const MuteInfo& mute) { return mute.name == name; });
+
         if (it != m_mutes.end()) {
             return *it;
         }
-        
+
         return std::nullopt;
     }
-    
+
     std::optional<MuteInfo> getMuteInfoByIndex(std::size_t index) {
         if (index < m_mutes.size()) {
             return m_mutes[index];
         }
         return std::nullopt;
     }
-    
+
     // Get counts
-    std::size_t getNumFriends() const { return m_friends.size(); }
-    std::size_t getNumIgnores() const { return m_ignores.size(); }
-    std::size_t getNumMutes() const { return m_mutes.size(); }
-    
+    [[nodiscard]] std::size_t getNumFriends() const { return m_friends.size(); }
+    [[nodiscard]] std::size_t getNumIgnores() const { return m_ignores.size(); }
+    [[nodiscard]] std::size_t getNumMutes() const { return m_mutes.size(); }
+
     // Update friend status (from SMSG_FRIEND_STATUS)
     void updateFriendStatus(const std::string& name, std::uint8_t status, std::uint32_t areaId = 0) {
-        auto it = std::find_if(m_friends.begin(), m_friends.end(), 
-            [&](const FriendInfo& fr) { return fr.name == name; });
-        
+        auto it =
+            std::find_if(m_friends.begin(), m_friends.end(), [&](const FriendInfo& fr) { return fr.name == name; });
+
         if (it != m_friends.end()) {
             it->status = status;
             it->areaId = areaId;
         }
     }
-    
+
     // Get selected friend/ignore/mute
-    std::string getSelectedFriend() const { return m_selectedFriend; }
-    std::string getSelectedIgnore() const { return m_selectedIgnore; }
-    std::string getSelectedMute() const { return m_selectedMute; }
-    
+    [[nodiscard]] std::string getSelectedFriend() const { return m_selectedFriend; }
+    [[nodiscard]] std::string getSelectedIgnore() const { return m_selectedIgnore; }
+    [[nodiscard]] std::string getSelectedMute() const { return m_selectedMute; }
+
     // Set selected friend/ignore/mute
     void setSelectedFriend(const std::string& name) { m_selectedFriend = name; }
     void setSelectedIgnore(const std::string& name) { m_selectedIgnore = name; }

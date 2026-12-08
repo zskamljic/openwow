@@ -2178,8 +2178,6 @@ void FrameScript::registerGameApi() {
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 
-void FrameScript::registerFriendsApi() {
-    ::ow::ui::registerFriendsApi(state(), environment().friends);
-}
+void FrameScript::registerFriendsApi() { ::ow::ui::registerFriendsApi(state(), environment().friends); }
 
 } // namespace ow::ui
