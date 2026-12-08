@@ -132,5 +132,25 @@ a lookup mapping above 2 (the client's environment-map test at 0x00836980); both
 `PowerCore_Coil_FX.m2` batches with lookup pairs `(2,3)`. These select an environment vertex path (`Diffuse_Env_*`)
 and need generated environment coordinates, which `m2.vert` does not provide. We therefore leave env-mapped
 batches on the existing single-texture path instead of sampling arbitrary UVs. `Combiners_Add_Mod.bls` computes
-`tex1.rgb * (primary.rgb + tex0.rgb)` and `tex1.a * (primary.a + tex0.a)`. The real `Add_Mod` candidate uses
-lookup value 2 for its first layer and has no second UV lookup, so this UV0/UV1 renderer does not implement it.
+`tex1.rgb * (primary.rgb + tex0.rgb)` and `tex1.a * (primary.a + tex0.a)`. The real `Add_Mod` candidate also has
+no second UV lookup entry, so it is not implemented. (Its first layer's lookup value 2 is not itself a problem:
+see T-0629 below.)
+
+## Tex-coord mappings 0..2 are all uv0/uv1 (T-0629, live comparison)
+
+T-0552 required the mappings to be exactly `(0, 1)`. The client does not look at them beyond the env test:
+`0x00836980` sets bit `0x8` only for a mapping **above 2** (so the int16 `-1` is env too), and for two textures
+`0x00836600` then picks `Diffuse_T1_T2` unless a layer has that bit (`Diffuse_T1_Env`, `Diffuse_Env_T2`,
+`Diffuse_Env_Env`). `Shaders\Vertex\arbvp1\Diffuse_T1_T2.bls` writes `texcoord[0]` from `vertex.attrib[6]` (uv0)
+through `c[6]/c[7]` and `texcoord[1]` from `vertex.attrib[7]` (uv1) through `c[8]/c[9]`. So a mapping of `0`, `1` or
+`2` on either layer still means layer 0 on uv0 and layer 1 on uv1; `selectTwoTexture` now accepts that. In the
+`combiner-scan` inventory this adds 164 batches (implemented pairs, no second-layer transform) to the 1,935 with
+`(0, 1)`: mappings `(0,0)`, `(0,2)`, `(1,1)`, `(1,2)`, e.g. `Exodar_Crystal_Chandelier.m2` batch 4 `(0, 2)`.
+
+Live check (original under Wine, hook capture, against `openwow --map Expansion01 --pos -4037.9 -11486.1 -139.6
+--yaw 270 --pitch 86`; Owbot at `.go xyz -4037.9 -11486.1 -141.2 530 4.712` in the Vault of Lights, first person,
+looking up at the chandelier): the original draws the framed crystal cluster **saturated white**. With T-0552 alone
+ours drew it pink-white (batch 6 at ×4, batch 4 still on the one-texture path); with batch 4 as `Mod2x_Mod2x` it is
+white as in the original. The Northrend login screen (batches 16..19 and 40, `Mod_Mod`) matches the original within
+the glow's animation: the spire's mean grey over six captures 24 s apart is 206..218 (original) and 205..217 (ours);
+masked and unmasked differ by only ~3 there, so that screen does not discriminate.

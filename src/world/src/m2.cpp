@@ -101,8 +101,8 @@ float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags,
 
 // orig: CM2Shared 0x00836980/0x00836600. A model with global flag 0x8 takes both layer modes from the header's
 // blend map at 0x130, indexed by the batch's raw shaderId; layer 0 becomes Opaque when the first material is opaque.
-// We implement only evidenced mode pairs with uv0/uv1 and no second-layer transform. Other pairs keep the
-// one-texture path rather than guessing a combiner. docs/re/m2-combiners.md (T-0299, T-0552).
+// We implement only evidenced mode pairs with no env-mapped layer and no second-layer transform. Other pairs keep
+// the one-texture path rather than guessing a combiner. docs/re/m2-combiners.md (T-0299, T-0552, T-0629).
 std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2, const formats::M2Batch& b) {
     if ((m2.globalFlags & 8u) == 0 || b.textureCount != 2) {
         return std::nullopt;
@@ -115,7 +115,10 @@ std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2, 
     const int uvFirst = lookup(m2.texCoordLookup, b.textureCoordComboIndex);
     const int uvSecond = lookup(m2.texCoordLookup, std::size_t{b.textureCoordComboIndex} + 1);
     const int transformSecond = lookup(m2.textureTransformLookup, std::size_t{b.textureTransformComboIndex} + 1);
-    if (first < 0 || second < 0 || uvFirst != 0 || uvSecond != 1 || transformSecond >= 0 ||
+    // orig: 0x00836980 only marks a mapping above 2 as env (bit 0x8); without env 0x00836600 always picks
+    // Diffuse_T1_T2, whose texcoord[0]/[1] are uv0/uv1 whatever the mapping 0..2 (T-0629).
+    const auto plainUv = [](int uv) { return uv >= 0 && uv <= 2; };
+    if (first < 0 || second < 0 || !plainUv(uvFirst) || !plainUv(uvSecond) || transformSecond >= 0 ||
         std::cmp_greater_equal(first, m2.textures.size()) || std::cmp_greater_equal(second, m2.textures.size()) ||
         m2.textures[static_cast<std::size_t>(first)].type != 0 ||
         m2.textures[static_cast<std::size_t>(second)].type != 0) {

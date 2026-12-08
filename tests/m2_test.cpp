@@ -52,8 +52,14 @@ TEST_CASE("m2: two-texture Mod_Mod2x selection (T-0299)") {
     m.textureTransformLookup = {-1, -1};
     m.texCoordLookup = {0, -1};
     CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
-    m.texCoordLookup = {1, 0}; // the BLS samples tex0 at texcoord[0] and tex1 at texcoord[1]
+    m.texCoordLookup = {0, 3}; // a mapping above 2 is env (0x00836980 bit 0x8): Diffuse_T1_Env, not drawn here
     CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    // Without env 0x00836600 always picks Diffuse_T1_T2, which reads uv0 for texcoord[0] and uv1 for texcoord[1]
+    // whatever the mapping 0..2 (its arbvp1 program: vertex.attrib[6] and [7]), so these are selected (T-0629).
+    m.texCoordLookup = {1, 0};
+    CHECK(ow::world::detail::selectTwoTexture(m, b).has_value());
+    m.texCoordLookup = {0, 2};
+    CHECK(ow::world::detail::selectTwoTexture(m, b).has_value());
     m.texCoordLookup = {0, 1};
     m.materials[0].blendMode = 0; // the client forces layer 0 to Opaque here
     REQUIRE(ow::world::detail::selectTwoTexture(m, b).has_value());
@@ -87,6 +93,13 @@ TEST_CASE("m2: common two-texture shader pairs from client models (T-0552)" * do
         selectedBatch(R"(World\Expansion01\Doodads\TheExodar\PassiveDoodads\Crystals\Exodar_Crystal_Chandelier.M2)", 6);
     REQUIRE(mod2xMod2x.has_value());
     CHECK(mod2xMod2x->combiner == ow::world::detail::TwoTextureCombiner::Mod2xMod2x);
+
+    // Batch 4 of the same chandelier has mappings (0, 2): still uv0/uv1, and the original draws it blown out to
+    // white over the crystals (T-0629, live comparison in the Exodar's Vault of Lights).
+    const auto mod2xMapped =
+        selectedBatch(R"(World\Expansion01\Doodads\TheExodar\PassiveDoodads\Crystals\Exodar_Crystal_Chandelier.M2)", 4);
+    REQUIRE(mod2xMapped.has_value());
+    CHECK(mod2xMapped->combiner == ow::world::detail::TwoTextureCombiner::Mod2xMod2x);
 
     const auto modOpaque = selectedBatch(R"(World\Expansion02\Doodads\Nexus\nexus_octoroom04_conduit.M2)", 0);
     REQUIRE(modOpaque.has_value());
