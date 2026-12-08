@@ -273,6 +273,7 @@ struct M2Renderer::Model {
     bool billboards = false;        // bone matrices depend on the viewer: computed per instance
     bool animatedBatches = false;
     std::vector<std::uint32_t> emitterTextures; // texture slot per particle emitter
+    std::vector<std::uint32_t> ribbonTextures;  // texture slot of each ribbon's first texture
     std::vector<TextureRef> textures;           // what the batches and emitters show
     std::vector<glm::mat4> pose;                // CPU copy of the shared pose (particle emitters' bones)
     // Per batch, its sort centre through its bone (xyz, model space) and its sort radius scaled with the
@@ -566,6 +567,11 @@ std::expected<void, std::string> M2Renderer::init(vk::Format colorFormat, vk::Fo
     } else {
         log::warn("m2: particles disabled: {}", particles.error());
     }
+    if (auto ribbons = RibbonSystem::create(device, m_textures, m_uniforms, colorFormat, depthFormat); ribbons) {
+        m_ribbons = std::move(*ribbons);
+    } else {
+        log::warn("m2: ribbons disabled: {}", ribbons.error());
+    }
     return {};
 }
 
@@ -703,6 +709,16 @@ M2Renderer::Model* M2Renderer::model(const std::string& path, gx::Uploader& uplo
             texture = model->textures.back().slot();
         }
         model->emitterTextures.push_back(texture);
+    }
+    for (const auto& r : m2->ribbons) {
+        // CM2Scene_DrawElements_Ribbon (0x00820F40) binds the record's first texture, with its own wrap flags.
+        std::uint32_t texture = TextureCache::kFallbackSlot;
+        if (!r.textures.empty() && r.textures[0] < m2->textures.size() && m2->textures[r.textures[0]].type == 0) {
+            const auto& tex = m2->textures[r.textures[0]];
+            model->textures.push_back(m_textures.acquire(tex.filename, uploader, samplerModeOf(tex)));
+            texture = model->textures.back().slot();
+        }
+        model->ribbonTextures.push_back(texture);
     }
     model->adopt(std::move(*m2), sequence, sequenceKeysLoaded);
 
@@ -1866,6 +1882,20 @@ void M2Renderer::updateParticles(const Instance& inst, std::int32_t boneOffset, 
                         dtSeconds);
 }
 
+// Advances a visible instance's ribbons, with the same pose and time as its particles. The client updates
+// them in CM2Model_RegisterLights (0x00828A00) only for a model with a world frame (+0x10 bit 0x8000), which
+// every placed instance has.
+void M2Renderer::updateRibbons(const Instance& inst, std::int32_t boneOffset, std::uint64_t globalMs, float dtSeconds) {
+    const Model& m = *inst.model;
+    std::span<const glm::mat4> bones;
+    if (boneOffset >= 0) {
+        bones = (inst.animator.isPlaying() || m.billboards) ? std::span<const glm::mat4>(m_boneScratch) : m.pose;
+    }
+    const AnimTime t = inst.animator.isPlaying() ? inst.animator.animTime(globalMs) : m.timeAt(globalMs);
+    m_ribbons->update(inst.id, m.anim, m.ribbonTextures, t, bones, inst.rotationScale, inst.position, inst.tint.a,
+                      dtSeconds);
+}
+
 // The bone palette an instance draws with this frame (-1: none): its own when it animates or faces the camera,
 // else the model's shared pose, written once per frame.
 std::int32_t M2Renderer::bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis) {
@@ -1943,6 +1973,9 @@ void M2Renderer::updateVisibleState(const Instance& inst, std::int32_t boneOffse
     Model& m = *inst.model;
     if (m_particles && !m.anim.particleEmitters.empty()) {
         updateParticles(inst, boneOffset, camera, globalMs, static_cast<float>(dtMs / 1000.0));
+    }
+    if (m_ribbons && !m.anim.ribbons.empty()) {
+        updateRibbons(inst, boneOffset, globalMs, static_cast<float>(dtMs / 1000.0));
     }
     if (m.animatedBatches && m.stateFrame != m_frameId) {
         m.updateState(m.timeAt(globalMs));
@@ -2043,8 +2076,15 @@ void M2Renderer::prepare(const gx::FrameContext& frame, const Camera& camera, bo
         visit(*m_skybox, m_skybox->position);
     }
     sortBlended();
+    prepareEffects(frame, camera);
+}
+
+void M2Renderer::prepareEffects(const gx::FrameContext& frame, const Camera& camera) {
     if (m_particles) {
         m_particles->prepare(frame, camera);
+    }
+    if (m_ribbons) {
+        m_ribbons->prepare(frame, camera);
     }
 }
 
@@ -2286,6 +2326,9 @@ void M2Renderer::draw(const gx::FrameContext& frame, const Camera& camera, bool 
         drawOpaque(frame, camera);
     } else {
         drawBlended(frame, camera);
+        if (m_ribbons) {
+            m_ribbons->draw(frame);
+        }
         if (m_particles) {
             m_particles->draw(frame);
         }

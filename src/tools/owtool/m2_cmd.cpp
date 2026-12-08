@@ -133,6 +133,22 @@ std::string_view checkRibbon(const fmt::M2Model& m, const fmt::M2Ribbon& r) {
     return {};
 }
 
+// A ribbon's texture/material counts and each drawn pair's material flags and blend, into the scan's histogram.
+// CRibbonEmitter_Draw (0x00980B70) draws one pass per texture and takes material i for texture i (0x00832EA0).
+void countRibbon(std::map<std::string, std::size_t>& histogram, const fmt::M2Model& m, const fmt::M2Ribbon& r) {
+    ++histogram[std::format("ribbon textures {} materials {}", r.textures.size(), r.materials.size())];
+    for (std::size_t i = 0; i < r.textures.size(); ++i) {
+        if (i >= r.materials.size()) {
+            ++histogram["ribbon pair without material"];
+            continue;
+        }
+        const auto& mat = m.materials[r.materials[i]];
+        ++histogram[std::format("ribbon material flags {:#04x} blend {}", mat.flags, mat.blendMode)];
+    }
+    ++histogram[std::format("ribbon tiles {}x{}", r.tileRows, r.tileColumns)];
+    ++histogram[std::format("ribbon gravity {}", r.gravity != 0.0f ? "nonzero" : "0")];
+}
+
 // An emitter's type, blend, particle type, head/tail, flag bits and colour key count, into the scan's histogram.
 template <typename Emitter> void countEmitter(std::map<std::string, std::size_t>& histogram, const Emitter& p) {
     ++histogram[std::format("type {}", p.emitterType)];
@@ -234,7 +250,7 @@ void countInterpolations(std::map<std::string, std::size_t>& histogram, const fm
     }
 }
 
-int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
+struct ScanTotals {
     std::size_t models = 0;
     std::size_t failed = 0;
     std::size_t emitters = 0;
@@ -242,6 +258,35 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
     std::size_t badEmitters = 0;
     std::size_t badRibbons = 0;
     std::map<std::string, std::size_t> histogram;
+};
+
+void scanModel(ScanTotals& t, std::string_view name, const fmt::M2Model& m) {
+    for (const auto& p : m.particleEmitters) {
+        ++t.emitters;
+        if (const auto why = checkParticle(m, p); !why.empty()) {
+            // Own budget: bad emitters must not spend the ribbon messages' allowance.
+            if (++t.badEmitters <= 10) {
+                std::println("bad emitter in {}: {}", name, why);
+            }
+            continue;
+        }
+        countEmitter(t.histogram, p);
+    }
+    countInterpolations(t.histogram, m);
+    for (const auto& r : m.ribbons) {
+        ++t.ribbons;
+        if (const auto why = checkRibbon(m, r); !why.empty()) {
+            if (++t.badRibbons <= 10) {
+                std::println("bad ribbon in {}: {}", name, why);
+            }
+            continue;
+        }
+        countRibbon(t.histogram, m, r);
+    }
+}
+
+int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
+    ScanTotals t;
     fs.list(
         mask,
         [&](std::string_view name) {
@@ -250,40 +295,22 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
                 return;
             }
             const auto m = fmt::parseM2(*data);
-            ++models;
+            ++t.models;
             if (!m) {
-                if (++failed <= 5) {
+                if (++t.failed <= 5) {
                     std::println("parse failed: {}: {}", name, m.error());
                 }
                 return;
             }
-            for (const auto& p : m->particleEmitters) {
-                ++emitters;
-                if (const auto why = checkParticle(*m, p); !why.empty()) {
-                    // Own budget: bad emitters must not spend the ribbon messages' allowance.
-                    if (++badEmitters <= 10) {
-                        std::println("bad emitter in {}: {}", name, why);
-                    }
-                    continue;
-                }
-                countEmitter(histogram, p);
-            }
-            countInterpolations(histogram, *m);
-            for (const auto& r : m->ribbons) {
-                ++ribbons;
-                if (const auto why = checkRibbon(*m, r); !why.empty() && ++badRibbons <= 10) {
-                    std::println("bad ribbon in {}: {}", name, why);
-                }
-            }
-            return;
+            scanModel(t, name, *m);
         },
         0);
-    std::println("{} models ({} failed to parse), {} particle emitters, {} ribbons, {} failed the checks", models,
-                 failed, emitters, ribbons, badEmitters + badRibbons);
-    for (const auto& [key, n] : histogram) {
+    std::println("{} models ({} failed to parse), {} particle emitters, {} ribbons, {} failed the checks", t.models,
+                 t.failed, t.emitters, t.ribbons, t.badEmitters + t.badRibbons);
+    for (const auto& [key, n] : t.histogram) {
         std::println("  {:24} {}", key, n);
     }
-    return failed == 0 && badEmitters + badRibbons == 0 ? 0 : 1;
+    return t.failed == 0 && t.badEmitters + t.badRibbons == 0 ? 0 : 1;
 }
 
 unsigned layerMode(const fmt::M2Model& model, const fmt::M2Batch& batch, std::size_t layer) {
@@ -366,6 +393,8 @@ int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     if (args.size() == 1 && args[0] == "combiner-scan") {
         return runCombinerScan(fs);
     }
-    std::println(stderr, "usage: owtool m2 (batches <mpq-path> | particles <mpq-path> | scan <mask> | combiner-scan)");
+    std::println(
+        stderr,
+        "usage: owtool m2 (batches <mpq-path> | particles <mpq-path> | ribbons <mask> | scan <mask> | combiner-scan)");
     return 2;
 }

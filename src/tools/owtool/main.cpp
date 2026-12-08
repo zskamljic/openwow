@@ -65,7 +65,7 @@ int usage() {
                  "       owtool blp info <mpq-path>\n"
                  "       owtool blp topng <mpq-path> <out.png> [--level N]\n"
                  "       owtool blp scan <mask> [--limit N]\n"
-                 "       owtool m2 (particles <mpq-path> | scan <mask>)\n"
+                 "       owtool m2 (particles <mpq-path> | ribbons <mask> | scan <mask>)\n"
                  "       owtool wmo (groups <root.wmo> | near <root.wmo> X Y Z [R])\n"
                  "       owtool adt textures <mask>\n"
                  "       owtool ui load <toc> [--debug N] [--game]\n"

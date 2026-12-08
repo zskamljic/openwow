@@ -14,6 +14,7 @@
 #include "ow/world/lighting.hpp"
 #include "ow/world/model_prep.hpp"
 #include "ow/world/particles.hpp"
+#include "ow/world/ribbons.hpp"
 #include "ow/world/scene_collision.hpp"
 #include "ow/world/sphere_grid.hpp"
 #include "ow/world/textures.hpp"
@@ -339,6 +340,7 @@ public:
 
     std::size_t instanceCount() const { return m_instances.size(); }
     std::size_t particleCount() const { return m_particles ? m_particles->particleCount() : 0; }
+    std::size_t ribbonEdgeCount() const { return m_ribbons ? m_ribbons->edgeCount() : 0; }
     std::size_t modelCount() const { return m_models.size(); }
     // Whether `path` was loaded already (or failed, which is not retried): placing it reads nothing.
     bool hasModel(const std::string& path) const;
@@ -440,6 +442,9 @@ private:
     void advanceUnitAnimations(double dtMs);
     void updateParticles(const Instance& inst, std::int32_t boneOffset, const Camera& camera, std::uint64_t globalMs,
                          float dtSeconds);
+    void updateRibbons(const Instance& inst, std::int32_t boneOffset, std::uint64_t globalMs, float dtSeconds);
+    // Builds the particle and ribbon vertices of the visible instances, after their bones.
+    void prepareEffects(const gx::FrameContext& frame, const Camera& camera);
 
     const gx::Device& m_device;
     const vfs::FileSystem& m_fs;
@@ -521,6 +526,7 @@ private:
     double m_lastTime = -1.0; // frame.time of the previous prepare(), seconds
     bool m_boneOverflowLogged = false;
     std::unique_ptr<ParticleSystem> m_particles; // particle emitters of the visible instances
+    std::unique_ptr<RibbonSystem> m_ribbons;     // ribbon emitters of the visible instances
     struct AnimReader;
     std::unique_ptr<AnimReader> m_animReader;     // last: its thread stops before what it uses goes
     const AnimationMap* m_animationMap = nullptr; // setAnimationMap

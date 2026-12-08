@@ -33,6 +33,22 @@ float sampleTrack(const formats::M2Track<float>& track, const AnimTime& t, std::
 std::uint8_t sampleTrack(const formats::M2Track<std::uint8_t>& track, const AnimTime& t,
                          std::span<const std::uint32_t> globalLoops, std::uint8_t fallback);
 
+// An emitter or ribbon track keyed for fewer sequences than the one playing reads its first sequence's: many models
+// key their emitters for sequence 0 only (the imp's flames, Creature\Imp\Imp.m2, keyed for its Walk only, burn in
+// its Stand in the original's character screen). orig: the emitter update 0x008309C0 and the ribbon loop of
+// CM2Model_RegisterLights 0x00828A00 copy a parameter from the animated values only for a track with more than one
+// sequence (or one, under a condition on the model's +0x90 not read yet); otherwise the emitter keeps the value it
+// has. openwow takes the first sequence's value instead of keeping one: the same while that is the only keyed
+// sequence, which is the case seen.
+template <typename T, typename R>
+R sampleTrackOrFirstSequence(const formats::M2Track<T>& track, AnimTime t, std::span<const std::uint32_t> loops,
+                             R fallback) {
+    if (track.globalSequence < 0 && t.sequence >= track.sequences.size() && !track.sequences.empty()) {
+        t.sequence = 0;
+    }
+    return sampleTrack(track, t, loops, fallback);
+}
+
 // The client's quaternion slerp (Quaternion_Slerp 0x00982460): shortest arc, `a` when the two are within
 // 2^-21 of parallel. Used for the cross-fade of bone rotations.
 glm::quat slerp(const glm::quat& a, const glm::quat& b, float t);
