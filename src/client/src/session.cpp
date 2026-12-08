@@ -15,6 +15,8 @@
 #include "ow/object/quest_giver.hpp"
 #include "ow/object/unit.hpp"
 
+#include <cmath>
+
 #include <algorithm>
 #include <array>
 #include <expected>
@@ -353,6 +355,7 @@ bool Session::update() {
     m_spellEvents = m_spells.takeEvents();
     m_auraUpdates = m_spells.takeAuraUpdates();
     m_spells.updateRunes(now());
+    regenPredictedPower(now());
     checkLifeState(now());
     uploadConfigCaches(now(), false);
 
@@ -412,7 +415,7 @@ void Session::addSpellHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
     // The spell packets SpellState takes as they are: parse, then hand over.
     handlers.emplace(SMSG_INITIAL_SPELLS, &Session::onSpellPacket<net::parseInitialSpells, &SpellState::initialSpells>);
     handlers.emplace(SMSG_ACTION_BUTTONS, &Session::onSpellPacket<net::parseActionButtons, &SpellState::actionButtons>);
-    handlers.emplace(SMSG_SPELL_START, &Session::onSpellPacket<net::parseSpellStart, &SpellState::spellStart>);
+    handlers.emplace(SMSG_SPELL_START, &Session::onSpellStart);
     handlers.emplace(SMSG_SPELL_GO, &Session::onSpellGo);
     handlers.emplace(SMSG_CAST_FAILED, &Session::onSpellPacket<net::parseCastFailed, &SpellState::castFailed>);
     for (const auto op : {SMSG_SPELL_FAILURE, SMSG_SPELL_FAILED_OTHER}) {
@@ -652,6 +655,7 @@ void Session::askForPlayedTime(const net::UpdateBlock& created) {
     }
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) packet dispatch with predicted-power hooks
 void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
     auto blocks = net::parseUpdatePacket(p.opcode, p.payload);
     if (!blocks) {
@@ -671,6 +675,21 @@ void Session::onUpdateObject(const net::WorldPacket& p, std::uint32_t now) {
         m_objects.apply(b, now);
         runQuestGiverTriggers(triggers);
         vehicleBlockApplied(b);
+        if (b.type == net::UpdateType::Values || b.type == net::UpdateType::CreateObject ||
+            b.type == net::UpdateType::CreateObject2) {
+            initPredictedPower(b.guid);
+            if (b.type == net::UpdateType::Values) {
+                for (const auto& [index, value] : b.values) {
+                    if (index >= net::uf::UNIT_FIELD_POWER1 && index <= net::uf::UNIT_FIELD_POWER7) {
+                        notePowerFieldChanged(b.guid, static_cast<int>(index - net::uf::UNIT_FIELD_POWER1), value, now);
+                    } else if (index >= net::uf::UNIT_FIELD_MAXPOWER1 && index <= net::uf::UNIT_FIELD_MAXPOWER7) {
+                        noteMaxPowerFieldChanged(b.guid, static_cast<int>(index - net::uf::UNIT_FIELD_MAXPOWER1), now);
+                    } else if (index == net::uf::UNIT_FIELD_BYTES_0) {
+                        notePowerTypeChanged(b.guid, now);
+                    }
+                }
+            }
+        }
     }
     for (const auto& b : *blocks) {
         if (b.type == net::UpdateType::CreateObject || b.type == net::UpdateType::CreateObject2) {
@@ -765,6 +784,7 @@ void Session::objectGone(std::uint64_t guid) {
     m_questGiverStatus.erase(guid);
     m_taxiNodeStatus.erase(guid);
     m_lootLists.erase(guid);
+    m_predictedPower.erase(guid);
     // The control bit, vehicle id and parked movement state are on the unit too (0x0071C930,
     // docs/re/vehicles.md): a guid that comes back must not still look controlled. The mover is left
     // alone here; applyControl owns that transition.
@@ -1691,7 +1711,262 @@ void Session::onCancelCombat(const net::WorldPacket&, std::uint32_t) {
     ++m_combatCancels;
 }
 
-void Session::onPowerUpdate(const net::WorldPacket& p, std::uint32_t) {
+namespace {
+
+constexpr std::uint32_t kManaInterruptMs = 5000;
+constexpr std::uint32_t kPowerFlag2IgnoreRegenPrediction = 0x100; // UNIT_FIELD_FLAGS_2
+constexpr std::uint32_t kPowerFlag2RegeneratePower = 0x800;       // original uses on player regen step
+constexpr int kMaxPowerType = 6;                                  // 0..6, rune(5) excluded from prediction regen
+
+[[nodiscard]] bool powerTypeTracked(int type) { return type >= 0 && type <= kMaxPowerType && type != 5; }
+
+[[nodiscard]] int powerTypeForUnit(const object::Object& o) {
+    return static_cast<int>(o.byte(net::uf::UNIT_FIELD_BYTES_0, 3));
+}
+
+[[nodiscard]] bool isPlayerOrPet(const Session& session, const object::Object& o) {
+    if (o.guid() == session.playerGuid()) {
+        return true;
+    }
+    const auto* player = session.objects().find(session.playerGuid());
+    if (player == nullptr) {
+        return false;
+    }
+    // A pet's owner is UNIT_FIELD_SUMMONEDBY (the original's pet link).
+    return player->u64(net::uf::UNIT_FIELD_SUMMON) == o.guid() ||
+           o.u64(net::uf::UNIT_FIELD_SUMMONEDBY) == player->guid();
+}
+
+[[nodiscard]] float baseRegenRate(int power, bool interrupted) {
+    static constexpr std::array<float, 7> kRegen{0.0f, -12.5f, 5.0f, 10.0f, 0.0f, 0.0f, -12.5f};
+    static constexpr std::array<float, 7> kInterrupted{0.0f, 0.0f, 5.0f, 10.0f, 0.0f, 0.0f, 0.0f};
+    if (power < 0 || power > kMaxPowerType) {
+        return 0.0f;
+    }
+    return (interrupted ? kInterrupted : kRegen)[static_cast<std::size_t>(power)];
+}
+
+[[nodiscard]] double regenRatePerSec(const object::Object& o, int power, bool interrupted) {
+    const auto field =
+        static_cast<std::uint16_t>((interrupted ? net::uf::UNIT_FIELD_POWER_REGEN_INTERRUPTED_FLAT_MODIFIER
+                                                : net::uf::UNIT_FIELD_POWER_REGEN_FLAT_MODIFIER) +
+                                   std::clamp(power, 0, kMaxPowerType));
+    return static_cast<double>(baseRegenRate(power, interrupted)) + static_cast<double>(o.f32(field)) + 0.001;
+}
+
+[[nodiscard]] std::int32_t clampPower(const object::Object& o, int type, std::int32_t value) {
+    if (!powerTypeTracked(type)) {
+        return value;
+    }
+    const auto max = static_cast<std::int32_t>(o.u32(static_cast<std::uint16_t>(net::uf::UNIT_FIELD_MAXPOWER1 + type)));
+    return std::clamp(value, std::int32_t{0}, max);
+}
+
+} // namespace
+
+void Session::initPredictedPower(std::uint64_t guid) {
+    const auto* o = m_objects.find(guid);
+    if (o == nullptr) {
+        return;
+    }
+    auto& p = m_predictedPower[guid];
+    if (p.inited) {
+        return;
+    }
+    for (int t = 0; t <= kMaxPowerType; ++t) {
+        p.value[static_cast<std::size_t>(t)] =
+            static_cast<std::int32_t>(o->u32(static_cast<std::uint16_t>(net::uf::UNIT_FIELD_POWER1 + t)));
+        p.acc[static_cast<std::size_t>(t)] = 0;
+    }
+    p.manaInterruptUntil = 0;
+    p.lastTick = 0;
+    p.inited = true;
+}
+
+void Session::notePowerFieldChanged(std::uint64_t guid, int type, std::uint32_t fieldValue, std::uint32_t nowMs) {
+    if (!powerTypeTracked(type)) {
+        return;
+    }
+    initPredictedPower(guid);
+    auto const it = m_predictedPower.find(guid);
+    if (it == m_predictedPower.end()) {
+        return;
+    }
+    auto& p = it->second;
+    const auto* o = m_objects.find(guid);
+    if (o == nullptr) {
+        return;
+    }
+    const auto v = static_cast<std::int32_t>(fieldValue);
+    // orig 0x007234D0: for player/pet, do not lower prediction while predictedPower is on.
+    if (m_predictedPowerEnabled && isPlayerOrPet(*this, *o) && v <= p.value[static_cast<std::size_t>(type)]) {
+        return;
+    }
+    p.value[static_cast<std::size_t>(type)] = clampPower(*o, type, v);
+    p.acc[static_cast<std::size_t>(type)] = 0;
+    if (p.lastTick == 0) {
+        p.lastTick = nowMs;
+    }
+}
+
+void Session::noteMaxPowerFieldChanged(std::uint64_t guid, int type, std::uint32_t nowMs) {
+    if (!powerTypeTracked(type)) {
+        return;
+    }
+    initPredictedPower(guid);
+    auto const it = m_predictedPower.find(guid);
+    if (it == m_predictedPower.end()) {
+        return;
+    }
+    const auto* o = m_objects.find(guid);
+    if (o == nullptr) {
+        return;
+    }
+    auto& p = it->second;
+    p.value[static_cast<std::size_t>(type)] = clampPower(*o, type, p.value[static_cast<std::size_t>(type)]);
+    if (p.lastTick == 0) {
+        p.lastTick = nowMs;
+    }
+}
+
+void Session::notePowerTypeChanged(std::uint64_t guid, std::uint32_t nowMs) {
+    initPredictedPower(guid);
+    auto const it = m_predictedPower.find(guid);
+    if (it == m_predictedPower.end()) {
+        return;
+    }
+    const auto* o = m_objects.find(guid);
+    if (o == nullptr) {
+        return;
+    }
+    auto& p = it->second;
+    for (int t = 0; t <= kMaxPowerType; ++t) {
+        p.value[static_cast<std::size_t>(t)] =
+            static_cast<std::int32_t>(o->u32(static_cast<std::uint16_t>(net::uf::UNIT_FIELD_POWER1 + t)));
+        p.acc[static_cast<std::size_t>(t)] = 0;
+    }
+    p.manaInterruptUntil = 0;
+    p.lastTick = nowMs;
+}
+
+void Session::notePowerCost(std::uint64_t caster, int powerType, std::uint32_t nowMs) {
+    if (powerType == 0) {
+        initPredictedPower(caster);
+        if (auto const it = m_predictedPower.find(caster); it != m_predictedPower.end()) {
+            it->second.manaInterruptUntil = nowMs + kManaInterruptMs;
+        }
+    }
+}
+
+std::int32_t Session::predictedUnitPower(std::uint64_t guid, int type) const {
+    const auto* o = m_objects.find(guid);
+    if (o == nullptr) {
+        return 0;
+    }
+    if (type < 0 || type > kMaxPowerType) {
+        return 0;
+    }
+    if (m_predictedPowerEnabled) {
+        auto const it = m_predictedPower.find(guid);
+        if (it != m_predictedPower.end() && it->second.inited) {
+            return it->second.value[static_cast<std::size_t>(type)];
+        }
+    }
+    return static_cast<std::int32_t>(o->u32(static_cast<std::uint16_t>(net::uf::UNIT_FIELD_POWER1 + type)));
+}
+
+// NOLINTNEXTLINE(readability-function-cognitive-complexity) mirrors original regen step gates
+void Session::regenPredictedPower(std::uint32_t nowMs) {
+
+    if (!m_predictedPowerEnabled) {
+        return;
+    }
+    // Only player and pet for now (spec).
+    const std::uint64_t player = playerGuid();
+    std::array<std::uint64_t, 2> guids{player, 0};
+    if (const auto* p = m_objects.find(player)) {
+        guids[1] = p->u64(net::uf::UNIT_FIELD_SUMMON);
+    }
+    for (const auto guid : guids) {
+        if (guid == 0) {
+            continue;
+        }
+        const auto* o = m_objects.find(guid);
+        if (o == nullptr) {
+            continue;
+        }
+        initPredictedPower(guid);
+        auto const it = m_predictedPower.find(guid);
+        if (it == m_predictedPower.end()) {
+            continue;
+        }
+        auto& st = it->second;
+        if (st.lastTick == 0) {
+            st.lastTick = nowMs;
+            continue;
+        }
+        const auto elapsed = nowMs - st.lastTick;
+        if (elapsed <= 99) {
+            continue;
+        }
+        st.lastTick = nowMs;
+        // Skip if flagged to ignore prediction.
+        if ((o->u32(net::uf::UNIT_FIELD_FLAGS_2) & kPowerFlag2IgnoreRegenPrediction) != 0) {
+            continue;
+        }
+        // Dead units do not regen (vfunc +0x128 gate not directly modeled).
+        if (static_cast<std::int32_t>(o->u32(net::uf::UNIT_FIELD_HEALTH)) <= 0) {
+            continue;
+        }
+        // Original gate uses UNIT_FLAG2_REGENERATE_POWER for the per-unit step (player/pet).
+        if ((o->u32(net::uf::UNIT_FIELD_FLAGS_2) & kPowerFlag2RegeneratePower) == 0) {
+            // Still allow player/pet fallback? keep conservative: skip.
+            continue;
+        }
+        const int ownType = powerTypeForUnit(*o);
+        auto const stepType = [&](int type) {
+            if (!powerTypeTracked(type)) {
+                return;
+            }
+            const bool interrupted = (type == 0) && (st.manaInterruptUntil != 0) && (nowMs < st.manaInterruptUntil);
+            const double rate = regenRatePerSec(*o, type, interrupted);
+            // thousandths carry (orig +0xFD0): delta = rate * elapsed / 1000, accumulate fractional thousandths.
+            const double delta = rate * static_cast<double>(elapsed) / 1000.0;
+            const double whole = std::trunc(delta);
+            const double frac = delta - whole;
+            auto add = static_cast<std::int64_t>(whole);
+            auto carry = static_cast<std::int64_t>(st.acc[static_cast<std::size_t>(type)]) +
+                         static_cast<std::int64_t>(std::llround(frac * 1000.0));
+            if (carry >= 1000) {
+                add += carry / 1000;
+                carry = carry % 1000;
+            } else if (carry <= -1000) {
+                add += carry / 1000; // negative
+                carry = -((-carry) % 1000);
+            }
+            st.acc[static_cast<std::size_t>(type)] =
+                static_cast<std::uint32_t>(std::clamp<std::int64_t>(carry, 0, 999));
+            if (add == 0) {
+                // still may need clamp
+                st.value[static_cast<std::size_t>(type)] =
+                    clampPower(*o, type, st.value[static_cast<std::size_t>(type)]);
+                return;
+            }
+            const auto next =
+                static_cast<std::int32_t>(static_cast<std::int64_t>(st.value[static_cast<std::size_t>(type)]) + add);
+            st.value[static_cast<std::size_t>(type)] = clampPower(*o, type, next);
+        };
+        stepType(ownType);
+        // Druid case (docs/re/power-prediction.md, 0x00728A20): mana and energy also regen when in another form.
+        if (ownType == 1 || ownType == 3 || ownType == 6) {
+            stepType(0);
+        }
+        if (ownType != 3 && (ownType == 1 || ownType == 0 || ownType == 6)) {
+            stepType(3);
+        }
+    }
+}
+void Session::onPowerUpdate(const net::WorldPacket& p, std::uint32_t nowMs) {
     auto update = net::parsePowerUpdate(p.payload);
     if (!update) {
         parseError(p, "power update", update.error());
@@ -1707,7 +1982,9 @@ void Session::onPowerUpdate(const net::WorldPacket& p, std::uint32_t) {
     }
     // orig: CGUnit_C::SetPower @ 0x00722C50 clamps the value to the unit's maximum for the type.
     const auto max = o->u32(net::uf::UNIT_FIELD_MAXPOWER1 + update->powerType);
-    o->setField(net::uf::UNIT_FIELD_POWER1 + update->powerType, std::min(update->value, max));
+    const auto v = std::min(update->value, max);
+    o->setField(net::uf::UNIT_FIELD_POWER1 + update->powerType, v);
+    notePowerFieldChanged(update->unit, static_cast<int>(update->powerType), v, nowMs);
 }
 
 void Session::onLogXpGain(const net::WorldPacket& p, std::uint32_t now) {
@@ -2701,15 +2978,66 @@ bool Session::ourMinion(std::uint64_t guid) const {
            unit->u64(net::uf::UNIT_FIELD_SUMMONEDBY) == playerGuid();
 }
 
+void Session::onSpellStart(const net::WorldPacket& p, std::uint32_t nowMs) {
+    auto cast = net::parseSpellStart(p.payload);
+    if (!cast) {
+        parseError(p, "spell start", cast.error());
+        return;
+    }
+    if ((cast->castFlags & net::cast_flag::PowerLeft) != 0u) {
+        const auto* caster = m_objects.find(cast->caster);
+        const int type = caster != nullptr ? powerTypeForUnit(*caster) : 0;
+        // orig 0x00722C50: PowerLeft carries the power after the cast.
+        if (powerTypeTracked(type)) {
+            initPredictedPower(cast->caster);
+            auto& st = m_predictedPower[cast->caster];
+            st.value[static_cast<std::size_t>(type)] =
+                caster != nullptr ? clampPower(*caster, type, static_cast<std::int32_t>(cast->power))
+                                  : static_cast<std::int32_t>(cast->power);
+            st.acc[static_cast<std::size_t>(type)] = 0;
+            if (auto* mutableCaster = m_objects.find(cast->caster); mutableCaster != nullptr) {
+                mutableCaster->setField(
+                    static_cast<std::uint16_t>(net::uf::UNIT_FIELD_POWER1 + type),
+                    static_cast<std::uint32_t>(std::max<std::int32_t>(0, st.value[static_cast<std::size_t>(type)])));
+            }
+        }
+        if (type == 0) {
+            notePowerCost(cast->caster, 0, nowMs);
+        }
+    }
+    m_spells.spellStart(*cast, nowMs);
+}
+
 // orig: Spell_C_HandleSpellGo @ 0x0080E1B0, whose owner check at 0x0080FC4C puts a minion's cast on the pet's
 // cooldown list (index 1) instead of ours.
-void Session::onSpellGo(const net::WorldPacket& p, std::uint32_t now) {
+void Session::onSpellGo(const net::WorldPacket& p, std::uint32_t nowMs) {
     auto go = net::parseSpellGo(p.payload);
     if (!go) {
         parseError(p, "spell go", go.error());
         return;
     }
-    m_spells.spellGo(*go, now, ourMinion(go->caster));
+    if ((go->castFlags & net::cast_flag::PowerLeft) != 0u) {
+        const auto* caster = m_objects.find(go->caster);
+        const int type = caster != nullptr ? powerTypeForUnit(*caster) : 0;
+        if (powerTypeTracked(type)) {
+            initPredictedPower(go->caster);
+            auto& st = m_predictedPower[go->caster];
+            st.value[static_cast<std::size_t>(type)] =
+                caster != nullptr ? clampPower(*caster, type, static_cast<std::int32_t>(go->power))
+                                  : static_cast<std::int32_t>(go->power);
+            st.acc[static_cast<std::size_t>(type)] = 0;
+            if (auto* mutableCaster = m_objects.find(go->caster); mutableCaster != nullptr) {
+                // Keep field in sync with server-reported post-cast power.
+                mutableCaster->setField(
+                    static_cast<std::uint16_t>(net::uf::UNIT_FIELD_POWER1 + type),
+                    static_cast<std::uint32_t>(std::max<std::int32_t>(0, st.value[static_cast<std::size_t>(type)])));
+            }
+        }
+        if (type == 0) {
+            notePowerCost(go->caster, 0, nowMs); // orig: mana interrupt window on spell go
+        }
+    }
+    m_spells.spellGo(*go, nowMs, ourMinion(go->caster));
 }
 
 // orig: 0x005D6B90. A zero guid takes the bar away (the pet died, was dismissed or unsummoned).

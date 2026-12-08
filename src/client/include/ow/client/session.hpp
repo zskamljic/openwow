@@ -206,6 +206,16 @@ public:
     std::uint32_t now() const;
     // The session's underlying steady clock sample (steady_clock::now() unless injected for tests).
     [[nodiscard]] std::chrono::steady_clock::time_point clockNow() const { return m_clock(); }
+    // Predicted power (orig: 0x0071C2E0/0x00722C50/0x00722D80/0x00728A20, docs/re/power-prediction.md).
+    void initPredictedPower(std::uint64_t guid);
+    void notePowerFieldChanged(std::uint64_t guid, int type, std::uint32_t fieldValue, std::uint32_t nowMs);
+    void noteMaxPowerFieldChanged(std::uint64_t guid, int type, std::uint32_t nowMs);
+    void notePowerTypeChanged(std::uint64_t guid, std::uint32_t nowMs);
+    void notePowerCost(std::uint64_t caster, int powerType, std::uint32_t nowMs);
+    void regenPredictedPower(std::uint32_t nowMs);
+    [[nodiscard]] std::int32_t predictedUnitPower(std::uint64_t guid, int type) const;
+    [[nodiscard]] bool predictedPowerEnabled() const { return m_predictedPowerEnabled; }
+    void setPredictedPowerEnabled(bool on) { m_predictedPowerEnabled = on; }
 
     // Main thread, once per frame: handles everything received since the last call. False once
     // the connection is gone (see disconnectReason()).
@@ -1119,6 +1129,7 @@ private:
     void onCorpseReclaimDelay(const net::WorldPacket& p, std::uint32_t now);
     void onCorpseQuery(const net::WorldPacket& p, std::uint32_t now);
     // SMSG_SPELL_GO needs the caster's owner fields to tell our pet's cast from another unit's (0x0080FC4C).
+    void onSpellStart(const net::WorldPacket& p, std::uint32_t now);
     void onSpellGo(const net::WorldPacket& p, std::uint32_t now);
     [[nodiscard]] bool ourMinion(std::uint64_t guid) const;
     void onPreResurrect(const net::WorldPacket& p, std::uint32_t now);
@@ -1320,10 +1331,20 @@ private:
     std::uint32_t m_autoRepeat = 0; // autoRepeat()
     // The field value our local dismount hid (mountDisplay); cleared by UNIT_FIELD_MOUNTDISPLAYID's callback.
     std::optional<std::uint32_t> m_localDismount;
-    std::uint32_t m_autoRangedPending = 0;                 // autoRangedPending()
-    std::uint32_t m_combatCancels = 0;                     // combatCancels()
-    std::vector<SpellEvent> m_spellEvents;                 // the last update()'s
-    std::vector<std::uint64_t> m_auraUpdates;              // the last update()'s
+    std::uint32_t m_autoRangedPending = 0;    // autoRangedPending()
+    std::uint32_t m_combatCancels = 0;        // combatCancels()
+    std::vector<SpellEvent> m_spellEvents;    // the last update()'s
+    std::vector<std::uint64_t> m_auraUpdates; // the last update()'s
+    // Predicted power (orig: CGUnit_C+0xFB4, docs/re/power-prediction.md): local regen between server updates.
+    struct PredictedPower {
+        std::array<std::int32_t, 7> value{};  // CGUnit_C+0xFB4 + type*4
+        std::array<std::uint32_t, 7> acc{};   // CGUnit_C+0xFD0, thousandths
+        std::uint32_t manaInterruptUntil = 0; // +0xFD4, client ms
+        std::uint32_t lastTick = 0;
+        bool inited = false;
+    };
+    std::unordered_map<std::uint64_t, PredictedPower> m_predictedPower;
+    bool m_predictedPowerEnabled = true;                   // cached from CVar (default on)
     std::uint32_t m_chatLanguage = net::language::kCommon; // setChatLanguage()
     // Chat: this frame's lines for the app, and the channels the server told us we joined.
     std::vector<ChatLine> m_chatLines;

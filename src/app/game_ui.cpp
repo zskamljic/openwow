@@ -594,6 +594,30 @@ std::optional<std::uint32_t> HudWorld::factionGroup(std::uint32_t id) const {
     return t != nullptr ? std::optional(t->factionGroup) : std::nullopt;
 }
 
+std::optional<std::int32_t> HudWorld::predictedPower(std::uint64_t unit, int type) const {
+    if (!m_session->predictedPowerEnabled()) {
+        return std::nullopt;
+    }
+    // Only player/pet use predicted values (orig 0x007234D0 behavior for local units).
+    const auto player = m_session->playerGuid();
+    bool isPlayerOrPet = (unit == player);
+    if (!isPlayerOrPet) {
+        if (const auto* p = m_session->objects().find(player)) {
+            isPlayerOrPet = p->u64(net::uf::UNIT_FIELD_SUMMON) == unit;
+        }
+    }
+    if (!isPlayerOrPet) {
+        return std::nullopt;
+    }
+    return m_session->predictedUnitPower(unit, type);
+}
+
+bool HudWorld::predictedPowerEnabled() const { return m_session->predictedPowerEnabled(); }
+
+void HudWorld::syncPredictedPowerCVar(const core::CVarRegistry& cvars) {
+    m_session->setPredictedPowerEnabled(cvars.getBool("predictedPower").value_or(true));
+}
+
 // The reputation frame's view of the session's standings. The original rebuilds it at 0x005D2BC0 and on
 // 0x005D1880; we rebuild it once at the start of each world-event frame (T-0498). A standing packet raises
 // the session's version, so the flag it sets here must be read after that explicit call, not before it.
@@ -2736,6 +2760,12 @@ void GameUi::update(float elapsed) {
     if (m_world != nullptr) {
         if (m_world->quitAsked()) {
             m_quit = true;
+        }
+        if (auto* hw = dynamic_cast<HudWorld*>(m_world)) {
+            const auto* cvars = m_ui->script().environment().cvars;
+            if (cvars != nullptr) {
+                hw->syncPredictedPowerCVar(*cvars);
+            }
         }
         fireWorldEvents();
     }

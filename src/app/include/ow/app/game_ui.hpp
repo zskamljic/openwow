@@ -100,6 +100,9 @@ public:
     [[nodiscard]] const net::CreatureName* creature(const object::Object& unit) const override;
     [[nodiscard]] const net::GuildInfo* guild(std::uint32_t id) const override;
     [[nodiscard]] std::optional<std::uint32_t> factionGroup(std::uint32_t id) const override;
+    [[nodiscard]] std::optional<std::int32_t> predictedPower(std::uint64_t unit, int type) const override;
+    [[nodiscard]] bool predictedPowerEnabled() const override;
+    void syncPredictedPowerCVar(const core::CVarRegistry& cvars);
     // Reputation frame (T-0466): the session's standings and Faction.dbc, rebuilt when they change.
     // Called once at the start of each world-event frame (T-0498), before any standing notice is consumed.
     void syncReputation() override;

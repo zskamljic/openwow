@@ -218,7 +218,7 @@ int unitHealthMax(lua_State* L) {
 
 // UnitPower("unit"[, type]) (orig: 0x0060ED40): the unit's power of `type` (its own type without one, or with 7)
 // in display units (kPowerDivisor). Another type answers only for the player; feigning death to us answers 0.
-// With predictedPower on the client shows its locally regenerated value (CGUnit_C+0xFB4); we show the field.
+// With predictedPower on the client shows its locally regenerated value (CGUnit_C+0xFB4).
 int unitPower(lua_State* L) {
     const char* token = lua::checkString(L, 1, R"(Usage: UnitPower("unit"[, type]))");
     const auto type = powerArg(L);
@@ -232,8 +232,16 @@ int unitPower(lua_State* L) {
         lua_pushnumber(L, 0);
         return 1;
     }
-    const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + t);
-    lua_pushnumber(L, t < 7 ? unit->u32(field) / powerDivisor(t) : 0);
+    std::int32_t value = 0;
+    if (t < 7) {
+        if (auto predicted = lua::worldOf(L)->predictedPower(unit->guid(), t)) {
+            value = *predicted;
+        } else {
+            const auto field = static_cast<std::uint16_t>(uf::UNIT_FIELD_POWER1 + t);
+            value = static_cast<std::int32_t>(unit->u32(field));
+        }
+    }
+    lua_pushnumber(L, t < 7 ? value / powerDivisor(t) : 0);
     return 1;
 }
 

@@ -464,6 +464,13 @@ public:
     /// A guild's cache record (orig: the guild cache 0x0067D930 that 0x006DB6A0 reads for a player's
     /// PLAYER_GUILDID); the first call asks the server. Null for 0, or until the server answered.
     [[nodiscard]] virtual const net::GuildInfo* guild(std::uint32_t /*id*/) const { return nullptr; }
+
+    // --- predicted power (T-0587, docs/re/power-prediction.md) ------------------------------------------
+    /// UnitPower reads predicted power for player/pet when the predictedPower CVar is on (orig 0x0071C2E0).
+    [[nodiscard]] virtual std::optional<std::int32_t> predictedPower(std::uint64_t /*unit*/, int /*type*/) const {
+        return std::nullopt;
+    }
+    [[nodiscard]] virtual bool predictedPowerEnabled() const { return false; }
     /// FactionTemplate.dbc's faction group of template `id` (the record's +0xC); nullopt without such a row.
     [[nodiscard]] virtual std::optional<std::uint32_t> factionGroup(std::uint32_t /*id*/) const { return std::nullopt; }
 
