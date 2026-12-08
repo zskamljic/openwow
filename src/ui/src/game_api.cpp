@@ -2142,6 +2142,7 @@ void FrameScript::registerGameApi() {
     registerActionApi();
     registerEquipmentSetApi();
     registerCompanionApi();
+    registerTalentApi();
     registerVehicleApi();
     registerStatApi();
     registerChatApi();

@@ -109,6 +109,7 @@ public:
     void registerActionApi();
     void registerEquipmentSetApi();
     void registerCompanionApi();
+    void registerTalentApi();
     void registerVehicleApi();
     /// The character stats (stat_api.cpp, T-0348).
     void registerStatApi();
