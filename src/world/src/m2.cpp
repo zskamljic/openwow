@@ -101,8 +101,8 @@ float batchSortDistance(glm::vec3 centre, float radius, std::uint8_t batchFlags,
 
 // orig: CM2Shared 0x00836980/0x00836600. A model with global flag 0x8 takes both layer modes from the header's
 // blend map at 0x130, indexed by the batch's raw shaderId; layer 0 becomes Opaque when the first material is opaque.
-// We implement only Mod_Mod2x: its second layer has uv1 (no env map) and no texture transform. Anything else
-// keeps the one-texture path rather than guessing a combiner. docs/re/m2-combiners.md (T-0299).
+// We implement only evidenced mode pairs with uv0/uv1 and no second-layer transform. Other pairs keep the
+// one-texture path rather than guessing a combiner. docs/re/m2-combiners.md (T-0299, T-0552).
 std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2, const formats::M2Batch& b) {
     if ((m2.globalFlags & 8u) == 0 || b.textureCount != 2) {
         return std::nullopt;
@@ -128,13 +128,25 @@ std::optional<TwoTextureSelection> selectTwoTexture(const formats::M2Model& m2, 
         const std::uint16_t raw = index < m2.textureCombinerCombos.size() ? m2.textureCombinerCombos[index] : 0;
         return (layer == 0 && material.blendMode == 0) ? 0 : (raw & 7u);
     };
-    if (mode(0) != 1 || mode(1) != 4) { // Combiners_Mod_Mod2x
+    TwoTextureCombiner combiner = TwoTextureCombiner::None;
+    if (mode(0) == 1 && mode(1) == 4) { // Combiners_Mod_Mod2x
+        combiner = TwoTextureCombiner::ModMod2x;
+    } else if (mode(0) == 1 && mode(1) == 1) { // Combiners_Mod_Mod
+        combiner = TwoTextureCombiner::ModMod;
+    } else if (mode(0) == 0 && mode(1) == 4) { // Combiners_Opaque_Mod2x
+        combiner = TwoTextureCombiner::OpaqueMod2x;
+    } else if (mode(0) == 4 && mode(1) == 4) { // Combiners_Mod2x_Mod2x
+        combiner = TwoTextureCombiner::Mod2xMod2x;
+    } else if (mode(0) == 1 && mode(1) == 0) { // Combiners_Mod_Opaque
+        combiner = TwoTextureCombiner::ModOpaque;
+    }
+    if (combiner == TwoTextureCombiner::None) {
         return std::nullopt;
     }
     return TwoTextureSelection{
         .firstTexture = first,
         .secondTexture = second,
-        .combiner = TwoTextureCombiner::ModMod2x,
+        .combiner = combiner,
     };
 }
 

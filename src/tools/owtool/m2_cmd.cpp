@@ -4,6 +4,7 @@
 //   owtool [--client DIR] m2 batches <mpq-path>     dump the skin batches' shader/lookup fields
 //   owtool [--client DIR] m2 scan <mask>             parse every match; check the emitter fields are sane
 //                                                     and histogram the ones whose meaning is still open
+//   owtool [--client DIR] m2 combiner-scan           histogram two-layer combinations across all client M2s
 //
 // `scan` is how the 476/176-byte record layouts were checked against the whole client (T-0055).
 
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <format>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <print>
 #include <string>
@@ -284,6 +286,71 @@ int runModelScan(const ow::vfs::FileSystem& fs, const std::string& mask) {
     return failed == 0 && badEmitters + badRibbons == 0 ? 0 : 1;
 }
 
+unsigned layerMode(const fmt::M2Model& model, const fmt::M2Batch& batch, std::size_t layer) {
+    const auto index = std::size_t{batch.shaderId} + layer;
+    const auto raw = index < model.textureCombinerCombos.size() ? model.textureCombinerCombos[index] : 0;
+    const auto material =
+        batch.materialIndex < model.materials.size() ? model.materials[batch.materialIndex] : fmt::M2Material{};
+    return layer == 0 && material.blendMode == 0 ? 0u : (raw & 7u);
+}
+
+std::int16_t lookupLayer(const std::vector<std::int16_t>& lookup, std::uint16_t base, std::size_t layer) {
+    const auto index = std::size_t{base} + layer;
+    return index < lookup.size() ? lookup[index] : std::int16_t{-1};
+}
+
+std::optional<std::string> combinerSignature(const fmt::M2Model& model, const fmt::M2Batch& batch) {
+    if (batch.textureCount != 2) {
+        return std::nullopt;
+    }
+    return std::format("mode {}-{} uv {}-{} xform {}-{}", layerMode(model, batch, 0), layerMode(model, batch, 1),
+                       lookupLayer(model.texCoordLookup, batch.textureCoordComboIndex, 0),
+                       lookupLayer(model.texCoordLookup, batch.textureCoordComboIndex, 1),
+                       lookupLayer(model.textureTransformLookup, batch.textureTransformComboIndex, 0),
+                       lookupLayer(model.textureTransformLookup, batch.textureTransformComboIndex, 1));
+}
+
+void countModelCombiners(const ow::vfs::FileSystem& fs, std::string_view name,
+                         std::map<std::string, std::size_t>& counts, std::map<std::string, std::string>& examples) {
+    const auto data = fs.read(name);
+    if (!data) {
+        return;
+    }
+    const auto model = fmt::parseM2(*data);
+    if (!model || (model->globalFlags & 8u) == 0) {
+        return;
+    }
+    const auto skinData = fs.read(fmt::m2SkinPath(name, 0));
+    if (!skinData) {
+        return;
+    }
+    const auto skin = fmt::parseM2Skin(*skinData);
+    if (!skin) {
+        return;
+    }
+    for (const auto& batch : skin->batches) {
+        const auto key = combinerSignature(*model, batch);
+        if (!key) {
+            continue;
+        }
+        ++counts[*key];
+        examples.try_emplace(*key, std::format("{} batch shader {} textures {}+{}", name, batch.shaderId,
+                                               batch.textureComboIndex, batch.textureComboIndex + 1));
+    }
+}
+
+int runCombinerScan(const ow::vfs::FileSystem& fs) {
+    std::map<std::string, std::size_t> counts;
+    std::map<std::string, std::string> examples;
+    fs.list("*.m2", [&](std::string_view name) { countModelCombiners(fs, name, counts, examples); });
+    for (const auto& [key, count] : counts) {
+        std::println("{}: {} ({})", key, count, examples.at(key));
+    }
+    std::println("{} two-texture batches", std::accumulate(counts.begin(), counts.end(), std::size_t{},
+                                                           [](auto n, const auto& row) { return n + row.second; }));
+    return 0;
+}
+
 } // namespace
 
 int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
@@ -296,6 +363,9 @@ int runM2(const ow::vfs::FileSystem& fs, const std::vector<std::string>& args) {
     if (args.size() == 2 && args[0] == "scan") {
         return runModelScan(fs, args[1]);
     }
-    std::println(stderr, "usage: owtool m2 (batches <mpq-path> | particles <mpq-path> | scan <mask>)");
+    if (args.size() == 1 && args[0] == "combiner-scan") {
+        return runCombinerScan(fs);
+    }
+    std::println(stderr, "usage: owtool m2 (batches <mpq-path> | particles <mpq-path> | scan <mask> | combiner-scan)");
     return 2;
 }

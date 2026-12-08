@@ -90,3 +90,47 @@ and second sampler slot are packed into the unused high 16 bits of the first two
 `PushConstants` stays at the 128-byte Vulkan minimum.
 
 Focused tests: `ow_tests --test-case='*two-texture*,*Northrend login*'`.
+
+## Additional evidenced pairs (T-0552)
+
+`CM2Shared_SelectCombiner` has several more two-layer switch cases, but the client data shows that a useful common
+subset can share the same uv0/uv1 inputs and texture setup. `owtool m2 combiner-scan` walks every client M2 with
+global flag `0x8`; in the 3.3.5a client it found 7,797 two-texture batches. Among rows with uv mappings `(0,1)` and
+no second-layer transform, the mode pairs `(1,1)`, `(1,0)`, `(0,4)` and `(4,4)` occur 524, 35, 9 and 3 times respectively
+(the existing `(1,4)` occurs 1,323 times; these counts include model batches before filtering texture replacement
+types). The implementation still requires both textures to be filename textures and the second layer to have no
+transform.
+
+The shipped BLS programs establish these exact channel formulas, with `primary` as the vertex colour:
+
+| Pair | BLS pixel shader | RGB | Alpha |
+|---|---|---|---|
+| Mod, Mod | `Combiners_Mod_Mod.bls` | `tex0.rgb * tex1.rgb * primary.rgb` | `tex0.a * tex1.a * primary.a` |
+| Mod, Opaque | `Combiners_Mod_Opaque.bls` | `tex0.rgb * tex1.rgb * primary.rgb` | `tex0.a * primary.a` |
+| Opaque, Mod2x | `Combiners_Opaque_Mod2x.bls` | `tex0.rgb * tex1.rgb * primary.rgb * 2` | `tex1.a * primary.a * 2` |
+| Mod2x, Mod2x | `Combiners_Mod2x_Mod2x.bls` | `tex0.rgb * tex1.rgb * primary.rgb * 4` | `tex0.a * tex1.a * primary.a * 4` |
+
+`Combiners_Mod_Mod2x.bls` remains as above. All use uv0 for texture 0 and uv1 for texture 1. Representative real
+rows, each exercised by `m2: common two-texture shader pairs from client models (T-0552)`:
+
+- Northrend login model, batch 40: shader 2, blend map `(1,1)`, UV `(0,1)`, transforms `(-,-)`.
+- `Environments\Stars\NexusRaid_RuneEffects_Starry.M2`, batch 16: shader 3, first material is opaque so the
+  client forces mode 0, blend map second mode 4, UV `(0,1)`, transforms `(-,-)`.
+- `World\Expansion01\Doodads\TheExodar\PassiveDoodads\Crystals\Exodar_Crystal_Chandelier.M2`, batch 6:
+  shader 2, blend map `(4,4)`, UV `(0,1)`, transforms `(-,-)`.
+- `World\Expansion02\Doodads\Nexus\nexus_octoroom04_conduit.M2`, batch 0: shader 0, blend map `(1,0)`,
+  UV `(0,1)`, transforms `(-,-)`; `Combiners_Mod_Opaque.bls` samples texture 1's RGB but leaves its alpha unused.
+
+Focused tests: `ow_tests --test-case='*two-texture*,*Northrend login*,*common two-texture shader pairs*'`.
+
+## Cases left on the one-texture path
+
+The client also selects `Combiners_Add_Mod` (first mode 3, second mode 1), but the batch recorded as
+`World\Expansion01\Doodads\TempestKeep\PassiveDoodads\PrisonCellGlass\TK_Prison_Cell_Illuminated.m2` has a
+non-uv0/uv1 mapping and an animated first-layer transform. The full model inventory found only two batches with
+a lookup mapping above 2 (the client's environment-map test at 0x00836980); both are animated
+`PowerCore_Coil_FX.m2` batches with lookup pairs `(2,3)`. These select an environment vertex path (`Diffuse_Env_*`)
+and need generated environment coordinates, which `m2.vert` does not provide. We therefore leave env-mapped
+batches on the existing single-texture path instead of sampling arbitrary UVs. `Combiners_Add_Mod.bls` computes
+`tex1.rgb * (primary.rgb + tex0.rgb)` and `tex1.a * (primary.a + tex0.a)`. The real `Add_Mod` candidate uses
+lookup value 2 for its first layer and has no second UV lookup, so this UV0/UV1 renderer does not implement it.

@@ -47,13 +47,18 @@ void main() {
     if (blendMode == 1 && tex.a < 0.878) discard; // alpha key: reference 224/255
 
     vec3 color = tex.rgb * pc.color.rgb;
-    // orig: Combiners_Mod_Mod2x.bls: out.rgb = in.rgb*tex0.rgb*tex1.rgb*2; out.a = in.a*tex0.a*tex1.a*2.
-    // The second layer is the mask in uv1, with no texture animation (T-0299).
+    // Two-texture BLS programs sample uv0/uv1. Their exact per-pair multiplication and alpha factors are below;
+    // only evidenced pairs with an untransformed second layer are selected (docs/re/m2-combiners.md, T-0552).
     float alpha = blendMode >= 2 ? tex.a * pc.color.a : ((flags & 0x8000) != 0 ? pc.color.a : 1.0);
-    if (combiner == 1 && texture1 != 0xffff) {
+    if (combiner >= 1 && combiner <= 5 && texture1 != 0xffff) {
         const vec4 tex1 = texture(textures[texture1], vUv1);
-        color = tex.rgb * tex1.rgb * pc.color.rgb * 2.0;
-        alpha = tex.a * tex1.a * pc.color.a * 2.0;
+        float factor = 1.0;
+        if (combiner == 1 || combiner == 3) factor = 2.0;
+        if (combiner == 4) factor = 4.0;
+        color = tex.rgb * tex1.rgb * pc.color.rgb * factor;
+        alpha = combiner == 5 ? tex.a * pc.color.a : tex1.a * pc.color.a;
+        if (combiner != 3 && combiner != 5) alpha *= tex.a;
+        alpha *= factor;
     }
     if ((flags & 0x1) == 0) { // lit
         // two-sided materials: light back faces with the flipped normal

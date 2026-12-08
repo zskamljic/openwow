@@ -56,10 +56,41 @@ TEST_CASE("m2: two-texture Mod_Mod2x selection (T-0299)") {
     CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
     m.texCoordLookup = {0, 1};
     m.materials[0].blendMode = 0; // the client forces layer 0 to Opaque here
-    CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    REQUIRE(ow::world::detail::selectTwoTexture(m, b).has_value());
+    CHECK(ow::world::detail::selectTwoTexture(m, b)->combiner == ow::world::detail::TwoTextureCombiner::OpaqueMod2x);
     m.materials[0].blendMode = 4;
     m.globalFlags = 0x10;
     CHECK_FALSE(ow::world::detail::selectTwoTexture(m, b).has_value());
+}
+
+TEST_CASE("m2: common two-texture shader pairs from client models (T-0552)" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const auto selectedBatch = [&](std::string_view path, std::size_t batch) {
+        const auto model = parseM2(*fs.read(path));
+        REQUIRE_MESSAGE(model.has_value(), path, ": ", (model ? "" : model.error()));
+        const auto skin = parseM2Skin(*fs.read(m2SkinPath(path, 0)));
+        REQUIRE(skin.has_value());
+        REQUIRE(batch < skin->batches.size());
+        return ow::world::detail::selectTwoTexture(*model, skin->batches[batch]);
+    };
+
+    const auto modMod = selectedBatch(R"(Interface\GLUES\MODELS\UI_MAINMENU_NORTHREND\UI_MainMenu_Northrend.m2)", 40);
+    REQUIRE(modMod.has_value());
+    CHECK(modMod->combiner == ow::world::detail::TwoTextureCombiner::ModMod);
+
+    const auto opaqueMod2x = selectedBatch(R"(Environments\Stars\NexusRaid_RuneEffects_Starry.M2)", 16);
+    REQUIRE(opaqueMod2x.has_value());
+    CHECK(opaqueMod2x->combiner == ow::world::detail::TwoTextureCombiner::OpaqueMod2x);
+
+    const auto mod2xMod2x =
+        selectedBatch(R"(World\Expansion01\Doodads\TheExodar\PassiveDoodads\Crystals\Exodar_Crystal_Chandelier.M2)", 6);
+    REQUIRE(mod2xMod2x.has_value());
+    CHECK(mod2xMod2x->combiner == ow::world::detail::TwoTextureCombiner::Mod2xMod2x);
+
+    const auto modOpaque = selectedBatch(R"(World\Expansion02\Doodads\Nexus\nexus_octoroom04_conduit.M2)", 0);
+    REQUIRE(modOpaque.has_value());
+    CHECK(modOpaque->combiner == ow::world::detail::TwoTextureCombiner::ModOpaque);
 }
 
 TEST_CASE("m2: Northrend login sky's two layers" * doctest::skip(!ow::test::clientDir())) {

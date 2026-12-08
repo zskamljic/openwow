@@ -81,13 +81,20 @@ namespace detail {
 // Pass of a material blend mode: 0 opaque/alpha-key, 1 alpha, 2 additive.
 int passOf(std::uint16_t blendMode);
 
-// The one two-texture combiner implemented so far (T-0299). The client's name and pixel shader are in
-// docs/re/m2-combiners.md; its second layer is sampled with uv1 and multiplied by 2.
-enum class TwoTextureCombiner : std::uint8_t { None = 0, ModMod2x = 1 };
+// Subset of the client's two-texture combiners with uv0/uv1 and an untransformed second layer.
+// Pixel math and evidenced model rows are in docs/re/m2-combiners.md.
+enum class TwoTextureCombiner : std::uint8_t {
+    None = 0,
+    ModMod2x = 1,
+    ModMod = 2,
+    OpaqueMod2x = 3,
+    Mod2xMod2x = 4,
+    ModOpaque = 5,
+};
 
 // What `CM2Shared` selects for a two-layer batch: the texture-lookup indices of both layers and the combiner.
-// Only the evidenced `Mod_Mod2x` case with no second-layer texture transform or env mapping is returned;
-// everything else is nullopt and keeps the single-texture path.
+// Only evidenced uv0/uv1 filename-texture pairs with no second-layer transform or env mapping are returned;
+// unsupported cases continue to use the one-texture path.
 struct TwoTextureSelection {
     int firstTexture = -1, secondTexture = -1;
     TwoTextureCombiner combiner = TwoTextureCombiner::None;
