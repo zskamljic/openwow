@@ -165,9 +165,9 @@ std::expected<TextEmote, std::string> parseTextEmote(std::span<const std::uint8_
     return out;
 }
 
-std::vector<std::uint8_t> buildTextEmote(std::uint32_t emoteId, std::uint32_t language, std::uint64_t target) {
+std::vector<std::uint8_t> buildTextEmote(std::uint32_t emoteId, std::uint32_t emoteNum, std::uint64_t target) {
     core::ByteWriter w;
-    w.put(emoteId).put(language).put(target);
+    w.put(emoteId).put(emoteNum).put(target);
     return std::move(w).data();
 }
 

@@ -48,6 +48,8 @@ struct Look {
     std::uint8_t sheathState = 1;
     // Character: the off hand's state when its last refresh differed (world::HeldItems::offHandSheathState).
     std::optional<std::uint8_t> offHandSheathState = std::nullopt;
+    // Character: what each hand shows during an animated sheath change (world::HeldItems::hands).
+    std::optional<world::HandPose> hands = std::nullopt;
     std::uint32_t displayId = 0; // Creature, a gameobject's Model
     std::string model;           // Model
 
@@ -104,11 +106,15 @@ public:
     // Whether `look` draws what `built` (our unit as the scene made it from the character list, Scene::builtLook) does:
     // the list carries no item entries and no sheath state, so those are not compared here (ObjectPresenter::syncSelf;
     // later field changes are compared with the full Look, including both).
-    // Whether `a` and `b` differ at most in the stored sheath state: such a change only moves the held items
-    // (Player_RefreshWeaponSlot 0x0072DBC0), it does not rebuild the model.
+    // Whether `a` and `b` differ at most in the stored sheath state or the unit flags the held items read (a unit
+    // entering combat, a disarm): such a change only moves the held items (Player_RefreshWeaponSlot 0x0072DBC0), it
+    // does not rebuild the model.
     [[nodiscard]] static bool sameButSheath(const Look& a, Look b) {
         b.sheathState = a.sheathState;
         b.offHandSheathState = a.offHandSheathState;
+        b.hands = a.hands;
+        b.equipment.unitFlags = a.equipment.unitFlags;
+        b.equipment.unitFlags2 = a.equipment.unitFlags2;
         return a == b;
     }
     [[nodiscard]] static bool drawsAsBuilt(const Look& look, const Look& built) {

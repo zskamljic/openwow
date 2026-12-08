@@ -294,6 +294,15 @@ bool hidesOffHand(const HeldItems& held) {
     return (held.unitFlags2 & kDisarmOffhand) != 0 || disarmedOffHand || (!held.player && isTwoHandedWeapon(held));
 }
 
+// What the hands show without an animated change (held.hands): the stored state's pose.
+HandPose storedHands(const HeldItems& held) {
+    return {
+        .mainDrawn = held.sheathState != 0 && held.sheathState != 2,
+        .offDrawn = held.sheathState != 2 && held.offHandSheathState.value_or(held.sheathState) != 0,
+        .ranged = held.sheathState == 2 ? HandPose::Ranged::Drawn : HandPose::Ranged::Hidden,
+    };
+}
+
 } // namespace
 
 std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, std::string_view racePrefix,
@@ -328,8 +337,9 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     // ranged weapon drawn); below state 2 the off hand reads its own state (0x00721ED0 -> 0x00715D00,
     // HeldItems::offHandSheathState). Not modelled: the ranged weapon left on its sheath point after a 2 -> 1 change
     // (0x00731F40), which a fresh refresh at state 1 removes (T-0550).
-    const bool meleeSheathed = held.sheathState == 0 || held.sheathState == 2;
-    const bool offHandSheathed = held.sheathState == 2 || held.offHandSheathState.value_or(held.sheathState) == 0;
+    const HandPose hands = held.hands.value_or(storedHands(held));
+    const bool meleeSheathed = !hands.mainDrawn;
+    const bool offHandSheathed = !hands.offDrawn;
     if (held.mainHand != nullptr && !hidesMainHand(held)) {
         addWeapon(add, *held.mainHand, meleeSheathed, true, held.mainHandSheatheType, false);
     }
@@ -341,9 +351,13 @@ std::vector<ItemModel> equipmentModels(const Dressed& d, const HeldItems& held, 
     }
     // orig: 0x0072DBC0(2) only clears hand point 2 (FUN_004EB070) unless the state is 2; then
     // Player_RefreshRangedWeapon 0x0072B7F0 draws it, never sheathed and never a shield, in the hand of its branch.
-    if (held.ranged != nullptr && held.sheathState == 2) {
+    const auto ranged = hands.ranged;
+    if (held.ranged != nullptr && ranged == HandPose::Ranged::Drawn) {
         add(held.rangedInMainHandBranch ? AttachmentPoint::HandRight : AttachmentPoint::HandLeft, "Weapon",
             held.ranged->models[0], held.ranged->modelTextures[0]);
+    } else if (held.ranged != nullptr && ranged == HandPose::Ranged::Sheathed) {
+        // orig: 0x0072B7F0 -> 0x004EACD0(slot 0x11, its sheathe type, sheathed 1, no shield, its branch)
+        addWeapon(add, *held.ranged, true, held.rangedInMainHandBranch, held.rangedSheatheType, false);
     }
     return out;
 }
@@ -487,6 +501,27 @@ std::optional<std::uint8_t> animationSheathState(const AnimationSheath& a) {
         return a.field;
     }
     return std::nullopt;
+}
+
+std::optional<bool> animationAuraStateKits(const AnimationSheath& a) {
+    // orig: FUN_00738180, the same paths as animationSheathState
+    const auto flags = a.weaponFlags;
+    if (flags && (*flags & 0x4) != 0 && !a.keepWeapons) {
+        return false;
+    }
+    if (a.stored == 2) {
+        return std::nullopt;
+    }
+    if (a.casting || (a.meleeTarget && isCombatBehavior(a.behavior))) {
+        return false;
+    }
+    if (flags && (((*flags & 0x10) != 0 && !a.keepWeapons) || (*flags & 0x20) != 0)) {
+        return std::nullopt;
+    }
+    if (a.meleeTarget || (!a.activePlayer && a.stored != a.field)) {
+        return std::nullopt;
+    }
+    return true;
 }
 
 } // namespace ow::world

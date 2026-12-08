@@ -182,15 +182,21 @@ bool unanimatedBone(const formats::M2Bone& b, const AnimTime& t, const AnimBlend
     return (b.flags & (kSphericalBillboard | kCylindricalBillboardZ)) == 0;
 }
 
-// Whether bone i is `root` or under it: parents come before their children, so the walk ends.
-bool inBoneLayer(const formats::M2Model& model, std::size_t i, std::size_t root) {
+// The layer of bone i: the one whose root is i or its nearest ancestor (parents come before their children, so the
+// walk ends); null for none.
+const BoneLayer* boneLayer(const formats::M2Model& model, std::size_t i, std::span<const BoneLayer> layers) {
+    if (layers.empty()) {
+        return nullptr;
+    }
     for (std::size_t at = i;;) {
-        if (at == root) {
-            return true;
+        for (const auto& layer : layers) {
+            if (layer.root == at) {
+                return &layer;
+            }
         }
         const auto parent = model.bones[at].parent;
         if (parent < 0 || std::cmp_greater_equal(parent, at)) {
-            return false;
+            return nullptr;
         }
         at = static_cast<std::size_t>(parent);
     }
@@ -301,14 +307,14 @@ bool hasBillboards(const formats::M2Model& model) {
 
 void computeBoneMatrices(const formats::M2Model& model, const AnimTime& time, std::span<glm::mat4> out,
                          const glm::mat3* cameraToModel, const AnimBlend* fade, std::span<const BoneRotation> extra,
-                         const BoneLayer* layer) {
+                         std::span<const BoneLayer> layers) {
     const std::span<const std::uint32_t> loops = model.globalLoops;
     for (std::size_t i = 0; i < model.bones.size() && i < out.size(); ++i) {
         const auto& b = model.bones[i];
         const bool parented = b.parent >= 0 && std::cmp_less(b.parent, i);
-        const bool layered = layer != nullptr && inBoneLayer(model, i, layer->root);
-        const AnimTime& t = layered ? layer->time : time;
-        const AnimBlend* blend = layered ? nullptr : fade;
+        const BoneLayer* layer = boneLayer(model, i, layers);
+        const AnimTime& t = layer != nullptr ? layer->time : time;
+        const AnimBlend* blend = layer != nullptr ? nullptr : fade;
         if (unanimatedBone(b, t, blend, extra, i)) {
             out[i] = parented ? out[static_cast<std::size_t>(b.parent)] : glm::mat4(1.0f);
             continue;

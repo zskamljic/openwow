@@ -8,6 +8,7 @@
 #include "ow/app/look.hpp"
 #include "ow/app/mount_rig.hpp"
 #include "ow/app/online_helpers.hpp"
+#include "ow/app/sheath_change.hpp"
 #include "ow/app/spell_visuals.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/client/session.hpp"
@@ -27,6 +28,7 @@
 #include <unordered_map>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -53,19 +55,36 @@ public:
         m_spells.setWeaponHands(
             [this](std::uint64_t guid, std::uint32_t behavior) { return kitSheathe(guid, behavior); });
         m_spells.setMounted([this](std::uint64_t guid) { return mounted(guid); });
+        m_spells.setSheathCall([this](std::uint64_t guid, std::uint8_t state, std::uint32_t behavior) {
+            // orig: 0x007FA2E0 (x, 1, 0)
+            m_sheathCalls[guid].push_back({.state = state, .instant = true, .fromServer = false, .behavior = behavior});
+        });
+        m_spells.setSheathedIdle([this](std::uint64_t guid) {
+            const UnitSheath* sheath = nullptr;
+            if (m_session != nullptr && guid == m_session->playerGuid()) {
+                sheath = &m_self.sheath;
+            } else if (const auto it = m_shown.find(guid); it != m_shown.end()) {
+                sheath = &it->second.sheath;
+            }
+            return sheath != nullptr && sheath->state == 0 && m_session != nullptr &&
+                   m_session->spells().castOf(guid) == nullptr;
+        });
         m_spells.setTimedFade(
             [this](std::uint64_t guid, float factor, std::int32_t fadeMs, std::int32_t holdMs, std::int32_t backMs,
                    std::uint32_t now) { m_fades.timedFade(guid, factor, fadeMs, holdMs, backMs, now); });
     }
-    // `attacks` says what each unit is attacking (client::AttackTargets), so the ones swinging at
-    // something animate their swings; the server never sends those animations.
+    // `attacks` says what each unit is attacking (client::AttackTargets: a melee target for the animation split).
     void sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self, std::uint32_t now,
               const client::AttackTargets& attacks = {}, client::Session* session = nullptr);
+    // The swings SMSG_ATTACKERSTATEUPDATE reported (Session::takeMeleeSwings, T-0631), for units other than ours: each
+    // plays in this frame as CGUnit_C_PlayMeleeSwingAnimation 0x00755130 chose it, for the animation's length.
+    void startSwings(std::span<const client::Session::MeleeSwing> swings, const object::ObjectManager& objects,
+                     const world::World& world, std::uint32_t now);
     // The world was recreated (map change): every unit id is gone.
     void clear() {
         m_shown.clear();
         m_spells.clear();
-        m_kitSheathe.clear();
+        m_sheathCalls.clear();
         m_fades.clear();
         m_selfTint = {};
         m_selfEmote.reset();
@@ -88,9 +107,18 @@ public:
                                                                                 const world::World& world,
                                                                                 std::uint32_t unit,
                                                                                 client::Session& session) const;
+    // Our ready stance by our equipment (World::unitReadyAnimation), as playerSwingAnimations.
+    [[nodiscard]] std::optional<std::uint16_t> playerReadyAnimation(const object::Object& self,
+                                                                    const world::World& world, std::uint32_t unit,
+                                                                    client::Session& session) const;
     // SMSG_EMOTE (T-0301): each unit the client would let emote (emoteAnimation) plays the emote's animation once,
     // while it stands; moving, a swing or a spell's animation ends it. Ours goes to the controller through
     // selfEmote. Call after sync, so the units are there.
+    // What CGUnit_C_PlayAnimation reads of our unit this frame (World::setUnitSplit, T-0630), and the animations it
+    // plays when they start: a spell kit's while we move (the controller plays it only standing), our text emote's
+    // that 0x00724410 lets through (moving), and a mounted rider's upper body (0x00738AC0).
+    void splitSelf(client::Session& session, const world::PlayerController& player, world::World& world,
+                   std::uint32_t unit, bool mounted);
     void startEmotes(std::span<const net::Emote> emotes, const client::Session& session,
                      const world::PlayerController& player, const world::World& world, std::uint32_t playerUnit);
     // Our own emote's animation for the controller this frame; nullopt once it played out or something else
@@ -138,10 +166,14 @@ private:
     };
     // CGUnit_C's stored sheath state (+0x2D7), which the weapon refresh reads instead of the field (0x0072DBC0).
     struct UnitSheath {
-        std::uint32_t bytes2 = 0;       // UNIT_FIELD_BYTES_2 last seen: its callback 0x00737AA0 fires on a change
-        std::uint8_t state = 1;         // +0x2D7
-        std::uint8_t offHand = 1;       // the state slot 1 was last refreshed at (0x0072DBC0 -> 0x00715D00)
-        std::uint32_t offHandEntry = 0; // ... and the off-hand item entry it refreshed
+        std::uint32_t bytes2 = 0;        // UNIT_FIELD_BYTES_2 last seen: its callback 0x00737AA0 fires on a change
+        std::uint8_t state = 1;          // +0x2D7
+        std::uint8_t old = 1;            // +0x2D6: the state before the last change
+        std::uint8_t standState = 0;     // UNIT_FIELD_BYTES_1 byte 0 last seen: CGUnit_C_OnStandStateChanged 0x0073F060
+        std::uint64_t channelObject = 0; // UNIT_FIELD_CHANNEL_OBJECT last seen: its callback 0x0073F4F0
+        std::uint8_t offHand = 1;        // the state slot 1 was last refreshed at (0x0072DBC0 -> 0x00715D00)
+        std::uint32_t offHandEntry = 0;  // ... and the off-hand item entry it refreshed
+        SheathChange change;             // an animated change (instant 0) while its arms play
         // driveSheath: the swings and animation starts already acted on (primed when the model is first driven).
         bool primed = false;
         std::uint32_t swings = 0;
@@ -156,14 +188,21 @@ private:
         std::uint32_t valuesVersion = 0; // the object's update fields `look` was read from
         float lookScale = 1.0f;
         std::uint16_t animation = 0xFFFF;
+        float rate = 1.0f;                        // ... and its speed (Pose::rate)
         std::uint8_t animationTier = 0;           // UNIT_FIELD_BYTES_1 byte 3 last given to the renderer (T-0529)
         std::uint8_t state = 0xFF;                // gameobjects: the last GAMEOBJECT_BYTES_1 state
         std::uint32_t transitionEnd = 0;          // gameobjects: when the open/close one-shot ends (our clock)
-        std::uint32_t nextSwing = 0;              // units: when this unit's next attack animation starts
-        std::uint32_t swingEnd = 0;               // ... and when the one that started plays out
+        std::uint32_t swingEnd = 0;               // units: when the reported swing plays out (startSwings)
         std::uint16_t swing = 0;                  // ... and which one it is
         std::array<std::uint16_t, 2> swingAnim{}; // {main hand, off hand} from the equipment (T-0459)
+        std::optional<std::uint16_t> ready;       // the ready stance by the equipment (World::unitReadyAnimation)
+        std::uint16_t queuedSwing = 0;            // a swing that came while one played (+0xB88, startSwings)
+        std::uint16_t endedSwing = 0;             // ... handed to the chooser when the playing one ends (swing())
+        bool swingFast = false;                   // ... which then plays at twice the speed
         std::optional<std::uint16_t> emote;       // units: the emote's one-shot (startEmotes)
+        bool emoteNew = false;                    // ... not yet asked for: a moving unit plays it once (T-0630)
+        std::uint16_t spellAnimation = 0xFFFF;    // units: the spell animation seen last frame (0xFFFF: none)
+        std::uint16_t riderAsked = 0xFFFF;        // units: mounted, the animation last asked for (0xFFFF: none)
         bool seen = false;
         world::StandAnimator stand;   // units: sitting, sleeping, kneeling (T-0166)
         world::UnitModelYaw modelYaw; // units: the yaw the model is drawn at, lagging the facing
@@ -184,9 +223,12 @@ private:
         std::uint32_t vehicleSeatPassenger = 0;
         std::uint32_t vehicleSeatParent = 0;
         std::uint16_t vehicleSeatAnimation = 0xFFFF;
-        MountRig mount;    // units: the mount it rides (T-0517), kept over a change of its own look
-        UnitSheath sheath; // units: applySheath
+        MountRig mount;        // units: the mount it rides (T-0517), kept over a change of its own look
+        UnitSheath sheath;     // units: applySheath
+        EmoteChain emoteChain; // units: a quest giver's or gossip text's emotes (stepEmoteChain)
     };
+    // orig: 0x0073ADC0 each frame and 0x0073BBD0's restore at the chain's end.
+    void stepEmoteChain(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now);
     void fadeUnit(const object::Object& o, const object::ObjectManager& objects, std::uint32_t unit, Tint& tint,
                   world::World& world, std::uint32_t now);
     struct Pose {
@@ -197,23 +239,27 @@ private:
         bool loop = true;
         float spineTwist = 0.0f, headTwist = 0.0f; // units: World::setUnitKeyBoneTwist
         float spinePitch = 0.0f;                   // a vehicle's bone 4 pitch (UnitModelYaw::Result::spinePitch)
+        std::optional<world::SplitUnit> split;     // units: what CGUnit_C_PlayAnimation reads (T-0630)
+        std::optional<std::uint16_t> kitAnimation; // units: an aura state kit's animation (FUN_0071E400)
+        float rate = 1.0f;                         // units: the speed (a swing cut short plays at 2, startSwings)
     };
-    Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now, bool attacking,
-                  std::optional<bool> offhand) const;
-    // The attack animation a swinging unit plays this frame; false when it is between swings. `offhand`
-    // is hitInfo & 0x4 from its last state update, or nullopt before one (then the hands alternate).
-    static bool swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking,
-                      std::optional<bool> offhand);
+    Pose unitPose(const object::Object& o, Shown& shown, const world::World& world, std::uint32_t now,
+                  bool attacking) const;
+    // The attack animation a unit plays this frame (the swing startSwings started, until its length has run out);
+    // false when none plays.
+    static bool swing(Pose& pose, Shown& shown, std::uint32_t now);
+    // The ready stance of a unit with an attack target, or the swing that waited for the last one's end.
+    static void readyPose(Pose& pose, Shown& shown, const world::World& world, std::uint32_t now, std::uint32_t flags);
     // The object's look changed (or it is new): drops what was drawn and asks for the new look's model.
     static void relook(const object::Object& o, Shown& shown, Look look, world::World& world);
     // sync()'s parts: one object; its model once the worker loaded it (false: not yet); a transport's WMO; a
     // unit's or game object's model placed and animated; the ones no longer there removed.
-    void syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked,
-                    std::optional<bool> offhand);
+    void syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked);
     static bool takeLoadedModel(Shown& shown, world::World& world);
     static void placeWmo(Shown& shown, const Pose& pose, world::World& world);
     static void placeModel(const object::Object& o, Shown& shown, const Pose& pose, world::World& world,
                            std::uint32_t now);
+    void splitPose(const object::Object& o, Shown& shown, const Pose& pose, world::World& world, std::uint32_t now);
     // T-0461: a unit whose movement named a vehicle hangs on that vehicle's drawn unit.
     void placeVehicleSeat(const object::Object& o, Shown& shown, world::World& world);
     void forgetUnseen(world::World& world);
@@ -234,6 +280,18 @@ private:
         bool handed = false; // the controller had it for a frame
     };
 
+    // A CGUnit_C_SetSheathState 0x00736D30 call: its arguments, and the BehaviorID its override reads (the one the
+    // unit's model played when it was asked; nullopt: the one it plays when the call runs).
+    struct SheathCall {
+        std::uint8_t state = 0;
+        bool instant = true;     // arg 2: swap the items at once (0x00731F40); false: the arm animations (0x00736B60)
+        bool fromServer = false; // arg 3: true for the field's own change; false sends CMSG_SETSHEATHED for us
+        std::optional<std::uint32_t> behavior;
+        // A call of the client's own (fromServer 0) with no kit animation.
+        static SheathCall local(std::uint8_t state, bool instant = true) {
+            return {.state = state, .instant = instant, .fromServer = false, .behavior = std::nullopt};
+        }
+    };
     // A kit's weapon effect (orig: 0x0073A6C0): false when the unit's model takes none (CreatureModelData flag 0x10);
     // else it puts the weapons away (CGUnit_C_SetSheathState(0, 1, 0) 0x00736D30) on the next sync, with the override
     // of the animation the unit played when the kit came (`behavior`).
@@ -244,8 +302,6 @@ private:
     // `activePlayer`: our own unit, whose kit sheathe is sent to the server (0x00736D30 fromServer 0).
     void applySheath(const object::Object& o, UnitSheath& sheath, bool first, Look& look, std::uint32_t behavior,
                      bool activePlayer);
-    // orig: CGUnit_C_SetSheathState 0x00736D30's stored state: `state` passed through Unit_AdjustSheathForAnim
-    // 0x00715D00 while CGUnit_C_SheathAnimOverride 0x00721ED0 holds; a new state refreshes the off hand.
     // The unit's own actions that store a sheath state, once its model is loaded: a melee swing of the unit
     // (NetClient_HandleCombat 0x00756800 on SMSG_ATTACKERSTATEUPDATE, and for us SendAttackSwing 0x006E2610) stores 1
     // when the state is not 1; each animation start runs FUN_00738180 (the last call of CGUnit_C_PlayAnimation
@@ -255,9 +311,24 @@ private:
                      bool activePlayer);
     // The stored state onto `look` (sheathState and the off hand's when it differs).
     [[nodiscard]] bool mounted(std::uint64_t guid) const; // UNIT_FIELD_MOUNTDISPLAYID set
-    [[nodiscard]] std::optional<std::uint8_t> sheathAfterPlay(const object::Object& o,
-                                                              const world::World::UnitAnimationStart& start,
-                                                              std::uint8_t stored, bool activePlayer) const;
+    [[nodiscard]] world::AnimationSheath sheathAfterPlay(const object::Object& o,
+                                                         const world::World::UnitAnimationStart& start,
+                                                         std::uint8_t stored, bool activePlayer) const;
+    // CGUnit_C_UpdateAuraStateKits 0x00720400(show, 0) and 0x00726090(allowed) on the unit's flag-8 aura state kits.
+    void auraStateKits(std::uint64_t guid, std::uint32_t unit, const UnitSheath& sheath, world::World& world,
+                       std::optional<bool> show, std::optional<bool> allowed);
+    // orig: 0x006E23A0 (Lua ToggleSheath): the state our unit toggles to (1 -> 2 or 0, 2 -> 0, 0 -> 1 or 2), nullopt
+    // when the client refuses (channeling, a precast animation, not controlled by us, mounted, stunned, dead,
+    // attacking, casting, a ranged attack animation, not standing, a model without the arms' sheath animations or
+    // playing them).
+    [[nodiscard]] std::optional<std::uint8_t> toggleSheath(const object::Object& o, const UnitSheath& sheath,
+                                                           const Look& look, std::uint32_t unit,
+                                                           const world::World& world,
+                                                           const world::World::UnitAnimationStart& start) const;
+    // The arm animations' events and ends on `unit` last frame, through the unit's animated change.
+    // True when an event put the main hand's (or a ranged) item away (0x007310A0(0, 1) / 0x0072B7F0(1), which run
+    // UpdateAuraStateKits(1, 0)).
+    static bool stepSheathChange(UnitSheath& sheath, const Look& look, std::uint32_t unit, world::World& world);
     // Builds our model for m_self.look (dropping one still loading).
     void requestSelfModel(world::World& world);
     // Swaps the unit's held items for the look's (World::setUnitAttachments); nothing for unit 0.
@@ -265,8 +336,15 @@ private:
     // Reads the object's look from its fields again (after they changed, or a kit sheathe) and applies it.
     void updateLook(const object::Object& o, Shown& shown, bool inserted, bool isUnit, world::World& world);
     static void lookSheath(const UnitSheath& sheath, Look& look);
-    static void setSheathState(UnitSheath& sheath, std::uint8_t state, const world::Equipment& equipment,
-                               std::uint32_t behavior);
+    // orig: CGUnit_C_SetSheathState 0x00736D30's stored state: `call.state` passed through Unit_AdjustSheathForAnim
+    // 0x00715D00 while CGUnit_C_SheathAnimOverride 0x00721ED0 holds (for `behavior`), refused as the client refuses
+    // it, stored when it differs (the old one kept), and sent to the server for our own unit unless it came from
+    // there. Returns whether it stored a new state.
+    bool setSheathState(const object::Object& o, UnitSheath& sheath, const SheathCall& call,
+                        const world::Equipment& equipment, std::uint32_t behavior, bool activePlayer);
+    // 0x00736D30's refusals: a player's 2 needs its class's ChrClasses row without flag 8; a vehicle with Vehicle.dbc
+    // flag 0x10000000 refuses all but the server's.
+    [[nodiscard]] bool refusesSheath(const object::Object& o, std::uint8_t state, bool fromServer) const;
 
     const db::Database* m_db; // never null
     client::Session* m_session =
@@ -281,8 +359,10 @@ private:
     std::uint8_t m_selfCameraFade = 255;              // the last camera fade of our unit, for the log
     std::unordered_map<std::uint64_t, Shown> m_shown; // by GUID
     std::optional<SelfEmote> m_selfEmote;
-    // asked by kitSheathe, applied at the sync (applySheath): guid -> the BehaviorID its model played then
-    std::unordered_map<std::uint64_t, std::uint32_t> m_kitSheathe;
+    std::uint16_t m_selfSpellAnimation = 0xFFFF; // splitSelf: our spell animation last frame (0xFFFF: none)
+    // The SetSheathState calls asked between syncs (kits, precasts, our own UI's), run in order by driveSheath once
+    // the unit's model is in (the client drops a call for a unit without a model: 0x00736D30 checks +0xB4).
+    std::unordered_map<std::uint64_t, std::vector<SheathCall>> m_sheathCalls;
     // syncSelf's: the look our unit has (or is loading), from which update fields, and the model being loaded.
     struct SelfLook {
         bool known = false; // `look` is set: the scene's built look until our fields were first read

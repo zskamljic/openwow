@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <numbers>
 #include <span>
+#include <utility>
 
 namespace ow::world {
 
@@ -53,6 +54,29 @@ std::pair<std::uint16_t, std::uint16_t> meleeSwingAnimations(const Equipment& eq
         off = equipment.itemSubclass(OffHand) == kPierceSubclass ? anim::kAttackOffPierce : anim::kAttackOff;
     }
     return {play(main), play(off)};
+}
+
+std::uint16_t readyAnimation(const Equipment& equipment, core::FunctionRef<std::uint16_t(std::uint16_t)> play) {
+    using EquipmentSlot::MainHand;
+    using EquipmentSlot::OffHand;
+    // FUN_00714DD0's switch cases: its one-hand list differs from the swing's (fist weapons 13, daggers 15 and fishing
+    // poles 20 stand Ready1H; spears 17 Ready2HL, not 20).
+    constexpr std::array<std::uint8_t, 8> kReadyOneHand{0, 4, 7, 11, 13, 14, 15, 20};
+    constexpr std::array<std::uint8_t, 3> kReadyLongReach{6, 10, 17};
+    const auto slot = equipment.itemClass(MainHand) == db::schema::ItemClass::kWeaponId ? MainHand : OffHand;
+    std::uint16_t ready = anim::kReadyUnarmed;
+    if (equipment.itemClass(slot) == db::schema::ItemClass::kWeaponId) {
+        const auto sub = equipment.itemSubclass(slot);
+        if (contains(kReadyOneHand, sub)) {
+            ready = anim::kReady1H;
+        } else if (contains(kTwoHandSubclasses, sub)) {
+            // As the swing: any item in the off hand (vtable +0x12C(1)) holds a two-hander one-handed.
+            ready = equipment.itemClass(OffHand) != 0 ? anim::kReady1H : anim::kReady2H;
+        } else if (contains(kReadyLongReach, sub)) {
+            ready = anim::kReady2HL;
+        }
+    }
+    return play(ready);
 }
 
 PlayerController::PlayerController(glm::dvec3 position, float orientation)
@@ -199,34 +223,22 @@ std::optional<StandAnimation> StandAnimator::update(std::uint8_t state, bool idl
     return m_transition ? m_transition : standAnimation(state, state);
 }
 
-void PlayerController::setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t mainSwing,
-                                 std::uint16_t offSwing, std::optional<bool> offhand) {
-    const std::array<std::uint16_t, 2> pair{mainSwing, offSwing};
-    const bool changed = attacking != m_combat || pair != m_swingPair;
-    m_combat = attacking;
-    m_swingPair = pair;
-    // A state update arrives for each swing; it changes only the hand, never the clock. Requeueing
-    // on every frame would make us swing every frame, so leave the timer alone unless the fight or
-    // the weapon (and hence the animations) changed.
-    m_swingHand = offhand;
-    if (!changed) {
-        if (attacking) {
-            m_swingNext = m_swingPair[m_swingHand.value_or(m_swingFallbackOffhand) ? 1 : 0];
+void PlayerController::swing(std::uint16_t animation, float seconds) {
+    if (m_dead || seconds <= 0.0f) {
+        return;
+    }
+    if (m_swingHold > 0.0f) { // 0x007387AF: a combat animation (0x0071D590) over a combat one
+        if (m_swingRate == 1.0f) {
+            m_swingRate = 2.0f; // the rest plays at twice the speed
+            m_swingHold *= 0.5f;
         }
+        m_swingQueued = animation;
+        m_queuedSeconds = seconds;
         return;
     }
-    const bool firstOffhand = offhand.value_or(false);
-    m_swingNext = m_swingPair[firstOffhand ? 1 : 0]; // the first swing played is this hand's
-    m_swingAnim = m_swingPair[firstOffhand ? 0 : 1];
-    m_swingFallbackOffhand = firstOffhand;
-    if (!attacking) {
-        m_nextSwing = m_swingHold = 0.0f;
-        return;
-    }
-    // 2 s is the client's default attack time for a fresh character; keep the value in a sane
-    // range so a zero or silly field cannot make us swing every frame or never.
-    m_swingInterval = std::clamp(static_cast<float>(intervalMs) / 1000.0f, 0.5f, 10.0f);
-    m_nextSwing = 0.0f; // the first swing comes at once, as in the client
+    m_swingAnim = animation;
+    m_swingHold = seconds;
+    m_swingRate = 1.0f;
 }
 
 void PlayerController::setShape(const UnitShape& shape) {
@@ -525,6 +537,7 @@ void PlayerController::update(float frameSeconds, const PlayerInput& input, cons
         updateMoveState(kNoKeys, kNoMotion, glm::vec2(0.0f), false, false, dt);
         updateModelYaw(dt, {});
         m_animation = serverPathAnimation();
+        m_readyChosen = false; // moving: CGUnit_C_MoveAnimation chose
         updateCombat(dt);
         return;
     }
@@ -767,6 +780,7 @@ void PlayerController::updateSwimAnimation(bool moving) {
     if (!swimming()) {
         return;
     }
+    m_readyChosen = !moving && m_attacking; // the ready stance of a swimmer is SwimIdle
     // Idle at the surface, else the swim direction the client picks from the flags (moveAnimation: a
     // strafe, straight or diagonal, swims left or right; otherwise backwards or forwards).
     const auto animation = moving ? moveAnimation(movementFlags(), 0.0f, 0.0f) : std::nullopt;
@@ -812,28 +826,29 @@ void PlayerController::updateModelYaw(float dt, const PlayerInput& in) {
     });
 }
 
-// The swing clock. A swing plays for at most half the interval (and at least a third of a second),
-// so the character is back on its feet between swings. The swing takes precedence over the
-// movement animation while it plays: the client draws a swing there too, though it keeps walking
-// either way (only the animation is overridden here, not the movement).
+// A reported swing (swing()) takes precedence over the movement animation while it plays: the client plays it there
+// too (CGUnit_C_PlayAnimation's split puts it on the upper body of a moving unit), and it keeps walking either way.
+// The swing's end (CGUnit_C_OnModelAnimationEnd 0x0073BBD0 -> the chooser): a waiting swing plays when the chooser
+// reaches CGUnit_C_EmoteStateAnimation 0x0071E0D0 (we have an attack target, and nothing before it chose).
 void PlayerController::updateCombat(float dt) {
-    if (!m_combat) {
-        return;
-    }
-    m_nextSwing -= dt;
-    m_swingHold = std::max(0.0f, m_swingHold - dt);
-    if (m_nextSwing <= 0.0f) { // a new swing starts now
-        m_nextSwing += m_swingInterval;
-        m_swingHold = std::clamp(m_swingInterval * 0.5f, 0.3f, 1.0f);
-        const bool offhand = m_swingHand.value_or(m_swingFallbackOffhand);
-        m_swingAnim = m_swingPair[offhand ? 1 : 0];
-        m_swingFallbackOffhand = !offhand; // alternate only when no packet has named a hand
-        m_swingNext = m_swingPair[m_swingHand.value_or(m_swingFallbackOffhand) ? 1 : 0];
-    }
     if (m_swingHold > 0.0f) {
-        m_animation = m_swingAnim;
-    } else if (isAttackSwing(m_animation)) {
-        m_animation = m_spellAnimation.value_or(anim::kStand); // back on our feet until the next swing
+        m_swingHold = std::max(0.0f, m_swingHold - dt);
+        if (m_swingHold > 0.0f) {
+            m_animation = m_swingAnim;
+            return;
+        }
+        m_swingRate = 1.0f;
+        const auto queued = std::exchange(m_swingQueued, std::uint16_t{0});
+        if (queued != 0 && m_readyChosen && !m_dead) {
+            m_swingAnim = queued;
+            m_swingHold = m_queuedSeconds;
+            m_animation = queued;
+            m_standAnimation.reset();
+            return;
+        }
+    }
+    if (isAttackSwing(m_animation)) {
+        m_animation = m_spellAnimation.value_or(m_attacking && m_ready ? *m_ready : anim::kStand);
         m_standAnimation.reset();
     }
 }
@@ -1134,6 +1149,7 @@ void PlayerController::updateAnimation(bool walk) {
     const auto state = motionState();
     const auto moving = moveAnimation(flags, walk ? m_walkSpeed : m_runSpeed, m_walkSpeed, state);
     const auto turning = turnAnimation(flags, m_modelPose.turn, state, currentAnimationBehavior);
+    m_readyChosen = false;
     if (m_airborne) {
         if (!m_jumped) {
             m_animation = anim::kFall;
@@ -1144,10 +1160,15 @@ void PlayerController::updateAnimation(bool walk) {
         m_animation = *moving;
     } else if (m_animation == anim::kJumpEnd && m_stateTime < kLandingTime) {
         // landing
-    } else if (turning && !m_spellAnimation && m_standState == stand::kStand) {
-        m_animation = *turning;
     } else if (m_spellAnimation) {
         m_animation = *m_spellAnimation;
+    } else if (m_attacking && m_ready) {
+        // orig: CGUnit_C_EmoteStateAnimation 0x0071E0D0, ahead of turning and the stand state: SwimIdle while the
+        // flags have Swimming or Flying (0x2200000), else FUN_00714DD0's stance (setReady).
+        m_readyChosen = true;
+        m_animation = (flags & (moveFlag::kSwimming | moveFlag::kFlying)) != 0 ? anim::kSwimIdle : *m_ready;
+    } else if (turning && m_standState == stand::kStand) {
+        m_animation = *turning;
     } else if (m_standAnimation) {
         m_animation = m_standAnimation->animation;
     } else {

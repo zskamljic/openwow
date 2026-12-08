@@ -315,7 +315,7 @@ std::expected<world::CharacterLook, std::string> LookResolver::resolve(const Loo
                                                                        const world::CharacterLibrary& library) {
     switch (look.kind) {
     case Look::Kind::Character:
-        return library.character(look.character, look.equipment, look.sheathState, look.offHandSheathState);
+        return library.character(look.character, look.equipment, look.sheathState, look.offHandSheathState, look.hands);
     case Look::Kind::Creature: return library.creature(look.displayId, look.equipment, look.sheathState);
     case Look::Kind::Model: { // its textures come with the model
         world::CharacterLook model;

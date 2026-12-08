@@ -25,6 +25,7 @@ add_library(ow_world STATIC
     src/textures.cpp
     src/transport_motion.cpp
     src/unit_animator.cpp
+    src/unit_split.cpp
     src/animation_map.cpp
     src/wmo_minimap.cpp
     src/unit_motion.cpp

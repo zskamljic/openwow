@@ -5,6 +5,10 @@
 #include "ow/core/log.hpp"
 #include "ow/net/loot.hpp"
 #include "ow/net/opcodes.hpp"
+#include "ow/object/unit.hpp"
+
+#include <type_traits>
+#include <variant>
 
 namespace ow::client {
 
@@ -68,6 +72,22 @@ void Session::onQuestGiverPacket(const net::WorldPacket& p, std::uint32_t) {
         return;
     }
     log::debug("session: quest giver packet {:#x}", p.opcode);
+    // The giver's emotes (0x0071A260 once the handler finds the giver; QUEST_DETAILS skips a player, the sharer).
+    std::visit(
+        [this](const auto& q) {
+            using T = std::decay_t<decltype(q)>;
+            if constexpr (std::is_same_v<T, net::QuestList> || std::is_same_v<T, net::QuestRequestItems>) {
+                askEmoteChain(q.npc, {q.emote});
+            } else if constexpr (std::is_same_v<T, net::QuestOfferReward>) {
+                askEmoteChain(q.npc, q.emotes);
+            } else if constexpr (std::is_same_v<T, net::QuestDetails>) {
+                const auto* o = m_objects.find(q.npc);
+                if (o != nullptr && !object::isPlayer(*o)) {
+                    askEmoteChain(q.npc, q.emotes);
+                }
+            }
+        },
+        *packet);
     m_questGiver.push_back(std::move(*packet));
 }
 

@@ -121,9 +121,11 @@ struct TextEmote {
 };
 [[nodiscard]] std::expected<TextEmote, std::string> parseTextEmote(std::span<const std::uint8_t> payload);
 
-// CMSG_TEXT_EMOTE (0x104), written by FUN_006DD9E0: EmotesText.dbc id, language, full target guid (0
-// when there is no target or it is the player). The server echoes the language in SMSG_TEXT_EMOTE.
-[[nodiscard]] std::vector<std::uint8_t> buildTextEmote(std::uint32_t emoteId, std::uint32_t language,
+// CMSG_TEXT_EMOTE (0x104), written by CGPlayer_C_DoTextEmote 0x006DD9E0: EmotesText.dbc id, emoteNum (0x004CEB70:
+// the file index SoundInterface2_PickKitFile drew from the emote's EmotesTextSound kit for our race and sex, -1
+// without one), full target guid (0 when there is no target or it is the player). The server echoes emoteNum in
+// SMSG_TEXT_EMOTE.
+[[nodiscard]] std::vector<std::uint8_t> buildTextEmote(std::uint32_t emoteId, std::uint32_t emoteNum,
                                                        std::uint64_t target);
 
 // SMSG_NOTIFICATION (0x1CB): one line of server text with no sender and no type.

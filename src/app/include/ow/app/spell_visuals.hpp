@@ -26,6 +26,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -53,6 +54,9 @@ struct SpellVisualData {
     // HasMissile (+0x1C) with MissileModel (+0x20) -1 or -2, one of the caster's weapons: 0x007FA2E0 draws the melee
     // weapons at the precast.
     bool weaponMissile = false;
+    // An effect applies SPELL_AURA_MOUNTED (78): the kit instance gets flag 0x800000 (0x00745230), so its state kit's
+    // animation does not take over the unit's animations (FUN_0071E400).
+    bool mountAura = false;
     // +0x38 / +0x3C: the impact kit on the caster / on any other unit, each falling back to impactKit (0x00800D00).
     std::uint32_t casterImpactKit = 0, targetImpactKit = 0;
     // +0x5C / +0x60: a spell aimed at a point plays these there (0x008022D0, 0x00700E20).
@@ -146,6 +150,10 @@ public:
     virtual const SpellKitData* kitOf(std::uint32_t kitId) = 0;         // null: none (or the id is 0)
     // A SpellEffectCameraShakes row's CameraShakes (up to three; orig: 0x007FA620). Empty: none.
     virtual std::span<const CameraShake> shakesOf(std::uint32_t /*effectShakesId*/) { return {}; }
+    // The Spell row's {Attributes, AttributesEx2}, also for a spell without a SpellVisual row; nullopt without a row.
+    virtual std::optional<std::pair<std::uint32_t, std::uint32_t>> attributesOf(std::uint32_t /*spellId*/) {
+        return std::nullopt;
+    }
 };
 
 // The pieces of world::World that the spell visuals touch, as an interface so the wait-for-models
@@ -209,6 +217,7 @@ public:
     }
 
     const SpellVisualData* visualOf(std::uint32_t spellId) override;
+    std::optional<std::pair<std::uint32_t, std::uint32_t>> attributesOf(std::uint32_t spellId) override;
     const SpellKitData* kitOf(std::uint32_t kitId) override;
     std::span<const CameraShake> shakesOf(std::uint32_t effectShakesId) override;
 
@@ -283,6 +292,9 @@ public:
     // `behavior` as for WeaponHands.
     using SheathCall = std::function<void(std::uint64_t guid, std::uint8_t state, std::uint32_t behavior)>;
     void setSheathCall(SheathCall call) { m_sheathCall = std::move(call); }
+    // orig: Spell_C_StopAutoRepeat 0x00807560 -> 0x00715AC0(0) on the active player: its next auto-repeat precast
+    // plays again.
+    void stopAutoRepeat(std::uint64_t guid) { m_autoRepeating.erase(guid); }
     void setKitSound(KitSound play, StopSound stop = {}) {
         m_playKitSound = std::move(play);
         m_stopSound = std::move(stop);
@@ -297,6 +309,19 @@ public:
     // plays once). orig: CGUnit_C_OnAuraApplied 0x00724820 / CGUnit_C_OnAuraRemoved 0x0071E930.
     void auraKit(std::uint64_t guid, std::uint32_t spellId, bool applied, ModelHost& world, const UnitOf& unitOf,
                  std::uint32_t now);
+    // orig: CGUnit_C_UpdateAuraStateKits 0x00720400(show, force): the state kits of the unit's auras whose
+    // SpellVisual has flag 8 show only while `show`, the unit allows them (+0xA30 0x10000, allowAuraStateKits) and
+    // `sheathedIdle` (stored sheath state 0, no cast: +0xB5C == 0 and +0xA60 == 0). Without `force` nothing happens
+    // when they already show as asked or the unit has none. Showing replays only the first one's kit (the client
+    // sets +0xA30 0x4000 after it); hiding stops them all (0x00743B40).
+    // Whether a unit is sheathed and not casting (+0xB5C == 0 and +0xA60 == 0), for the gate at an aura's start.
+    void setSheathedIdle(std::function<bool(std::uint64_t)> sheathedIdle) { m_sheathedIdle = std::move(sheathedIdle); }
+    void auraStateKits(std::uint64_t guid, bool show, bool force, bool sheathedIdle, ModelHost& world,
+                       const UnitOf& unitOf, std::uint32_t now);
+    // orig: 0x00726090(allowed) and CGUnit_C_SheathForAnimation 0x00738180's clears of +0xA30 0x10000: a change
+    // runs auraStateKits(allowed, false).
+    void allowAuraStateKits(std::uint64_t guid, bool allowed, bool sheathedIdle, ModelHost& world, const UnitOf& unitOf,
+                            std::uint32_t now);
     // The unit's UNIT_CHANNEL_SPELL changed (orig: 0x0072BC70 from its field callback): the old spell's ChannelKit
     // goes, the new one's is held (0: none).
     void channelKit(std::uint64_t guid, std::uint32_t spellId, ModelHost& world, const UnitOf& unitOf,
@@ -316,6 +341,11 @@ public:
     // weapons as they are
     // (CGUnit_C_PlayAnimation's flag 0x20, read by FUN_00738180).
     [[nodiscard]] bool animationKeepsWeapons(std::uint64_t guid, std::uint16_t animation, std::uint32_t now) const;
+    // The animation of an aura state kit on the unit (kit type 2: instance flag 0x1000), which every part of its model
+    // plays instead of its own (FUN_0071E400 in CGUnit_C_PlayAnimation); nullopt without one.
+    [[nodiscard]] std::optional<std::uint16_t> stateKitAnimation(std::uint64_t guid) const;
+    // +0xA38 0x200: the unit's auto-repeat spell is on (castStarted set it, stopAutoRepeat cleared it).
+    [[nodiscard]] bool autoRepeating(std::uint64_t guid) const { return m_autoRepeating.contains(guid); }
     // The world was recreated (a map change): every unit id is gone, nothing to remove.
     void clear();
 
@@ -398,6 +428,8 @@ private:
     WeaponHands m_weaponHands;
     Mounted m_mounted;
     SheathCall m_sheathCall;
+    // Units whose auto-repeat precast played (CGUnit_C +0xA38 bit 0x200, 0x00715AC0): never cleared for others.
+    std::unordered_set<std::uint64_t> m_autoRepeating;
     TimedFade m_timedFade;
     std::unordered_map<std::uint32_t, const SpellVisualData*> m_visuals; // by spell id
     std::unordered_map<std::uint32_t, const SpellKitData*> m_kits;
@@ -418,6 +450,8 @@ private:
         bool upper = false;       // on the upper body (playUnitUpperAnimation): not the whole body's (animationOf)
     };
     std::unordered_map<std::uint64_t, Animation> m_animations;
+    // An aura state kit's animation per unit: {spell, animation} (the kit instance with flag 0x1000, FUN_0071E400).
+    std::unordered_map<std::uint64_t, std::pair<std::uint32_t, std::uint16_t>> m_stateAnimations;
     // The client's CMissile, as far as it is drawn: the fields keep the client's offsets in their comments.
     struct Missile {
         const SpellVisualData* visual = nullptr;
@@ -486,6 +520,14 @@ private:
         std::optional<Flash> flash;
     };
     std::unordered_map<std::uint64_t, UnitColors> m_colors;
+    // The aura state kit gate per unit: +0xA30 0x10000 (allowed), 0x4000 (shown) and the flag-8 auras (0x2000: any).
+    struct AuraStateGate {
+        bool allowed = false;
+        bool shown = false;
+        std::vector<std::uint32_t> auras; // spell ids, in the order they came
+    };
+    std::unordered_map<std::uint64_t, AuraStateGate> m_auraStates;
+    std::function<bool(std::uint64_t)> m_sheathedIdle;
     // CharProc 6 (0x00D39798..0x00D397A8): colour, start, full, hold end, end.
     struct LightTint {
         std::uint32_t color = 0, start = 0, full = 0, holdEnd = 0, end = 0;

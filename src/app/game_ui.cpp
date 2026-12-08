@@ -3,6 +3,7 @@
 #include "ow/app/game_ui.hpp"
 #include "ow/app/combat_log.hpp"
 #include "ow/app/hud.hpp"
+#include "ow/app/online_helpers.hpp"
 #include "ow/app/reputation_events.hpp"
 #include "ow/app/spell_bar.hpp"
 #include "ow/app/spell_rules.hpp"
@@ -1504,6 +1505,11 @@ void HudWorld::followUnit(std::string_view text, std::optional<std::uint64_t> to
 }
 std::vector<ui::FollowEvent> HudWorld::takeFollowEvents() { return m_hud->takeFollowEvents(); }
 void HudWorld::requestStandState(std::uint8_t state) { m_session->requestStandState(state); }
+void HudWorld::playEmoteChain(std::uint64_t unit, std::span<const net::QuestEmote> pairs) {
+    m_session->askEmoteChain(unit, {pairs.begin(), pairs.end()});
+}
+
+void HudWorld::toggleSheath() { m_session->askSelfSheath(client::SelfSheath::Toggle); }
 void HudWorld::setAction(std::size_t slot, std::uint32_t value) {
     if (slot < net::kActionButtons) {
         m_session->setActionButton(static_cast<std::uint8_t>(slot), value);
@@ -1966,8 +1972,80 @@ std::vector<std::uint32_t> HudWorld::languages() const {
 void HudWorld::sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) {
     m_session->sendChat(type, language, std::string(target), std::string(text));
 }
-void HudWorld::doEmote(std::uint32_t emoteId, std::uint32_t language, std::optional<std::uint64_t> target) {
-    m_session->sendTextEmote(emoteId, language, target.value_or(0));
+// orig: CGPlayer_C_DoTextEmote 0x006DD9E0 (planTextEmote): the emote's checks, then for one that goes out the weapons
+// put away, the stand state asked for or the animation played, and CMSG_TEXT_EMOTE.
+void HudWorld::doEmote(std::uint32_t emoteId, std::optional<std::uint64_t> target) {
+    const auto* self = m_session->objects().find(m_session->playerGuid());
+    if (self == nullptr || m_db == nullptr) {
+        return;
+    }
+    std::optional<EmoteRow> row;
+    if (const auto texts = m_db->table<db::schema::EmotesText>()) {
+        if (const auto text = texts->get().find(emoteId)) {
+            row = emoteRow(*m_db, text->getUInt32(db::schema::EmotesText::kTextEmote));
+        }
+    }
+    using namespace net::uf;
+    const auto plan = planTextEmote(
+        row,
+        {
+            .unitFlags = self->u32(UNIT_FIELD_FLAGS),
+            .standState = self->byte(UNIT_FIELD_BYTES_1, 0),
+            .moveFlags = m_session->selfMovementFlags(),
+            .splineFlags = m_session->onServerSpline() ? std::optional(m_session->serverSplineFlags()) : std::nullopt,
+            .locallyControlled = m_session->controls(self->guid()),
+        });
+    if (plan.runningError) {
+        postChatLine(ui::uiErrorLine("ERR_NOEMOTEWHILERUNNING")); // GameError_Show(0x14C)
+        return;
+    }
+    if (!plan.send) {
+        log::debug("text emote {}: refused ({})", emoteId, row ? "its flags or our state" : "no Emotes row");
+        return;
+    }
+    m_session->askSelfSheath(client::SelfSheath::PutAway);
+    if (plan.standState) {
+        m_session->requestStandState(*plan.standState);
+    } else if (plan.playAnimation && row) {
+        m_session->askSelfEmoteAnimation(row->animation);
+    }
+    // The target is the player: 0 (the client never sends its own guid).
+    const auto to = target.value_or(0) == self->guid() ? 0 : target.value_or(0);
+    m_session->sendTextEmote(emoteId, emoteNum(emoteId, *self), to);
+}
+
+// orig: 0x004CEB70(text emote, race, sex): the EmotesTextSound kit for the unit's race and sex (UNIT_FIELD_BYTES_0
+// bytes 0 and 2; not modelled: a morphed display's race and sex, 0x0071A490/0x0071A470), and a file of it picked as
+// SoundInterface2_PickKitFile picks one to play; -1 without a kit or a file.
+std::uint32_t HudWorld::emoteNum(std::uint32_t textEmoteId, const object::Object& self) {
+    constexpr std::uint32_t kNone = 0xFFFFFFFF;
+    const auto sounds = m_db->table<db::schema::EmotesTextSound>();
+    if (!sounds) {
+        return kNone;
+    }
+    using S = db::schema::EmotesTextSound;
+    const auto race = self.byte(net::uf::UNIT_FIELD_BYTES_0, 0);
+    const auto sex = self.byte(net::uf::UNIT_FIELD_BYTES_0, 2);
+    std::uint32_t soundId = 0;
+    for (const auto& r : sounds->get()) {
+        if (r.getUInt32(S::kEmotesTextId) == textEmoteId && r.getUInt32(S::kRaceId) == race &&
+            r.getUInt32(S::kSexId) == sex) {
+            soundId = r.getUInt32(S::kSoundId);
+            break;
+        }
+    }
+    if (soundId == 0) {
+        return kNone;
+    }
+    if (!m_emoteSounds) {
+        m_emoteSounds = std::make_unique<sound::SoundKits>(*m_db);
+    }
+    auto* kit = m_emoteSounds->find(soundId);
+    if (kit == nullptr || kit->files.empty()) {
+        return kNone;
+    }
+    const auto file = sound::pickKitFile(*kit, m_emoteSoundRandom);
+    return file ? static_cast<std::uint32_t>(*file) : kNone;
 }
 bool HudWorld::joinChannel(std::string_view name, std::string_view password) {
     return m_session->joinChannel(std::string(name), std::string(password));

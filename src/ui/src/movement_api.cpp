@@ -103,6 +103,15 @@ int sitStandOrDescendStart(lua_State* L) {
     return 0;
 }
 
+// ToggleSheath() (orig: 0x0051A6B0): the active player's 0x006E23A0, which refuses or draws/puts away its weapons with
+// their arm animations. Nothing without a player; returns nothing.
+int toggleSheath(lua_State* L) {
+    if (playerOf(L) != nullptr) {
+        owner(L).environment().world->toggleSheath();
+    }
+    return 0;
+}
+
 // ClearTarget() (orig: Script_ClearTarget @ 0x00525FC0): 1 when there was a target, else nil.
 int clearTarget(lua_State* L) {
     GameWorld* world = owner(L).environment().world;
@@ -358,6 +367,7 @@ constexpr auto kMovementGlobals = std::to_array<luaL_Reg>({
     {.name = "PitchDownStart", .func = start<InputControl::kPitchDown>},     // orig: 0x005FC920
     {.name = "PitchDownStop", .func = stop<InputControl::kPitchDown>},       // orig: 0x005FC5C0
     {.name = "SitStandOrDescendStart", .func = sitStandOrDescendStart},
+    {.name = "ToggleSheath", .func = toggleSheath},
     {.name = "ClearTarget", .func = clearTarget},
     {.name = "FollowUnit", .func = followUnit},
     {.name = "SpellStopTargeting", .func = spellStopTargeting},

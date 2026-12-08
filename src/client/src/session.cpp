@@ -1285,6 +1285,7 @@ void Session::onNewWorld(const net::WorldPacket& p, std::uint32_t) {
     m_attacks.clear();
     m_attackHands.clear();
     m_swings.clear();
+    m_meleeSwings.clear();
     m_threatState.lists.clear();
     m_mirrorTimers = {};    // our player object goes too, and with it the timers (see objectGone)
     m_vehicleState.reset(); // per-object state and everything pending from the old map
@@ -1461,6 +1462,9 @@ void Session::attack(std::uint64_t target) {
     if (standState() != 0) {
         requestStandState(0);
     }
+    // ... and makes the target ours at once (GameUI_SetTarget 0x00754FF0 on our unit: +0xA20), before SMSG_ATTACKSTART:
+    // its RefreshAnimation then stands us ready (CGUnit_C_EmoteStateAnimation 0x0071E0D0).
+    m_attacks.insert_or_assign(playerGuid(), target);
     send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
     ++m_attackSwingsSent;
     stopAutoRepeat(true); // orig: 0x006E2610 after the swing
@@ -1600,12 +1604,17 @@ void Session::onAttackerStateUpdate(const net::WorldPacket& p, std::uint32_t now
         }
         return;
     }
-    // The swing tells us who is swinging, so the animation follows even without an attack start
-    // (an ongoing fight where the start went past while the object was out of range).
-    m_attacks.insert_or_assign(swing->attacker, swing->target);
+    // orig: NetClient_HandleCombat 0x00756800's case 0x14A does not set the attacker's target (+0xA20): only
+    // SMSG_ATTACKSTART does (the server sends it again for a fighting unit that comes into sight, AzerothCore's
+    // PlayerUpdates.cpp SendInitialVisiblePackets).
     // The client's melee animator picks a different animation for the off hand on hitInfo & 0x4.
     m_attackHands.insert_or_assign(swing->attacker, static_cast<std::uint8_t>(swing->hit(net::hit_flag::Offhand)));
     ++m_swings[swing->attacker]; // orig: 0x00756800 draws the attacker's weapons before it looks at the hit
+    m_meleeSwings.push_back({
+        .attacker = swing->attacker,
+        .offhand = swing->hit(net::hit_flag::Offhand),
+        .plays = !swing->hit(net::hit_flag::NoAnimation) && swing->meleeSpellId == 0, // orig: 0x00755130
+    });
     if (swing->miss() && swing->damage == 0) {
         return; // a refused swing is not an event to draw
     }
@@ -2232,8 +2241,8 @@ void Session::say(const std::string& text, net::ChatType type, std::optional<std
     log::debug("session: we {} {:?}", net::chatTypeName(type), text);
 }
 
-void Session::sendTextEmote(std::uint32_t emoteId, std::uint32_t languageId, std::uint64_t target) {
-    send(opcode::CMSG_TEXT_EMOTE, net::buildTextEmote(emoteId, languageId, target));
+void Session::sendTextEmote(std::uint32_t emoteId, std::uint32_t emoteNum, std::uint64_t target) {
+    send(opcode::CMSG_TEXT_EMOTE, net::buildTextEmote(emoteId, emoteNum, target));
     log::debug("session: we text emote {} to {:x}", emoteId, target);
 }
 
@@ -3118,6 +3127,7 @@ bool Session::requestStandState(std::uint8_t state) {
         return false;
     }
     send(opcode::CMSG_STANDSTATECHANGE, net::buildStandStateChange(state));
+    m_standStatesAsked.push_back(state); // then CGUnit_C_OnStandStateChanged(state) on our unit at once
     log::debug("session: asked to change stand state {} -> {}", standState(), state);
     return true;
 }

@@ -839,7 +839,23 @@ bool World::setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool l
     return m_m2s->setUnitAnimation(id, animationId, loop, rate);
 }
 
+void World::setUnitSplit(std::uint32_t id, const SplitUnit& split, std::optional<std::uint16_t> kitAnimation) {
+    m_m2s->setUnitSplit(id, split, kitAnimation);
+}
+void World::playUnitMountedUpper(std::uint32_t id, std::uint16_t animationId, bool loop) {
+    m_m2s->playUnitMountedUpper(id, animationId, loop);
+}
+void World::stopUnitLayer(std::uint32_t id, std::uint32_t keyBone, std::uint16_t animation) {
+    m_m2s->stopUnitLayer(id, keyBone, animation);
+}
 std::uint32_t World::unitAnimationDuration(std::uint32_t id) const { return m_m2s->unitAnimationDuration(id); }
+std::uint32_t World::unitAnimationDurationOf(std::uint32_t id, std::uint16_t animationId) const {
+    return m_m2s->unitAnimationDurationOf(id, animationId);
+}
+
+bool World::playUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop) {
+    return m_m2s->playUnitAnimation(id, animationId, loop);
+}
 
 void World::setUnitAnimationTier(std::uint32_t id, std::uint8_t tier) { m_m2s->setUnitAnimationTier(id, tier); }
 
@@ -877,6 +893,9 @@ void World::setUnitKeyBoneTwist(std::uint32_t id, float spine, float head, float
     m_m2s->setUnitKeyBoneTwist(id, spine, head, spinePitch);
 }
 
+std::optional<std::uint16_t> World::unitReadyAnimation(std::uint32_t id, const Equipment* equipment) const {
+    return m_m2s->unitReadyAnimation(id, equipment);
+}
 std::pair<std::uint16_t, std::uint16_t> World::unitSwingAnimations(std::uint32_t id, const Equipment* equipment) const {
     return m_m2s->unitSwingAnimations(id, equipment);
 }
@@ -903,6 +922,14 @@ std::optional<glm::dvec3> World::unitPoint(std::uint32_t id, const UnitPoint& po
     return m_m2s->unitPoint(id, point);
 }
 std::span<const FiredUnitEvent> World::firedUnitEvents() const { return m_m2s->firedUnitEvents(); }
+std::span<const UnitLayerEnd> World::endedUnitLayers() const { return m_m2s->endedUnitLayers(); }
+std::optional<std::uint32_t> World::playUnitLayerAnimation(std::uint32_t id, std::uint32_t keyBone,
+                                                           std::uint16_t animationId) {
+    return m_m2s->playUnitLayerAnimation(id, keyBone, animationId);
+}
+std::optional<std::uint16_t> World::unitKeyBoneAnimation(std::uint32_t id, std::uint32_t keyBone) const {
+    return m_m2s->unitKeyBoneAnimation(id, keyBone);
+}
 void World::freezeUnitAnimation(std::uint32_t id, bool on, std::optional<double> atMs) {
     m_m2s->freezeUnitAnimation(id, on, atMs);
 }

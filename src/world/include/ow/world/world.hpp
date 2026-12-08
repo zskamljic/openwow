@@ -19,6 +19,7 @@
 #include "ow/world/spell_shadow.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/unit_animator.hpp"
+#include "ow/world/unit_split.hpp"
 #include "ow/world/vehicle_seat.hpp"
 
 #include <glm/glm.hpp>
@@ -232,10 +233,19 @@ public:
     // clearUnitVehicleSeat takes it off.
     bool setUnitRider(std::uint32_t mount, std::uint32_t rider, float scale);
     bool setUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
+    // M2Renderer::setUnitSplit and stopUnitLayer (T-0630).
+    void setUnitSplit(std::uint32_t id, const SplitUnit& split, std::optional<std::uint16_t> kitAnimation);
+    void stopUnitLayer(std::uint32_t id, std::uint32_t keyBone, std::uint16_t animation);
+    void playUnitMountedUpper(std::uint32_t id, std::uint16_t animationId, bool loop);
+    bool playUnitAnimation(std::uint32_t id, std::uint16_t animationId, bool loop); // M2Renderer's
     // A unit's behaviour tier for the animation mapping (UNIT_FIELD_BYTES_1 byte 3; M2Renderer::setUnitAnimationTier).
     void setUnitAnimationTier(std::uint32_t id, std::uint8_t tier);
     // M2Renderer::playUnitUpperAnimation.
     std::optional<std::uint32_t> playUnitUpperAnimation(std::uint32_t id, std::uint16_t animationId);
+    // M2Renderer::playUnitLayerAnimation and unitKeyBoneAnimation.
+    std::optional<std::uint32_t> playUnitLayerAnimation(std::uint32_t id, std::uint32_t keyBone,
+                                                        std::uint16_t animationId);
+    [[nodiscard]] std::optional<std::uint16_t> unitKeyBoneAnimation(std::uint32_t id, std::uint32_t keyBone) const;
     // The minimap indoors (WmoRenderer::indoorMinimap, T-0528): the WMO tiles around `player` when it stands in an
     // interior group; false outdoors.
     bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
@@ -244,6 +254,8 @@ public:
     // The WMOAreaTable key of the WMO group under `player`, indoors or out (WmoRenderer::areaLink).
     [[nodiscard]] std::optional<WmoAreaLink> wmoAreaLink(const glm::dvec3& player) const;
     std::uint32_t unitAnimationDuration(std::uint32_t id) const;
+    // The length of the unit model's `animationId` (M2Renderer::unitAnimationDurationOf; 0 without it).
+    [[nodiscard]] std::uint32_t unitAnimationDurationOf(std::uint32_t id, std::uint16_t animationId) const;
     bool unitAnimationFinished(std::uint32_t id) const;          // M2Renderer::unitAnimationFinished
     std::uint32_t unitAnimationBehavior(std::uint32_t id) const; // M2Renderer::unitAnimationBehavior
     // What FUN_00738180 reads once a unit's animation has started (M2Renderer::unitAnimationStart).
@@ -262,6 +274,8 @@ public:
     void setLightOverride(const std::optional<std::pair<glm::vec3, std::uint8_t>>& o) { m_lightOverride = o; }
     // Whether the unit's model has this animation (AnimationData.dbc id); see M2Renderer.
     bool unitHasAnimation(std::uint32_t id, std::uint16_t animationId) const;
+    // The ready stance between swings (M2Renderer::unitReadyAnimation).
+    std::optional<std::uint16_t> unitReadyAnimation(std::uint32_t id, const Equipment* equipment = nullptr) const;
     // The melee swing animations for this unit. With a player's `equipment`, the client's weapon rules
     // ({main hand, off hand}, T-0459); without one, the model-only fallback (M2Renderer::unitSwingAnimations).
     std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(std::uint32_t id,
@@ -291,6 +305,8 @@ public:
     [[nodiscard]] std::uint32_t trackedUnit() const { return m_trackedUnit; }
     // The model events the units' animations passed last frame (M2Renderer::firedUnitEvents).
     [[nodiscard]] std::span<const FiredUnitEvent> firedUnitEvents() const;
+    // The key-bone one-shots that played out last frame (M2Renderer::endedUnitLayers).
+    [[nodiscard]] std::span<const UnitLayerEnd> endedUnitLayers() const;
     // The middle of the unit model's collision box (M2Renderer::unitCollisionCentre).
     std::optional<glm::dvec3> unitCollisionCentre(std::uint32_t id) const;
     // The unit's movement collision size, half-width and height above the feet: the CreatureModelData shape addUnit's

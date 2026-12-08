@@ -584,11 +584,12 @@ TEST_CASE("net: SMSG_MESSAGECHAT, a whisper from another realm names its sender"
 }
 
 TEST_CASE("net: CMSG_TEXT_EMOTE and SMSG_TEXT_EMOTE (T-0365)") {
-    // 0x006DD9E0: PutUInt32(0x104), EmotesText.dbc id, language, full target guid. WAVE is row 101.
-    const auto sent = buildTextEmote(101, 7, kCreature);
+    // 0x006DD9E0: PutUInt32(0x104), EmotesText.dbc id, emoteNum (0x004CEB70's sound file index), full target guid.
+    // WAVE is row 101.
+    const auto sent = buildTextEmote(101, 2, kCreature);
     ow::core::ByteReader w(sent);
     CHECK(w.get<std::uint32_t>() == 101);
-    CHECK(w.get<std::uint32_t>() == 7);
+    CHECK(w.get<std::uint32_t>() == 2);
     CHECK(w.get<std::uint64_t>() == kCreature);
     CHECK(w.remaining() == 0);
 

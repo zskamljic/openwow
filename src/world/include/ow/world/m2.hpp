@@ -18,6 +18,7 @@
 #include "ow/world/sphere_grid.hpp"
 #include "ow/world/textures.hpp"
 #include "ow/world/unit_animator.hpp"
+#include "ow/world/unit_split.hpp"
 #include "ow/world/vehicle_seat.hpp"
 #include "ow/world/world.hpp"
 
@@ -194,6 +195,20 @@ public:
     // CGUnit_C_MapAnimation 0x007176F0) for the unit's tier (setUnitAnimationTier); false when that
     // plays another animation or none. Repeating the current animation only updates `loop` and `rate`.
     bool setUnitAnimation(UnitId id, std::uint16_t animationId, bool loop = true, float rate = 1.0f);
+    // What CGUnit_C_PlayAnimation reads of the unit this frame (T-0630). Once set, a change of the animation
+    // setUnitAnimation is asked for is a PlayAnimation: splitAnimation decides what the whole model and the key bone
+    // set (key bone 4) start, and an end of the key bone set's one-shot runs upperAfterEnd with the asked animation.
+    // `kitAnimation`: an aura state kit's animation (FUN_0071E400).
+    void setUnitSplit(UnitId id, const SplitUnit& split, std::optional<std::uint16_t> kitAnimation);
+    // An explicit CGUnit_C_PlayAnimation (a text emote, a kit's start): as setUnitAnimation, but a repeat of the
+    // animation asked for last plays again (the client plays every call; setUnitAnimation's repeats are the per-frame
+    // chooser's, which the client only plays on a change).
+    bool playUnitAnimation(UnitId id, std::uint16_t animationId, bool loop);
+    // The key bone set follows the whole model again (UnitAnimator::stopLayer), when it plays `animation`.
+    void stopUnitLayer(UnitId id, std::uint32_t keyBone, std::uint16_t animation);
+    // A mounted unit asked for `animationId` (CGUnit_C_PlayAnimation's mounted path, 0x00738AC0): its key bone set
+    // plays it when splitAnimation says so (the rest is MountRig's).
+    void playUnitMountedUpper(UnitId id, std::uint16_t animationId, bool loop);
     // The AnimationData mapping every unit animation goes through (non-owning; null: Stand as the fallback).
     void setAnimationMap(const AnimationMap* map) { m_animationMap = map; }
     // A unit's behaviour tier, UNIT_FIELD_BYTES_1 byte 3 (0 ground, 3 flying; orig: +0xB80).
@@ -201,12 +216,23 @@ public:
     // A one-shot on the unit's upper body (UnitAnimator::playUpper, under key bone 4 SpineLow), mapped as any
     // other; its length in ms, nullopt when the model has no SpineLow or no such animation (nothing changes).
     std::optional<std::uint32_t> playUnitUpperAnimation(UnitId id, std::uint16_t animationId);
+    // A one-shot on key bone `keyBone` and the bones under it (UnitAnimator::playLayer), the animation as it is (no
+    // mapping: orig 0x00735820 -> CM2Model_SetAnimation); not a PlayAnimation start. Its length in ms, nullopt when the
+    // model lacks the key bone or the animation (nothing changes).
+    std::optional<std::uint32_t> playUnitLayerAnimation(UnitId id, std::uint32_t keyBone, std::uint16_t animationId);
+    // What key bone `keyBone` plays: its one-shot, else the whole body's animation (orig: 0x008267E0); nullopt when
+    // the unit plays nothing.
+    [[nodiscard]] std::optional<std::uint16_t> unitKeyBoneAnimation(UnitId id, std::uint32_t keyBone) const;
     // `animationId` as the unit would play it (the mapping above); nullopt when it plays nothing.
     [[nodiscard]] std::optional<std::uint16_t> unitMappedAnimation(UnitId id, std::uint16_t animationId) const;
     // Duration in ms of the unit's current sequence (0 if unknown).
     std::uint32_t unitAnimationDuration(UnitId id) const;
+    // The length of the unit model's first sequence of `animationId` (orig: 0x0082CED0 on the unit's model; 0 without
+    // one).
+    [[nodiscard]] std::uint32_t unitAnimationDurationOf(UnitId id, std::uint16_t animationId) const;
     // Whether the unit's current animation is a one-shot that has reached its end (it holds the last
-    // frame then). False for a loop and for a unit without an animation.
+    // frame then). False for a loop and for a unit without an animation. One the split played on the key bone set
+    // only (setUnitSplit) has finished once that set no longer plays it.
     bool unitAnimationFinished(UnitId id) const;
     // The BehaviorID of the animation the unit's model plays now (its key bone's: an upper-body one-shot while it
     // plays), kNoBehavior without a model or animation, or once a
@@ -254,6 +280,10 @@ public:
     // the two-handed swing if its model has one, else the one-handed, else unarmed; {0, 0} when it
     // has none of them (Kobold.m2 has Attack1H, not Attack2H).
     std::pair<std::uint16_t, std::uint16_t> unitSwingAnimations(UnitId id, const Equipment* equipment = nullptr) const;
+    // The ready stance with `equipment` (readyAnimation()); without one, the stance of the model's own swing. Mapped
+    // as every animation is, so a model without one stands in Stand (Ready2H 27 -> ReadyUnarmed 25 -> Stand 0);
+    // nullopt when nothing maps.
+    std::optional<std::uint16_t> unitReadyAnimation(UnitId id, const Equipment* equipment = nullptr) const;
     std::optional<UnitBounds> unitBounds(UnitId id) const;
     // Where the client writes the unit's name (orig: CGUnit_C vtable +0x20, 0x0071FEF0: the model's attachment 0x12,
     // posed): set by prepare() for a unit it drew whose model has the point; nullopt otherwise.
@@ -281,6 +311,8 @@ public:
     // The model events units' animations passed in the last prepare() (orig: 0x00830FB0 queues them for the unit's
     // AnimEventCallback 0x00734A40); kept until the next prepare().
     [[nodiscard]] std::span<const FiredUnitEvent> firedUnitEvents() const { return m_firedEvents; }
+    // The key-bone one-shots that played out in the last prepare() (UnitAnimator::layerEnds); kept until the next.
+    [[nodiscard]] std::span<const UnitLayerEnd> endedUnitLayers() const { return m_endedLayers; }
     // The middle of the model's collision box (header 0xBC) in the world (orig: 0x004F5DE0 in the trajectory solve).
     std::optional<glm::dvec3> unitCollisionCentre(UnitId id) const;
     // Once per frame before draw(): culls, advances animations and writes the frame's bone matrices.
@@ -327,9 +359,13 @@ private:
         std::uint32_t nameAttachment = kNameAttachment;    // units: setUnitNameAttachment
         std::shared_ptr<const ModelAppearance> appearance; // replaceable textures + geosets (units)
         UnitAnimator animator;
-        std::uint8_t animationTier = 0; // setUnitAnimationTier
-        std::uint64_t id = 0;           // stable identity (keys per-instance state such as particles)
-        bool ghost = false;             // a spirit at the graveyard: drawn translucent (units only)
+        std::uint8_t animationTier = 0;                // setUnitAnimationTier
+        std::optional<SplitUnit> split = std::nullopt; // setUnitSplit
+        std::optional<std::uint16_t> kitAnimation = std::nullopt;
+        std::optional<std::uint16_t> asked = std::nullopt; // the last animation setUnitAnimation was asked for (mapped)
+        bool askedLoop = true;
+        std::uint64_t id = 0; // stable identity (keys per-instance state such as particles)
+        bool ghost = false;   // a spirit at the graveyard: drawn translucent (units only)
         std::optional<std::size_t> lightSlot = std::nullopt;       // lit with a unit light (setUnitOwnLight)
         std::optional<ModelLight> mapLight = std::nullopt;         // setUnitMapLight
         std::optional<MapEntityLink> mapEntityLink = std::nullopt; // setUnitMapEntityLink (game objects)
@@ -345,6 +381,7 @@ private:
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
         std::optional<Placement> client = std::nullopt;     // DoodadInstance::client
     };
+    void playSplit(UnitId id, Instance& inst, const SplitUnit& split, std::uint16_t next, bool loop, float rate);
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     // Keeps a visible M2's current light pose while bonesFor's matrices are still current (M2 light sources).
     void capturePointLightSource(const Instance& inst, std::int32_t boneOffset, std::uint64_t globalMs);
@@ -477,6 +514,7 @@ private:
     void keepTrackedPose(UnitId id, bool posed);
     UnitId m_tracked = 0;                      // setTrackedUnit
     std::vector<FiredUnitEvent> m_firedEvents; // advanceUnitAnimations
+    std::vector<UnitLayerEnd> m_endedLayers;   // advanceUnitAnimations
     std::vector<glm::mat4> m_trackedBones;     // its bones as last drawn posed (empty: bind pose)
     std::uint32_t m_boneCursor = 0;
     std::uint64_t m_frameId = 0;

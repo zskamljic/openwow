@@ -318,11 +318,18 @@ sight; a field change, the kit sheathe, each swing (`swingsOf`, our `attackSwing
 items in place (`World::setUnitAttachments`) and our own change sends CMSG_SETSHEATHED. The upper body:
 `UnitAnimator::playUpper` / `M2Renderer::playUnitUpperAnimation` (bones under key bone 4 on their own sequence,
 `BoneLayer`), started by `SpellVisuals::startKit` for EmoteEat; `unitAnimationBehavior` and `unitAnimationStart`
-read the key bone's animation. Not modelled: openwow's swing animations run on the presenter's clock, so a swing's
-start under the emote is read when the swing comes in; the upper body's cross-fade; the other animations
-PlayAnimation splits (filed as a task); stand state, text emotes, precast kits, the fishing bobber, emote chains and
-ToggleSheath as SetSheathState callers. Live comparison: the same sequence for all three potions (log
-`.agentwork/log/2026-12-02-1244-claude-opus-5.5-T-0601.md`).
+read the key bone's animation. Since T-0630/T-0631/T-0632 (log `.agentwork/log/2026-12-08-1100-claude-opus-5.5-T-0632.md`):
+swings start from SMSG_ATTACKERSTATEUPDATE (`Session::takeMeleeSwings`), so their own start is read like any other;
+PlayAnimation's split is docs/re/unit-animation.md; the other callers are modelled: a queue of SheathCalls per unit
+(`m_sheathCalls`) fed by the precast kit, the stand state (`takeStandStatesAsked`, the at-once rule after
+CMSG_STANDSTATECHANGE), DoTextEmote (`takeSelfSheath`, with `0x004F5410`'s guards), ToggleSheath (the Lua function,
+its guards and the animated change: 0x59/0x5A on key bones 3/2 via `0x00736B60`, the swap at the `$SHR`/`$SHL` events
+`0x00732500`, a second draw chained at the key bone end `0x00737BD0`), the fishing bobber `0x0073A520`, the emote
+chain (`EmoteChain`: `0x0071A260` sets it from the quest and gossip packets, `0x0073ADC0` steps it, `0x0073BBD0`
+restores `+0x2D6` at the next whole-model end) and the aura-state kits (`0x00720400`/`0x00726090`, `+0xA30` 0x10000
+allowed, 0x4000 shown, 0x2000 any; `world::animationAuraStateKits`). Not modelled: the fishing line itself
+(`0x007221D0` / `0x006F9D70`), the upper body's cross-fade. Live comparisons: the same sequence for all three potions
+(log `.agentwork/log/2026-12-02-1244-claude-opus-5.5-T-0601.md`).
 
 Verified against the original's character select (Owbot): the rogue starting gear (shirt 9906, legs 9913,
 feet 9915, daggers 6442 in both hands), and with a hood (15339), shoulders (20715) and a cape (23061) added

@@ -3,12 +3,17 @@
 #include "ow/app/passenger.hpp"
 #include "ow/client/movement_sender.hpp"
 #include "ow/net/char_enum.hpp"
+#include "ow/net/quest.hpp"
 #include "ow/world/character.hpp"
 #include "ow/world/player.hpp"
 
+#include "ow/core/function_ref.hpp"
+
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -39,6 +44,90 @@ struct EmoteUnit {
 // emote's animation out of AnimationData's range or already playing, channelling, or fighting (UNIT_FIELD_FLAGS
 // 0x800 or an attack target) unless the animation is LiftOff or Land (192, 200).
 std::optional<std::uint16_t> emoteAnimation(std::uint32_t animationId, const EmoteUnit& unit);
+
+// An Emotes.dbc row as CGPlayer_C_DoTextEmote 0x006DD9E0 reads it.
+struct EmoteRow {
+    std::uint32_t animation = 0;     // +8 AnimId
+    std::uint32_t flags = 0;         // +0xC
+    std::uint32_t specProc = 0;      // +0x10 EmoteType
+    std::uint32_t specProcParam = 0; // +0x14: the stand state EmoteType 1 asks for
+};
+// Our unit as 0x006DD9E0 and its flag check 0x004F5410 read it.
+struct TextEmoteSelf {
+    std::uint32_t unitFlags = 0;              // UNIT_FIELD_FLAGS
+    std::uint8_t standState = 0;              // UNIT_FIELD_BYTES_1 byte 0
+    std::uint32_t moveFlags = 0;              // CMovement +0x44
+    std::optional<std::uint32_t> splineFlags; // CMovement +0xBC (a server spline moving us): its flags +0x20
+    bool locallyControlled = true;            // CGUnit_C_IsLocallyControlled
+};
+// What 0x006DD9E0 does for one text emote. `send` also puts the weapons away first (SetSheathState(0, 1, 0)).
+struct TextEmotePlan {
+    bool send = false;
+    bool runningError = false;              // GameError_Show(0x14C) ERR_NOEMOTEWHILERUNNING, and nothing else
+    std::optional<std::uint8_t> standState; // CGPlayer_C_RequestStandState (EmoteType 1, a state in mask 0x10B)
+    bool playAnimation = false;             // the row's animation, if 0x00724410 lets the unit play it
+};
+// `row`: the EmotesText row's Emotes row (+8), nullopt when the table lacks it (then nothing happens).
+[[nodiscard]] TextEmotePlan planTextEmote(const std::optional<EmoteRow>& row, const TextEmoteSelf& self);
+// orig: 0x00724410, which CGPlayer_C_DoTextEmote 0x006DD9E0 asks before it plays the emote's animation on our unit:
+// only while it moves (the server's SMSG_EMOTE plays it otherwise), alive, standing, not falling, not channeling,
+// precasting, attacking or turning in place, and not with the ranged weapon drawn for an auto-repeat spell.
+struct SelfEmoteGate {
+    bool deathLike = false; // 0x0071F560: dead, feigning, stand state 7 or a death-like animation playing
+    std::uint8_t standState = 0;
+    std::uint32_t moveFlags = 0; // CMovement +0x44
+    bool fallingFast = false;    // FUN_005FEE10: falling with speed
+    bool lootingObject = false;  // looting something that is neither a fishing node nor a living unit (0x007222A0)
+    bool channeling = false;     // UNIT_CHANNEL_SPELL
+    bool precast = false;        // +0xA38 0x400
+    bool attackTarget = false;   // +0xA20
+    bool turningInPlace = false; // the model's catch-up turn
+    std::uint8_t stored = 0;     // +0xB5C
+    bool autoRepeat = false;     // +0xA38 0x200
+    bool emoteChain = false;     // +0x9F8
+};
+[[nodiscard]] bool selfEmotePlays(const SelfEmoteGate& self);
+
+// Emotes.dbc's row; nullopt without the table or the row.
+[[nodiscard]] std::optional<EmoteRow> emoteRow(const db::Database& db, std::uint32_t emote);
+
+// A unit's emote chain: CGUnit_C +0x9FC, 4 x (u32 due time, u32 emote) with +0xA00 = -1 when idle, and +0xA38 0x8000
+// (restore the sheath state at the next whole-model animation end). docs/re/character.md "Emote chains".
+class EmoteChain {
+public:
+    using RowOf = core::FunctionRef<std::optional<EmoteRow>(std::uint32_t emote)>;
+    using DurationOf = core::FunctionRef<std::uint32_t(std::uint32_t animation)>;
+
+    // orig: 0x0071A260 (the quest-giver handlers, and 0x007207C0 from GossipInfo_Show / QUEST_DETAILS /
+    // OFFER_REWARD). Keeps the pairs whose emote has a row with EmoteType 0, the first's delay counted from `nowMs`.
+    // True when the unit saves its sheath state (+0xB58 = +0xB5C) to restore at the chain's end. The client reads
+    // the saving test at the input pair's index of the kept slots (not the kept slot's), as here; it keeps more
+    // than 4 pairs past the array, which openwow refuses (no packet gives it more than the 4 OFFER_REWARD caps).
+    bool set(std::span<const net::QuestEmote> pairs, std::uint32_t nowMs, RowOf row);
+    // orig: 0x0073ADC0 (each frame, from 0x0073DAB0). The emote animation to play now (CGUnit_C_PlayAnimation(anim,
+    // 0)); the next one is due 500 ms after this one's length (0x0082CED0) from `nowMs`.
+    std::optional<std::uint32_t> step(std::uint32_t nowMs, RowOf row, DurationOf durationOf);
+    // +0xA38 0x8000: set at the chain's end; CGUnit_C_OnModelAnimationEnd 0x0073BBD0 restores the saved state
+    // (SetSheathState(+0xB58, 1, 0)) at the next whole-model end and clears it.
+    [[nodiscard]] bool restorePending() const { return m_restore; }
+    void restored() { m_restore = false; }
+    [[nodiscard]] bool active() const { return m_slots[0].emote != kIdle; }
+
+private:
+    static constexpr std::uint32_t kIdle = 0xFFFFFFFF;
+    struct Slot {
+        std::uint32_t time = 0;
+        std::uint32_t emote = 0;
+    };
+    // The unit's constructor sets +0xA00 to -1; the rest starts zeroed.
+    static constexpr std::array<Slot, 4> initialSlots() {
+        std::array<Slot, 4> slots{};
+        slots[0].emote = kIdle;
+        return slots;
+    }
+    std::array<Slot, 4> m_slots = initialSlots();
+    bool m_restore = false;
+};
 
 // --map's value as that directory: a directory ("Azeroth", any case), a map id ("0") or a map's English name
 // ("Eastern Kingdoms", any case). Unknown: an error that lists every directory. Without Map.dbc the value as given.

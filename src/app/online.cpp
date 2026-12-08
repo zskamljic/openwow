@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <tuple>
 #include <vector>
 
 namespace ow::app {
@@ -86,8 +87,9 @@ std::uint16_t idleAnimation(std::uint16_t seatAnimation, std::uint16_t shown, st
 
 } // namespace
 
+// NOLINTBEGIN(readability-function-cognitive-complexity) one step per CGUnit_C_ChooseAnimation case, in its order
 ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& shown, const world::World& world,
-                                                std::uint32_t now, bool attacking, std::optional<bool> offhand) const {
+                                                std::uint32_t now, bool attacking) const {
     namespace uf = net::uf;
     const auto e = o.estimate(now);
     Pose pose;
@@ -136,15 +138,26 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     motion.spellKit = spell.has_value(); // a precast kit's or a cast kit's animation (+0xA38 0x400, +0xFA4)
     const auto behavior = world.unitAnimationBehavior(shown.unit);
     const auto turning = world::turnAnimation(e.flags, model.turn, motion, behavior);
+    // The client plays a kit's animation when the kit starts and an emote when it comes (CGUnit_C_PlayAnimation), and
+    // its choice (RefreshAnimation) when the unit's state changes; this chooser runs each frame, so a moving unit asks
+    // for a new one once, which CGUnit_C_PlayAnimation's split (World::setUnitSplit) may send to its upper body.
+    const bool spellStarts = spell && spell->first != shown.spellAnimation;
+    const bool emoteStarts = shown.emote && shown.emoteNew;
+    shown.emoteNew = false;
+    bool readyChosen = false; // the stance source chose (Stand too, for a model without a stance)
     const auto chooseAnimation = [&] {
         if (object::isDead(o)) { // Feign Death too: the client shows it as death
             pose.animation = world::anim::kDeath;
             pose.loop = false;
-        } else if (spell && !e.moving && !attacking) {
-            // A spell's animation (the precast loop, the cast one-shot); moving and swinging win.
+        } else if (spell && ((!e.moving && !attacking) || spellStarts)) {
+            // A spell's animation (the precast loop, the cast one-shot); moving and swinging win after its start.
             pose.animation = spell->first;
             pose.loop = spell->second;
-        } else if (swing(pose, o, shown, now, attacking, offhand)) {
+            // NOLINTNEXTLINE(bugprone-branch-clone) the same play as the standing emote's below, ahead of the swing
+        } else if (emoteStarts && e.moving) {
+            pose.animation = *shown.emote; // SMSG_EMOTE's one-shot, asked for once
+            pose.loop = false;
+        } else if (swing(pose, shown, now)) {
             // the swing animation is one-shot and keeps the last frame until the next one
         } else if (const auto moving = world::moveAnimation(e.flags, speed, o.speeds().walk, motion);
                    e.moving && moving) {
@@ -155,17 +168,36 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
             // SMSG_EMOTE's one-shot (startEmotes) until it plays out
             pose.animation = *shown.emote;
             pose.loop = false;
+        } else if (attacking && shown.ready) {
+            readyChosen = true;
+            readyPose(pose, shown, world, now, e.flags);
         } else if (turning && standState == world::stand::kStand) {
             pose.animation = *turning; // turning in place: the shuffle
         }
     };
     chooseAnimation();
+    pose.split = world::SplitUnit{
+        .mounted = shown.mount.display() != 0,
+        // The precast kit's bit (+0xA38 0x400): its looping animation while the unit casts (docs/re/unit-motion.md).
+        .precast = spell && spell->second && o.u32(uf::UNIT_CHANNEL_SPELL) == 0,
+        .channeling = o.u32(uf::UNIT_CHANNEL_SPELL) != 0,
+        .meleeTarget = attacking,
+        .stored = shown.sheath.state,
+        .standState = standState,
+        .moveFlags = e.flags,
+        // 0x00723350 also counts a server spline that moves it; a unit on one has no movement flags here.
+        .airborne = (e.flags & world::moveFlag::kFalling) != 0,
+        .turning = model.turn != world::TurnInPlace::None,
+        .mountDisplay = o.u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0,
+        .deathLock = false, // +0xA38 0x20000: not modelled
+    };
+    pose.kitAnimation = m_spells.stateKitAnimation(o.guid());
     if (shown.emote && pose.animation != *shown.emote) {
         shown.emote.reset(); // played out, or something else won
     }
     // Nothing else chose an animation: the stand state's (sitting, sleeping, kneeling, a chair). The
     // animator sees every frame, so it notices a change even while the unit is busy.
-    const bool idle = pose.animation == world::anim::kStand;
+    const bool idle = pose.animation == world::anim::kStand && !readyChosen;
     logStandState(o.guid(), shown, standState);
     if (const auto seated = shown.stand.update(standState, idle, world.unitAnimationFinished(shown.unit))) {
         pose.animation = seated->animation;
@@ -175,38 +207,70 @@ ObjectPresenter::Pose ObjectPresenter::unitPose(const object::Object& o, Shown& 
     }
     return pose;
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
-// A unit that is swinging at something plays its attack animations on its own clock, one per attack
-// time (UNIT_FIELD_BASEATTACKTIME, ms), as the client does: the packets never carry them. Which of
-// the pair it plays is hitInfo & 0x4 of its last state update; before the first one, the hands
-// alternate. A swing plays for at most half the interval and at least kMinSwingMs, so the unit
-// stands in between instead of jittering.
-bool ObjectPresenter::swing(Pose& pose, const object::Object& o, Shown& shown, std::uint32_t now, bool attacking,
-                            std::optional<bool> offhand) {
-    namespace uf = net::uf;
-    constexpr std::uint32_t kMinAttackMs = 500;
-    constexpr std::uint32_t kMaxAttackMs = 10000;
-    constexpr std::uint32_t kMinSwingMs = 300;
-    if (!attacking) {
-        shown.nextSwing = shown.swingEnd = 0;
+// orig: CGUnit_C_EmoteStateAnimation 0x0071E0D0 for a unit with an attack target (+0xA20), ahead of turning and the
+// stand state: the swing waiting in +0xB88, else SwimIdle swimming or flying (0x2200000), else FUN_00714DD0's stance.
+void ObjectPresenter::readyPose(Pose& pose, Shown& shown, const world::World& world, std::uint32_t now,
+                                std::uint32_t flags) {
+    if (shown.endedSwing != 0) {
+        shown.swing = std::exchange(shown.endedSwing, std::uint16_t{0});
+        shown.swingEnd = now + world.unitAnimationDurationOf(shown.unit, shown.swing);
+        pose.animation = shown.swing;
+        pose.loop = false;
+        return;
+    }
+    const bool swims = (flags & (world::moveFlag::kSwimming | world::moveFlag::kFlying)) != 0;
+    pose.animation = swims ? world::anim::kSwimIdle : shown.ready.value_or(world::anim::kStand);
+}
+
+bool ObjectPresenter::swing(Pose& pose, Shown& shown, std::uint32_t now) {
+    if (shown.swing == 0 || now >= shown.swingEnd) {
+        shown.swingFast = false;
+        // The swing waiting in +0xB88 goes to this frame's chooser (readyPose): played if it gets to the attack
+        // target's source, else dropped (the next CGUnit_C_PlayAnimation clears +0xB88).
+        shown.endedSwing = std::exchange(shown.queuedSwing, std::uint16_t{0});
         return false;
     }
-    if (shown.nextSwing == 0) {
-        shown.nextSwing = std::max(now, 1u); // the first swing comes at once
-    }
-    if (now >= shown.nextSwing) {
-        const auto attackMs = std::clamp(o.u32(uf::UNIT_FIELD_BASEATTACKTIME), kMinAttackMs, kMaxAttackMs);
-        const bool swingOffhand = offhand.value_or(shown.swing == shown.swingAnim[0]);
-        shown.swing = shown.swingAnim[swingOffhand ? 1 : 0]; // {0, 0} when the model has no swing
-        shown.nextSwing = now + attackMs;
-        shown.swingEnd = now + std::max(attackMs / 2, kMinSwingMs);
-    }
-    if (now >= shown.swingEnd || shown.swing == 0) {
-        return false; // between swings, or no swing at all
-    }
     pose.animation = shown.swing;
-    pose.loop = false; // a one-shot: it holds its last frame until the next swing
+    pose.loop = false;
+    pose.rate = shown.swingFast ? 2.0f : 1.0f;
     return true;
+}
+
+void ObjectPresenter::startSwings(std::span<const client::Session::MeleeSwing> swings,
+                                  const object::ObjectManager& objects, const world::World& world, std::uint32_t now) {
+    namespace uf = net::uf;
+    for (const auto& s : swings) {
+        const auto it = m_shown.find(s.attacker);
+        const auto* o = objects.find(s.attacker);
+        // orig: NetClient_HandleCombat 0x00756800 needs the attacker; CGUnit_C_PlayMeleeSwingAnimation 0x00755130 a
+        // living one (UNIT_FIELD_HEALTH > 0) and a swing that animates.
+        if (it == m_shown.end() || o == nullptr || !s.plays || o->u32(uf::UNIT_FIELD_HEALTH) == 0) {
+            continue;
+        }
+        auto& shown = it->second;
+        const auto animation = shown.swingAnim[s.offhand ? 1 : 0]; // {0, 0} when the model has no swing
+        if (animation == 0) {
+            continue;
+        }
+        // orig: CGUnit_C_PlayAnimation 0x007385C0 (0x007387AF): a combat animation over a playing one waits in +0xB88,
+        // and the playing one goes on at twice its speed (0x00735CC0 -> 0x00827000 with 2.0); unitPose plays it at
+        // that one's end when the chooser gets to the attack target's source (CGUnit_C_EmoteStateAnimation 0x0071E0D0).
+        if (shown.swing != 0 && now < shown.swingEnd) {
+            if (!shown.swingFast) {
+                shown.swingFast = true;
+                shown.swingEnd = now + (shown.swingEnd - now) / 2;
+            }
+            shown.queuedSwing = animation;
+            log::debug("unit {:#x}: swing {} waits, {} ends at {} (now {})", s.attacker, animation, shown.swing,
+                       shown.swingEnd, now);
+            continue;
+        }
+        shown.swing = animation;
+        shown.swingEnd = now + world.unitAnimationDurationOf(shown.unit, animation);
+        log::debug("unit {:#x}: swing {} until {} (now {})", s.attacker, animation, shown.swingEnd, now);
+    }
 }
 
 std::optional<ObjectPresenter::TransportFrame> ObjectPresenter::transportFrame(std::uint64_t guid) const {
@@ -441,10 +505,12 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
     // The mount stays: only the rider's model is new (orig: the display callback 0x0073E410 rebuilds the unit's own
     // model, 0x00740450 is not called).
     const MountRig mount = shown.mount;
-    const UnitSheath sheath = shown.sheath; // the unit's stored state (+0x2D7), not its model's
+    const UnitSheath sheath = shown.sheath;         // the unit's stored state (+0x2D7), not its model's
+    const EmoteChain emoteChain = shown.emoteChain; // the unit's, not its model's
     shown = Shown{
         .look = std::move(look),
         .valuesVersion = o.valuesVersion(),
+        .ready = std::nullopt,
         .emote = {},
         .seen = true,
         .stand = {},
@@ -461,6 +527,7 @@ void ObjectPresenter::relook(const object::Object& o, Shown& shown, Look look, w
         .vehicleSeatAnimation = 0xFFFF,
         .mount = mount,
         .sheath = sheath,
+        .emoteChain = emoteChain,
     };
     shown.mount.riderChanged();
     // A WMO (a transport's) is placed by sync() once its first pose is known.
@@ -489,28 +556,63 @@ bool ObjectPresenter::kitSheathe(std::uint64_t guid, std::uint32_t behavior) {
     if (look != nullptr && look->kind == Look::Kind::Creature && (m_looks.modelFlags(look->displayId) & 0x10) != 0) {
         return false;
     }
-    m_kitSheathe[guid] = behavior;
+    m_sheathCalls[guid].push_back({
+        .state = 0,
+        .instant = true,
+        .fromServer = false,
+        .behavior = behavior,
+    }); // orig: 0x0073A6C0 -> 0x00736D30(0, 1, 0)
     return true;
 }
 
-void ObjectPresenter::setSheathState(UnitSheath& sheath, std::uint8_t state, const world::Equipment& equipment,
-                                     std::uint32_t behavior) {
+bool ObjectPresenter::refusesSheath(const object::Object& o, std::uint8_t state, bool fromServer) const {
+    if (state == 2 && o.type() == net::ObjectTypeId::Player) {
+        // orig: 0x00736D30 reads the ChrClasses row of UNIT_FIELD_BYTES_0 byte 1 (the field block's +0x45): the classes
+        // with flag 8 (3.3.5a: Paladin, Shaman, Druid, Death Knight) never store 2, nor one without a row.
+        const auto classes = m_db->table<db::schema::ChrClasses>();
+        const auto row = classes ? classes->get().find(o.byte(net::uf::UNIT_FIELD_BYTES_0, 1)) : std::nullopt;
+        if (!row || (row->getUInt32(db::schema::ChrClasses::kFlags) & 8) != 0) {
+            return true;
+        }
+    }
+    if (!fromServer && m_session != nullptr) { // the unit's Vehicle.dbc record (+0x964) flags +0xC
+        if (const auto id = m_session->vehicleIdOf(o.guid()); id != 0) {
+            const auto vehicles = m_db->table<db::schema::Vehicle>();
+            const auto row = vehicles ? vehicles->get().find(id) : std::nullopt;
+            if (row && (row->getUInt32(db::schema::Vehicle::kFlags) & 0x10000000) != 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool ObjectPresenter::setSheathState(const object::Object& o, UnitSheath& sheath, const SheathCall& call,
+                                     const world::Equipment& equipment, std::uint32_t behavior, bool activePlayer) {
     // orig: 0x00736D30: the main hand is the visible-item record of slot 0 (vtable +0x12C).
+    auto state = call.state;
     const bool mainHand = equipment.inventoryType(world::EquipmentSlot::MainHand) != 0;
     if (world::sheathAnimOverride(behavior, mainHand)) {
-        const auto asked = state;
         state = world::adjustSheathForAnimation(state, equipment);
-        log::debug("sheath: {} stored as {} during animation {}", asked, state, behavior);
+        log::debug("sheath {:x}: {} stored as {} during animation {}", o.guid(), call.state, state, behavior);
     }
-    // Stored only when it differs (and, not modelled, unless state 2 is refused by the unit's +8 bit 4 or its
-    // shapeshift form's flag 8, or the vehicle's flag 0x10000000 refuses a local change). The refresh it starts
-    // (0x00736B60 or the animated 0x00731F40) refreshes slot 1 through the same override, which gives the same state
-    // (0x00715D00 is idempotent).
-    if (state == sheath.state) {
-        return;
+    // Stored only when it differs and is not refused. The refresh it starts (0x00736B60 or the instant 0x00731F40)
+    // refreshes slot 1 through the same override, which gives the same state (0x00715D00 is idempotent).
+    if (state == sheath.state || refusesSheath(o, state, call.fromServer)) {
+        return false;
     }
+    log::debug("sheath {:x}: stores {} over {}{}{}", o.guid(), state, sheath.state, call.instant ? "" : ", animated",
+               call.fromServer ? ", from the server" : "");
+    sheath.old = sheath.state;
     sheath.state = state;
     sheath.offHand = state;
+    if (call.instant) {
+        sheath.change.reset(); // CGUnit_C_ApplySheathChange 0x00731F40: the items swap at once
+    }
+    if (activePlayer && !call.fromServer && m_session != nullptr) {
+        m_session->setSheathed(state); // CMSG_SETSHEATHED 0x1E0
+    }
+    return true;
 }
 
 void ObjectPresenter::applySheath(const object::Object& o, UnitSheath& sheath, bool first, Look& look,
@@ -518,22 +620,50 @@ void ObjectPresenter::applySheath(const object::Object& o, UnitSheath& sheath, b
     const auto bytes2 = o.u32(net::uf::UNIT_FIELD_BYTES_2);
     const auto field = static_cast<std::uint8_t>(bytes2 & 0xFF);
     const auto offHandEntry = look.itemEntries[std::to_underlying(world::EquipmentSlot::OffHand)];
-    const auto kit = m_kitSheathe.find(o.guid());
+    const auto stand = o.byte(net::uf::UNIT_FIELD_BYTES_1, 0);
     if (first) {
         // orig: CGUnit_C_Ctor 0x0073F660 copies the field's byte 0 into +0x2D6/+0x2D7, with no override.
-        sheath = {.bytes2 = bytes2, .state = field, .offHand = field, .offHandEntry = offHandEntry};
-    } else if (bytes2 != sheath.bytes2) {
-        // orig: CGUnit_C_OnSheathStateChanged 0x00737AA0 -> 0x00736D30(byte 0, animate, fromServer).
-        sheath.bytes2 = bytes2;
-        setSheathState(sheath, field, look.equipment, behavior);
-    }
-    if (kit != m_kitSheathe.end()) {
-        const auto old = sheath.state;
-        setSheathState(sheath, 0, look.equipment, kit->second); // orig: 0x0073A6C0 -> 0x00736D30(0, 1, 0)
-        if (activePlayer && sheath.state != old && m_session != nullptr) {
-            m_session->setSheathed(sheath.state); // fromServer 0: the active player tells the server
+        sheath = {
+            .bytes2 = bytes2,
+            .state = field,
+            .old = field,
+            .standState = stand,
+            .channelObject = o.u64(net::uf::UNIT_FIELD_CHANNEL_OBJECT),
+            .offHand = field,
+            .offHandEntry = offHandEntry,
+            .change = {},
+        };
+    } else {
+        if (bytes2 != sheath.bytes2) {
+            // orig: CGUnit_C_OnSheathStateChanged 0x00737AA0 -> 0x00736D30(byte 0, 1, 1); for the active player only
+            // when the stored state already is the field's (a no-op): our own state is ours, the server's echoes it.
+            sheath.bytes2 = bytes2;
+            if (!activePlayer) {
+                setSheathState(o, sheath,
+                               {.state = field, .instant = true, .fromServer = true, .behavior = std::nullopt},
+                               look.equipment, behavior, false);
+            }
         }
-        m_kitSheathe.erase(kit);
+        if (const auto channelObject = o.u64(net::uf::UNIT_FIELD_CHANNEL_OBJECT);
+            channelObject != sheath.channelObject) {
+            // orig: 0x0073F4F0 -> 0x0073A520: a fishing node (game object type 17) channelled at draws the weapons, the
+            // pole; with them drawn the client draws the fishing line (0x007221D0, +0x980), which openwow does not.
+            sheath.channelObject = channelObject;
+            const auto* node = m_session != nullptr ? m_session->objects().find(channelObject) : nullptr;
+            if (node != nullptr && node->type() == net::ObjectTypeId::GameObject &&
+                node->byte(net::uf::GAMEOBJECT_BYTES_1, 1) == 17 && o.u32(net::uf::UNIT_CHANNEL_SPELL) != 0 &&
+                sheath.state != 1) {
+                setSheathState(o, sheath, SheathCall::local(1), look.equipment, behavior, activePlayer);
+            }
+        }
+        if (stand != sheath.standState) {
+            // orig: CGUnit_C_OnStandStateChanged 0x0073F060 -> 0x00736D30(0, 1, 0): drawn weapons go away for any stand
+            // state but standing (0) and sitting on a chair (2); GetStandState (vtable +0x138) reads the field.
+            sheath.standState = stand;
+            if (sheath.state != 0 && stand != 0 && stand != 2) {
+                setSheathState(o, sheath, SheathCall::local(0), look.equipment, behavior, activePlayer);
+            }
+        }
     }
     if (offHandEntry != sheath.offHandEntry) {
         // orig: Player_ApplyVisibleItem 0x006E08C0 -> Player_RefreshWeaponSlot 0x0072DBC0(1): the off hand alone,
@@ -555,12 +685,13 @@ bool ObjectPresenter::mounted(std::uint64_t guid) const {
 void ObjectPresenter::lookSheath(const UnitSheath& sheath, Look& look) {
     look.sheathState = sheath.state;
     look.offHandSheathState = sheath.offHand != sheath.state ? std::optional(sheath.offHand) : std::nullopt;
+    look.hands = sheath.change.hands();
 }
 
 // orig: FUN_00738180, run at the end of CGUnit_C_PlayAnimation 0x007385C0 over the key bone's animation.
-std::optional<std::uint8_t> ObjectPresenter::sheathAfterPlay(const object::Object& o,
-                                                             const world::World::UnitAnimationStart& start,
-                                                             std::uint8_t stored, bool activePlayer) const {
+world::AnimationSheath ObjectPresenter::sheathAfterPlay(const object::Object& o,
+                                                        const world::World::UnitAnimationStart& start,
+                                                        std::uint8_t stored, bool activePlayer) const {
     const auto* cast = m_session->spells().castOf(o.guid());
     std::optional<std::uint32_t> attributes;
     if (cast != nullptr) {
@@ -570,7 +701,7 @@ std::optional<std::uint8_t> ObjectPresenter::sheathAfterPlay(const object::Objec
             }
         }
     }
-    return world::animationSheathState({
+    return world::AnimationSheath{
         .animation = start.animation,
         .behavior = start.behavior,
         .weaponFlags = start.weaponFlags,
@@ -584,67 +715,184 @@ std::optional<std::uint8_t> ObjectPresenter::sheathAfterPlay(const object::Objec
         .castAttributes = attributes,
         .meleeTarget = m_session->attackTargetOf(o.guid()) != 0,
         .field = static_cast<std::uint8_t>(o.u32(net::uf::UNIT_FIELD_BYTES_2) & 0xFF),
-    });
+    };
 }
 
+void ObjectPresenter::auraStateKits(std::uint64_t guid, std::uint32_t unit, const UnitSheath& sheath,
+                                    world::World& world, std::optional<bool> show, std::optional<bool> allowed) {
+    if (m_session == nullptr) {
+        return;
+    }
+    WorldModelHost host{world};
+    const auto unitOfGuid = [&](std::uint64_t g) { return g == guid ? unit : unitOf(g); };
+    const bool sheathedIdle = sheath.state == 0 && m_session->spells().castOf(guid) == nullptr;
+    const auto now = m_session->now();
+    if (allowed) {
+        m_spells.allowAuraStateKits(guid, *allowed, sheathedIdle, host, unitOfGuid, now);
+    }
+    if (show) {
+        m_spells.auraStateKits(guid, *show, false, sheathedIdle, host, unitOfGuid, now);
+    }
+}
+
+// NOLINTBEGIN(readability-function-cognitive-complexity) the sheath sources of CGUnit_C_SetSheathState's callers, in
+// order
 void ObjectPresenter::driveSheath(const object::Object& o, UnitSheath& sheath, Look& look, std::uint32_t unit,
                                   world::World& world, bool activePlayer) {
+    std::vector<SheathCall> calls;
+    if (const auto it = m_sheathCalls.find(o.guid()); it != m_sheathCalls.end()) {
+        calls = std::move(it->second);
+        m_sheathCalls.erase(it);
+    }
     if (m_session == nullptr || unit == 0 || look.kind == Look::Kind::None || world.characters() == nullptr) {
-        return;
+        return; // the client drops a call for a unit without a model
     }
     const auto start = world.unitAnimationStart(unit);
     const auto swings = m_session->swingsOf(o.guid()) + (activePlayer ? m_session->attackSwingsSent() : 0);
     if (!sheath.primed) { // what happened before the model was driven is already in the stored state
-        sheath = {
-            .bytes2 = sheath.bytes2,
-            .state = sheath.state,
-            .offHand = sheath.offHand,
-            .offHandEntry = sheath.offHandEntry,
-            .primed = true,
-            .swings = swings,
-            .animationStarts = start.starts,
-        };
-        return;
+        sheath.primed = true;
+        sheath.swings = swings;
+        sheath.animationStarts = start.starts;
     }
-    const auto before = std::pair{sheath.state, sheath.offHand};
-    const auto set = [&](std::uint8_t state) {
-        const auto old = sheath.state;
-        setSheathState(sheath, state, look.equipment, start.behavior);
-        if (activePlayer && sheath.state != old) {
-            m_session->setSheathed(sheath.state); // orig: 0x00736D30, fromServer 0 on the active player
+    const auto before = std::tuple{sheath.state, sheath.offHand, sheath.change.hands()};
+    const auto set = [&](const SheathCall& call) {
+        const auto shown = sheath.change.hands().value_or(
+            handPoseOf(sheath.state, sheath.offHand != sheath.state ? std::optional(sheath.offHand) : std::nullopt));
+        if (!setSheathState(o, sheath, call, look.equipment, call.behavior.value_or(start.behavior), activePlayer)) {
+            return;
+        }
+        if (!call.instant) { // orig: 0x00736D30 -> 0x00736B60
+            sheath.change.start(sheath.old, sheath.state, SheathItems::of(look.equipment), shown,
+                                [&](std::uint32_t keyBone, std::uint16_t animation) {
+                                    (void)world.playUnitLayerAnimation(unit, keyBone, animation);
+                                });
+        } else if (sheath.state == 0 && sheath.old == 1 && SheathItems::of(look.equipment).mainHand) {
+            // CGUnit_C_ApplySheathChange 0x00731F40 -> 0x007310A0(0, 1): the main hand's item sheathed
+            auraStateKits(o.guid(), unit, sheath, world, true, std::nullopt);
+        }
+        if (sheath.state != 0) { // 0x00736D30's UpdateAuraStateKits(0, 0)
+            auraStateKits(o.guid(), unit, sheath, world, false, std::nullopt);
         }
     };
+    if (stepSheathChange(sheath, look, unit, world)) {
+        auraStateKits(o.guid(), unit, sheath, world, true, std::nullopt);
+    }
+    for (const auto& call : calls) {
+        set(call);
+    }
+    if (activePlayer) {
+        if (m_session->autoRepeat() == 0) { // orig: Spell_C_StopAutoRepeat 0x00807560 -> 0x00715AC0(0)
+            m_spells.stopAutoRepeat(o.guid());
+        }
+        for (const auto stand : m_session->takeStandStatesAsked()) {
+            // orig: CGPlayer_C_RequestStandState 0x006DCB40 -> CGUnit_C_OnStandStateChanged 0x0073F060 with the asked
+            // state (GetStandState then reads the local one, CGPlayer_C_SetLocalStandState 0x006E2B30)
+            if (sheath.state != 0 && stand != 0 && stand != 2) {
+                set(SheathCall::local(0));
+            }
+        }
+        for (const auto ask : m_session->takeSelfSheath()) {
+            if (ask == client::SelfSheath::PutAway) {
+                set(SheathCall::local(0)); // orig: CGPlayer_C_DoTextEmote 0x006DD9E0 -> 0x00736D30(0, 1, 0)
+            } else if (const auto state = toggleSheath(o, sheath, look, unit, world, start)) {
+                set(SheathCall::local(*state, false)); // orig: 0x006E23A0 -> 0x00736D30(x, 0, 0)
+            }
+        }
+    }
     const auto afterPlay = [&] { return sheathAfterPlay(o, start, sheath.state, activePlayer); };
     if (swings != sheath.swings) {
         sheath.swings = swings;
         if (sheath.state != 1) {
             log::debug("sheath {:x}: a swing stores 1", o.guid());
-            set(1);
+            set(SheathCall::local(
+                1)); // orig: NetClient_HandleCombat 0x00756800 / SendAttackSwing 0x006E2610: (1, 1, 0)
         }
         // orig: NetClient_HandleCombat 0x00756800 then plays the swing (CGUnit_C_PlayMeleeSwingAnimation 0x00755130 ->
-        // PlayAnimation), whose end reads the key bone: under the upper body's emote, the emote's flags. openwow plays
-        // its swings on its own clock (ObjectPresenter::swing), so that start is read here only while the upper body
-        // holds the key bone; otherwise the swing animation itself (a combat one, on a melee target) keeps the 1.
-        if (start.upper) {
-            if (const auto state = afterPlay()) {
-                log::debug("sheath {:x}: the swing under animation {} stores {}", o.guid(), start.animation, *state);
-                set(*state);
-            }
-        }
+        // PlayAnimation), whose FUN_00738180 reads the key bone: the swing starts from the packet (T-0631,
+        // startSwings / PlayerController::swing), so the start below reads it.
     }
     if (start.starts != sheath.animationStarts) {
         sheath.animationStarts = start.starts;
-        if (const auto state = afterPlay()) {
+        const auto in = afterPlay();
+        if (const auto state = world::animationSheathState(in)) {
             log::debug("sheath {:x}: animation {} (behavior {}) stores {}", o.guid(), start.animation, start.behavior,
                        *state);
-            set(*state);
+            set(SheathCall::local(*state));
         }
+        auraStateKits(o.guid(), unit, sheath, world, std::nullopt, world::animationAuraStateKits(in));
     }
-    if (std::pair{sheath.state, sheath.offHand} == before) {
+    if (std::tuple{sheath.state, sheath.offHand, sheath.change.hands()} == before) {
         return;
     }
     lookSheath(sheath, look);
     reattach(unit, look, world);
+}
+// NOLINTEND(readability-function-cognitive-complexity)
+
+bool ObjectPresenter::stepSheathChange(UnitSheath& sheath, const Look& look, std::uint32_t unit, world::World& world) {
+    const auto items = SheathItems::of(look.equipment);
+    const auto shown = [&] {
+        return handPoseOf(sheath.state, sheath.offHand != sheath.state ? std::optional(sheath.offHand) : std::nullopt);
+    };
+    for (const auto& e : world.firedUnitEvents()) {
+        if (e.unit == unit && sheath.change.event(e.id, sheath.old, sheath.state, items, shown())) {
+            log::debug("sheath: unit {} event {:#x} ({} -> {})", unit, e.id, sheath.old, sheath.state);
+        }
+    }
+    for (const auto& end : world.endedUnitLayers()) {
+        if (end.unit == unit) {
+            sheath.change.layerEnded(end.keyBone, end.animation, sheath.old, sheath.state, items, shown(),
+                                     [&](std::uint32_t keyBone, std::uint16_t animation) {
+                                         (void)world.playUnitLayerAnimation(unit, keyBone, animation);
+                                     });
+        }
+    }
+    return sheath.change.takeSheathedRefresh();
+}
+
+std::optional<std::uint8_t> ObjectPresenter::toggleSheath(const object::Object& o, const UnitSheath& sheath,
+                                                          const Look& look, std::uint32_t unit,
+                                                          const world::World& world,
+                                                          const world::World::UnitAnimationStart& start) const {
+    using namespace net::uf;
+    // The precast kit bit (+0xA38 0x400): a spell animation of the unit (docs/re/unit-motion.md).
+    const bool channeling =
+        o.u32(UNIT_CHANNEL_SPELL) != 0 || m_spells.animationOf(o.guid(), m_session->now()).has_value();
+    const bool refused = channeling || !m_session->controls(o.guid()) || mounted(o.guid()) ||
+                         (o.u32(UNIT_FIELD_FLAGS) & 0x40000) != 0 || o.u32(UNIT_FIELD_HEALTH) < 1 ||
+                         m_session->attackTargetOf(o.guid()) != 0 || m_session->spells().castOf(o.guid()) != nullptr ||
+                         // 0x006CEB10 on CGUnit_C_CurrentAnimation: the ranged attack and ready animations
+                         world::isRangedBehavior(start.animation) || o.byte(UNIT_FIELD_BYTES_1, 0) != 0;
+    if (refused) {
+        return std::nullopt;
+    }
+    // The model: both arm animations, both shoulder key bones, and neither arm playing one of them.
+    const auto armBusy = [&](std::uint32_t keyBone) {
+        const auto playing = world.unitKeyBoneAnimation(unit, keyBone);
+        return playing == kAnimSheath || playing == kAnimHipSheath;
+    };
+    if (!world.unitHasAnimation(unit, kAnimHipSheath) || !world.unitHasAnimation(unit, kAnimSheath) ||
+        !world.unitHasKeyBone(unit, kKeyBoneShoulderRight) || !world.unitHasKeyBone(unit, kKeyBoneShoulderLeft) ||
+        armBusy(kKeyBoneShoulderRight) || armBusy(kKeyBoneShoulderLeft)) {
+        return std::nullopt;
+    }
+    using world::EquipmentSlot;
+    const bool melee = look.equipment.inventoryType(EquipmentSlot::MainHand) != 0 ||
+                       look.equipment.inventoryType(EquipmentSlot::OffHand) != 0;
+    // A ranged item counts for a class whose ChrClasses row lacks flag 8 (FUN_0065C290 on byte 1 of
+    // UNIT_FIELD_BYTES_0).
+    const bool ranged = look.equipment.inventoryType(EquipmentSlot::Ranged) != 0 && !refusesSheath(o, 2, true);
+    switch (sheath.state) {
+    case 1: return ranged ? 2 : 0;
+    case 2: return 0;
+    case 0:
+        // (Then CGUnit_C_HasAttackTarget -> CGPlayer_C_OnCancelCombat, never reached: an attack target refused above.)
+        if (melee) {
+            return 1;
+        }
+        return ranged ? std::optional<std::uint8_t>(2) : std::nullopt;
+    default: return std::nullopt;
+    }
 }
 
 void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& world, std::uint64_t self,
@@ -653,17 +901,142 @@ void ObjectPresenter::sync(const object::ObjectManager& objects, world::World& w
     if (world.characters() == nullptr) {
         return;
     }
+    if (session != nullptr) {
+        for (const auto& chain : session->takeEmoteChains()) {
+            const auto* o = objects.find(chain.unit);
+            if (o == nullptr || !object::isUnit(*o) || chain.unit == self) { // ObjectManager_FindByGuid(.., 8)
+                continue;
+            }
+            auto& shown = m_shown[chain.unit];
+            const auto row = [this](std::uint32_t emote) { return emoteRow(*m_db, emote); };
+            if (shown.emoteChain.set(chain.pairs, now, row)) {
+                shown.sheath.old = shown.sheath.state; // +0xB58 = +0xB5C: restored at the chain's end
+            }
+        }
+    }
     for (auto& [guid, shown] : m_shown) {
         shown.seen = false;
     }
 
     objects.forEach([&](const object::Object& o) {
         if (o.guid() != self) {
-            const auto offhand = (session != nullptr) ? session->attackOffhand(o.guid()) : std::nullopt;
-            syncObject(o, world, now, attacks.contains(o.guid()), offhand);
+            syncObject(o, world, now, attacks.contains(o.guid()));
         }
     });
     forgetUnseen(world);
+}
+
+// What CGUnit_C_PlayAnimation reads of the unit this frame, before the pose's animation is asked for (T-0630).
+void ObjectPresenter::splitSelf(client::Session& session, const world::PlayerController& player, world::World& world,
+                                std::uint32_t unit, bool mounted) {
+    namespace uf = net::uf;
+    const auto* self = session.objects().find(session.playerGuid());
+    if (unit == 0 || self == nullptr) {
+        (void)session.takeSelfEmoteAnimations();
+        return;
+    }
+    const auto now = session.now();
+    const auto spell = m_spells.animationOf(self->guid(), now);
+    const auto flags = session.selfMovementFlags();
+    const bool channeling = self->u32(uf::UNIT_CHANNEL_SPELL) != 0;
+    const bool precast = spell && spell->second && !channeling; // the precast kit's loop (+0xA38 0x400)
+    const bool turning = player.modelPose().turn != world::TurnInPlace::None;
+    const auto standState = self->byte(uf::UNIT_FIELD_BYTES_1, 0);
+    const world::SplitUnit split{
+        .mounted = mounted,
+        .precast = precast,
+        .channeling = channeling,
+        .meleeTarget = session.attacking(),
+        .stored = m_self.sheath.state,
+        .standState = standState,
+        .moveFlags = flags,
+        .airborne = (flags & world::moveFlag::kFalling) != 0,
+        .turning = turning,
+        .mountDisplay = self->u32(uf::UNIT_FIELD_MOUNTDISPLAYID) != 0,
+        .deathLock = false, // +0xA38 0x20000: not modelled
+    };
+    world.setUnitSplit(unit, split, m_spells.stateKitAnimation(self->guid()));
+    const auto play = [&](std::uint16_t animation, bool loop) {
+        if (mounted) {
+            world.playUnitMountedUpper(unit, animation, loop);
+        } else {
+            (void)world.playUnitAnimation(unit, animation, loop);
+        }
+    };
+    constexpr std::uint32_t kMoving = 0xF;
+    const std::uint16_t spellNow = spell ? spell->first : 0xFFFF;
+    if (m_selfSpellAnimation != 0xFFFF && spellNow != m_selfSpellAnimation) {
+        world.stopUnitLayer(unit, world::kKeyBoneSpineLow, m_selfSpellAnimation); // the kit's stop
+    }
+    if (spell && spellNow != m_selfSpellAnimation && (mounted || (flags & kMoving) != 0)) {
+        play(spell->first, spell->second); // the kit's start; standing, the controller plays it
+    }
+    m_selfSpellAnimation = spellNow;
+    // orig: CGPlayer_C_DoTextEmote 0x006DD9E0 -> 0x00724410 -> CGUnit_C_PlayAnimation(anim, 0)
+    for (const auto animation : session.takeSelfEmoteAnimations()) {
+        const bool plays = selfEmotePlays({
+            .deathLike = object::isDead(*self) || standState == 7,
+            .standState = standState,
+            .moveFlags = flags,
+            .fallingFast = false, // FUN_005FEE10: not modelled (the falling flags above stand in)
+            .lootingObject = false,
+            .channeling = channeling,
+            .precast = precast,
+            .attackTarget = session.attacking(),
+            .turningInPlace = turning,
+            .stored = m_self.sheath.state,
+            .autoRepeat = m_spells.autoRepeating(self->guid()),
+            .emoteChain = false,
+        });
+        log::debug("self: text emote animation {} {}", animation, plays ? "plays" : "is left to SMSG_EMOTE");
+        if (plays) {
+            play(static_cast<std::uint16_t>(animation), false);
+        }
+    }
+}
+
+void ObjectPresenter::splitPose(const object::Object& o, Shown& shown, const Pose& pose, world::World& world,
+                                std::uint32_t now) {
+    if (!pose.split) {
+        return;
+    }
+    const auto& split = *pose.split;
+    world.setUnitSplit(shown.unit, split, pose.kitAnimation);
+    // A spell's animation that ended leaves the upper body it played on (the kit's stop).
+    const auto spell = m_spells.animationOf(o.guid(), now);
+    const std::uint16_t spellNow = spell ? spell->first : 0xFFFF;
+    if (shown.spellAnimation != 0xFFFF && spellNow != shown.spellAnimation) {
+        world.stopUnitLayer(shown.unit, world::kKeyBoneSpineLow, shown.spellAnimation);
+    }
+    shown.spellAnimation = spellNow;
+    // orig: 0x00738AC0: a rider's upper body takes an animation that may play there and is not a mount one.
+    if (split.mounted && pose.animation != shown.riderAsked) {
+        world.playUnitMountedUpper(shown.unit, pose.animation, pose.loop);
+    }
+    shown.riderAsked = split.mounted ? pose.animation : 0xFFFF;
+}
+
+void ObjectPresenter::stepEmoteChain(const object::Object& o, Shown& shown, const world::World& world,
+                                     std::uint32_t now) {
+    const auto row = [this](std::uint32_t emote) { return emoteRow(*m_db, emote); };
+    const auto duration = [&](std::uint32_t animation) {
+        return world.unitAnimationDurationOf(shown.unit, static_cast<std::uint16_t>(animation));
+    };
+    if (const auto animation = shown.emoteChain.step(now, row, duration)) {
+        const auto id = static_cast<std::uint16_t>(*animation);
+        // CGUnit_C_PlayAnimation(anim, 0): played as SMSG_EMOTE's one-shot is (moving and swinging win in unitPose).
+        if (world.unitHasAnimation(shown.unit, id)) {
+            log::debug("unit {:#x}: emote chain plays animation {}", o.guid(), id);
+            shown.emote = id;
+            shown.emoteNew = true;
+        }
+    }
+    // 0x0073BBD0 restores at the whole model's next end: the chain's last one-shot's, or (no one-shot playing) the
+    // idle loop's cycle end, which openwow takes as at once.
+    if (shown.emoteChain.restorePending() && (!shown.emote || world.unitAnimationFinished(shown.unit))) {
+        shown.emoteChain.restored();
+        m_sheathCalls[o.guid()].push_back(SheathCall::local(shown.sheath.old));
+    }
 }
 
 void ObjectPresenter::updateLook(const object::Object& o, Shown& shown, bool inserted, bool isUnit,
@@ -695,8 +1068,7 @@ void ObjectPresenter::reattach(std::uint32_t unit, const Look& look, world::Worl
     }
 }
 
-void ObjectPresenter::syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked,
-                                 std::optional<bool> offhand) {
+void ObjectPresenter::syncObject(const object::Object& o, world::World& world, std::uint32_t now, bool attacked) {
     const bool isUnit = object::isUnit(o);
     const bool isGameObject = o.type() == net::ObjectTypeId::GameObject;
     const bool isCorpse = o.type() == net::ObjectTypeId::Corpse;
@@ -706,14 +1078,15 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
     auto [it, inserted] = m_shown.try_emplace(o.guid());
     Shown& shown = it->second;
     shown.seen = true;
-    // The look is read from the update fields, so only after they changed (or a kit put the weapons away).
-    if (inserted || shown.valuesVersion != o.valuesVersion() || m_kitSheathe.contains(o.guid())) {
+    // The look is read from the update fields, so only after they changed.
+    if (inserted || shown.valuesVersion != o.valuesVersion()) {
         updateLook(o, shown, inserted, isUnit, world);
     }
     if (!takeLoadedModel(shown, world)) {
         return;
     }
     if (isUnit && shown.ticket == 0) {
+        stepEmoteChain(o, shown, world, now);
         driveSheath(o, shown.sheath, shown.look, shown.unit, world, false);
     }
     if (isUnit) {
@@ -731,7 +1104,7 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
         pose.animation = world::anim::kDeath;
         pose.loop = false;
     } else {
-        pose = isUnit ? unitPose(o, shown, world, now, attacked, offhand) : gameObjectPose(o, shown, now);
+        pose = isUnit ? unitPose(o, shown, world, now, attacked) : gameObjectPose(o, shown, now);
     }
 
     if (shown.look.kind == Look::Kind::Wmo) {
@@ -739,6 +1112,9 @@ void ObjectPresenter::syncObject(const object::Object& o, world::World& world, s
         return;
     }
     if (shown.unit != 0) {
+        if (isUnit && pose.split) {
+            splitPose(o, shown, pose, world, now);
+        }
         placeModel(o, shown, pose, world, now);
     }
     if (isUnit) {
@@ -818,7 +1194,7 @@ std::optional<ObjectPresenter::SelfModel> ObjectPresenter::syncSelf(const object
     // orig: 0x00716860 (UNIT_FIELD_DISPLAYID's callback) -> CGUnit_C vtable +0x1C (0x0073E410), which rebuilds the
     // model when 0x0072A480 says the display's record, model or sound differ. Read, as syncObject, only after the
     // fields changed.
-    if (first || m_self.valuesVersion != self.valuesVersion() || m_kitSheathe.contains(self.guid())) {
+    if (first || m_self.valuesVersion != self.valuesVersion()) {
         m_self.valuesVersion = self.valuesVersion();
         const auto item = [this](std::uint32_t entry) { return m_session->itemStats(entry); };
         auto look = m_session != nullptr ? m_looks.of(self, item) : m_looks.of(self);
@@ -866,6 +1242,17 @@ std::pair<std::uint16_t, std::uint16_t> ObjectPresenter::playerSwingAnimations(c
     return world.unitSwingAnimations(unit, &look.equipment);
 }
 
+std::optional<std::uint16_t> ObjectPresenter::playerReadyAnimation(const object::Object& self,
+                                                                   const world::World& world, std::uint32_t unit,
+                                                                   client::Session& session) const {
+    if (self.type() != net::ObjectTypeId::Player) {
+        return world.unitReadyAnimation(unit);
+    }
+    const auto item = [&session](std::uint32_t entry) { return session.itemStats(entry); };
+    const auto look = m_looks.of(self, item);
+    return world.unitReadyAnimation(unit, &look.equipment);
+}
+
 // The model loads on a worker; the object shows from the frame it is there (CGUnit_C_OnModelLoaded).
 bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
     if (shown.ticket == 0) {
@@ -882,6 +1269,7 @@ bool ObjectPresenter::takeLoadedModel(Shown& shown, world::World& world) {
         const auto* equipment = shown.look.kind == Look::Kind::Character ? &shown.look.equipment : nullptr;
         const auto [a, b] = world.unitSwingAnimations(shown.unit, equipment);
         shown.swingAnim = {a, b};
+        shown.ready = world.unitReadyAnimation(shown.unit, equipment);
     }
     return true;
 }
@@ -932,12 +1320,14 @@ void ObjectPresenter::placeModel(const object::Object& o, Shown& shown, const Po
             shown.animation = 0xFFFF;
         }
     }
-    if (pose.animation != shown.animation) {
-        if (object::isUnit(o)) {
+    if (pose.animation != shown.animation || pose.rate != shown.rate) {
+        if (object::isUnit(o) && pose.animation != shown.animation) {
             world.setUnitAnimationTier(shown.unit, shown.animationTier); // a model loaded again starts at tier 0
         }
-        world.setUnitAnimation(shown.unit, pose.animation, pose.loop);
+        // The same animation at a new speed only sets its speed (CGUnit_C_StartAnimation 0x00737EF0).
+        world.setUnitAnimation(shown.unit, pose.animation, pose.loop, pose.rate);
         shown.animation = pose.animation;
+        shown.rate = pose.rate;
         // A gameobject's one-shot (Open/Close/Destroy) plays to its end before the held animation.
         if (o.type() == net::ObjectTypeId::GameObject && !pose.loop) {
             shown.transitionEnd = now + world.unitAnimationDuration(shown.unit);
@@ -1110,6 +1500,7 @@ void ObjectPresenter::startEmotes(std::span<const net::Emote> emotes, const clie
             m_selfEmote = SelfEmote{.animation = *animation};
         } else {
             shown->emote = animation;
+            shown->emoteNew = true;
         }
     }
 }
@@ -1288,6 +1679,26 @@ void publishAnimationState(const client::Session& session, const world::World& w
 
 } // namespace
 
+namespace {
+
+// Our swings of `swings` (CGUnit_C_PlayMeleeSwingAnimation 0x00755130 on us: alive, and a swing that animates), as
+// the controller's swing for the animation's length; `pair` is {main hand, off hand}.
+void playSelfSwings(std::span<const client::Session::MeleeSwing> swings, const object::Object& self,
+                    const client::Session& session, world::PlayerController& player, const world::World& world,
+                    std::uint32_t unit, std::pair<std::uint16_t, std::uint16_t> pair) {
+    for (const auto& s : swings) {
+        if (s.attacker != self.guid() || !s.plays || self.u32(net::uf::UNIT_FIELD_HEALTH) == 0) {
+            continue;
+        }
+        const auto animation = s.offhand ? pair.second : pair.first;
+        const auto ms = world.unitAnimationDurationOf(unit, animation);
+        log::debug("self: swing {} ({} ms) at {}", animation, ms, session.now());
+        player.swing(animation, static_cast<float>(ms) / 1000.0f);
+    }
+}
+
+} // namespace
+
 void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& objects, const Spellbook* book,
                    const world::Camera& camera) {
     namespace uf = net::uf;
@@ -1321,18 +1732,20 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     scene.setScreenEffect(
         playerScreenEffect(screen, [book](std::uint32_t id) { return book != nullptr ? book->find(id) : nullptr; }));
     world->setWeatherIntensity(weatherIntensity(session));
-    if (!session.ghost() && session.dead()) {
-        player->setCombat(false, 0);
-    }
-    // Our own swings: the server says whether it has us attacking and which hand last reported a
-    // hit; the interval is ours, and the animations come from our visible weapon (T-0459). No packet
-    // carries an animation. The controller closes the distance to whatever we are attacking (the
-    // HUD gives it that).
+    // The swings SMSG_ATTACKERSTATEUPDATE reported (T-0631): orig: NetClient_HandleCombat 0x00756800 ->
+    // CGUnit_C_PlayMeleeSwingAnimation 0x00755130 in the packet's frame, the animation by the visible weapon and
+    // hitInfo & 0x4 (T-0459). Ours play from the controller's next update (it ran before the packets this frame).
+    const auto swings = session.takeMeleeSwings();
     const auto [mainSwing, offSwing] = (self != nullptr)
                                            ? objects.playerSwingAnimations(*self, *world, scene.playerUnit(), session)
                                            : scene.swingAnimations();
-    player->setCombat(session.attacking(), (self != nullptr) ? self->u32(uf::UNIT_FIELD_BASEATTACKTIME) : 0, mainSwing,
-                      offSwing, session.attackOffhand(session.playerGuid()));
+    if (self != nullptr) {
+        playSelfSwings(swings, *self, session, *player, *world, scene.playerUnit(), {mainSwing, offSwing});
+        // The chooser's ready stance while we have an attack target (+0xA20; Hud::attack sets it too).
+        player->setReady(objects.playerReadyAnimation(*self, *world, scene.playerUnit(), session));
+        player->setAttacking(session.attacking());
+    }
+    objects.startSwings(swings, session.objects(), *world, session.now());
     const PresentedTransports transports{objects, *world};
     auto& passenger = scene.passenger();
     // Our create block can name a transport before the new map's transport is shown (T-0423). Board with the block's
@@ -1377,6 +1790,7 @@ void publishPlayer(client::Session& session, Scene& scene, ObjectPresenter& obje
     // The kits' camera shakes, weighed from this frame's eye and the player's facing, for the next frame's camera
     // (the client's Camera_Update runs 0x00606970 before Camera_Collide; our spells update after the camera).
     player->setCameraShake(objects.spells().cameraShake(camera.position, player->orientation(), session.now()));
+    objects.splitSelf(session, *player, *world, scene.playerUnit(), scene.playerMounted());
     objects.startEmotes(session.takeEmotes(), session, *player, *world, scene.playerUnit());
     const auto emote = objects.selfEmote(*player, world->unitAnimationFinished(scene.playerUnit()));
     if (const auto spell = objects.spells().animationOf(me, session.now())) {

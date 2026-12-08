@@ -181,9 +181,10 @@ void UnitAnimator::freeze(bool on, std::optional<double> atMs) {
     }
 }
 
-bool UnitAnimator::playUpper(std::uint16_t animationId,
-                             std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey) {
-    if (m_model == nullptr) {
+bool UnitAnimator::playLayer(std::uint32_t keyBone, std::uint16_t animationId, bool countsAsStart,
+                             std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey, bool loop,
+                             double startMs) {
+    if (m_model == nullptr || keyBone > kMaxKeyBone) {
         return false;
     }
     const auto index = m_model->findSequence(animationId);
@@ -196,47 +197,135 @@ bool UnitAnimator::playUpper(std::uint16_t animationId,
     if (status == KeyStatus::Failed) {
         return false;
     }
-    m_upperPending = Upper{.animation = animationId, .sequence = seq, .time = 0.0};
+    m_pendingLayers[keyBone] = Layer{.animation = animationId, .sequence = seq, .time = startMs, .loop = loop};
+    m_layerCountsStart[keyBone] = countsAsStart;
     if (status == KeyStatus::Ready) {
-        startUpperPending();
+        startLayerPending(keyBone);
     }
     return true;
 }
 
-void UnitAnimator::startUpperPending() {
-    if (!m_upperPending) {
-        return;
+std::optional<std::size_t> UnitAnimator::layerPendingSequence(std::uint32_t keyBone) const {
+    if (keyBone > kMaxKeyBone) {
+        return std::nullopt;
     }
-    m_upper = m_upperPending;
-    m_upperPending.reset();
-    ++m_starts;
+    const auto& pending = m_pendingLayers[keyBone];
+    return pending ? std::optional(pending->sequence) : std::nullopt;
 }
 
-std::uint32_t UnitAnimator::upperDuration() const {
-    const auto& u = m_upperPending ? m_upperPending : m_upper;
+void UnitAnimator::startLayerPending(std::uint32_t keyBone) {
+    if (keyBone > kMaxKeyBone || !m_pendingLayers[keyBone]) {
+        return;
+    }
+    m_layers[keyBone] = m_pendingLayers[keyBone];
+    m_pendingLayers[keyBone].reset();
+    if (m_layerCountsStart[keyBone]) {
+        ++m_starts;
+    }
+}
+
+void UnitAnimator::stopLayer(std::uint32_t keyBone) {
+    if (keyBone <= kMaxKeyBone) {
+        m_layers[keyBone].reset();
+        m_pendingLayers[keyBone].reset();
+    }
+}
+
+bool UnitAnimator::layerLoops(std::uint32_t keyBone) const {
+    if (keyBone > kMaxKeyBone) {
+        return false;
+    }
+    const auto& layer = m_layers[keyBone];
+    return layer && layer->loop;
+}
+
+double UnitAnimator::layerTime(std::uint32_t keyBone) const {
+    if (keyBone > kMaxKeyBone) {
+        return 0.0;
+    }
+    const auto& layer = m_layers[keyBone];
+    return layer ? layer->time : 0.0;
+}
+
+void UnitAnimator::seek(double ms) {
+    if (m_anim) {
+        m_anim->time = ms;
+    }
+}
+
+void UnitAnimator::clearLayerPending(std::uint32_t keyBone) {
+    if (keyBone <= kMaxKeyBone) {
+        m_pendingLayers[keyBone].reset();
+    }
+}
+
+std::optional<std::uint16_t> UnitAnimator::layerAnimation(std::uint32_t keyBone) const {
+    if (keyBone > kMaxKeyBone) {
+        return std::nullopt;
+    }
+    const auto& layer = m_layers[keyBone];
+    return layer ? std::optional(layer->animation) : std::nullopt;
+}
+
+std::optional<std::uint16_t> UnitAnimator::layerStarted(std::uint32_t keyBone) const {
+    if (keyBone > kMaxKeyBone) {
+        return std::nullopt;
+    }
+    if (const auto& pending = m_pendingLayers[keyBone]) {
+        return pending->animation;
+    }
+    return layerAnimation(keyBone);
+}
+
+std::uint32_t UnitAnimator::layerDuration(std::uint32_t keyBone) const {
+    if (keyBone > kMaxKeyBone) {
+        return 0;
+    }
+    const auto& u = m_pendingLayers[keyBone] ? m_pendingLayers[keyBone] : m_layers[keyBone];
     if (!u || m_model == nullptr || u->sequence >= m_model->sequences.size()) {
         return 0;
     }
     return m_model->sequences[u->sequence].duration;
 }
 
-std::optional<AnimTime> UnitAnimator::upperAnimTime(std::uint64_t globalMs) const {
-    if (!m_upper) {
+std::optional<AnimTime> UnitAnimator::layerAnimTime(std::uint32_t keyBone, std::uint64_t globalMs) const {
+    if (keyBone > kMaxKeyBone) {
+        return std::nullopt;
+    }
+    const auto& layer = m_layers[keyBone];
+    if (!layer) {
         return std::nullopt;
     }
     return AnimTime{
-        .sequence = m_upper->sequence,
-        .time = static_cast<std::uint32_t>(m_upper->time),
+        .sequence = layer->sequence,
+        .time = static_cast<std::uint32_t>(layer->time),
         .global = globalMs,
     };
 }
 
 void UnitAnimator::advance(double dtMs) {
     m_fired.clear();
-    if (m_upper && !m_frozen) {
-        m_upper->time += dtMs;
-        if (m_upper->time >= static_cast<double>(upperDuration())) {
-            m_upper.reset(); // orig: the key bone's record goes back to -1 (bone 2 in the 2026-12-08 trace)
+    m_layerEnds.clear();
+    for (std::uint32_t keyBone = 0; keyBone <= kMaxKeyBone && !m_frozen; ++keyBone) {
+        auto& layer = m_layers[keyBone];
+        if (!layer) {
+            continue;
+        }
+        const double before = layer->time;
+        layer->time += dtMs;
+        fireLayerEvents(keyBone, *layer, before, dtMs);
+        const auto length = static_cast<double>(layerDuration(keyBone));
+        if (layer->loop) {
+            if (length > 0.0 && layer->time >= length) {
+                layer->time = std::fmod(layer->time, length);
+                fireLayerEvents(keyBone, *layer, -1.0, layer->time + 1.0); // the keys from the start of the next cycle
+            }
+            continue;
+        }
+        if (layer->time >= length) {
+            // orig: the slot's record goes back to -1 (bone 2 in the 2026-12-08 trace) and the end callback runs
+            m_layerEnds.push_back({.keyBone = keyBone, .animation = layer->animation});
+            layer.reset();
         }
     }
     if (!m_anim.has_value() || m_frozen) {
@@ -313,6 +402,14 @@ std::uint32_t UnitAnimator::duration() const {
     return m_anim->sequence < seqs.size() ? seqs[m_anim->sequence].duration : 0;
 }
 
+std::uint32_t UnitAnimator::durationOf(std::uint16_t animationId) const {
+    if (m_model == nullptr) {
+        return 0;
+    }
+    const auto s = m_model->findSequence(animationId);
+    return s ? m_model->sequences[*s].duration : 0;
+}
+
 bool UnitAnimator::finished() const {
     if (!m_anim.has_value() || m_anim->loop) {
         return false;
@@ -355,5 +452,47 @@ std::optional<AnimBlend> UnitAnimator::animBlend(std::uint64_t globalMs) const {
         .weight = weight,
     };
 }
+
+// orig: CM2Model_FireEvents 0x00830FB0 for a key bone's slot (its bone index): a one-shot, so only period 0; an event
+// counts when its bone has no parent or a strict ancestor of it is the slot's bone.
+// NOLINTBEGIN(readability-function-cognitive-complexity) CM2Model_FireEvents' slot and ancestor tests, in order
+void UnitAnimator::fireLayerEvents(std::uint32_t keyBone, const Layer& layer, double before, double step) {
+    if (m_model == nullptr || step <= 0.0) {
+        return;
+    }
+    const auto slot = m_model->findKeyBone(keyBone);
+    if (!slot) {
+        return;
+    }
+    const auto underSlot = [&](std::uint16_t bone) {
+        if (bone >= m_model->bones.size()) {
+            return false;
+        }
+        auto at = m_model->bones[bone].parent;
+        if (at < 0) {
+            return true;
+        }
+        for (std::size_t walked = 0; at >= 0 && walked < m_model->bones.size(); ++walked) {
+            if (std::cmp_equal(at, *slot)) {
+                return true;
+            }
+            at = std::cmp_less(at, m_model->bones.size()) ? m_model->bones[static_cast<std::size_t>(at)].parent : -1;
+        }
+        return false;
+    };
+    const double after = before + step;
+    for (const auto& e : m_model->events) {
+        const std::size_t keysAt = e.globalSequence != -1 ? 0 : layer.sequence;
+        if (keysAt >= e.times.size() || !underSlot(e.bone)) {
+            continue;
+        }
+        for (const auto key : e.times[keysAt]) {
+            if (key > before && key <= after) {
+                m_fired.push_back(e.id);
+            }
+        }
+    }
+}
+// NOLINTEND(readability-function-cognitive-complexity)
 
 } // namespace ow::world

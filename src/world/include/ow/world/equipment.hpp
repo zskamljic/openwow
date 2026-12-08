@@ -159,6 +159,22 @@ struct ItemModel {
 };
 
 // Weapons are not component slots: main hand, off hand (and whether that is a shield), the ranged slot.
+// What each hand shows during an animated sheath change (CGUnit_C_SetSheathState 0x00736D30 with instant 0): the items
+// move one hand at a time, at the arm animations' $SHR / $SHL events (0x00732500 -> 0x007310A0 for a melee slot,
+// Player_RefreshRangedWeapon 0x0072B7F0 for the ranged one), so a hand can show what the stored state does not. A
+// ranged weapon put away stays on its own sheath point (0x0072B7F0 with sheathed 1).
+struct HandPose {
+    bool mainDrawn = false;
+    bool offDrawn = false;
+    enum class Ranged : std::uint8_t {
+        Hidden,
+        Sheathed,
+        Drawn,
+    };
+    Ranged ranged = Ranged::Hidden;
+    bool operator==(const HandPose&) const = default;
+};
+
 struct HeldItems {
     const ItemDisplay* mainHand = nullptr;
     const ItemDisplay* offHand = nullptr;
@@ -174,8 +190,11 @@ struct HeldItems {
     // The off hand's state when it differs: 0x0072DBC0 passes slot 1's through Unit_AdjustSheathForAnim 0x00715D00
     // while CGUnit_C_SheathAnimOverride 0x00721ED0 holds (offHandSheathState below). Read only below state 2.
     std::optional<std::uint8_t> offHandSheathState = std::nullopt;
+    // During an animated change: what each hand shows instead of the states above.
+    std::optional<HandPose> hands = std::nullopt;
     std::uint8_t mainHandSheatheType = 0; // Item.dbc @28 / item cache @0x198 (0x00758F50)
     std::uint8_t offHandSheatheType = 0;
+    std::uint8_t rangedSheatheType = 0;
     // orig: Player_RefreshWeaponSlot 0x0072DBC0 hides weapons on disarm/2H (T-0602). Flags are
     // UNIT_FIELD_FLAGS / _FLAGS_2; main-hand class/subclass are the record's first bytes (class 2 = weapon).
     std::uint32_t unitFlags = 0;
@@ -228,7 +247,10 @@ struct AnimationSheath {
 // one that changes nothing). WeaponFlags 4 sheathes (unless kept); with the ranged weapon drawn a non-ranged animation
 // sheathes (0x10) or draws (0x20); a cast without SPELL_ATTR0_DO_NOT_SHEATH (0x40000) sheathes; a swing in a combat
 // animation draws; then 0x10 sheathes (unless kept), 0x20 or a swing draws, and another unit falls back to its field.
-// Not modelled: its aura state kits (+0xA30 0x10000, 0x00720400, 0x00726090).
 [[nodiscard]] std::optional<std::uint8_t> animationSheathState(const AnimationSheath& a);
+// orig: FUN_00738180's other half, the aura state kit gate (+0xA30 0x10000): false where it clears the bit (WeaponFlags
+// 4 sheathing, a cast, a swing in a combat animation), true where it ends at rest (0x00726090(1): no draw or sheathe
+// asked and the stored state already the field's, or the active player), nullopt where it leaves it.
+[[nodiscard]] std::optional<bool> animationAuraStateKits(const AnimationSheath& a);
 
 } // namespace ow::world

@@ -130,12 +130,12 @@ TEST_CASE("session: text emotes send CMSG_TEXT_EMOTE and SMSG_TEXT_EMOTE waits i
     auto& s = f.session();
     f.transport().clearSent();
 
-    s.sendTextEmote(101, net::language::kCommon, kOther);
+    s.sendTextEmote(101, 0xFFFFFFFF, kOther); // emoteNum -1: no sound file (0x004CEB70)
     const auto sent = f.sent(opcode::CMSG_TEXT_EMOTE);
     REQUIRE(sent.size() == 1);
     ow::core::ByteReader sentReader(sent[0]);
     CHECK(sentReader.get<std::uint32_t>() == 101);
-    CHECK(sentReader.get<std::uint32_t>() == net::language::kCommon);
+    CHECK(sentReader.get<std::uint32_t>() == 0xFFFFFFFF);
     CHECK(sentReader.get<std::uint64_t>() == kOther);
     CHECK(sentReader.remaining() == 0);
 

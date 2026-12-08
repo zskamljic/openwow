@@ -316,7 +316,7 @@ void Scene::updatePlayer(float dt, const world::PlayerInput& input, world::Camer
     player.update(dt, input, collide);
     placePlayerUnit();
     if (!m_playerMounted) {
-        m_world->setUnitAnimation(m_playerUnit, player.animation(), player.animationLoops());
+        m_world->setUnitAnimation(m_playerUnit, player.animation(), player.animationLoops(), player.animationRate());
     }
     const float fovY = camera.fovY;
     const float farPlane = camera.farPlane;

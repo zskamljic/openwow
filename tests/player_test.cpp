@@ -725,7 +725,7 @@ TEST_CASE("player: the controller's speed defaults are the client's") {
     CHECK(pc.turnRate() == doctest::Approx(d.turnRate));
 }
 
-TEST_CASE("player: attacking alternates the two swings at the server's attack time") {
+TEST_CASE("player: a reported swing plays for its length, then the character stands (T-0631)") {
     TestWorld ground;
     ground.floor(5.0);
     PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
@@ -735,62 +735,79 @@ TEST_CASE("player: attacking alternates the two swings at the server's attack ti
     run(pc, idle, ground, 0.5f);
     CHECK(pc.animation() == anim::kStand);
 
-    // 2000 ms attack time (UNIT_FIELD_BASEATTACKTIME as a fresh character has it): the first swing
-    // comes at once and holds for at most half the interval, so the clock is: swing at 0-1 s,
-    // standing 1-2 s, swing at 2-3 s, ...
-    pc.setCombat(true, 2000);
+    // SMSG_ATTACKERSTATEUPDATE's swing (NetClient_HandleCombat 0x00756800): 1 s of Attack1H.
+    pc.swing(anim::kAttack1, 1.0f);
     pc.update(1.0f / 60.0f, idle, ground.collide());
     CHECK(pc.animation() == anim::kAttack1);
-    CHECK_FALSE(pc.animationLoops()); // a swing plays once and holds its last frame
-    run(pc, idle, ground, 0.9f);
-    CHECK(pc.animation() == anim::kAttack1); // still inside the swing (half of 2 s)
-    run(pc, idle, ground, 0.3f);
-    CHECK(pc.animation() == anim::kStand); // and back on our feet
+    CHECK_FALSE(pc.animationLoops()); // a swing plays once
+    run(pc, idle, ground, 0.85f);
+    CHECK(pc.animation() == anim::kAttack1);
+    run(pc, idle, ground, 0.2f);
+    CHECK(pc.animation() == anim::kStand); // its length has run out: back on our feet
+    CHECK(pc.swingLeft() == 0.0f);
 
-    run(pc, idle, ground, 0.8f); // the next swing is at 2 s
-    CHECK(pc.animation() == anim::kAttack2);
-    run(pc, idle, ground, 0.9f);
-    CHECK(pc.animation() == anim::kAttack2);
-    run(pc, idle, ground, 1.0f);
-    CHECK(pc.animation() == anim::kStand);
-    run(pc, idle, ground, 1.0f);
-    CHECK(pc.animation() == anim::kAttack1); // alternating
-
-    // Leaving combat stands us back up.
-    pc.setCombat(false, 0);
+    // The off hand's (hitInfo & 0x4) is the animation the caller chose.
+    pc.swing(anim::kAttackOffPierce, 0.5f);
+    run(pc, idle, ground, 0.1f);
+    CHECK(pc.animation() == anim::kAttackOffPierce);
+    // Another swing while it plays (CGUnit_C_PlayAnimation 0x007387AF): the playing one goes on at twice the speed,
+    // so half its time is left, and the new one waits for the chooser. With no attack target (setAttacking) it is lost.
+    const float left = pc.swingLeft();
+    pc.swing(anim::kAttack1, 0.5f);
+    CHECK(pc.swingLeft() == doctest::Approx(left / 2.0f));
+    CHECK(pc.animation() == anim::kAttackOffPierce);
     pc.update(1.0f / 60.0f, idle, ground.collide());
+    CHECK(pc.animationRate() == 2.0f);
+    run(pc, idle, ground, left / 2.0f + 0.05f);
+    CHECK(pc.animation() == anim::kStand);
+    CHECK(pc.animationRate() == 1.0f);
+    // A swing of no length (a model without the animation) plays nothing.
+    pc.swing(anim::kAttack1, 0.0f);
+    run(pc, idle, ground, 0.1f);
     CHECK(pc.animation() == anim::kStand);
 }
 
-TEST_CASE("player: a reported off-hand swing plays that weapon's animation without resetting the clock") {
+TEST_CASE("player: with an attack target we stand ready, and a waiting swing plays at the swing's end") {
     TestWorld ground;
     ground.floor(5.0);
     PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
     const PlayerInput idle{};
-
-    pc.setCombat(true, 2000, anim::kAttack1, anim::kAttackOffPierce, std::optional<bool>{false});
-    run(pc, idle, ground, 0.05f);
-    CHECK(pc.animation() == anim::kAttack1);
-    run(pc, idle, ground, 1.05f);
-    CHECK(pc.animation() == anim::kStand); // back on our feet before the next swing
-
-    // The server reports an off-hand hit (hitInfo & 0x4). Every frame passes this to setCombat; it
-    // must not restart the swing timer.
-    pc.setCombat(true, 2000, anim::kAttack1, anim::kAttackOffPierce, std::optional<bool>{true});
-    run(pc, idle, ground, 0.05f);
+    // The stance alone is not enough: CGUnit_C_EmoteStateAnimation 0x0071E0D0 needs an attack target.
+    pc.setReady(anim::kReady1H);
+    run(pc, idle, ground, 0.1f);
     CHECK(pc.animation() == anim::kStand);
-    run(pc, idle, ground, 0.95f);
-    CHECK(pc.animation() == anim::kAttackOffPierce);
+    pc.setAttacking(true);
+    run(pc, idle, ground, 0.1f);
+    CHECK(pc.animation() == anim::kReady1H);
+    pc.swing(anim::kAttack1, 1.0f);
+    run(pc, idle, ground, 0.5f);
+    CHECK(pc.animation() == anim::kAttack1);
+    // The off hand's swing comes half way: the main hand's rest plays at twice the speed, then the off hand's.
+    pc.swing(anim::kAttackOff, 0.8f);
+    run(pc, idle, ground, 0.3f);
+    CHECK(pc.animation() == anim::kAttackOff);
+    CHECK(pc.animationRate() == 1.0f);
+    run(pc, idle, ground, 0.6f);
+    CHECK(pc.animation() == anim::kAttackOff);
+    run(pc, idle, ground, 0.3f);
+    CHECK(pc.animation() == anim::kReady1H); // back to the stance, not Stand
+    // Moving wins over the stance (CGUnit_C_MoveAnimation comes first in the chooser).
+    run(pc, forward(), ground, 0.2f);
+    CHECK(pc.animation() == anim::kRun);
+    // SMSG_ATTACKSTOP: standing again.
+    pc.setAttacking(false);
+    run(pc, idle, ground, 0.1f);
+    CHECK(pc.animation() == anim::kStand);
 }
 
 TEST_CASE("player: walking while attacking moves, and the swing only wins the animation while it plays") {
     TestWorld ground;
     ground.floor(5.0);
     PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
-    pc.setCombat(true, 2000);
+    pc.swing(anim::kAttack1, 1.0f);
     run(pc, forward(), ground, 0.05f);
-    CHECK(pc.animation() == anim::kAttack1); // the swing overrides the run for its duration
-    run(pc, forward(), ground, 1.1f);        // past the hold, still before the next swing
+    CHECK(pc.animation() == anim::kAttack1); // the swing overrides the run for its length
+    run(pc, forward(), ground, 1.1f);
     CHECK(pc.animation() == anim::kRun);
     CHECK(pc.position().x > 0.0f); // and it really moved
 }
@@ -799,7 +816,7 @@ TEST_CASE("player: dead we lie where we fell, and nothing moves us") {
     TestWorld ground;
     ground.floor(5.0);
     PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
-    pc.setCombat(true, 2000); // a swing in flight when we die
+    pc.swing(anim::kAttack1, 1.0f); // a swing in flight when we die
     pc.setDead(true);
 
     CHECK(pc.dead());
@@ -808,7 +825,9 @@ TEST_CASE("player: dead we lie where we fell, and nothing moves us") {
     run(pc, forward(), ground, 2.0f);
     CHECK(pc.position() == glm::dvec3(0.0, 0.0, 5.0)); // the keys do nothing
     CHECK(pc.animation() == anim::kDeath);
-    CHECK(pc.nextSwingIn() <= 0.0f); // and the swing is over with us
+    CHECK(pc.swingLeft() == 0.0f);  // and the swing is over with us
+    pc.swing(anim::kAttack1, 1.0f); // nor does a dead player swing (0x00755130: health > 0)
+    CHECK(pc.swingLeft() == 0.0f);
 
     // A ghost is not dead: the server walks it round the graveyard, slowly.
     pc.setDead(false);
@@ -826,12 +845,11 @@ TEST_CASE("player: a target out of reach is walked to, and only until the melee 
     ground.floor(5.0);
     PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
     const PlayerInput idle{};
-    pc.setCombat(true, 2000);
 
     // Something 30 yards to the north-east: the controller turns to it and walks there on its own,
     // with no keys held - the client does the same when you attack across a field.
     pc.setCombatTarget(glm::dvec3(21.0, 21.0, 5.0));
-    run(pc, idle, ground, 1.4f); // past the first swing, which lasts half of the 2 s attack time
+    run(pc, idle, ground, 1.4f);
     CHECK(pc.orientation() == doctest::Approx(std::numbers::pi_v<float> / 4.0f));
     CHECK(pc.position().x > 1.0f);
     CHECK(pc.position().y > 1.0f);
@@ -847,7 +865,6 @@ TEST_CASE("player: a target out of reach is walked to, and only until the melee 
 
     // The steering is driven by the target alone, not by the server having accepted the attack: the
     // server cannot accept a swing before we are in reach, which is the whole point.
-    pc.setCombat(false, 0); // as if the server had refused it
     pc.setCombatTarget(glm::dvec3(rest.x + 20.0, rest.y, 5.0));
     run(pc, idle, ground, 1.0f);
     CHECK(pc.position().x > rest.x + 1.0f);
@@ -867,38 +884,6 @@ TEST_CASE("player: faceToward turns the character and leaves the camera where it
     pc.faceToward(1.25f);
     CHECK(pc.orientation() == doctest::Approx(1.25f));
     CHECK(pc.camera(ground.collide()).yaw == doctest::Approx(cameraBefore));
-}
-
-TEST_CASE("player: a silly attack time cannot make the swings jitter or stop") {
-    TestWorld ground;
-    ground.floor(5.0);
-    PlayerController pc({0.0, 0.0, 5.0}, 0.0f);
-    const PlayerInput idle{};
-
-    // No attack time yet (the field has not arrived): bounded from below, so one swing plays and
-    // the character stands again instead of swinging every frame.
-    pc.setCombat(true, 0);
-    pc.update(1.0f / 60.0f, idle, ground.collide());
-    CHECK(pc.animation() == anim::kAttack1);
-    run(pc, idle, ground, 0.25f);
-    CHECK(pc.animation() == anim::kAttack1); // inside the hold
-    run(pc, idle, ground, 0.1f);
-    CHECK(pc.animation() == anim::kStand);
-
-    // Far too fast: clamped to the same 0.5 s minimum, so two seconds of frames give four swings -
-    // not one per frame.
-    pc.setCombat(true, 100);
-    int swings = 0;
-    std::uint16_t last = pc.animation();
-    for (int i = 0; i < 120; ++i) {
-        pc.update(1.0f / 60.0f, idle, ground.collide());
-        if (PlayerController::isAttackSwing(pc.animation()) && pc.animation() != last) {
-            ++swings;
-        }
-        last = pc.animation();
-    }
-    CHECK(swings >= 3);
-    CHECK(swings <= 5);
 }
 
 TEST_CASE("net: MoveSpeeds::at walks the nine floats in wire order") {

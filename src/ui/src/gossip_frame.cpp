@@ -196,8 +196,16 @@ void GossipFrame::show(GameWorld& world, Subject who, std::vector<Event>& events
         setNpc(0, events);
         return;
     }
-    // Not done: the client plays the text's emotes on the NPC (0x007207C0) and garbles a text in a language the
-    // player does not know (0x00505930); the texts are taken as they are.
+    // The text's emotes on the NPC (0x007207C0): the pairs up to the first without an emote, at most 3.
+    std::vector<net::QuestEmote> pairs;
+    for (std::size_t i = 0; i < picked->emote.size() && picked->emote[i] != 0; ++i) {
+        pairs.push_back({.emote = picked->emote[i], .delay = picked->delay[i]});
+    }
+    if (!pairs.empty()) { // the npc is there (checked above)
+        world.playEmoteChain(m_npc, pairs);
+    }
+    // Not done: the client garbles a text in a language the player does not know (0x00505930); the texts are taken
+    // as they are.
     m_text = expandQuestText(picked->text[sex], who());
     if (m_text.size() >= kTextBuffer) {
         m_text.resize(kTextBuffer - 1);

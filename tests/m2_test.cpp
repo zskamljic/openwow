@@ -865,9 +865,38 @@ TEST_CASE("m2: a bone layer animates its root and the bones under it on its own 
     m.bones[3].parent = 0;
     std::array<glm::mat4, 4> out{};
     const BoneLayer upper{.time = {.sequence = 1, .time = 0, .global = 0}, .root = 1};
-    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, nullptr, {}, &upper);
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, nullptr, {},
+                        std::span<const BoneLayer>(&upper, 1));
     CHECK(glm::vec3(out[0][3]).z == doctest::Approx(0.0f)); // the root keeps sequence 0
     CHECK(glm::vec3(out[1][3]).z == doctest::Approx(1.0f)); // the layer's root
     CHECK(glm::vec3(out[2][3]).z == doctest::Approx(2.0f)); // under it, on top of its parent's +1
     CHECK(glm::vec3(out[3][3]).z == doctest::Approx(0.0f)); // the leg keeps sequence 0
+}
+
+TEST_CASE("m2: nested bone layers: each bone takes its nearest layer root's sequence") {
+    using namespace ow::world;
+    // Root (0) -> spine (1) -> arm (2): sequence s translates each bone +z by {0, 1, 5}[s].
+    M2Model m;
+    m.sequences.resize(3);
+    m.sequences[0].duration = m.sequences[1].duration = m.sequences[2].duration = 1000;
+    M2Bone bone;
+    bone.translation.interpolation = 0;
+    bone.translation.sequences = {
+        {.times = {0}, .values = {M2Vec3{0, 0, 0}}},
+        {.times = {0}, .values = {M2Vec3{0, 0, 1}}},
+        {.times = {0}, .values = {M2Vec3{0, 0, 5}}},
+    };
+    m.bones = {bone, bone, bone};
+    m.bones[1].parent = 0;
+    m.bones[2].parent = 1;
+    std::array<glm::mat4, 3> out{};
+    // The upper body (spine, sequence 1) and the arm (sequence 2), as key bones 4 and 3 play at once.
+    const std::array<BoneLayer, 2> layers{
+        BoneLayer{.time = {.sequence = 1, .time = 0, .global = 0}, .root = 1},
+        BoneLayer{.time = {.sequence = 2, .time = 0, .global = 0}, .root = 2},
+    };
+    computeBoneMatrices(m, {.sequence = 0, .time = 0, .global = 0}, out, nullptr, nullptr, {}, layers);
+    CHECK(glm::vec3(out[0][3]).z == doctest::Approx(0.0f));
+    CHECK(glm::vec3(out[1][3]).z == doctest::Approx(1.0f));
+    CHECK(glm::vec3(out[2][3]).z == doctest::Approx(6.0f)); // its own +5 on the spine's +1
 }

@@ -249,6 +249,28 @@ TEST_CASE("melee swings: off-hand weapons and the model fallback") {
     CHECK(meleeSwingAnimations(offhandAxe, kAllAnimations) == std::pair{anim::kAttackUnarmed, anim::kAttackOff});
 }
 
+TEST_CASE("ready stance: FUN_00714DD0 reads the main hand's weapon, else the off hand's") {
+    // Its one-hand list has fist weapons (13), daggers (15) and fishing poles (20), which the swing's does not.
+    for (const std::uint8_t sub : {0, 4, 7, 11, 13, 14, 15, 20}) {
+        CHECK(readyAnimation(weapon(EquipmentSlot::MainHand, sub), kAllAnimations) == anim::kReady1H);
+    }
+    CHECK(readyAnimation(weapon(EquipmentSlot::MainHand, 1), kAllAnimations) == anim::kReady2H);
+    // A two-hander with anything in the other hand stands one-handed, as it swings.
+    Equipment twoHandAndOffhand = weapon(EquipmentSlot::MainHand, 8);
+    twoHandAndOffhand.itemClasses[std::to_underlying(EquipmentSlot::OffHand)] = 4;
+    CHECK(readyAnimation(twoHandAndOffhand, kAllAnimations) == anim::kReady1H);
+    for (const std::uint8_t sub : {6, 10, 17}) { // polearm, staff, spear
+        CHECK(readyAnimation(weapon(EquipmentSlot::MainHand, sub), kAllAnimations) == anim::kReady2HL);
+    }
+    // Bows, guns, wands and thrown weapons (2, 3, 16, 18, 19) have no case: ReadyUnarmed, as bare hands.
+    CHECK(readyAnimation(weapon(EquipmentSlot::MainHand, 2), kAllAnimations) == anim::kReadyUnarmed);
+    CHECK(readyAnimation(Equipment{}, kAllAnimations) == anim::kReadyUnarmed);
+    // No weapon in the main hand: the off hand's (a shield is no weapon).
+    CHECK(readyAnimation(weapon(EquipmentSlot::OffHand, 7), kAllAnimations) == anim::kReady1H);
+    // The stance goes through the caller's mapping (CGUnit_C_MapAnimation).
+    CHECK(readyAnimation(weapon(EquipmentSlot::MainHand, 7), [](std::uint16_t) { return std::uint16_t{0}; }) == 0);
+}
+
 // T-0529: a swing the model lacks goes down AnimationData's Fallback chain (CGUnit_C_MapAnimation 0x007176F0), read
 // from the client's AnimationData.dbc: Attack2HL 19 -> 18 -> 17 -> 16, AttackOff 87 -> 88 -> 16, AttackUnarmedOff
 // 117 -> 87 -> 88 -> 16, Attack1HPierce 85 -> 17. The hand-made list it replaced skipped 18 and sent 87 to 117.
@@ -479,9 +501,52 @@ TEST_CASE("unit animator: an upper-body one-shot waits for its keys") {
     CHECK(animator.playUpper(61, [](std::size_t) { return UnitAnimator::KeyStatus::Pending; }));
     CHECK_EQ(animator.upperPendingSequence(), std::optional<std::size_t>(4));
     CHECK_FALSE(animator.upperAnimation().has_value());
+    // The part's record has it already (the client sets it at the start; T-0630's split reads it).
+    CHECK_EQ(animator.layerStarted(4), std::optional<std::uint16_t>(61));
     CHECK_EQ(animator.starts(), starts);
     animator.startUpperPending();
     CHECK_EQ(animator.upperAnimation(), std::optional<std::uint16_t>(61));
     CHECK_EQ(animator.starts(), starts + 1);
     CHECK_FALSE(animator.playUpper(61, [](std::size_t) { return UnitAnimator::KeyStatus::Failed; }));
+}
+
+TEST_CASE("unit animator: a key bone's layer plays once, fires the events under it and reports its end (0x00830FB0)") {
+    M2Model model;
+    model.sequences.push_back(M2Sequence{.id = 0, .duration = 1000, .blendTime = 150});
+    model.sequences.push_back(M2Sequence{.id = 0x59, .duration = 500, .blendTime = 0}); // SheathAnim
+    // Bone 0 the root, bone 1 the left shoulder (key bone 2), bone 2 under it, bone 3 beside it.
+    for (const std::int16_t parent : std::array<std::int16_t, 4>{-1, 0, 1, 0}) {
+        M2Bone b;
+        b.parent = parent;
+        model.bones.push_back(b);
+    }
+    model.keyBoneLookup = {-1, -1, 1};
+    // Events keyed at 100 ms of SheathAnim (sequence 1) on each bone: CM2Model_FireEvents counts one whose bone has
+    // the slot's bone as a strict ancestor, or has no parent; not the slot's bone itself, nor a bone beside it.
+    for (const std::uint16_t bone : {0, 1, 2, 3}) {
+        M2Event e;
+        e.id = 0x100U + bone;
+        e.bone = bone;
+        e.times = {{}, {100}};
+        model.events.push_back(e);
+    }
+    UnitAnimator animator(model);
+    REQUIRE(animator.setAnimation(0, true));
+    REQUIRE(animator.playLayer(2, 0x59, false));
+    CHECK(animator.layerAnimation(2) == std::optional<std::uint16_t>(0x59));
+    CHECK(animator.durationOf(0x59) == 500);
+    CHECK(animator.durationOf(0x5A) == 0);
+    animator.advance(150.0);
+    std::vector<std::uint32_t> fired(animator.firedEvents().begin(), animator.firedEvents().end());
+    std::ranges::sort(fired);
+    CHECK(fired == std::vector<std::uint32_t>{0x100, 0x102});
+    CHECK(animator.layerEnds().empty());
+    animator.advance(400.0);
+    REQUIRE(animator.layerEnds().size() == 1);
+    CHECK(animator.layerEnds()[0].keyBone == 2);
+    CHECK(animator.layerEnds()[0].animation == 0x59);
+    CHECK_FALSE(animator.layerAnimation(2).has_value());
+    // Past kMaxKeyBone, or an animation the model lacks: refused.
+    CHECK_FALSE(animator.playLayer(UnitAnimator::kMaxKeyBone + 1, 0x59, false));
+    CHECK_FALSE(animator.playLayer(2, 0x5A, false));
 }

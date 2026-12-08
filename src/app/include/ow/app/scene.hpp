@@ -80,6 +80,8 @@ public:
                                                                      std::uint8_t seatIndex) const;
     // Draws our unit where the controller is now (after Passenger::carry moved it with a transport),
     // then attaches it to the vehicle seat the app published, if any.
+    // Whether placePlayerUnit put us on our mount this frame.
+    [[nodiscard]] bool playerMounted() const { return m_playerMounted; }
     void placePlayerUnit();
     // The unit we are drawn as (the player's), so the app can change how it looks - dead, ghost.
     [[nodiscard]] std::uint32_t playerUnit() const { return m_playerUnit; }

@@ -921,6 +921,10 @@ public:
     [[nodiscard]] virtual std::vector<FollowEvent> takeFollowEvents() { return {}; }
     /// CGPlayer_C_RequestStandState: asks the server for `state` (1 sit, 0 stand), refused as the client refuses it.
     virtual void requestStandState(std::uint8_t /*state*/) {}
+    // ToggleSheath(): our unit draws or puts away its weapons as 0x006E23A0 decides at the next frame.
+    virtual void toggleSheath() {}
+    // 0x007207C0 -> 0x0071A260: `unit` plays the (delay, emote) pairs in turn (a gossip text's emotes).
+    virtual void playEmoteChain(std::uint64_t /*unit*/, std::span<const net::QuestEmote> /*pairs*/) {}
     /// PlaceAction/PickupAction: the slot takes `value` (0 clears it), told to the server (CMSG_SET_ACTION_BUTTON).
     virtual void setAction(std::size_t /*slot*/, std::uint32_t /*value*/) {}
     /// A unit's cast in progress (SMSG_SPELL_START with a cast time, until its GO or failure); nullopt for none.
@@ -980,10 +984,9 @@ public:
     /// CMSG_MESSAGECHAT: `target` is the whisper's name or the channel's name.
     virtual void sendChat(std::uint8_t /*type*/, std::uint32_t /*language*/, std::string_view /*target*/,
                           std::string_view /*text*/) {}
-    /// CMSG_TEXT_EMOTE (0x104) for an EmotesText.dbc id; `target` is the target unit's guid, or nullopt
-    /// when the emote has none (DoEmote's empty/unresolved target).
-    virtual void doEmote(std::uint32_t /*emoteId*/, std::uint32_t /*language*/,
-                         std::optional<std::uint64_t> /*target*/) {}
+    /// CGPlayer_C_DoTextEmote 0x006DD9E0 for an EmotesText.dbc id: its checks, then CMSG_TEXT_EMOTE (0x104); `target`
+    /// is the target unit's guid, or nullopt when the emote has none (DoEmote's empty/unresolved target).
+    virtual void doEmote(std::uint32_t /*emoteId*/, std::optional<std::uint64_t> /*target*/) {}
     /// CMSG_JOIN_CHANNEL (with a slot in the channel table) / CMSG_LEAVE_CHANNEL; false when nothing was sent.
     virtual bool joinChannel(std::string_view /*name*/, std::string_view /*password*/) { return false; }
     virtual void leaveChannel(std::string_view /*name*/) {}

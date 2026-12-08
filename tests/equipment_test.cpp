@@ -396,3 +396,39 @@ TEST_CASE("equipment: the sheath state an animation's start stores (FUN_00738180
     swing.meleeTarget = true;
     CHECK_EQ(animationSheathState(swing), State(1));
 }
+
+TEST_CASE("equipment: the aura state kit gate an animation's start sets (FUN_00738180, +0xA30 0x10000)") {
+    const auto start = [](std::uint32_t flags, std::uint8_t stored, std::uint8_t field) {
+        AnimationSheath a;
+        a.animation = 0;
+        a.behavior = 0;
+        a.weaponFlags = flags;
+        a.stored = stored;
+        a.field = field;
+        return a;
+    };
+    using Gate = std::optional<bool>;
+    // At rest with the stored state the field's: 0x00726090(1).
+    CHECK_EQ(animationAuraStateKits(start(0, 0, 0)), Gate(true));
+    // Another unit whose stored state differs from its field: SetSheathState(field) and return, the bit stays.
+    CHECK_EQ(animationAuraStateKits(start(0, 1, 0)), std::nullopt);
+    // ... the active player ends at rest whatever its field.
+    auto self = start(0, 1, 0);
+    self.activePlayer = true;
+    CHECK_EQ(animationAuraStateKits(self), Gate(true));
+    // WeaponFlags 4 (unless kept), a cast, a swing in a combat animation: cleared.
+    CHECK_EQ(animationAuraStateKits(start(0x4, 0, 0)), Gate(false));
+    auto cast = start(0, 0, 0);
+    cast.casting = true;
+    CHECK_EQ(animationAuraStateKits(cast), Gate(false));
+    auto swing = start(0, 1, 1);
+    swing.meleeTarget = true;
+    swing.behavior = 17; // Attack1H, in Anim_IsCombat's list
+    CHECK_EQ(animationAuraStateKits(swing), Gate(false));
+    // A melee target outside a combat animation, WeaponFlags 0x10 / 0x20, the ranged weapon drawn: left as it is.
+    swing.behavior = 0;
+    CHECK_EQ(animationAuraStateKits(swing), std::nullopt);
+    CHECK_EQ(animationAuraStateKits(start(0x10, 0, 0)), std::nullopt);
+    CHECK_EQ(animationAuraStateKits(start(0x20, 0, 0)), std::nullopt);
+    CHECK_EQ(animationAuraStateKits(start(0, 2, 2)), std::nullopt);
+}

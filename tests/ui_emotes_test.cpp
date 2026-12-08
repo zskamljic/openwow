@@ -65,8 +65,8 @@ struct EmoteWorld : ow::ui::GameWorld {
     }
     std::uint32_t defaultLanguage() const override { return 7; }
     const ow::db::Database* database() const override { return db; }
-    void doEmote(std::uint32_t emoteId, std::uint32_t language, std::optional<std::uint64_t> target) override {
-        sent.push_back(std::format("{} {} {}", emoteId, language, target.value_or(0)));
+    void doEmote(std::uint32_t emoteId, std::optional<std::uint64_t> target) override {
+        sent.push_back(std::format("{} {}", emoteId, target.value_or(0)));
     }
 };
 
@@ -127,7 +127,7 @@ TEST_CASE("emotes: DoEmote finds the emote by name and resolves its target (T-03
 
     CHECK(ui.eval("DoEmote('BoW') DoEmote('WAVE', 'target') DoEmote('NO_SUCH_EMOTE') "
                   "DoEmote('WAVE', 'player') out = 'done'") == "done");
-    CHECK(ui.world.sent == std::vector<std::string>{"17 7 0", "101 7 1004", "101 7 0"});
+    CHECK(ui.world.sent == std::vector<std::string>{"17 0", "101 1004", "101 0"});
     // lua_isstring accepts a number (Lua converts it), and no DBC row is named "7": nothing is sent.
     CHECK(ui.eval("DoEmote(7) out = 'ok'") == "ok");
     CHECK(ui.eval("DoEmote({})").contains("Usage: DoEmote"));

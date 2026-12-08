@@ -172,11 +172,16 @@ HUD does what a player does: shows the refusal and moves on to the next one.
 
 ## Animations
 
-No packet carries an animation, so both sides animate a swinging unit from its own clock:
+Every `SMSG_ATTACKERSTATEUPDATE` is a swing (T-0631): `NetClient_HandleCombat` 0x00756800 plays it on the attacker
+in the packet's frame (live, 2026-12-08: the original's whole-model Attack1H starts in the same tick as each packet,
+misses included; Ready1H when the attack starts and when each swing ends). The cadence is the server's. openwow:
+`Session::takeMeleeSwings`, played for the animation's length by `PlayerController::swing` (ours, from the next
+frame) and `ObjectPresenter::startSwings` (others). A packet while a swing still plays does not start its swing:
+the playing one goes on at twice the speed and the new one waits for its end (`CGUnit_C_PlayAnimation` 0x007387AF).
+Between swings a unit with an attack target stands in its weapon's ready stance (docs/re/unit-animation.md "The
+ready stance"). Not explained yet: some of the original's swings end 1.33-1.59 s after their start, where the
+sequences are 1000 ms long (live, 2026-12-08).
 
-- the attack start zeroes the attacker's timer and every `SMSG_ATTACKERSTATEUPDATE` re-zeros it,
-  so the unit swings when the server's next hit is due;
-- the cadence is `UNIT_FIELD_BASEATTACKTIME` (ms; 2000 for a fresh character);
 - the animation follows the **equipped weapon** (`FUN_00755130` 0x00755130, called by the
   SMSG_ATTACKERSTATEUPDATE handler `NetClient_HandleCombat` 0x00756800). It reads the visible-item
   struct through the unit vtable's +0x12C (`Player_GetVisibleItem` 0x006E04D0): byte 0 is the item
@@ -187,7 +192,7 @@ No packet carries an animation, so both sides animate a swinging unit from its o
   (17 if anything is in it), 19 Attack2HL for 6/10/17/20, and 85 Attack1HPierce for 15 (dagger).
   hitInfo & 0x4 selects the off hand: no weapon plays 117 AttackUnarmedOff, a dagger 88
   AttackOffPierce, another weapon 87 AttackOff. The client skips the animation when hitInfo has
-  0x40000 or the state's meleeSpellId (+0x5C) is nonzero; we track the hand but not those two yet.
+  0x40000 or the state's meleeSpellId (+0x5C) is nonzero, or the attacker's health is not above 0; so does openwow.
 - `M2Renderer::unitSwingAnimations(id, equipment)` and `world::meleeSwingAnimations` implement that
   choice, with the model's closest available swing as a fallback (Kobold.m2 has Attack1H but no
   Attack2H, so playing 18 there would have fallen back to standing still). Creatures, which have no

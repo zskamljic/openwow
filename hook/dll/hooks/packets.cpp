@@ -161,6 +161,13 @@ const OpcodeFilter& loggedSends() {
     return filter;
 }
 
+// $OW_RECV_LOG=hexlist logs each of those opcodes as it is handled (its tick and the start of its body), into the
+// same log as the anim trace (T-0631: a swing's start against its SMSG_ATTACKERSTATEUPDATE).
+const OpcodeFilter& loggedReceives() {
+    static const OpcodeFilter filter = OpcodeFilter::fromEnv("OW_RECV_LOG", true);
+    return filter;
+}
+
 // ClientServices::s_currentConnection (0x00C79CF4) - the NetClient the world socket lives on.
 // The image is never relocated (fixed base 0x400000), so the absolute address is fine.
 int connectionState() {
@@ -218,8 +225,14 @@ using ProcessMessageFn = int(__fastcall*)(void* self, void* edx, std::uint32_t a
 ProcessMessageFn s_processMessage = nullptr;
 
 int __fastcall processMessage(void* self, void* /*edx*/, std::uint32_t a, CDataStore* msg, int b) {
-    if (const auto opcode = peekOpcode<std::uint16_t>(msg))
+    if (const auto opcode = peekOpcode<std::uint16_t>(msg)) {
         g_capture.write(1, *opcode, dataAt(*msg, msg->read + 2), msg->size - msg->read - 2);
+        if (loggedReceives().matches(*opcode)) {
+            const std::uint32_t bodySize = msg->size - msg->read - 2;
+            log::print("packets: recv {:#x} t={} body={}", *opcode, GetTickCount(),
+                       hexBody(dataAt(*msg, msg->read + 2), bodySize, 32));
+        }
+    }
     return s_processMessage(self, nullptr, a, msg, b);
 }
 

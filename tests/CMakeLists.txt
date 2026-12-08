@@ -104,6 +104,7 @@ add_executable(ow_tests
     net_test.cpp
     object_test.cpp
     online_helpers_test.cpp
+    sheath_test.cpp
     particles_test.cpp
     passenger_test.cpp
     player_test.cpp
@@ -149,6 +150,7 @@ add_executable(ow_tests
     ui_unit_names_test.cpp
     ui_vehicle_api_test.cpp
     unit_animator_test.cpp
+    unit_split_test.cpp
     power_prediction_test.cpp
     unit_motion_test.cpp
     spell_targeting_test.cpp

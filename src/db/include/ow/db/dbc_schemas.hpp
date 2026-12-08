@@ -690,6 +690,9 @@ struct Emotes {
     static constexpr std::uint32_t kId = 0;
     static constexpr std::uint32_t kSlashCommand = 4; // string
     static constexpr std::uint32_t kAnimId = 8;       // AnimationData.dbc (orig: 0x0073AB90 reads row +8)
+    static constexpr std::uint32_t kFlags = 12;       // 0x004F5410's restrictions (CGPlayer_C_DoTextEmote 0x006DD9E0)
+    static constexpr std::uint32_t kSpecProc = 16;    // EmoteType: 1 asks for the stand state kSpecProcParam
+    static constexpr std::uint32_t kSpecProcParam = 20;
 };
 
 /// EmotesText.dbc — 252 records, 19 fields, 76 bytes/record.
@@ -725,6 +728,10 @@ struct EmotesTextSound {
     static constexpr std::uint32_t kRecordSize = 20;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kEmotesTextId = 4;
+    static constexpr std::uint32_t kRaceId = 8;
+    static constexpr std::uint32_t kSexId = 12;
+    static constexpr std::uint32_t kSoundId = 16; // SoundEntries.dbc
 };
 
 /// EnvironmentalDamage.dbc — 6 records, 3 fields, 12 bytes/record.

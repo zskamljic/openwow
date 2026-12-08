@@ -21,6 +21,7 @@
 #include "ow/db/dbc_store.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/net/logs.hpp"
+#include "ow/sound/sound_kits.hpp"
 #include "ow/ui/actions.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/game_world.hpp"
@@ -40,6 +41,7 @@
 #include <flat_map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -301,6 +303,8 @@ public:
     [[nodiscard]] std::vector<ui::FollowEvent>
     takeFollowEvents() override; // the HUD's target (it still does the targeting)
     void requestStandState(std::uint8_t state) override;
+    void toggleSheath() override;
+    void playEmoteChain(std::uint64_t unit, std::span<const net::QuestEmote> pairs) override;
     void setAction(std::size_t slot, std::uint32_t value) override;
     [[nodiscard]] std::optional<ui::UnitCastView> cast(std::uint64_t caster) const override;
     [[nodiscard]] std::optional<ui::UnitCastView> channel(std::uint64_t caster) const override;
@@ -324,7 +328,7 @@ public:
     [[nodiscard]] std::uint32_t defaultLanguage() const override;
     [[nodiscard]] std::vector<std::uint32_t> languages() const override;
     void sendChat(std::uint8_t type, std::uint32_t language, std::string_view target, std::string_view text) override;
-    void doEmote(std::uint32_t emoteId, std::uint32_t language, std::optional<std::uint64_t> target) override;
+    void doEmote(std::uint32_t emoteId, std::optional<std::uint64_t> target) override;
     bool joinChannel(std::string_view name, std::string_view password) override;
     void leaveChannel(std::string_view name) override;
     // Tooltips (T-0333): the database, the spell rules' numbers and the player's stats.
@@ -365,6 +369,10 @@ private:
     const db::DbcStore<db::schema::Languages>* m_languages = nullptr;               // likewise
     const db::DbcStore<db::schema::ChrRaces>* m_races = nullptr;                    // likewise
     const db::Database* m_db = nullptr;                                             // null: none
+    // doEmote's emoteNum: the emote sound kits (read at the first text emote) and their file picks (0x004CEB70).
+    std::unique_ptr<sound::SoundKits> m_emoteSounds;
+    std::mt19937 m_emoteSoundRandom{std::random_device{}()};
+    [[nodiscard]] std::uint32_t emoteNum(std::uint32_t textEmoteId, const object::Object& self);
     // The combat log's clock base (orig: 0x007538A0 keeps time() at 0x00CA138C and the client clock at 0x00CA1388).
     double m_combatLogEpoch = 0.0;
     float m_cameraTurn = 0.0f; // turnCamera, not yet applied

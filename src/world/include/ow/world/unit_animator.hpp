@@ -7,6 +7,7 @@
 #include "ow/formats/m2.hpp"
 #include "ow/world/m2_animation.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -34,6 +35,13 @@ struct SequenceVariation {
 struct FiredUnitEvent {
     std::uint32_t unit = 0;
     std::uint32_t id = 0; // "$CSL" as 0x4C534324
+};
+
+// A key bone's one-shot that played out (M2Renderer::endedUnitLayers): the world unit, the key bone, the animation.
+struct UnitLayerEnd {
+    std::uint32_t unit = 0;
+    std::uint32_t keyBone = 0;
+    std::uint16_t animation = 0;
 };
 
 class UnitAnimator {
@@ -95,29 +103,64 @@ public:
     // The ids of the model events ("$CSL" as 0x4C534324) the last advance() passed, in key order per event.
     [[nodiscard]] std::span<const std::uint32_t> firedEvents() const { return m_fired; }
 
-    // The upper body's one-shot (orig: CGUnit_C_PlayAnimation 0x007385C0 at 0x00738B84: EmoteEat goes to the animation
-    // set of the unit's key bone, +0xB84 = 4 SpineLow, while the rest keeps its animation). It plays once from its
-    // start, without a cross-fade (not modelled: the set's own blend), and ends with its sequence, when the key bone
-    // follows the whole body again. Counts as a start; with its keys still loading (checkKey Pending) it waits for
-    // them (startUpperPending). Returns false (nothing changes) when the model lacks it or its keys failed.
+    // A one-shot on one key bone and the bones under it (orig: the CM2Model animation record of that bone's slot, set
+    // by CM2Model_SetAnimation with the key bone, 0x00735820), while the rest keeps its animation: the upper body's
+    // emote on key bone 4 (SpineLow; CGUnit_C_PlayAnimation 0x007385C0 at 0x00738B84 plays EmoteEat there), the arms'
+    // sheath animations on key bones 3 and 2 (0x00736B60). A bone takes the layer of its nearest key-bone ancestor.
+    // It plays once from its start, without a cross-fade (not modelled: the slot's own blend), and ends with its
+    // sequence (layerEnds), when that part follows the whole body again. `countsAsStart`: a PlayAnimation start
+    // (starts()). With its keys still loading (checkKey Pending) it waits for them (startLayerPending). Returns
+    // false (nothing changes) when the model lacks it or its keys failed, or for a key bone past kMaxKeyBone.
+    static constexpr std::uint32_t kMaxKeyBone = 7;
+    // `loop`, `startMs`: the key bone set taking the whole model's looping animation where it is
+    // (CGUnit_C_PlayAnimation copies the record with its time, T-0630); a loop never ends.
+    bool playLayer(std::uint32_t keyBone, std::uint16_t animationId, bool countsAsStart,
+                   std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt,
+                   bool loop = false, double startMs = 0.0);
+    // The key bone set follows the whole model again, without an end report (orig: 0x00832840 on the key bone).
+    void stopLayer(std::uint32_t keyBone);
+    [[nodiscard]] bool layerLoops(std::uint32_t keyBone) const;
+    [[nodiscard]] double layerTime(std::uint32_t keyBone) const;
+    // Moves the whole model's animation to `ms` (the whole model taking the key bone set's animation where it is).
+    void seek(double ms);
+    [[nodiscard]] std::optional<std::size_t> layerPendingSequence(std::uint32_t keyBone) const;
+    void startLayerPending(std::uint32_t keyBone);
+    void clearLayerPending(std::uint32_t keyBone);
+    [[nodiscard]] std::optional<std::uint16_t> layerAnimation(std::uint32_t keyBone) const;
+    // The animation the layer was last started with: the one waiting for its keys, else layerAnimation (the client's
+    // record of the part, which a start sets whether or not the keys are there).
+    [[nodiscard]] std::optional<std::uint16_t> layerStarted(std::uint32_t keyBone) const;
+    // The layer's sequence time, nullopt when that part follows the whole body.
+    [[nodiscard]] std::optional<AnimTime> layerAnimTime(std::uint32_t keyBone, std::uint64_t globalMs) const;
+    [[nodiscard]] std::uint32_t layerDuration(std::uint32_t keyBone) const;
+    // The layers that played out in the last advance() (orig: the end callback CGUnit_C_OnModelAnimationEnd 0x0073BBD0
+    // with that slot's bone and stillPlaying 0).
+    struct LayerEnd {
+        std::uint32_t keyBone = 0;
+        std::uint16_t animation = 0;
+    };
+    [[nodiscard]] std::span<const LayerEnd> layerEnds() const { return m_layerEnds; }
+
+    // The upper body's (key bone 4) one-shot, a PlayAnimation start.
     bool playUpper(std::uint16_t animationId,
-                   std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt);
-    // The upper body's sequence waiting for its keys (playUpper while they load), and starting it once they are in.
+                   std::optional<core::FunctionRef<KeyStatus(std::size_t dataSequence)>> checkKey = std::nullopt) {
+        return playLayer(kUpperKeyBone, animationId, true, checkKey);
+    }
     [[nodiscard]] std::optional<std::size_t> upperPendingSequence() const {
-        return m_upperPending ? std::optional(m_upperPending->sequence) : std::nullopt;
+        return layerPendingSequence(kUpperKeyBone);
     }
-    void startUpperPending();
-    void clearUpperPending() { m_upperPending.reset(); }
-    [[nodiscard]] std::optional<std::uint16_t> upperAnimation() const {
-        return m_upper ? std::optional(m_upper->animation) : std::nullopt;
+    void startUpperPending() { startLayerPending(kUpperKeyBone); }
+    void clearUpperPending() { clearLayerPending(kUpperKeyBone); }
+    [[nodiscard]] std::optional<std::uint16_t> upperAnimation() const { return layerAnimation(kUpperKeyBone); }
+    [[nodiscard]] std::optional<AnimTime> upperAnimTime(std::uint64_t globalMs) const {
+        return layerAnimTime(kUpperKeyBone, globalMs);
     }
-    // The upper body's sequence time, nullopt when it follows the whole body.
-    [[nodiscard]] std::optional<AnimTime> upperAnimTime(std::uint64_t globalMs) const;
-    [[nodiscard]] std::uint32_t upperDuration() const;
+    [[nodiscard]] std::uint32_t upperDuration() const { return layerDuration(kUpperKeyBone); }
     // What the key bone plays: the upper body's animation, else the whole body's (orig: CGUnit_C_CurrentAnimation
     // 0x00717260 reads the key bone's animation record, bone 0's without the key bone).
     [[nodiscard]] std::optional<std::uint16_t> currentAnimation() const {
-        return m_upper ? std::optional(m_upper->animation) : animation();
+        const auto upper = upperAnimation();
+        return upper ? upper : animation();
     }
 
     [[nodiscard]] bool isPlaying() const { return m_anim.has_value(); }
@@ -135,6 +178,8 @@ public:
     [[nodiscard]] float rate() const { return m_anim ? m_anim->rate : 1.0f; }
 
     [[nodiscard]] std::uint32_t duration() const;
+    // The length of `animationId`'s first sequence in the model (0 without it).
+    [[nodiscard]] std::uint32_t durationOf(std::uint16_t animationId) const;
     [[nodiscard]] bool finished() const;
     [[nodiscard]] float blendWeight() const;
 
@@ -160,16 +205,21 @@ private:
         float blendLeft = 0.0f, blendTotal = 0.0f; // ms
     };
 
-    struct Upper {
+    static constexpr std::uint32_t kUpperKeyBone = 4; // SpineLow, the unit's key bone (+0xB84)
+    struct Layer {
         std::uint16_t animation = 0;
         std::size_t sequence = 0; // data sequence
         double time = 0.0;        // ms into it
+        bool loop = false;
     };
+    void fireLayerEvents(std::uint32_t keyBone, const Layer& layer, double before, double step);
 
     const formats::M2Model* m_model = nullptr;
     std::optional<Anim> m_anim;
-    std::optional<Upper> m_upper;
-    std::optional<Upper> m_upperPending;
+    std::array<std::optional<Layer>, kMaxKeyBone + 1> m_layers; // by key bone
+    std::array<std::optional<Layer>, kMaxKeyBone + 1> m_pendingLayers;
+    std::array<bool, kMaxKeyBone + 1> m_layerCountsStart{}; // playLayer's countsAsStart, for the pending start
+    std::vector<LayerEnd> m_layerEnds;                      // advance()
     std::optional<Pending> m_pending;
     bool m_cycleEnded = false;          // see cycleEnded()
     std::uint32_t m_starts = 0;         // see starts()

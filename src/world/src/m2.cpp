@@ -1271,11 +1271,13 @@ void M2Renderer::applyAnimFiles() {
 // dropped.
 void M2Renderer::startUnitsWithKeys() {
     for (auto& [id, inst] : m_units) {
-        if (const auto upper = inst.animator.upperPendingSequence()) {
-            if (const auto state = ensureSequence(*inst.model, *upper); state == Keys::Loaded) {
-                inst.animator.startUpperPending();
-            } else if (state != Keys::Loading) {
-                inst.animator.clearUpperPending();
+        for (std::uint32_t keyBone = 0; keyBone <= UnitAnimator::kMaxKeyBone; ++keyBone) {
+            if (const auto layer = inst.animator.layerPendingSequence(keyBone)) {
+                if (const auto state = ensureSequence(*inst.model, *layer); state == Keys::Loaded) {
+                    inst.animator.startLayerPending(keyBone);
+                } else if (state != Keys::Loading) {
+                    inst.animator.clearLayerPending(keyBone);
+                }
             }
         }
         const auto& pending = inst.animator.pending();
@@ -1335,6 +1337,10 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     if (!mapped) {
         return false;
     }
+    if (inst.split && m.anim.findKeyBone(kKeyBoneSpineLow).has_value()) {
+        playSplit(id, inst, *inst.split, *mapped, loop, rate);
+        return *mapped == animationId;
+    }
     if (*mapped != animationId) {
         (void)inst.animator.setAnimation(*mapped, loop, rate,
                                          [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });
@@ -1343,6 +1349,140 @@ bool M2Renderer::setUnitAnimation(UnitId id, std::uint16_t animationId, bool loo
     return inst.animator.setAnimation(animationId, loop, rate,
                                       [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });
 }
+
+void M2Renderer::setUnitSplit(UnitId id, const SplitUnit& split, std::optional<std::uint16_t> kitAnimation) {
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        it->second.split = split;
+        it->second.kitAnimation = kitAnimation;
+    }
+}
+
+bool M2Renderer::playUnitAnimation(UnitId id, std::uint16_t animationId, bool loop) {
+    if (const auto it = m_units.find(id); it != m_units.end()) {
+        it->second.asked.reset();
+    }
+    return setUnitAnimation(id, animationId, loop);
+}
+
+void M2Renderer::stopUnitLayer(UnitId id, std::uint32_t keyBone, std::uint16_t animation) {
+    if (const auto it = m_units.find(id);
+        it != m_units.end() && it->second.animator.layerStarted(keyBone) == animation) {
+        it->second.animator.stopLayer(keyBone);
+    }
+}
+
+void M2Renderer::playUnitMountedUpper(UnitId id, std::uint16_t animationId, bool loop) {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr || !it->second.split ||
+        !it->second.model->anim.findKeyBone(kKeyBoneSpineLow).has_value()) {
+        return;
+    }
+    auto& inst = it->second;
+    const auto mapped = m_animationMap != nullptr ? unitMappedAnimation(id, animationId) : std::optional(animationId);
+    if (!mapped) {
+        return;
+    }
+    const auto behavior = [this](std::uint32_t a) {
+        return m_animationMap != nullptr ? m_animationMap->behaviorId(a) : a;
+    };
+    auto split = inst.split.value_or(SplitUnit{});
+    split.mounted = true;
+    const auto upper = inst.animator.layerAnimation(kKeyBoneSpineLow);
+    const auto play = splitAnimation(*mapped, -1, upper ? std::int32_t{*upper} : -1, split, behavior);
+    if (play.upper == SplitPlay::Upper::Play && upper != *mapped) {
+        Model& m = *inst.model;
+        (void)inst.animator.playLayer(
+            kKeyBoneSpineLow, *mapped, true, [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); },
+            loop);
+    }
+}
+
+// orig: CGUnit_C_PlayAnimation 0x007385C0 once the animation asked for changes (the caller's choice each frame is
+// CGUnit_C_RefreshAnimation's; the client plays it when it changes), then CGUnit_C_StartAnimation 0x00737EF0 on each
+// part: a start of what the part already plays only sets its loop and rate.
+// NOLINTBEGIN(readability-function-cognitive-complexity) the two parts' starts, each by its SplitPlay, in client order
+void M2Renderer::playSplit(UnitId id, Instance& inst, const SplitUnit& split, std::uint16_t next, bool loop,
+                           float rate) {
+    if (inst.asked == next) {
+        inst.askedLoop = loop;
+        if (inst.animator.animation() == next) {
+            (void)inst.animator.setAnimation(next, loop, rate);
+        }
+        return;
+    }
+    inst.asked = next;
+    inst.askedLoop = loop;
+    Model& m = *inst.model;
+    const auto check = [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); };
+    const auto behavior = [this](std::uint32_t a) {
+        return m_animationMap != nullptr ? m_animationMap->behaviorId(a) : a;
+    };
+    auto& animator = inst.animator;
+    const std::int32_t whole = animator.animation() ? std::int32_t{*animator.animation()} : -1;
+    const auto upperNow = animator.layerStarted(kKeyBoneSpineLow);
+    const std::int32_t upper = upperNow ? std::int32_t{*upperNow} : -1;
+    std::optional<std::uint32_t> kit;
+    if (inst.kitAnimation) {
+        kit = *inst.kitAnimation;
+    }
+    const auto play = splitAnimation(next, whole, upper, split, behavior, kit);
+    // The same as the hook's `anim start` trace of the original (docs/re/hook.md): -v.
+    log::debug(
+        "m2: split unit={} next={} whole={} upper={} -> upper {} whole {} (moveFlags {:#x}, turning {}, stand {}, "
+        "mount display {})",
+        id, next, whole, upper, static_cast<int>(play.upper), static_cast<int>(play.whole), split.moveFlags,
+        split.turning, split.standState, split.mountDisplay);
+    // The parts in the client's order: the key bone set's start, then the whole model's.
+    const bool wholeLoops = animator.isLooping();
+    const double wholeTime = animator.time();
+    const double upperTime = animator.layerTime(kKeyBoneSpineLow);
+    const bool upperLoops = animator.layerLoops(kKeyBoneSpineLow);
+    switch (play.upper) {
+    case SplitPlay::Upper::Keep: break;
+    case SplitPlay::Upper::Play:
+        if (std::cmp_not_equal(upper, next)) {
+            (void)animator.playLayer(kKeyBoneSpineLow, next, true, check, loop);
+        }
+        break;
+    case SplitPlay::Upper::FromWhole:
+        if (whole != -1 && upper != whole) {
+            (void)animator.playLayer(kKeyBoneSpineLow, static_cast<std::uint16_t>(whole), false, check, wholeLoops,
+                                     wholeTime);
+        }
+        break;
+    case SplitPlay::Upper::Stop: animator.stopLayer(kKeyBoneSpineLow); break;
+    case SplitPlay::Upper::Kit:
+        if (kit && std::cmp_not_equal(upper, *kit)) {
+            (void)animator.playLayer(kKeyBoneSpineLow, static_cast<std::uint16_t>(*kit), false, check, true);
+        }
+        break;
+    }
+    switch (play.whole) {
+    case SplitPlay::Whole::Keep: break;
+    case SplitPlay::Whole::Play: (void)animator.setAnimation(next, loop, rate, check); break;
+    case SplitPlay::Whole::FromUpper:
+        if (upper != -1) {
+            (void)animator.setAnimation(static_cast<std::uint16_t>(upper), upperLoops, rate, check);
+            animator.seek(upperTime);
+        }
+        break;
+    case SplitPlay::Whole::Kit:
+        if (kit) {
+            (void)animator.setAnimation(static_cast<std::uint16_t>(*kit), true, rate, check);
+        }
+        break;
+    case SplitPlay::Whole::SwimIdle: {
+        const auto has = [&](std::uint16_t a) { return animator.hasAnimation(a); };
+        const auto swimIdle = m_animationMap != nullptr ? m_animationMap->map(0x29, inst.animationTier, has)
+                                                        : std::optional<std::uint16_t>(0x29);
+        if (swimIdle) {
+            (void)animator.setAnimation(*swimIdle, true, rate, check);
+        }
+        break;
+    }
+    }
+}
+// NOLINTEND(readability-function-cognitive-complexity)
 
 std::optional<std::uint32_t> M2Renderer::playUnitUpperAnimation(UnitId id, std::uint16_t animationId) {
     const auto it = m_units.find(id);
@@ -1358,6 +1498,30 @@ std::optional<std::uint32_t> M2Renderer::playUnitUpperAnimation(UnitId id, std::
         return std::nullopt;
     }
     return inst.animator.upperDuration();
+}
+
+std::optional<std::uint32_t> M2Renderer::playUnitLayerAnimation(UnitId id, std::uint32_t keyBone,
+                                                                std::uint16_t animationId) {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr || !it->second.model->anim.findKeyBone(keyBone)) {
+        return std::nullopt;
+    }
+    auto& inst = it->second;
+    Model& m = *inst.model;
+    if (!inst.animator.playLayer(keyBone, animationId, false,
+                                 [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); })) {
+        return std::nullopt;
+    }
+    return inst.animator.layerDuration(keyBone);
+}
+
+std::optional<std::uint16_t> M2Renderer::unitKeyBoneAnimation(UnitId id, std::uint32_t keyBone) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end() || it->second.model == nullptr) {
+        return std::nullopt;
+    }
+    const auto layer = it->second.animator.layerAnimation(keyBone);
+    return layer ? layer : it->second.animator.animation();
 }
 
 void M2Renderer::setUnitTint(UnitId id, const glm::vec4& tint) {
@@ -1495,12 +1659,40 @@ std::pair<std::uint16_t, std::uint16_t> M2Renderer::unitSwingAnimations(UnitId i
     return it->second.animator.swingAnimations();
 }
 
+std::optional<std::uint16_t> M2Renderer::unitReadyAnimation(UnitId id, const Equipment* equipment) const {
+    const auto it = m_units.find(id);
+    if (it == m_units.end()) {
+        return std::nullopt;
+    }
+    static constexpr std::uint16_t kUnmapped = 0xFFFF;
+    const auto play = [this, id](std::uint16_t animation) {
+        return unitMappedAnimation(id, animation).value_or(kUnmapped);
+    };
+    std::uint16_t ready = kUnmapped;
+    if (equipment != nullptr) {
+        ready = readyAnimation(*equipment, play);
+    } else {
+        // A creature's weapon is not read (as for its swings): the stance that goes with the swing its model has.
+        switch (it->second.animator.swingAnimations().first) {
+        case anim::kAttack2: ready = play(anim::kReady2H); break;
+        case anim::kAttack1: ready = play(anim::kReady1H); break;
+        default: ready = play(anim::kReadyUnarmed); break;
+        }
+    }
+    return ready == kUnmapped ? std::nullopt : std::optional(ready);
+}
+
 std::uint32_t M2Renderer::unitAnimationDuration(UnitId id) const {
     const auto it = m_units.find(id);
     if (it == m_units.end()) {
         return 0;
     }
     return it->second.animator.duration();
+}
+
+std::uint32_t M2Renderer::unitAnimationDurationOf(UnitId id, std::uint16_t animationId) const {
+    const auto it = m_units.find(id);
+    return it == m_units.end() ? 0 : it->second.animator.durationOf(animationId);
 }
 
 void M2Renderer::freezeUnitAnimation(UnitId id, bool on, std::optional<double> atMs) {
@@ -1551,7 +1743,15 @@ bool M2Renderer::unitAnimationFinished(UnitId id) const {
     if (it == m_units.end()) {
         return false;
     }
-    return it->second.animator.finished();
+    const auto& inst = it->second;
+    // An animation the split sent to the key bone set (CGUnit_C_PlayAnimation 0x007385C0) finishes there: the whole
+    // model plays on meanwhile.
+    const auto& pending = inst.animator.pending(); // a whole-model start still waiting for its keys counts as there
+    const auto whole = pending ? std::optional<std::uint16_t>(pending->animation) : inst.animator.animation();
+    if (inst.asked && whole != inst.asked) {
+        return inst.animator.layerStarted(kKeyBoneSpineLow) != inst.asked;
+    }
+    return inst.animator.finished();
 }
 
 void M2Renderer::addInstances(std::span<const DoodadInstance> instances, gx::Uploader& uploader) {
@@ -1585,14 +1785,17 @@ std::int32_t M2Renderer::writeBones(const gx::FrameContext& frame, const Model& 
     if (animator != nullptr && animator->isPlaying()) {
         const AnimTime t = animator->animTime(globalMs);
         const auto blend = animator->animBlend(globalMs);
-        std::optional<BoneLayer> upper;
-        if (const auto ut = animator->upperAnimTime(globalMs)) {
-            if (const auto root = model.anim.findKeyBone(kKeyBoneSpineLow)) {
-                upper = BoneLayer{.time = *ut, .root = *root};
+        std::array<BoneLayer, UnitAnimator::kMaxKeyBone + 1> layers{};
+        std::size_t layerCount = 0;
+        for (std::uint32_t keyBone = 0; keyBone <= UnitAnimator::kMaxKeyBone; ++keyBone) {
+            if (const auto lt = animator->layerAnimTime(keyBone, globalMs)) {
+                if (const auto root = model.anim.findKeyBone(keyBone)) {
+                    layers.at(layerCount++) = BoneLayer{.time = *lt, .root = *root};
+                }
             }
         }
         computeBoneMatrices(model.anim, t, m_boneScratch, cameraToModel, blend ? &*blend : nullptr, extra,
-                            upper ? &*upper : nullptr);
+                            std::span<const BoneLayer>(layers).first(layerCount));
     } else {
         computeBoneMatrices(model.anim, model.timeAt(globalMs), m_boneScratch, cameraToModel, nullptr, extra);
     }
@@ -1617,8 +1820,26 @@ glm::mat3 billboardBasis(const glm::mat3& rotationScale, const glm::mat3& camera
 // Units animate also off screen, so they stay in step.
 void M2Renderer::advanceUnitAnimations(double dtMs) {
     m_firedEvents.clear();
+    m_endedLayers.clear();
     for (auto& [id, inst] : m_units) {
         inst.animator.advance(dtMs);
+        for (const auto& end : inst.animator.layerEnds()) {
+            m_endedLayers.push_back({.unit = id, .keyBone = end.keyBone, .animation = end.animation});
+            // orig: 0x00737BD0 for the unit's key bone: the key bone set plays the unit's choice when it still splits.
+            if (end.keyBone == kKeyBoneSpineLow && inst.split && inst.asked && inst.model != nullptr) {
+                const auto behavior = [this](std::uint32_t a) {
+                    return m_animationMap != nullptr ? m_animationMap->behaviorId(a) : a;
+                };
+                const auto whole = inst.animator.animation();
+                if (const auto chosen =
+                        upperAfterEnd(*inst.asked, whole ? std::int32_t{*whole} : -1, *inst.split, behavior)) {
+                    Model& m = *inst.model;
+                    (void)inst.animator.playLayer(
+                        kKeyBoneSpineLow, static_cast<std::uint16_t>(*chosen), false,
+                        [&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); }, inst.askedLoop);
+                }
+            }
+        }
         if (inst.animator.cycleEnded() && inst.model != nullptr) {
             Model& m = *inst.model;
             (void)inst.animator.replay([&](std::size_t dataSeq) { return keyStatus(ensureSequence(m, dataSeq)); });

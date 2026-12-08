@@ -13,6 +13,7 @@
 
 #include <array>
 #include <optional>
+#include <utility>
 
 using ow::app::Look;
 using ow::app::LookResolver;
@@ -407,4 +408,22 @@ TEST_CASE("unit: the IsDead vfunc is signed health or a player's ghost (0x007164
     wolf.applyValues({{uf::UNIT_DYNAMIC_FLAGS, ow::object::kDynamicFlagDead}});
     CHECK_FALSE(ow::object::isDeadOrGhost(wolf));
     CHECK(ow::object::isDead(wolf));
+}
+
+TEST_CASE("look: a unit's flags or sheath state only move the held items; a new weapon rebuilds the model") {
+    using ow::app::Look;
+    using ow::app::LookResolver;
+    Look a;
+    a.kind = Look::Kind::Creature;
+    a.displayId = 3167;
+    a.equipment.displayIds[std::to_underlying(ow::world::EquipmentSlot::MainHand)] = 1234;
+    Look b = a;
+    // Entering combat (UNIT_FLAG_IN_COMBAT 0x80000) or a disarm: Player_RefreshWeaponSlot 0x0072DBC0 alone.
+    b.equipment.unitFlags = 0x80000;
+    b.equipment.unitFlags2 = 0x400;
+    b.sheathState = 0;
+    CHECK(LookResolver::sameButSheath(b, a));
+    CHECK_FALSE(b == a); // still a change, which reattaches the items
+    b.equipment.displayIds[std::to_underlying(ow::world::EquipmentSlot::MainHand)] = 5678;
+    CHECK_FALSE(LookResolver::sameButSheath(b, a));
 }

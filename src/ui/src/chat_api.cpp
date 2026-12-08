@@ -387,7 +387,7 @@ int doEmote(lua_State* L) {
     if (guid == w->player()) {
         guid = 0;
     }
-    w->doEmote(*id, w->defaultLanguage(), guid);
+    w->doEmote(*id, guid);
     return 0;
 }
 

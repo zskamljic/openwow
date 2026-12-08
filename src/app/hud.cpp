@@ -583,6 +583,9 @@ void Hud::attack(client::Session& session, world::PlayerController* player, cons
     m_inReachSince = 0;
     if (!ranged) {
         session.attack(target.guid());
+        if (player != nullptr) {
+            player->setAttacking(true); // 0x006E2610's RefreshAnimation: ready in this frame (Session::attack)
+        }
     }
     armAutoCombat(session, target);
     const auto at0 = target.estimate(session.now()).position;

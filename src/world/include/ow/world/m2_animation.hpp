@@ -56,8 +56,9 @@ struct BoneRotation {
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
-// A second animation on one bone and everything under it (a unit's upper body under its SpineLow key bone,
-// UnitAnimator::playUpper): those bones take `time` instead of the model's animation, without its cross-fade.
+// A second animation on one bone and everything under it (a unit's upper body under its SpineLow key bone, an arm
+// under its shoulder; UnitAnimator::playLayer): those bones take `time` instead of the model's animation, without its
+// cross-fade. With layers inside layers a bone takes its nearest root's.
 struct BoneLayer {
     AnimTime time;
     std::size_t root = 0;
@@ -69,7 +70,7 @@ struct BoneLayer {
 // rotation and scale are interpolated between the two poses before the hierarchy is applied.
 void computeBoneMatrices(const formats::M2Model& model, const AnimTime& time, std::span<glm::mat4> out,
                          const glm::mat3* cameraToModel = nullptr, const AnimBlend* fade = nullptr,
-                         std::span<const BoneRotation> extra = {}, const BoneLayer* layer = nullptr);
+                         std::span<const BoneRotation> extra = {}, std::span<const BoneLayer> layers = {});
 
 // Texture coordinate transform (applied to (u, v, 0, 1)).
 glm::mat4 textureMatrix(const formats::M2TextureTransform& transform, const AnimTime& t,

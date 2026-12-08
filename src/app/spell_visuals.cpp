@@ -38,7 +38,8 @@ constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 9> kKitAttachments
     },
 };
 
-constexpr std::uint32_t kNone = 0xFFFFFFFF; // an unset animation in SpellVisualKit
+constexpr std::uint32_t kNone = 0xFFFFFFFF;      // an unset animation in SpellVisualKit
+constexpr std::uint32_t kVisualAuraStateKit = 8; // SpellVisual +0x34: the state kit waits for sheathed rest
 // How long a kit's model stays when its own animation does not say (and the bounds for when it
 // does: some impact models loop for ever).
 constexpr std::uint32_t kMinEffectMs = 500, kMaxEffectMs = 3000, kOneShotAnimationMs = 1000;
@@ -111,6 +112,18 @@ void DbVisualCatalog::readMissile(SpellVisualData& v, const db::RecordView& row)
     }
 }
 
+std::optional<std::pair<std::uint32_t, std::uint32_t>> DbVisualCatalog::attributesOf(std::uint32_t spellId) {
+    const auto spells = m_db.table<schema::Spell>();
+    if (!spells) {
+        return std::nullopt;
+    }
+    const auto row = spells->get().find(spellId);
+    if (!row) {
+        return std::nullopt;
+    }
+    return std::pair{row->getUInt32(schema::Spell::kAttributes), row->getUInt32(schema::Spell::kAttributesEx2)};
+}
+
 const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     if (const auto it = m_visuals.find(spellId); it != m_visuals.end()) {
         return it->second ? &*it->second : nullptr;
@@ -164,6 +177,8 @@ const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {
     for (std::uint32_t i = 0; i < kEffects; ++i) {
         const auto aura = spell->getUInt32(S::kEffectApplyAuraName0 + (i * 4));
         const auto misc = spell->getInt32(S::kEffectMiscValue0 + (i * 4));
+        constexpr std::uint32_t kAuraMounted = 78;
+        v.mountAura = v.mountAura || aura == kAuraMounted;
         if (aura == kAuraStealthDetect) {
             v.auraVisionMask |= 0x20u;
         } else if (aura == kAuraInvisibilityDetect && (misc == 0 || misc == 10)) {
@@ -413,6 +428,12 @@ void SpellVisuals::startKit(const SpellKitData& k, std::uint64_t guid, ModelHost
     if (unitOf(guid) == 0) {
         return;
     }
+    if (k.animation && held && spellId != 0 && key == spellId) {
+        const auto* v = visual(spellId);
+        if (v == nullptr || !v->mountAura) {
+            m_stateAnimations[guid] = {spellId, *k.animation};
+        }
+    }
     if (k.animation) {
         // orig: 0x0073B140 plays it with flag 0x20 for a kit flagged 0x100 or a spell with SPELL_ATTR0_DO_NOT_SHEATH.
         const auto* v = spellId != 0 ? visual(spellId) : nullptr;
@@ -578,23 +599,29 @@ std::optional<glm::dvec3> SpellVisuals::chestOf(std::uint64_t guid, ModelHost& w
 
 void SpellVisuals::castStarted(const client::SpellEvent& e, ModelHost& world, const UnitOf& unitOf, std::uint32_t now) {
     // orig: FUN_00805330 -> Spell_C_PlayPrecastKit 0x007FA2E0 for every start (an instant's too): Attributes & 2 ->
-    // SetSheathState(2), a weapon missile -> SetSheathState(1); then the precast kit through 0x0073B140 (kind 4),
-    // which sets 2 again for a ranged spell.
-    if (const auto* v = m_sheathCall ? visual(e.spellId) : nullptr) {
+    // SetSheathState(2, 1, 0); an auto-repeat spell (AttributesEx2 & 0x20) returns there while the unit's +0xA38 bit
+    // 0x200 is set and sets it otherwise; a weapon missile -> SetSheathState(1, 1, 0); then the precast kit through
+    // 0x0073B140 (kind 4), which sets 2 again for a ranged spell.
+    const auto behavior = [&] {
         const auto unit = unitOf(e.caster);
-        const auto behavior = unit != 0 ? world.unitAnimationBehavior(unit) : 0x1FAU;
-        if ((v->spellAttributes & 2) != 0) {
-            m_sheathCall(e.caster, 2, behavior);
+        return unit != 0 ? world.unitAnimationBehavior(unit) : 0x1FAU;
+    };
+    if (const auto attributes = m_catalog.attributesOf(e.spellId)) {
+        if ((attributes->first & 2) != 0 && m_sheathCall) {
+            m_sheathCall(e.caster, 2, behavior());
         }
-        if (v->weaponMissile) {
-            m_sheathCall(e.caster, 1, behavior);
+        if ((attributes->second & 0x20) != 0 && !m_autoRepeating.insert(e.caster).second) {
+            return;
         }
+    }
+    const auto* v = visual(e.spellId);
+    if (v != nullptr && v->weaponMissile && m_sheathCall) {
+        m_sheathCall(e.caster, 1, behavior());
     }
     if (e.castTime == 0) {
         return; // an instant: its go follows in the same breath
     }
     endPrecast(e.caster, world);
-    const auto* v = visual(e.spellId);
     if (v == nullptr) {
         return;
     }
@@ -823,7 +850,15 @@ void SpellVisuals::applyProcs(const SpellKitData& k, std::uint64_t guid, std::ui
     }
 }
 
+std::optional<std::uint16_t> SpellVisuals::stateKitAnimation(std::uint64_t guid) const {
+    const auto it = m_stateAnimations.find(guid);
+    return it != m_stateAnimations.end() ? std::optional(it->second.second) : std::nullopt;
+}
+
 void SpellVisuals::stopHeld(std::uint64_t guid, std::uint32_t key, ModelHost& world) {
+    if (const auto s = m_stateAnimations.find(guid); s != m_stateAnimations.end() && s->second.first == key) {
+        m_stateAnimations.erase(s);
+    }
     const auto it = m_held.find({guid, key});
     if (it == m_held.end()) {
         return;
@@ -851,8 +886,18 @@ void SpellVisuals::auraKit(std::uint64_t guid, std::uint32_t spellId, bool appli
             stopHeld(guid, spellId, world);
             m_held[{guid, spellId}].spellId = spellId;
             startKit(*k, guid, world, unitOf, now, true, spellId, spellId);
+            if ((v->flags & kVisualAuraStateKit) != 0) {
+                auto& gate = m_auraStates[guid];
+                if (std::ranges::find(gate.auras, spellId) == gate.auras.end()) {
+                    gate.auras.push_back(spellId);
+                }
+                auraStateKits(guid, true, true, m_sheathedIdle ? m_sheathedIdle(guid) : false, world, unitOf, now);
+            }
         }
         return;
+    }
+    if (const auto g = m_auraStates.find(guid); g != m_auraStates.end()) {
+        std::erase(g->second.auras, spellId);
     }
     // orig: 0x0071E930: the spell's colour nodes go, its effects stop (0x00743B40), StateDoneKit plays (kit type 8).
     if (const auto c = m_colors.find(guid); c != m_colors.end()) {
@@ -862,6 +907,46 @@ void SpellVisuals::auraKit(std::uint64_t guid, std::uint32_t spellId, bool appli
     if (const auto* k = kit(v->stateDoneKit)) {
         startKit(*k, guid, world, unitOf, now, false, spellId);
     }
+}
+
+void SpellVisuals::auraStateKits(std::uint64_t guid, bool show, bool force, bool sheathedIdle, ModelHost& world,
+                                 const UnitOf& unitOf, std::uint32_t now) {
+    auto& gate = m_auraStates[guid];
+    show = show && gate.allowed && sheathedIdle;
+    if (!force && (show == gate.shown || gate.auras.empty())) {
+        return;
+    }
+    if (!show) {
+        gate.shown = false;
+        for (const auto spellId : gate.auras) {
+            stopHeld(guid, spellId, world);
+        }
+        return;
+    }
+    for (const auto spellId : gate.auras) {
+        const auto* v = visual(spellId);
+        const auto* k = v != nullptr ? kit(v->stateKit) : nullptr;
+        if (k == nullptr) {
+            continue;
+        }
+        if (!gate.shown) {
+            log::debug("spell visuals: {:#x} shows spell {}'s aura state kit {}", guid, spellId, v->stateKit);
+            stopHeld(guid, spellId, world);
+            m_held[{guid, spellId}].spellId = spellId;
+            startKit(*k, guid, world, unitOf, now, true, spellId, spellId);
+            gate.shown = true;
+        }
+    }
+}
+
+void SpellVisuals::allowAuraStateKits(std::uint64_t guid, bool allowed, bool sheathedIdle, ModelHost& world,
+                                      const UnitOf& unitOf, std::uint32_t now) {
+    auto& gate = m_auraStates[guid];
+    if (gate.allowed == allowed) {
+        return;
+    }
+    gate.allowed = allowed;
+    auraStateKits(guid, allowed, false, sheathedIdle, world, unitOf, now);
 }
 
 void SpellVisuals::channelKit(std::uint64_t guid, std::uint32_t spellId, ModelHost& world, const UnitOf& unitOf,
@@ -956,6 +1041,8 @@ void SpellVisuals::clear() {
     m_cameraShakes.clear();
     m_held.clear();
     m_colors.clear();
+    m_auraStates.clear();
+    m_stateAnimations.clear();
     m_lightTint.reset();
 }
 

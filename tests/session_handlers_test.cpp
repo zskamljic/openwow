@@ -121,6 +121,8 @@ TEST_CASE("session: attack sends CMSG_ATTACKSWING; stopping an attack sends CMSG
     ow::core::ByteReader r(swings[0]);
     CHECK(r.get<std::uint64_t>() == kWolf);
     CHECK(r.remaining() == 0);
+    // 0x006E2610 makes the target ours before the server answers (GameUI_SetTarget on our unit, +0xA20).
+    CHECK(s.attackTarget() == kWolf);
 
     // The server started our attack: attack(0) and stopAttack() both ask it to stop.
     f.deliver(opcode::SMSG_ATTACKSTART, attackStart(SessionFixture::kSelf, kWolf));
@@ -170,6 +172,33 @@ TEST_CASE("session: the swing refusals become takeSwingErrors, shown once and cl
     CHECK(s.takeSwingErrors().empty()); // each refusal shown once
 }
 
+TEST_CASE("session: each attacker state update queues the swing NetClient_HandleCombat plays (T-0631)") {
+    SessionFixture f;
+    auto& s = f.session();
+    (void)s.takeMeleeSwings();
+    using ow::net::hit_flag::Miss, ow::net::hit_flag::NoAnimation, ow::net::hit_flag::Offhand;
+    f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE,
+              StateUpdateBuilder(0, kWolf, SessionFixture::kSelf).damage(6).school(0x1, 6.0f, 6).tail(1).done());
+    // A miss swings too (the original's live trace: hitInfo 0x10 played Attack1H).
+    f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE,
+              StateUpdateBuilder(Miss | Offhand, kWolf, SessionFixture::kSelf).damage(0).tail(6).done());
+    // 0x00755130 skips hitInfo & 0x40000 and a melee spell's hit (state +0x5C).
+    f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE,
+              StateUpdateBuilder(NoAnimation, kWolf, SessionFixture::kSelf).damage(0).tail(1).done());
+    f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE,
+              StateUpdateBuilder(0, kWolf, SessionFixture::kSelf).damage(0).tail(1, 78).done());
+    const auto swings = s.takeMeleeSwings();
+    REQUIRE(swings.size() == 4);
+    CHECK(swings[0].attacker == kWolf);
+    CHECK_FALSE(swings[0].offhand);
+    CHECK(swings[0].plays);
+    CHECK(swings[1].offhand);
+    CHECK(swings[1].plays);
+    CHECK_FALSE(swings[2].plays);
+    CHECK_FALSE(swings[3].plays);
+    CHECK(s.takeMeleeSwings().empty());
+}
+
 TEST_CASE("session: a swing lands as a combat event; a refused swing only notes the attacker") {
     SessionFixture f;
     auto& s = f.session();
@@ -182,9 +211,9 @@ TEST_CASE("session: a swing lands as a combat event; a refused swing only notes 
                          .tail(1 /* hurt */)
                          .done();
     f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE, hit);
-    // The swing itself put the attacker back into the fight (an ongoing fight whose attack start
-    // went past while the object was out of range), and the event carries what the text shows.
-    CHECK(s.attackTargetOf(kWolf) == SessionFixture::kSelf);
+    // The swing gives the attacker no attack target: NetClient_HandleCombat 0x00756800's case 0x14A never writes
+    // +0xA20 (SMSG_ATTACKSTART's case 0x143 does). The event carries what the text shows.
+    CHECK(s.attackTargetOf(kWolf) == 0);
     auto events = s.takeCombatEvents();
     REQUIRE(events.size() == 1);
     CHECK(events[0].attacker == kWolf);
@@ -203,11 +232,10 @@ TEST_CASE("session: a swing lands as a combat event; a refused swing only notes 
     CHECK(s.attackOffhand(kWolf) == std::optional<bool>{true});
     (void)s.takeCombatEvents();
 
-    // A refused swing (a miss with no damage) is not an event to draw, but the attacker stays.
+    // A refused swing (a miss with no damage) is not an event to draw.
     const auto miss =
         StateUpdateBuilder(ow::net::hit_flag::Miss, kWolf, SessionFixture::kSelf).damage(0).tail(2).done();
     f.deliver(opcode::SMSG_ATTACKERSTATEUPDATE, miss);
-    CHECK(s.attackTargetOf(kWolf) == SessionFixture::kSelf);
     CHECK(s.takeCombatEvents().empty());
 
     // A crit is marked.

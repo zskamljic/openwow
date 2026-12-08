@@ -152,6 +152,14 @@ struct MirrorTimer {
 };
 using MirrorTimers = std::array<std::optional<MirrorTimer>, net::kMirrorTimerTypes>;
 
+// Our own unit's sheath changes the UI asks for, which the app runs at its next frame (it has the model the client's
+// checks read): ToggleSheath (orig: 0x006E23A0) and a text emote's put-away (CGPlayer_C_DoTextEmote 0x006DD9E0 ->
+// CGUnit_C_SetSheathState(0, 1, 0)).
+enum class SelfSheath : std::uint8_t {
+    Toggle,
+    PutAway,
+};
+
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) one per process; declaration order is teardown order
 class Session {
 public:
@@ -460,6 +468,9 @@ public:
     void saveConfigCache(std::uint32_t type, std::string text);
     void petAction(std::size_t slot, std::uint64_t target);
     bool requestStandState(std::uint8_t state);
+    // The stand states requestStandState sent since the last call: the client runs CGUnit_C_OnStandStateChanged
+    // 0x0073F060 with each at once (0x006DCB40), before the server's field says so.
+    [[nodiscard]] std::vector<std::uint8_t> takeStandStatesAsked() { return std::exchange(m_standStatesAsked, {}); }
 
     // Our own life state, straight out of our own object's fields, which is all the client has too:
     // dead is UNIT_FIELD_HEALTH 0, ghost is the PLAYER_FLAGS ghost bit the server sets once it has
@@ -646,6 +657,16 @@ public:
     // The quest-giver dialog's packets since the last call, oldest first (the dispatcher 0x006D7F10's): the
     // client's QuestFrame.cpp state (ui::QuestFrame) does the rest, as with the gossip.
     std::vector<net::QuestGiverPacket> takeQuestGiver() { return std::exchange(m_questGiver, {}); }
+    // The (delay, emote) chains a unit is to play (orig: 0x0071A260 on the giver, from the quest-giver handlers and
+    // GossipInfo_Show 0x0058AC30 through askEmoteChain), in arrival order.
+    struct EmoteChainAsked {
+        std::uint64_t unit = 0;
+        std::vector<net::QuestEmote> pairs;
+    };
+    void askEmoteChain(std::uint64_t unit, std::vector<net::QuestEmote> pairs) {
+        m_emoteChains.push_back({.unit = unit, .pairs = std::move(pairs)});
+    }
+    std::vector<EmoteChainAsked> takeEmoteChains() { return std::exchange(m_emoteChains, {}); }
     // SMSG_QUESTUPDATE_* since the last call (0x006D8030): the quest log's (ui::QuestLog) messages and events.
     std::vector<net::QuestUpdate> takeQuestUpdates() { return std::exchange(m_questUpdates, {}); }
     // The questcache (DBCache<QuestCache>): the first call for an id asks the server (CMSG_QUEST_QUERY);
@@ -825,7 +846,7 @@ public:
     void sendChat(std::uint8_t type, std::uint32_t languageId, const std::string& target, const std::string& text);
     // CMSG_TEXT_EMOTE (0x104) from DoEmote: an EmotesText.dbc id, the language the client echoes in
     // SMSG_TEXT_EMOTE, and the target's guid (0 with no target; the client substitutes 0 for itself).
-    void sendTextEmote(std::uint32_t emoteId, std::uint32_t languageId, std::uint64_t target);
+    void sendTextEmote(std::uint32_t emoteId, std::uint32_t emoteNum, std::uint64_t target);
     // Joining and leaving a channel (CMSG_JOIN_CHANNEL / CMSG_LEAVE_CHANNEL). The server answers
     // with a CHAT_MSG_CHANNEL_JOIN / LEAVE line carrying the channel name, which is what
     // joinedChannels() is built from - so a joined channel is only real once that line arrives.
@@ -923,6 +944,19 @@ public:
     // CMSG_SETSHEATHED with the sheath state our unit stored (CGUnit_C_SetSheathState 0x00736D30, not from the
     // server's field).
     void setSheathed(std::uint8_t state);
+    // SelfSheath asks, in order, taken once by the app.
+    void askSelfSheath(SelfSheath ask) { m_selfSheath.push_back(ask); }
+    // A text emote's animation our unit plays at once (CGPlayer_C_DoTextEmote 0x006DD9E0 -> CGUnit_C_PlayAnimation when
+    // 0x00724410 lets it), taken by the app.
+    void askSelfEmoteAnimation(std::uint32_t animation) { m_selfEmoteAnimations.push_back(animation); }
+    [[nodiscard]] std::vector<std::uint32_t> takeSelfEmoteAnimations() {
+        return std::exchange(m_selfEmoteAnimations, {});
+    }
+    // Our mover's movement flags as we would send them now (MovementSender::movementInfo of the app's state).
+    [[nodiscard]] std::uint32_t selfMovementFlags() const {
+        return MovementSender::movementInfo(m_moverState, 0).flags;
+    }
+    [[nodiscard]] std::vector<SelfSheath> takeSelfSheath() { return std::exchange(m_selfSheath, {}); }
 
     struct ThreatList {
         std::uint64_t highest = 0;
@@ -971,6 +1005,16 @@ public:
     [[nodiscard]] const ThreatState& threatState() const { return m_threatState; }
     // SMSG_EMOTE for a unit we know: the app plays the emote's animation on it (emoteAnimation, T-0301).
     [[nodiscard]] std::vector<net::Emote> takeEmotes();
+    // A melee swing of SMSG_ATTACKERSTATEUPDATE (T-0631): NetClient_HandleCombat 0x00756800 plays it on the attacker
+    // in the packet's frame (CGUnit_C_PlayMeleeSwingAnimation 0x00755130), with the off hand's animation on hitInfo
+    // & 0x4. `plays`: 0x00755130 skips hitInfo & 0x40000 (NoAnimation) and a melee spell (meleeSpellId); the
+    // attacker's own test (health > 0) is the app's.
+    struct MeleeSwing {
+        std::uint64_t attacker = 0;
+        bool offhand = false;
+        bool plays = true;
+    };
+    [[nodiscard]] std::vector<MeleeSwing> takeMeleeSwings() { return std::exchange(m_meleeSwings, {}); }
 
     object::ObjectManager& objects() { return m_objects; }
     const object::ObjectManager& objects() const { return m_objects; }
@@ -1327,8 +1371,12 @@ private:
         m_attackHands; // 0 main hand, 1 off hand (flat_map's vector<bool> has proxy refs)
     std::flat_map<std::uint64_t, std::uint32_t> m_swings; // swingsOf
     std::uint32_t m_attackSwingsSent = 0;                 // attackSwingsSent
+    std::vector<SelfSheath> m_selfSheath;                 // askSelfSheath
+    std::vector<std::uint32_t> m_selfEmoteAnimations;     // askSelfEmoteAnimation
+    std::vector<std::uint8_t> m_standStatesAsked;         // takeStandStatesAsked
     ThreatState m_threatState;
     std::vector<net::Emote> m_emotes;
+    std::vector<MeleeSwing> m_meleeSwings; // takeMeleeSwings
     std::vector<CombatEvent> m_combatEvents;
     std::vector<EnchantmentLogEvent> m_enchantmentLogs;
     std::vector<net::SwingError> m_swingErrors;
@@ -1417,6 +1465,7 @@ private:
     std::vector<std::uint64_t> m_groupTargetClears;
     std::vector<std::optional<net::GossipMessage>> m_gossip;
     std::vector<net::QuestGiverPacket> m_questGiver;
+    std::vector<EmoteChainAsked> m_emoteChains; // takeEmoteChains
     std::vector<net::MerchantPacket> m_merchant;
     std::vector<net::TrainerPacket> m_trainer;
     std::uint64_t m_trainerAsked = 0; // 0x00C9EAD8

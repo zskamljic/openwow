@@ -67,6 +67,9 @@ inline constexpr std::uint16_t kSprint = 143;
 // meleeSwingAnimations() implements that choice, UnitAnimator::swingAnimations() the model-only fallback.
 inline constexpr std::uint16_t kAttackUnarmed = 16, kAttack1 = 17, kAttack2 = 18, kAttack2HL = 19, kAttackPierce = 85,
                                kAttackOff = 87, kAttackOffPierce = 88, kAttackUnarmedOff = 117;
+// The combat ready stances (AnimationData.dbc rows 25..28): what a unit with an attack target stands in between swings
+// (readyAnimation()).
+inline constexpr std::uint16_t kReadyUnarmed = 25, kReady1H = 26, kReady2H = 27, kReady2HL = 28;
 // Swimming (AnimationData.dbc rows 41..45, `owtool dbc dump AnimationData`): idle at the surface,
 // moving forward, strafing left/right and backwards.
 inline constexpr std::uint16_t kSwimIdle = 41, kSwim = 42, kSwimLeft = 43, kSwimRight = 44, kSwimBackwards = 45;
@@ -88,6 +91,13 @@ struct Equipment;
 // (T-0459).
 [[nodiscard]] std::pair<std::uint16_t, std::uint16_t>
 meleeSwingAnimations(const Equipment& equipment, core::FunctionRef<std::uint16_t(std::uint16_t)> play);
+
+// The ready stance of a unit with `equipment` while it has an attack target, mapped through `play` as
+// meleeSwingAnimations() is. orig: FUN_00714DD0 (CGUnit_C_EmoteStateAnimation 0x0071E0D0's choice,
+// docs/re/unit-animation.md "The ready stance"): the main hand's item when it is a weapon, else the off hand's; by its
+// subclass 26 Ready1H, 27 Ready2H (26 while the off hand holds any item), 28 Ready2HL; 25 ReadyUnarmed otherwise.
+[[nodiscard]] std::uint16_t readyAnimation(const Equipment& equipment,
+                                           core::FunctionRef<std::uint16_t(std::uint16_t)> play);
 
 // UNIT_FIELD_BYTES_1 byte 0, the unit's stand state (the server's UnitStandStateType). Dead (7) is
 // drawn from the health instead, and Submerged (9) has no animation of its own.
@@ -273,13 +283,20 @@ public:
     // what the client does when a swing starts (MSG_MOVE_SET_FACING goes out on the next frame).
     void faceToward(float angle);
 
-    // Melee: the server has us attacking something (SMSG_ATTACKSTART) or not. While it is, the
-    // controller plays a swing on its own clock every `intervalMs` (UNIT_FIELD_BASEATTACKTIME, ms),
-    // as the client does - the animations are not in the packets. `mainSwing`/`offSwing` come from
-    // meleeSwingAnimations() (the defaults are the one-handed pair); `offhand`, when known from a
-    // state update's hitInfo & 0x4, says which one the last reported swing used (T-0459).
-    void setCombat(bool attacking, std::uint32_t intervalMs, std::uint16_t mainSwing = anim::kAttack1,
-                   std::uint16_t offSwing = anim::kAttack2, std::optional<bool> offhand = std::nullopt);
+    // Melee (T-0631): a swing of ours the server reported (SMSG_ATTACKERSTATEUPDATE; NetClient_HandleCombat 0x00756800
+    // plays it in the packet's frame through CGUnit_C_PlayMeleeSwingAnimation 0x00755130, whose choice is
+    // meleeSwingAnimations()). It wins the animation for `seconds`, the swing's length. Not while dead.
+    // orig: CGUnit_C_PlayAnimation 0x007385C0 (0x007387AF) does not start a combat animation over a playing one: the
+    // playing one goes on at twice its speed (0x00735CC0 -> 0x00827000 with 2.0) and the new one waits in +0xB88,
+    // which the chooser plays when that ends while we still have an attack target (setReady); otherwise it is lost.
+    void swing(std::uint16_t animation, float seconds);
+    // The ready stance (readyAnimation(); nullopt for none) and whether we have an attack target. orig:
+    // CGUnit_C_EmoteStateAnimation 0x0071E0D0, the chooser's source after moving, looting and a spell kit and before
+    // turning and the stand state: a unit with an attack target (+0xA20: set as CMSG_ATTACKSWING goes out and by
+    // SMSG_ATTACKSTART, cleared by SMSG_ATTACKSTOP) stands in the waiting swing (+0xB88), else SwimIdle swimming or
+    // flying, else the stance.
+    void setReady(std::optional<std::uint16_t> ready) { m_ready = ready; }
+    void setAttacking(bool attacking) { m_attacking = attacking; }
     // Where the unit we are attacking is (empty when we are not attacking one). While it is set the
     // controller faces it and walks towards it while it is further away than the melee reach, which
     // is what the client does when you attack something across a field: the server refuses the
@@ -364,7 +381,8 @@ public:
         if (!dead) {
             return;
         }
-        m_combat = false;
+        m_swingHold = 0.0f;
+        m_swingQueued = 0;
         m_combatTarget.reset();
         m_animation = anim::kDeath; // a one-shot; animationLoops() knows it does not loop
     }
@@ -420,8 +438,12 @@ public:
                animation == anim::kAttack2HL || animation == anim::kAttackPierce || animation == anim::kAttackOff ||
                animation == anim::kAttackOffPierce || animation == anim::kAttackUnarmedOff;
     }
-    // The next swing this controller will play, in seconds from now (0 when it is not fighting).
-    [[nodiscard]] float nextSwingIn() const { return m_nextSwing; }
+    // How long the swing playing now has left, in seconds (0 when none plays).
+    [[nodiscard]] float swingLeft() const { return m_swingHold; }
+    // The speed animation() plays at: twice for a swing another one cut short (swing()).
+    [[nodiscard]] float animationRate() const {
+        return m_swingHold > 0.0f && m_animation == m_swingAnim ? m_swingRate : 1.0f;
+    }
 
     // The collision size (CreatureModelData of the player's model); defaults to a human's.
     void setShape(const UnitShape& shape);
@@ -570,8 +592,7 @@ private:
     static ConvexShape swimShape(const UnitShape& shape);
     void startFalling();
     void land();
-    // The swing timer: starts one immediately (the client resets the attacker's timer on the
-    // attack start) and then every `m_swingInterval`.
+    // The swing that plays (swing()): it holds the animation until its length has run out.
     void updateCombat(float dt);
 
     glm::dvec3 m_position;
@@ -641,17 +662,19 @@ private:
     StandAnimator m_stand;
     std::optional<StandAnimation> m_standAnimation;
     MoveState m_move;
-    // Melee: the server has us attacking (`m_combat`) with a swing every `m_swingInterval`
-    // seconds. `m_nextSwing` counts down to the next one; `m_swingAnim` is the animation playing
-    // and `m_swingNext` the one queued. The pair is {main hand, off hand}; a reported hitInfo picks
-    // the hand, otherwise the two alternate. `m_combatTarget` is where the attacked unit is; we walk
-    // towards it while it is out of reach.
-    bool m_combat = false;
-    float m_swingInterval = 2.0f, m_nextSwing = 0.0f, m_swingHold = 0.0f;
-    std::array<std::uint16_t, 2> m_swingPair{anim::kAttack1, anim::kAttack2};
-    std::uint16_t m_swingNext = anim::kAttack1, m_swingAnim = anim::kAttack2;
-    std::optional<bool> m_swingHand;     // the hand of the last reported swing, if any
-    bool m_swingFallbackOffhand = false; // the next hand when no swing has been reported yet
+    // Melee: the swing playing (`m_swingAnim`, for `m_swingHold` more seconds; swing()). `m_combatTarget` is where the
+    // attacked unit is; we walk towards it while it is out of reach.
+    // A swing that came while one played waits in `m_swingQueued` (`m_queuedSeconds` long) and the playing one goes on
+    // at `m_swingRate` 2. `m_ready`, `m_attacking`: setReady(), setAttacking(); `m_readyChosen`: this frame's chooser
+    // reached the stance.
+    float m_swingHold = 0.0f;
+    std::uint16_t m_swingAnim = anim::kAttack1;
+    float m_swingRate = 1.0f;
+    std::uint16_t m_swingQueued = 0;
+    float m_queuedSeconds = 0.0f;
+    std::optional<std::uint16_t> m_ready;
+    bool m_attacking = false;
+    bool m_readyChosen = false;
     std::optional<glm::dvec3> m_combatTarget;
     std::uint32_t m_teleports = 0; // teleports()
     // How close we have to be before a swing is worth sending: the server refuses beyond the
