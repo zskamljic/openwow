@@ -11,6 +11,7 @@
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/script_vm.hpp"
 #include "ow/vfs/filesystem.hpp"
+#include "ow/world/player.hpp"
 #include "test_env.hpp"
 
 #include "ow_luacpp.h"
@@ -561,4 +562,77 @@ TEST_CASE("spellbar: a readable item asks for its text instead of casting (T-036
     CHECK(f.sent(ow::net::opcode::CMSG_USE_ITEM).empty());
     CHECK(f.sent(ow::net::opcode::CMSG_CAST_SPELL).empty());
     CHECK_FALSE(bar.bindOnUsePending());
+}
+
+// Spell_C_AimTrajectory 0x00809F80's first check (FUN_006FBEB0 0x006FBEB0): while the caster's trajectory window is
+// open (a trajectory cast sent, its SPELL_START arrived and its end not yet), a second trajectory cast is refused
+// 0x69 through Spell_C_CancelCast and no packet goes out (docs/re/spell-rules.md "The 0x69 window").
+TEST_CASE("spellbar: a trajectory cast is refused 0x69 while the last one runs" *
+          doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
+    const ow::db::Database db(fs);
+    SpellBar bar(db, fs);
+    ow::test::SessionFixture f;
+    auto& s = f.session();
+    REQUIRE(s.activeMover() == ow::test::SessionFixture::kSelf);
+    // A projectile spell's cost is refused (NoPower) on a player with no power of its type: give it every type, so
+    // whatever class the fixture is can cast.
+    ow::test::Fields power;
+    for (std::uint16_t i = 0; i < 7; ++i) {
+        power.emplace(ow::net::uf::UNIT_FIELD_POWER1 + i, 1000);
+    }
+    f.setValues(ow::test::SessionFixture::kSelf, power);
+    // The aim is only reached by a player controller (trajectory() refuses without one: the client's caster must be
+    // the active mover, which the controller stands in for).
+    ow::world::PlayerController player(
+        {ow::test::SessionFixture::kX, ow::test::SessionFixture::kY, ow::test::SessionFixture::kZ}, 0.0f);
+
+    // A projectile spell reaches the aim; the refusal stands before the trajectory is solved and before the spell's
+    // range and target checks, so only the earlier rules have to let a candidate through.
+    const std::string inProgress = bar.book().castError(0x69);
+    REQUIRE_FALSE(inProgress.empty());
+    const auto spells = db.table<ow::db::schema::Spell>();
+    REQUIRE(spells);
+    bool refused = false;
+    for (const auto& row : spells->get()) {
+        const auto id = row.getUInt32(0);
+        const SpellInfo* info = bar.book().find(id);
+        if (info == nullptr || !info->missile || !info->missile->trajectory() || info->passive || info->attack ||
+            info->companion || info->wantsItem() || info->wantsLocation()) {
+            continue;
+        }
+        // The send of a trajectory cast (0x006FBE30 at 0x0080B479) and the server's SPELL_START for it (0x006FBE50
+        // from 0x008069BD) open the window; the cast is instant, as a projectile's is.
+        const ow::net::SpellTargets targets;
+        s.castSpell(id, targets, ow::client::Session::CastTrajectory{.pitch = 0.2f, .speed = 20.0f});
+        REQUIRE(s.spells().trajectoryWindowOf(ow::test::SessionFixture::kSelf) != nullptr);
+        f.deliver(ow::net::opcode::SMSG_SPELL_START, [&] {
+            ow::core::ByteWriter w;
+            ow::net::writePackedGuid(w, ow::test::SessionFixture::kSelf); // cast item
+            ow::net::writePackedGuid(w, ow::test::SessionFixture::kSelf); // caster
+            w.put(std::uint8_t{1}).put(id).put(std::uint32_t{0});         // count, spell, cast flags
+            w.put(std::uint32_t{0});                                      // cast time: instant
+            w.put(std::uint32_t{0});                                      // targets: none
+            return std::move(w).data();
+        }());
+        REQUIRE(s.spells().trajectoryWindowOf(ow::test::SessionFixture::kSelf)->open());
+
+        const auto before = f.sent(ow::net::opcode::CMSG_CAST_SPELL).size();
+        bar.castOn(s, &player, id, {});
+        const auto failures = bar.takeCastFailures();
+        if (failures.empty()) {
+            continue; // the spell turned itself off or waits for a target: not a cast of it
+        }
+        REQUIRE(failures.size() == 1);
+        CHECK(failures[0].spellId == id);
+        if (failures[0].text != inProgress) {
+            continue; // another rule refused it first (power, range, the spell's own state): the next candidate
+        }
+        CHECK(f.sent(ow::net::opcode::CMSG_CAST_SPELL).size() == before);              // the refusal sent nothing
+        CHECK(s.spells().trajectoryWindowOf(ow::test::SessionFixture::kSelf)->open()); // and ended nothing
+        refused = true;
+        break;
+    }
+    CHECK_MESSAGE(refused, "no projectile spell reached the aim with " << inProgress);
 }

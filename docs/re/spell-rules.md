@@ -594,14 +594,39 @@ the same catapult solves to pitch `-0.073858`, speed `60`, source `(1994.4959,77
 `(1994.8888,731.5919,39.8774)` and time `0.6425`, matching the original's `norand=1` trace (the leftover few thousandths
 in the landing point are our separate ray-vs-terrain collision difference, not the aim matrix).
 
-**The 0x69 window (T-0463).** `FUN_006FBEB0` refuses a trajectory cast when the caster's +0xF6C and +0xF70 are both
-non-zero. On a successful send, 0x0080B479..0x0080B480 calls `FUN_006FBE30(caster, cast+0x20, OsGetAsyncTimeMs())`:
-+0xF68 holds the `SpellRec*`, +0xF6C the send time. `Spell_C_HandleSpellStart` (0x00806700, at 0x008069A8..0x008069BD)
-calls `FUN_006FBE50(caster, cast+0x20, localTime(packet castTime), packet castTime)` for a matching spell, which sets
-+0xF70 and +0xF74. `FUN_006FBE80(caster, spell)` clears the four fields when the spell matches; it is reached from
-`Spell_C_SignalCastEnd` (0x007FECC0 -> 0x007FEC00) and from the vehicle aim-display solve 0x006FD6B0. So 0x69
-means "a trajectory cast was sent, its SPELL_START has arrived and its cast has not ended". Our `SpellState` has no
-send/start timestamps for these casts, so the app still relies on its cooldown and SPELL_IN_PROGRESS checks.
+**The 0x69 window (T-0463, done in T-0565).** Five one-liners over `CGUnit_C+0xF68..+0xF78` make up the window:
+
+| Function | Effect |
+|---|---|
+| `CGUnit_C_SetTrajectorySent` 0x006FBE30(caster, spell, time) | `+0xF68 = spell`, `+0xF6C = time` (any spell, no test) |
+| `CGUnit_C_SetTrajectoryStarted` 0x006FBE50(caster, spell, time, castTime) | only when `spell == +0xF68`: `+0xF70 = time`, `+0xF74 = castTime` |
+| `CGUnit_C_ClearTrajectory` 0x006FBE80(caster, spell) | only when `spell == +0xF68`: zeroes +0xF68, +0xF6C, +0xF70 and the byte +0xF78 |
+| `CGUnit_C_IsTrajectoryPending` 0x006FBEB0(caster) | `+0xF6C != 0 && +0xF70 != 0` |
+| `CGUnit_C_TrajectoryIsArmed` 0x006FBED0(caster) | the same and the byte `+0xF78 != 0` |
+
+`cast+0x20` (the dword the cast packet carries as its spell) is the value stored and compared, so the field holds the
+**spell id**, not a `SpellRec*`; `+0xF74` is the packet's cast time, written but read by nothing we found. The writers'
+callers: 0x0080B479..0x0080B480 in `Spell_C_SendCastSpell` (0x0080AC90) calls 0x006FBE30 with
+`OsGetAsyncTimeMs()` once the packet is written, in the trajectory branch only (`Spell_C_AimTrajectory` returned
+non-zero); `Spell_C_HandleSpellStart` (0x00806700, at 0x008069BD) calls 0x006FBE50; `Spell_C_SignalCastEnd`
+(0x007FECC0 -> 0x007FEC00) calls 0x006FBE80, and it does so only when the ending cast's count byte and spell match the
+unit's current cast (`+0xA5C`/`+0xA60`) — its callers are `Spell_C_HandleSpellGo` 0x0080E1B0, `_HandleSpellFailure`
+0x00809C70, `_HandleSpellFailedOther` 0x00806AD0, `_CancelCast` 0x00808200 and `_CancelPendingCast` 0x00806200. The
+vehicle aim-display solve 0x006FD6B0 clears it too; the byte +0xF78 is set elsewhere (the precast pass) and is only
+read by 0x006FBED0, which gates the deferred precast send in `CGUnit_C_ReleaseMissiles` 0x0072DF00 (T-0566).
+
+`Spell_C_AimTrajectory` 0x00809F80 opens with it: `if (0x006FBEB0(caster)) { Spell_C_CancelCast(cast, spell, 0x69,
+...); return 0; }`, before its cast-time, active-mover and solve parts. So 0x69 means "a trajectory cast was sent, its
+SPELL_START has arrived and its cast has not ended" — for the same caster, whichever spell is asked for.
+
+Implemented as `client::TrajectoryWindow` per caster in `client::SpellState`: `trajectorySent` (0x006FBE30) is called
+by `Session::castSpell` for the trajectory form, `spellStart` fills the start (0x006FBE50), and `spellGo`,
+`castFailed`, `spellFailure` and `forget` clear it through `trajectoryEnded` (0x006FBE80). `SpellBar::trajectory` asks
+`trajectoryWindowOf(caster)->open()` first and posts `net::cast_result::SpellInProgress`'s line
+(SPELL_FAILED_SPELL_IN_PROGRESS) without a packet, as `Spell_C_CancelCast` does for 0x69. Not reproduced: the arm byte
+(nothing of the precast send is ours yet) and the clear inside the vehicle aim display; and the client's `CancelCast`
+also ends the cast object it is given, which for a *refused repeat of the same spell* can zero the window it was
+refused by (its count byte matches the unit's current cast) — we leave the window open and refuse again.
 
 **The precast pass (T-0463).** In 0x00809F80 an instant cast with `caster+0x298` and `cast+0x139` clear, a non-null
 SpellVisual with +0x1c set, and a precast kit (the visual's +8, looked up in the 0x00AD4A4C..0x00AD4A48 range through

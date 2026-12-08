@@ -1078,14 +1078,21 @@ glm::vec3 SpellBar::missileSource(std::uint32_t unit, const SpellInfo& info, con
 }
 
 // orig: Spell_C_SendCastSpell 0x0080AC90 refuses the trajectory when the active mover is not the caster ("Missile
-// trajectory does not have active mover caster", cancelled); then the aim 0x00809F80 solves it (0x006FCD60). Not done
-// in the aim: its refusal 0x69 while the caster's +0xF6C/+0xF70 are set (the last trajectory cast's time and something
-// we have not traced), and its first pass for an instant spell whose visual has a missile and a precast kit with an
-// animation, which plays that kit and sends the cast once it ends (DAT_00D3F4E8); we send at once.
+// trajectory does not have active mover caster", cancelled); then the aim 0x00809F80 refuses 0x69 while the caster's
+// trajectory window is open and solves it (0x006FCD60). Not done in the aim: its first pass for an instant spell whose
+// visual has a missile and a precast kit with an animation, which plays that kit and sends the cast once it ends
+// (DAT_00D3F4E8); we send at once.
 std::optional<Trajectory> SpellBar::trajectory(const client::Session& session, const world::PlayerController* player,
                                                const SpellInfo& info, std::uint64_t caster) {
     if (player == nullptr || session.activeMover() != caster) {
         log::warn("spellbar: missile trajectory does not have active mover caster ({})", info.name);
+        return std::nullopt;
+    }
+    // orig: Spell_C_AimTrajectory 0x00809F80 asks FUN_006FBEB0 0x006FBEB0 first: while the caster's trajectory
+    // window is open (a trajectory cast sent, its SPELL_START arrived, its cast not ended) a second one is refused
+    // 0x69 through Spell_C_CancelCast. docs/re/spell-rules.md "The 0x69 window".
+    if (const auto* window = session.spells().trajectoryWindowOf(caster); window != nullptr && window->open()) {
+        castFailed(info, m_book.castError(net::cast_result::SpellInProgress), session.now());
         return std::nullopt;
     }
     // The controller stands where the mover is (our player, or the vehicle we drive: followActiveMover).

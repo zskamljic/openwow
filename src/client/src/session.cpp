@@ -1849,6 +1849,11 @@ std::uint8_t Session::castSpell(std::uint32_t spellId, const net::SpellTargets& 
     } else {
         send(opcode::CMSG_PET_CAST_SPELL, net::buildPetCastSpell(caster, count, spellId, sent, t));
     }
+    // orig: 0x0080B479 in Spell_C_SendCastSpell 0x0080AC90, once the packet is written: the caster's trajectory
+    // window opens at its SPELL_START and holds a second trajectory cast off with 0x69 (docs/re/spell-rules.md).
+    if (form) {
+        m_spells.trajectorySent(asPlayer ? playerGuid() : caster, spellId, now());
+    }
     log::debug("session: {:#x} casts {} (#{}) at {:#x}{}", asPlayer ? playerGuid() : caster, spellId, count,
                targets.unit,
                form ? std::format(", trajectory pitch {:.3f} speed {:.2f}", form->pitch, form->speed) : "");

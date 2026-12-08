@@ -80,6 +80,12 @@ void SpellState::spendRunes(const net::SpellCast& cast, std::uint32_t now) {
 void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
     const bool ours = cast.caster == m_self;
     spendRunes(cast, now); // orig: 0x00806700 -> 0x005EE240
+    // orig: FUN_006FBE50 0x006FBE50 from Spell_C_HandleSpellStart 0x008069BD (for the active mover's own cast): a
+    // SPELL_START for the spell a trajectory cast was sent for fills the window's start time, opening it.
+    if (const auto window = m_trajectoryWindows.find(cast.caster);
+        window != m_trajectoryWindows.end() && window->second.spellId == cast.spellId) {
+        window->second.startedAt = now;
+    }
     if (cast.castTime != 0) {
         m_casts.insert_or_assign(cast.caster, UnitCast{
                                                   .spellId = cast.spellId,
@@ -109,7 +115,8 @@ void SpellState::spellStart(const net::SpellCast& cast, std::uint32_t now) {
 }
 
 void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now, bool pet) {
-    spendRunes(cast, now); // orig: 0x0080E1B0 -> 0x005EE240
+    spendRunes(cast, now);                      // orig: 0x0080E1B0 -> 0x005EE240
+    trajectoryEnded(cast.caster, cast.spellId); // orig: 0x007FECC0 -> 0x006FBE80
     // Only the cast it ends: a unit may start another cast while its last one is still in flight.
     bool ended = false;
     if (const auto it = m_casts.find(cast.caster); it != m_casts.end() && it->second.spellId == cast.spellId) {
@@ -141,6 +148,7 @@ void SpellState::spellGo(const net::SpellCast& cast, std::uint32_t now, bool pet
 
 void SpellState::castFailed(const net::CastFailed& failed, std::uint32_t now) {
     bool ended = false;
+    trajectoryEnded(m_self, failed.spellId); // orig: 0x007FECC0 -> 0x006FBE80
     if (const auto it = m_casts.find(m_self); it != m_casts.end() && it->second.spellId == failed.spellId) {
         m_casts.erase(it);
         ended = true;
@@ -166,6 +174,8 @@ void SpellState::castFailed(const net::CastFailed& failed, std::uint32_t now) {
 }
 
 void SpellState::spellFailure(const net::SpellFailure& failure, std::uint32_t now) {
+    // orig: 0x007FECC0 -> 0x006FBE80, called for the interruption however the cast end is seen.
+    trajectoryEnded(failure.caster, failure.spellId);
     // Both SMSG_SPELL_FAILURE and _FAILED_OTHER arrive for one interruption; the second finds
     // nothing left to end and is not an event of its own.
     const auto it = m_casts.find(failure.caster);
@@ -434,6 +444,7 @@ void SpellState::auraUpdate(const net::AuraUpdate& update, std::uint32_t now) {
 void SpellState::forget(std::uint64_t guid) {
     m_casts.erase(guid);
     m_channels.erase(guid);
+    m_trajectoryWindows.erase(guid);
     if (m_auras.erase(guid) != 0) {
         ++m_auraGeneration;
     }
@@ -452,6 +463,25 @@ std::uint8_t SpellState::nextCastCount() {
 const UnitChannel* SpellState::channelOf(std::uint64_t caster) const {
     const auto it = m_channels.find(caster);
     return it == m_channels.end() ? nullptr : &it->second;
+}
+
+// orig: FUN_006FBE30 0x006FBE30 (Spell_C_SendCastSpell 0x0080AC90 at 0x0080B479, after the packet is written): the
+// spell and the send time; the start time waits for SPELL_START.
+void SpellState::trajectorySent(std::uint64_t caster, std::uint32_t spellId, std::uint32_t now) {
+    m_trajectoryWindows.insert_or_assign(caster, TrajectoryWindow{.spellId = spellId, .sentAt = now});
+}
+
+const TrajectoryWindow* SpellState::trajectoryWindowOf(std::uint64_t caster) const {
+    const auto it = m_trajectoryWindows.find(caster);
+    return it == m_trajectoryWindows.end() ? nullptr : &it->second;
+}
+
+// orig: FUN_006FBE80 0x006FBE80: only the spell that was sent clears it; the fields then read as never sent.
+void SpellState::trajectoryEnded(std::uint64_t caster, std::uint32_t spellId) {
+    const auto it = m_trajectoryWindows.find(caster);
+    if (it != m_trajectoryWindows.end() && it->second.spellId == spellId) {
+        m_trajectoryWindows.erase(it);
+    }
 }
 
 const UnitCast* SpellState::castOf(std::uint64_t caster) const {

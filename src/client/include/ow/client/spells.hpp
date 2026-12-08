@@ -54,6 +54,16 @@ struct UnitChannel {
     [[nodiscard]] bool running(std::uint32_t now) const { return static_cast<std::int32_t>(now - end) < 0; }
 };
 
+// A unit's trajectory window (orig: CGUnit_C+0xF68..+0xF70, docs/re/spell-rules.md "The 0x69 window"): from the send
+// of one of its trajectory casts until that cast ends. A second trajectory cast is refused 0x69 while it is open.
+struct TrajectoryWindow {
+    std::uint32_t spellId = 0;   // +0xF68: the spell the send was for
+    std::uint32_t sentAt = 0;    // +0xF6C: when the packet went out (0: nothing sent)
+    std::uint32_t startedAt = 0; // +0xF70: when the server's SPELL_START for it arrived (0: not yet)
+
+    [[nodiscard]] bool open() const { return sentAt != 0 && startedAt != 0; }
+};
+
 // The Spell.dbc words the channel and delay handlers decide by whether a unit's cast is shown at all (castShown).
 struct SpellShowFlags {
     std::uint32_t attributes = 0, attributesEx3 = 0, attributesEx4 = 0;
@@ -226,6 +236,12 @@ public:
     // A unit's cast in progress, or null.
     [[nodiscard]] const UnitCast* castOf(std::uint64_t caster) const;
     [[nodiscard]] const std::flat_map<std::uint64_t, UnitCast>& casts() const { return m_casts; }
+    // A trajectory cast of `caster` went out (orig: FUN_006FBE30 0x006FBE30, called at 0x0080B479 once the packet is
+    // written): remembers the spell and the send time, the start time waiting for the server's SPELL_START.
+    void trajectorySent(std::uint64_t caster, std::uint32_t spellId, std::uint32_t now);
+    // The caster's trajectory window, or null when it has none (orig: the unit's +0xF68.. fields; FUN_006FBEB0
+    // 0x006FBEB0 answers TrajectoryWindow::open).
+    [[nodiscard]] const TrajectoryWindow* trajectoryWindowOf(std::uint64_t caster) const;
     // A unit's channel, or null; it may be past its end (UnitChannel::running).
     [[nodiscard]] const UnitChannel* channelOf(std::uint64_t caster) const;
     // Our cooldown on `spellId` as the server set it, or null.
@@ -263,6 +279,9 @@ private:
     [[nodiscard]] bool castShown(std::uint32_t spellId, std::uint64_t caster, bool channel) const;
     void castChanged(SpellEvent::Kind kind, std::uint64_t caster, std::uint32_t spellId, std::uint32_t time,
                      std::uint8_t castCount, std::uint32_t now);
+    // orig: FUN_006FBE80 0x006FBE80 (from Spell_C_SignalCastEnd 0x007FEC00): an ended cast clears the caster's
+    // trajectory window when it is the spell that was sent.
+    void trajectoryEnded(std::uint64_t caster, std::uint32_t spellId);
     std::uint64_t m_self = 0, m_pet = 0;
     SpellModifiers m_modifiers;
     RuneState m_runes;
@@ -273,6 +292,7 @@ private:
     std::array<std::uint32_t, net::kActionButtons> m_actions{};
     std::flat_map<std::uint64_t, UnitCast> m_casts;
     std::flat_map<std::uint64_t, UnitChannel> m_channels;
+    std::flat_map<std::uint64_t, TrajectoryWindow> m_trajectoryWindows;
     SpellShowLookup m_showLookup;
     std::unordered_map<std::uint32_t, Cooldown> m_cooldowns, m_petCooldowns;
     // SMSG_SPELL_COOLDOWN flag 1: the cooldown starts later, at its SMSG_COOLDOWN_EVENT.

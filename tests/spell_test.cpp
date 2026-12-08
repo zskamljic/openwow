@@ -569,6 +569,48 @@ TEST_CASE("spell state: a cast runs from its start to its go") {
     CHECK_FALSE(s.castOf(kWolf));
 }
 
+TEST_CASE("spell state: the 0x69 trajectory window (FUN_006FBE30/50/80, FUN_006FBEB0)") {
+    SpellState s;
+    s.setSelf(kMage);
+    CHECK(s.trajectoryWindowOf(kMage) == nullptr);
+    // A send alone is not enough: the window opens when the server's SPELL_START for that spell arrives.
+    s.trajectorySent(kMage, 44854, 1000);
+    REQUIRE(s.trajectoryWindowOf(kMage) != nullptr);
+    CHECK(s.trajectoryWindowOf(kMage)->spellId == 44854);
+    CHECK(s.trajectoryWindowOf(kMage)->sentAt == 1000);
+    CHECK_FALSE(s.trajectoryWindowOf(kMage)->open());
+    // Another spell's start does not fill it; an instant one (castTime 0) does, as the client's handler does.
+    s.spellStart(castOf(kMage, 133, 0), 1100);
+    CHECK_FALSE(s.trajectoryWindowOf(kMage)->open());
+    s.spellStart(castOf(kMage, 44854, 0), 1200);
+    CHECK(s.trajectoryWindowOf(kMage)->open());
+    CHECK(s.trajectoryWindowOf(kMage)->startedAt == 1200);
+    // Another spell's end leaves it; its own clears it (FUN_006FBE80 compares the spell).
+    s.spellGo(castOf(kMage, 133, 0), 1300);
+    CHECK(s.trajectoryWindowOf(kMage)->open());
+    s.spellGo(castOf(kMage, 44854, 0), 1400);
+    CHECK(s.trajectoryWindowOf(kMage) == nullptr);
+
+    // A refusal and an interruption end it too, and so does the unit going.
+    s.trajectorySent(kMage, 44854, 2000);
+    s.spellStart(castOf(kMage, 44854, 1000), 2100);
+    s.castFailed({.castCount = 2, .spellId = 44854, .result = 0x69, .arg1 = {}, .arg2 = {}}, 2200);
+    CHECK(s.trajectoryWindowOf(kMage) == nullptr);
+    s.trajectorySent(kMage, 44854, 2300);
+    s.spellStart(castOf(kMage, 44854, 1000), 2400);
+    s.spellFailure({.caster = kMage, .castCount = 3, .spellId = 44854, .reason = 0x28}, 2500);
+    CHECK(s.trajectoryWindowOf(kMage) == nullptr);
+    s.trajectorySent(kMage, 44854, 2600);
+    s.forget(kMage);
+    CHECK(s.trajectoryWindowOf(kMage) == nullptr);
+    // A new send replaces what the last one was for.
+    s.trajectorySent(kMage, 44854, 2700);
+    s.spellStart(castOf(kMage, 44854, 0), 2800);
+    s.trajectorySent(kMage, 49872, 2900);
+    CHECK_FALSE(s.trajectoryWindowOf(kMage)->open());
+    CHECK(s.trajectoryWindowOf(kMage)->spellId == 49872);
+}
+
 TEST_CASE("spell state: interruptions and refusals") {
     SpellState s;
     s.setSelf(kMage);
