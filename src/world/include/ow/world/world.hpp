@@ -356,8 +356,7 @@ public:
                                                    float maxDistance) const;
     // The terrain surface alone at (x, y); nullopt in a hole or where no tile is loaded.
     std::optional<double> terrainHeight(double x, double y) const;
-    // The interpolated MCNR ground normal at (x, y), which the client smooths into its units' up vector.
-    [[nodiscard]] std::optional<glm::vec3> terrainNormal(double x, double y) const { return m_ground.normal(x, y); }
+
     // The clipped cached-polygon average the movement writes into its up vector (0x0075EE60 -> 0x0075EC10), from
     // the world's collision triangles around a mover's feet. `radius`/`height` are the movement's collision size
     // (+0xc8/+0xcc, in yards); nullopt where the terrain tile under `feet` isn't loaded.

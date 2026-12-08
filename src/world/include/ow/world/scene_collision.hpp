@@ -197,8 +197,7 @@ public:
     [[nodiscard]] bool hasTileAt(double x, double y) const;
     // The terrain surface at world (x, y); nullopt in a hole or where no tile is loaded.
     [[nodiscard]] std::optional<double> height(double x, double y) const;
-    // The interpolated MCNR ground normal at world (x, y) (orig: CMovement's surface up vector).
-    [[nodiscard]] std::optional<glm::vec3> normal(double x, double y) const;
+
     // The AreaTable id of the chunk under world (x, y) (MCNK +0x34), nullopt where no tile is loaded (orig: the
     // terrain answer of 0x0077FA00, through 0x007A0490).
     [[nodiscard]] std::optional<std::uint32_t> areaAt(double x, double y) const;
@@ -217,7 +216,6 @@ private:
     struct Chunk {
         std::array<float, 3> position;
         std::array<float, formats::kChunkVertices> heights;
-        std::array<std::array<std::int8_t, 3>, formats::kChunkVertices> normals;
         std::uint16_t holes;
         std::uint32_t areaId;
     };

@@ -1103,13 +1103,13 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
     ow::app::SoundFeed soundFeed;
     // Spell kits play their SoundId through the same sound system (T-0150).
     // violenceLevel's callback (0x007F39B0): String_ToInt (0 for a value that is not a number), at least 0.
-    if (const auto* level = config.cvars().find("violenceLevel")) {
-        int value = 0;
-        const auto text = level->value();
-        if (std::from_chars(std::to_address(text.begin()), std::to_address(text.end()), value).ec != std::errc{}) {
-            value = 0;
-        }
-        presenter.visualCatalog().setVisualLevel(std::max(value, 0));
+    if (auto* level = config.cvars().find("violenceLevel")) {
+        presenter.visualCatalog().setVisualLevel(std::max(level->getInt(), 0));
+        level->setCallback([&presenter](ow::core::CVar& var, std::string_view) {
+            presenter.visualCatalog().clearCache();
+            presenter.visualCatalog().setVisualLevel(std::max(var.getInt(), 0));
+            return true;
+        });
     }
     presenter.spells().setKitSound([&sound](std::uint32_t id) { return sound.playGameKit(id).value; },
                                    [&sound](std::uint32_t voice, float seconds) {

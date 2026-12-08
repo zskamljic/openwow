@@ -190,6 +190,11 @@ public:
     // 0x007F3A60): below 2 a spell's SpellVisual[1], when it has one, replaces [0] (Spell_GetVisual 0x007FA290). Set
     // before the first lookup: rows already cached keep their choice (the client switches at once).
     void setVisualLevel(int level) { m_visualLevel = level; }
+    void clearCache() {
+        m_visuals.clear();
+        m_kits.clear();
+        m_shakes.clear();
+    }
 
     const SpellVisualData* visualOf(std::uint32_t spellId) override;
     const SpellKitData* kitOf(std::uint32_t kitId) override;
