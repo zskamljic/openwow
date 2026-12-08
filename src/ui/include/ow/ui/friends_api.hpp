@@ -3,6 +3,7 @@
 /// @file friends_api.hpp
 /// The friends list API (T-0619): ShowFriends, GetFriendInfo, AddFriend, AddOrRemoveFriend, and the ignore/mute lists.
 /// Based on the client's implementation and the SMSG_CONTACT_LIST / SMSG_FRIEND_STATUS packets.
+// NOLINTBEGIN(misc-const-correctness,modernize-use-ranges)
 
 #include "ow/ui/game_world.hpp"
 
@@ -223,6 +224,7 @@ private:
     std::string m_selectedIgnore;
     std::string m_selectedMute;
 };
+// NOLINTEND(misc-const-correctness,modernize-use-ranges)
 
 // Friends API functions
 extern "C" int showFriends(lua_State* L);

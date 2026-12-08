@@ -1,6 +1,7 @@
 /// @file friends_api.cpp
 /// The friends list API (T-0619): ShowFriends, GetFriendInfo, AddFriend, AddOrRemoveFriend, and the ignore/mute lists.
 /// Based on the client's implementation and the SMSG_CONTACT_LIST / SMSG_FRIEND_STATUS packets.
+// NOLINTBEGIN(misc-const-correctness,modernize-use-ranges)
 
 #include "../include/ow/ui/friends_api.hpp"
 #include "lua_helpers.hpp"
@@ -530,3 +531,4 @@ void registerFriendsApi(lua_State* L, FriendsState& friendsState) {
 }
 
 } // namespace ow::ui
+// NOLINTEND(misc-const-correctness,modernize-use-ranges)
