@@ -150,6 +150,13 @@ sleeve test) and the baked texture replaces the body. A real row for the other s
   ranged slot on 0x400); `Look::sheathState` is byte 0 of `UNIT_FIELD_BYTES_2` for creatures too;
   `CharacterLibrary::creature` drops the weapons for model flag 0x10 and otherwise hands them to
   `equipmentModels`, which applies the disarm and two-hander rules below.
+- **Live check (T-0629, 2026-12-08):** the original under Wine and ours (`openwow --size 1920x1200`, Owcastbar) at
+  the same `.go xyz` spots in Northshire. Deputy Willem (display 2072, extra 675: helm, shoulders, tabard, sword
+  1896) and Northshire Guard 79926 (display 3167: the same plus shield 143 and crossbow 2551) look the same in both:
+  plumed helm, shoulder pads, tabard, sword drawn in the right hand, shield on the left arm, and no crossbow at
+  sheath state 1. Kobold Vermin (display 10913, Kobold.mdx, no extra row) holds its staff 5276 in both. Not
+  checked: a player's off hand beside a two-hander (setting up Titan's Grip on Owshield stalled: the server never
+  answered the equip, the cursor kept the item).
 
 ## Equipment (T-0056)
 Implementation: `src/world/src/equipment.cpp`, used by `CharacterLibrary::character(appearance, equipment)`.
