@@ -207,39 +207,47 @@ std::size_t FileSystem::mountClient(const std::filesystem::path& clientDir, std:
             }
         }
     }
-    m_looseRoots = {clientDir / "Data" / std::string(locale), clientDir / "Data"};
+    // orig: the disk index (0x00424690) is built from the client's own directory ("." when no other is set), so a
+    // loose Interface\AddOns\<name>\<name>.toc is read from beside Wow.exe (docs/re/addons.md).
+    m_looseRoots = {clientDir / "Data" / std::string(locale), clientDir / "Data", clientDir};
     log::info("vfs: mounted {} archives from {}", mounted, clientDir.string());
     return mounted;
 }
 
-std::optional<std::vector<std::uint8_t>> FileSystem::readLoose(std::string_view path) const {
-    // Each part of the path against the directory's entries, ignoring case; ".." and absolute paths stay out.
-    const auto find = [](const std::filesystem::path& root,
-                         std::string_view rel) -> std::optional<std::filesystem::path> {
-        std::filesystem::path at = root;
-        for (const auto part : std::views::split(rel, '\\')) {
-            const std::string want = core::toLowerAscii(std::string_view(part.begin(), part.end()));
-            if (want.empty() || want == "." || want == "..") {
-                return std::nullopt;
-            }
-            std::error_code ec;
-            std::optional<std::filesystem::path> next;
-            for (std::filesystem::directory_iterator it(at, ec), end; !ec && it != end; it.increment(ec)) {
-                if (core::toLowerAscii(it->path().filename().string()) == want) {
-                    next = it->path();
-                    break;
-                }
-            }
-            if (!next) {
-                return std::nullopt;
-            }
-            at = *next;
-        }
+namespace {
+// `rel` (backslashes) under `root`, each part matched against the directory's entries ignoring case, as on the
+// client's Windows; ".." and empty parts stay out. An empty `rel` is the root itself.
+std::optional<std::filesystem::path> findLoose(const std::filesystem::path& root, std::string_view rel) {
+    std::filesystem::path at = root;
+    if (rel.empty()) {
         return at;
-    };
+    }
+    for (const auto part : std::views::split(rel, '\\')) {
+        const std::string want = core::toLowerAscii(std::string_view(part.begin(), part.end()));
+        if (want.empty() || want == "." || want == "..") {
+            return std::nullopt;
+        }
+        std::error_code ec;
+        std::optional<std::filesystem::path> next;
+        for (std::filesystem::directory_iterator it(at, ec), end; !ec && it != end; it.increment(ec)) {
+            if (core::toLowerAscii(it->path().filename().string()) == want) {
+                next = it->path();
+                break;
+            }
+        }
+        if (!next) {
+            return std::nullopt;
+        }
+        at = *next;
+    }
+    return at;
+}
+} // namespace
+
+std::optional<std::vector<std::uint8_t>> FileSystem::readLoose(std::string_view path) const {
     const std::string rel = normalize(path);
     for (const auto& root : m_looseRoots) {
-        const auto file = find(root, rel);
+        const auto file = findLoose(root, rel);
         if (!file || !std::filesystem::is_regular_file(*file)) {
             continue;
         }
@@ -249,6 +257,25 @@ std::optional<std::vector<std::uint8_t>> FileSystem::readLoose(std::string_view 
         }
     }
     return std::nullopt;
+}
+
+void FileSystem::listLoose(std::string_view directory,
+                           core::FunctionRef<void(std::string_view name, bool isDirectory)> fn) const {
+    std::string rel = normalize(directory);
+    while (!rel.empty() && rel.back() == '\\') {
+        rel.pop_back();
+    }
+    for (const auto& root : m_looseRoots) {
+        const auto dir = findLoose(root, rel);
+        if (!dir) {
+            continue;
+        }
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(*dir, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code typeError;
+            fn(it->path().filename().string(), it->is_directory(typeError));
+        }
+    }
 }
 
 const FileSystem::Index& FileSystem::index() const {

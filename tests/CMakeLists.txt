@@ -136,6 +136,7 @@ add_executable(ow_tests
     ui_test.cpp
     ui_layout_test.cpp
     ui_loose_test.cpp
+    ui_addons_test.cpp
     ui_gossip_test.cpp
     ui_merchant_test.cpp
     ui_movement_test.cpp

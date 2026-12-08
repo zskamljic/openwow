@@ -153,7 +153,17 @@ struct WorldUi {
         hud->setDrawn(o.interimHud);
         if (!o.interimHud) {
             world = std::make_unique<ow::app::HudWorld>(session, *hud, &db);
-            pending = Pending{.window = window, .gpu = &gpu, .fs = &fs, .cvars = &cvars, .session = &session};
+            // The add-ons' AddOns.txt and saved variables live in our WTF beside Config.wtf, for a run a person drives.
+            const auto config = ow::app::configFileFor(o);
+            pending = Pending{
+                .window = window,
+                .gpu = &gpu,
+                .fs = &fs,
+                .cvars = &cvars,
+                .session = &session,
+                .wtf = config.empty() ? std::filesystem::path{} : config.parent_path(),
+                .installedAddOns = !config.empty() || o.installedAddOns,
+            };
         }
         return true;
     }
@@ -178,9 +188,20 @@ struct WorldUi {
                 ow::app::applySavedCamera(*cvars, *player);
             }
         };
-        frames = createLogged(ow::app::GameUi::create(pending->window, pending->gpu->device(),
-                                                      pending->gpu->colorFormat(), *pending->fs, *pending->cvars,
-                                                      pending->session->character(), world.get(), loadVariables));
+        ow::ui::AddOnFiles addOnFiles;
+        addOnFiles.installed = pending->installedAddOns;
+        if (!pending->wtf.empty() && !pending->session->accountName().empty()) {
+            addOnFiles = {
+                .wtf = pending->wtf,
+                .account = pending->session->accountName(),
+                .realm = pending->session->realmName(),
+                .character = pending->session->character().name,
+                .installed = pending->installedAddOns,
+            };
+        }
+        frames = createLogged(ow::app::GameUi::create(
+            pending->window, pending->gpu->device(), pending->gpu->colorFormat(), *pending->fs, *pending->cvars,
+            pending->session->character(), world.get(), loadVariables, std::move(addOnFiles)));
         auto* session = pending->session;
         pending.reset();
         if (frames != nullptr) {
@@ -216,6 +237,8 @@ struct WorldUi {
         const ow::vfs::FileSystem* fs;
         ow::core::CVarRegistry* cvars;
         ow::client::Session* session;
+        std::filesystem::path wtf; // empty: add-on files are neither read nor written
+        bool installedAddOns = false;
     };
     std::optional<Pending> pending;
 };
@@ -819,6 +842,10 @@ std::optional<ow::app::TestScript::Login> stepScript(ScriptState& s, float t, st
             SDL_RaiseWindow(window);
         }
         ow::log::info("script: input {}", *a.input ? "on" : "off");
+    }
+    if (a.addOns) { // addons(on): the installed add-ons at the next world entry (T-0577)
+        options.installedAddOns = *a.addOns;
+        ow::log::info("script: installed add-ons {}", *a.addOns ? "on" : "off");
     }
     bool ignored = false;
     for (const auto& call : a.calls) {

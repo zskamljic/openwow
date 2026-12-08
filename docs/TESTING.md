@@ -284,6 +284,7 @@ reach the UI in the order they were made (T-0448).
 | `face(deg)` | turn the character to a heading |
 | `hold(key)`, `unhold(key)` | movement keys: forward backward turnleft turnright strafeleft straferight jump sink walk |
 | `input(on)` | the keyboard and mouse on (`true`) or off (`false`, how a script starts) (T-0446) |
+| `addons(on)` | the add-ons installed beside the client (Interface/AddOns on disk) load at the next world entry; a script starts without them so its recipe does not depend on what the player installed (a run a person drives always loads them; the archives' Blizzard add-ons load either way). Call it before `login()` (T-0577) |
 | `screenshot(path)` | write this frame (binary PPM); one per frame |
 | `shot_every(n, path)` | from now on a numbered screenshot on every n-th frame (`path-NNNNN.ppm`, NNNNN = frame()); `shot_every(0)` stops (T-0449) |
 | `quit()` | end the run after this frame |

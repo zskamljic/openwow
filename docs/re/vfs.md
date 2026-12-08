@@ -130,3 +130,10 @@ t0413-{callers,loadfile,uiread}.txt) settle the order that the comment in `src/u
   BLP/M2 metadata for imageSize/modelInfo) are separate paths and were not changed by T-0413. This is a
   static result: no live shadowing test was run against the original client.
 
+## The client's own directory is a loose root too (T-0577)
+
+`FUN_00424690` builds the disk index from `DAT_00B32048`, else `"."` (0x009E39C8): Wow.exe's directory. So a loose
+file is also found relative to the install itself; that is where a player's `Interface\AddOns\<name>\` lives.
+`vfs::FileSystem`'s loose roots are now `Data/<locale>`, `Data` and the client directory, in that order, and
+`listLoose` lists a loose directory under each (the add-on scan, docs/re/addons.md).
+

@@ -393,7 +393,8 @@ public:
     // 0x00518BF0 parses the config caches there).
     create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
-           core::FunctionRef<void()> loadVariables);
+           core::FunctionRef<void()> loadVariables, ui::AddOnFiles addOnFiles = {}); // addOnFiles: AddOns.txt and the
+    // add-ons' saved variables (none: neither read nor written)
     GameUi(Token token, SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
            std::unique_ptr<ui::Draw2d> draw, std::unique_ptr<ui::Interface> ui);
     ~GameUi();

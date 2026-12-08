@@ -3,6 +3,8 @@
 #include "ow/ui/toc.hpp"
 
 #include "ow/core/bytes.hpp"
+#include "ow/core/file.hpp"
+#include "ow/core/log.hpp"
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -129,9 +131,8 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         m_script->registerGameApi();
         loadGameTables(fs, m_script->environment());
         m_script->loadAddOn = [this](std::string_view name) { return loadAddOn(name); };
-        m_script->addOnLoaded = [this](std::string_view name) {
-            return std::ranges::any_of(m_loadedAddOns, [&](const std::string& n) { return core::iequals(n, name); });
-        };
+        m_script->addOns = &m_addOns;
+        m_script->resetAddOnStates = [this] { loadAddOnStates(); };
     } else {
         m_script->registerGlueApi();
         // The character screen reads the race and class tables.
@@ -214,6 +215,10 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
     };
     m_loader = std::make_unique<FrameXmlLoader>(m_reader, m_registry, *m_script, options.debugLevel);
     m_debugLevel = options.debugLevel;
+    if (options.game) {
+        m_addOnFiles = std::move(options.addOnFiles);
+        scanAddOns();
+    }
 }
 
 Interface::~Interface() = default;
@@ -224,30 +229,254 @@ std::expected<std::unique_ptr<Interface>, std::string> Interface::create(const v
     if (!vm) {
         return std::unexpected(vm.error());
     }
-    return std::make_unique<Interface>(Token{}, fs, options, std::move(*vm));
+    return std::make_unique<Interface>(Token{}, fs, std::move(options), std::move(*vm));
 }
 
 bool Interface::load(std::string_view toc, LoadLog& log) { return m_loader->loadToc(toc, log); }
 
-// orig: LoadAddOn 0x00528920 -> 0x005F80B0. The add-on is the directory Interface\AddOns\<name> with a
-// <name>.toc; it loads at most once ("Loading add-on <name>" heads its block in FrameXML.log) and fires
-// ADDON_LOADED with its name. What the client checks before (0x005F7E90: disabled, banned, corrupt, the
-// interface version, its dependencies) is not modelled: every add-on the archives have loads.
+std::filesystem::path Interface::accountDir() const {
+    return m_addOnFiles.wtf / "Account" / core::toUpperAscii(m_addOnFiles.account);
+}
+
+std::filesystem::path Interface::characterDir() const {
+    return accountDir() / m_addOnFiles.realm / m_addOnFiles.character;
+}
+
+// orig: 0x005F8F50. The disk first (0x00404A80 over the client directory's index), then the archives' listing:
+// each directory under Interface\AddOns holding a .toc file is an add-on when <dir>\<dir>.toc reads
+// (0x005F8E80 -> 0x005F86A0), the first spelling of a name winning. The disk index's order is Windows' (names
+// compared upper-cased); under Wine it is whatever the directory gives, so ours sorts as NTFS lists.
+void Interface::scanAddOns() {
+    const std::string_view root = R"(Interface\AddOns\)";
+    const auto add = [&](const std::string& dir) {
+        if (m_addOns.find(dir) != nullptr) {
+            return;
+        }
+        const auto text = m_reader(std::format(R"({}{}\{}.toc)", root, dir, dir));
+        if (text) {
+            m_addOns.add(parseAddOnToc(dir, *text, m_script->environment().locale));
+        }
+    };
+    std::vector<std::string> disk;
+    m_fs->listLoose(root, [&](std::string_view name, bool isDirectory) {
+        if (!m_addOnFiles.installed || !isDirectory) {
+            return;
+        }
+        bool hasToc = false;
+        m_fs->listLoose(std::format("{}{}", root, name),
+                        [&](std::string_view file, bool) { hasToc = hasToc || core::iendsWith(file, ".toc"); });
+        if (hasToc) {
+            disk.emplace_back(name);
+        }
+    });
+    std::ranges::sort(disk, {}, [](const std::string& n) { return core::toUpperAscii(n); });
+    for (const auto& dir : disk) {
+        add(dir);
+    }
+    std::vector<std::string> archived;
+    m_fs->list(std::format("{}*.toc", root), [&](std::string_view path) {
+        const auto rest = path.substr(root.size());
+        const auto slash = rest.find_first_of("\\/");
+        if (slash != std::string_view::npos) {
+            archived.emplace_back(rest.substr(0, slash));
+        }
+    });
+    std::ranges::sort(archived, {}, [](const std::string& n) { return core::toUpperAscii(n); });
+    for (const auto& dir : archived) {
+        add(dir);
+    }
+    // No server answer is kept yet (SMSG_ADDON_INFO, 0x005F79A0): nothing is hidden, and a Secure add-on counts as
+    // signed (0x008165E0 answering 3 for the archives' Blizzard add-ons), which is what the client ends with.
+    for (auto& addOn : m_addOns.all()) {
+        if (addOn.secure) {
+            addOn.security = AddOnSecurity::Secure;
+        }
+    }
+    m_addOns.finish();
+    loadAddOnStates();
+}
+
+// orig: 0x005F91E0, the character's file, else the account's (then the character's is written at logout).
+void Interface::loadAddOnStates() {
+    if (m_addOnFiles.wtf.empty()) {
+        m_addOns.loadStates({});
+        return;
+    }
+    if (const auto bytes = core::readFile(characterDir() / "AddOns.txt")) {
+        m_addOns.loadStates(core::asChars(std::span<const std::uint8_t>(*bytes)));
+    } else if (const auto account = core::readFile(accountDir() / "AddOns.txt")) {
+        m_addOns.loadStates(core::asChars(std::span<const std::uint8_t>(*account)));
+        m_addOns.markStatesChanged();
+    } else {
+        m_addOns.loadStates({});
+    }
+}
+
+// orig: LoadAddOn 0x00528920: 0x005F80B0 with LoadOnDemand allowed; when it does not load, 0x005F7E90's reason
+// ("UNKNOWN_ERROR" when that finds none). Its FrameXML.log block goes to addOnLog().
 std::string Interface::loadAddOn(std::string_view name) {
-    if (std::ranges::any_of(m_loadedAddOns, [&](const std::string& n) { return core::iequals(n, name); })) {
+    if (loadAddOnNow(name, true, m_addOnLog)) {
         return {};
     }
-    const std::string toc = std::format(R"(Interface\AddOns\{}\{}.toc)", name, name);
-    if (!m_fs->exists(toc)) {
-        return "MISSING";
+    const core::CVar* check = m_cvars->find("checkAddonVersion");
+    const AddOnCheck why = m_addOns.canLoad(name, true, check != nullptr && check->getInt() != 0);
+    if (!why.ok && (why.reason != AddOnReason::Loadable || why.dependency != AddOnReason::Loadable)) {
+        return addOnReasonText(why.reason, why.dependency);
     }
-    m_loadedAddOns.emplace_back(name);
+    return "UNKNOWN_ERROR";
+}
+
+// orig: 0x005F80B0. Loads at most once: the checks (0x005F7E90), the optional dependencies (whatever they answer),
+// the required ones (any failing undoes the load), then the TOC's files with the add-on's name and table as `...`
+// and its taint unless it is secure, its Bindings.xml, its saved variables (the account's, then the character's),
+// "Loading add-on <name>" over the block, ADDON_LOADED, and the add-ons that LoadWith it.
+// NOLINTNEXTLINE(misc-no-recursion) dependencies and LoadWith as the client walks them; `loading` ends a cycle
+bool Interface::loadAddOnNow(std::string_view name, bool ignoreLoadOnDemand, LoadLog& log) {
+    AddOn* addOn = m_addOns.find(name);
+    if (addOn == nullptr) {
+        return false;
+    }
+    if (addOn->loading) {
+        return true;
+    }
+    const core::CVar* check = m_cvars->find("checkAddonVersion");
+    if (!m_addOns.canLoad(name, ignoreLoadOnDemand, check != nullptr && check->getInt() != 0).ok) {
+        return false;
+    }
+    addOn->loading = true;
+    const std::string addOnName = addOn->name; // the catalog does not grow while we load, but keep our own copy
+    const std::vector<std::string> optional = addOn->optionalDeps;
+    for (const auto& dependency : optional) {
+        (void)loadAddOnNow(dependency, true, log);
+    }
+    const std::vector<std::string> required = m_addOns.find(addOnName)->requiredDeps;
+    for (const auto& dependency : required) {
+        if (!loadAddOnNow(dependency, true, log)) {
+            m_addOns.find(addOnName)->loading = false;
+            return false;
+        }
+    }
     LoadLog block;
-    m_loader->loadToc(toc, block);
-    m_addOnLog.append(std::move(block), std::format("Loading add-on {}", name), m_debugLevel);
-    const std::array args{std::string(name)};
+    const bool secure = m_addOns.find(addOnName)->security == AddOnSecurity::Secure;
+    m_vm.beginAddOn(addOnName, secure ? std::string_view{} : std::string_view{addOnName});
+    m_loader->loadToc(std::format(R"(Interface\AddOns\{}\{}.toc)", addOnName, addOnName), block);
+    m_vm.endAddOn();
+    if (const auto xml = m_reader(std::format(R"(Interface\AddOns\{}\Bindings.xml)", addOnName))) {
+        (void)m_bindings.loadXml(*xml);
+    }
+    if (!m_addOnFiles.wtf.empty()) {
+        const std::string file = std::format("{}.lua", addOnName);
+        loadSavedVariables(
+            accountDir() / "SavedVariables" / file,
+            std::format(R"(WTF\Account\{}\SavedVariables\{})", core::toUpperAscii(m_addOnFiles.account), file), block);
+        loadSavedVariables(characterDir() / "SavedVariables" / file,
+                           std::format(R"(WTF\Account\{}\{}\{}\SavedVariables\{})",
+                                       core::toUpperAscii(m_addOnFiles.account), m_addOnFiles.realm,
+                                       m_addOnFiles.character, file),
+                           block);
+    }
+    log.append(std::move(block), std::format("Loading add-on {}", addOnName), m_debugLevel);
+    m_addOns.find(addOnName)->loaded = true;
+    const std::array args{addOnName};
     m_script->fireEvent("ADDON_LOADED", args);
-    return {};
+    const std::vector<std::size_t> withMe = m_addOns.find(addOnName)->loadWithMe;
+    for (const std::size_t i : withMe) {
+        (void)loadAddOnNow(m_addOns.all()[i].name, ignoreLoadOnDemand, log); // the list does not grow while loading
+    }
+    return true;
+}
+
+// orig: 0x00818C40. The chunk runs with a fresh table as its environment and "SavedVariables" as its taint; then
+// each string key of that table is set in _G. A file that does not read is no error (the caller checked it exists);
+// a compile or run error goes to the load log.
+void Interface::loadSavedVariables(const std::filesystem::path& file, std::string_view chunkName, LoadLog& log) {
+    const auto bytes = core::readFile(file);
+    if (!bytes) {
+        return;
+    }
+    const auto code = core::asChars(std::span<const std::uint8_t>(*bytes));
+    lua_State* L = m_vm.state();
+    const std::string chunk = std::format("@{}", chunkName);
+    if (luaL_loadbuffer(L, code.data(), code.size(), chunk.c_str()) != 0) {
+        const char* message = lua_tostring(L, -1);
+        log.error(message != nullptr ? message : "(error object is not a string)");
+        lua_pop(L, 1);
+        return;
+    }
+    lua_newtable(L);
+    lua_pushvalue(L, -1);
+    lua_setfenv(L, -3); // the chunk's globals are the table
+    lua_insert(L, -2);  // table, chunk
+    const auto scope = ow_taint_begin(L);
+    ow_taint_set(L, ow_taint_intern(L, "SavedVariables"));
+    const bool ran = m_vm.call(0, 0);
+    ow_taint_end(L, scope);
+    if (!ran) {
+        log.error(m_vm.errors().back());
+        lua_pop(L, 1);
+        return;
+    }
+    lua_pushnil(L);
+    while (lua_next(L, -2) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            lua_pushvalue(L, -2);            // key, value, key
+            lua_insert(L, -2);               // key, key, value
+            lua_rawset(L, LUA_GLOBALSINDEX); // 0x0084E970, the raw set the client uses on its registry too
+        } else {
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+}
+
+void Interface::saveAddOns() {
+    if (m_addOnFiles.wtf.empty()) {
+        return;
+    }
+    std::error_code ec;
+    const auto accountVariables = accountDir() / "SavedVariables";
+    const auto characterVariables = characterDir() / "SavedVariables";
+    std::filesystem::create_directories(accountVariables, ec);
+    std::filesystem::create_directories(characterVariables, ec);
+    // orig: 0x005F5620's per-file step: no names removes the file; else the old one is kept as .bak and the variables
+    // are written.
+    const auto write = [&](const std::filesystem::path& file, const std::vector<std::string>& names) {
+        std::error_code e;
+        if (names.empty()) {
+            std::filesystem::remove(file, e);
+            return;
+        }
+        if (std::filesystem::exists(file, e)) {
+            std::filesystem::path backup = file;
+            backup += ".bak";
+            std::filesystem::rename(file, backup, e);
+        }
+        if (const auto written = core::writeFile(file, core::asBytes(savedVariablesText(m_vm.state(), names)));
+            !written) {
+            log::warn("ui: cannot save {}: {}", file.string(), written.error());
+        }
+    };
+    for (auto& addOn : m_addOns.all()) {
+        if (!addOn.loading) {
+            continue;
+        }
+        const std::string file = std::format("{}.lua", addOn.name);
+        write(accountVariables / file, addOn.savedVariables);
+        write(characterVariables / file, addOn.savedVariablesPerCharacter);
+        if (addOn.savedVariablesPerCharacter.empty()) {
+            std::filesystem::remove(accountDir() / m_addOnFiles.realm / "SavedVariables" / file, ec);
+        }
+        addOn.loading = false;
+        addOn.loaded = false;
+    }
+    // orig: 0x005F76A0, only when a state changed.
+    if (m_addOns.statesChanged()) {
+        std::filesystem::create_directories(characterDir(), ec);
+        if (const auto written = core::writeFile(characterDir() / "AddOns.txt", core::asBytes(m_addOns.statesText()));
+            !written) {
+            log::warn("ui: cannot save AddOns.txt: {}", written.error());
+        }
+    }
 }
 
 // orig: CGGameUI::Initialize 0x0052A980, after FrameXML.toc and Bindings.xml: the add-ons that load at
@@ -272,32 +501,20 @@ UiScale gameUiScale(bool useUiScale, float uiScale, float aspect, float pixelHei
     return {.scale = std::max({scale, kMinimumAuto, kMinimum})};
 }
 
-// orig: 0x005F84A0 - the add-ons that load at start: every one the client knows of whose TOC does not say
-// "## LoadOnDemand: 1". Of the archives' Blizzard add-ons that is Blizzard_TokenUI alone (checked live: loaded at
-// login, TokenFrame there); they load by name, as the list the client walks is sorted.
+// orig: 0x005F84A0, in the client's list order: an add-on with LoadManagers becomes LoadOnDemand when one of them
+// loads (it waits for its manager); every other one loads unless it is LoadOnDemand or cannot (0x005F80B0).
 void Interface::loadStartupAddOns() {
-    std::vector<std::string> names;
-    m_fs->list(R"(Interface\AddOns\*\*.toc)", [&](std::string_view path) {
-        // Interface\AddOns\<name>\<name>.toc only.
-        const auto parts = path.substr(std::string_view(R"(Interface\AddOns\)").size());
-        const auto slash = parts.find_first_of("\\/");
-        if (slash == std::string_view::npos) {
-            return;
+    LoadLog& log = m_addOnLog;
+    // The list does not grow while add-ons load, so the references stay put.
+    for (AddOn& addOn : m_addOns.all()) {
+        for (const auto& manager : addOn.loadManagers) {
+            if (loadAddOnNow(manager, false, log)) {
+                addOn.loadOnDemand = true;
+                break;
+            }
         }
-        const auto dir = parts.substr(0, slash);
-        if (core::iequals(parts.substr(slash + 1), std::format("{}.toc", dir))) {
-            names.emplace_back(dir);
-        }
-    });
-    std::ranges::sort(names, {}, [](const std::string& n) { return core::toLowerAscii(n); });
-    for (const auto& name : names) {
-        const auto text = m_fs->read(std::format(R"(Interface\AddOns\{}\{}.toc)", name, name));
-        if (!text) {
-            continue;
-        }
-        const Toc toc = parseToc(core::asChars(std::span<const std::uint8_t>(*text)));
-        if (toc.value("LoadOnDemand") != "1") {
-            loadAddOn(name);
+        if (!addOn.loadOnDemand) {
+            (void)loadAddOnNow(addOn.name, false, log);
         }
     }
 }

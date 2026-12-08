@@ -8,6 +8,8 @@ each function still needs its decompile before it is written (AGENTS.md section 
 
 The extracted Interface tree was `.re-cache/framexml` (gitignored); the run was a `--script` test script whose `ui()` held the name list.
 
+GetAddOnInfo, GetNumAddOns, DisableAddOn, DisableAllAddOns and EnableAllAddOns were added since (T-0577).
+
 ## By panel (the tasks that implement them)
 
 | Panel | Missing | Task |
@@ -20,7 +22,7 @@ The extracted Interface tree was `.re-cache/framexml` (gitignored); the run was 
 | PvP | ArenaTeamRoster, CloseArenaTeamRoster, CloseBattlefield, GetArenaTeamRosterInfo, GetArenaTeamRosterSelection, GetNumArenaTeamMembers, SetArenaTeamRosterSelection | T-0621 |
 | Dungeon finder | ClearAllLFGDungeons, CompleteLFGRoleCheck, GetLFDChoiceCollapseState, GetLFDChoiceEnabledState, GetLFDChoiceInfo, GetLFDChoiceLockedState, GetLFDChoiceOrder, GetLFDLockInfo, GetLFDLockPlayerCount, GetLFGBootProposal, GetLFGDungeonInfo, GetLFGDungeonRewardInfo, GetLFGDungeonRewards, GetLFGProposalEncounter, GetLFGProposalMember, GetLFGQueueStats, GetLFGRandomDungeonInfo, GetLFGRoleUpdateSlot, GetNumRandomDungeons, GetPartyLFGBackfillInfo, GetRandomDungeonBestChoice, IsLFGDungeonJoinable, JoinLFG, SetLFGDungeon, SetLFGDungeonEnabled, SetLFGHeaderCollapsed, SetLFGRoles, SetPortraitToTexture | T-0622 |
 | Help, knowledge base | GetGMStatus, GMReportLag, GMResponseNeedMoreHelp, KBArticle_BeginLoading, KBArticle_GetData, KBQuery_BeginLoading, KBQuery_GetArticleHeaderCount, KBQuery_GetTotalArticleCount, KBSetup_BeginLoading, KBSetup_GetArticleHeaderCount, KBSetup_GetCategoryCount, KBSetup_GetCategoryData, KBSetup_GetSubCategoryCount, KBSetup_GetSubCategoryData, KBSetup_GetTotalArticleCount, KBSetup_IsLoaded, KBSystem_GetMOTD, KBSystem_GetServerNotice, NewGMTicket, UpdateGMTicket | T-0623 |
-| Main menu bar | GetAddOnInfo, GetAddOnMemoryUsage, GetCurrencyListInfo, GetCurrencyListSize, GetFramerate, GetNumAddOns, GetTimeToWellRested, MainMenuBar_SetUpAnimation, UpdateAddOnMemoryUsage | T-0624 |
+| Main menu bar | GetAddOnMemoryUsage, GetCurrencyListInfo, GetCurrencyListSize, GetFramerate, GetTimeToWellRested, MainMenuBar_SetUpAnimation, UpdateAddOnMemoryUsage | T-0624 |
 | UIParent | AcceptAreaSpiritHeal, CanShowAchievementUI, CloseGuildBankFrame, ConsoleAddMessage, GetActiveTalentGroup, GetBindingByKey, GetRealNumPartyMembers, GetRealNumRaidMembers, GetReleaseTimeRemaining, GetResSicknessDuration, IsInLFGDungeon, NotWhileDeadError, ResurrectHasSickness, ResurrectHasTimer, SetUIVisibility, UnitOnTaxi | T-0624 (GetBindingByKey), rest unfiled |
 
 ## Everything else
@@ -78,12 +80,12 @@ ComplainInboxItem CompleteLFGRoleCheck ConfirmBinder ConfirmReadyCheck ConfirmSu
 ConsoleAddMessage ConsoleExec ContainerRefundItemPurchase ControlReleased CreateMacro CreateMiniWorldMapArrowFrame 
 CreateTexture DeclineArenaTeam DeclineGroup DeclineGuild DeclineInvite DeclineLevelGrant DeclineResurrect 
 DeleteCursorItem DeleteGMTicket DeleteInboxItem DeleteMacro DelIgnore DepositGuildBankMoney DestroyTotem 
-DetectWowMouse DisableAddOn DisableAllAddOns DisableSpellAutocast DisplayChannelOwner DoReadyCheck DoTradeSkill 
-DropItemOnUnit EditMacro EjectPassengerFromSeat EnableAllAddOns EnableSpellAutocast EquipItemByName 
+DetectWowMouse DisableSpellAutocast DisplayChannelOwner DoReadyCheck DoTradeSkill 
+DropItemOnUnit EditMacro EjectPassengerFromSeat EnableSpellAutocast EquipItemByName 
 ExpandChannelHeader ExpandCurrencyList ExpandSkillHeader ExpandTradeSkillSubClass FCFDock_ForceTabSort FlagTutorial 
 FrameXML_Debug GameMovieFinished GetAchievementCategory GetAchievementComparisonInfo GetAchievementCriteriaInfo 
 GetAchievementInfo GetAchievementInfoFromCriteria GetAchievementLink GetAchievementNumCriteria GetActiveTalentGroup 
-GetAddOnInfo GetAddOnMemoryUsage GetAreaSpiritHealerTime GetArenaTeamRosterInfo GetArenaTeamRosterSelection 
+GetAddOnMemoryUsage GetAreaSpiritHealerTime GetArenaTeamRosterInfo GetArenaTeamRosterSelection 
 GetAuctionItemInfo GetAuctionItemTimeLeft GetAuctionSellItemInfo GetAuctionSort GetBankSlotCost 
 GetBarberShopStyleInfo GetBarberShopTotalCost GetBattlefieldEstimatedWaitTime GetBattlefieldInstanceExpiration 
 GetBattlefieldInstanceInfo GetBattlefieldInstanceRunTime GetBattlefieldMapIconScale GetBattlefieldPortExpiration 
@@ -107,7 +109,7 @@ GetLFGCompletionReward GetLFGCompletionRewardItem GetLFGDungeonInfo GetLFGDungeo
 GetLFGProposalEncounter GetLFGProposalMember GetLFGQueueStats GetLFGRandomDungeonInfo GetLFGRoleUpdateSlot 
 GetLFRChoiceOrder GetMacroInfo GetMacroItemIconInfo GetMapDebugObjectInfo GetMinigameState GetMinigameType 
 GetMirrorTimerProgress GetMultiCastTotemSpells GetMuteName GetNewSocketInfo GetNewSocketLink GetNextAchievement 
-GetNextCompleatedTutorial GetNextStableSlotCost GetNumAddOns GetNumArenaTeamMembers GetNumAuctionItems 
+GetNextCompleatedTutorial GetNextStableSlotCost GetNumArenaTeamMembers GetNumAuctionItems 
 GetNumBattlefields GetNumBattlefieldScores GetNumBattlefieldStats GetNumBindings GetNumChannelMembers 
 GetNumCompletedAchievements GetNumGuildBankMoneyTransactions GetNumGuildBankTabs GetNumGuildBankTransactions 
 GetNumGuildEvents GetNumGuildMembers GetNumIgnores GetNumMacroIcons GetNumMacroItemIcons GetNumMacros GetNumMutes 

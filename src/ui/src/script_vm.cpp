@@ -318,7 +318,13 @@ bool ScriptVm::run(std::string_view code, std::string_view chunkName) {
     const std::string name(chunkName);
     const auto scope = ow_taint_begin(L);
     bool ok = luaL_loadbuffer(L, code.data(), code.size(), name.c_str()) == 0;
-    if (ok) {
+    if (ok && !m_addOns.empty()) {
+        const AddOnScope& addOn = m_addOns.back();
+        ow_taint_set(L, addOn.taint);
+        lua_pushlstring(L, addOn.name.data(), addOn.name.size());
+        lua_rawgeti(L, LUA_REGISTRYINDEX, addOn.table);
+        ok = call(2, 0);
+    } else if (ok) {
         ok = call(0, 0);
     } else {
         // A compile error never reaches the Lua handler, as in the client: only the caller sees it.
@@ -328,6 +334,27 @@ bool ScriptVm::run(std::string_view code, std::string_view chunkName) {
     }
     ow_taint_end(L, scope);
     return ok;
+}
+
+void ScriptVm::beginAddOn(std::string_view name, std::string_view taintName) {
+    lua_State* L = m_state.get();
+    lua_newtable(L);
+    const int table = luaL_ref(L, LUA_REGISTRYINDEX);
+    const std::string taint(taintName);
+    m_addOns.push_back({
+        .name = std::string(name),
+        .table = table,
+        .taint = taint.empty() ? OW_TAINT_SECURE : ow_taint_intern(L, taint.c_str()),
+    });
+}
+
+void ScriptVm::endAddOn() {
+    if (m_addOns.empty()) {
+        return;
+    }
+    // The client pops its table once the load is done; what the files kept of it lives on.
+    luaL_unref(m_state.get(), LUA_REGISTRYINDEX, m_addOns.back().table);
+    m_addOns.pop_back();
 }
 
 void ScriptErrorLog::drain(const ScriptVm& vm, std::string_view prefix) {

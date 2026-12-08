@@ -120,7 +120,8 @@ public:
         std::vector<std::string> screenshots;
         std::optional<std::pair<std::uint64_t, std::string>> shotEvery; // shot_every(n, path); n 0 stops
         std::optional<float> face;
-        std::optional<bool> input; // input(on): the last call this frame
+        std::optional<bool> input;  // input(on): the last call this frame
+        std::optional<bool> addOns; // addons(on): the installed add-ons load at the next world entry
         std::optional<Login> login;
         bool quit = false;
 

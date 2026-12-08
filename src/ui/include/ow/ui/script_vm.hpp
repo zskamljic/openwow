@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <vector>
 
 struct lua_State;
 
@@ -26,6 +27,13 @@ public:
     /// Compile and run a chunk inside the taint bracket every frame script gets (as the client's
     /// FrameScript_Execute does). On failure the message is kept in errors() and false returned.
     bool run(std::string_view code, std::string_view chunkName);
+
+    /// While an add-on's files load (orig: 0x005F80B0 around FrameXML_LoadToc): every chunk run() runs gets the
+    /// add-on's name and its own table as `...` (FrameScript_RunBuffer 0x00818E50's add-on argument), and starts
+    /// in the add-on's taint (`taintName`, empty for a secure add-on) where a script otherwise starts secure.
+    /// LoadAddOn from inside a load nests; endAddOn returns to the one before.
+    void beginAddOn(std::string_view name, std::string_view taintName);
+    void endAddOn();
 
     /// lua_pcall with the client's error path: a failure is recorded in errors() and handed to the
     /// handler Lua installed with seterrorhandler (orig: the securecall error handler, 0x00819730).
@@ -59,6 +67,12 @@ private:
     // Declared before the state: Lua's callbacks point into it, so it is destroyed after lua_close.
     std::unique_ptr<Shared> m_shared;
     std::unique_ptr<lua_State, Closer> m_state;
+    struct AddOnScope {
+        std::string name;
+        int table = 0; // a registry reference
+        int taint = 0;
+    };
+    std::vector<AddOnScope> m_addOns; // the add-ons loading, innermost last
 };
 
 /// Logs the Lua errors a ScriptVm recorded since the last drain, each distinct message once: a

@@ -144,7 +144,9 @@ std::expected<std::unique_ptr<Session>, std::string> Logon::connectTo(std::size_
         return std::unexpected(std::format("world: {}", world.error()));
     }
 
-    return Session::overTransport(worldTransport(std::move(*world)), o.timeout);
+    auto session = Session::overTransport(worldTransport(std::move(*world)), o.timeout);
+    session->setIdentity(m_auth.username(), realm.name);
+    return session;
 }
 
 } // namespace ow::client

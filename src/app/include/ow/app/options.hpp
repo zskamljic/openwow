@@ -30,6 +30,10 @@ struct Options {
     // the user types meanwhile (T-0272). Set for a test script, whose input(true) turns them
     // back on while it runs (T-0446).
     bool noInput = false;
+    // The add-ons installed beside the client (Interface/AddOns on disk) load in the world: always for a run a person
+    // drives (it has a Config.wtf); a test script asks with addons(true) before login() (T-0577), so its recipe does
+    // not depend on what the player installed. The archives' Blizzard add-ons load either way.
+    bool installedAddOns = false;
     float frameMs = 0.0f; // --frame-ms N: advance the frame clock by exactly N ms each frame
                           // instead of the wall clock, so captures are reproducible
     std::string mapName, clientDir;

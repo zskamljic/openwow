@@ -44,6 +44,8 @@ class SoundSystem;
 
 namespace ow::ui {
 
+class AddOnCatalog;
+
 class Bindings;
 class GameWorld;
 class LoadLog;
@@ -473,11 +475,14 @@ public:
     [[nodiscard]] const Environment& environment() const noexcept { return m_environment; }
 
     /// LoadAddOn("name"): loads Interface\AddOns\<name>\<name>.toc and answers "" or why it could not
-    /// ("MISSING", ...; orig 0x00ad17b4). IsAddOnLoaded asks addOnLoaded. The host (Interface) sets both.
+    /// ("MISSING", ...; orig 0x00ad17b4). The add-on functions read `addOns`. The host (Interface) sets both.
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
     std::function<std::string(std::string_view name)> loadAddOn;
+    /// ResetDisabledAddOns: the character's AddOns.txt read again (the host's, like loadAddOn).
     // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host sets it, like imageSize
-    std::function<bool(std::string_view name)> addOnLoaded;
+    std::function<void()> resetAddOnStates;
+    // NOLINTNEXTLINE(*-non-private-member-variables-in-classes) the host's (the game UI's); null in the glue UI
+    AddOnCatalog* addOns = nullptr;
 
 private:
     void stepCooldowns();

@@ -11,6 +11,7 @@
 //   const DrawList& list = (*ui)->layout();     // what to draw this frame
 
 #include "ow/core/cvar.hpp"
+#include "ow/ui/addons.hpp"
 #include "ow/ui/bindings.hpp"
 #include "ow/ui/font.hpp"
 #include "ow/ui/frame_draw.hpp"
@@ -20,6 +21,7 @@
 #include "ow/ui/widget.hpp"
 
 #include <expected>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -32,6 +34,17 @@ class FileSystem;
 
 namespace ow::ui {
 
+// Where the game UI keeps the character's add-on states (AddOns.txt) and the add-ons' saved variables: the client's
+// WTF\Account\<ACCOUNT>\[<realm>\<character>\] files, under `wtf` (openwow's own WTF directory, never the client's).
+// No `wtf`: nothing is read or written, every add-on starts in its DefaultState (tests, automated runs).
+// `installed`: the add-ons on disk beside the client (Interface\AddOns) are scanned too, as the client always does;
+// off, only the archives' (the stock UI tests and test scripts run on, whatever the player installed).
+struct AddOnFiles {
+    std::filesystem::path wtf;
+    std::string account, realm, character;
+    bool installed = false;
+};
+
 struct InterfaceOptions {
     bool game = false;           // the game's frame types (FrameXML), else the glue screens' (GlueXML)
     float screenWidth = 1024.0f; // UI units (GetScreenWidth); the height is 768 at any window size
@@ -42,6 +55,7 @@ struct InterfaceOptions {
     // The client's one CVar registry, shared by the glue and game UIs and saved to WTF/Config.wtf; must outlive
     // the interface. None: the interface keeps its own, the client's CVars at their defaults (tests, tools).
     core::CVarRegistry* cvars = nullptr;
+    AddOnFiles addOnFiles{}; // the game UI's
 };
 
 // The game UI's scale, which the client gives UIParent (orig: 0x005240E0, at CGGameUI::Initialize and on every
@@ -89,8 +103,15 @@ public:
     void resize(float screenWidth, float pixelHeight);
     // The add-ons that load at start (orig 0x005F84A0): enterWorld's first step for the game UI.
     void loadStartupAddOns();
-    // LoadAddOn: loads Interface\AddOns\<name>\<name>.toc into addOnLog(); "" or why it did not.
+    // LoadAddOn: loads Interface\AddOns\<name>\<name>.toc into addOnLog(); "" or why it did not ("DISABLED",
+    // "DEP_MISSING", ...; addOnReasonText).
     std::string loadAddOn(std::string_view name);
+    // The add-ons the game UI found (the client's disk, then the archives) and their states.
+    [[nodiscard]] AddOnCatalog& addOns() { return m_addOns; }
+    // What the client writes as the game UI shuts down (orig: CGGameUI_Shutdown 0x00528F00): each loaded add-on's
+    // saved variables (0x005F5620) and the character's AddOns.txt when it changed (0x005F76A0). Nothing without
+    // AddOnFiles::wtf. Call once, before the interface goes.
+    void saveAddOns();
     // What the add-ons loaded since the UI was (LoadAddOn) wrote to FrameXML.log, after the load's own block.
     [[nodiscard]] const LoadLog& addOnLog() const { return m_addOnLog; }
     // The key bindings (bindings.hpp): Bindings.xml's commands and WTF\DefaultBindings.wtf's keys, as
@@ -129,7 +150,17 @@ private:
     DrawList m_drawList;
     Bindings m_bindings;
     LoadLog m_addOnLog;
-    std::vector<std::string> m_loadedAddOns;
+    AddOnCatalog m_addOns;
+    AddOnFiles m_addOnFiles;
+    // orig: 0x005F8F50, the add-ons on disk and in the archives; then the character's AddOns.txt (0x005F91E0).
+    void scanAddOns();
+    void loadAddOnStates(); // AddOns.txt (orig: 0x005F91E0); ResetDisabledAddOns too
+    // orig: 0x005F80B0. True when it is loaded (now or before).
+    bool loadAddOnNow(std::string_view name, bool ignoreLoadOnDemand, LoadLog& log);
+    // orig: 0x00818C40. Runs a saved-variables file in a table of its own and copies its string keys to _G.
+    void loadSavedVariables(const std::filesystem::path& file, std::string_view chunkName, LoadLog& log);
+    [[nodiscard]] std::filesystem::path accountDir() const;   // WTF\Account\<ACCOUNT>
+    [[nodiscard]] std::filesystem::path characterDir() const; // ...\<realm>\<character>
     // UIParent's scale from the window and the CVars, and its events (orig: 0x005240E0).
     void applyUiScale();
 

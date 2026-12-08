@@ -11,6 +11,7 @@
 
 #include "lua_helpers.hpp"
 #include "macro_facts.hpp"
+#include "ow/ui/addons.hpp"
 #include "ow/ui/bindings.hpp"
 #include "sound_api.hpp"
 
@@ -183,13 +184,139 @@ int triggerTutorial(lua_State* L) {
 
 // --- add-ons -------------------------------------------------------------------------------------
 
-// The add-on LoadAddOn/IsAddOnLoaded name: by name, or by index into the list (orig: 0x00528920).
-const char* addOnName(lua_State* L, const char* usage) {
+// The add-on an add-on function names: its name (as given; an unknown one answers as the client does), or its
+// 1-based index into GetNumAddOns' list, out of range an error (orig: the shared prologue of 0x00511240 & co.).
+std::string addOnName(lua_State* L, const char* usage) {
+    const AddOnCatalog* addOns = owner(L).addOns;
     if (lua_isnumber(L, 1) == 0) {
         return checkString(L, 1, usage);
     }
-    // The list is in the host's order; openwow does not number add-ons, so an index is out of range.
-    return lua::raise(L, "AddOn index must be in the range of 1 to {}", 0), nullptr;
+    const auto index = std::llround(lua_tonumber(L, 1)) - 1;
+    const AddOn* addOn = addOns != nullptr && index >= 0 ? addOns->visible(static_cast<std::size_t>(index)) : nullptr;
+    if (addOn == nullptr) {
+        return lua::raise(L, "AddOn index must be in the range of 1 to {}",
+                          addOns != nullptr ? addOns->visibleCount() : 0),
+               std::string{};
+    }
+    return addOn->name;
+}
+bool checkAddOnVersion(lua_State* L) {
+    const core::CVarRegistry* cvars = owner(L).environment().cvars;
+    const core::CVar* check = cvars != nullptr ? cvars->find("checkAddonVersion") : nullptr;
+    return check != nullptr && check->getInt() != 0;
+}
+// GetNumAddOns() (orig: 0x00511200): the add-ons the list shows.
+int getNumAddOns(lua_State* L) {
+    const AddOnCatalog* addOns = owner(L).addOns;
+    lua_pushnumber(L, addOns != nullptr ? static_cast<double>(addOns->visibleCount()) : 0.0);
+    return 1;
+}
+// GetAddOnInfo(index or "name") (orig: 0x00511240): name, title, notes, enabled, loadable, reason, security. A
+// loaded add-on is loadable without a reason; otherwise 0x005F7E90 with LoadOnDemand allowed says. An unknown name
+// gives its name, nils and "MISSING".
+int getAddOnInfo(lua_State* L) {
+    const std::string name = addOnName(L, R"(Usage: GetAddOnInfo(index or "name"))");
+    AddOnCatalog* addOns = owner(L).addOns;
+    const AddOn* addOn = addOns != nullptr ? addOns->find(name) : nullptr;
+    lua_pushstring(L, name.c_str());
+    const auto pushText = [L](const std::string* text) {
+        if (text != nullptr) {
+            lua_pushstring(L, text->c_str());
+        } else {
+            lua_pushnil(L);
+        }
+    };
+    pushText(addOn != nullptr ? addOn->value("Title") : nullptr);
+    pushText(addOn != nullptr ? addOn->value("Notes") : nullptr);
+    pushFlag(L, addOns != nullptr && addOns->enabled(name));
+    if (addOn != nullptr && addOn->loaded) {
+        lua_pushnumber(L, 1);
+        lua_pushnil(L);
+    } else {
+        const AddOnCheck check = addOns != nullptr ? addOns->canLoad(name, true, checkAddOnVersion(L))
+                                                   : AddOnCheck{.reason = AddOnReason::Missing};
+        pushFlag(L, check.ok);
+        if (check.reason == AddOnReason::Loadable && check.dependency == AddOnReason::Loadable) {
+            lua_pushnil(L);
+        } else {
+            lua_pushstring(L, addOnReasonText(check.reason, check.dependency).c_str());
+        }
+    }
+    const std::string_view security = addOnSecurityText(addOn != nullptr ? addOn->security : AddOnSecurity::Secure);
+    lua_pushlstring(L, security.data(), security.size());
+    return 7;
+}
+// GetAddOnMetadata(index or "name", "variable") (orig: 0x00511430): a Title/Notes/Author/Version/X-* value, or nil.
+int getAddOnMetadata(lua_State* L) {
+    constexpr const char* kUsage = R"(Usage: GetAddOnMetadata(index or "name", "variable"))";
+    const std::string name = addOnName(L, kUsage);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, "{}", kUsage);
+    }
+    const AddOnCatalog* addOns = owner(L).addOns;
+    const AddOn* addOn = addOns != nullptr ? addOns->find(name) : nullptr;
+    const std::string* value = addOn != nullptr ? addOn->value(lua_tostring(L, 2)) : nullptr;
+    if (value != nullptr) {
+        lua_pushstring(L, value->c_str());
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+// EnableAddOn/DisableAddOn(index or "name") (orig: 0x00511840, 0x00511940 -> 0x005F90B0): the character's state for
+// the next UI load, any name taken.
+int setAddOnEnabled(lua_State* L, bool enabled, const char* usage) {
+    const std::string name = addOnName(L, usage);
+    if (AddOnCatalog* addOns = owner(L).addOns) {
+        addOns->setEnabled(name, enabled);
+    }
+    return 0;
+}
+int enableAddOn(lua_State* L) { return setAddOnEnabled(L, true, R"(Usage: EnableAddOn(index or "name"))"); }
+int disableAddOn(lua_State* L) { return setAddOnEnabled(L, false, R"(Usage: DisableAddOn(index or "name"))"); }
+// EnableAllAddOns/DisableAllAddOns() (orig: 0x00511900, 0x00511A00): each listed add-on.
+int enableAllAddOns(lua_State* L) {
+    if (AddOnCatalog* addOns = owner(L).addOns) {
+        addOns->setAllEnabled(true);
+    }
+    return 0;
+}
+int disableAllAddOns(lua_State* L) {
+    if (AddOnCatalog* addOns = owner(L).addOns) {
+        addOns->setAllEnabled(false);
+    }
+    return 0;
+}
+// ResetDisabledAddOns() (orig: 0x00511A40 -> 0x005F91E0): the character's saved states again, this session's
+// Enable/Disable calls dropped.
+int resetDisabledAddOns(lua_State* L) {
+    if (const auto& reset = owner(L).resetAddOnStates) {
+        reset();
+    }
+    return 0;
+}
+// IsAddOnLoadOnDemand(index or "name") (orig: 0x00511A60).
+int isAddOnLoadOnDemand(lua_State* L) {
+    const std::string name = addOnName(L, R"(Usage: IsAddOnLoadOnDemand(index or "name"))");
+    const AddOnCatalog* addOns = owner(L).addOns;
+    const AddOn* addOn = addOns != nullptr ? addOns->find(name) : nullptr;
+    pushFlag(L, addOn != nullptr && addOn->loadOnDemand);
+    return 1;
+}
+// GetAddOnDependencies(index or "name") (orig: 0x005179B0): the required dependencies, nothing for an unknown name.
+int getAddOnDependencies(lua_State* L) {
+    const std::string name = addOnName(L, R"(Usage: GetAddOnDependencies(index or "name"))");
+    const AddOnCatalog* addOns = owner(L).addOns;
+    const AddOn* addOn = addOns != nullptr ? addOns->find(name) : nullptr;
+    if (addOn == nullptr) {
+        return 0;
+    }
+    const int count = static_cast<int>(addOn->requiredDeps.size());
+    luaL_checkstack(L, count, nullptr);
+    for (const auto& dependency : addOn->requiredDeps) {
+        lua_pushstring(L, dependency.c_str());
+    }
+    return count;
 }
 // LoadAddOn(index or "name") (orig: 0x00528920): 1 when it is loaded (now or before), else nil and the
 // reason ("MISSING", "DISABLED", "DEP_..."; the table at 0x00AD17B4).
@@ -206,13 +333,13 @@ int loadAddOn(lua_State* L) {
     lua_pushstring(L, reason.c_str());
     return 2;
 }
-// IsAddOnLoaded(index or "name") (orig: 0x00511B30): whether it is loaded, and whether it finished loading.
+// IsAddOnLoaded(index or "name") (orig: 0x00511B30): whether LoadAddOn took it, and whether it finished loading.
 int isAddOnLoaded(lua_State* L) {
     const std::string name = addOnName(L, R"(Usage: IsAddOnLoaded(index or "name"))");
-    const FrameScript& script = owner(L);
-    const bool loaded = script.addOnLoaded && script.addOnLoaded(name);
-    pushFlag(L, loaded);
-    pushFlag(L, loaded);
+    const AddOnCatalog* addOns = owner(L).addOns;
+    const AddOn* addOn = addOns != nullptr ? addOns->find(name) : nullptr;
+    pushFlag(L, addOn != nullptr && addOn->loading);
+    pushFlag(L, addOn != nullptr && addOn->loaded);
     return 2;
 }
 
@@ -1724,6 +1851,16 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetBindingKey", .func = getBindingKey},
     {.name = "LoadAddOn", .func = loadAddOn},
     {.name = "IsAddOnLoaded", .func = isAddOnLoaded},
+    {.name = "GetNumAddOns", .func = getNumAddOns},
+    {.name = "GetAddOnInfo", .func = getAddOnInfo},
+    {.name = "GetAddOnMetadata", .func = getAddOnMetadata},
+    {.name = "EnableAddOn", .func = enableAddOn},
+    {.name = "DisableAddOn", .func = disableAddOn},
+    {.name = "EnableAllAddOns", .func = enableAllAddOns},
+    {.name = "DisableAllAddOns", .func = disableAllAddOns},
+    {.name = "ResetDisabledAddOns", .func = resetDisabledAddOns},
+    {.name = "IsAddOnLoadOnDemand", .func = isAddOnLoadOnDemand},
+    {.name = "GetAddOnDependencies", .func = getAddOnDependencies},
     {.name = "FillLocalizedClassList", .func = fillLocalizedClassList},
     {.name = "RegisterStaticConstants", .func = registerStaticConstants},
     {.name = "GetItemQualityColor", .func = getItemQualityColor},

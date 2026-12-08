@@ -2111,7 +2111,7 @@ void HudWorld::syncPacketState() {
 std::expected<std::unique_ptr<GameUi>, std::string>
 GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFormat, const vfs::FileSystem& fs,
                core::CVarRegistry& cvars, const net::CharacterInfo& character, ui::GameWorld* world,
-               core::FunctionRef<void()> loadVariables) {
+               core::FunctionRef<void()> loadVariables, ui::AddOnFiles addOnFiles) {
     int pixelWidth = 0;
     int pixelHeight = 0;
     SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
@@ -2129,6 +2129,7 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
                                                    .screenHeight = kUiHeight,
                                                    .pixelHeight = height,
                                                    .cvars = &cvars,
+                                                   .addOnFiles = std::move(addOnFiles),
                                                });
     if (!interface) {
         return std::unexpected(interface.error());
@@ -2232,6 +2233,10 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk
 }
 
 GameUi::~GameUi() {
+    // orig: CGGameUI_Shutdown 0x00528F00, at logout and at quit: the add-ons' saved variables and AddOns.txt.
+    if (m_ui) {
+        m_ui->saveAddOns();
+    }
     if (m_textInput) {
         SDL_StopTextInput(m_window);
     }

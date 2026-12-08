@@ -229,6 +229,12 @@ int luaInput(lua_State* L) {
     return 0;
 }
 
+int luaAddOns(lua_State* L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    actions(L).addOns = lua_toboolean(L, 1) != 0;
+    return 0;
+}
+
 int luaQuit(lua_State* L) {
     actions(L).quit = true;
     return 0;
@@ -251,7 +257,7 @@ void countHook(lua_State* L, lua_Debug* /*ar*/) {
 
 void registerFunctions(lua_State* L, TestScript::State* s) {
     using P = TestScript::Press;
-    const std::array<std::pair<const char*, lua_CFunction>, 33> functions{
+    const std::array<std::pair<const char*, lua_CFunction>, 34> functions{
         {
             {"sleep", luaSleep},
             {"time", luaTime},
@@ -284,6 +290,7 @@ void registerFunctions(lua_State* L, TestScript::State* s) {
             {"quit", luaQuit},
             {"login", luaLogin},
             {"input", luaInput},
+            {"addons", luaAddOns},
             {"wait_frames", luaWaitFrames},
             {"frame", luaFrame},
         },

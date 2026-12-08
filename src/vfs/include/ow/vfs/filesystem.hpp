@@ -46,11 +46,16 @@ public:
     std::size_t mountClient(const std::filesystem::path& clientDir, std::string_view locale = "enUS");
 
     [[nodiscard]] bool exists(std::string_view path) const;
-    // A loose file of the mounted client: `path` under Data/<locale>/, then Data/, each part of it matched
-    // case-insensitively (the client runs on Windows). The client keeps files there that no archive has
-    // (Data/enUS/tos.html, eula.html, Credits*.html: SimpleHTML's file=). nullopt before mountClient.
+    // A loose file of the mounted client: `path` under Data/<locale>/, then Data/, then the client's directory, each
+    // part of it matched case-insensitively (the client runs on Windows). The client keeps files there that no
+    // archive has (Data/enUS/tos.html, eula.html, Credits*.html: SimpleHTML's file=; Interface/AddOns/*: the
+    // add-ons a player installed). nullopt before mountClient.
     [[nodiscard]] std::optional<std::vector<std::uint8_t>> readLoose(std::string_view path) const;
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, ReadError> read(std::string_view path) const;
+    // The entries of a loose directory (`directory` found as readLoose finds a file) under each loose root in
+    // turn, with whether each is a directory; a name two roots have is reported twice. Nothing before mountClient.
+    void listLoose(std::string_view directory,
+                   core::FunctionRef<void(std::string_view name, bool isDirectory)> fn) const;
 
     // Reads (and decompresses) `path` now, typically on a loader thread, and keeps the bytes until
     // the next read() of the same path takes them. The cache is bounded (kPrefetchBudget, oldest
@@ -89,7 +94,7 @@ private:
     std::vector<std::unique_ptr<Archive>> m_archives; // index 0 = lowest priority
     std::unique_ptr<Index> m_index;                   // built lazily; reset by mount()
     std::unique_ptr<Prefetch> m_prefetch;
-    std::vector<std::filesystem::path> m_looseRoots; // mountClient: Data/<locale>, Data
+    std::vector<std::filesystem::path> m_looseRoots; // mountClient: Data/<locale>, Data, the client directory
 };
 
 // The archive names, relative to Data/, in mount order (lowest priority first)

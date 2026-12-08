@@ -172,6 +172,14 @@ public:
     // session, and what tests build from a fake one). `timeout` bounds the blocking steps below.
     static std::unique_ptr<Session> overTransport(std::unique_ptr<Transport> transport,
                                                   std::chrono::milliseconds timeout, Clock clock = {});
+    // The account logged in with and the realm's name (Logon::connectTo sets them; empty for a test's session):
+    // where the client keeps the account's and the character's WTF files (WTF\Account\<account>\<realm>\...).
+    void setIdentity(std::string account, std::string realm) {
+        m_accountName = std::move(account);
+        m_realmName = std::move(realm);
+    }
+    [[nodiscard]] const std::string& accountName() const { return m_accountName; }
+    [[nodiscard]] const std::string& realmName() const { return m_realmName; }
     // Character select only (before enterWorld).
     std::expected<std::vector<net::CharacterInfo>, std::string> characters();
     std::expected<void, std::string> createCharacter(const net::NewCharacter& character);
@@ -1337,6 +1345,7 @@ private:
     std::optional<std::uint32_t> m_equipmentSetUse; // 0x00C1E956 (pending) and 0x00C1E958 (the set's index)
     std::vector<EquipmentSwapResult> m_swapResults;
     std::uint32_t m_accountDataAsked = 0;
+    std::string m_accountName, m_realmName; // setIdentity
     struct ConfigCache {
         bool known = false;
         std::string text;                   // the server's copy (or what we last sent it)
