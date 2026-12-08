@@ -18,6 +18,7 @@
 #include "ow/ui/script_vm.hpp"
 #include "ow/ui/trainer_frame.hpp"
 #include "ow/ui/widget.hpp"
+#include "ow/ui/friends_api.hpp"
 
 #include <array>
 #include <cstdint>
@@ -437,6 +438,8 @@ public:
         /// quest_log.hpp), kept in step with `world` by the host.
         QuestFrame quest;
         QuestLog questLog;
+        /// The friends state FriendsFrame reads (friends_api.hpp), kept in step with the game session.
+        FriendsState friends;
         /// The vendor window MerchantFrame reads and the trainer Blizzard_TrainerUI reads (merchant_frame.hpp,
         /// trainer_frame.hpp), kept in step with `world` by the host.
         MerchantFrame merchant;
@@ -513,6 +516,8 @@ private:
     void registerOptionsApi();
     /// The character screen's functions (orig: the table at 0x00AC4378 and EnterWorld & co in 0x00AC3E00).
     void registerGlueCharacterApi();
+    /// The friends list API (T-0619).
+    void registerFriendsApi();
     FrameScript(ScriptVm& vm, FrameRegistry& registry) : m_vm(vm), m_registry(registry) {}
     void installMethods();
 

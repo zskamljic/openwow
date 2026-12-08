@@ -25,6 +25,7 @@
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/ui/combat_log.hpp"
+#include "ow/ui/friends_api.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/unit_names.hpp"
 
@@ -2171,9 +2172,14 @@ void FrameScript::registerGameApi() {
     registerTalentApi();
     registerVehicleApi();
     registerStatApi();
+    registerFriendsApi();
     registerChatApi();
     registerMovementApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
+}
+
+void FrameScript::registerFriendsApi() {
+    ::ow::ui::registerFriendsApi(state(), environment().friends);
 }
 
 } // namespace ow::ui
