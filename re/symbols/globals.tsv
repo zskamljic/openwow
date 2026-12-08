@@ -876,6 +876,8 @@ address	name	status	type	notes
 0x00CDFBD0	g_liquidDepthTable1	understood	float[256]	min(1, i/255), built by 0x79E3C0 (T-0098)
 0x00CE049D	g_terrainSpecular	named	uint8_t	terrain specular enabled (_s.blp textures, specular shader variants); written by 0x007BD8A0 (T-0103)
 0x00CE48D0	g_terrainTiles	understood	void*[64*64]	tile grid indexed ((u2>>4)&0x3F)*64+((u1>>4)&0x3F); Terrain_AreaAt 0x007A0490 skips a null tile or one with flags +0x70 set. Live slot 2654 -> 0x15D06118 at (-4938,669); T-0558
+0x00D1C4CC	g_detailDoodadBatchMaxIndices	understood	uint32_t	T-0555: per-batch index limit min(groundEffectDensity*64, 0x1000), set by 0x007B2A80, read by 0x007B31E0; docs/re/detail-doodads.md
+0x00D1C4D0	g_detailDoodadBatchMaxVertices	understood	uint32_t	T-0555: per-batch vertex limit min(groundEffectDensity*64, 0x1000), set by 0x007B2A80, read by 0x007B31E0; docs/re/detail-doodads.md
 0x00D250A0	g_terrainVsConstants	named	float[37][4]	terrain vertex-shader constants uploaded each frame (0x25 registers): c0..c3 view, c4..c7 projection, c12 fog (z*x+y)^z, c24 light dir (view space), c25 ambient, c26 diffuse, c27 specular+exponent (T-0103)
 0x00D25430	g_chunkLiquidPool	named	void*	object pool "WCHUNKLIQUID" (0x444-byte CChunkLiquid), created in CMap init 0x0079E7C0
 0x00D31990	g_liquidInteriorLight	named	CGxLight	interior liquid's light, built once by 0x7D4F40: directional (0,0,-1), diffuse (1,1,1) (T-0121)

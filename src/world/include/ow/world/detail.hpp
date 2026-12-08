@@ -9,6 +9,7 @@
 
 #include "ow/core/random.hpp"
 #include "ow/formats/adt.hpp"
+#include "ow/formats/m2.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
 #include "ow/world/camera.hpp"
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -78,12 +80,46 @@ struct DetailPlacement {
     float scale = 1.0f;
     glm::vec3 normal{0.0f, 0.0f, 1.0f};                    // of the terrain triangle; lights the doodad
     std::array<std::uint8_t, 4> color{255, 255, 255, 255}; // RGB from MCCV; A = 0 in shadow, 255 lit
+    std::uint16_t triangle = 0; // (cellX + cellY * 8) * 4 + the cell's triangle (0 left, 1 top, 2 bottom, 3 right)
 };
 
 // The client's generator, bit for bit given the original random table. `density` is the
 // groundEffectDensity CVar (number of cells sampled; the client clamps it to 16..256).
 void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effects, std::uint32_t density,
                            const core::RandomTable& table, std::vector<DetailPlacement>& out);
+
+// What CDetailDoodad_AddInstance needs of a detail model to batch its instances.
+struct DetailBatchModel {
+    std::uint32_t texture = 0;     // the model's first texture: instances batch by it (0 = none)
+    std::uint32_t vertexCount = 0; // skin vertex count: vertices one instance adds to its batch
+    std::uint32_t indexCount = 0;  // skin index count
+    bool terrainAligned = false;   // GroundEffectDoodad flags & 1
+};
+
+// One placement as the client draws it: its batch (kDropped when all four were taken) and the model-to-chunk
+// transform, scale included (a model vertex v lands at `transform * v + position`).
+struct DetailInstance {
+    static constexpr std::uint8_t kDropped = 0xff;
+    std::uint8_t batch = kDropped;
+    std::uint32_t source = 0; // the placement whose rotation `transform` took (itself unless a cached matrix)
+    glm::mat3 transform{1.0f};
+};
+
+// A loaded detail model's batching inputs. `textureKeys` gives each distinct (case-folded) texture path a key from 1;
+// the client compares texture handles, one per distinct file.
+DetailBatchModel detailBatchModel(const formats::M2Model& m2, const formats::M2Skin& skin, std::uint32_t doodadFlags,
+                                  std::unordered_map<std::string, std::uint32_t>& textureKeys);
+
+// The terrain-aligned orientation (GroundEffectDoodad flags & 1) for a triangle normal and rotation, unscaled.
+glm::mat3 detailTerrainMatrix(glm::vec3 normal, float rotation);
+
+// Batches one chunk's placements (in generator order) as the client's AddInstance does and builds each one's
+// transform as its BuildVertices does, including the terrain-matrix cache. `models` maps doodad ids; placements
+// whose id is missing are dropped. `density` is groundEffectDensity (the batch capacity is density * 64, at
+// most 4096).
+void layoutDetailDoodads(std::span<const DetailPlacement> placements,
+                         const std::unordered_map<std::uint32_t, DetailBatchModel>& models, std::uint32_t density,
+                         std::vector<DetailInstance>& out);
 
 class DetailDoodadRenderer {
 public:
@@ -118,7 +154,8 @@ private:
         DetailChunk source;
         glm::dvec3 centre{0.0};
         std::vector<DetailPlacement> placements;
-        std::vector<std::uint32_t> buckets; // model bucket per placement
+        std::vector<DetailInstance> instances; // per placement
+        std::vector<std::uint32_t> buckets;    // model bucket per placement; ~0u = not drawn
         bool generated = false;
     };
     const Model* model(std::uint32_t doodadId, gx::Uploader& uploader);
@@ -138,16 +175,18 @@ private:
     vk::raii::PipelineLayout m_layout{nullptr};
     vk::raii::Pipeline m_pipeline{nullptr};
     std::unordered_map<std::uint32_t, std::unique_ptr<Model>> m_models; // by doodad id; nullptr = failed
+    std::unordered_map<std::uint32_t, DetailBatchModel> m_batchModels;  // by doodad id, the loaded ones
+    std::unordered_map<std::string, std::uint32_t> m_textureKeys;       // lower-case texture path -> batch key (1..)
     std::vector<Chunk> m_chunks;
 
     // Per-instance vertex data (binding 1); mirrors the inputs of detail.vert.
     struct InstanceData {
-        glm::vec3 position; // camera-relative
-        float rotation;
+        glm::vec3 position;  // camera-relative
+        glm::mat3 transform; // DetailInstance::transform
         glm::vec3 normal;
-        float scale;
         std::array<std::uint8_t, 4> color; // RGBA, A = lit (255) or shadowed (0)
     };
+    static_assert(sizeof(InstanceData) == 64);
     std::vector<std::vector<InstanceData>> m_buckets; // per model, reused every frame
     std::vector<const Model*> m_bucketModels;
     std::array<gx::Buffer, gx::Renderer::kFramesInFlight> m_instanceBuffers;

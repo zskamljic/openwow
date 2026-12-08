@@ -1,6 +1,7 @@
 #include "ow/world/detail.hpp"
 
 #include "ow/core/log.hpp"
+#include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
 #include "ow/formats/m2.hpp"
@@ -235,6 +236,7 @@ std::optional<DetailPlacement> placeInCell(const DetailChunk& chunk, const Groun
     DetailPlacement placement;
     placement.doodadId = id;
     placement.normal = normal;
+    placement.triangle = static_cast<std::uint16_t>((x + y * 8) * 4 + static_cast<std::uint32_t>(tri));
     const auto doodadIt = effects.doodads.find(id);
     const bool tinted = doodadIt == effects.doodads.end() || (doodadIt->second.flags & 2) == 0;
     if (tinted && chunk.vertexColors) {
@@ -304,6 +306,105 @@ void generateDetailDoodads(const DetailChunk& chunk, const GroundEffects& effect
     }
 }
 
+// The batch key is the handle of the model's first texture: the loaded callback 0x007B1B10 sets it from textures[0]'s
+// name. The counts are the skin's (0x007B31E0 reads skin +4 and +0xC).
+DetailBatchModel detailBatchModel(const formats::M2Model& m2, const formats::M2Skin& skin, std::uint32_t doodadFlags,
+                                  std::unordered_map<std::string, std::uint32_t>& textureKeys) {
+    std::uint32_t texture = 0;
+    if (!m2.textures.empty() && m2.textures[0].type == 0) {
+        const auto next = static_cast<std::uint32_t>(textureKeys.size() + 1);
+        texture = textureKeys.try_emplace(core::toLowerAscii(m2.textures[0].filename), next).first->second;
+    }
+    return {
+        .texture = texture,
+        .vertexCount = static_cast<std::uint32_t>(skin.vertices.size()),
+        .indexCount = static_cast<std::uint32_t>(skin.indices.size()),
+        .terrainAligned = (doodadFlags & 1) != 0,
+    };
+}
+
+// orig: CDetailDoodad_BuildVertices @ 0x007B1B50 builds the basis, CDetailDoodad_BuildTerrainMatrix @ 0x007B1000
+// folds in the rotation (docs/re/detail-doodads.md)
+glm::mat3 detailTerrainMatrix(glm::vec3 n, float rotation) {
+    // t = n x (1, 0, 0), normalised; the client's x term is a 0.0 constant (0x009E418C) times the factor.
+    const float f = 1.0f / std::sqrt((n.z * n.z) + (n.y * n.y));
+    const glm::vec3 t(0.0f * f, n.z * f, -n.y * f);
+    const glm::vec3 b((n.y * t.z) - (n.z * t.y), (n.z * t.x) - (n.x * t.z), (n.x * t.y) - (n.y * t.x)); // n x t
+    // The helper's own "normal" argument is a constant (0, 0, 1) in the caller, so its z term is 1 and the
+    // rotation acts in the (b, t) plane. (b, t, n) is left-handed: on flat ground this is the plain rotation
+    // mirrored in x, as in the client.
+    const float c = std::cos(rotation);
+    const float s = std::sin(rotation);
+    return {(s * t) + (c * b), (c * t) - (s * b), n}; // columns: where model x, y and z go
+}
+
+// orig: CDetailDoodad_AddInstance @ 0x007B31E0 (batching) and CDetailDoodad_BuildVertices @ 0x007B1B50 (transform)
+void layoutDetailDoodads(std::span<const DetailPlacement> placements,
+                         const std::unordered_map<std::uint32_t, DetailBatchModel>& models, std::uint32_t density,
+                         std::vector<DetailInstance>& out) {
+    out.assign(placements.size(), DetailInstance{});
+    // 0x007B2A80: both per-batch limits are groundEffectDensity * 64, capped at 0x1000.
+    const std::uint32_t capacity = std::min(density * 64u, 0x1000u);
+    struct Batch {
+        std::uint32_t texture = 0; // 0 = free, as in the client (a model without a texture shares free batches)
+        std::uint32_t vertices = 0, indices = 0;
+        // BuildVertices' terrain-matrix cache, rebuilt per batch: four triangles of one cell.
+        std::uint16_t group = 0xffff;
+        std::uint8_t valid = 0;
+        std::array<glm::mat3, 4> matrices{};
+        std::array<std::uint32_t, 4> sources{};
+    };
+    std::array<Batch, 4> batches{};
+    for (std::size_t i = 0; i < placements.size(); ++i) {
+        const auto& p = placements[i];
+        const auto it = models.find(p.doodadId);
+        if (it == models.end()) {
+            continue;
+        }
+        const auto& m = it->second;
+        // The first batch of this texture with room for the whole model, else the first free one, else none.
+        const auto fits = [&](const Batch& b) {
+            return b.texture == m.texture && b.vertices + m.vertexCount < capacity &&
+                   b.indices + m.indexCount < capacity;
+        };
+        auto* bi = std::ranges::find_if(batches, fits);
+        if (bi == batches.end()) {
+            bi = std::ranges::find_if(batches, [](const Batch& b) { return b.texture == 0; });
+            if (bi == batches.end()) {
+                continue; // all four taken: the client drops the instance
+            }
+            bi->texture = m.texture;
+        }
+        bi->vertices += m.vertexCount;
+        bi->indices += m.indexCount;
+        auto& inst = out[i];
+        inst.batch = static_cast<std::uint8_t>(bi - batches.begin());
+        inst.source = static_cast<std::uint32_t>(i);
+        if (!m.terrainAligned) {
+            const float c = std::cos(p.rotation);
+            const float s = std::sin(p.rotation);
+            inst.transform =
+                glm::mat3(glm::vec3(c, s, 0.0f), glm::vec3(-s, c, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f)) * p.scale;
+            continue;
+        }
+        // The cache is keyed by cell (tri & 0xfc) and triangle (tri & 3); a hit reuses the matrix of the first
+        // instance on that triangle, its rotation included. Only aligned instances move the cell key.
+        const auto group = static_cast<std::uint16_t>(p.triangle & 0xfc);
+        if (group != bi->group) {
+            bi->group = group;
+            bi->valid = 0;
+        }
+        const auto slot = static_cast<std::uint32_t>(p.triangle & 3);
+        if ((bi->valid & (1u << slot)) == 0) {
+            bi->matrices[slot] = detailTerrainMatrix(p.normal, p.rotation);
+            bi->sources[slot] = static_cast<std::uint32_t>(i);
+            bi->valid = static_cast<std::uint8_t>(bi->valid | (1u << slot));
+        }
+        inst.transform = bi->matrices[slot] * p.scale;
+        inst.source = bi->sources[slot];
+    }
+}
+
 // --- Renderer --------------------------------------------------------------------------
 
 struct DetailDoodadRenderer::Model {
@@ -364,17 +465,36 @@ DetailDoodadRenderer::DetailDoodadRenderer(const gx::Device& device, const vfs::
         vk::VertexInputAttributeDescription{
             .location = 2,
             .binding = 1,
-            .format = vk::Format::eR32G32B32A32Sfloat,
+            .format = vk::Format::eR32G32B32Sfloat,
             .offset = offsetof(InstanceData, position),
         },
+        // The mat3 takes three locations, one per column.
         vk::VertexInputAttributeDescription{
             .location = 3,
             .binding = 1,
-            .format = vk::Format::eR32G32B32A32Sfloat,
-            .offset = offsetof(InstanceData, normal),
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(InstanceData, transform),
         },
         vk::VertexInputAttributeDescription{
             .location = 4,
+            .binding = 1,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(InstanceData, transform) + sizeof(glm::vec3),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 5,
+            .binding = 1,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(InstanceData, transform) + (2 * sizeof(glm::vec3)),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 6,
+            .binding = 1,
+            .format = vk::Format::eR32G32B32Sfloat,
+            .offset = offsetof(InstanceData, normal),
+        },
+        vk::VertexInputAttributeDescription{
+            .location = 7,
             .binding = 1,
             .format = vk::Format::eR8G8B8A8Unorm,
             .offset = offsetof(InstanceData, color),
@@ -464,6 +584,7 @@ const DetailDoodadRenderer::Model* DetailDoodadRenderer::model(std::uint32_t doo
     }
     model->vertices = std::move(mesh->vertices);
     model->indices = std::move(mesh->indices);
+    m_batchModels[doodadId] = detailBatchModel(*m2, *skin, doodad->second.flags, m_textureKeys);
     model->bucket = static_cast<std::uint32_t>(m_bucketModels.size());
     m_bucketModels.push_back(model.get());
     m_buckets.emplace_back();
@@ -513,16 +634,20 @@ std::size_t DetailDoodadRenderer::gatherChunk(Chunk& chunk, const Camera& camera
         if (chunk.generated && distance > m_distance * 1.5) { // keep memory bounded while flying
             chunk.generated = false;
             chunk.placements = {};
+            chunk.instances = {};
             chunk.buckets = {};
         }
         return 0;
     }
     if (!chunk.generated) {
         generateDetailDoodads(chunk.source, m_effects, m_density, m_table, chunk.placements);
+        layoutDetailDoodads(chunk.placements, m_batchModels, m_density, chunk.instances);
         chunk.buckets.clear();
-        for (const auto& p : chunk.placements) {
-            const auto it = m_models.find(p.doodadId);
-            chunk.buckets.push_back(it != m_models.end() && it->second ? it->second->bucket : ~0u);
+        for (std::size_t i = 0; i < chunk.placements.size(); ++i) {
+            const auto it = m_models.find(chunk.placements[i].doodadId);
+            const bool drawn =
+                it != m_models.end() && it->second && chunk.instances[i].batch != DetailInstance::kDropped;
+            chunk.buckets.push_back(drawn ? it->second->bucket : ~0u);
         }
         chunk.generated = true;
     }
@@ -535,9 +660,8 @@ std::size_t DetailDoodadRenderer::gatherChunk(Chunk& chunk, const Camera& camera
         const auto& p = chunk.placements[i];
         m_buckets[chunk.buckets[i]].push_back({
             .position = offset + p.position,
-            .rotation = p.rotation,
+            .transform = chunk.instances[i].transform,
             .normal = p.normal,
-            .scale = p.scale,
             .color = p.color,
         });
         ++added;

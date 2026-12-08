@@ -70,16 +70,53 @@ The ARB programs in the MPQs are readable text.
   `groundEffectDist`. The alpha test reference is 0x80 (default at 0x00781048).
 - Models live in `World\NoDXT\Detail\`. The DBC names end in `.mdl`, and the matching files are `.m2`.
 
-### The `flags & 1` path (T-0046)
+### Batches (`CDetailDoodad_AddInstance` 0x7B31E0, T-0555)
 
-When DBC byte 8 bit 0 is set, the z-rotation is replaced by a terrain-aligned transform. Each instance carries
-the plane normal at +0x1c/+0x20/+0x24 and the terrain triangle index at +2. The triangle index is split into
-`tri & 0xfc` (which shared normal group) and `tri & 3` (one of four cached 3×3 matrices). Changing the group
-invalidates all four. A cache miss builds a horizontal basis from the normal (normalised by
-`1/sqrt(n.z*n.z + n.y*n.y)`, with the constant at 0x009E418C), then calls a helper at 0x007B1000 to fold in the
-instance's rotation and a z-scale term `(1-cos)*n.z*n.z + cos`. Every model vertex is transformed by that matrix
-instead of the simple z-rotation. This changes the doodad's orientation on steep ground, not its placement;
-our `detail.vert` still uses the plain rotation, so this remains a rendering gap, not a generator one.
+Each chunk has four batches. An instance goes to the first batch that has its model's texture handle and room for
+the whole model: `vertices + V < cap` and `indices + I < cap`, where V and I are the skin's vertex and index counts
+(skin +4, +0xC) and `cap = min(groundEffectDensity * 64, 0x1000)` (0x007B2A80, globals 0x00D1C4D0/0x00D1C4CC).
+Failing that, it takes the first batch whose texture is still 0; when all four are taken, **the instance is
+dropped**. The texture handle (doodad +8) is loaded from the M2's `textures[0]` filename by the model's loaded
+callback 0x007B1B10. At density 64 the cap binds: the Desolace capture filled all four batches of every chunk
+with ~136 instances (about 30-vertex models), so a chunk draws about 450 of its ~510 placements.
+Ours: `layoutDetailDoodads`, with `detailBatchModel` for the model inputs.
+
+### The `flags & 1` path (`CDetailDoodad_BuildVertices` 0x7B1B50, T-0046, T-0555)
+
+With `GroundEffectDoodad` byte 8 bit 0 set, the plain z rotation is replaced by a terrain-aligned matrix built
+from the instance's triangle normal n (+0x1c) and rotation r (+0x14):
+
+- `t = (0, n.z, -n.y) / sqrt(n.z² + n.y²)`, which is n × (1,0,0) normalised. The x term is a 0.0 constant
+  (0x009E418C) times the same factor.
+- `b = n × t`, and the basis rows are (b, t, n). This basis is **left-handed**.
+- `CDetailDoodad_BuildTerrainMatrix` 0x7B1000 is `__stdcall` (`RET 0x14`). Its fifth argument is a constant up
+  vector (0, 0, 1), so its z term `(1-c)·up.z² + c` is 1. Its result rows are `c·b + s·t`, `c·t − s·b` and `n`.
+- A model vertex v lands at `(v.x·row0 + v.y·row1 + v.z·row2) · scale + position`. The lighting normal is still
+  the triangle's.
+- On flat ground this is the plain rotation mirrored in x: `(−c·x + s·y, s·x + c·y, z)`. Detail doodads draw
+  without culling, so the mirror shows only as handedness.
+
+**Cache.** BuildVertices runs once per batch, and at its start it clears a cache of four matrices. The
+`tri` argument is `(cellX + cellY·8)·4 + t`, where t is the cell's triangle (0 left, 1 top, 2 bottom, 3 right).
+`tri & 0xfc` is the cell key: when an aligned instance has a different cell, all four slots are cleared. Slot
+`tri & 3` is built on a miss and then **reused**, together with the rotation of the instance that filled it, by
+every later aligned instance on that triangle until the cell key changes. Unaligned instances leave the cache
+alone. So most aligned doodads on one triangle of a batch share one orientation; only their scale differs.
+
+Ours: `detailTerrainMatrix` builds the matrix and `layoutDetailDoodads` simulates the cache. They run once per
+chunk, and each instance carries its 3×3 transform (scale included) to `detail.vert`.
+
+**Verification (T-0555).** `OW_TRACE_DETAIL=1` (see docs/re/hook.md, group `detail`), stock Wow.exe, Owbot
+teleported to Desolace, density 64. The capture had 5247 AddInstance calls, 44 batch builds and 40
+BuildTerrainMatrix calls:
+- All 40 output matrices matched `detailTerrainMatrix` within 7e-8, and their bases within 3e-8.
+- Three chunks are embedded in `tests/detail_test.cpp`: 27_33 (13,1), 27_32 (13,15) and 27_33 (12,2). Their
+  batch counts and per-batch miss rotation sequences match `layoutDetailDoodads` exactly.
+
+Flagged rows: 367–369 and 590–594 (`DslBon*`, Desolace bones), 666, 681–687, 694–695, 698–707 and 795–798
+(Zul'Drak, Grizzly Hills, Crystalsong and Ruby Sanctum clutter).
+
+Not modelled: a model the client fails to load. Ours drops its instances (they need no batch room).
 
 ## Status
 
@@ -89,6 +126,5 @@ our `detail.vert` still uses the plain rotation, so this remains a rendering gap
   `CDetailDoodad_AddInstance` calls at density 64 in ten Elwynn 32_48 chunks (514/776 through 518/779).
   All 3945 matched `generateDetailDoodads` in id, position, rotation, scale, normal and colour. The first
   16 calls in chunk 515/778 are embedded in `tests/detail_test.cpp`; no generator change was needed.
-- Doodads with `GroundEffectDoodad.flags & 1` take the terrain-aligned vertex path described above.
-  That path is reverse-engineered but **not** reimplemented: it changes orientation, not placement,
-  and the per-instance comparison found no placement difference to fix.
+- Batching (including dropped instances) and the `flags & 1` orientation are reimplemented and verified against
+  the hooked original (T-0555, above).
