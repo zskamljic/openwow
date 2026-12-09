@@ -10,6 +10,7 @@
 /// for the units it watches (orig 0x00614190; docs/re/ui.md "Units").
 
 #include "ow/net/equipment_set.hpp"
+#include "ow/net/gm_ticket.hpp"
 #include "ow/net/gossip.hpp"
 #include "ow/net/group.hpp"
 #include "ow/net/logs.hpp"
@@ -610,9 +611,33 @@ public:
     enum class LogoutEvent : std::uint8_t { Camping, Quitting, Failed, Cancelled };
     [[nodiscard]] virtual std::vector<LogoutEvent> takeLogoutEvents() { return {}; }
     virtual void requestLogout(bool /*quit*/) {} // Logout(), Quit()
-    virtual void forceLogout() {}                // ForceLogout()
-    virtual void cancelLogout() {}               // CancelLogout()
-    virtual void forceQuit() {}                  // ForceQuit(): the client closes now
+
+    /// GM tickets and responses (help_api.cpp; docs/re/help.md): what the server's answers make the UI do, oldest
+    /// first; the two ids the client keeps (0x00C1E8D0 the open ticket, 0x00C1E8D4 a response waiting); the requests.
+    struct GmEvent {
+        enum class Kind : std::uint8_t { Error, UpdateTicket, UpdateGmStatus, SurveyDisplay, ResponseReceived };
+        Kind kind = Kind::UpdateTicket;
+        std::string error;                       ///< Error: the GlobalStrings key of a UI error
+        std::optional<net::GmTicketInfo> ticket; ///< UpdateTicket's arguments; none fires it without any
+        std::uint32_t status = 0;                ///< UpdateGmStatus
+        std::string text, response;              ///< ResponseReceived
+    };
+    [[nodiscard]] virtual std::vector<GmEvent> takeGmEvents() { return {}; }
+    [[nodiscard]] virtual std::uint32_t gmTicketId() const { return 0; }
+    [[nodiscard]] virtual std::uint32_t gmResponseId() const { return 0; }
+    virtual void requestGmTicket() {}
+    virtual void createGmTicket(std::string_view /*text*/, bool /*needResponse*/, bool /*needMoreHelp*/,
+                                std::span<const net::TicketChatLine> /*lines*/) {}
+    virtual void updateGmTicketText(std::string_view /*text*/) {}
+    virtual void deleteGmTicket() {}
+    virtual void resolveGmResponse() {}
+    virtual void requestGmStatus() {}
+    virtual void reportGmLag(std::int32_t /*type*/) {}
+    /// Stuck()'s spell (g_stuckSpell 0x00BE7D8C): the known spell whose first effect is STUCK; 0 for none.
+    [[nodiscard]] virtual std::uint32_t stuckSpell() const { return 0; }
+    virtual void forceLogout() {}  // ForceLogout()
+    virtual void cancelLogout() {} // CancelLogout()
+    virtual void forceQuit() {}    // ForceQuit(): the client closes now
     [[nodiscard]] virtual bool quitAsked() const { return false; }
 
     // --- gossip (T-0334): the menus the server sent, the npccache, and what the gossip functions send ----------

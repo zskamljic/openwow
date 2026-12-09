@@ -70,6 +70,7 @@ add_executable(ow_tests
     death_test.cpp
     mirror_timer_test.cpp
     logs_test.cpp
+    gm_ticket_test.cpp
     gossip_test.cpp
     group_test.cpp
     quest_dialog_test.cpp
@@ -123,6 +124,7 @@ add_executable(ow_tests
     ui_equipment_set_test.cpp
     ui_macro_test.cpp
     ui_chat_test.cpp
+    ui_help_test.cpp
     ui_log_lines_test.cpp
     ui_tooltip_test.cpp
     ui_draw_test.cpp

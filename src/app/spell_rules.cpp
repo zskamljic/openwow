@@ -1234,6 +1234,18 @@ std::uint32_t skinSpell(std::span<const std::uint32_t> known, const Spellbook& b
     return found;
 }
 
+// orig: g_stuckSpell 0x00BE7D8C as SpellBook_AddSpell @ 0x00542030 fills it (docs/re/help.md)
+std::uint32_t stuckSpell(std::span<const std::uint32_t> known, const Spellbook& book) {
+    std::uint32_t found = 0;
+    for (const std::uint32_t id : known) {
+        const auto* info = book.find(id);
+        if (info != nullptr && info->effect[0] == kEffectStuck) {
+            found = id;
+        }
+    }
+    return found;
+}
+
 int skinningValue(const SpellInfo& spell, int skill) {
     for (std::size_t e = 0; e < spell.effect.size(); ++e) {
         if (spell.effect[e] == kEffectSkinning) {

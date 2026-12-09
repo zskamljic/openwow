@@ -447,6 +447,7 @@ void Session::addGroupHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
 }
 
 void Session::addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
+    addGmTicketHandlers(handlers); // GM tickets (gm_ticket.cpp); 0x21B shares the chat notices' handler
     using namespace opcode;
     handlers.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
     handlers.emplace(SMSG_TEXT_EMOTE, &Session::onTextEmote);

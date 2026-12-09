@@ -5,6 +5,7 @@
 /// notices, UI_ERROR_MESSAGE), as the client builds them from the session's lines.
 
 #include "ow/core/function_ref.hpp"
+#include "ow/net/gm_ticket.hpp"
 #include "ow/ui/game_world.hpp"
 
 #include <glm/vec3.hpp>
@@ -89,7 +90,20 @@ public:
     std::vector<Event> lineEvents(const GameWorld& world, const ChatLineView& line,
                                   core::FunctionRef<std::string(std::string_view)> globalText);
 
+    /// The lines a GM ticket sends (orig: the ring 0x00B75A60, 60 lines, that 0x004FDD80 fills from each line of a
+    /// kind 0x004FB1A0 keeps): the ring's lines, oldest first, with their ages at `now` (time()). docs/re/help.md.
+    [[nodiscard]] std::vector<net::TicketChatLine> ticketChatLines(std::int64_t now) const;
+
 private:
+    void keepTicketLine(const GameWorld& world, const ChatLineView& line, std::uint8_t type, std::string_view text);
+
+    struct RingLine {
+        std::string text;    ///< +0x3C, the formatted line; empty for a slot never written
+        std::int64_t time{}; ///< +0x17B8, time()
+    };
+    static constexpr std::size_t kTicketRing = 60;
+    std::array<RingLine, kTicketRing> m_ring;
+    std::size_t m_ringNext = 0; ///< orig: 0x00BCEFF4, the slot the next line goes to
     std::uint32_t m_lineId = 0; ///< orig: 0x00BCF000, one more for every line
 };
 

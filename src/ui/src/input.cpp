@@ -391,23 +391,11 @@ void InputRouter::lineMove(Frame& edit, int direction, bool shift) {
     InputRouter::stepEditCursor(edit, best, shift);
 }
 
-// A history line into the box (orig: 0x00966580): when it differs from the text (case and all), the text goes and
-// the line goes in as typed (the numeric filter skipped, the length limits kept), the cursor after it. The client
-// then runs a handler of its own (0x009654E0, +0x3A8 of the box, not identified): not run here.
+// A history line into the box (orig: 0x00966580, FrameScript::replaceEditText), as typed.
 void InputRouter::recallHistoryLine(Frame& edit, std::optional<std::string_view> line) {
-    if (!line || *line == edit.text()) {
-        return;
+    if (line) {
+        m_script->replaceEditText(edit, *line, true);
     }
-    const bool had = !edit.text().empty();
-    edit.text().clear();
-    edit.edit.cursor = 0;
-    const bool numeric = std::exchange(edit.edit.numeric, false);
-    m_script->insertEditText(edit, *line, true);
-    edit.edit.numeric = numeric;
-    if (edit.text().empty() && had) {
-        m_script->editTextChanged(edit, true);
-    }
-    m_script->editCursorChanged(edit);
 }
 
 bool InputRouter::text(std::string_view typed) {

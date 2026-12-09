@@ -24,6 +24,7 @@
 #include "ow/net/combat.hpp"
 #include "ow/net/death.hpp"
 #include "ow/net/equipment_set.hpp"
+#include "ow/net/gm_ticket.hpp"
 #include "ow/net/gossip.hpp"
 #include "ow/net/group.hpp"
 #include "ow/net/inventory.hpp"
@@ -235,6 +236,29 @@ public:
     // 20 s countdown; we don't wait for that, and AzerothCore then keeps the character in the world
     // for a while after the connection closes (docs/re/server-quirks.md). True if it completed.
     bool logout(std::chrono::milliseconds wait = std::chrono::milliseconds(1500));
+
+    // GM tickets and responses (gm_ticket.cpp; docs/re/help.md): the two ids the client keeps (0x00C1E8D0 the open
+    // ticket, 0x00C1E8D4 a GM response waiting), the requests the help frame sends (the callers check what the client
+    // checks first) and what the server's answers make the UI do, oldest first.
+    struct GmEvent {
+        enum class Kind : std::uint8_t { Error, UpdateTicket, UpdateGmStatus, SurveyDisplay, ResponseReceived };
+        Kind kind = Kind::UpdateTicket;
+        std::string error;                       ///< Error: the GlobalStrings key, a UI error (kind 2)
+        std::optional<net::GmTicketInfo> ticket; ///< UpdateTicket: the ticket; none fires it without arguments
+        std::uint32_t status = 0;                ///< UpdateGmStatus
+        std::string text, response;              ///< ResponseReceived
+    };
+    [[nodiscard]] std::vector<GmEvent> takeGmEvents() { return std::exchange(m_gmEvents, {}); }
+    [[nodiscard]] std::uint32_t gmTicketId() const { return m_gmTicketId; }
+    [[nodiscard]] std::uint32_t gmResponseId() const { return m_gmResponseId; }
+    void requestGmTicket(); // GetGMTicket: CMSG_GMTICKET_GETTICKET (0x005ACBF0)
+    void createGmTicket(const net::Vec3& at, std::string_view text, bool needResponse, bool needMoreHelp,
+                        std::span<const net::TicketChatLine> lines);
+    void updateGmTicketText(std::string_view text);
+    void deleteGmTicket();
+    void resolveGmResponse();
+    void requestGmStatus();
+    void reportGmLag(std::int32_t type, const net::Vec3& at);
 
     // Logging out from the world as the client's ClientServices does (docs/protocol/logout.md). What the UI hears of
     // it, oldest first: the countdown started (PLAYER_CAMPING, or PLAYER_QUITING when quitting), the server refused
@@ -1294,6 +1318,15 @@ private:
     [[nodiscard]] net::MovementInfo moverInfo(std::uint32_t time);
     // Vehicles (vehicle.cpp, docs/re/vehicles.md).
     static void addVehicleHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addGmTicketHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    void onGmTicketResult(const net::WorldPacket& p, std::uint32_t now);
+    void onGmTicketGetTicket(const net::WorldPacket& p, std::uint32_t now);
+    void onGmTicketDeleteTicket(const net::WorldPacket& p, std::uint32_t now);
+    void onGmTicketSystemStatus(const net::WorldPacket& p, std::uint32_t now);
+    void onGmTicketStatusUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onGmResponseDbError(const net::WorldPacket& p, std::uint32_t now);
+    void onGmResponseReceived(const net::WorldPacket& p, std::uint32_t now);
+    void onGmResponseStatusUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onClientControlUpdate(const net::WorldPacket& p, std::uint32_t now);
     void onPlayerVehicleData(const net::WorldPacket& p, std::uint32_t now);
     void onExpectedRideVehicleAura(const net::WorldPacket& p, std::uint32_t now);
@@ -1491,6 +1524,9 @@ private:
     // orig: ClientServices +0x2F59 (a logout request is pending) and +0x2F58 (it is a Quit)
     bool m_logoutPending = false;
     bool m_logoutQuit = false;
+    std::vector<GmEvent> m_gmEvents;                // takeGmEvents
+    std::uint32_t m_gmTicketId = 0;                 // 0x00C1E8D0
+    std::uint32_t m_gmResponseId = 0;               // 0x00C1E8D4
     std::vector<LogoutEvent> m_logoutEvents;        // takeLogoutEvents
     std::optional<LogoutComplete> m_logoutComplete; // takeLogoutComplete
     std::string m_disconnectReason;

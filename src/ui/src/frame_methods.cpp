@@ -1813,14 +1813,16 @@ int hasFocus(lua_State* L) {
     lua::pushBoolean(L, static_cast<int>(owner(L).focus() == &frame));
     return 1;
 }
-// SetText on an edit box: the cursor goes to the end, then OnTextChanged with userInput false, as the
-// client fires it.
+// SetText on an edit box (orig: Script_SetText 0x00975E80): a string (or a number) else the usage error, then
+// 0x00966580 with userInput false. The same text runs no OnTextChanged: the help frame's empty ticket box gets
+// SetText("") at every UPDATE_TICKET, and its ScrollingEdit_OnTextChanged would read a cursorOffset no
+// OnCursorChanged has set yet (UIPanelTemplates.lua:365).
 int setEditText(lua_State* L) {
     Frame& frame = frameSelf(L);
-    frame.text() = (lua_isstring(L, 2) != 0) ? lua_tostring(L, 2) : "";
-    frame.edit.cursor = frame.text().size();
-    owner(L).editTextChanged(frame, false);
-    owner(L).editCursorChanged(frame);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, "Usage: {}:SetText(\"text\")", lua::displayName(frame));
+    }
+    owner(L).replaceEditText(frame, lua_tostring(L, 2), false);
     return 0;
 }
 int getEditText(lua_State* L) {

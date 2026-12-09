@@ -4,6 +4,7 @@ add_library(ow_ui STATIC
     src/action_api.cpp
     src/addons.cpp
     src/companion_api.cpp
+    src/help_api.cpp
     src/talent_api.cpp
     src/vehicle_api.cpp
     src/equipment_api.cpp

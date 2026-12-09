@@ -10,6 +10,7 @@
 #include "ow/ui/currency_list.hpp"
 #include "ow/ui/friends_api.hpp"
 #include "ow/ui/gossip_frame.hpp"
+#include "ow/ui/help_state.hpp"
 #include "ow/ui/input.hpp"
 #include "ow/ui/input_control.hpp"
 #include "ow/ui/inventory.hpp"
@@ -112,6 +113,7 @@ public:
     void registerActionApi();
     void registerEquipmentSetApi();
     void registerCompanionApi();
+    void registerHelpApi();
     void registerTalentApi();
     void registerVehicleApi();
     /// The character stats (stat_api.cpp, T-0348).
@@ -223,6 +225,10 @@ public:
     /// Inserts `text` at the edit box's cursor, as far as its letters, bytes and numeric= allow, and moves
     /// the cursor past it; editTextChanged when anything went in.
     void insertEditText(Frame& edit, std::string_view text, bool userInput);
+    /// Replaces an edit box's text (orig: CSimpleEditBox_SetTextFromHistory 0x00966580, behind SetText and the
+    /// history keys): the same text (case and all) does nothing; else the text goes and `text` goes in as typed (the
+    /// numeric filter skipped, the length limits kept), the cursor after it, OnTextChanged(userInput).
+    void replaceEditText(Frame& edit, std::string_view text, bool userInput);
     /// The caret moved (orig: CSimpleEditBox_FireCursorChanged @ 0x009627E0): runs OnCursorChanged with x,
     /// y, width and height in the box's UI units, after the client processes the caret-moved layer flag.
     void editCursorChanged(Frame& edit);
@@ -444,6 +450,8 @@ public:
         /// quest_log.hpp), kept in step with `world` by the host.
         QuestFrame quest;
         QuestLog questLog;
+        /// The help frame's knowledge-base loaders and GM ticket events (help_state.hpp).
+        HelpState help;
         /// The friends state FriendsFrame reads (friends_api.hpp), kept in step with the game session.
         FriendsState friends;
         /// The vendor window MerchantFrame reads and the trainer Blizzard_TrainerUI reads (merchant_frame.hpp,

@@ -12,6 +12,8 @@ GetAddOnInfo, GetNumAddOns, DisableAddOn, DisableAllAddOns and EnableAllAddOns w
 T-0617 added the Skills, currency and pet paper doll row (and GetCurrencyListInfo, GetCurrencyListSize and
 GetTimeToWellRested from the main menu bar's; docs/re/skills.md). SkillSortButton_OnClick/OnShow stay missing: FrameXML
 calls them from SkillFrame.xml's hidden SkillSortButton but defines them nowhere, in the original too.
+T-0623 added the Help, knowledge base row (docs/re/help.md); the KB answers as the client does when its HTTP
+servers cannot be reached.
 
 ## By panel (the tasks that implement them)
 

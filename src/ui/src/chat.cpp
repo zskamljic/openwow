@@ -500,6 +500,7 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
     } else if (line.origin == Origin::Formatted) {
         text = fillFormat(globalText(line.notice), line.noticeArgs);
     }
+    const std::uint8_t lineType = type; // Chat_AddLine's type, before the reader's whisper mapping
     if (type == kWhisperForeign) {
         type = kWhisper; // orig: the reader 0x0050BE70
     }
@@ -520,6 +521,7 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
         (type == kEmote || type == kMonsterEmote || type == kSystem || type == kRaidBossEmote) ? 0 : line.language;
     const ChannelArgs channel = channelArgs(world, line);
     const std::string guid = isPlayerGuid(line.sender) ? std::format("0x{:016X}", line.sender) : std::string{};
+    keepTicketLine(world, line, lineType, text);
     ++m_lineId;
     out.push_back({
         .name = event,
@@ -540,6 +542,39 @@ std::vector<ChatState::Event> ChatState::lineEvents(const GameWorld& world, cons
                 0.0,
             },
     });
+    return out;
+}
+
+// orig: 0x004FDD80, called by Chat_AddLine 0x00509DD0 just before the CHAT_MSG event, for the kinds 0x004FB1A0
+// keeps. The name and channel are the ones the line came with (Chat_AddLine's sender and channel arguments).
+void ChatState::keepTicketLine(const GameWorld& world, const ChatLineView& line, std::uint8_t type,
+                               std::string_view text) {
+    constexpr auto kKept = std::to_array<std::uint8_t>(
+        {1, 2, 3, 4, 5, 6, 7, 9, 0xA, 0xB, 0x11, 0x17, 0x18, 0x27, 0x28, 0x2C, 0x2D, 0x2F, 0x33, 0x35, 0x36, 0x37});
+    if (!std::ranges::contains(kKept, type)) {
+        return;
+    }
+    constexpr std::size_t kLineBuffer = 3000; // VsnprintfBuf into 3000 bytes: 2999 characters
+    std::string formatted =
+        std::format("Type: [{}], Channel: [{}], Player Name: [{}], Sender GUID: [{:016X}], Active player: [{:016X}], "
+                    "Text: [{}]",
+                    type, line.channelName, line.senderName, line.sender, world.player(), text);
+    if (formatted.size() >= kLineBuffer) {
+        formatted.resize(kLineBuffer - 1);
+    }
+    m_ring.at(m_ringNext) = {.text = std::move(formatted), .time = world.unixTime()};
+    m_ringNext = (m_ringNext + 1) % kTicketRing;
+}
+
+// orig: 0x005AC8F0's two walks over the ring: from the next slot (the oldest), the slots written.
+std::vector<net::TicketChatLine> ChatState::ticketChatLines(std::int64_t now) const {
+    std::vector<net::TicketChatLine> out;
+    for (std::size_t i = 0; i < kTicketRing; ++i) {
+        const auto& slot = m_ring.at((m_ringNext + i) % kTicketRing);
+        if (!slot.text.empty()) {
+            out.push_back({.text = slot.text, .age = static_cast<std::uint32_t>(now - slot.time)});
+        }
+    }
     return out;
 }
 

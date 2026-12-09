@@ -258,6 +258,9 @@ address	name	status	type	notes
 0x00ACD3BC	typeid_CGxMonitorMode	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxMonitorMode@@
 0x00ACD3DC	typeid_NTempest_C3iVector	named	class TypeDescriptor	RTTI type descriptor .?AVC3iVector@NTempest@@
 0x00ACD400	typeid_CGxFormat	named	struct TypeDescriptor	RTTI type descriptor .?AUCGxFormat@@
+0x00ACD538	g_kbSetupLoader	understood	KBLoader	the knowledge base setup loader; vtable 0x00A0D27C (+8 0x00552100 SETUP_LOAD_SUCCESS 0x1E6, +0xC 0x00552120 FAILURE 0x1E7); state +4 (0 idle, 1 loading, 2 loaded, 3..8 failed), queued +0x3C (T-0623, docs/re/help.md)
+0x00ACD5B0	g_kbQueryLoader	understood	KBLoader	the query loader; vtable 0x00A0D33C (0x1E8 / 0x1E9) (T-0623, docs/re/help.md)
+0x00ACD600	g_kbArticleLoader	understood	KBLoader	the article loader; vtable 0x00A0D7C8 (0x1EA / 0x1EB) (T-0623, docs/re/help.md)
 0x00ACDC7C	typeid_LFG_ROLE_CHECK_MEMBER_INFO	named	struct TypeDescriptor	RTTI type descriptor .?AULFG_ROLE_CHECK_MEMBER_INFO@@
 0x00ACDCA8	typeid_CGLookingForGroup_LFGEntryInfo	named	struct TypeDescriptor	RTTI type descriptor .?AULFGEntryInfo@CGLookingForGroup@@
 0x00ACDCD8	typeid_?AV?$TSExplicitList@ULFGListParty@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@ULFGListParty@@$0?CCCCCCCD@@@ (not demangled)
@@ -740,6 +743,8 @@ address	name	status	type	notes
 0x00B74370	g_spellTargetCircleRadius	understood	float	min(radius, 20) at a placeable point, else 0 (0x004F66C0, T-0259)
 0x00B74380	g_spellTargetCirclePoint	understood	C3Vector	The point under the mouse while a spell waits for a place (0x004F66C0, T-0259)
 0x00B746E8	g_chatTypes	understood	ChatTypeInfo[72]	the live type table: 62 types then CHANNEL1..10 (CHANNEL's colour); GetChatTypeIndex (T-0329)
+0x00B75A60	g_ticketChatRing	understood	TicketChatLine[60]	0x17C0 each, filled by 0x004FDD80, sent by 0x005AC8F0 (T-0623, docs/re/help.md)
+0x00BCEFF4	g_ticketChatRingNext	understood	int	next slot of 0x00B75A60, wraps at 60 (T-0623, docs/re/help.md)
 0x00BCF000	g_chatLineId	understood	int	the chat events' line id, one more per line (T-0329)
 0x00BCF090	g_channelCount	understood	uint	slots in the channel table, at most 10 (T-0329)
 0x00BCF094	g_channels	understood	Channel*	0xA8 each: +0 number, +4 name[0x80], +0x90 flags, +0x94 ChatChannels id, +0x98 instance, +0x9C inactive, +0xA0, +0xA4/+0xA5 (T-0329)
@@ -776,6 +781,7 @@ address	name	status	type	notes
 0x00BE5D6C	g_skinSpells	understood	uint32_t[4]	the known spell whose first effect is SKINNING (0x5F), by EffectMiscValue 0..3 (skinning, herbs, mining, engineering); written by SpellBook_AddSpell, zeroed by 0x0053FAD0 and SpellBook_Clear; read by 0x0053BCE0 (T-0369)
 0x00BE5D7C	g_skinPlayerSpell	named	uint32_t	the known spell whose first effect is 0x74 (Remove Insignia 22027): what 0x0053BCE0 gives for a player or a corpse (T-0369)
 0x00BE5D84	g_rangedAutoAttackSpell	named	uint32	the known spell with attribute bit 0x1000000 (SpellBook_AddSpell sets it, RemoveSpell/Clear reset): the auto shot or wand; click-to-move action 11's range (T-0372)
+0x00BE7D8C	g_stuckSpell	understood	uint32	the known spell with first effect 84 STUCK (SpellBook_AddSpell 0x00542030, cleared by 0x0053FAD0); cast by Script_Stuck 0x00510410 (T-0623, docs/re/help.md)
 0x00BE7D98	g_petSpellBook	named	uint32_t[0x400]	the pet's spellbook ids (0x0053B900 walks it) (T-0345)
 0x00BE8DC4	g_knownSpells	named	uint32_t[]	our known spells, a bit per spell id
 0x00BE8E28	g_shapeshiftFormCount	understood	uint32	the forms list count (GetNumShapeshiftForms) (T-0384, docs/re/action-bar.md "The forms bar")
@@ -783,6 +789,8 @@ address	name	status	type	notes
 0x00BE8E3C	g_dispelTypes	named	int*	dispel types the player can remove from a friend, count 0x00BE8E38 (SpellBook_AddSpell; 0x0053BDF0) (T-0345)
 0x00BE8E4C	g_summonEntries	named	int*	creature entries the player's spells summon, count 0x00BE8E48 (SpellBook_AddSpell; 0x0053D750) (T-0345)
 0x00BEA570	g_activeBattlefieldInstanceType	named	int32_t	Map.dbc InstanceType (+8) of the active battlefield (status 3 in 0x0054AE40); 4 = arena (IsActiveBattlefieldArena 0x00549AD0, no ghost screen effect in 0x004F88B0) (T-0407)
+0x00BEA7F8	g_kbLoaderQueue	understood	KBLoader*	the loaders with an HTTP request out, linked through +0x38; pumped by 0x00550A80 (T-0623, docs/re/help.md)
+0x00BEA804	g_kbMotd	understood	char*	KBSystem_GetMOTD; never written in Wow.exe (nil) (T-0623, docs/re/help.md)
 0x00BEAE20	g_macroList	understood	uint32[72]	the macro ids in list order: account 0..35, character 36..71, each sorted by name (0x00566240). T-0432
 0x00BEB1F4	g_stationeryCount	understood	uint32	Stationery.dbc row count, written by Mail_LoadStationery 0x00572210 (T-0520, docs/re/mail.md)
 0x00BEB1F8	g_stationeryInfo	understood	struct {uint32 itemEntry; uint32 unk; uint32 showFlag; uint64 ownedItemGuid;}*	0x18-byte MailStationeryInfo records in DBC order; itemEntry is row +4. Filled by 0x00572210, sorted by 0x0056FC80 and asked of the item cache by 0x00571530 (T-0520)
@@ -811,6 +819,8 @@ address	name	status	type	notes
 0x00C0DC90	g_trainerGreeting	reimpl	char[0x800]	GetTrainerGreetingText (T-0336)
 0x00C0E490	g_trainerGuid	reimpl	uint64	the open trainer; type 0x00C0E498 (T-0336)
 0x00C0E4BC	g_trainerRows	reimpl	TrainerRow**	0x38 each, count 0x00C0E4A0, visible 0x00C0E4A8; groups 0x00C0E4CC (0x28, count 0x00C0E4A4); filter 0x00C0E4AC, expanded 0x00C0E4B0, selection 0x00C0E49C (T-0336)
+0x00C1E8D0	g_gmTicketId	understood	uint32	the open GM ticket id (SMSG_GMTICKET_GETTICKET 6, SMSG_GMRESPONSE_RECEIVED) (T-0623, docs/re/help.md)
+0x00C1E8D4	g_gmResponseId	understood	uint32	a GM response waiting (SMSG_GMRESPONSE_RECEIVED); 0 when a ticket or response closes (T-0623, docs/re/help.md)
 0x00C23540	g_bagGuids	understood	uint64[11]	the bag items of containers 1..11 (0x005D6F20) (T-0332)
 0x00C23618	g_questLogHeaders	understood	int[25]	zoneOrSort sorted by name; count 0x00C23AD4 (T-0335)
 0x00C23680	g_questWatches	understood	struct[25] (0xC bytes)	quest, expiry, distance; count 0x00C23AE0 (T-0335)

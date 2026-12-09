@@ -340,6 +340,40 @@ TEST_CASE("ui input: OnCursorChanged reports the caret's place") {
     CHECK(errors(ui).empty());
 }
 
+// T-0623: SetText (0x00975E80 -> 0x00966580) runs nothing for the text the box has; anything but a string or a number
+// is the usage error. A focus change runs OnCursorChanged.
+TEST_CASE("ui input: SetText with the same text runs no OnTextChanged") {
+    UiFixture ui;
+    loadXml(ui, R"(<Ui>
+  <EditBox name="E"><Size x="100" y="20"/>)" +
+                    box(0, 0) + R"(
+    <Scripts>
+      <OnTextChanged>CHANGED = (CHANGED or 0) + 1</OnTextChanged>
+      <OnCursorChanged>MOVED = (MOVED or 0) + 1</OnCursorChanged>
+    </Scripts>
+    <FontString/>
+  </EditBox>
+</Ui>)");
+    REQUIRE(ui.vm.run("E:SetText('')", "t"));
+    CHECK(ui.global("CHANGED") == "<nil>");
+    CHECK(ui.global("MOVED") == "<nil>");
+    REQUIRE(ui.vm.run("E:SetText('abc') E:SetText('abc')", "t"));
+    CHECK(ui.global("CHANGED") == "1");
+    CHECK(ui.global("MOVED") == "1");
+    REQUIRE(ui.vm.run("E:SetText('')", "t"));
+    CHECK(ui.global("CHANGED") == "2");
+    CHECK(ui.global("MOVED") == "2");
+    // Taking and losing the focus moves the caret too (0x00965120, 0x009651F0: +0x2A4 |= 4).
+    REQUIRE(ui.vm.run("E:SetFocus()", "t"));
+    CHECK(ui.global("MOVED") == "3");
+    REQUIRE(ui.vm.run("E:ClearFocus()", "t"));
+    CHECK(ui.global("MOVED") == "4");
+    REQUIRE(ui.vm.run("E:SetText(12)", "t"));
+    CHECK(frame(ui, "E").text() == "12");
+    CHECK_FALSE(ui.vm.run("E:SetText(nil)", "t"));
+    CHECK(ui.vm.errors().back().find("Usage: E:SetText(\"text\")") != std::string::npos);
+}
+
 // T-0518: the login screen's cursor region is 4 x 16 units in the original (GetWidth/GetHeight on
 // AccountLoginAccountEdit); ours was one unit wide. The handler above reads the same width.
 TEST_CASE("ui input: the edit caret has the client's four-unit width") {

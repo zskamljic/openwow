@@ -4,6 +4,7 @@ add_library(ow_client STATIC
     src/equipment_sets.cpp
     src/group.cpp
     src/inventory.cpp
+    src/gm_ticket.cpp
     src/gossip.cpp
     src/merchant.cpp
     src/quest.cpp

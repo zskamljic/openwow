@@ -323,6 +323,11 @@ inline constexpr std::uint32_t kEffectSkinning = 0x5F;
 // effect that picks a held weapon for an oil or a weapon imbue (0x0080C790 and 0x005210D0, docs/re/spell-rules.md).
 inline constexpr std::uint32_t kEffectEnchantItemTemporary = 54;
 [[nodiscard]] std::uint32_t skinSpell(std::span<const std::uint32_t> known, const Spellbook& book, std::uint32_t kind);
+// Stuck() (docs/re/help.md): the spell it casts, the known spell whose first effect is STUCK (84; g_stuckSpell
+// 0x00BE7D8C, kept by SpellBook_AddSpell 0x00542030 and SpellBook_RemoveSpell 0x0053FAD0 as g_skinSpells is); the last
+// of `known`, 0 for none.
+inline constexpr std::uint32_t kEffectStuck = 84;
+[[nodiscard]] std::uint32_t stuckSpell(std::span<const std::uint32_t> known, const Spellbook& book);
 // The value the client compares with client::skinningSkillNeeded: that of the spell's first SKINNING effect for
 // `skill`; 0 without one. orig: 0x00731260.
 [[nodiscard]] int skinningValue(const SpellInfo& spell, int skill);

@@ -412,6 +412,48 @@ std::vector<ui::GameWorld::LogoutEvent> HudWorld::takeLogoutEvents() {
     }
     return out;
 }
+std::vector<ui::GameWorld::GmEvent> HudWorld::takeGmEvents() {
+    std::vector<GmEvent> out;
+    for (auto& e : m_session->takeGmEvents()) {
+        using From = client::Session::GmEvent::Kind;
+        using To = GmEvent::Kind;
+        To kind = To::UpdateTicket;
+        switch (e.kind) {
+        case From::Error: kind = To::Error; break;
+        case From::UpdateTicket: kind = To::UpdateTicket; break;
+        case From::UpdateGmStatus: kind = To::UpdateGmStatus; break;
+        case From::SurveyDisplay: kind = To::SurveyDisplay; break;
+        case From::ResponseReceived: kind = To::ResponseReceived; break;
+        }
+        out.push_back({
+            .kind = kind,
+            .error = std::move(e.error),
+            .ticket = std::move(e.ticket),
+            .status = e.status,
+            .text = std::move(e.text),
+            .response = std::move(e.response),
+        });
+    }
+    return out;
+}
+std::uint32_t HudWorld::gmTicketId() const { return m_session->gmTicketId(); }
+std::uint32_t HudWorld::gmResponseId() const { return m_session->gmResponseId(); }
+void HudWorld::requestGmTicket() { m_session->requestGmTicket(); }
+// The player's position (vtable +0x2C in 0x005AC8F0 and 0x005ACF30): where the hud last put us.
+void HudWorld::createGmTicket(std::string_view text, bool needResponse, bool needMoreHelp,
+                              std::span<const net::TicketChatLine> lines) {
+    m_session->createGmTicket(m_hud->selfPosition().value_or(net::Vec3{}), text, needResponse, needMoreHelp, lines);
+}
+void HudWorld::updateGmTicketText(std::string_view text) { m_session->updateGmTicketText(text); }
+void HudWorld::deleteGmTicket() { m_session->deleteGmTicket(); }
+void HudWorld::resolveGmResponse() { m_session->resolveGmResponse(); }
+void HudWorld::requestGmStatus() { m_session->requestGmStatus(); }
+void HudWorld::reportGmLag(std::int32_t type) {
+    m_session->reportGmLag(type, m_hud->selfPosition().value_or(net::Vec3{}));
+}
+std::uint32_t HudWorld::stuckSpell() const {
+    return app::stuckSpell(m_session->spells().known(), m_hud->spellBar().book());
+}
 std::vector<std::optional<net::GossipMessage>> HudWorld::takeGossip() { return m_session->takeGossip(); }
 ui::GameWorld::NpcTextLookup HudWorld::npcText(std::uint32_t id, std::uint64_t npc) {
     const auto found = m_session->npcText(id, npc);
@@ -2784,6 +2826,7 @@ void GameUi::fireWorldEvents() {
     const ui::QuestFrame::GlobalText text = [&script](std::string_view key) { return script.globalText(key); };
     fireAll(script, env.quest.sync(*m_world, env.gossip, env.questLog, subject, text), true);
     fireAll(script, env.questLog.sync(*m_world));
+    fireAll(script, env.help.sync(*m_world)); // GM tickets, the knowledge base (docs/re/help.md)
     // Vendors and trainers (T-0336).
     fireAll(script, env.merchant.sync(*m_world, env.gossip), true);
     const core::CVar* filter = env.cvars != nullptr ? env.cvars->find("serviceTypeFilter") : nullptr;

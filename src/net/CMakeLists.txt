@@ -14,6 +14,7 @@ add_library(ow_net STATIC
     src/login_state.cpp
     src/logs.cpp
     src/equipment_set.cpp
+    src/gm_ticket.cpp
     src/inventory.cpp
     src/gossip.cpp
     src/group.cpp

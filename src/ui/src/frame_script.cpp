@@ -724,6 +724,9 @@ void FrameScript::stepModels(float elapsed) {
     }
 }
 
+// orig: CSimpleEditBox_SetFocus 0x00965120 / CSimpleEditBox_ClearFocus 0x009651F0: after its focus script each box
+// sets the caret flag (+0x2A4 |= 4), so the next layer update runs its OnCursorChanged; ours run it at once. That is
+// what gives a scrolling edit box shown with the focus (HelpFrameOpenTicketEditBox) its cursorOffset before any text.
 void FrameScript::setFocus(Frame* edit) {
     if (m_focus == edit) {
         return;
@@ -731,6 +734,7 @@ void FrameScript::setFocus(Frame* edit) {
     if (Frame* old = std::exchange(m_focus, nullptr)) {
         updateEditLook(*old);
         run(*old, "OnEditFocusLost");
+        editCursorChanged(*old);
     }
     // OnEditFocusLost may have given the focus to another box already: that one keeps it.
     if (edit == nullptr || m_focus != nullptr) {
@@ -740,6 +744,7 @@ void FrameScript::setFocus(Frame* edit) {
     edit->edit.blink = 0.0f;
     updateEditLook(*edit);
     run(*edit, "OnEditFocusGained");
+    editCursorChanged(*edit);
 }
 
 void FrameScript::placeEditText(Frame& edit) const {
@@ -824,6 +829,25 @@ void FrameScript::insertEditText(Frame& edit, std::string_view text, bool userIn
         ++letters;
     }
     if (edit.text().size() != before) {
+        editTextChanged(edit, userInput);
+        editCursorChanged(edit);
+    }
+}
+
+// orig: 0x00966580. The client then runs a handler of its own (the function pointer at +0x3A8 of the box, not
+// identified): not run here.
+void FrameScript::replaceEditText(Frame& edit, std::string_view text, bool userInput) {
+    if (text == edit.text()) {
+        return;
+    }
+    const bool had = !edit.text().empty();
+    edit.text().clear();
+    edit.edit.cursor = 0;
+    const bool numeric = std::exchange(edit.edit.numeric, false);
+    insertEditText(edit, text, userInput); // OnTextChanged and OnCursorChanged when anything went in
+    edit.edit.numeric = numeric;
+    if (edit.text().empty() && had) {
+        // Emptied: the caret moved once (the client's layer update gives one OnCursorChanged however often it moved).
         editTextChanged(edit, userInput);
         editCursorChanged(edit);
     }

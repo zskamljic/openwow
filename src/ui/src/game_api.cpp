@@ -1997,7 +1997,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "CombatTextSetActiveUnit", .func = accept},              // orig: 0x0074D580
     {.name = "CreateWorldMapArrowFrame", .func = createWorldMapArrowFrame},
     {.name = "GetChannelDisplayInfo", .func = getChannelDisplayInfo},
-    {.name = "GetGMTicket", .func = accept},              // orig: 0x005AD070, asks the server; the answer is an event
     {.name = "GetNumArenaOpponents", .func = returnZero}, // orig: 0x0054A2C0
     {.name = "GetPlayerTradeMoney", .func = returnZero},  // orig: 0x00586780, no trade open
     {.name = "GetPossessInfo", .func = getPossessInfo},
@@ -2148,6 +2147,7 @@ void FrameScript::registerGameApi() {
     registerActionApi();
     registerEquipmentSetApi();
     registerCompanionApi();
+    registerHelpApi();
     registerTalentApi();
     registerVehicleApi();
     registerStatApi();

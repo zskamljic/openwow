@@ -847,7 +847,12 @@ runs. What it does, and where it comes from:
   TextInsets): the text sits in the box less its `<TextInsets>`, from the left; a password shows one `*` a
   character; the cursor is the box's OVERLAY texture, four units wide and the font's height (4 x 16 on the
   login screen, GetWidth/GetHeight on AccountLoginAccountEdit, T-0395/T-0518), after the text before it, blinking
-  half a second each way while it has the focus. SetText puts the cursor at the end and runs OnTextChanged(false).
+  half a second each way while it has the focus. SetText (Script_SetText 0x00975E80, a string or number, else
+  `Usage: %s:SetText("text")`) goes through CSimpleEditBox_SetTextFromHistory 0x00966580, as the history keys do:
+  text equal to the box's does nothing at all; otherwise the box empties, the text goes in with the cursor at its end
+  and OnTextChanged(false) runs (T-0623: HelpFrame's UPDATE_TICKET handler sets "" on a hidden empty box, and the
+  OnTextChanged it ran without this hit `cursorOffset` nil in UIPanelTemplates.lua:365). SetFocus 0x00965120 and
+  ClearFocus 0x009651F0 also set the caret flag below, so a box gaining or losing the focus runs OnCursorChanged.
   Moving the caret sets the layer flag `+0x2A4 & 4` (`FUN_00963350`, reached by `Script_SetCursorPosition`
   0x009769A0 and by every editing key); when the layer update 0x00967020 sees it, 0x00964A90 places the cursor
   and calls 0x009627E0, which runs `OnCursorChanged(x, y, w, h)` with the caret's prefix width, its negative

@@ -147,6 +147,18 @@ public:
     [[nodiscard]] std::optional<LootListView> lootList(std::uint64_t unit) const override;
     [[nodiscard]] std::vector<LogoutEvent> takeLogoutEvents() override;
     void requestLogout(bool quit) override;
+    [[nodiscard]] std::vector<GmEvent> takeGmEvents() override;
+    [[nodiscard]] std::uint32_t gmTicketId() const override;
+    [[nodiscard]] std::uint32_t gmResponseId() const override;
+    void requestGmTicket() override;
+    void createGmTicket(std::string_view text, bool needResponse, bool needMoreHelp,
+                        std::span<const net::TicketChatLine> lines) override;
+    void updateGmTicketText(std::string_view text) override;
+    void deleteGmTicket() override;
+    void resolveGmResponse() override;
+    void requestGmStatus() override;
+    void reportGmLag(std::int32_t type) override;
+    [[nodiscard]] std::uint32_t stuckSpell() const override;
     void forceLogout() override;
     void cancelLogout() override;
     void forceQuit() override { m_quit = true; }
