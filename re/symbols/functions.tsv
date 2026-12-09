@@ -11,6 +11,8 @@ address	name	status	signature	reimpl	notes
 0x00406510	World_LeaveToGlue	understood	void __cdecl(int charselect, int glue, int flag)	ow::client::Session::leaveWorld	clears every world subsystem; with glue set opens "charselect" (or "login" when charselect is 0); SMSG_LOGOUT_COMPLETE passes (1, 1, 0) (T-0476, docs/protocol/logout.md)
 0x004067F0	Client_InitConsoleConfig	guess	int __cdecl(void)	ow::app::ClientConfig	start-up: ConsoleVar_SetConfigFile("Config.wtf"), registers locale "****" then applies the installed locale (0x00402D50), mounts Data\<locale>, then 0x00405DD0 -> 0x006B0BF0 (realmList, realmlist.wtf) (T-0391)
 0x004096D0	CatmullRomSpline_BaseCtor	understood	void __fastcall(CatmullRomSpline* self)		spline base: vtable 0x009E2F00, zeroes 25 inline points (+8, 0xC each), heap pointer +0x13C, count +0x144, span lengths +0x148 (25 inline, heap +0x1B4) (docs/re/transports.md, T-0355)
+0x0040BDC0	CRT_shortsort	reimpl	void __cdecl(char* lo, char* hi, size_t width, int (*cmp)(void*, void*))	ow::core::clientQsort	VS2005 CRT shortsort: selection sort moving the max to the end, for 8 or fewer elements. T-0617
+0x0040BE50	_qsort	reimpl	void __cdecl(void* base, size_t num, size_t width, int (*cmp)(void*, void*))	ow::core::clientQsort	VS2005 CRT qsort (unstable): median of three, explicit stack, shortsort under 9; order of equal keys matters for the skill list. tests/client_qsort_test.cpp. T-0617
 0x00422530	SFile_Read	guess	int __cdecl(void* file, void* buf, uint size, uint* read, void* overlapped, uint)		every WowClientDB loader reads the header and each field through it (file, dest, 4, 0,0,0); returns 0 on failure. docs/formats/dbc.md
 0x00422910	SFile_Close	guess	void __cdecl(void* file)		closes the DBC handle at the end of each WowClientDB load (0x00637C50). docs/formats/dbc.md
 0x00424B50	SFile_OpenFile	guess	int __cdecl(void* mpq, const char* name, uint flags, void** fileOut)		WowClientDB loads call it with (0, "DBFilesClient\X.dbc", 0x20000, &file); "Unable to open %s" on 0. docs/formats/dbc.md
@@ -880,7 +882,7 @@ address	name	status	signature	reimpl	notes
 0x00510AC0	Script_GetNetStats	reimpl	void __cdecl(void* L)	ow::ui game_api.cpp GetNetStats	Lua registration entry "GetNetStats"; table 0x00ac80b0; three numbers; openwow answers 0,0,0 until bandwidth counters exist (T-0362)
 0x00510B30	Script_RunScript	named	void __cdecl(void* L)		Lua registration entry "RunScript"; table 0x00ac80b0
 0x00510B80	Script_ReplaceTradeEnchant	named	void __cdecl(void* L)		Lua registration entry "ReplaceTradeEnchant"; table 0x00ac80b0
-0x00510B90	Script_IsMacClient	named	void __cdecl(void* L)		Lua registration entry "IsMacClient"; also registered as "IsLinuxClient", "GetTimeToWellRested"; table 0x00ac3e00
+0x00510B90	Script_IsMacClient	named	void __cdecl(void* L)		Lua registration entry "IsMacClient"; also registered as "IsLinuxClient", "GetTimeToWellRested"; table 0x00ac3e00; T-0617: GetTimeToWellRested is registered with this function too
 0x00510BB0	Script_GMRequestPlayerInfo	named	void __cdecl(void* L)		Lua registration entry "GMRequestPlayerInfo"; also registered as "ReadFile", "DeleteFile", "AppendToFile"; table 0x00ac80b0
 0x00510BD0	Script_GetCoinIcon	named	void __cdecl(void* L)		Lua registration entry "GetCoinIcon"; table 0x00ac80b0
 0x00510C60	Script_GetCoinText	named	void __cdecl(void* L)		Lua registration entry "GetCoinText"; table 0x00ac80b0
@@ -2262,12 +2264,23 @@ address	name	status	signature	reimpl	notes
 0x005AF910	Script_RenameEquipmentSet	reimpl	void __cdecl(void* L)	ow::ui (equipment_api.cpp)	Lua registration entry "RenameEquipmentSet"; table 0x00acfb78; T-0434: reimplemented, docs/re/equipment-sets.md
 0x005AF9C0	Script_SaveEquipmentSet	reimpl	void __cdecl(void* L)	ow::ui (equipment_api.cpp)	Lua registration entry "SaveEquipmentSet"; table 0x00acfb78; T-0434: reimplemented, docs/re/equipment-sets.md
 0x005AFBB0	EquipmentSet_Init	understood	void __cdecl(void)	ow::client::Session (handler table)	T-0434: registers 0x4BC/0x137/0x4D6 and the EQUIPMENTSET handle table (0x238 records). docs/re/equipment-sets.md
-0x005AFD10	Script_GetCurrencyListSize	named	void __cdecl(void* L)		Lua registration entry "GetCurrencyListSize"; table 0x00acfc34
+0x005AFC40	CurrencyList_CompareCategories	reimpl	int __cdecl(void* a, void* b)	ow::ui::CurrencyList	qsort comparator: flags&1 last, then by name. T-0617, docs/re/skills.md
+0x005AFCB0	CurrencyList_SetExpanded	reimpl	void __cdecl(int index, int expanded)	ow::ui::CurrencyList::setExpanded	a header entry's category expanded flag. T-0617, docs/re/skills.md
+0x005AFD10	Script_GetCurrencyListSize	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "GetCurrencyListSize"; table 0x00acfc34; T-0617: the entry count, headers included. docs/re/skills.md
+0x005AFD90	CurrencyList_LoadCategories	reimpl	void __cdecl(void)	ow::ui::CurrencyList	CurrencyCategory.dbc into 0x00C1F248 (0x10 B), sorted by 0x005AFC40; called from 0x0052B550. T-0617, docs/re/skills.md
+0x005AFE30	CurrencyList_CategoryHasEntries	reimpl	bool __cdecl(int category)	ow::ui::CurrencyList	a known currency of the category, or (the last category) one marked unused. T-0617, docs/re/skills.md
+0x005AFF10	CurrencyList_CompareEntries	reimpl	int __cdecl(void* a, void* b)	ow::ui::CurrencyList	by item name; an entry without its ItemStats record after those with one. T-0617, docs/re/skills.md
+0x005AFFD0	CurrencyList_GetCurrencyBit	reimpl	int __cdecl(int index)	ow::ui::CurrencyList::currencyBit	the CurrencyTypes.dbc bit of an item entry. T-0617, docs/re/skills.md
+0x005B0030	CurrencyList_Rebuild	reimpl	void __cdecl(void)	ow::ui::CurrencyList::rebuild	entries 0x00C1E960 (0x18 B, count 0x00C1F44C): headers, then the category's known currencies sorted by 0x005AFF10. T-0617, docs/re/skills.md
 0x005B0340	Currency_GetBackpackEntry	understood	CurrencyTypesRec* __cdecl(int index)	ow::ui (inventory_api.cpp backpackCurrency)	T-0472: the index-th CurrencyTypes.dbc row (record order) whose bit +0xC (1..64) is set in PLAYER_FIELD_KNOWN_CURRENCIES and currencyTokensBackpack1/2 (0x00BD09FC/0x00BD0A00 +0x30); null without. Callers: 0x005B0A90, Script_SetBackpackToken 0x006307E0. docs/re/ui.md "The backpack's currencies"
-0x005B0680	Script_GetCurrencyListInfo	named	void __cdecl(void* L)		Lua registration entry "GetCurrencyListInfo"; table 0x00acfc34
-0x005B0940	Script_ExpandCurrencyList	named	void __cdecl(void* L)		Lua registration entry "ExpandCurrencyList"; table 0x00acfc34
-0x005B09B0	Script_SetCurrencyUnused	named	void __cdecl(void* L)		Lua registration entry "SetCurrencyUnused"; table 0x00acfc34
-0x005B0A20	Script_SetCurrencyBackpack	named	void __cdecl(void* L)		Lua registration entry "SetCurrencyBackpack"; table 0x00acfc34
+0x005B0440	CurrencyList_SetUnused	reimpl	void __cdecl(int index, int unused)	ow::ui (inventory_api.cpp setCurrencyFlag)	the entry's bit in currencyTokensUnused1/2 (0x00BD09F4/F8). T-0617, docs/re/skills.md
+0x005B04F0	CurrencyList_IsUnused	reimpl	bool __cdecl(int index)	ow::ui::CurrencyList::unused	a header: the last category; an item: its bit in currencyTokensUnused1/2. T-0617, docs/re/skills.md
+0x005B0590	CurrencyList_SetBackpack	reimpl	void __cdecl(int index, int backpack)	ow::ui (inventory_api.cpp setCurrencyFlag)	the entry's bit in currencyTokensBackpack1/2. T-0617, docs/re/skills.md
+0x005B0660	CurrencyList_OnItemRecord	reimpl	void __cdecl(...)	ow::ui::CurrencyList::sync	ItemStats record callback: fires CURRENCY_DISPLAY_UPDATE (0x25D). T-0617, docs/re/skills.md
+0x005B0680	Script_GetCurrencyListInfo	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "GetCurrencyListInfo"; table 0x00acfc34; T-0617: 9 values (type false without a player). docs/re/skills.md
+0x005B0940	Script_ExpandCurrencyList	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "ExpandCurrencyList"; table 0x00acfc34; T-0617: 0x005AFCB0 then 0x005B0030, no event. docs/re/skills.md
+0x005B09B0	Script_SetCurrencyUnused	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "SetCurrencyUnused"; table 0x00acfc34; T-0617: 0x005B0440 then 0x005B0030. docs/re/skills.md
+0x005B0A20	Script_SetCurrencyBackpack	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "SetCurrencyBackpack"; table 0x00acfc34; T-0617: 0x005B0590 then 0x005B0030. docs/re/skills.md
 0x005B0A90	Script_GetBackpackCurrencyInfo	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "GetBackpackCurrencyInfo"; table 0x00acfc34; T-0472: name, count (arena 43307 / honor 43308 fields, else the token in slots 118..149), type 1/2/0, icon, item; five nils. docs/re/ui.md "The backpack's currencies"
 0x005B0CE0	Script_CanShowAchievementUI	named	void __cdecl(void* L)		Lua registration entry "CanShowAchievementUI"; table 0x00acfc70
 0x005B1390	Script_GetCategoryList	named	void __cdecl(void* L)		Lua registration entry "GetCategoryList"; table 0x00acfc70
@@ -2481,19 +2494,31 @@ address	name	status	signature	reimpl	notes
 0x005CC9C0	Script_GetGuildRosterInfo	named	void __cdecl(void* L)		Lua registration entry "GetGuildRosterInfo"; table 0x00ad0840
 0x005CCC90	Script_GuildControlGetRankName	named	void __cdecl(void* L)		Lua registration entry "GuildControlGetRankName"; table 0x00ad0840
 0x005CCD90	Script_GetGuildEventInfo	named	void __cdecl(void* L)		Lua registration entry "GetGuildEventInfo"; table 0x00ad0840
-0x005CD1B0	Script_GetNumSkillLines	named	void __cdecl(void* L)		Lua registration entry "GetNumSkillLines"; table 0x00ad09b8
-0x005CD820	Script_CancelSkillUps	named	void __cdecl(void* L)		Lua registration entry "CancelSkillUps"; table 0x00ad09b8
-0x005CD860	Script_SetSelectedSkill	named	void __cdecl(void* L)		Lua registration entry "SetSelectedSkill"; table 0x00ad09b8
-0x005CD8F0	Script_GetSelectedSkill	named	void __cdecl(void* L)		Lua registration entry "GetSelectedSkill"; table 0x00ad09b8
-0x005CDE20	Script_GetSkillLineInfo	named	void __cdecl(void* L)		Lua registration entry "GetSkillLineInfo"; table 0x00ad09b8
-0x005CE2C0	Script_AbandonSkill	named	void __cdecl(void* L)		Lua registration entry "AbandonSkill"; table 0x00ad09b8
-0x005CE3A0	Script_CollapseSkillHeader	named	void __cdecl(void* L)		Lua registration entry "CollapseSkillHeader"; table 0x00ad09b8
-0x005CE400	Script_ExpandSkillHeader	named	void __cdecl(void* L)		Lua registration entry "ExpandSkillHeader"; table 0x00ad09b8
-0x005CE460	Script_AddSkillUp	named	void __cdecl(void* L)		Lua registration entry "AddSkillUp"; table 0x00ad09b8
-0x005CE4D0	Script_RemoveSkillUp	named	void __cdecl(void* L)		Lua registration entry "RemoveSkillUp"; table 0x00ad09b8
-0x005CE540	Script_GetAdjustedSkillPoints	named	void __cdecl(void* L)		Lua registration entry "GetAdjustedSkillPoints"; table 0x00ad09b8
-0x005CE5D0	Script_AcceptSkillUps	named	void __cdecl(void* L)		Lua registration entry "AcceptSkillUps"; table 0x00ad09b8
-0x005CE6F0	Script_BuySkillTier	named	void __cdecl(void* L)		Lua registration entry "BuySkillTier"; table 0x00ad09b8
+0x005CD1B0	Script_GetNumSkillLines	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetNumSkillLines"; table 0x00ad09b8; T-0617: the visible lines (0x00C22AF0). docs/re/skills.md
+0x005CD360	SkillLines_GetSelectedIndex	reimpl	int __cdecl(void)	ow::ui::SkillLines::selected	the visible line holding 0x00C22AF4's skill, else -1. T-0617, docs/re/skills.md
+0x005CD430	SkillLines_CompareCategories	reimpl	int __cdecl(void* a, void* b)	ow::ui::SkillLines	qsort comparator by SkillLineCategory sortIndex; never returns 0 (b <= a: 1, else -1). T-0617, docs/re/skills.md
+0x005CD4A0	SkillLines_CompareLines	reimpl	int __cdecl(void* a, void* b)	ow::ui::SkillLines::compareLines	visible first, header position, header before lines, learned before, then name. T-0617, docs/re/skills.md
+0x005CD5E0	SkillLines_Refresh	reimpl	void __cdecl(void)	ow::ui::SkillLines::refresh	visibility from the collapse mask 0x00C22AF8, qsort categories and lines, fires SKILL_LINES_CHANGED (0xF7). T-0617, docs/re/skills.md
+0x005CD710	SkillLines_IsExpanded	reimpl	bool __cdecl(int index)	ow::ui::SkillLines::expanded	T-0617, docs/re/skills.md
+0x005CD760	SkillLines_Collapse	reimpl	void __cdecl(int index)	ow::ui::SkillLines::setExpanded	index < 0: every header. T-0617, docs/re/skills.md
+0x005CD7C0	SkillLines_Expand	reimpl	void __cdecl(int index)	ow::ui::SkillLines::setExpanded	index < 0: every header. T-0617, docs/re/skills.md
+0x005CD820	Script_CancelSkillUps	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp) + SkillLines::cancelSkillUps	Lua registration entry "CancelSkillUps"; table 0x00ad09b8; T-0617: clears every line +0x10 and 0x00C22B00, always fires 0xF7. docs/re/skills.md
+0x005CD860	Script_SetSelectedSkill	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp) + SkillLines::select	Lua registration entry "SetSelectedSkill"; table 0x00ad09b8; T-0617: the line's skill id into 0x00C22AF4. docs/re/skills.md
+0x005CD8F0	Script_GetSelectedSkill	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetSelectedSkill"; table 0x00ad09b8; T-0617: 0x005CD360's index + 1, 0 when hidden. docs/re/skills.md
+0x005CD920	SkillSlot_GetTemporaryBonus	reimpl	int __cdecl(int skill)	ow::ui::skillSlotValues	the slot's +0x7A8 low half as a signed short. T-0617
+0x005CD9B0	SkillLines_Build	reimpl	void __cdecl(void)	ow::ui::SkillLines::rebuild	128 slots; SRCI flag 2 hides, 1 shows, else value != 0 or flag 4 from SRCI minLevel; resets the collapse mask; then 0x005CD5E0. T-0617, docs/re/skills.md
+0x005CDBF0	SkillLines_AddSkillUp	reimpl	bool __cdecl(int index)	ow::ui::SkillLines::addSkillUp	cost 0x00810F50 within PLAYER_CHARACTER_POINTS2. T-0617, docs/re/skills.md
+0x005CDD20	SkillLines_RemoveSkillUp	reimpl	bool __cdecl(int index)	ow::ui::SkillLines::removeSkillUp	T-0617, docs/re/skills.md
+0x005CDE20	Script_GetSkillLineInfo	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetSkillLineInfo"; table 0x00ad09b8; T-0617: 12 values for a header, 13 for a line; weapon ratings from 0x005CE015. docs/re/skills.md
+0x005CE2C0	Script_AbandonSkill	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "AbandonSkill"; table 0x00ad09b8; T-0617: CMSG_UNLEARN_SKILL 0x202. docs/re/skills.md
+0x005CE3A0	Script_CollapseSkillHeader	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "CollapseSkillHeader"; table 0x00ad09b8; T-0617: 0x005CD760. docs/re/skills.md
+0x005CE400	Script_ExpandSkillHeader	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "ExpandSkillHeader"; table 0x00ad09b8; T-0617: 0x005CD7C0. docs/re/skills.md
+0x005CE460	Script_AddSkillUp	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "AddSkillUp"; table 0x00ad09b8; T-0617: 0x005CDBF0, 0xF7 when changed. docs/re/skills.md
+0x005CE4D0	Script_RemoveSkillUp	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "RemoveSkillUp"; table 0x00ad09b8; T-0617: 0x005CDD20, 0xF7 when changed. docs/re/skills.md
+0x005CE540	Script_GetAdjustedSkillPoints	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetAdjustedSkillPoints"; table 0x00ad09b8; T-0617: PLAYER_CHARACTER_POINTS2 (descriptor +0xDA4) - 0x00C22B00; 0 without a player. docs/re/skills.md
+0x005CE5D0	Script_AcceptSkillUps	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp) + SkillLines::takeSkillUps	Lua registration entry "AcceptSkillUps"; table 0x00ad09b8; T-0617: CMSG_SKILL_BUY_RANK 0x220 when 0x00C22B00 != 0. docs/re/skills.md
+0x005CE6F0	Script_BuySkillTier	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "BuySkillTier"; table 0x00ad09b8; T-0617: CMSG_SKILL_BUY_STEP 0x21F; SRCI flag 8, or 4 before the first step; cost 0x00810460 <= points2 (signed). docs/re/skills.md
+0x005CE880	SkillLines_Init	understood	void __cdecl(void)	ow::ui::SkillLines	allocates 0x00C22B0C: SkillLine count + 0x80 records of 0x14 B; called from 0x0052B550. T-0617
 0x005CEAC0	Script_GetNumPetitionNames	named	void __cdecl(void* L)		Lua registration entry "GetNumPetitionNames"; table 0x00ad0a60
 0x005CECE0	Script_GetPetitionInfo	named	void __cdecl(void* L)		Lua registration entry "GetPetitionInfo"; table 0x00ad0a60
 0x005CEE30	Script_GetPetitionNameInfo	named	void __cdecl(void* L)		Lua registration entry "GetPetitionNameInfo"; table 0x00ad0a60
@@ -2536,9 +2561,9 @@ address	name	status	signature	reimpl	notes
 0x005D3820	Script_PetCanBeDismissed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeDismissed"; table 0x00ad0c30
 0x005D38C0	Script_PetCanBeRenamed	named	void __cdecl(void* L)		Lua registration entry "PetCanBeRenamed"; table 0x00ad0c30
 0x005D3960	Script_HasPetUI	reimpl	void __cdecl(void* L)	ow::ui hasPetUI (stat_api.cpp)	Lua registration entry "HasPetUI"; table 0x00ad0c30; matched the original on 3 characters; pet: our UNIT_FIELD_SUMMON (T-0348, docs/re/paperdoll.md)
-0x005D3A20	Script_GetPetExperience	named	void __cdecl(void* L)		Lua registration entry "GetPetExperience"; table 0x00ad0c30
+0x005D3A20	Script_GetPetExperience	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetPetExperience"; table 0x00ad0c30; T-0617: hunter pet UNIT_FIELD_PETEXPERIENCE / PETNEXTLEVELEXP; 0, 0 without
 0x005D3B00	Script_GetPetHappiness	reimpl	void __cdecl(void* L)	ow::ui getPetHappiness (stat_api.cpp)	Lua registration entry "GetPetHappiness"; table 0x00ad0c30 T-0512: FUN_0071F390/FUN_0071F400 compare POWER5 against the happiness record's 1/3 and 2/3 steps; 1,75 / 2,100 / 3,125, nil,0 without a hunter pet (Owhunt's boar: 1,75)
-0x005D3BD0	Script_GetPetFoodTypes	named	void __cdecl(void* L)		Lua registration entry "GetPetFoodTypes"; table 0x00ad0c30
+0x005D3BD0	Script_GetPetFoodTypes	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetPetFoodTypes"; table 0x00ad0c30; T-0617: CreatureFamily petFoodMask over ItemPetFood.dbc in record order
 0x005D3CE0	Script_GetPetIcon	named	void __cdecl(void* L)		Lua registration entry "GetPetIcon"; table 0x00ad0c30
 0x005D3D80	Script_GetPetTalentTree	named	void __cdecl(void* L)		Lua registration entry "GetPetTalentTree"; table 0x00ad0c30
 0x005D4210	PetInfo_SendPetAction	reimpl	void __cdecl(uint32* action, uint64* target, int arg)	ow::client::Session::petAction + ow::net::buildPetAction + ow::app::SpellBar::castPetSpell	every pet bar press ends here: per kind (1/8..0x11 spell checks, 6 reaction 0x005D2FF0, 7 command: stay/follow 0x005D3020, attack starts the pet's melee) then CMSG_PET_ACTION 0x175 = u64 pet guid (0x00C23500), u32 action, u64 target (g_targetGuid unless given). docs/re/action-bar.md; spell kinds with AttributesEx4 0x20 or the pet being our possessed far sight: Spell_C_CastSpell with the pet as caster (CMSG_PET_CAST_SPELL), not CMSG_PET_ACTION (T-0260) T-0366: spell kinds also start the pet GCD through 0x00805D70 before either CMSG is sent; ow::app::SpellBar::update/m_petGcd
@@ -2594,7 +2619,7 @@ address	name	status	signature	reimpl	notes
 0x005D9300	Script_GetContainerItemGems	named	void __cdecl(void* L)		Lua registration entry "GetContainerItemGems"; table 0x00ad0d50
 0x005D9400	Script_GetContainerItemQuestInfo	reimpl	void __cdecl(void* L)	ow::ui inventory_api.cpp	Lua registration entry "GetContainerItemQuestInfo"; table 0x00ad0d50
 0x005D9600	Container_OnSlotFieldChanged	understood	int __cdecl(uint64 container, int fieldOffset, int, uint64* old)	ow::ui::InventoryWatch	T-0477: a container's CONTAINER_FIELD_SLOT_n callback ((offset - 8) / 8): unlocks the item, Container_SignalBagUpdate(container). docs/re/ui.md "Bags"
-0x005D9790	Player_OnInvSlotFieldChanged	understood	int __cdecl(uint64 player, int fieldOffset, int, uint64* old)	ow::ui::InventoryWatch	T-0477: the player's PLAYER_FIELD_INV_SLOT_HEAD callback: unlocks, Container_SignalBagUpdate(player), currency slots 118..149 or class 10 -> 0x005B0660. docs/re/ui.md "Bags"
+0x005D9790	Player_OnInvSlotFieldChanged	understood	int __cdecl(uint64 player, int fieldOffset, int, uint64* old)	ow::ui::InventoryWatch	T-0477: the player's PLAYER_FIELD_INV_SLOT_HEAD callback: unlocks, Container_SignalBagUpdate(player), currency slots 118..149 or class 10 -> 0x005B0660. docs/re/ui.md "Bags"; T-0617: reimplemented for the currency list in ow::ui::CurrencyList::sync (the test at 0x005D98F0..0x005D9912)
 0x005D9B40	Player_OnBagSlotFieldChanged	named	int __cdecl(uint64 player, int fieldOffset, int)	ow::ui::InventoryWatch	T-0477: for a bag slot (offset 0x2C0 base): walks the bag's contents (0x005AA5C0 each), Container_SignalBagUpdate(player). docs/re/ui.md "Bags"
 0x005DA120	Script_GetNumTradeSkills	named	void __cdecl(void* L)		Lua registration entry "GetNumTradeSkills"; table 0x00ad0e80
 0x005DA150	Script_GetTradeSkillItemNameFilter	named	void __cdecl(void* L)		Lua registration entry "GetTradeSkillItemNameFilter"; table 0x00ad0e80
@@ -3072,7 +3097,7 @@ address	name	status	signature	reimpl	notes
 0x00611600	Script_HasFullControl	named	void __cdecl(void* L)		Lua registration entry "HasFullControl"; table 0x00ad21d8
 0x00611670	Script_GetComboPoints	named	void __cdecl(void* L)		Lua registration entry "GetComboPoints"; table 0x00ad21d8
 0x00611780	Script_UnitCreatureType	named	void __cdecl(void* L)		Lua registration entry "UnitCreatureType"; table 0x00ad21d8
-0x00611820	Script_UnitCreatureFamily	named	void __cdecl(void* L)		Lua registration entry "UnitCreatureFamily"; table 0x00ad21d8
+0x00611820	Script_UnitCreatureFamily	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "UnitCreatureFamily"; table 0x00ad21d8; T-0617: 0x007153E0 -> CreatureFamily name, nil without
 0x006118C0	Script_GetResSicknessDuration	named	void __cdecl(void* L)		Lua registration entry "GetResSicknessDuration"; table 0x00ad21d8
 0x00611A20	Script_GetPVPSessionStats	named	void __cdecl(void* L)		Lua registration entry "GetPVPSessionStats"; table 0x00ad21d8
 0x00611AD0	Script_GetPVPYesterdayStats	named	void __cdecl(void* L)		Lua registration entry "GetPVPYesterdayStats"; table 0x00ad21d8
@@ -3354,6 +3379,7 @@ address	name	status	signature	reimpl	notes
 0x006D1540	Merchant_HandleSellItem	reimpl	int __cdecl(CDataStore*)	ow::ui::MerchantFrame::onPacket	SMSG_SELL_ITEM: error -> game error while the vendor exists; unlocks the item (T-0336)
 0x006D1B20	Player_OnDuelTeamChanged	reimpl	int __cdecl(uint64 guid, ...)	ow::client::Session::questGiverTriggers	PLAYER_DUEL_TEAM callback (registered in 0x006E45D0, player offset 0x20): 0x0071F8F0(1). T-0276 docs/protocol/quests.md
 0x006D1B60	Player_OnCharmedByChanged	understood	int __cdecl(uint64 guid, ...)	ow::client::Session::questGiverTriggers	player-registered unit callback on UNIT_FIELD_CHARMEDBY..SUMMONEDBY (type 3, 0x18): 0x0071F8F0(0); our player: event 0x159. T-0276 docs/protocol/quests.md
+0x006D1BC0	Player_OnSkillTempBonusChanged	understood	int __cdecl(...)	ow::ui::SkillLines::sync	skill slot temporary-bonus field (+0x7A8) callback, registered at 0x006E5BAD; rebuilds the skill list (0x005CD9B0). T-0617
 0x006D1D30	ClientServices_SendResurrectResponse	reimpl	void __cdecl(int accept)	ow::net::buildResurrectResponse + ow::client::Session::answerResurrect	Sends CMSG_RESURRECT_RESPONSE: CDataStore::PutUInt32(0x15C), CDataStore::PutUInt64(DAT_00C9EAB8, DAT_00C9EABC) - the healer's guid as a full u64, exactly as SMSG_RESURRECT_REQUEST stored it - then FUN_0047AFE0(status) (1 accepts) and clears the stored guid. Callers: Script_RetrieveCorpse (0x0051B800) and two more. docs/protocol/death.md
 0x006D1E20	NetClient_SendGossipHello	reimpl	void __cdecl(uint64* guid)	ow::net::buildGossipHello	CMSG_GOSSIP_HELLO: PutUInt32(0x17B), PutUInt64(guid) (T-0330)
 0x006D1EA0	NetClient_SendQuestGiverHello	reimpl	void __cdecl(uint64* guid)	ow::net::buildQuestGiverHello	CMSG_QUESTGIVER_HELLO: PutUInt32(0x184), PutUInt64(guid) (T-0330)
@@ -3411,7 +3437,7 @@ address	name	status	signature	reimpl	notes
 0x006D9F20	Player_OnDailyQuestChanged	understood	int __cdecl(uint64 guid, ...)	ow::client::Session::questGiverTriggers	PLAYER_FIELD_DAILY_QUESTS_1..25 callback: active player -> 0x006D50C0; then the DAILY_QUESTS_REMAINING / NO_DAILY_QUESTS_REMAINING chat line (25 - non-zero count, static flag 0x00C9EC6C; not done). T-0276 docs/protocol/quests.md
 0x006DA070	Player_OnCoinageChanged	reimpl	int __cdecl(void)	ow::ui::InventoryWatch	PLAYER_MONEY 0xA3, coin sound, quest giver statuses (T-0332) Its 0x417 is Session::questGiverTriggers (T-0276).
 0x006DA130	Player_OnFormChanged	named	int __cdecl(...)	ow::ui::ActionWatch::formEvents	form byte callback (registered by 0x006E5180): form spells of the new form, 0x0053CF10, bonus bar offset 0x005A83C0, event UPDATE_SHAPESHIFT_FORM 0x179 (T-0384, docs/re/action-bar.md "The forms bar")
-0x006DA4A0	Player_OnSkillValueChanged	understood	int __cdecl(uint64 guid, ..., int offset, ..., ushort* old)	ow::client::Session::questGiverTriggers	skill slot value callback (player offset 0x7A4 + 0xC*slot): GetSkillSlotValue != old -> "Skill %d increased", ERR_SKILL_GAINED 0x39 / 0x3A; SkillLine category (+4) 9 or 11 -> 0x006D50C0; trainer refresh. openwow does only the query (T-0276). docs/protocol/quests.md
+0x006DA4A0	Player_OnSkillValueChanged	understood	int __cdecl(uint64 guid, ..., int offset, ..., ushort* old)	ow::client::Session::questGiverTriggers	skill slot value callback (player offset 0x7A4 + 0xC*slot): GetSkillSlotValue != old -> "Skill %d increased", ERR_SKILL_GAINED 0x39 / 0x3A; SkillLine category (+4) 9 or 11 -> 0x006D50C0; trainer refresh. openwow does only the query (T-0276). docs/protocol/quests.md; T-0617: also rebuilds the skill list (0x005CD9B0); ow::ui::SkillLines::sync
 0x006DAC10	CGPlayer_C_IsDead	understood	bool __thiscall(CGPlayer_C* self)	ow::object::isDeadOrGhost	CGPlayer_C_vtable (0x00A326C8) +0x128: signed health (unit field block +0x48) <= 0, else the player block (+0x1008) +8 bit 4 (PLAYER_FLAGS 0x10, ghost); overrides CGUnit_C's health-only test (T-0572)
 0x006DAC40	CGPlayer_C_LootCorpse	understood	void __thiscall(CGPlayer_C* self, CGObject_C* obj, char rangeCheck)	ow::client::Session::interact	CMSG_LOOT for a corpse/bones: not while moving (flags & 0xC010FF); 5 yd (dist^2 > 25 -> click-to-move action 6); sets +0x18E0 (T-0330)
 0x006DAD90	CGPlayer_C_LootUnit	understood	void __thiscall(CGPlayer_C* self, CGUnit_C* unit, char rangeCheck)	ow::client::Session::interact	CMSG_LOOT for a dead creature: CanBeLooted, melee range (0x004F5F40) else click-to-move action 6, LootFrame_Close first, sets +0x18E0 (T-0330); rangeCheck is 0x00721F50 (the autoInteract cvar); without it, or when click-to-move does not start, CMSG_LOOT goes out at any range; the whole send is skipped with MovementFlags & 0xC010FF (Session::interact) (T-0339)
@@ -3633,6 +3659,7 @@ address	name	status	signature	reimpl	notes
 0x007150D0	CAaBox_Join	understood	CAaBox* (CAaBox* out, const CAaBox* a, const CAaBox* b)		T-0600: out = the box around a and b (min of the mins, max of the maxes).
 0x00715130	CAaBox_JoinInto	understood	CAaBox* __thiscall(CAaBox* self, CAaBox* out, const CAaBox* other)	ow::world::PlayerController::moveSweep	T-0600: self = out = CAaBox_Join(self, other); CMovement_GatherCollision joins the grown moved box with the cache box 0x00CA1660.
 0x007152B0	Spline_UnpackOffset	reimpl	void(Vec3* out /*esi*/, const Vec3* middle /*edi*/)	ow::net::parseMonsterMove	reads u32; x = sext(bits 0..10), y = sext(bits 11..21), z = sext(bits 22..31), each * 0.25 (0x009E8CE4); out = middle - offset. docs/protocol/movement.md
+0x007153E0	CGUnit_C_GetCreatureFamily	reimpl	void* __thiscall(CGUnit_C* this)	ow::ui (stat_api.cpp creatureFamily)	the creature record (+0x964) family (+0x14) as a CreatureFamily.dbc row. T-0617
 0x00715440	FactionTemplate_Reaction	reimpl	int __cdecl(const FactionTemplateRec* a, const FactionTemplateRec* b)	ow::app::factionReaction	a.enemyGroup & b.group or b.faction in a.enemies -> 1; a.friendGroup & b.group, a.friends, b.friendGroup & a.group, b.friends -> 4; else a.flags & 0x1000 ? 1 : 3. docs/re/targeting.md
 0x007156C0	Angle_WrapPi	understood	float __cdecl(float a)	ow::world::unit_motion wrap	to -pi..pi with fmod (0x0088D93A); docs/re/unit-motion.md (T-0382)
 0x007158C0	CGUnit_C_AddUiRole	understood	void __thiscall(CGUnit_C* this, uint role)		unit+0xA90 |= role; the first role installs the watchers (0x00614190). Roles: 1 self, 2 pet, 0x10/0x20 party/pet, 0x100/0x200 raid/pet, 0x1000 target, 0x2000 focus, 0x4000 arena (T-0327)
@@ -4444,8 +4471,10 @@ address	name	status	signature	reimpl	notes
 0x0080FEE0	Spell_C_HandleSpellStartGo	reimpl	int __cdecl(int context, uint32_t opcode, void* a, CDataStore* packet)	ow::net::parseSpellStart/parseSpellGo	SMSG_SPELL_START/GO header: pguid castItem, pguid caster, u8 castCount, u32 spell, u32 castFlags; then 0x00806700 (start) or 0x0080E1B0 (go). docs/protocol/spell.md
 0x008100E0	Spell_C_RegisterHandlers	named	void __cdecl(void)		'.\\Spell_C.cpp' registrar: 0x131/0x132 -> 0x0080FEE0, 0x130 -> 0x00809AF0, 0x133 -> 0x00809C70, 0x2A6 -> 0x00806AD0, 0x134 -> 0x00806DD0, 0x135/0x1DE/0x491 -> 0x00804010, ... docs/protocol/spell.md
 0x00810320	SkillLineAbility_AllowsRaceClass	understood	bool __cdecl(char race, char cls, uint raceMask, uint classMask, int invertRace, int invertClass)		T-0436: each mask 0 or with bit (id - 1) & 31; the invert flags complement a mask first.
+0x00810460	SkillTiers_GetStepCost	reimpl	int __cdecl(void* srci, int step)	ow::ui::SkillTables::stepCost	SkillTiers row SRCI+0x18, cost[step]; 0 past step 15. T-0617, docs/re/skills.md
 0x008104A0	SkillLine_FindLinkRecipes	understood	bool __cdecl(int skillLine, SkillLineAbilityRec** first, uint* count)	ow::app::Spellbook::linkRecipes	T-0436: the first entry of 0x00D3F690 (count 0x00D3F68C) whose first row's line is skillLine.
-0x00810ED0	SkillRaceClassInfo_Find	understood	void* __cdecl(char race, char cls, int skill)	ow::app::Spellbook::tabSkill (spellbook.cpp)	The skill's first SkillRaceClassInfo row whose race mask (+8) and class mask (+0xC) are 0 or have the bit. T-0328
+0x00810ED0	SkillRaceClassInfo_Find	reimpl	void* __cdecl(char race, char cls, int skill)	ow::ui::SkillTables::raceClassInfo	The skill's first SkillRaceClassInfo row whose race mask (+8) and class mask (+0xC) are 0 or have the bit. T-0328; T-0617: reimplemented
+0x00810F50	SkillCostsData_GetRankCost	reimpl	int __cdecl(void* srci, int rank)	ow::ui::SkillTables::rankCost	SkillCostsData rows grouped by SkillLine.skillCostsID. T-0617, docs/re/skills.md
 0x00812030	SkillLine_BuildLinkRecipes	understood	void __cdecl(void)	ow::app::Spellbook::linkRecipes	T-0436: builds 0x00D3F690 once (on the first valid race/class pair of its outer loop): SkillLineAbility runs per CanLink line in table order. docs/re/action-bar.md "GetSpellLink".
 0x00812410	SkillLineAbility_Find	named	void* __cdecl(uint race, uint cls, int spell)	ow::app::Spellbook::nextRank	the 0x38-byte row whose spell, race and class masks match
 0x00812530	FrameXML_ParseFile	reimpl	XMLNode* __cdecl(const char* path, void* md5, void* log)	ow::ui::FrameXmlLoader::loadFile	opens the file ("Couldn't open %s", level 2) and parses it with Expat ("Couldn't parse XML in %s", level 2). docs/re/ui.md

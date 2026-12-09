@@ -12,10 +12,12 @@
 
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/net/query.hpp"
 #include "ow/net/update_fields.hpp"
 #include "ow/object/skills.hpp"
 #include "ow/object/unit.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/skill_lines.hpp"
 #include "ow/ui/stat_api.hpp"
 
 #include <algorithm>
@@ -1013,6 +1015,308 @@ int getPetHappiness(lua_State* L) {
     return 2;
 }
 
+// --- the skill frame (T-0617): the list is SkillLines (skill_lines.hpp), docs/re/skills.md ---------------------
+
+void pushNils(lua_State* L, int count) {
+    for (int i = 0; i < count; ++i) {
+        lua_pushnil(L);
+    }
+}
+
+/// The player and the skill tables the skill functions read; null members without them.
+struct SkillContext {
+    SkillLines& lines;
+    GameWorld* world;
+    const object::Object* player;
+    const SkillTables* tables;
+};
+SkillContext skillContext(lua_State* L) {
+    auto& env = lua::owner(L).environment();
+    GameWorld* world = env.world;
+    const object::Object* player = world != nullptr ? world->objects().find(world->player()) : nullptr;
+    const SkillTables* tables = world != nullptr ? env.skillLines.tables(world->database()) : nullptr;
+    return {.lines = env.skillLines, .world = world, .player = player, .tables = tables};
+}
+
+/// The weapon-skill ratings GetSkillLineInfo adds to a skill (orig: 0x005CE015): for the first of the main hand,
+/// off hand and ranged weapons whose weapon skill (0x006D6660) is `skill`, the whole points of the common rating
+/// plus that hand's.
+int skillRatingPoints(lua_State* L, const object::Object& player, std::uint32_t skill) {
+    const auto* world = lua::worldOf(L);
+    constexpr std::array<int, 3> kHandRatings{kRatingMainHandSkill, kRatingOffHandSkill, kRatingRangedSkill};
+    for (int hand = 0; hand < 3; ++hand) {
+        const std::uint32_t spell = weaponSpell(L, player, kSlotMainHand + hand);
+        if (world != nullptr && world->spellSkillLine(spell) == skill) {
+            return ratingPoints(L, player, kRatingWeaponSkill, false) +
+                   ratingPoints(L, player, kHandRatings.at(static_cast<std::size_t>(hand)), false);
+        }
+    }
+    return 0;
+}
+
+// GetNumSkillLines() (orig: 0x005CD1B0): the visible lines.
+int getNumSkillLines(lua_State* L) {
+    lua_pushnumber(L, lua::owner(L).environment().skillLines.numVisible());
+    return 1;
+}
+
+/// A number, or nil for 0 (GetSkillLineInfo's isAbandonable and costs).
+void pushNonZero(lua_State* L, std::int32_t value) {
+    if (value == 0) {
+        lua_pushnil(L);
+    } else {
+        lua_pushnumber(L, value);
+    }
+}
+
+/// GetSkillLineInfo for a header: its SkillLineCategory name, 1, 1 when expanded (else nil), 0 four times, nil
+/// three times, 0 twice (12 values); 0 without the category's row.
+int pushSkillHeader(lua_State* L, const SkillContext& c, const SkillLines::Line& line, int index) {
+    const auto categories = c.tables->database().table<schema::SkillLineCategory>();
+    const auto row = categories ? categories->get().find(line.category) : std::nullopt;
+    if (!row) {
+        return 0;
+    }
+    lua::pushString(L, row->getString(schema::SkillLineCategory::kName));
+    lua_pushnumber(L, 1);
+    pushNonZero(L, c.lines.expanded(index) ? 1 : 0);
+    lua::pushZeros(L, 4);
+    pushNils(L, 3);
+    lua::pushZeros(L, 2);
+    return 12;
+}
+
+/// GetSkillLineInfo for a skill (13 values); 0 without its SkillLine or SkillRaceClassInfo row (the client reads
+/// the latter without a check; the list only holds skills with one).
+int pushSkillLine(lua_State* L, const SkillContext& c, const SkillLines::Line& line) {
+    using R = schema::SkillRaceClassInfo;
+    const auto skills = c.tables->database().table<schema::SkillLine>();
+    const auto row = skills ? skills->get().find(line.skill) : std::nullopt;
+    const auto info = c.tables->raceClassInfo(c.player->byte(uf::UNIT_FIELD_BYTES_0, 0),
+                                              c.player->byte(uf::UNIT_FIELD_BYTES_0, 1), line.skill);
+    if (!row || !info) {
+        return 0;
+    }
+    const std::uint32_t flags = info->getUInt32(R::kFlags);
+    const SkillSlotValues slot = skillSlotValues(*c.player, line.skill);
+    int value = slot.value + skillRatingPoints(L, *c.player, line.skill);
+    int max = slot.max;
+    if ((flags & 0x400) != 0) {
+        max = 1;
+        value = std::min(value, 1);
+    }
+    lua::pushString(L, row->getString(schema::SkillLine::kDisplayName));
+    pushNils(L, 2);
+    lua_pushnumber(L, value);
+    lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(line.pendingUps)));
+    lua_pushnumber(L, slot.temporary);
+    lua_pushnumber(L, max);
+    pushNonZero(L, slot.step != 0 && (flags & 0x20) != 0 ? 1 : 0);
+    const bool buysSteps = (flags & 8) != 0 || (slot.step == 0 && (flags & 4) != 0);
+    pushNonZero(L, buysSteps ? c.tables->stepCost(*info, static_cast<std::uint32_t>(slot.step)) : 0);
+    pushNonZero(L, c.tables->rankCost(*info, value + 1 + line.pendingUps));
+    lua_pushnumber(L, info->getInt32(R::kMinLevel));
+    lua_pushnumber(L, info->getInt32(R::kSkillCostIndex) + 1);
+    lua::pushString(L, row->getString(schema::SkillLine::kDescription));
+    return 13;
+}
+
+// GetSkillLineInfo(index) (orig: 0x005CDE20): skillName, header, isExpanded, skillRank, numTempPoints,
+// skillModifier, skillMaxRank, isAbandonable, stepCost, rankCost, minLevel, skillCostType, skillDescription.
+// A line that does not exist: nil three times, 0 four times, nil three times, 0 twice, nil. The client reads past
+// the visible lines too.
+int getSkillLineInfo(lua_State* L) {
+    const int index = lua::roundedArg(L, 1, "Usage: GetSkillLineInfo(index)") - 1;
+    const SkillContext c = skillContext(L);
+    const SkillLines::Line* line = c.player != nullptr && c.tables != nullptr ? c.lines.line(index) : nullptr;
+    if (line != nullptr) {
+        if (const int pushed = line->skill == 0 ? pushSkillHeader(L, c, *line, index) : pushSkillLine(L, c, *line)) {
+            return pushed;
+        }
+    }
+    pushNils(L, 3);
+    lua::pushZeros(L, 4);
+    pushNils(L, 3);
+    lua::pushZeros(L, 2);
+    lua_pushnil(L);
+    return 13;
+}
+
+/// CollapseSkillHeader / ExpandSkillHeader(index) (orig: 0x005CE3A0, 0x005CE400): the line's header, every header
+/// for index 0; SKILL_LINES_CHANGED when anything was done.
+int setSkillHeader(lua_State* L, bool expand, const char* usage) {
+    const int index = lua::truncatedArg(L, 1, usage) - 1;
+    const SkillContext c = skillContext(L);
+    if (c.tables != nullptr && c.lines.setExpanded(index, expand, *c.tables)) {
+        lua::fireEvent(L, "SKILL_LINES_CHANGED");
+    }
+    return 0;
+}
+int collapseSkillHeader(lua_State* L) { return setSkillHeader(L, false, "Usage: CollapseSkillHeader(index)"); }
+int expandSkillHeader(lua_State* L) { return setSkillHeader(L, true, "Usage: ExpandSkillHeader(index)"); }
+
+// SetSelectedSkill(index) / GetSelectedSkill() (orig: 0x005CD860, 0x005CD8F0): the selection is the line's skill;
+// GetSelectedSkill finds it among the visible lines, 0 for none.
+int setSelectedSkill(lua_State* L) {
+    const int index = lua::roundedArg(L, 1, "Usage: SetSelectedSkill(index)") - 1;
+    lua::owner(L).environment().skillLines.select(index);
+    return 0;
+}
+int getSelectedSkill(lua_State* L) {
+    lua_pushnumber(L, lua::owner(L).environment().skillLines.selected() + 1);
+    return 1;
+}
+
+// AbandonSkill(index) (orig: 0x005CE2C0): CMSG_UNLEARN_SKILL with the line's skill (0 for a header, as the client).
+int abandonSkill(lua_State* L) {
+    const int index = lua::roundedArg(L, 1, "Usage: AbandonSkill(index)") - 1;
+    const SkillContext c = skillContext(L);
+    if (const SkillLines::Line* line = c.lines.line(index); line != nullptr && c.world != nullptr) {
+        c.world->unlearnSkill(line->skill);
+    }
+    return 0;
+}
+
+/// AddSkillUp / RemoveSkillUp(index) (orig: 0x005CE460, 0x005CE4D0): a point on the line, kept until
+/// AcceptSkillUps; SKILL_LINES_CHANGED when it changed.
+int changeSkillUp(lua_State* L, bool add, const char* usage) {
+    const int index = lua::roundedArg(L, 1, usage) - 1;
+    const SkillContext c = skillContext(L);
+    if (c.player == nullptr || c.tables == nullptr) {
+        return 0;
+    }
+    if (add ? c.lines.addSkillUp(index, *c.player, *c.tables) : c.lines.removeSkillUp(index, *c.player, *c.tables)) {
+        lua::fireEvent(L, "SKILL_LINES_CHANGED");
+    }
+    return 0;
+}
+int addSkillUp(lua_State* L) { return changeSkillUp(L, true, "Usage: AddSkillUp(index)"); }
+int removeSkillUp(lua_State* L) { return changeSkillUp(L, false, "Usage: RemoveSkillUp(index)"); }
+
+// AcceptSkillUps() (orig: 0x005CE5D0): with points pending, CMSG_SKILL_BUY_RANK with them; no event.
+int acceptSkillUps(lua_State* L) {
+    const SkillContext c = skillContext(L);
+    if (const auto ups = c.lines.takeSkillUps(); ups && c.world != nullptr) {
+        c.world->buySkillRanks(*ups);
+    }
+    return 0;
+}
+
+// CancelSkillUps() (orig: 0x005CD820): every pending point dropped, then SKILL_LINES_CHANGED (always).
+int cancelSkillUps(lua_State* L) {
+    lua::owner(L).environment().skillLines.cancelSkillUps();
+    lua::fireEvent(L, "SKILL_LINES_CHANGED");
+    return 0;
+}
+
+// GetAdjustedSkillPoints() (orig: 0x005CE540): PLAYER_CHARACTER_POINTS2 less the pending points' cost; 0 without
+// a player.
+int getAdjustedSkillPoints(lua_State* L) {
+    const SkillContext c = skillContext(L);
+    const std::int32_t points =
+        c.player != nullptr
+            ? static_cast<std::int32_t>(c.player->u32(uf::PLAYER_CHARACTER_POINTS2)) - c.lines.pendingCost()
+            : 0;
+    lua_pushnumber(L, points);
+    return 1;
+}
+
+// BuySkillTier(index) (orig: 0x005CE6F0): CMSG_SKILL_BUY_STEP for a line that sells its next step (SRCI flag 8, or
+// flag 4 before the first step) at a SkillTiers cost the player's PLAYER_CHARACTER_POINTS2 covers.
+int buySkillTier(lua_State* L) {
+    using R = schema::SkillRaceClassInfo;
+    const int index = lua::roundedArg(L, 1, "Usage: BuySkillTier(index)") - 1;
+    const SkillContext c = skillContext(L);
+    const SkillLines::Line* line = c.player != nullptr && c.tables != nullptr ? c.lines.line(index) : nullptr;
+    if (line == nullptr || c.world == nullptr) {
+        return 0;
+    }
+    const auto skills = c.tables->database().table<schema::SkillLine>();
+    const auto info = c.tables->raceClassInfo(c.player->byte(uf::UNIT_FIELD_BYTES_0, 0),
+                                              c.player->byte(uf::UNIT_FIELD_BYTES_0, 1), line->skill);
+    if (!skills || !skills->get().find(line->skill) || !info) {
+        return 0;
+    }
+    const std::uint32_t flags = info->getUInt32(R::kFlags);
+    const int step = skillSlotValues(*c.player, line->skill).step;
+    if ((flags & 8) == 0 && (step != 0 || (flags & 4) == 0)) {
+        return 0;
+    }
+    const std::int32_t cost = c.tables->stepCost(*info, static_cast<std::uint32_t>(step));
+    const auto points = static_cast<std::int32_t>(c.player->u32(uf::PLAYER_CHARACTER_POINTS2)); // signed, as 0x005CD970
+    if (cost != 0 && cost <= points) {
+        c.world->buySkillStep(line->skill);
+    }
+    return 0;
+}
+
+// --- the pet paper doll (T-0617) ---------------------------------------------------------------------------------
+
+/// CreatureFamily.dbc's row of a unit's creature record (orig: 0x007153E0, CGUnit_C+0x964 -> +0x14).
+std::optional<db::RecordView> creatureFamily(lua_State* L, const object::Object& unit) {
+    const GameWorld* world = lua::worldOf(L);
+    const net::CreatureName* creature = world != nullptr ? world->creature(unit) : nullptr;
+    const db::Database* db = world != nullptr ? world->database() : nullptr;
+    if (creature == nullptr || creature->family == 0 || db == nullptr) {
+        return std::nullopt;
+    }
+    const auto families = db->table<schema::CreatureFamily>();
+    return families ? families->get().find(creature->family) : std::nullopt;
+}
+
+// GetPetExperience() (orig: 0x005D3A20): the hunter pet's UNIT_FIELD_PETEXPERIENCE and PETNEXTLEVELEXP; 0, 0
+// without one.
+int getPetExperience(lua_State* L) {
+    const object::Object* pet = petUnit(L);
+    if (pet == nullptr || !isHunterPet(L, *pet)) {
+        lua::pushZeros(L, 2);
+        return 2;
+    }
+    lua_pushnumber(L, pet->u32(uf::UNIT_FIELD_PETEXPERIENCE));
+    lua_pushnumber(L, pet->u32(uf::UNIT_FIELD_PETNEXTLEVELEXP));
+    return 2;
+}
+
+// GetPetFoodTypes() (orig: 0x005D3BD0): the names of the ItemPetFood.dbc rows, in record order, whose bit (id - 1)
+// is in the hunter pet's CreatureFamily.dbc pet food mask; nothing without one.
+int getPetFoodTypes(lua_State* L) {
+    const object::Object* pet = petUnit(L);
+    const auto family = pet != nullptr && isHunterPet(L, *pet) ? creatureFamily(L, *pet) : std::nullopt;
+    if (!family) {
+        return 0; // creatureFamily had the world and its database
+    }
+    const auto foods = lua::worldOf(L)->database()->table<schema::ItemPetFood>();
+    if (!foods) {
+        return 0;
+    }
+    const std::uint32_t mask = family->getUInt32(schema::CreatureFamily::kPetFoodMask);
+    int count = 0;
+    for (const auto row : foods->get()) {
+        // The client shifts by (id - 1) & 0x1F.
+        if ((mask & (1u << ((row.getUInt32(schema::ItemPetFood::kId) - 1u) & 0x1Fu))) != 0) {
+            lua_checkstack(L, 1);
+            lua::pushString(L, row.getString(schema::ItemPetFood::kName));
+            ++count;
+        }
+    }
+    return count;
+}
+
+// UnitCreatureFamily("unit") (orig: 0x00611820): the unit's CreatureFamily.dbc name, nil without one (players).
+int unitCreatureFamily(lua_State* L) {
+    if (lua_isstring(L, 1) == 0) {
+        return lua::raise(L, R"(Usage: UnitCreatureFamily("unit"))");
+    }
+    const object::Object* unit = lua::unitOf(L, lua_tostring(L, 1));
+    const auto family = unit != nullptr ? creatureFamily(L, *unit) : std::nullopt;
+    if (family) {
+        lua::pushString(L, family->getString(schema::CreatureFamily::kName));
+    } else {
+        lua_pushnil(L);
+    }
+    return 1;
+}
+
 constexpr auto kStatGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitStat", .func = unitStat},
     {.name = "UnitArmor", .func = unitArmor},
@@ -1057,6 +1361,22 @@ constexpr auto kStatGlobals = std::to_array<luaL_Reg>({
     {.name = "HasWandEquipped", .func = hasWandEquipped},
     {.name = "HasPetUI", .func = hasPetUI},
     {.name = "GetPetHappiness", .func = getPetHappiness},
+    {.name = "GetPetExperience", .func = getPetExperience},
+    {.name = "GetPetFoodTypes", .func = getPetFoodTypes},
+    {.name = "UnitCreatureFamily", .func = unitCreatureFamily},
+    {.name = "GetNumSkillLines", .func = getNumSkillLines},
+    {.name = "GetSkillLineInfo", .func = getSkillLineInfo},
+    {.name = "CollapseSkillHeader", .func = collapseSkillHeader},
+    {.name = "ExpandSkillHeader", .func = expandSkillHeader},
+    {.name = "SetSelectedSkill", .func = setSelectedSkill},
+    {.name = "GetSelectedSkill", .func = getSelectedSkill},
+    {.name = "AbandonSkill", .func = abandonSkill},
+    {.name = "AddSkillUp", .func = addSkillUp},
+    {.name = "RemoveSkillUp", .func = removeSkillUp},
+    {.name = "AcceptSkillUps", .func = acceptSkillUps},
+    {.name = "CancelSkillUps", .func = cancelSkillUps},
+    {.name = "GetAdjustedSkillPoints", .func = getAdjustedSkillPoints},
+    {.name = "BuySkillTier", .func = buySkillTier},
 });
 
 } // namespace

@@ -34,6 +34,7 @@ add_executable(ow_tests
     companions_test.cpp
     runes_test.cpp
     spell_test.cpp
+    client_qsort_test.cpp
     pet_test.cpp
     residency_test.cpp
     scene_collision_test.cpp

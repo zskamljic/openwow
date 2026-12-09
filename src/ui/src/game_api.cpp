@@ -665,11 +665,6 @@ int hasPetSpells(lua_State* L) {
     pushNils(L, 2);
     return 2;
 }
-// SetSelectedSkill(index) (orig: 0x005CD860): selects nothing without skill lines.
-int setSelectedSkill(lua_State* L) {
-    checkInt(L, 1, "Usage: SetSelectedSkill(index)");
-    return 0;
-}
 // GetInventoryAlertStatus(index) (orig: 0x005E7FA0): 0, nothing is damaged.
 int getInventoryAlertStatus(lua_State* L) {
     checkInt(L, 1, "Usage: GetInventoryAlertStatus(index)");
@@ -1280,18 +1275,6 @@ int getLootMethod(lua_State* L) {
     lua_pushnil(L); // the raid loot master; no raid table yet
     return 3;
 }
-// GetSkillLineInfo(index) (orig: 0x005CDE20): a line that does not exist: nil three times, 0 four times,
-// nil three times, 0 twice, nil.
-int getSkillLineInfo(lua_State* L) {
-    checkInt(L, 1, "Usage: GetSkillLineInfo(index)");
-    pushNils(L, 3);
-    pushZeros(L, 4);
-    pushNils(L, 3);
-    pushZeros(L, 2);
-    lua_pushnil(L);
-    return 13;
-}
-
 // GetLootThreshold() (orig: 0x0052C2A0): the group's loot threshold, 0x00ACC6CC, which starts at 2 (uncommon).
 int getLootThreshold(lua_State* L) {
     const GameWorld* world = lua::worldOf(L);
@@ -1603,7 +1586,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "AddMute", .orig = 0x006B6C30},
     {.name = "AddOrDelIgnore", .orig = 0x006B6BA0},
     {.name = "BNSetToonBlocked", .orig = 0x00536B60},
-    {.name = "CancelSkillUps", .orig = 0x005CD820},
     {.name = "ChannelBan", .orig = 0x004FEA10},
     {.name = "ChannelKick", .orig = 0x004FE9F0},
     {.name = "ChannelModerator", .orig = 0x004FE950},
@@ -1861,7 +1843,8 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetLocale", .func = getLocale},
     // orig: 0x00516760: 1 while a cinematic plays (0x00BD07FC), else nil. No in-game cinematics here: nil.
     {.name = "InCinematic", .func = returnNil},
-    {.name = "IsLinuxClient", .func = returnNil}, // the same function
+    {.name = "IsLinuxClient", .func = returnNil},       // the same function
+    {.name = "GetTimeToWellRested", .func = returnNil}, // the same function again (T-0617)
     {.name = "PlaySound", .func = soundlua::playSound},
     {.name = "PlaySoundFile", .func = soundlua::playSoundFile},
     {.name = "PlayMusic", .func = soundlua::playMusic},
@@ -1920,9 +1903,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetRuneType", .func = getRuneType},
     // spells, skills, inventory, quests
     {.name = "HasPetSpells", .func = hasPetSpells},
-    {.name = "SetSelectedSkill", .func = setSelectedSkill},
-    {.name = "GetNumSkillLines", .func = returnZero},       // orig: 0x005CD1B0
-    {.name = "GetAdjustedSkillPoints", .func = returnZero}, // orig: 0x005CE540
     {.name = "GetInventoryAlertStatus", .func = getInventoryAlertStatus},
     {.name = "GetNumBankSlots", .func = getNumBankSlots},
     {.name = "GetTabardCreationCost", .func = returnZero}, // orig: 0x00598DD0, before the server says
@@ -2033,7 +2013,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetGuildRosterMOTD", .func = emptyString},        // no guild
     {.name = "GetMouseFocus", .func = returnNil},               // the input router's hover is not handed to Lua yet
     {.name = "GetNumVoiceSessionMembersBySessionID", .func = accept}, // nothing for a session that is not there
-    {.name = "GetSelectedSkill", .func = returnZero},                 // none selected (-1) plus one
     {.name = "GetSendMailPrice", .func = getSendMailPrice},
     {.name = "GetTargetTradeMoney", .func = returnZero},
     {.name = "InitWorldMapPing", .func = initWorldMapPing},
@@ -2044,7 +2023,6 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "UnitCanCooperate", .func = unitCanCooperate},
     {.name = "GetMapInfo", .func = getMapInfo},
     {.name = "GetLootMethod", .func = getLootMethod},
-    {.name = "GetSkillLineInfo", .func = getSkillLineInfo},
     {.name = "CombatLogGetNumEntries", .func = combatLogGetNumEntries}, // orig: 0x0074FA70
     {.name = "GetLootThreshold", .func = getLootThreshold},
     {.name = "GetCurrentMapContinent", .func = returnZero},

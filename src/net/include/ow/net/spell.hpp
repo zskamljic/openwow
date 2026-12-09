@@ -22,6 +22,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ow::core {
@@ -452,5 +453,9 @@ struct ItemPlace {
                                                      const ItemPlace& item, const SpellTargets& targets);
 // CMSG_CANCEL_CAST: u8 0, u32 spell (orig: FUN_00808200 - the client always writes a 0 counter).
 [[nodiscard]] std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId);
+// CMSG_UNLEARN_SKILL (AbandonSkill, 0x005CE2C0) and CMSG_SKILL_BUY_STEP (BuySkillTier, 0x005CE6F0): u32 skill.
+[[nodiscard]] std::vector<std::uint8_t> buildSkillId(std::uint32_t skill);
+// CMSG_SKILL_BUY_RANK (AcceptSkillUps, 0x005CE5D0): u32 count, then count x (u32 skill, u32 points).
+[[nodiscard]] std::vector<std::uint8_t> buildSkillBuyRank(std::span<const std::pair<std::uint32_t, std::uint32_t>> ups);
 
 } // namespace ow::net

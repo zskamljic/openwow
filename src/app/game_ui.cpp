@@ -822,6 +822,11 @@ void HudWorld::swapItem(std::uint8_t dstBag, std::uint8_t dstSlot, std::uint8_t 
 }
 void HudWorld::autoEquipItem(std::uint8_t bag, std::uint8_t slot) { m_session->autoEquipItem(bag, slot); }
 void HudWorld::setAmmo(std::uint32_t entry) { m_session->setAmmo(entry); }
+void HudWorld::unlearnSkill(std::uint32_t skill) { m_session->unlearnSkill(skill); }
+void HudWorld::buySkillStep(std::uint32_t skill) { m_session->buySkillStep(skill); }
+void HudWorld::buySkillRanks(std::span<const std::pair<std::uint32_t, std::uint32_t>> ups) {
+    m_session->buySkillRanks(ups);
+}
 // The refusal 0x006DC3F0 gives is worked out here, where the player's skills and proficiencies are at hand; the
 // bar applies it at Item_Use's place for it.
 void HudWorld::useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) {
@@ -2715,6 +2720,21 @@ void playGameErrorSound(const ui::ChatLineView& line, sound::SoundSystem* sound)
 
 } // namespace
 
+namespace {
+
+// The skill frame's and the currency tab's lists, rebuilt when the fields the client watches change (T-0617).
+void fireListEvents(ui::FrameScript& script, const ui::GameWorld& world) {
+    auto& env = script.environment();
+    if (env.skillLines.sync(world)) {
+        script.fireEvent("SKILL_LINES_CHANGED");
+    }
+    if (env.currencies.sync(world, env.cvars)) {
+        script.fireEvent("CURRENCY_DISPLAY_UPDATE");
+    }
+}
+
+} // namespace
+
 void GameUi::fireWorldEvents() {
     // T-0498: rebuild before draining anything, so a standing packet processed since the last frame is visible
     // to both the standing chat lines and the UPDATE_FACTION flag in this frame.
@@ -2733,6 +2753,7 @@ void GameUi::fireWorldEvents() {
     for (const auto& event : m_world->takeGenericEvents()) {
         script.fireEvent(event);
     }
+    fireListEvents(script, *m_world);
     // Resolving here stages the pushes' chat lines in the world, so their ITEM_PUSH can be fired before the chat
     // pump and the coalesced second BAG_UPDATE round can follow it (T-0519).
     const auto pushEffects = m_world->takeItemPushEffects();

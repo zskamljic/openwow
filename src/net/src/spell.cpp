@@ -757,6 +757,21 @@ std::vector<std::uint8_t> buildCancelCast(std::uint32_t spellId) {
     return std::move(w).data();
 }
 
+std::vector<std::uint8_t> buildSkillId(std::uint32_t skill) {
+    core::ByteWriter w;
+    w.put(skill);
+    return std::move(w).data();
+}
+
+std::vector<std::uint8_t> buildSkillBuyRank(std::span<const std::pair<std::uint32_t, std::uint32_t>> ups) {
+    core::ByteWriter w;
+    w.put(static_cast<std::uint32_t>(ups.size()));
+    for (const auto& [skill, points] : ups) {
+        w.put(skill).put(points);
+    }
+    return std::move(w).data();
+}
+
 std::expected<SpellModifierUpdate, std::string> parseSpellModifier(std::span<const std::uint8_t> payload) {
     core::ByteReader r(payload);
     SpellModifierUpdate out;

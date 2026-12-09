@@ -569,6 +569,10 @@ public:
     // CMSG_OPEN_ITEM (0x006DCD70): a lootable item in our bags; CMSG_SET_AMMO (in 0x006DFC40): the ammunition used.
     void openItem(std::uint8_t bag, std::uint8_t slot);
     void setAmmo(std::uint32_t entry);
+    /// The skill frame's packets (net/spell.hpp): CMSG_UNLEARN_SKILL, CMSG_SKILL_BUY_STEP, CMSG_SKILL_BUY_RANK.
+    void unlearnSkill(std::uint32_t skill);
+    void buySkillStep(std::uint32_t skill);
+    void buySkillRanks(std::span<const std::pair<std::uint32_t, std::uint32_t>> ups);
     // Closes the window and tells the server (CMSG_LOOT_RELEASE), as LootFrame_Close (0x00523640) does.
     void closeLoot();
     // SMSG_LOOT_MONEY_NOTIFY since the last call, oldest first, cleared by it (the chat line "You loot ...").

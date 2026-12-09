@@ -114,4 +114,19 @@ void Session::setAmmo(std::uint32_t entry) {
     send(opcode::CMSG_SET_AMMO, net::buildSetAmmo(entry));
 }
 
+void Session::unlearnSkill(std::uint32_t skill) {
+    log::debug("session: unlearn skill {}", skill);
+    send(opcode::CMSG_UNLEARN_SKILL, net::buildSkillId(skill));
+}
+
+void Session::buySkillStep(std::uint32_t skill) {
+    log::debug("session: buy skill step {}", skill);
+    send(opcode::CMSG_SKILL_BUY_STEP, net::buildSkillId(skill));
+}
+
+void Session::buySkillRanks(std::span<const std::pair<std::uint32_t, std::uint32_t>> ups) {
+    log::debug("session: buy {} skill ranks", ups.size());
+    send(opcode::CMSG_SKILL_BUY_RANK, net::buildSkillBuyRank(ups));
+}
+
 } // namespace ow::client

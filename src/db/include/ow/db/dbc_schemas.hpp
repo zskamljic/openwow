@@ -493,6 +493,8 @@ struct CreatureFamily {
     static constexpr std::uint32_t kMinScaleLevel = 8;  // uint32 (+0x8)
     static constexpr std::uint32_t kMaxScale = 12;      // float (+0xC)
     static constexpr std::uint32_t kMaxScaleLevel = 16; // uint32 (+0x10)
+    static constexpr std::uint32_t kPetFoodMask = 28;   // a bit per ItemPetFood.dbc id - 1 (GetPetFoodTypes)
+    static constexpr std::uint32_t kName = 40;          // enUS of 17 locale strings (UnitCreatureFamily)
 };
 
 /// CreatureModelData.dbc — 1331 records, 28 fields, 112 bytes/record.
@@ -562,6 +564,8 @@ struct CurrencyCategory {
     static constexpr std::uint32_t kRecordSize = 76;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFlags = 4; // bit 0: sorted last (0x005AFC40; "Unused" has it)
+    static constexpr std::uint32_t kName = 8;  // enUS of 17 locale strings
 };
 
 /// CurrencyTypes.dbc — 26 records, 4 fields, 16 bytes/record.
@@ -1169,6 +1173,7 @@ struct ItemPetFood {
     static constexpr std::uint32_t kRecordSize = 72;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4; // enUS of 17 locale strings
 };
 
 /// ItemPurchaseGroup.dbc — 1 records, 26 fields, 104 bytes/record.
@@ -1879,6 +1884,8 @@ struct SkillCostsData {
     static constexpr std::uint32_t kRecordSize = 20;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kSkillCostsId = 4; // SkillLine.SkillCostsID
+    static constexpr std::uint32_t kCost = 8;         // uint32[3], by SkillRaceClassInfo.SkillCostIndex
 };
 
 /// SkillLine.dbc — 150 records, 56 fields, 224 bytes/record.
@@ -1893,6 +1900,8 @@ struct SkillLine {
     static constexpr std::uint32_t kDisplayName = 12; // enUS of 17 locale strings
     static constexpr std::uint32_t kSpellIcon = 148;  // SpellIcon.dbc (the spellbook tab's icon; 0x0053BE70)
     static constexpr std::uint32_t kCanLink = 220;    // a profession with a trade link (0x00812030 reads row +0x1C)
+    static constexpr std::uint32_t kSkillCostsId = 8; // SkillCostsData.dbc group (0x00810F50 reads row +8)
+    static constexpr std::uint32_t kDescription = 80; // enUS of 17 locale strings (GetSkillLineInfo, row +0x10)
 };
 
 /// SkillLineAbility.dbc — 10219 records, 14 fields, 56 bytes/record.
@@ -1920,6 +1929,8 @@ struct SkillLineCategory {
     static constexpr std::uint32_t kRecordSize = 76;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kName = 4;       // enUS of 17 locale strings
+    static constexpr std::uint32_t kSortIndex = 72; // the skill frame's header order (0x005CD430)
 };
 
 /// SkillRaceClassInfo.dbc — 241 records, 8 fields, 32 bytes/record.
@@ -1933,7 +1944,10 @@ struct SkillRaceClassInfo {
     static constexpr std::uint32_t kSkill = 4;
     static constexpr std::uint32_t kRaceMask = 8; // -1: every race
     static constexpr std::uint32_t kClassMask = 12;
-    static constexpr std::uint32_t kFlags = 16; // 0x80: its spells go to the General tab (0x00542030)
+    static constexpr std::uint32_t kFlags = 16;          // 0x80: its spells go to the General tab (0x00542030)
+    static constexpr std::uint32_t kMinLevel = 20;       // the level a flags-4 skill shows from (0x005CD9B0)
+    static constexpr std::uint32_t kSkillTierId = 24;    // SkillTiers.dbc (0x00810460)
+    static constexpr std::uint32_t kSkillCostIndex = 28; // SkillCostsData cost column 0..2 (0x00810F50)
 };
 
 /// SkillTiers.dbc — 26 records, 33 fields, 132 bytes/record.
@@ -1944,6 +1958,8 @@ struct SkillTiers {
     static constexpr std::uint32_t kRecordSize = 132;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kCost = 4;   // uint32[16], by step (0x00810460)
+    static constexpr std::uint32_t kValue = 68; // uint32[16]
 };
 
 /// SoundAmbience.dbc — 206 records, 3 fields, 12 bytes/record.

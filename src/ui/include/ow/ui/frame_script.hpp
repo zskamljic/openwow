@@ -7,6 +7,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/ui/chat.hpp"
 #include "ow/ui/combat_log.hpp"
+#include "ow/ui/currency_list.hpp"
 #include "ow/ui/friends_api.hpp"
 #include "ow/ui/gossip_frame.hpp"
 #include "ow/ui/input.hpp"
@@ -17,6 +18,7 @@
 #include "ow/ui/quest_frame.hpp"
 #include "ow/ui/quest_log.hpp"
 #include "ow/ui/script_vm.hpp"
+#include "ow/ui/skill_lines.hpp"
 #include "ow/ui/trainer_frame.hpp"
 #include "ow/ui/widget.hpp"
 
@@ -446,6 +448,10 @@ public:
         /// trainer_frame.hpp), kept in step with `world` by the host.
         MerchantFrame merchant;
         TrainerFrame trainer;
+        /// The skill frame's list and the currency tab's (skill_lines.hpp, currency_list.hpp), synced from
+        /// `world` once a frame by the host.
+        SkillLines skillLines;
+        CurrencyList currencies;
         /// The item on the cursor (inventory.hpp).
         Cursor cursor;
         /// The equipment slots SaveEquipmentSet leaves out of a set (EquipmentManagerIgnoreSlotForSave; orig:

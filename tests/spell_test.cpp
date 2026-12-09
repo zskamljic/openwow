@@ -15,6 +15,7 @@
 #include <bit>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 using namespace ow::net;
@@ -304,6 +305,16 @@ TEST_CASE("cast spell and cancel cast as the client writes them") {
 
     const auto cancel = buildCancelCast(133);
     CHECK(cancel == std::vector<std::uint8_t>{0, 133, 0, 0, 0});
+}
+
+// The skill frame's packets (T-0617): CMSG_UNLEARN_SKILL / CMSG_SKILL_BUY_STEP put the skill (0x005CE2C0,
+// 0x005CE6F0); CMSG_SKILL_BUY_RANK puts a u32 0, the pairs, then writes their count over the 0 (0x005CE5D0).
+TEST_CASE("skill packets: the skill id, and the count before the (skill, points) pairs") {
+    CHECK(buildSkillId(197) == std::vector<std::uint8_t>{197, 0, 0, 0});
+    const std::array<std::pair<std::uint32_t, std::uint32_t>, 2> ups{{{95, 2}, {0x1234, 1}}};
+    CHECK(buildSkillBuyRank(ups) ==
+          std::vector<std::uint8_t>{2, 0, 0, 0, 95, 0, 0, 0, 2, 0, 0, 0, 0x34, 0x12, 0, 0, 1, 0, 0, 0});
+    CHECK(buildSkillBuyRank({}) == std::vector<std::uint8_t>{0, 0, 0, 0});
 }
 
 TEST_CASE("cast spell with a missile trajectory: the flag, the pitch and speed, the movement block") {

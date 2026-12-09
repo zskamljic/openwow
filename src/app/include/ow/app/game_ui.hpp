@@ -216,6 +216,9 @@ public:
     void autoEquipItem(std::uint8_t bag, std::uint8_t slot) override;
     void autoStoreBagItem(std::uint8_t srcBag, std::uint8_t srcSlot, std::uint8_t dstBag) override;
     void setAmmo(std::uint32_t entry) override;
+    void unlearnSkill(std::uint32_t skill) override;
+    void buySkillStep(std::uint32_t skill) override;
+    void buySkillRanks(std::span<const std::pair<std::uint32_t, std::uint32_t>> ups) override;
     void useItem(std::uint64_t item, std::uint8_t bag, std::uint8_t slot) override;
     [[nodiscard]] ui::SpellCooldown itemCooldown(std::uint32_t entry) const override;
     [[nodiscard]] std::uint32_t enchantTimeLeft(std::uint64_t item, std::uint32_t slot) const override;

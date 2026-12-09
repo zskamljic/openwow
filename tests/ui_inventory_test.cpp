@@ -642,6 +642,97 @@ TEST_CASE("bags: GetBackpackCurrencyInfo lists the watched currencies" * doctest
         std::format("Arena Points,500,1,Interface\\Icons\\Icon43407,43307 | {} | Emblem", kNone)));
 }
 
+// The currency tab's list (T-0617; orig: 0x005B0030 builds it, 0x005B0680 answers GetCurrencyListInfo):
+// CurrencyCategory.dbc's headers by name with the flag-1 "Unused" last, each over its known currencies by item name;
+// the last holds the ones currencyTokensUnused1/2 mark. Rows used (CurrencyTypes id, item, category, bit): 81 43016
+// cat 1 bit 9, 101 40752 cat 22 bit 10, 102 40753 cat 22 bit 11, 103 43307 cat 2 bit 12, 104 43308 cat 2 bit 13.
+// Categories: 1 Miscellaneous, 2 Player vs. Player, 22 Dungeon and Raid, 3 Unused (flags 3).
+TEST_CASE("bags: the currency list's headers, entries and setters" * doctest::skip(!ow::test::clientDir())) {
+    ow::vfs::FileSystem fs;
+    REQUIRE(fs.mountClient(ow::test::clientDir().value_or("")) > 0);
+    const ow::db::Database db(fs);
+    BagUi ui;
+    ow::core::CVarRegistry cvars;
+    ow::core::registerClientCVars(cvars, "enUS");
+    ow::core::registerWorldCVars(cvars, "enUS");
+    ui.script->environment().cvars = &cvars;
+    ui.world.db = &db;
+    auto& list = ui.script->environment().currencies;
+    const auto sync = [&] { return list.sync(ui.world, &cvars); };
+    const std::string all = "local t = {} for i = 1, GetCurrencyListSize() do "
+                            "local n, h, e, u, w, c, x, icon, id = GetCurrencyListInfo(i) "
+                            "t[i] = table.concat({tostring(n), tostring(h), tostring(e), tostring(u), tostring(w), "
+                            "tostring(c), tostring(x), tostring(icon), tostring(id)}, ',') end "
+                            "out = table.concat(t, ' | ')";
+
+    CHECK(sync()); // entering the world builds it, nothing known: empty
+    CHECK(ui.eval("out = GetCurrencyListSize()") == "0");
+    CHECK_FALSE(sync()); // nothing changed
+
+    ui.world.set(kPlayer, uf::PLAYER_FIELD_KNOWN_CURRENCIES,
+                 (1U << 8) | (1U << 9) | (1U << 10) | (1U << 11) | (1U << 12));
+    cvars.find("currencyTokensUnused1")->setRaw(std::to_string(1U << 10));  // Emblem of Valor
+    cvars.find("currencyTokensBackpack1")->setRaw(std::to_string(1U << 9)); // Emblem of Heroism
+    ui.world.set(kPlayer, uf::PLAYER_FIELD_ARENA_CURRENCY, 1500);
+    ui.world.stats(43307, "Arena Points", 1, 0);
+    ui.world.stats(43308, "Honor Points", 1, 0);
+    ui.world.stats(40752, "Emblem of Heroism", 4, 0);
+    ui.world.stats(40753, "Emblem of Valor", 4, 0);
+    // A known currency changing rebuilds nothing on its own (no callback on PLAYER_FIELD_KNOWN_CURRENCIES); a
+    // setter does. 43016 (Dalaran Cooking Award) is not cached: no name, no icon, last of its header.
+    CHECK_FALSE(sync());
+    CHECK(ui.eval("ExpandCurrencyList(1, 1) out = GetCurrencyListSize()") == "9");
+    CHECK(ui.eval(all) == "Dungeon and Raid,true,true,false,false,0,0,nil,0 | "
+                          "Emblem of Heroism,false,false,false,true,0,0,Interface\\Icons\\Icon40852,40752 | "
+                          "Miscellaneous,true,true,false,false,0,0,nil,0 | "
+                          "nil,false,false,false,false,0,0,nil,43016 | "
+                          "Player vs. Player,true,true,false,false,0,0,nil,0 | "
+                          "Arena Points,false,false,false,false,1500,1,Interface\\Icons\\Icon43407,43307 | "
+                          "Honor Points,false,false,false,false,0,2,Interface\\Icons\\Icon43408,43308 | "
+                          "Unused,true,true,true,false,0,0,nil,0 | "
+                          "Emblem of Valor,false,false,true,false,0,0,Interface\\Icons\\Icon40853,40753");
+    CHECK(ui.eval("out = select('#', GetCurrencyListInfo(10)) .. tostring(GetCurrencyListInfo(10))") == "9nil");
+
+    // The cooking award's record arriving rebuilds it (0x005B0660's callback).
+    ui.world.stats(43016, "Dalaran Cooking Award", 1, 0);
+    CHECK(sync());
+    CHECK(ui.eval("out = GetCurrencyListInfo(4)") == "Dalaran Cooking Award");
+
+    // Collapsing a header drops its entries; the header stays, not expanded.
+    CHECK(ui.eval("ExpandCurrencyList(1, 0) out = GetCurrencyListSize() .. ',' .. "
+                  "tostring(select(3, GetCurrencyListInfo(1)))") == "8,false");
+    CHECK(ui.eval("ExpandCurrencyList(1, 1) out = GetCurrencyListSize()") == "9");
+
+    // SetCurrencyUnused / SetCurrencyBackpack flip the CurrencyTypes bit in the CVars and rebuild: Heroism moves
+    // under Unused, before Valor by name. Dungeon and Raid keeps its header with no entries: 0x005AFE30 shows a
+    // header for any known currency of its category, unused or not.
+    CHECK(ui.eval("SetCurrencyUnused(2, 1) out = GetCurrencyListSize() .. ',' .. GetCurrencyListInfo(2)") ==
+          "9,Miscellaneous");
+    CHECK(cvars.find("currencyTokensUnused1")->getInt() == static_cast<int>((1U << 9) | (1U << 10)));
+    CHECK(ui.eval("out = GetCurrencyListInfo(7) .. ',' .. GetCurrencyListInfo(8) .. ',' .. GetCurrencyListInfo(9)") ==
+          "Unused,Emblem of Heroism,Emblem of Valor");
+    CHECK(ui.eval("SetCurrencyBackpack(9, 1) out = tostring(select(5, GetCurrencyListInfo(9)))") == "true");
+    CHECK(cvars.find("currencyTokensBackpack1")->getInt() == static_cast<int>((1U << 9) | (1U << 10)));
+    CHECK(ui.eval("SetCurrencyBackpack(1, 0) out = 'header: nothing'") == "header: nothing");
+    CHECK(cvars.find("currencyTokensBackpack1")->getInt() == static_cast<int>((1U << 9) | (1U << 10)));
+    CHECK(ui.eval("SetCurrencyUnused(8, 0) out = GetCurrencyListInfo(2)") == "Emblem of Heroism");
+    CHECK(ui.eval("ExpandCurrencyList(1)").starts_with("error: "));
+
+    // A currency token moving into a token slot, and its stack changing, rebuild it.
+    ui.world.stats(40752, "Emblem of Heroism", 4, 0);
+    ui.world.cache[40752].itemClass = 10;
+    constexpr std::uint64_t kEmblems = 0x4000000000000120ULL;
+    ui.world.item(kEmblems, 40752, 3);
+    ui.world.setGuid(kEmblems, uf::ITEM_FIELD_OWNER, kPlayer);
+    CHECK_FALSE(sync()); // our item, but in no slot of ours and no stack change yet
+    ui.world.place(118, kEmblems);
+    CHECK(sync());
+    CHECK(ui.eval("out = select(6, GetCurrencyListInfo(2))") == "3");
+    ui.world.set(kEmblems, uf::ITEM_FIELD_STACK_COUNT, 5);
+    CHECK(sync());
+    CHECK_FALSE(sync());
+}
+
 // GetInventoryItemCount (orig: 0x005E9E40): an ordinary bag counts 0, so its bag button shows no number; a soul bag,
 // quiver or ammo pouch (ItemSubClass display flag 0x4) the stacks it holds; an empty slot 1; the ammo slot (0) the
 // carried count of PLAYER_AMMO_ID, 1 without ammo (T-0477).

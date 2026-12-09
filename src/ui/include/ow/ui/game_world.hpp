@@ -718,6 +718,12 @@ public:
     virtual void autoStoreBagItem(std::uint8_t /*srcBag*/, std::uint8_t /*srcSlot*/, std::uint8_t /*dstBag*/) {}
     /// CMSG_SET_AMMO: the ammunition to shoot with, by item entry (Session::setAmmo).
     virtual void setAmmo(std::uint32_t /*entry*/) {}
+    /// The skill frame's packets (T-0617, docs/re/skills.md): CMSG_UNLEARN_SKILL (AbandonSkill, 0x005CE2C0),
+    /// CMSG_SKILL_BUY_STEP (BuySkillTier, 0x005CE6F0) and CMSG_SKILL_BUY_RANK (AcceptSkillUps, 0x005CE5D0: the
+    /// (skill, points) pairs).
+    virtual void unlearnSkill(std::uint32_t /*skill*/) {}
+    virtual void buySkillStep(std::uint32_t /*skill*/) {}
+    virtual void buySkillRanks(std::span<const std::pair<std::uint32_t, std::uint32_t>> /*ups*/) {}
     /// Uses the item `item` lying at (`bag`, `slot`) (orig: Item_Use 0x00708C20, from UseContainerItem and
     /// UseInventoryItem): opens it, offers its quest, casts its use spell, with the client's refusals.
     virtual void useItem(std::uint64_t /*item*/, std::uint8_t /*bag*/, std::uint8_t /*slot*/) {}

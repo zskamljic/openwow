@@ -5,6 +5,7 @@
 #include "lua_helpers.hpp"
 #include "trainer_rules.hpp"
 
+#include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -12,6 +13,7 @@
 #include "ow/net/spell.hpp"
 #include "ow/net/unit_flags.hpp"
 #include "ow/net/update_fields.hpp"
+#include "ow/ui/currency_list.hpp"
 #include "ow/ui/game_world.hpp"
 #include "ow/ui/inventory.hpp"
 #include "ow/ui/merchant_frame.hpp"
@@ -1213,16 +1215,38 @@ std::uint32_t backpackCurrency(lua_State* L, int index) {
     return 0;
 }
 
-// GetBackpackCurrencyInfo(index) (orig: 0x005B0A90): name, count, extraCurrencyType (1 arena points, 2 honor, else
-// 0), icon and item id of the index-th currency shown on the backpack; five nils without one or before the token's
-// item is cached. Arena points (item 43307) and honor (43308) count the player's fields, the rest the token's stack
-// in the currency slots 118..149. (The client's search of those slots is guarded by a player virtual, +0x28, not
-// read; it is our own player here.)
-int getBackpackCurrencyInfo(lua_State* L) {
-    constexpr std::uint32_t kArenaPoints = 43307; // 0xA92B
-    constexpr std::uint32_t kHonorPoints = 43308; // 0xA92C
-    constexpr int kTokensStart = 118;             // 0x76..0x95: the currency token slots
+constexpr std::uint32_t kArenaPoints = 43307; // 0xA92B
+constexpr std::uint32_t kHonorPoints = 43308; // 0xA92C
+
+/// A currency's count and extraCurrencyType (1 arena points, 2 honor, else 0), as 0x005B0A90 and 0x005B0680 read
+/// them: arena points (item 43307) and honor (43308) count the player's fields, the rest the token's stack in the
+/// currency slots 118..149. (The client's search of those slots is guarded by a player virtual, +0x28, not read;
+/// it is our own player here.)
+std::pair<std::uint32_t, int> currencyCount(const GameWorld& world, const object::Object& self, std::uint32_t entry) {
+    constexpr int kTokensStart = 118; // 0x76..0x95: the currency token slots
     constexpr int kTokensEnd = invslot::kCount;
+    if (entry == kArenaPoints) {
+        return {self.u32(uf::PLAYER_FIELD_ARENA_CURRENCY), 1};
+    }
+    if (entry == kHonorPoints) {
+        return {self.u32(uf::PLAYER_FIELD_HONOR_CURRENCY), 2};
+    }
+    for (int slot = kTokensStart; slot < kTokensEnd; ++slot) {
+        const auto* token = itemAt(world, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
+        if (token != nullptr && token->u32(uf::OBJECT_FIELD_ENTRY) == entry) {
+            return {token->u32(uf::ITEM_FIELD_STACK_COUNT), 0};
+        }
+    }
+    return {0, 0};
+}
+
+void pushCurrencyIcon(lua_State* L, const GameWorld& world, const net::ItemStats& stats) {
+    lua::pushString(L, std::format("Interface\\Icons\\{}", world.itemIcon(stats.displayId)));
+}
+
+// GetBackpackCurrencyInfo(index) (orig: 0x005B0A90): name, count, extraCurrencyType, icon and item id of the
+// index-th currency shown on the backpack; five nils without one or before the token's item is cached.
+int getBackpackCurrencyInfo(lua_State* L) {
     const int index = lua::roundedArg(L, 1, "Usage: GetBackpackCurrencyInfo(index)") - 1;
     const std::uint32_t entry = backpackCurrency(L, index);
     const GameWorld* world = lua::worldOf(L);
@@ -1238,35 +1262,115 @@ int getBackpackCurrencyInfo(lua_State* L) {
     } else {
         lua::pushString(L, stats->name);
     }
-    const object::Object* self = world->objects().find(world->player());
-    if (self == nullptr) {
+    if (const object::Object* self = world->objects().find(world->player()); self == nullptr) {
         lua_pushnumber(L, 0);
         lua_pushnumber(L, 0);
     } else {
-        std::uint32_t count = 0;
-        int type = 0;
-        if (entry == kArenaPoints) {
-            count = self->u32(uf::PLAYER_FIELD_ARENA_CURRENCY);
-            type = 1;
-        } else if (entry == kHonorPoints) {
-            count = self->u32(uf::PLAYER_FIELD_HONOR_CURRENCY);
-            type = 2;
-        } else {
-            for (int slot = kTokensStart; slot < kTokensEnd; ++slot) {
-                const auto* token =
-                    itemAt(*world, ItemPlace{.bag = net::kPlayerBag, .slot = static_cast<std::uint8_t>(slot)});
-                if (token != nullptr && token->u32(uf::OBJECT_FIELD_ENTRY) == entry) {
-                    count = token->u32(uf::ITEM_FIELD_STACK_COUNT);
-                    break;
-                }
-            }
-        }
+        const auto [count, type] = currencyCount(*world, *self, entry);
         lua_pushnumber(L, static_cast<lua_Number>(static_cast<std::int32_t>(count)));
         lua_pushnumber(L, type);
     }
-    lua::pushString(L, std::format("Interface\\Icons\\{}", world->itemIcon(stats->displayId)));
+    pushCurrencyIcon(L, *world, *stats);
     lua_pushnumber(L, entry);
     return 5;
+}
+
+// --- the currency tab (T-0617): the list is CurrencyList (currency_list.hpp) ---------------------------------------
+
+// GetCurrencyListSize() (orig: 0x005AFD10): the entries the list holds, headers included.
+int getCurrencyListSize(lua_State* L) {
+    lua_pushnumber(L, owner(L).environment().currencies.size());
+    return 1;
+}
+
+// GetCurrencyListInfo(index) (orig: 0x005B0680): name, isHeader, isExpanded, isUnused, isWatched, count,
+// extraCurrencyType, icon, itemID; nine nils past the list. Without the player the count is 0 and the type false;
+// without the item's record (a header's item is 0) the icon is nil.
+int getCurrencyListInfo(lua_State* L) {
+    const int index = lua::truncatedArg(L, 1, "Usage: GetCurrencyListInfo(index)") - 1;
+    const auto& env = owner(L).environment();
+    const GameWorld* world = env.world;
+    const CurrencyList::Entry* e = world != nullptr ? env.currencies.entry(index) : nullptr;
+    if (e == nullptr) {
+        for (int i = 0; i < 9; ++i) {
+            lua_pushnil(L);
+        }
+        return 9;
+    }
+    if (e->name) {
+        lua::pushString(L, *e->name);
+    } else {
+        lua_pushnil(L);
+    }
+    lua::pushBoolean(L, e->header);
+    lua::pushBoolean(L, e->expanded);
+    lua::pushBoolean(L, env.currencies.unused(index, *world, env.cvars));
+    lua::pushBoolean(L, e->watched);
+    if (const object::Object* self = world->objects().find(world->player()); self == nullptr) {
+        lua_pushnumber(L, 0);
+        lua::pushBoolean(L, false);
+    } else {
+        const auto [count, type] = currencyCount(*world, *self, e->itemId);
+        lua_pushnumber(L, static_cast<lua_Number>(static_cast<std::int32_t>(count)));
+        lua_pushnumber(L, type);
+    }
+    if (const net::ItemStats* stats = world->item(e->itemId); stats != nullptr && e->itemId != 0) {
+        pushCurrencyIcon(L, *world, *stats);
+    } else {
+        lua_pushnil(L);
+    }
+    lua_pushnumber(L, e->itemId);
+    return 9;
+}
+
+/// The two numbers ExpandCurrencyList, SetCurrencyUnused and SetCurrencyBackpack take, truncated: the zero-based
+/// index and the flag; a usage error unless both are numbers.
+std::pair<int, int> currencyArgs(lua_State* L, const char* usage) {
+    if (lua_isnumber(L, 1) == 0 || lua_isnumber(L, 2) == 0) {
+        lua::raise(L, "{}", usage);
+    }
+    return {lua::truncatedArg(L, 1, usage) - 1, lua::truncatedArg(L, 2, usage)};
+}
+
+/// Flip entry `index`'s CurrencyTypes bit in CVar `first`/`second` (orig: 0x005B0440, 0x005B0590), then rebuild.
+void setCurrencyFlag(lua_State* L, int index, bool on, std::string_view first, std::string_view second) {
+    auto& env = owner(L).environment();
+    if (env.world == nullptr) {
+        return;
+    }
+    const auto bit = env.currencies.currencyBit(index, *env.world);
+    if (const auto b = bit ? currencyBitMask(*bit) : std::nullopt; b && env.cvars != nullptr) {
+        const std::string_view name = b->first == 0 ? first : second;
+        const core::CVar* cvar = env.cvars->find(name);
+        const auto value = cvar != nullptr ? static_cast<std::uint32_t>(cvar->getInt()) : 0u;
+        env.cvars->setInt(name, static_cast<std::int32_t>(on ? (value | b->second) : (value & ~b->second)));
+    }
+    env.currencies.rebuild(*env.world, env.cvars);
+}
+
+// ExpandCurrencyList(index, expand) (orig: 0x005B0940): a header's category, then a rebuild (no event).
+int expandCurrencyList(lua_State* L) {
+    const auto [index, expand] = currencyArgs(L, "Usage: ExpandCurrencyList(index,expand)");
+    auto& env = owner(L).environment();
+    if (env.world != nullptr) {
+        env.currencies.setExpanded(index, expand != 0);
+        env.currencies.rebuild(*env.world, env.cvars);
+    }
+    return 0;
+}
+
+// SetCurrencyUnused(index, unused) (orig: 0x005B09B0): the currency's bit in currencyTokensUnused1/2.
+int setCurrencyUnused(lua_State* L) {
+    const auto [index, unused] = currencyArgs(L, "Usage: SetCurrencyUnused(index,unused)");
+    setCurrencyFlag(L, index, unused != 0, "currencyTokensUnused1", "currencyTokensUnused2");
+    return 0;
+}
+
+// SetCurrencyBackpack(index, backpack) (orig: 0x005B0A20): the currency's bit in currencyTokensBackpack1/2.
+int setCurrencyBackpack(lua_State* L) {
+    const auto [index, backpack] = currencyArgs(L, "Usage: SetCurrencyBackpack(index,backpack)");
+    setCurrencyFlag(L, index, backpack != 0, "currencyTokensBackpack1", "currencyTokensBackpack2");
+    return 0;
 }
 
 int hasKey(lua_State* L) {
@@ -1346,6 +1450,11 @@ constexpr auto kInventoryGlobals = std::to_array<luaL_Reg>({
     {.name = "PutItemInBackpack", .func = putItemInBackpack},
     {.name = "PutItemInBag", .func = putItemInBag},
     {.name = "GetBackpackCurrencyInfo", .func = getBackpackCurrencyInfo},
+    {.name = "GetCurrencyListSize", .func = getCurrencyListSize},
+    {.name = "GetCurrencyListInfo", .func = getCurrencyListInfo},
+    {.name = "ExpandCurrencyList", .func = expandCurrencyList},
+    {.name = "SetCurrencyUnused", .func = setCurrencyUnused},
+    {.name = "SetCurrencyBackpack", .func = setCurrencyBackpack},
     {.name = "SpellCanTargetItem", .func = spellCanTargetItem},
     {.name = "HasKey", .func = hasKey},
     {.name = "ConfirmBindOnUse", .func = confirmBindOnUse},
