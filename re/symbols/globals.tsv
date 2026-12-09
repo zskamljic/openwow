@@ -2,6 +2,7 @@ address	name	status	type	notes
 0x009E0E24	CDataStore::vftable	named	void*[]	written into stack CDataStore in NetClient::HandleData
 0x009E2ACC	kMapHalfExtent	understood	float	17066.666 (32 * 1600/3): Terrain_AreaAt's world-to-grid origin (0x007A0490); T-0558
 0x009E2B40	C Koordinaten out of range string	named	char[]	docs/re/ui.md; cited by src/ui/src/movement_api.cpp
+0x009E2EC0	kUiModelString	named	char[]	docs/re/ui.md; cited by src/app/ui_model.cpp
 0x009E2EC4	kHalf	understood	float	0.5
 0x009E2F28	CatmullRomSpline_vftable	understood	void*[]	ship-path spline: 1 ComputeLengths, 6 Evaluate, 7 SetPoints (T-0355)
 0x009E3004	kParticleSubstepSeconds	understood	float	0.1: the emitter update loop splits frame time into sub-steps of at most this (0x0097ACB0, docs/re/particles.md "Update")
@@ -19,6 +20,7 @@ address	name	status	type	notes
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x009F1968	kOneHundredth	understood	float	0.01: ScreenEffect type 3 int2 to desaturation (0x007E9010, T-0411)
+0x009F23D4	kSpellMissileString	named	char[]	docs/re/spell-rules.md; cited by src/app/spell_missiles.cpp
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
 0x009FA558	g_chatTypeDefaults	understood	ChatTypeInfo[62]	0x4C each: name (0x40), r g b bytes, +0x44 version, +0x48 colorNameByClass; ow::ui chat.cpp kTypeDefaults (T-0329)
 0x009FB7C0	g_chatMessageGroups	understood	{char* name; int defaultOn; int menu}[46]	GetChatWindowMessages' names; ow::ui chat.cpp kMessageGroups (T-0329)
