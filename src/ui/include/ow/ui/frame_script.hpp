@@ -118,6 +118,8 @@ public:
     void registerChatApi();
     /// The movement functions the bindings call (movement_api.cpp, T-0341): MoveForwardStart, ToggleRun, ...
     void registerMovementApi();
+    /// The PVP functions (pvp_api.cpp): CloseBattlefield, GetArenaTeamRosterInfo, ...
+    void registerPvpApi();
 
     /// Creates the object's table if it has none yet and names it: the global `name` is set only
     /// when it is still nil (orig: 0x00819880).

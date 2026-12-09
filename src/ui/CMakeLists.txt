@@ -72,7 +72,8 @@ add_library(ow_ui STATIC
     src/zone_text.cpp
     src/layout.cpp
     src/xml.cpp
-    src/friends_api.cpp)
+    src/friends_api.cpp
+    src/pvp_api.cpp)
 add_library(ow::ui ALIAS ow_ui)
 target_include_directories(ow_ui PUBLIC include)
 # gx for the 2D layer's pipeline/atlas (T-0117); FreeType rasterises the glyphs.

@@ -27,6 +27,7 @@
 #include "ow/ui/combat_log.hpp"
 #include "ow/ui/friends_api.hpp"
 #include "ow/ui/game_world.hpp"
+#include "ow/ui/pvp_api.hpp"
 #include "ow/ui/unit_names.hpp"
 
 #include <algorithm>
@@ -2175,6 +2176,7 @@ void FrameScript::registerGameApi() {
     registerFriendsApi();
     registerChatApi();
     registerMovementApi();
+    registerPvpApi();
     registerNotWired(state(), *this, std::make_index_sequence<kNotWired.size()>{});
 }
 
