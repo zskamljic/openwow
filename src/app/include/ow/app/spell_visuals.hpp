@@ -207,8 +207,8 @@ class DbVisualCatalog : public VisualCatalog {
 public:
     explicit DbVisualCatalog(const db::Database& db) : m_db(db) {}
     // The violenceLevel CVar (orig: its callback 0x007F39B0 into *0x00D3920C, read by Spell_GetVisualLevel
-    // 0x007F3A60): below 2 a spell's SpellVisual[1], when it has one, replaces [0] (Spell_GetVisual 0x007FA290). Set
-    // before the first lookup: rows already cached keep their choice (the client switches at once).
+    // 0x007F3A60): below 2 a spell's SpellVisual[1], when it has one, replaces [0] (Spell_GetVisual 0x007FA290). The
+    // client reads *0x00D3920C on every call, so clearing the cache is our equivalent of switching at once.
     void setVisualLevel(int level) { m_visualLevel = level; }
     void clearCache() {
         m_visuals.clear();

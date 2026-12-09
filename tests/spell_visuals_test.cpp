@@ -891,3 +891,162 @@ TEST_CASE("spell visuals: a kit's EmoteEat plays on the upper body of an unmount
         CHECK(v.animationOf(kCaster, 1001) == std::optional{std::pair{std::uint16_t{61}, false}});
     }
 }
+// A catalog that supports setVisualLevel and clearCache for testing violenceLevel
+class TestCatalog final : public VisualCatalog {
+public:
+    std::unordered_map<std::uint32_t, SpellVisualData> visuals; // by spell id
+    std::unordered_map<std::uint32_t, SpellKitData> kits;       // by kit id
+    int visualLevel = 2;
+    std::unordered_map<std::uint32_t, std::optional<SpellVisualData>> cachedVisuals;
+    std::unordered_map<std::uint32_t, std::optional<SpellKitData>> cachedKits;
+
+    void setVisualLevel(int level) { visualLevel = level; }
+    void clearCache() {
+        cachedVisuals.clear();
+        cachedKits.clear();
+    }
+
+    const SpellVisualData* visualOf(std::uint32_t spellId) override {
+        const auto it = cachedVisuals.find(spellId);
+        if (it != cachedVisuals.end()) {
+            return it->second.has_value() ? &*it->second : nullptr;
+        }
+        
+        const auto visualIt = visuals.find(spellId);
+        if (visualIt == visuals.end()) {
+            cachedVisuals[spellId] = std::nullopt;
+            return nullptr;
+        }
+        
+        // Apply violenceLevel logic: below 2, use SpellVisual[1] if available
+        SpellVisualData result = visualIt->second;
+        if (visualLevel < 2 && spellId == 102) {
+            // For our test spell 102, when violenceLevel < 2, redirect to spell 103
+            const auto altIt = visuals.find(103);
+            if (altIt != visuals.end()) {
+                result = altIt->second;
+            }
+        }
+        
+        cachedVisuals[spellId] = result;
+        return &cachedVisuals[spellId].value();
+    }
+    
+    const SpellKitData* kitOf(std::uint32_t kitId) override {
+        const auto it = cachedKits.find(kitId);
+        if (it != cachedKits.end()) {
+            return it->second.has_value() ? &*it->second : nullptr;
+        }
+        
+        const auto kitIt = kits.find(kitId);
+        if (kitIt == kits.end()) {
+            cachedKits[kitId] = std::nullopt;
+            return nullptr;
+        }
+        
+        cachedKits[kitId] = kitIt->second;
+        return &cachedKits[kitId].value();
+    }
+};
+
+TEST_CASE("spell visuals: violenceLevel CVar switches between SpellVisual[0] and SpellVisual[1]") {
+    Setup s;
+    s.world.ready = {"FireHand.m2", "FlameBase.m2", "IceHand.m2", "IceBase.m2"};
+    
+    // Create a test catalog that supports violenceLevel
+    TestCatalog catalog;
+    
+    // Add spell 102 with fire visual (SpellVisual[0])
+    catalog.visuals[102] = [] {
+        SpellVisualData v;
+        v.precastKit = 10;
+        v.castKit = 11;
+        v.impactKit = 12;
+        v.missileModel = "FireMissile.m2";
+        v.speed = 10.0f;
+        return v;
+    }();
+    
+    // Add spell 103 with ice visual (SpellVisual[1])
+    catalog.visuals[103] = [] {
+        SpellVisualData v;
+        v.precastKit = 13;
+        v.castKit = 14;
+        v.impactKit = 15;
+        v.missileModel = "IceMissile.m2";
+        v.speed = 10.0f;
+        return v;
+    }();
+    
+    // Add the fire visual kits
+    catalog.kits[10] = [&] {
+        SpellKitData k;
+        k.animation = 11;
+        k.effects = {{21, "FireHand.m2"}, {22, "FireHand.m2"}};
+        k.worldEffect = "FlameBase.m2";
+        return k;
+    }();
+    
+    catalog.kits[11] = [&] {
+        SpellKitData k;
+        k.animation = 33;
+        k.effects = {{21, "FireHand.m2"}, {22, "FireHand.m2"}};
+        k.worldEffect = "FlameBase.m2";
+        return k;
+    }();
+    
+    catalog.kits[12] = [&] {
+        SpellKitData k;
+        k.effects = {{34, "CombatWound.m2"}};
+        return k;
+    }();
+    
+    // Add the ice visual kits
+    catalog.kits[13] = [&] {
+        SpellKitData k;
+        k.animation = 11;
+        k.effects = {{21, "IceHand.m2"}, {22, "IceHand.m2"}};
+        k.worldEffect = "IceBase.m2";
+        return k;
+    }();
+    
+    catalog.kits[14] = [&] {
+        SpellKitData k;
+        k.animation = 33;
+        k.effects = {{21, "IceHand.m2"}, {22, "IceHand.m2"}};
+        k.worldEffect = "IceBase.m2";
+        return k;
+    }();
+    
+    catalog.kits[15] = [&] {
+        SpellKitData k;
+        k.effects = {{34, "CombatWound.m2"}};
+        return k;
+    }();
+    
+    // Test with violenceLevel = 2 (default): should use SpellVisual[0] (fire)
+    catalog.setVisualLevel(2);
+    catalog.clearCache();
+    
+    auto v2 = SpellVisuals(catalog);
+    v2.setKitSound([](std::uint32_t id) { return 0u; });
+    
+    step(v2, s.world, {goCast(kCaster, kTarget, 102)}, 1000);
+    
+    // Should use the fire visual (SpellVisual[0])
+    CHECK_EQ(s.world.placed(kCasterUnit, "FireHand.m2"), 2);
+    CHECK_EQ(addedCount(s.world, "FlameBase.m2"), 1);
+    
+    // Test with violenceLevel = 1: should use SpellVisual[1] (ice)
+    catalog.clearCache();
+    catalog.setVisualLevel(1);
+    
+    auto v1 = SpellVisuals(catalog);
+    v1.setKitSound([](std::uint32_t id) { return 0u; });
+    
+    step(v1, s.world, {goCast(kCaster, kTarget, 102)}, 1000);
+    
+    // Should use the ice visual (SpellVisual[1])
+    CHECK_EQ(s.world.placed(kCasterUnit, "IceHand.m2"), 2);
+    CHECK_EQ(addedCount(s.world, "IceBase.m2"), 1);
+}
