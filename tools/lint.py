@@ -322,6 +322,8 @@ STRUCTURAL_WHY = (
                        "module's shared header, ow::core), or mark a real exception (see T-0323, T-0375)"),
     ("doc-stale-symbol", "docs name `Class::member` of one of our classes, but no such member is left in src/ or "
                          "hook/: say what the code is called now (see T-0609)"),
+    ("orig-address", "an address on an `orig` line has no row in re/symbols/functions.tsv or globals.tsv: add the "
+                     "row with the evidence, or the address is wrong (invented addresses, review T-0651)"),
     ("duplicate-global", "a Lua global registered in two kXxxGlobals/kNotWired tables under src/ui: the table "
                          "registered last silently replaces the other; keep one (see T-0651)"),
 )
@@ -759,6 +761,37 @@ def duplicate_global_findings(files: list[Path]) -> list[Finding]:
             for name, regs in seen.items() if len(regs) > 1 for rel, line, table in regs]
 
 
+ORIG_ADDRESS = re.compile(r"\b0x(00[0-9A-Fa-f]{6})\b")
+
+
+def orig_address_findings(files: list[Path]) -> list[Finding]:
+    # Review T-0651: opencode's friends API cited one made-up address (0x0084E4D0) for 29 different Script_*
+    # functions, and its PvP/talent stubs cited addresses nobody had looked at. An address on an `orig` line in src/
+    # must be in the symbol DB (functions.tsv, globals.tsv), which AGENTS.md requires anyway; mid-function call
+    # sites and other real exceptions take `lint: allow(orig-address) reason`. Existing gaps are baselined.
+    known: set[int] = set()
+    for name in ("functions.tsv", "globals.tsv"):
+        for row in (ROOT / "re" / "symbols" / name).read_text(encoding="utf-8").splitlines()[1:]:
+            if row.startswith("0x"):
+                known.add(int(row.split("\t", 1)[0], 16))
+    out: list[Finding] = []
+    for p in files:
+        rel = p.relative_to(ROOT).as_posix()
+        if not rel.startswith("src/"):
+            continue
+        for no, line in enumerate(p.read_text(errors="replace").splitlines(), 1):
+            if "orig" not in line:
+                continue
+            allow = ALLOW.search(line)
+            if allow and "orig-address" in allow.group(1):
+                continue
+            for m in ORIG_ADDRESS.finditer(line):
+                value = int(m.group(1), 16)
+                if 0x00401000 <= value < 0x00A00000 and value not in known:
+                    out.append(Finding("orig-address", rel, no, f"0x{m.group(1).upper()} is not in re/symbols"))
+    return out
+
+
 def symbol_tsv_findings() -> list[Finding]:
     # A plain `sort` of the whole file moves the header to the end, and then every `ghidra.sh import`
     # fails with "no address/name column" while the rows themselves look fine (3c3550e, found in T-0112).
@@ -820,6 +853,7 @@ def main() -> int:
     files = source_files()
     findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
     findings += duplicate_body_findings(files) + doc_stale_symbol_findings(files) + duplicate_global_findings(files)
+    findings += orig_address_findings(files)
     if a.report:
         return report(findings)
     if a.update_baseline:
