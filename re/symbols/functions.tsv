@@ -496,6 +496,7 @@ address	name	status	signature	reimpl	notes
 0x004D95C0	Glue_RequestCharacterList	understood	void __cdecl(void)	ow::app::GlueScreen::requestCharacters	state 3; OPEN_STATUS_DIALOG CANCEL CHAR_LIST_RETRIEVING (event 3), then CMSG_CHAR_ENUM (0x006B14C0); nothing while state 0xB (T-0287)
 0x004D98A0	Glue_GetCharacter	understood	void* __cdecl(int index)		0-based index into the 0x198-byte list at 0x00B6B240, null when not listed (T-0287)
 0x004D9BD0	Glue_EnterWorld	understood	void __cdecl(void)	ow::ui (glue_characters.cpp) enterWorld	selected entry; connected: flags&4 -> OKAY CHAR_LOGIN_LOCKED_FOR_TRANSFER (result 0x54), &0x1000000 -> CHAR_LOGIN_LOCKED_BY_BILLING (0x55), &0x4000 -> FORCE_RENAME_CHARACTER CHAR_RENAME_DESCRIPTION, declension (0x0076DD20, not 0x2000000) -> FORCE_DECLINE_CHARACTER, race/class expansion (ChrRaces +0x50, ChrClasses +0x2C) > account (+0x2F2D) -> CHAR_LOGIN_DISABLED (0x52); else lastCharacterIndex, login 0x006B1020, game tips, SaveConfig. docs/re/ui.md (T-0287)
+0x004DA5F0	FUN_004da5f0	named			docs/re/ui.md; cited by src/ui/src/glue_characters.cpp
 0x004DB9F0	FrameXML_RegisterGlueFrameTypes	reimpl	int __cdecl()	ow::ui::kGlueFrameTypes	registers ModelFFX with FrameXML_RegisterFrameType. docs/re/ui.md
 0x004DBC70	Glue_InitEventNames	named	void __cdecl()		fills the glue event name table 0x00B6AFF8: SET_GLUE_SCREEN 0, START_GLUE_MUSIC 1, ... FRAMES_LOADED 22, ...
 0x004DBE10	Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00
@@ -1755,6 +1756,7 @@ address	name	status	signature	reimpl	notes
 0x00574A00	Script_ConvertToRaid	named	void __cdecl(void* L)		Lua registration entry "ConvertToRaid"; table 0x00ace790
 0x00574AB0	Script_SetRaidTarget	named	void __cdecl(void* L)		Lua registration entry "SetRaidTarget"; table 0x00ace790
 0x00576CD0	QuestTextParser_ChooseSexed	reimpl	void __cdecl(char* out, uint cap, int sex, ...)	ow::ui::expandQuestText	$G/$T body: "male:female;" (a 3rd part chosen by class/race selector C/R) (T-0334)
+0x00578210	FUN_00578210	named			docs/re/ui.md; cited by src/ui/src/stat_api.cpp
 0x00578F20	QuestTextParser_ExpandCode	reimpl	uint __cdecl(char* out, uint cap, ...)	ow::ui::expandQuestText	one $ code: digits, then A D E K W (numbers/durations), B newline, C/c class, G/g sexed, N/n name, R/r race, T/t PvP rank or sexed; unknown -> false (caller appends "$") (T-0334)
 0x00579590	QuestTextParser_Parse	reimpl	bool __cdecl(char* text, char* out, uint cap, uint64* subject, ...)	ow::ui::expandQuestText	copies text, expanding each $ code for the subject (the active player in gossip) (T-0334)
 0x0057B3A0	Script_GetAutoCompleteResults	reimpl	int __cdecl(lua_State*)	ow::ui chat_api.cpp	usage check, then 0x0057B250 over the friends, guild, group and recent whisperers (0x0057B7C0); we keep none: no results (T-0329)
@@ -2037,6 +2039,7 @@ address	name	status	signature	reimpl	notes
 0x00594AE0	TrainerFrame_GroupKey	reimpl	int __cdecl(int spell)	ow::ui::TrainerFrame::groupKey	skill line (0x0071A700) of the first LEARN_SPELL's trigger not for the pet, else the spell (T-0336)
 0x00594BA0	TrainerFrame_Filter	reimpl	void __cdecl()	ow::ui::TrainerFrame::filter	groups shown by serviceTypeFilter (0x00BD09E4) and the skill-line filter, rows visible, qsort 0x005947D0/0x005949A0, the selection (T-0336)
 0x00594DA0	TrainerFrame_Buy	reimpl	void __cdecl(uint index)	ow::ui::TrainerFrame::buy	CMSG_TRAINER_BUY_SPELL (0x1B2) for a row with state 0 (T-0336)
+0x00594E50	FUN_00594e50	named			docs/re/ui.md; cited by src/ui/src/trainer_api.cpp
 0x00595040	Script_OpenTrainer	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "OpenTrainer"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00595090	Script_GetTrainerServiceInfo	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceInfo"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00595150	Script_GetTrainerServiceIcon	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceIcon"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
@@ -3200,6 +3203,7 @@ address	name	status	signature	reimpl	notes
 0x00619330	Portrait_LoadImage	understood	void __cdecl(void* tex, const char* path)		caches a BLP by path and makes a 64x64 "Portrait2" texture from it (calls 0x004B9200); T-0343
 0x00619580	Portrait_RenderUnit	understood	void __cdecl(void* tex, void* unit)		live 64x64 "Portrait1" render of a unit's model and equipment; early outs to an interface\\icons\\<icon> BLP and to glyph/customisation portraits; T-0343
 0x0061A280	FUN_0061a280	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp
+0x0061CFF0	FUN_0061cff0	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
 0x0061D040	Script_SetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "SetMinimumWidth"; table 0x00ad2ae0
 0x0061D0D0	Script_GetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "GetMinimumWidth"; table 0x00ad2ae0
 0x0061D150	Script_SetPadding	named	void __cdecl(void* L)		Lua registration entry "SetPadding"; table 0x00ad2ae0
@@ -3225,12 +3229,14 @@ address	name	status	signature	reimpl	notes
 0x0061EF10	Script_GetItem	named	void __cdecl(void* L)		Lua registration entry "GetItem"; table 0x00ad2ae0
 0x0061F0F0	Script_GetSpell	named	void __cdecl(void* L)		Lua registration entry "GetSpell"; table 0x00ad2ae0
 0x0061F1F0	Script_IsEquippedItem	named	void __cdecl(void* L)		Lua registration entry "IsEquippedItem"; table 0x00ad2ae0
+0x0061FB30	FUN_0061fb30	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
 0x006201C0	CGTooltip_AddGoldLine	understood	void __cdecl(char* text, uint right, bool wrap)	ow::ui::FrameScript::addTooltipLine	calls 0x0061FEC0(text, right, &DAT_00AD2D2C, &DAT_00AD2D2C, wrap): AddLine in 0xFFFFD200 gold; each minimap hovered name uses it (T-0494). docs/re/tooltip.md
 0x006201F0	Script_AddFontStrings	named	void __cdecl(void* L)		Lua registration entry "AddFontStrings"; table 0x00ad2ae0
 0x00620340	Script_AddLine	named	void __cdecl(void* L)		Lua registration entry "AddLine"; table 0x00ad2ae0
 0x006203F0	Script_AddDoubleLine	named	void __cdecl(void* L)		Lua registration entry "AddDoubleLine"; table 0x00ad2ae0
 0x006204E0	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ad2ae0
 0x006205C0	Script_SetTotem	named	void __cdecl(void* L)		Lua registration entry "SetTotem"; table 0x00ad2ae0
+0x00621070	FUN_00621070	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp
 0x006238A0	FUN_006238a0	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp
 0x00625470	Script_SetPetAction	named	void __cdecl(void* L)		Lua registration entry "SetPetAction"; table 0x00ad2ae0
 0x00625630	Script_SetShapeshift	named	void __cdecl(void* L)		Lua registration entry "SetShapeshift"; table 0x00ad2ae0
@@ -3247,6 +3253,7 @@ address	name	status	signature	reimpl	notes
 0x00626440	Script_SetQuestLogRewardSpell	named	void __cdecl(void* L)		Lua registration entry "SetQuestLogRewardSpell"; table 0x00ad2ae0
 0x006264D0	Script_SetEquipmentSet	named	void __cdecl(void* L)		Lua registration entry "SetEquipmentSet"; table 0x00ad2ae0
 0x00626560	Script_SetFrameStack	named	void __cdecl(void* L)		Lua registration entry "SetFrameStack"; table 0x00ad2ae0
+0x006277F0	FUN_006277f0	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp
 0x0062DAE0	Script_SetHyperlink	named	void __cdecl(void* L)		Lua registration entry "SetHyperlink"; table 0x00ad2ae0
 0x0062E050	Script_SetInventoryItem	named	void __cdecl(void* L)		Lua registration entry "SetInventoryItem"; table 0x00ad2ae0
 0x0062E520	Script_SetLootItem	named	void __cdecl(void* L)		Lua registration entry "SetLootItem"; table 0x00ad2ae0
@@ -3282,6 +3289,7 @@ address	name	status	signature	reimpl	notes
 0x00632460	NetClient::HandleData	guess	int __thiscall(NetClient* this, uint32_t a, uint8_t* data, uint32_t size)		wraps decrypted packet bytes in a stack CDataStore (vtable 0x009E0E24, alloc=-1) and calls ProcessMessage when state(+0x534)==5 Its 2nd argument is passed to NetClient::ProcessMessage as the time every handler gets; with T-0357's elevator check against the original, that time is when the packet arrived, not when it is handled (ow::net::WorldPacket::received).
 0x00632510	NetClient_SetStateLoggedIn	understood	int __thiscall(NetClient* self)		sets this+0x534 = 5, the logged-in state that NetClient::HandleData requires before it will call ProcessMessage, then releases the lock at +0x2ED0 and returns 1. docs/re/network.md
 0x00632B50	NetClient::Send	named	void __thiscall(NetClient* this, CDataStore* msg)		sends [read,size) when state(+0x534)==5; counters 0x00C5D628/0x00C5D62C; ret 4. Hooked by packets.cpp
+0x006337C0	FUN_006337c0	named			docs/re/ui.md; cited by src/ui/src/stat_api.cpp
 0x00634AE0	Resistances_Init	understood	void __cdecl()	ow::ui StatTables::build (stat_api.cpp)	armour index 0x00AD2F90 = the Resistances row with flag 1 (T-0348, docs/re/paperdoll.md)
 0x00635190	NetClient_HandleCreatureQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onCreatureQueryResponse	SMSG_CREATURE_QUERY_RESPONSE: hands the packet to the creature DBCache reader 0x0067B840
 0x006351B0	NetClient_HandleGameObjectQueryResponse	reimpl	int __cdecl(void* param, uint32 opcode, uint32 time, CDataStore* msg)	ow::client::Session::onGameObjectQueryResponse	SMSG_GAMEOBJECT_QUERY_RESPONSE; reads GameObjectStats through reader 0x0098D750
@@ -4041,6 +4049,8 @@ address	name	status	signature	reimpl	notes
 0x00756CD0	VehicleKit_PlaysOnSlot	understood	uint __thiscall(VehicleKit* kit, uint slot)		0 for slot 0x1A, slot > 0x22 -> 0x1A, else bit `slot` of the bitset at kit +0x58 (T-0543)
 0x00756F80	VehicleKit_PlaySeatAnimation	understood	int __thiscall(VehicleKit* kit, uint slot, uint anim)		the vehicle unit (kit +4) plays anim (< 0x1FA) on bone slot `slot` (> 0x22 or 0x1A: the whole model, -1) through 0x00735820, sets that bit at kit +0x58 and kit +8 |= 1; callers 0x007489C0 (VehicleRideAnimLoop), 0x0074BE10 (VehicleEnterAnim/ExitAnim) (T-0543)
 0x007571C0	VehicleKit_HoldsTurn	reimpl	bool __fastcall(VehicleKit* kit)	ow::world::vehicleKitHoldsTurn	kit +0x58 & 0x4000000, or Vehicle flags (+0xC +4) & 0x10000 with unit +0xA38 bit 10 or +0xFA4 != -1; not reimplemented (T-0396); T-0543: reimplemented; kit +0x58 bit 26 = a seat animation on the whole model (0x00756F80), +0xA38 0x400 = precast kit (0x00715AF0), +0xFA4 = the kit animation (0x0073B140)
+0x00757470	FUN_00757470	named			docs/re/ui.md; cited by src/ui/src/vehicle_api.cpp
+0x007579E0	FUN_007579e0	named			docs/re/ui.md; cited by src/ui/src/vehicle_api.cpp
 0x007587D0	ScriptFunction_Compile	understood	uint __cdecl(int key, ScriptSpec*)	ow::app::missileMotionSource	T-0150: "return function(<inputs>) local <out> = 0.0 ... return <outs> end" in the UI Lua state
 0x00758D30	VisibleItem_Class	understood	int __fastcall(uint* entry)	ow::app::LookResolver::equipmentForItems	Item cache record (+0x4) via 0x0067CA30 (asks on a miss), else Item.dbc row +0x4, else 0; the visible-item descriptor's byte 0. Class 2 is Weapon; 0x00755130 tests it (T-0459).
 0x00758D80	VisibleItem_Subclass	understood	int __fastcall(uint* entry)	ow::app::LookResolver::equipmentForItems	Item cache record (+0x8) via 0x0067CA30 (asks on a miss), else Item.dbc row +0x8, else 0; the visible-item descriptor's byte 1. Its switch in 0x00755130 picks the swing animation (T-0459).
@@ -4369,8 +4379,10 @@ address	name	status	signature	reimpl	notes
 0x007F3B40	Minimap_GetZoom	reimpl	int __cdecl()	ow::ui getZoom	indoor zoom when 0x00D39434 else outdoor. docs/re/minimap.md; T-0528: indoors minimapInsideZoom
 0x007F3B60	FUN_007f3b60	named			docs/re/ui.md; cited by src/ui/include/ow/ui/minimap.hpp, src/ui/src/game_methods.cpp
 0x007F3B90	Minimap_GetRadius	understood	float __cdecl()	ow::ui::minimapRadius	indoors 0x00A41E1C[zoom]; outdoors chunks 0x00A41E04[zoom] * 0.5 * 33.333. docs/re/minimap.md
+0x007F3C80	FUN_007f3c80	named			docs/re/ui.md; cited by src/ui/src/minimap.cpp
 0x007F3F40	Minimap_FillPartyRaidRecord	understood	void __cdecl(uint32 guidLo, uint32 guidHi, void* record, void* player, unsigned index, char isRaid)		fills a 0x50-byte record: +0/+4 guid, +8 name, +0x38 outside flag, +0x3C inside flag, +0x40/+0x44 x/y, +0x48 Math_AngleTo(player, member), +0x4C icon. Outside when dist/0x00A34C18 (0.8) exceeds the radius; that is the source of the ring-arrow bearing/skip. T-0493. docs/re/minimap.md; T-0516: without an object the record of FUN_00572420(index) (same map by AreaTable continent, status 0x1, not 0x20), i16 x/y, class from the name cache +0x148; ours app::partyMinimapBlips
 0x007F44A0	Minimap_SelectPois	reimpl	void __cdecl()	ow::ui::minimapPoiArrows	T-0527: world-state hide, on-map (0.8 radii) blips of flag 0x2, up to 3 ring arrows within 694.44 yd by importance then distance; bearings Math_AngleTo
+0x007F4930	FUN_007f4930	named			docs/re/ui.md; cited by src/ui/src/quest_log.cpp
 0x007F4990	Minimap_SetCorpsePoi	reimpl	void __cdecl(float x, float y)	ow::app::minimapDynamicPois	T-0527: slot 2, CORPSE_RED, icon 8, importance -1, flag 2
 0x007F4A00	Minimap_SetSpiritHealerPoi	reimpl	void __cdecl(float x, float y)	ow::app::minimapDynamicPois	T-0527: slot 3, SPIRIT_HEALER_RELEASE_RED
 0x007F4B60	Minimap_FillPoiArrows	understood	int __cdecl(void* arrows)	ow::app::MinimapMap::draw	T-0527: arrow records +0x40 bearing, +0x44 indoors (flag 0x100 or slots 0-2), +0x48 type (slot index, -2 AreaPOI)
