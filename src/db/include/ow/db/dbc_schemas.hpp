@@ -26,7 +26,21 @@ struct Achievement {
     static constexpr std::uint32_t kFieldCount = 62;
     static constexpr std::uint32_t kRecordSize = 248;
 
+    // Byte offsets (docs/re/achievements.md: the client's 0x38-byte record keeps one pointer per string column).
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kFaction = 4; // -1 both, 0 Horde, 1 Alliance
+    static constexpr std::uint32_t kMap = 8;
+    static constexpr std::uint32_t kPrevious = 12; // the achievement before it in its chain
+    static constexpr std::uint32_t kTitle = 16;    // localized (17 columns)
+    static constexpr std::uint32_t kDescription = 84;
+    static constexpr std::uint32_t kCategory = 152;
+    static constexpr std::uint32_t kPoints = 156;
+    static constexpr std::uint32_t kOrder = 160;
+    static constexpr std::uint32_t kFlags = 164;
+    static constexpr std::uint32_t kIcon = 168; // SpellIcon.dbc
+    static constexpr std::uint32_t kReward = 172;
+    static constexpr std::uint32_t kRequiredCount = 240;
+    static constexpr std::uint32_t kSharesCriteria = 244; // reads the criteria of this achievement
 };
 
 /// Achievement_Category.dbc — 86 records, 20 fields, 80 bytes/record.
@@ -37,6 +51,9 @@ struct AchievementCategory {
     static constexpr std::uint32_t kRecordSize = 80;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kParent = 4; // -1 for a top category
+    static constexpr std::uint32_t kName = 8;   // localized
+    static constexpr std::uint32_t kOrder = 76;
 };
 
 /// Achievement_Criteria.dbc — 7655 records, 31 fields, 124 bytes/record.
@@ -47,6 +64,14 @@ struct AchievementCriteria {
     static constexpr std::uint32_t kRecordSize = 124;
 
     static constexpr std::uint32_t kId = 0;
+    static constexpr std::uint32_t kAchievement = 4;
+    static constexpr std::uint32_t kType = 8;
+    static constexpr std::uint32_t kAsset = 12;
+    static constexpr std::uint32_t kQuantity = 16;
+    static constexpr std::uint32_t kDescription = 36; // localized
+    static constexpr std::uint32_t kFlags = 104;      // 0x1 progress bar, 0x2 hidden, 0x10 date, 0x20 money
+    static constexpr std::uint32_t kTimerTime = 116;
+    static constexpr std::uint32_t kOrder = 120;
 };
 
 /// AnimationData.dbc — 506 records, 8 fields, 32 bytes/record.

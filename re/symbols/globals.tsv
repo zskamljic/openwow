@@ -313,6 +313,13 @@ address	name	status	type	notes
 0x00ACF728	typeid_AuctionItemInfo	named	struct TypeDescriptor	RTTI type descriptor .?AUAuctionItemInfo@@
 0x00ACF9B8	typeid_GuildBankItem	named	struct TypeDescriptor	RTTI type descriptor .?AUGuildBankItem@@
 0x00ACFC0C	typeid_EQUIPMENT_SET_NODE	named	struct TypeDescriptor	RTTI type descriptor .?AUEQUIPMENT_SET_NODE@@
+0x00ACFDA0	g_achievementProgress	understood	TSList	Criteria progress nodes 0x50. ow::ui::AchievementBook::progress. docs/re/achievements.md
+0x00ACFDAC	g_achievementLatestStats	understood	TSList	Latest updated statistics (progress copies). docs/re/achievements.md
+0x00ACFDB8	g_achievementCompleted	understood	TSList	Completed achievements, newest first. docs/re/achievements.md
+0x00ACFDC4	g_comparisonAchievementProgress	understood	TSList	docs/re/achievements.md
+0x00ACFDD0	g_comparisonAchievementLatestStats	understood	TSList	docs/re/achievements.md
+0x00ACFDDC	g_comparisonAchievementCompleted	understood	TSList	docs/re/achievements.md
+0x00ACFDE8	g_trackedAchievements	understood	TSList	Tracked ids, oldest first, at most 10. docs/re/achievements.md
 0x00ACFDF8	typeid_?AV?$TSExplicitList@UACHIEVEMENT@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UACHIEVEMENT@@$0?CCCCCCCD@@@ (not demangled)
 0x00ACFE38	typeid_?AV?$TSExplicitList@UACHIEVEMENTCRITERIALIST@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UACHIEVEMENTCRITERIALIST@@$0?CCCCCCCD@@@ (not demangled)
 0x00ACFE80	typeid_CLIENT_ACHIEVEMENT_CRITERIA	named	struct TypeDescriptor	RTTI type descriptor .?AUCLIENT_ACHIEVEMENT_CRITERIA@@
@@ -826,6 +833,9 @@ address	name	status	type	notes
 0x00C0E4BC	g_trainerRows	reimpl	TrainerRow**	0x38 each, count 0x00C0E4A0, visible 0x00C0E4A8; groups 0x00C0E4CC (0x28, count 0x00C0E4A4); filter 0x00C0E4AC, expanded 0x00C0E4B0, selection 0x00C0E49C (T-0336)
 0x00C1E8D0	g_gmTicketId	understood	uint32	the open GM ticket id (SMSG_GMTICKET_GETTICKET 6, SMSG_GMRESPONSE_RECEIVED) (T-0623, docs/re/help.md)
 0x00C1E8D4	g_gmResponseId	understood	uint32	a GM response waiting (SMSG_GMRESPONSE_RECEIVED); 0 when a ticket or response closes (T-0623, docs/re/help.md)
+0x00C1F454	g_canShowAchievementUI	understood	bool	Set by SMSG_CRITERIA_UPDATE / SMSG_ALL_ACHIEVEMENT_DATA, cleared at world entry. docs/re/achievements.md
+0x00C1F458	g_achievementComparisonUnit	understood	uint64	SetAchievementComparisonUnit's guid. docs/re/achievements.md
+0x00C207C0	g_achievementCriteriaHash	understood	TSHashTable	Per achievement id: the record (+0x18) and its criteria list (+0x24). docs/re/achievements.md
 0x00C23540	g_bagGuids	understood	uint64[11]	the bag items of containers 1..11 (0x005D6F20) (T-0332)
 0x00C23618	g_questLogHeaders	understood	int[25]	zoneOrSort sorted by name; count 0x00C23AD4 (T-0335)
 0x00C23680	g_questWatches	understood	struct[25] (0xC bytes)	quest, expiry, distance; count 0x00C23AE0 (T-0335)

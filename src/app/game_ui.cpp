@@ -439,6 +439,8 @@ std::vector<ui::GameWorld::GmEvent> HudWorld::takeGmEvents() {
 std::uint32_t HudWorld::gmTicketId() const { return m_session->gmTicketId(); }
 std::uint32_t HudWorld::gmResponseId() const { return m_session->gmResponseId(); }
 void HudWorld::requestGmTicket() { m_session->requestGmTicket(); }
+std::vector<net::AchievementPacket> HudWorld::takeAchievementPackets() { return m_session->takeAchievementPackets(); }
+void HudWorld::queryInspectAchievements(std::uint64_t guid) { m_session->queryInspectAchievements(guid); }
 // The player's position (vtable +0x2C in 0x005AC8F0 and 0x005ACF30): where the hud last put us.
 void HudWorld::createGmTicket(std::string_view text, bool needResponse, bool needMoreHelp,
                               std::span<const net::TicketChatLine> lines) {
@@ -2318,6 +2320,15 @@ GameUi::create(SDL_Window* window, const gx::Device& device, vk::Format colorFor
                             [&script](std::string_view key) { return script.globalText(key); });
     }
     loadVariables();
+    // orig: 0x00518BF0 -> 0x005128D0 -> 0x005B3840, after the character config: the tracked achievements.
+    if (const core::CVar* tracked = gameUi->m_ui->cvars().find("trackedAchievements")) {
+        auto& script = gameUi->m_ui->script();
+        std::vector<ui::AchievementState::Event> events;
+        script.environment().achievements.loadTracked(tracked->value(), events);
+        for (const auto& e : events) {
+            script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
+        }
+    }
     gameUi->m_ui->enterWorld();
     // Every font the font strings ask for, then the atlas once (Draw2d builds it a single time).
     if (auto fonts = gameUi->m_renderer.prepareFonts(gameUi->m_ui->registry(), gameUi->m_ui->pixelsPerUnit()); !fonts) {
@@ -2379,6 +2390,12 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk
     m_renderer.setPortraitPainter([this](const ui::DrawItem& item, const ui::Rect& pixels) {
         m_models.paintPortrait(*item.portrait, pixels, *m_draw, m_ui->script().environment().world);
     });
+}
+
+void GameUi::saveCharacterState() {
+    if (m_ui) {
+        m_ui->cvars().set("trackedAchievements", m_ui->script().environment().achievements.trackedValue());
+    }
 }
 
 GameUi::~GameUi() {
@@ -2530,6 +2547,14 @@ template <typename Events> void fireAll(ui::FrameScript& script, const Events& e
         }
         script.fireEvent(e.name, std::span<const ui::EventArg>(e.args));
     }
+}
+
+// The help frame's (GM tickets, the knowledge base: docs/re/help.md) and the achievements' (docs/re/achievements.md)
+// queued packets.
+void fireHelpAndAchievementEvents(ui::FrameScript& script, ui::GameWorld& world) {
+    auto& env = script.environment();
+    fireAll(script, env.help.sync(world));
+    fireAll(script, env.achievements.sync(world));
 }
 
 // Vehicles (T-0460): the 2026-11-17 capture fired ENTERING and PASSENGERS_CHANGED, then the action events'
@@ -2826,7 +2851,7 @@ void GameUi::fireWorldEvents() {
     const ui::QuestFrame::GlobalText text = [&script](std::string_view key) { return script.globalText(key); };
     fireAll(script, env.quest.sync(*m_world, env.gossip, env.questLog, subject, text), true);
     fireAll(script, env.questLog.sync(*m_world));
-    fireAll(script, env.help.sync(*m_world)); // GM tickets, the knowledge base (docs/re/help.md)
+    fireHelpAndAchievementEvents(script, *m_world);
     // Vendors and trainers (T-0336).
     fireAll(script, env.merchant.sync(*m_world, env.gossip), true);
     const core::CVar* filter = env.cvars != nullptr ? env.cvars->find("serviceTypeFilter") : nullptr;

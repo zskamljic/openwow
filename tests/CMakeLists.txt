@@ -125,6 +125,7 @@ add_executable(ow_tests
     ui_macro_test.cpp
     ui_chat_test.cpp
     ui_help_test.cpp
+    ui_achievement_test.cpp
     ui_log_lines_test.cpp
     ui_tooltip_test.cpp
     ui_draw_test.cpp

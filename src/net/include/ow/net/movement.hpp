@@ -204,6 +204,8 @@ struct DestroyObject {
 // ack is packedGuid, u32 counter, u32 time; a speed change ack is packedGuid, u32 counter,
 // MovementInfo, float speed.
 void writePackedGuid(core::ByteWriter& w, std::uint64_t guid);
+// A body that is only a packed guid (CMSG_DELETEEQUIPMENT_SET, CMSG_QUERY_INSPECT_ACHIEVEMENTS).
+[[nodiscard]] std::vector<std::uint8_t> buildPackedGuid(std::uint64_t guid);
 void writeMovementInfo(core::ByteWriter& w, const MovementInfo& movement);
 [[nodiscard]] std::vector<std::uint8_t> buildMovePacket(std::uint64_t guid, const MovementInfo& movement);
 // CMSG_MOVE_SPLINE_DONE (0x2C9): packed guid, MovementInfo, u32 the spline's id (as the original sends it at

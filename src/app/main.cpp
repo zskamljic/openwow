@@ -1046,6 +1046,7 @@ private:
             // "charselect"), and after Quit() the client closes.
             if (const auto done = session != nullptr ? session->takeLogoutComplete() : std::nullopt) {
                 if (ui.frames != nullptr) {
+                    ui.frames->saveCharacterState();
                     saveConfigCaches(*session, m_config->cvars(), scene.player());
                 }
                 ui.stop();

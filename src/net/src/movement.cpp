@@ -318,6 +318,12 @@ void writePackedGuid(core::ByteWriter& w, std::uint64_t guid) {
     }
 }
 
+std::vector<std::uint8_t> buildPackedGuid(std::uint64_t guid) {
+    core::ByteWriter w;
+    writePackedGuid(w, guid);
+    return std::move(w).data();
+}
+
 void writeMovementInfo(core::ByteWriter& w, const MovementInfo& m) {
     w.put(m.flags);
     w.put(m.flags2);

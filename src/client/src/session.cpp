@@ -447,7 +447,8 @@ void Session::addGroupHandlers(std::flat_map<std::uint32_t, Handler>& handlers) 
 }
 
 void Session::addChatHandlers(std::flat_map<std::uint32_t, Handler>& handlers) {
-    addGmTicketHandlers(handlers); // GM tickets (gm_ticket.cpp); 0x21B shares the chat notices' handler
+    addGmTicketHandlers(handlers);    // GM tickets (gm_ticket.cpp); 0x21B shares the chat notices' handler
+    addAchievementHandlers(handlers); // achievements (achievement.cpp)
     using namespace opcode;
     handlers.emplace(SMSG_MESSAGECHAT, &Session::onChatMessage);
     handlers.emplace(SMSG_TEXT_EMOTE, &Session::onTextEmote);
@@ -1253,6 +1254,7 @@ void Session::onLogoutComplete(const net::WorldPacket&, std::uint32_t) {
     }
     m_logoutPending = false;
     m_logoutComplete = LogoutComplete{.quit = m_logoutQuit};
+    m_achievementPackets.clear(); // 0x005B4F00 at world leave: nothing of this character reaches the next
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static) an entry in the handler table

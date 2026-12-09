@@ -938,6 +938,7 @@ address	name	status	signature	reimpl	notes
 0x00511FE0	Script_GetThreatStatusColor	named	void __cdecl(void* L)		Lua registration entry "GetThreatStatusColor"; table 0x00ac80b0
 0x00512090	Script_ConsoleAddMessage	named	void __cdecl(void* L)		Lua registration entry "ConsoleAddMessage"; table 0x00ac80b0
 0x005120E0	FUN_005120e0	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp, src/ui/src/game_api.cpp
+0x005128D0	CGGameUI_LoadCharacterCVars	named	void __cdecl()	ow::app::GameUi::create (the tracked list only)	After 0x00518BF0 loads the configs: minimapTrackedInfo, then 0x005B3840 (tracked achievements), then 0x005303A0. T-0618, docs/re/achievements.md
 0x00512A30	Unit_IsSelfOrGroupMember	named	bool __cdecl(uint64_t* guid)		True for the active player, its charm/summon or a party member (0x0052D310), else a raid member (0x00573200). Script_UnitIsDead uses it to see through Feign Death.
 0x00512B00	GameUI_OnUnitNameKnown	reimpl	void __cdecl(uint64_t* guid)	ow::ui::UnitEventWatch::poll	name query answered (0x00608370): fires UNIT_NAME_UPDATE (0x90) for the guid's tokens (T-0327)
 0x00512E60	GameUI_CloseNpcWindows	understood	void __cdecl()		g_npcGuid = 0, then closes the one window whose npc guid it was: loot 0x00BFA658, 0x00BFC948, gossip 0x00C016F0 (SetGossipNpc(0)), quest 0x00C0D648, ... banker, ... (T-0334); closes the merchant (0x00584600) and the trainer (0x005940E0(0)) too, in that order after quest (T-0336)
@@ -1042,7 +1043,7 @@ address	name	status	signature	reimpl	notes
 0x00517D70	Script_CanMapChangeDifficulty	named	void __cdecl(void* L)		Lua registration entry "CanMapChangeDifficulty"; table 0x00ac80b0
 0x005186A0	GameUI_RetargetCamera	named	void __cdecl(uint64 guid)		the active camera follows the object again (0x004F6F50 -> 0x006066E0); 0x0073D5D0 calls it for the camera target after a mount swap (T-0517)
 0x00518B60	CVar_uiScale_Changed	named	int __cdecl(CVar* cvar, char* old, char* value, void* arg)		with useUiScale on: the new uiScale, narrowed to aspect*0.75 when aspect*3 < 4, into 0x00513240
-0x00518BF0	FUN_00518bf0	named			docs/re/README.md; cited by src/app/include/ow/app/saved_camera.hpp
+0x00518BF0	FUN_00518bf0	named			docs/re/README.md; cited by src/app/include/ow/app/saved_camera.hpp; Loads the account (0x10) then the character (0x20) config cache through ConsoleVar_ParseConfigFile, then calls 0x005128D0. T-0618
 0x00518D50	GameUI_ReleaseNpcUnit	understood	void __cdecl(uint64* guid, char keepAnim)		only when guid == g_npcGuid: anim reset, then 0x00512E60 (T-0334)
 0x00518E40	GameUI_TabFilter	named	int __fastcall(CGUnit_C* mover, CGUnit_C* unit) /* mode in EAX */		Tab candidate filter by mode: 1 enemy = CanAttack && !IsDead(vfunc+0x128) && !(UNIT_DYNAMIC_FLAGS & 0x20) && vfunc+0x138 != 7; 2 = enemy player; 3 friend (0x007293D0); 4 friend player; 5/6 party/raid. docs/re/targeting.md
 0x005191C0	Script_CheckProtected	named	int __cdecl(int kind)		(T-0341) Protected-function check: with Script_taintCurrent set refuses (ADDON_ACTION_BLOCKED via 0x00513530) by kind (0..5, 0x10, 0x11 always; 6..9, 0xF, 0x12..0x15, 0x17 unless ...). Every movement function calls it with 0.; T-0101 full kind map: 0..5/0x10/0x11 refuse unconditionally (signal 0), 6..9/0xF/0x12..0x15/0x17 when CSimpleTop+0x1250 == 0 (signal 1), 0xB..0xE/0x16 when +0x124C == 0, i.e. combat lockdown (signal 2); unknown kinds allow. SpellStopCasting 0x00809EA0 and SpellStopTargeting 0x00809E30 call 0, SpellTargetItem 0x008007E0 calls 2, SendChatMessage 0x0050D170 calls 0xA, Bindings_CopySet 0x00562B80 calls 0xD. No per-function protected flag exists: each C entry calls this directly.
@@ -2317,43 +2318,63 @@ address	name	status	signature	reimpl	notes
 0x005B09B0	Script_SetCurrencyUnused	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "SetCurrencyUnused"; table 0x00acfc34; T-0617: 0x005B0440 then 0x005B0030. docs/re/skills.md
 0x005B0A20	Script_SetCurrencyBackpack	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "SetCurrencyBackpack"; table 0x00acfc34; T-0617: 0x005B0590 then 0x005B0030. docs/re/skills.md
 0x005B0A90	Script_GetBackpackCurrencyInfo	reimpl	void __cdecl(void* L)	ow::ui (inventory_api.cpp)	Lua registration entry "GetBackpackCurrencyInfo"; table 0x00acfc34; T-0472: name, count (arena 43307 / honor 43308 fields, else the token in slots 118..149), type 1/2/0, icon, item; five nils. docs/re/ui.md "The backpack's currencies"
-0x005B0CE0	Script_CanShowAchievementUI	named	void __cdecl(void* L)		Lua registration entry "CanShowAchievementUI"; table 0x00acfc70
-0x005B1390	Script_GetCategoryList	named	void __cdecl(void* L)		Lua registration entry "GetCategoryList"; table 0x00acfc70
-0x005B14B0	Script_GetStatisticsCategoryList	named	void __cdecl(void* L)		Lua registration entry "GetStatisticsCategoryList"; table 0x00acfc70
-0x005B15C0	Script_GetCategoryInfo	named	void __cdecl(void* L)		Lua registration entry "GetCategoryInfo"; table 0x00acfc70
-0x005B1690	Script_GetPreviousAchievement	named	void __cdecl(void* L)		Lua registration entry "GetPreviousAchievement"; table 0x00acfc70
-0x005B1720	Script_GetAchievementInfoFromCriteria	named	void __cdecl(void* L)		Lua registration entry "GetAchievementInfoFromCriteria"; table 0x00acfc70
-0x005B18E0	Script_GetAchievementCategory	named	void __cdecl(void* L)		Lua registration entry "GetAchievementCategory"; table 0x00acfc70
-0x005B1970	Script_GetAchievementNumRewards	named	void __cdecl(void* L)		Lua registration entry "GetAchievementNumRewards"; table 0x00acfc70
-0x005B1A00	Script_GetAchievementReward	named	void __cdecl(void* L)		Lua registration entry "GetAchievementReward"; table 0x00acfc70
-0x005B1AB0	Script_SetAchievementComparisonUnit	named	void __cdecl(void* L)		Lua registration entry "SetAchievementComparisonUnit"; table 0x00acfc70
+0x005B0CE0	Script_CanShowAchievementUI	reimpl	void __cdecl(void* L)	ow::ui canShowAchievementUI (achievement_api.cpp)	Lua registration entry "CanShowAchievementUI"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B0D50	Achievement_IsAchievement	understood	bool __cdecl(int id)	ow::ui::AchievementCatalog::isAchievement	The achievement's category exists, is not Statistics (1) and has no Statistics above it. docs/re/achievements.md
+0x005B0DE0	Achievement_IsStatisticCriteria	understood	bool __cdecl(int criteria)	ow::ui::AchievementCatalog::isStatisticCriteria	The criterion's achievement's category is 1 or under 1. docs/re/achievements.md
+0x005B0EA0	Achievement_FormatQuantity	understood		ow::ui quantityText (achievement_api.cpp)	The quantity string of GetAchievementCriteriaInfo / GetStatistic: sum (0x8, per-day average 0x40), max (0x10), count (0x20), a date (criteria 0x10) or money (0x20), " / required" for a bar (criteria 0x1). docs/re/achievements.md
+0x005B1390	Script_GetCategoryList	reimpl	void __cdecl(void* L)	ow::ui getCategoryList (achievement_api.cpp)	Lua registration entry "GetCategoryList"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B14B0	Script_GetStatisticsCategoryList	reimpl	void __cdecl(void* L)	ow::ui getStatisticsCategoryList (achievement_api.cpp)	Lua registration entry "GetStatisticsCategoryList"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B15C0	Script_GetCategoryInfo	reimpl	void __cdecl(void* L)	ow::ui getCategoryInfo (achievement_api.cpp)	Lua registration entry "GetCategoryInfo"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1690	Script_GetPreviousAchievement	reimpl	void __cdecl(void* L)	ow::ui getPreviousAchievement (achievement_api.cpp)	Lua registration entry "GetPreviousAchievement"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1720	Script_GetAchievementInfoFromCriteria	reimpl	void __cdecl(void* L)	ow::ui getAchievementInfoFromCriteria (achievement_api.cpp)	Lua registration entry "GetAchievementInfoFromCriteria"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B18E0	Script_GetAchievementCategory	reimpl	void __cdecl(void* L)	ow::ui getAchievementCategory (achievement_api.cpp)	Lua registration entry "GetAchievementCategory"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1970	Script_GetAchievementNumRewards	reimpl	void __cdecl(void* L)	ow::ui getAchievementNumRewards (achievement_api.cpp)	Lua registration entry "GetAchievementNumRewards"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1A00	Script_GetAchievementReward	reimpl	void __cdecl(void* L)	ow::ui getAchievementReward (achievement_api.cpp)	Lua registration entry "GetAchievementReward"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1AB0	Script_SetAchievementComparisonUnit	reimpl	void __cdecl(void* L)	ow::ui setAchievementComparisonUnit (achievement_api.cpp)	Lua registration entry "SetAchievementComparisonUnit"; table 0x00acfc70; T-0618: docs/re/achievements.md
 0x005B1BB0	Script_QueryQuestsCompleted	named	void __cdecl(void* L)		Lua registration entry "QueryQuestsCompleted"; table 0x00acfc70
-0x005B1C20	Script_GetLatestCompletedAchievements	named	void __cdecl(void* L)		Lua registration entry "GetLatestCompletedAchievements"; table 0x00acfc70
-0x005B1C90	Script_GetLatestUpdatedStats	named	void __cdecl(void* L)		Lua registration entry "GetLatestUpdatedStats"; table 0x00acfc70
-0x005B1CF0	Script_GetLatestCompletedComparisonAchievements	named	void __cdecl(void* L)		Lua registration entry "GetLatestCompletedComparisonAchievements"; table 0x00acfc70
-0x005B1D60	Script_GetLatestUpdatedComparisonStats	named	void __cdecl(void* L)		Lua registration entry "GetLatestUpdatedComparisonStats"; table 0x00acfc70
-0x005B1DC0	Script_GetTotalAchievementPoints	named	void __cdecl(void* L)		Lua registration entry "GetTotalAchievementPoints"; table 0x00acfc70
-0x005B1E40	Script_GetComparisonAchievementPoints	named	void __cdecl(void* L)		Lua registration entry "GetComparisonAchievementPoints"; table 0x00acfc70
-0x005B1EC0	Script_HasCompletedAnyAchievement	named	void __cdecl(void* L)		Lua registration entry "HasCompletedAnyAchievement"; table 0x00acfc70
-0x005B2040	Script_GetTrackedAchievements	named	void __cdecl(void* L)		Lua registration entry "GetTrackedAchievements"; table 0x00acfc70
-0x005B2090	Script_IsTrackedAchievement	named	void __cdecl(void* L)		Lua registration entry "IsTrackedAchievement"; table 0x00acfc70
-0x005B2120	Script_GetNumTrackedAchievements	named	void __cdecl(void* L)		Lua registration entry "GetNumTrackedAchievements"; table 0x00acfc70
-0x005B38E0	Script_GetCategoryNumAchievements	named	void __cdecl(void* L)		Lua registration entry "GetCategoryNumAchievements"; table 0x00acfc70
-0x005B3B30	Script_GetComparisonCategoryNumAchievements	named	void __cdecl(void* L)		Lua registration entry "GetComparisonCategoryNumAchievements"; table 0x00acfc70
-0x005B3CA0	Script_GetNumCompletedAchievements	named	void __cdecl(void* L)		Lua registration entry "GetNumCompletedAchievements"; table 0x00acfc70
-0x005B3DC0	Script_GetNumComparisonCompletedAchievements	named	void __cdecl(void* L)		Lua registration entry "GetNumComparisonCompletedAchievements"; table 0x00acfc70
-0x005B3EF0	Script_GetNextAchievement	named	void __cdecl(void* L)		Lua registration entry "GetNextAchievement"; table 0x00acfc70
-0x005B3FC0	Script_GetAchievementInfo	named	void __cdecl(void* L)		Lua registration entry "GetAchievementInfo"; table 0x00acfc70
-0x005B4760	Script_ClearAchievementComparisonUnit	named	void __cdecl(void* L)		Lua registration entry "ClearAchievementComparisonUnit"; table 0x00acfc70
-0x005B4770	Script_GetAchievementComparisonInfo	named	void __cdecl(void* L)		Lua registration entry "GetAchievementComparisonInfo"; table 0x00acfc70
-0x005B4870	Script_AddTrackedAchievement	named	void __cdecl(void* L)		Lua registration entry "AddTrackedAchievement"; table 0x00acfc70
-0x005B48D0	Script_RemoveTrackedAchievement	named	void __cdecl(void* L)		Lua registration entry "RemoveTrackedAchievement"; table 0x00acfc70
+0x005B1C20	Script_GetLatestCompletedAchievements	reimpl	void __cdecl(void* L)	ow::ui getLatestCompletedAchievements (achievement_api.cpp)	Lua registration entry "GetLatestCompletedAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1C90	Script_GetLatestUpdatedStats	reimpl	void __cdecl(void* L)	ow::ui getLatestUpdatedStats (achievement_api.cpp)	Lua registration entry "GetLatestUpdatedStats"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1CF0	Script_GetLatestCompletedComparisonAchievements	reimpl	void __cdecl(void* L)	ow::ui getLatestCompletedComparisonAchievements (achievement_api.cpp)	Lua registration entry "GetLatestCompletedComparisonAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1D60	Script_GetLatestUpdatedComparisonStats	reimpl	void __cdecl(void* L)	ow::ui getLatestUpdatedComparisonStats (achievement_api.cpp)	Lua registration entry "GetLatestUpdatedComparisonStats"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1DC0	Script_GetTotalAchievementPoints	reimpl	void __cdecl(void* L)	ow::ui getTotalAchievementPoints (achievement_api.cpp)	Lua registration entry "GetTotalAchievementPoints"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1E40	Script_GetComparisonAchievementPoints	reimpl	void __cdecl(void* L)	ow::ui getComparisonAchievementPoints (achievement_api.cpp)	Lua registration entry "GetComparisonAchievementPoints"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1EC0	Script_HasCompletedAnyAchievement	reimpl	void __cdecl(void* L)	ow::ui hasCompletedAnyAchievement (achievement_api.cpp)	Lua registration entry "HasCompletedAnyAchievement"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B1FA0	Achievement_SaveTracked	understood	void __cdecl()	ow::ui::AchievementState::trackedValue	From CGGameUI_Shutdown: the tracked ids into the trackedAchievements cvar through 0x00766720. docs/re/achievements.md
+0x005B2040	Script_GetTrackedAchievements	reimpl	void __cdecl(void* L)	ow::ui getTrackedAchievements (achievement_api.cpp)	Lua registration entry "GetTrackedAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B2090	Script_IsTrackedAchievement	reimpl	void __cdecl(void* L)	ow::ui isTrackedAchievement (achievement_api.cpp)	Lua registration entry "IsTrackedAchievement"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B2120	Script_GetNumTrackedAchievements	reimpl	void __cdecl(void* L)	ow::ui getNumTrackedAchievements (achievement_api.cpp)	Lua registration entry "GetNumTrackedAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B23E0	Achievement_AddTracked	understood	int __cdecl(int id)	ow::ui::AchievementState::track	Limit 10; fires TRACKED_ACHIEVEMENT_UPDATE "%d" whether or not already tracked. docs/re/achievements.md
+0x005B24D0	Achievement_RemoveTracked	understood	void __cdecl(int id)	ow::ui::AchievementState::untrack	Removes every node with the id; one TRACKED_ACHIEVEMENT_UPDATE when any. docs/re/achievements.md
+0x005B2520	Achievement_SetProgress	understood		ow::ui::AchievementState::setProgress	Progress node create/update, flags bit 0 deletes; statistics criteria also go to the latest list (5-entry scan). docs/re/achievements.md
+0x005B28D0	Achievement_SetCompleted	understood		ow::ui::AchievementState::setCompleted	Completed list insert: newest first, equal dates by the achievement's order. docs/re/achievements.md
+0x005B2AB0	Achievement_SetComparisonCompleted	understood		ow::ui::AchievementState::setCompleted	0x005B28D0 for the comparison list. docs/re/achievements.md
+0x005B2CB0	Achievement_SetComparisonProgress	understood		ow::ui::AchievementState::setProgress	0x005B2520 for the comparison lists (matches only the same criterion). docs/re/achievements.md
+0x005B2FB0	Achievement_ClearComparison	understood	void __cdecl()	ow::ui::AchievementState::clearComparison	Frees the three comparison lists. docs/re/achievements.md
+0x005B3020	NetClient_HandleAchievementEarned	reimpl		ow::net::parseAchievementEarned / ow::ui::AchievementState::apply	SMSG_ACHIEVEMENT_EARNED 0x468. docs/re/achievements.md
+0x005B3160	NetClient_HandleCriteriaUpdate	reimpl		ow::net::parseCriteriaUpdate / ow::ui::AchievementState::apply	SMSG_CRITERIA_UPDATE 0x46A; sets g_canShowAchievementUI. docs/re/achievements.md
+0x005B32F0	NetClient_HandleAllAchievementData	reimpl		ow::net::parseAllAchievementData / ow::ui::AchievementState::apply	SMSG_ALL_ACHIEVEMENT_DATA 0x47D. docs/re/achievements.md
+0x005B34A0	NetClient_HandleRespondInspectAchievements	reimpl		ow::net::parseRespondInspectAchievements / ow::ui::AchievementState::apply	SMSG_RESPOND_INSPECT_ACHIEVEMENTS 0x46C, kept for the comparison unit only. docs/re/achievements.md
+0x005B3610	NetClient_HandleAchievementDeleted	reimpl		ow::net::parseAchievementU32 / ow::ui::AchievementState::apply	SMSG_ACHIEVEMENT_DELETED 0x49F; fires ACHIEVEMENT_EARNED with the id. docs/re/achievements.md
+0x005B36F0	NetClient_HandleCriteriaDeleted	reimpl		ow::net::parseAchievementU32 / ow::ui::AchievementState::apply	SMSG_CRITERIA_DELETED 0x49E; fires CRITERIA_UPDATE. docs/re/achievements.md
+0x005B37C0	Achievement_HasCompletedSuccessor	understood	bool __cdecl(int id)	ow::ui hasCompletedSuccessor (achievement_api.cpp)	Some row whose previous is the id is in the player's completed list. docs/re/achievements.md
+0x005B3840	Achievement_LoadTracked	understood	void __cdecl()	ow::ui::AchievementState::loadTracked	The trackedAchievements cvar, each id through 0x005B23E0. docs/re/achievements.md
+0x005B38E0	Script_GetCategoryNumAchievements	reimpl	void __cdecl(void* L)	ow::ui getCategoryNumAchievements (achievement_api.cpp)	Lua registration entry "GetCategoryNumAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B3B30	Script_GetComparisonCategoryNumAchievements	reimpl	void __cdecl(void* L)	ow::ui getComparisonCategoryNumAchievements (achievement_api.cpp)	Lua registration entry "GetComparisonCategoryNumAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B3CA0	Script_GetNumCompletedAchievements	reimpl	void __cdecl(void* L)	ow::ui getNumCompletedAchievements (achievement_api.cpp)	Lua registration entry "GetNumCompletedAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B3DC0	Script_GetNumComparisonCompletedAchievements	reimpl	void __cdecl(void* L)	ow::ui getNumComparisonCompletedAchievements (achievement_api.cpp)	Lua registration entry "GetNumComparisonCompletedAchievements"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B3EF0	Script_GetNextAchievement	reimpl	void __cdecl(void* L)	ow::ui getNextAchievement (achievement_api.cpp)	Lua registration entry "GetNextAchievement"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B3FC0	Script_GetAchievementInfo	reimpl	void __cdecl(void* L)	ow::ui getAchievementInfo (achievement_api.cpp)	Lua registration entry "GetAchievementInfo"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B4760	Script_ClearAchievementComparisonUnit	reimpl	void __cdecl(void* L)	ow::ui clearAchievementComparisonUnit (achievement_api.cpp)	Lua registration entry "ClearAchievementComparisonUnit"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B4770	Script_GetAchievementComparisonInfo	reimpl	void __cdecl(void* L)	ow::ui getAchievementComparisonInfo (achievement_api.cpp)	Lua registration entry "GetAchievementComparisonInfo"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B4870	Script_AddTrackedAchievement	reimpl	void __cdecl(void* L)	ow::ui addTrackedAchievement (achievement_api.cpp)	Lua registration entry "AddTrackedAchievement"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B48D0	Script_RemoveTrackedAchievement	reimpl	void __cdecl(void* L)	ow::ui removeTrackedAchievement (achievement_api.cpp)	Lua registration entry "RemoveTrackedAchievement"; table 0x00acfc70; T-0618: docs/re/achievements.md
 0x005B5290	Script_GetQuestsCompleted	named	void __cdecl(void* L)		Lua registration entry "GetQuestsCompleted"; table 0x00acfc70
-0x005B5530	Script_GetAchievementNumCriteria	named	void __cdecl(void* L)		Lua registration entry "GetAchievementNumCriteria"; table 0x00acfc70
-0x005B5620	Script_GetStatistic	named	void __cdecl(void* L)		Lua registration entry "GetStatistic"; table 0x00acfc70
-0x005B58B0	Script_GetAchievementCriteriaInfo	named	void __cdecl(void* L)		Lua registration entry "GetAchievementCriteriaInfo"; table 0x00acfc70
-0x005B5E70	Script_GetComparisonStatistic	named	void __cdecl(void* L)		Lua registration entry "GetComparisonStatistic"; table 0x00acfc70
-0x005B6110	Script_GetAchievementLink	named	void __cdecl(void* L)		Lua registration entry "GetAchievementLink"; table 0x00acfc70
+0x005B5530	Script_GetAchievementNumCriteria	reimpl	void __cdecl(void* L)	ow::ui getAchievementNumCriteria (achievement_api.cpp)	Lua registration entry "GetAchievementNumCriteria"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B5620	Script_GetStatistic	reimpl	void __cdecl(void* L)	ow::ui getStatistic (achievement_api.cpp)	Lua registration entry "GetStatistic"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B58B0	Script_GetAchievementCriteriaInfo	reimpl	void __cdecl(void* L)	ow::ui getAchievementCriteriaInfo (achievement_api.cpp)	Lua registration entry "GetAchievementCriteriaInfo"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B5E70	Script_GetComparisonStatistic	reimpl	void __cdecl(void* L)	ow::ui getComparisonStatistic (achievement_api.cpp)	Lua registration entry "GetComparisonStatistic"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B6110	Script_GetAchievementLink	reimpl	void __cdecl(void* L)	ow::ui getAchievementLink (achievement_api.cpp)	Lua registration entry "GetAchievementLink"; table 0x00acfc70; T-0618: docs/re/achievements.md
+0x005B6DF0	Achievement_EnterWorld	understood		ow::ui::AchievementCatalog::load	Registers the achievement handlers, builds the per-achievement criteria hash 0x00C207C0 (types below 0x7C, file order), clears g_canShowAchievementUI and the comparison unit. docs/re/achievements.md
 0x005B71E0	Script_GetMultiCastBarOffset	named	void __cdecl(void* L)		Lua registration entry "GetMultiCastBarOffset"; also registered as "GetNumGlyphSockets"; table 0x00acf9e0
 0x005B7260	Script_GetGlyphSocketInfo	named	void __cdecl(void* L)		Lua registration entry "GetGlyphSocketInfo"; table 0x00acff54
 0x005B7410	Script_GlyphMatchesSocket	named	void __cdecl(void* L)		Lua registration entry "GlyphMatchesSocket"; table 0x00acff54
@@ -3210,6 +3231,7 @@ address	name	status	signature	reimpl	notes
 0x00619330	Portrait_LoadImage	understood	void __cdecl(void* tex, const char* path)		caches a BLP by path and makes a 64x64 "Portrait2" texture from it (calls 0x004B9200); T-0343
 0x00619580	Portrait_RenderUnit	understood	void __cdecl(void* tex, void* unit)		live 64x64 "Portrait1" render of a unit's model and equipment; early outs to an interface\\icons\\<icon> BLP and to glyph/customisation portraits; T-0343
 0x0061A280	FUN_0061a280	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp
+0x0061BFF0	Achievement_BuildLink	understood		ow::ui getAchievementLink (achievement_api.cpp)	|Hachievement:id:guid:completed:month:day:year:mask0..3|h[name]|h, buffer 800. docs/re/achievements.md
 0x0061CFF0	FUN_0061cff0	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
 0x0061D040	Script_SetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "SetMinimumWidth"; table 0x00ad2ae0
 0x0061D0D0	Script_GetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "GetMinimumWidth"; table 0x00ad2ae0
@@ -4124,8 +4146,11 @@ address	name	status	signature	reimpl	notes
 0x00766400	ConsoleVar_ParseConfigFile	reimpl	int __cdecl(SFile* f)	ow::core::CVarRegistry::loadConfigFile	reads whole file, skips UTF-8 BOM EF BB BF, splits on CRLF (DAT_009f15f0), applies lines starting 'SET ' (DAT_00a3854c); .\ConsoleVar.cpp:0x11e; T-0391: the line goes to ConsoleExec, so 'SET ' is matched case-insensitively (_strnicmp 0x0076E780) and the 'set' command's tokenizer (0x0076F1E0) takes bare or quoted values: realmlist.wtf's `set realmlist localhost` applies
 0x00766530	ConsoleVar_LoadConfig	understood	int __cdecl(char* name)		tries name, then 'WTF\\%s'; .\ConsoleVar.cpp; callers: ConsoleVar_SetConfigFile (Config.wtf at start-up 0x004067F0), 0x006B0BF0 (realmlist.wtf) (T-0391); T-0393: openwow reads Config.wtf by its path only (CVarRegistry::loadConfigFile), no WTF\ fallback
 0x00766640	ConsoleVar_WriteCVarLine	understood	bool __cdecl(char* name, char* value, SFile* f)		sprintf(buf, "SET %s \"%s\"\n", name, value) at 0x00a38570, then SFileWriteFile
+0x00766720	IdList_Encode	understood		ow::ui::AchievementState::trackedValue	"v\x01" then three base-93 characters per id from '#'; buffer 0xFD. docs/re/achievements.md
 0x007667B0	ConsoleVar_ApplyValueDefault	named	void __cdecl(void* storage, void* value, char a, char b, void* c, void* d)		the non-callback branch of ConsoleVar_ApplyValue; decompiler gave no type info for the args; T-0416: (this=cvar, value, setValue, setReset +0x4C if empty, setDefault +0x40 if empty, markDirty); returns at once for a read-only (0x04) CVar
 0x007668C0	ConsoleVar_ApplyValue	understood	int __thiscall(void* storage, void* value, char hasCallback, char a, void* b, void* c)		runs the cvar callback at +0x68 (a 0 return rejects), bumps the modification counter at +0x34, and when flag bit 1 (0x02) is set writes through to the storage variable and sets the dirty flag DAT_00ca19f8
+0x00766F00	IdList_DecodeOld	understood		ow::ui::AchievementState::loadTracked	The format before the header: three base-220 characters per id from '#'. docs/re/achievements.md
+0x00766F70	IdList_Decode	understood		ow::ui::AchievementState::loadTracked	The next id of an IdList_Encode string; 0 is also the end. docs/re/achievements.md
 0x00767030	ConsoleVar_WalkForSave	reimpl	int __cdecl(uint group, uint exclude, bool cb(char*,char*,void*), void* ctx)	ow::core::CVarRegistry::forEachInGroup	the config walker: requires flag bit0 set, bit31 clear, (flags&0x30)==group and (exclude&flags)==0; docs/re/cvars.md
 0x007670E0	ConsoleVar_SaveGroup	understood	void __cdecl(SFile* f, uint group, uint exclude)		ConsoleVar_WalkForSave(group, exclude, ConsoleVar_WriteCVarLine, f)
 0x00767100	ConsoleVar_SaveConfig	reimpl	int __cdecl(void)	ow::core::CVarRegistry::saveConfigFile	no-op unless dirty (DAT_00ca19f8); writes WTF\\<DAT_00ca19f4> with group 0
@@ -4145,6 +4170,15 @@ address	name	status	signature	reimpl	notes
 0x0076BED0	Spell_IsAreaAuraEffect	reimpl	bool __cdecl(int effect)	ow::app areaAuraEffect (auras.cpp)	Effect 27, 35, 65, 119, 128, 129, 143
 0x0076BF80	Ballistic_FlightTime	understood	float __cdecl(float pitch, float speed, C3Vector* delta, float gravity)	ow::app::ballisticTime	T-0150
 0x0076C070	Ballistic_Solve	understood	int __cdecl(float pitch, C3Vector* delta, float gravity, float* speed, float* time, C3Vector* velocity)	ow::app::solveBallistic	T-0150: 0 none, 1 degenerate, 2 solved
+0x0076C5E0	AchievementDate_CompareMonth	named			Field compare used by 0x0076C7B0. docs/re/achievements.md
+0x0076C610	AchievementDate_CompareDay	named			Field compare used by 0x0076C7B0. docs/re/achievements.md
+0x0076C640	AchievementDate_CompareWeekday	named			Field compare used by 0x0076C7B0. docs/re/achievements.md
+0x0076C670	AchievementDate_CompareHour	named			Field compare used by 0x0076C7B0. docs/re/achievements.md
+0x0076C6A0	AchievementDate_CompareMinute	named			Field compare used by 0x0076C7B0. docs/re/achievements.md
+0x0076C7B0	AchievementDate_IsLater	understood		ow::ui::laterAchievementDate	Year, month, day, weekday, hour, minute; a field unset on either side is skipped. docs/re/achievements.md
+0x0076C890	AchievementDate_Equals	understood		ow::ui::sameAchievementDate	Every field equal where both are set. docs/re/achievements.md
+0x0076C970	AchievementDate_Unpack	understood		ow::net::unpackAchievementDate	The packed time: minute 0-5, hour 6-10, weekday 11-13, day 14-19, month 20-23, year 24-28; all ones is -1. docs/re/achievements.md
+0x0076CB60	AchievementDate_Read	understood		ow::net (readDate, achievement.cpp)	u32 from the packet, then 0x0076C970. docs/re/achievements.md
 0x0076DC20	CDataStore_ReadPackedGuid	understood	int __cdecl(void* ds, void* out)		reads a packed GUID: u8 mask then one byte per set bit, low byte first. Used by every update block. docs/protocol/update-object.md
 0x0076E760	SStrNCmp	understood	int __cdecl(char* a, char* b, size_t n)		strncmp: the case counts (#show in 0x00565C40, INV_Misc_QuestionMark in 0x00566AC0 with 0x7FFFFFFF). T-0433
 0x0076E780	String_CompareIgnoreCaseN	guess	int __cdecl(char* a, char* b, size_t n)		A __strnicmp wrapper; GameError_Show 0x005216F0 compares the error sound name with "NONE" at 0x009EB604 and plays it only when it differs. T-0547

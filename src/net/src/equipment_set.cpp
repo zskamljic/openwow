@@ -56,11 +56,7 @@ std::vector<std::uint8_t> buildEquipmentSetSave(const EquipmentSetRecord& set) {
     return std::move(w).data();
 }
 
-std::vector<std::uint8_t> buildDeleteEquipmentSet(std::uint64_t guid) {
-    core::ByteWriter w;
-    writePackedGuid(w, guid);
-    return std::move(w).data();
-}
+std::vector<std::uint8_t> buildDeleteEquipmentSet(std::uint64_t guid) { return buildPackedGuid(guid); }
 
 std::vector<std::uint8_t> buildEquipmentSetUse(const std::array<EquipmentSetUseSlot, kEquipmentSetSlots>& slots) {
     core::ByteWriter w;

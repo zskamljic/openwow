@@ -5,6 +5,7 @@
 /// client's way and run with its `this`/`event`/`argN` globals. docs/re/ui.md "Frame scripts".
 
 #include "ow/core/strings.hpp"
+#include "ow/ui/achievement_state.hpp"
 #include "ow/ui/chat.hpp"
 #include "ow/ui/combat_log.hpp"
 #include "ow/ui/currency_list.hpp"
@@ -114,6 +115,7 @@ public:
     void registerEquipmentSetApi();
     void registerCompanionApi();
     void registerHelpApi();
+    void registerAchievementApi();
     void registerTalentApi();
     void registerVehicleApi();
     /// The character stats (stat_api.cpp, T-0348).
@@ -452,6 +454,8 @@ public:
         QuestLog questLog;
         /// The help frame's knowledge-base loaders and GM ticket events (help_state.hpp).
         HelpState help;
+        /// The achievement lists, the comparison unit and the tracked ids (achievement_state.hpp).
+        AchievementState achievements;
         /// The friends state FriendsFrame reads (friends_api.hpp), kept in step with the game session.
         FriendsState friends;
         /// The vendor window MerchantFrame reads and the trainer Blizzard_TrainerUI reads (merchant_frame.hpp,

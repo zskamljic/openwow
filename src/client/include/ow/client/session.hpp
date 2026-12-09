@@ -19,6 +19,7 @@
 #include "ow/client/spells.hpp"
 #include "ow/client/transport.hpp"
 #include "ow/client/vehicle_state.hpp"
+#include "ow/net/achievement.hpp"
 #include "ow/net/char_enum.hpp"
 #include "ow/net/chat.hpp"
 #include "ow/net/combat.hpp"
@@ -259,6 +260,13 @@ public:
     void resolveGmResponse();
     void requestGmStatus();
     void reportGmLag(std::int32_t type, const net::Vec3& at);
+
+    // Achievements (achievement.cpp; docs/re/achievements.md): the packets of 0x005B6DF0's handlers in arrival order,
+    // for the UI to apply (its state needs the DBC tables); leaving the world drops what is left (0x005B4F00).
+    [[nodiscard]] std::vector<net::AchievementPacket> takeAchievementPackets() {
+        return std::exchange(m_achievementPackets, {});
+    }
+    void queryInspectAchievements(std::uint64_t guid); // SetAchievementComparisonUnit (0x005B1AB0)
 
     // Logging out from the world as the client's ClientServices does (docs/protocol/logout.md). What the UI hears of
     // it, oldest first: the countdown started (PLAYER_CAMPING, or PLAYER_QUITING when quitting), the server refused
@@ -1318,6 +1326,13 @@ private:
     [[nodiscard]] net::MovementInfo moverInfo(std::uint32_t time);
     // Vehicles (vehicle.cpp, docs/re/vehicles.md).
     static void addVehicleHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    static void addAchievementHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
+    void onAchievementEarned(const net::WorldPacket& p, std::uint32_t now);
+    void onCriteriaUpdate(const net::WorldPacket& p, std::uint32_t now);
+    void onAllAchievementData(const net::WorldPacket& p, std::uint32_t now);
+    void onRespondInspectAchievements(const net::WorldPacket& p, std::uint32_t now);
+    void onCriteriaDeleted(const net::WorldPacket& p, std::uint32_t now);
+    void onAchievementDeleted(const net::WorldPacket& p, std::uint32_t now);
     static void addGmTicketHandlers(std::flat_map<std::uint32_t, Handler>& handlers);
     void onGmTicketResult(const net::WorldPacket& p, std::uint32_t now);
     void onGmTicketGetTicket(const net::WorldPacket& p, std::uint32_t now);
@@ -1524,11 +1539,12 @@ private:
     // orig: ClientServices +0x2F59 (a logout request is pending) and +0x2F58 (it is a Quit)
     bool m_logoutPending = false;
     bool m_logoutQuit = false;
-    std::vector<GmEvent> m_gmEvents;                // takeGmEvents
-    std::uint32_t m_gmTicketId = 0;                 // 0x00C1E8D0
-    std::uint32_t m_gmResponseId = 0;               // 0x00C1E8D4
-    std::vector<LogoutEvent> m_logoutEvents;        // takeLogoutEvents
-    std::optional<LogoutComplete> m_logoutComplete; // takeLogoutComplete
+    std::vector<GmEvent> m_gmEvents;                          // takeGmEvents
+    std::vector<net::AchievementPacket> m_achievementPackets; // takeAchievementPackets
+    std::uint32_t m_gmTicketId = 0;                           // 0x00C1E8D0
+    std::uint32_t m_gmResponseId = 0;                         // 0x00C1E8D4
+    std::vector<LogoutEvent> m_logoutEvents;                  // takeLogoutEvents
+    std::optional<LogoutComplete> m_logoutComplete;           // takeLogoutComplete
     std::string m_disconnectReason;
     Stats m_stats;
     PacketObserver m_observer;

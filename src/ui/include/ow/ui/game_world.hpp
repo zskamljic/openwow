@@ -9,6 +9,7 @@
 /// ("player", "target", "party1pet", "targettarget", a name; orig 0x0060ABF0) and the field events it fires
 /// for the units it watches (orig 0x00614190; docs/re/ui.md "Units").
 
+#include "ow/net/achievement.hpp"
 #include "ow/net/equipment_set.hpp"
 #include "ow/net/gm_ticket.hpp"
 #include "ow/net/gossip.hpp"
@@ -635,6 +636,10 @@ public:
     virtual void reportGmLag(std::int32_t /*type*/) {}
     /// Stuck()'s spell (g_stuckSpell 0x00BE7D8C): the known spell whose first effect is STUCK; 0 for none.
     [[nodiscard]] virtual std::uint32_t stuckSpell() const { return 0; }
+    /// Achievements (achievement_state.hpp; docs/re/achievements.md): the session's achievement packets since the last
+    /// call, in arrival order; SetAchievementComparisonUnit's CMSG_QUERY_INSPECT_ACHIEVEMENTS (0x005B1AB0).
+    [[nodiscard]] virtual std::vector<net::AchievementPacket> takeAchievementPackets() { return {}; }
+    virtual void queryInspectAchievements(std::uint64_t /*guid*/) {}
     virtual void forceLogout() {}  // ForceLogout()
     virtual void cancelLogout() {} // CancelLogout()
     virtual void forceQuit() {}    // ForceQuit(): the client closes now

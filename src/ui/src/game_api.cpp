@@ -1615,7 +1615,6 @@ constexpr auto kNotWired = std::to_array<NotWired>({
     {.name = "QuestPOIUpdateIcons", .orig = 0x005E5740},
     {.name = "RefreshLFGList", .orig = 0x0055D280},
     {.name = "RemoveFriend", .orig = 0x006B7BD0},
-    {.name = "RemoveTrackedAchievement", .orig = 0x005B48D0},
     {.name = "ReportPlayerIsPVPAFK", .orig = 0x00612D50},
     {.name = "RequestBattlefieldPositions", .orig = 0x0054DCB0},
     {.name = "RequestBattlefieldScoreData", .orig = 0x0054DCA0},
@@ -2121,12 +2120,10 @@ constexpr auto kGameGlobals = std::to_array<luaL_Reg>({
     {.name = "GetQuestLogItemDrop", .func = nils3Checked},
     {.name = "GetQuestPOILeaderBoard", .func = nils3Checked},
     {.name = "GetMacroIconInfo", .func = getMacroIconInfo},
-    {.name = "IsZoomOutAvailable", .func = lua::returnTrue},     // orig: 0x00545050, true while 0x00ACCF04 is not -2
-    {.name = "HasCompletedAnyAchievement", .func = returnFalse}, // orig: 0x005B1EC0, the list starts empty
+    {.name = "IsZoomOutAvailable", .func = lua::returnTrue}, // orig: 0x00545050, true while 0x00ACCF04 is not -2
     // the tenth round: WatchFrame, with an empty quest log and no tracked achievements
     {.name = "IsQuestLogSpecialItemInRange", .func = returnNil}, // orig: 0x005E54C0
     {.name = "GetQuestSortIndex", .func = returnZero},           // orig: 0x005DFA10, -1 plus one
-    {.name = "GetTrackedAchievements", .func = accept},          // orig: 0x005B2040, one id per tracked one: none
     {.name = "GetQuestLogSpecialItemInfo", .func = accept},      // orig: 0x005E52D0
     {.name = "GetQuestLogSpecialItemCooldown", .func = accept},  // orig: 0x005E53D0
 });
@@ -2148,6 +2145,7 @@ void FrameScript::registerGameApi() {
     registerEquipmentSetApi();
     registerCompanionApi();
     registerHelpApi();
+    registerAchievementApi();
     registerTalentApi();
     registerVehicleApi();
     registerStatApi();

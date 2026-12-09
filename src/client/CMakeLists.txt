@@ -1,4 +1,5 @@
 add_library(ow_client STATIC
+    src/achievement.cpp
     src/interact.cpp
     src/logon.cpp
     src/equipment_sets.cpp

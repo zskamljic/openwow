@@ -159,6 +159,8 @@ public:
     void requestGmStatus() override;
     void reportGmLag(std::int32_t type) override;
     [[nodiscard]] std::uint32_t stuckSpell() const override;
+    [[nodiscard]] std::vector<net::AchievementPacket> takeAchievementPackets() override;
+    void queryInspectAchievements(std::uint64_t guid) override;
     void forceLogout() override;
     void cancelLogout() override;
     void forceQuit() override { m_quit = true; }
@@ -445,6 +447,9 @@ public:
     // The world the unit functions read and the unit events come from (null: none, every unit missing); a
     // non-owning observer that must outlive the UI or be replaced first.
     void setWorld(ui::GameWorld* world);
+    // Leaving the world, before the character config is written (orig: CGGameUI_Shutdown 0x00528F00 ->
+    // 0x005B1FA0): the tracked achievements into their cvar.
+    void saveCharacterState();
     // Once a frame, before draw(): the unit events (PLAYER_TARGET_CHANGED, the field events of
     // ui::UnitEventWatch), OnUpdate and the input's frame. Text input is synced by handle() as well:
     // a key can change the focus while an event is dispatched (T-0394).
