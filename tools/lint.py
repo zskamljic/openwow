@@ -322,6 +322,8 @@ STRUCTURAL_WHY = (
                        "module's shared header, ow::core), or mark a real exception (see T-0323, T-0375)"),
     ("doc-stale-symbol", "docs name `Class::member` of one of our classes, but no such member is left in src/ or "
                          "hook/: say what the code is called now (see T-0609)"),
+    ("duplicate-global", "a Lua global registered in two kXxxGlobals/kNotWired tables under src/ui: the table "
+                         "registered last silently replaces the other; keep one (see T-0651)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -733,6 +735,30 @@ def duplicate_body_findings(files: list[Path]) -> list[Finding]:
             for group in duplicate_body_groups(files) for name, rel, line, _ in group]
 
 
+# A `constexpr auto kXxxGlobals = std::to_array<...>({ ... });` table (or kNotWired) under src/ui and its entries.
+GLOBAL_TABLE = re.compile(r"constexpr auto (k\w*(?:Globals|NotWired)\w*) = std::to_array<[\w:]+>\(\{(.*?)\n\}\);", re.S)
+GLOBAL_NAME = re.compile(r'\.name = "(\w+)"')
+
+
+def duplicate_global_findings(files: list[Path]) -> list[Finding]:
+    # The review after T-0648 found pvp_api.cpp re-registering nine globals game_api.cpp already had (RE'd
+    # versions); the table registered later silently wins, so whichever registerXxxApi runs last decides what
+    # FrameXML gets. Every registration of a duplicated name counts.
+    seen: dict[str, list[tuple[str, int, str]]] = defaultdict(list)
+    for p in files:
+        rel = p.relative_to(ROOT).as_posix()
+        if not rel.startswith("src/ui/") or p.suffix != ".cpp":
+            continue
+        text = p.read_text(errors="replace")
+        for table in GLOBAL_TABLE.finditer(text):
+            for m in GLOBAL_NAME.finditer(table.group(2)):
+                line = text.count("\n", 0, table.start(2) + m.start()) + 1
+                seen[m.group(1)].append((rel, line, table.group(1)))
+    return [Finding("duplicate-global", rel, line, f"{name} ({table}) is also registered in " +
+                    ", ".join(f"{r}:{t}" for r, _, t in regs if (r, t) != (rel, table)))
+            for name, regs in seen.items() if len(regs) > 1 for rel, line, table in regs]
+
+
 def symbol_tsv_findings() -> list[Finding]:
     # A plain `sort` of the whole file moves the header to the end, and then every `ghidra.sh import`
     # fails with "no address/name column" while the rows themselves look fine (3c3550e, found in T-0112).
@@ -793,7 +819,7 @@ def main() -> int:
     a = ap.parse_args()
     files = source_files()
     findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
-    findings += duplicate_body_findings(files) + doc_stale_symbol_findings(files)
+    findings += duplicate_body_findings(files) + doc_stale_symbol_findings(files) + duplicate_global_findings(files)
     if a.report:
         return report(findings)
     if a.update_baseline:
