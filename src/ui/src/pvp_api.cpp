@@ -12,8 +12,6 @@ namespace ow::ui {
 
 namespace {
 
-using lua::accept, lua::owner, lua::returnNil, lua::returnZero;
-
 // CloseBattlefield() - Closes the battlefield frame (orig: Script_CloseBattlefield 0x00549B40)
 int closeBattlefield(lua_State* L) {
     // The original implementation:
@@ -21,7 +19,7 @@ int closeBattlefield(lua_State* L) {
     // GameUI_ReleaseNpcUnit(&DAT_00bea568, 0);
     // DAT_00bea568 = 0;
     // DAT_00bea56c = 0;
-    
+
     // For now, just hide the PVP frame
     lua_getfield(L, LUA_GLOBALSINDEX, "PVPBattlegroundFrame");
     if (lua_isnil(L, -1)) {
@@ -32,15 +30,15 @@ int closeBattlefield(lua_State* L) {
     lua_pushvalue(L, -2); // Push the frame as first argument
     lua_pcall(L, 1, 0, 0);
     lua_pop(L, 1); // Pop the frame
-    
+
     return 0;
 }
 
 // GetNumArenaTeamMembers(teamId, showOffline) (orig: Script_GetNumArenaTeamMembers 0x005A2930)
 int getNumArenaTeamMembers(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: GetNumArenaTeamMembers(teamId [, showOffline]))");
-    const bool showOffline = lua_toboolean(L, 2);
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: GetNumArenaTeamMembers(teamId [, showOffline]))");
+    [[maybe_unused]] const bool showOffline = lua_toboolean(L, 2) != 0;
+
     // For now, return 0 as we don't have arena team data yet
     lua_pushinteger(L, 0);
     return 1;
@@ -48,9 +46,9 @@ int getNumArenaTeamMembers(lua_State* L) {
 
 // GetArenaTeamRosterInfo(teamId, index) (orig: Script_GetArenaTeamRosterInfo 0x005A2FC0)
 int getArenaTeamRosterInfo(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: GetArenaTeamRosterInfo(teamId, index))");
-    const int index = lua::checkInt(L, 2, R"(Usage: GetArenaTeamRosterInfo(teamId, index))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: GetArenaTeamRosterInfo(teamId, index))");
+    [[maybe_unused]] const int index = lua::checkInt(L, 2, R"(Usage: GetArenaTeamRosterInfo(teamId, index))");
+
     // For now, return nil values as we don't have arena team data yet
     for (int i = 0; i < 8; ++i) {
         lua_pushnil(L);
@@ -60,8 +58,8 @@ int getArenaTeamRosterInfo(lua_State* L) {
 
 // GetArenaTeamRosterSelection(teamId) (orig: Script_GetArenaTeamRosterSelection 0x005A3410)
 int getArenaTeamRosterSelection(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: GetArenaTeamRosterSelection(teamId))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: GetArenaTeamRosterSelection(teamId))");
+
     // For now, return 0 as we don't have arena team data yet
     lua_pushinteger(L, 0);
     return 1;
@@ -69,25 +67,25 @@ int getArenaTeamRosterSelection(lua_State* L) {
 
 // SetArenaTeamRosterSelection(teamId, index) (orig: Script_SetArenaTeamRosterSelection 0x005A3370)
 int setArenaTeamRosterSelection(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: SetArenaTeamRosterSelection(teamId, index))");
-    const int index = lua::checkInt(L, 2, R"(Usage: SetArenaTeamRosterSelection(teamId, index))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: SetArenaTeamRosterSelection(teamId, index))");
+    [[maybe_unused]] const int index = lua::checkInt(L, 2, R"(Usage: SetArenaTeamRosterSelection(teamId, index))");
+
     // For now, do nothing as we don't have arena team data yet
     return 0;
 }
 
 // ArenaTeamRoster(teamId) (orig: Script_ArenaTeamRoster 0x005A3CF0)
 int arenaTeamRoster(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: ArenaTeamRoster(teamId))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: ArenaTeamRoster(teamId))");
+
     // For now, do nothing as we don't have arena team data yet
     return 0;
 }
 
 // GetArenaTeam(teamId) (orig: Script_GetArenaTeam 0x005A3860)
 int getArenaTeam(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: GetArenaTeam(teamId))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: GetArenaTeam(teamId))");
+
     // For now, return nil values as we don't have arena team data yet
     for (int i = 0; i < 11; ++i) {
         lua_pushnil(L);
@@ -150,19 +148,19 @@ int getPreviousArenaSeason(lua_State* L) {
 
 // IsArenaTeamCaptain(teamId) (orig: Script_IsArenaTeamCaptain 0x0060DC70)
 int isArenaTeamCaptain(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: IsArenaTeamCaptain(teamId))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: IsArenaTeamCaptain(teamId))");
+
     // For now, return false as we don't have arena team data yet
-    lua_pushboolean(L, false);
+    lua::pushBoolean(L, false);
     return 1;
 }
 
 // IsInArenaTeam(teamId) (orig: Script_IsInArenaTeam 0x0060DBF0)
 int isInArenaTeam(lua_State* L) {
-    const int teamId = lua::checkInt(L, 1, R"(Usage: IsInArenaTeam(teamId))");
-    
+    [[maybe_unused]] const int teamId = lua::checkInt(L, 1, R"(Usage: IsInArenaTeam(teamId))");
+
     // For now, return false as we don't have arena team data yet
-    lua_pushboolean(L, false);
+    lua::pushBoolean(L, false);
     return 1;
 }
 
@@ -187,8 +185,6 @@ constexpr auto kPvpGlobals = std::to_array<luaL_Reg>({
 
 } // namespace
 
-void FrameScript::registerPvpApi() {
-    lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kPvpGlobals);
-}
+void FrameScript::registerPvpApi() { lua::setFunctions(state(), LUA_GLOBALSINDEX, *this, kPvpGlobals); }
 
 } // namespace ow::ui
