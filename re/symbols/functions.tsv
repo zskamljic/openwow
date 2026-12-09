@@ -776,7 +776,7 @@ address	name	status	signature	reimpl	notes
 0x004FCDF0	Script_GetMuteStatus	named	void __cdecl(void* L)		Lua registration entry "GetMuteStatus"; table 0x00ac7a58
 0x004FDBC0	Chat_SignalMessageEvent	understood	void(channel*, text, type, sender, channelString, target, flags, lineId, guid64, bnet*)	ow::ui::ChatState::lineEvents	fires the event 0x009FBE80[type] (type < 0x3E) "%s%s%s%s%s%s%d%d%s%d%d%s%u": text, sender, language name (0x00AD3FF4 by id, EAX), channel string, target, flags, zone channel id (+0x94), number (+0), name (+4), +0x98, line id, guid "0x%016X" (0x0074D0D0, player guids), bnet id (T-0329, docs/re/chat-frame.md)
 0x004FDD80	Chat_KeepTicketLine	reimpl	void __cdecl(char* text, int type, char* name, uint64 sender, uint64 a, char* channel, int lineId, CGPlayer_C* active)	ow::ui::ChatState::keepTicketLine	from Chat_AddLine before the CHAT_MSG event: for 0x004FB1A0 types, slot 0x00BCEFF4 of ring 0x00B75A60 (60 x 0x17C0) gets "Type: [%d], Channel: [%s], Player Name: [%s], Sender GUID: [%016I64X], Active player: [%016I64X], Text: [%s]" at +0x3C, text +0xBF4, time() +0x17B8; index wraps at 60. Read by 0x005AC8F0 and 0x004FB300 (T-0623, docs/re/help.md)
-0x004FDEE0	FUN_004fdee0	named			docs/re/README.md; cited by src/client/src/session.cpp
+0x004FDEE0	Channel_JoinLeave	named			docs/re/README.md; cited by src/client/src/session.cpp; named from docs/re/chat-frame.md:56
 0x004FDFC0	ChannelTable_FindByName	understood	void* __cdecl(const char* name)	ow::client::Session::channelSlot	the slot of 0x00BCF094 (0xA8 each, count 0x00BCF090) whose name (+4) matches, case-insensitive; 0x004FE020 finds by the ChatChannels id at +0x94 (T-0329)
 0x004FE630	Script_ListChannelByName	named	void __cdecl(void* L)		Lua registration entry "ListChannelByName"; table 0x00ac7a58
 0x004FE650	Script_GetChannelList	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "GetChannelList"; table 0x00ac7a58 number, name per slot with a number and +0x9C 0; a zone channel by its ChatChannels name (T-0329)
@@ -948,7 +948,7 @@ address	name	status	signature	reimpl	notes
 0x00511FB0	Script_IsDesaturateSupported	named	void __cdecl(void* L)		Lua registration entry "IsDesaturateSupported"; table 0x00ac80b0
 0x00511FE0	Script_GetThreatStatusColor	named	void __cdecl(void* L)		Lua registration entry "GetThreatStatusColor"; table 0x00ac80b0
 0x00512090	Script_ConsoleAddMessage	named	void __cdecl(void* L)		Lua registration entry "ConsoleAddMessage"; table 0x00ac80b0
-0x005120E0	FUN_005120e0	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp, src/ui/src/game_api.cpp
+0x005120E0	GameGlobalAPI	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp, src/ui/src/game_api.cpp; named from docs/re/ui.md:1048
 0x00512890	ConsoleVar_WriteConfig	named			src/app/main.cpp; cited by src/app/include/ow/app/saved_camera.hpp; named from src/app/main.cpp:121
 0x005128D0	CGGameUI_LoadCharacterCVars	named	void __cdecl()	ow::app::GameUi::create (the tracked list only)	After 0x00518BF0 loads the configs: minimapTrackedInfo, then 0x005B3840 (tracked achievements), then 0x005303A0. T-0618, docs/re/achievements.md
 0x00512A30	Unit_IsSelfOrGroupMember	named	bool __cdecl(uint64_t* guid)		True for the active player, its charm/summon or a party member (0x0052D310), else a raid member (0x00573200). Script_UnitIsDead uses it to see through Feign Death.
@@ -1055,7 +1055,7 @@ address	name	status	signature	reimpl	notes
 0x00517D70	Script_CanMapChangeDifficulty	named	void __cdecl(void* L)		Lua registration entry "CanMapChangeDifficulty"; table 0x00ac80b0
 0x005186A0	GameUI_RetargetCamera	named	void __cdecl(uint64 guid)		the active camera follows the object again (0x004F6F50 -> 0x006066E0); 0x0073D5D0 calls it for the camera target after a mount swap (T-0517)
 0x00518B60	CVar_uiScale_Changed	named	int __cdecl(CVar* cvar, char* old, char* value, void* arg)		with useUiScale on: the new uiScale, narrowed to aspect*0.75 when aspect*3 < 4, into 0x00513240
-0x00518BF0	FUN_00518bf0	named			docs/re/README.md; cited by src/app/include/ow/app/saved_camera.hpp; Loads the account (0x10) then the character (0x20) config cache through ConsoleVar_ParseConfigFile, then calls 0x005128D0. T-0618
+0x00518BF0	LoadAccountAndCharacterConfig	named			docs/re/README.md; cited by src/app/include/ow/app/saved_camera.hpp; Loads the account (0x10) then the character (0x20) config cache through ConsoleVar_ParseConfigFile, then calls 0x005128D0. T-0618; named from src/app/main.cpp:172
 0x00518D50	GameUI_ReleaseNpcUnit	understood	void __cdecl(uint64* guid, char keepAnim)		only when guid == g_npcGuid: anim reset, then 0x00512E60 (T-0334)
 0x00518E40	GameUI_TabFilter	named	int __fastcall(CGUnit_C* mover, CGUnit_C* unit) /* mode in EAX */		Tab candidate filter by mode: 1 enemy = CanAttack && !IsDead(vfunc+0x128) && !(UNIT_DYNAMIC_FLAGS & 0x20) && vfunc+0x138 != 7; 2 = enemy player; 3 friend (0x007293D0); 4 friend player; 5/6 party/raid. docs/re/targeting.md
 0x005191C0	Script_CheckProtected	named	int __cdecl(int kind)		(T-0341) Protected-function check: with Script_taintCurrent set refuses (ADDON_ACTION_BLOCKED via 0x00513530) by kind (0..5, 0x10, 0x11 always; 6..9, 0xF, 0x12..0x15, 0x17 unless ...). Every movement function calls it with 0.; T-0101 full kind map: 0..5/0x10/0x11 refuse unconditionally (signal 0), 6..9/0xF/0x12..0x15/0x17 when CSimpleTop+0x1250 == 0 (signal 1), 0xB..0xE/0x16 when +0x124C == 0, i.e. combat lockdown (signal 2); unknown kinds allow. SpellStopCasting 0x00809EA0 and SpellStopTargeting 0x00809E30 call 0, SpellTargetItem 0x008007E0 calls 2, SendChatMessage 0x0050D170 calls 0xA, Bindings_CopySet 0x00562B80 calls 0xD. No per-function protected flag exists: each C entry calls this directly.
@@ -1181,7 +1181,7 @@ address	name	status	signature	reimpl	notes
 0x005237E0	CVar_useUiScale_Changed	named	int __cdecl(CVar* cvar, char* old, char* value, void* arg)		off: 0x0051FB80 with the window size; on: uiScale (narrowed) into 0x00513240
 0x005238A0	CGGameUI_RegisterUiScaleCVars	named	void __cdecl(void)		uiScale (callback 0x00518B60) and useUiScale (0x005237E0)
 0x00523900	GameUI_ItemPushResult	reimpl	void __cdecl(guid64 player, int bag, int slot, int entry, int suffix, int property, int received, int created, int showInChat, int count)	ow::ui::itemPushLines, ow::ui::itemPushEffects, ow::app::GameUi::fireItemPushEffects	'.\\GameUI.cpp': item cache miss -> query with callback 0x00512B60; ours: ITEM_PUSH (event 0xF8), LOOT_ITEM(_PUSHED/_CREATED)_SELF(_MULTIPLE) as type 0x1B, tutorials 0x00530840, sound 0x004D0090; another player's LOOT_ITEM/CREATED_ITEM(_MULTIPLE) with their name. docs/protocol/logs.md T-0364: the ITEM_PUSH bag arg is bag+1 with bag 0xFF split into -2 for slot 0x56..0x75 and 0 otherwise; arg2 is the runtime icon directory (0x00634910(3)) + "\\" + ItemDisplay_InventoryIcon(ItemStats+0x10). Tutorials in call order: 7; 8 for spells[i].id && !spells[i].trigger over five slots when class != 0 or subclass not 4/5; 0x17 for DAT_00A2D288[inventoryType] (23 words, bit set) when tutorial 0x37 is set; 9 for class 1; 0x31 for bag 0xFF and slot-0x56 < 0x20; 0x1E for entry 0x1B24; 10/11 for a consumable when *(player+0xD0+0xC0) > 1; 0x2B for class 2/subclass 0x13 even for another player, or inventory type 0xF/0x1A with *(player+0xD0+0x45) != 3. Sound is 0x004D0090(1, ItemStats+0x10), after the tutorials. openwow omits tutorials 10/11 and the inventory-type arm of 0x2B (no player byte) and has no audio backend.
-0x00523DB0	FUN_00523db0	named			docs/re/README.md; cited by src/app/include/ow/app/minimap_poi.hpp
+0x00523DB0	Minimap_SetCorpseSlot	named			docs/re/README.md; cited by src/app/include/ow/app/minimap_poi.hpp; named from docs/re/minimap.md:264
 0x005240E0	CGGameUI_UpdateUiScale	understood	int __thiscall(void* this, void* resizeEvent)	ow::ui::gameUiScale	CGGameUI::Initialize (after VARIABLES_LOADED's request, before PLAYER_LOGIN) and CSimpleTop+0x1240 (window resized): useUiScale on and uiScale (narrowed) >= 0.64: 0x00513240; else 0x0051FB80(width, height) and event 0x1C1 DISPLAY_SIZE_CHANGED. docs/re/ui.md "The UI's scale"; T-0342: on a resize ow::ui::Interface::resize re-runs it (applyUiScale)
 0x005241B0	GameUI_ClearTarget	named	void __cdecl(uint32 guidLo, uint32 guidHi, int send)		clears g_targetGuid 0x00BD07B0 if it matches (or 0); with send != 0 sends CMSG_SET_SELECTION (0x13D) with the now-zero guid
 0x00524440	GameUI_TabCollectCandidate	reimpl	int __cdecl(uint32 guidLo, uint32 guidHi, CGUnit_C* mover)	ow::app::tabCandidate	object-manager visitor: distSq 3D from the mover; relative angle fmod(angleTo - facing + 2pi, 2pi) within pi/6 (0x00A02D20) of 0 => inFront, range^2 1681 (0x009FE7F8) else 100 (0x009FE7FC); also skips units whose model (+0xB8) is hidden (+0x25) and 0x0065C290 hits. docs/re/targeting.md
@@ -1216,7 +1216,7 @@ address	name	status	signature	reimpl	notes
 0x00528010	GameUI_EnterWorld	named	void __cdecl()	ow::ui::Interface::enterWorld	PLAYER_LOGIN 0xFD (once), PLAYER_ENTERING_WORLD 0xFF, then 0x005D6E60 (pet info cleared: PET_BAR_UPDATE) (T-0348, docs/re/paperdoll.md) T-0520: calls 0x00571530, which asks the item cache for every Stationery.dbc entry (docs/re/mail.md).
 0x00528920	Script_LoadAddOn	reimpl	void __cdecl(void* L)	ow::ui loadAddOn (game_api.cpp)	Lua registration entry "LoadAddOn"; table 0x00ac80b0; T-0577: reimplemented (docs/re/addons.md)
 0x00528F00	CGGameUI_Shutdown	guess	void __cdecl(void)		leaving the world: clears the target, signals events 0x99/0xFE, saves the account (0x10) and character (0x20) config-cache groups through 0x00512890, then ConsoleVar_SaveConfig (T-0391)
-0x0052A980	FUN_0052a980	named			docs/re/ui.md; cited by src/ui/include/ow/ui/interface.hpp
+0x0052A980	CGGameUI_Initialize	named			docs/re/ui.md; cited by src/ui/include/ow/ui/interface.hpp; named from src/ui/src/interface.cpp:494
 0x0052AF40	CGGameUI_UpdateTimers	guess	int __cdecl(void)		per-frame in-world update: billing nag (BILLING_NAG_WARNING), afk/idle: logs out with IDLE_MESSAGE via ClientServices::Logout when OsGetAsyncTimeMs()-g_lastInputEventTime >= 1800000 ms; calls 0x005196F0, the predicted power tick (T-0608)
 0x0052B470	Script_RegisterForSave	named	void __cdecl(void* L)		Lua registration entry "RegisterForSave"; table 0x00ac80b0
 0x0052B4E0	Script_RegisterForSavePerCharacter	named	void __cdecl(void* L)		Lua registration entry "RegisterForSavePerCharacter"; table 0x00ac80b0
@@ -1496,7 +1496,7 @@ address	name	status	signature	reimpl	notes
 0x0054EB10	Script_GetTerrainMip	named	void __cdecl(void* L)		Lua registration entry "GetTerrainMip"; table 0x00acd320
 0x0054EB40	Script_SetTerrainMip	named	void __cdecl(void* L)		Lua registration entry "SetTerrainMip"; table 0x00acd320
 0x0054EBC0	Script_IsPlayerResolutionAvailable	named	void __cdecl(void* L)		Lua registration entry "IsPlayerResolutionAvailable"; table 0x00acd320
-0x0054EC00	FUN_0054ec00	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp
+0x0054EC00	RegisterVideoOptions	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp; named from src/ui/src/glue_api.cpp:288
 0x0054ED80	Script_SetupFullscreenScale	named	void __cdecl(void* L)		Lua registration entry "SetupFullscreenScale"; table 0x00acd320
 0x0054EE60	Script_GetVideoCaps	named	void __cdecl(void* L)		Lua registration entry "GetVideoCaps"; table 0x00acd320
 0x0054EF90	Script_IsStereoVideoAvailable	named	void __cdecl(void* L)		Lua registration entry "IsStereoVideoAvailable"; table 0x00acd320
@@ -1658,7 +1658,7 @@ address	name	status	signature	reimpl	notes
 0x00564E90	Script_GetMacroIconInfo	named	void __cdecl(void* L)		Lua registration entry "GetMacroIconInfo"; table 0x00ace1f0
 0x00564F60	Script_GetMacroItemIconInfo	named	void __cdecl(void* L)		Lua registration entry "GetMacroItemIconInfo"; table 0x00ace1f0
 0x005650C0	Macro_Resolve	reimpl	int __fastcall(MacroRecord* m)	ow::ui::macro::resolve	the first kept line (+0x588) whose option (0x005F0DF0) picks something: inventory slot numbers, item by name 0x00709DE0, spell 0x00540200 (not for /equip, /equipslot); +0x568 item, +0x564 spell (0xFFFFFFFF when nothing is found), +0x578 unit; returns changed. docs/re/action-bar.md. T-0433
-0x00565510	FUN_00565510	named			docs/re/README.md; cited by src/app/game_ui.cpp
+0x00565510	AuraSlotFlags_Get	named			docs/re/README.md; cited by src/app/game_ui.cpp; named from src/app/game_ui.cpp:1668
 0x00565C40	Macro_ParseLines	reimpl	void __fastcall(MacroRecord* m)	ow::ui::macro::parse	the body +0x160 by lines: #show/#showtooltip (+0x570) and the SLASH_* table 0x00ACE300 commands kept (+0x584/+0x588), "none" ends, +0x574 dynamic; links dynamic macros into 0x00ACE2A4 when +0x560 > 0; then 0x005650C0. T-0433
 0x00566240	Macro_BuildList	understood	void __cdecl()	ow::app::HudWorld::macro	fills 0x00BEAE20: per set (account 0..35, character 36..71) the macros sorted by name (0x00564A80); fires event 0x180. T-0432
 0x00566400	Script_RunMacroText	named	void __cdecl(void* L)		Lua registration entry "RunMacroText"; table 0x00ace1f0
@@ -1755,7 +1755,7 @@ address	name	status	signature	reimpl	notes
 0x00571AB0	Script_GetNumStationeries	named	void __cdecl(void* L)		Lua registration entry "GetNumStationeries"; table 0x00ace610 T-0520: the count is Stationery.dbc row count (0x00BEB1F4), loaded by 0x00572210.
 0x00571B00	Script_GetSendMailPrice	named	void __cdecl(void* L)		Lua registration entry "GetSendMailPrice"; table 0x00ace610
 0x00572210	Mail_LoadStationery	understood	void __cdecl()		Copies Stationery.dbc rows from DAT_00AD4AF8/B0C into 0x18-byte MailStationeryInfo records at DAT_00BEB1F8 (count DAT_00BEB1F4); row +4 is the item entry (T-0520)
-0x005726F0	FUN_005726f0	named			docs/re/README.md; cited by src/client/src/group.cpp
+0x005726F0	IsGroupMember_RaidWalk	named			docs/re/README.md; cited by src/client/src/group.cpp; named from docs/re/targeting.md:125
 0x005727B0	Raid_FindMemberStats	guess	void* __cdecl(uint64* guid)		40 pointers at 0x00BEB568, each guid at +0, record at +0x10 (T-0344)
 0x00572AB0	Script_GetRaidTargetIndex	named	void __cdecl(void* L)		Lua registration entry "GetRaidTargetIndex"; table 0x00ace790
 0x00572B40	Script_GetNumRaidMembers	named	void __cdecl(void* L)		Lua registration entry "GetNumRaidMembers"; table 0x00ace790
@@ -1778,7 +1778,7 @@ address	name	status	signature	reimpl	notes
 0x00574A00	Script_ConvertToRaid	named	void __cdecl(void* L)		Lua registration entry "ConvertToRaid"; table 0x00ace790
 0x00574AB0	Script_SetRaidTarget	named	void __cdecl(void* L)		Lua registration entry "SetRaidTarget"; table 0x00ace790
 0x00576CD0	QuestTextParser_ChooseSexed	reimpl	void __cdecl(char* out, uint cap, int sex, ...)	ow::ui::expandQuestText	$G/$T body: "male:female;" (a 3rd part chosen by class/race selector C/R) (T-0334)
-0x00578210	FUN_00578210	named			docs/re/ui.md; cited by src/ui/src/stat_api.cpp
+0x00578210	PlayerField_Read	named			docs/re/ui.md; cited by src/ui/src/stat_api.cpp; named from src/ui/src/stat_api.cpp:252
 0x00578F20	QuestTextParser_ExpandCode	reimpl	uint __cdecl(char* out, uint cap, ...)	ow::ui::expandQuestText	one $ code: digits, then A D E K W (numbers/durations), B newline, C/c class, G/g sexed, N/n name, R/r race, T/t PvP rank or sexed; unknown -> false (caller appends "$") (T-0334)
 0x00579590	QuestTextParser_Parse	reimpl	bool __cdecl(char* text, char* out, uint cap, uint64* subject, ...)	ow::ui::expandQuestText	copies text, expanding each $ code for the subject (the active player in gossip) (T-0334)
 0x0057B3A0	Script_GetAutoCompleteResults	reimpl	int __cdecl(lua_State*)	ow::ui chat_api.cpp	usage check, then 0x0057B250 over the friends, guild, group and recent whisperers (0x0057B7C0); we keep none: no results (T-0329)
@@ -1820,7 +1820,7 @@ address	name	status	signature	reimpl	notes
 0x00580EC0	Minimap_DrawRaidRingArrows	understood	void __thiscall(void* frame, void* view)	ow::ui::minimapRingArrowPosition, ow::ui::minimapRingArrowUv	40 raid records at 0x00BF8398 stride 0x50; same outside flag/bearing/ring/UV/group texture as 0x00580AE0, but camera getters are +0x28/+0x2C (0x00580F34). T-0493's shared helper covers it. docs/re/minimap.md T-0426: with rotateMinimap the bearing is reduced by the player facing before the ring offset and UVs are made.
 0x00581290	Minimap_RenderIndoorTarget	reimpl	void __cdecl(uint color)	ow::app::MinimapMap::paintIndoorTiles	T-0528: tiles sorted by +0x8C through 0x00BF5F38
 0x00581740	CGMinimapFrame_DrawWmoMap	reimpl	void __thiscall(void* frame, float halfSize, float* viewPos, void* view)	ow::app::MinimapMap::paintIndoorTiles	Indoor WMO map draw: masked tile slots from 0x00BEBB10 through mask 0x00BEBA30 (layers 0x15/0x16); with rotateMinimap pushes a camera-centred rotation via 0x004C3380(facing). Needs a WMO map id/group feed ours does not have. T-0426. docs/re/minimap.md; T-0528: target texture matrix: V.x right, V.y up, one radius
-0x00581CD0	FUN_00581cd0	named			docs/re/README.md; cited by src/app/minimap_map.cpp
+0x00581CD0	Minimap_ClearRenderTarget	named			docs/re/README.md; cited by src/app/minimap_map.cpp; named from docs/re/minimap.md:412
 0x00581E80	CGMinimapFrame_Draw	understood	void __fastcall(void* frame)	ow::app::MinimapMap::paint	layer-0 render callback: view, tiles 0x007F5BA0, tint, 4 tile quads, WMO map, blips, arrows. T-0340 reimplements the outdoor tiles only. Static POIs: the 0x00BF5FBC records are copied into 0x40-byte entries at 0x00BF5FC0 (icon = clamp(FUN_00548D10(record+0x50)-1,0,8), name at +0x48) and drawn from record x/y +0x30/+0x34 with the POIIcons UVs 0x00BF6148; T-0492 draws that pass. docs/re/minimap.md T-0426: rotateMinimap at 0x00BD093C+0x30 rotates the view by -facing about the camera (0x004C3460) and the blips through 0x004C2300; mask uv stay unrotated (0x0057D5F0).
 0x005832C0	CGMinimapFrame_OnFrameRender	understood	void __thiscall(void* this, void* batch, int layer)	ow::ui::DrawList::addFrame	vtable +0x84: CSimpleFrame's for the layer, then for layer 0 queues 0x005832A0 -> 0x00581E80. docs/re/minimap.md
 0x005832F0	Minimap_LoadTextures	named	void __cdecl()	ow::ui::minimapPoiBlipUv, ow::ui::minimapTrackedBlipUv	Textures\MinimapMask -> 0x00BEBA30, POIIcons, ObjectIcons, PartyRaidBlips, vehicle icons, rotating arrows; POI cell uvs. Three UV tables: 196 POI cells of 18 px (0x00A120B0) at 0x00BF6148, 16 ObjectIcons at 0x00BF79C8, 32 PartyRaid at 0x00BF7BC8; T-0492 reimplements the POI and tracked rules. docs/re/minimap.md
@@ -2066,7 +2066,7 @@ address	name	status	signature	reimpl	notes
 0x00594AE0	TrainerFrame_GroupKey	reimpl	int __cdecl(int spell)	ow::ui::TrainerFrame::groupKey	skill line (0x0071A700) of the first LEARN_SPELL's trigger not for the pet, else the spell (T-0336)
 0x00594BA0	TrainerFrame_Filter	reimpl	void __cdecl()	ow::ui::TrainerFrame::filter	groups shown by serviceTypeFilter (0x00BD09E4) and the skill-line filter, rows visible, qsort 0x005947D0/0x005949A0, the selection (T-0336)
 0x00594DA0	TrainerFrame_Buy	reimpl	void __cdecl(uint index)	ow::ui::TrainerFrame::buy	CMSG_TRAINER_BUY_SPELL (0x1B2) for a row with state 0 (T-0336)
-0x00594E50	FUN_00594e50	named			docs/re/ui.md; cited by src/ui/src/trainer_api.cpp
+0x00594E50	BuyTrainerService	named			docs/re/ui.md; cited by src/ui/src/trainer_api.cpp; named from src/ui/src/trainer_api.cpp:376
 0x00595040	Script_OpenTrainer	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "OpenTrainer"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00595090	Script_GetTrainerServiceInfo	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceInfo"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00595150	Script_GetTrainerServiceIcon	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceIcon"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
@@ -2217,7 +2217,7 @@ address	name	status	signature	reimpl	notes
 0x005A7F60	Script_ChangeActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp)	Lua registration entry "ChangeActionBarPage"; table 0x00acf9e0; page 1..6 (luaL_error outside), stored 0-based in 0x00C1E598, fires ACTIONBAR_PAGE_CHANGED (0xAF)
 0x005A7FD0	Script_GetActionBarPage	reimpl	void __cdecl(void* L)	ow::app::SpellBar (action_bar.hpp); ow::ui (action_api.cpp)	Lua registration entry "GetActionBarPage"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A8070	Action_GetItemEntry	understood	uint __cdecl(uint slot)	ow::ui slotItem (action_api.cpp)	slot 0..143: an item action (top nibble 8) -> entry (& 0x7FFFFFFF); a macro resolving to an item (0x005A7A40/0x005A7A90) -> that item; else 0 (T-0351) T-0433: the macro branch is ours too (macroTarget .item).
-0x005A8160	FUN_005a8160	named			docs/re/ui.md; cited by src/ui/src/action_api.cpp
+0x005A8160	GetActionSlotType	named			docs/re/ui.md; cited by src/ui/src/action_api.cpp; named from docs/re/action-bar.md:152
 0x005A8220	Script_HasAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "HasAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A8290	Script_SetActionBarToggles	named	void __cdecl(void* L)		Lua registration entry "SetActionBarToggles"; table 0x00acf9e0
 0x005A8330	Script_GetMultiCastTotemSpells	named	void __cdecl(void* L)		Lua registration entry "GetMultiCastTotemSpells"; table 0x00acf9e0
@@ -2239,7 +2239,7 @@ address	name	status	signature	reimpl	notes
 0x005A9360	Action_IsConsumable	understood	bool __cdecl(uint slot)	ow::ui::isConsumableAction	item cache record of 0x005A8070(slot): InventoryType +0x28 == 24/25 -> 1; charges < 0 -> 1; else the slot spell 0x005A8C30 (outFlag 0) with any Reagent[i] != 0 and ReagentCount[i] > 0 -> 1 (T-0351)
 0x005A9470	Action_IsAutoRepeat	understood	bool __cdecl(uint slot)	ow::ui (action_api.cpp isAutoRepeatAction)	Action_GetSpell, not a pet's, equals 0x007FE130() or 0x007FE180(). T-0432
 0x005A94C0	Action_InRange	understood	bool __cdecl(uint slot, uint64 target, bool* inRange)	ow::ui (action_api.cpp isActionInRange)	Action_GetSpell; a macro's target (+0x578) when no guid; the player (or the pet for a pet spell) -> Spell_C_CheckTargetAndRange. T-0432
-0x005A96D0	FUN_005a96d0	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp
+0x005A96D0	IsAttackAction	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp; named from docs/re/action-bar.md:250
 0x005A97F0	Action_GetTexture	understood	char* __cdecl(uint slot)	ow::ui (action_api.cpp getActionTexture)	attack action -> 0x005A84D0; auto-repeat -> 0x005A85E0 if non-empty; item -> Item.dbc DisplayInfoId -> 0x0070A910; macro -> 0x00566AC0; equipment set -> 0x005AE6B0; possess slots: the pet action's texture or PET_%s_TEXTURE. T-0432; T-0434: an equipment set slot: 0x005AE6B0 (action_api.cpp).
 0x005A9B30	Script_GetActionTexture	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionTexture"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9BA0	Script_IsAttackAction	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsAttackAction"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
@@ -2248,7 +2248,7 @@ address	name	status	signature	reimpl	notes
 0x005A9CF0	Script_ActionHasRange	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "ActionHasRange"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A9D50	Script_IsActionInRange	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "IsActionInRange"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API". T-0432: the unit argument -> 0x005A94C0 for that guid; ours GameWorld::spellInRange.
 0x005A9E20	ActionBar_IsUsableAction	named			docs/re/equipment-sets.md; cited by src/app/game_ui.cpp; named from docs/re/equipment-sets.md:107
-0x005AA240	FUN_005aa240	named			docs/re/README.md; cited by src/app/game_ui.cpp
+0x005AA240	IsCurrentAction	named			docs/re/README.md; cited by src/app/game_ui.cpp; named from docs/re/action-bar.md:249
 0x005AA470	ActionBar_RefreshUsable	named	void __cdecl(void)		T-0434: recomputes 0x005A9E20 for the 144 slots and fires ACTIONBAR_UPDATE_USABLE (0xB2) on a change. docs/re/equipment-sets.md
 0x005AAA00	ActionBar_SetSlotsChanged	understood	void __cdecl(uint index)	ow::ui (equipment_api.cpp setSlotsChanged)	T-0434: ACTIONBAR_SLOT_CHANGED (0xB0) for each slot holding equipment set `index`. docs/re/equipment-sets.md
 0x005AAA90	ActionBar_ClearEquipmentSetSlot	named			src/client/src/equipment_sets.cpp; cited by docs/re/equipment-sets.md; named from src/client/src/equipment_sets.cpp:134
@@ -2650,8 +2650,8 @@ address	name	status	signature	reimpl	notes
 0x005D3BD0	Script_GetPetFoodTypes	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetPetFoodTypes"; table 0x00ad0c30; T-0617: CreatureFamily petFoodMask over ItemPetFood.dbc in record order
 0x005D3CE0	Script_GetPetIcon	named	void __cdecl(void* L)		Lua registration entry "GetPetIcon"; table 0x00ad0c30
 0x005D3D80	Script_GetPetTalentTree	named	void __cdecl(void* L)		Lua registration entry "GetPetTalentTree"; table 0x00ad0c30
-0x005D3FD0	FUN_005d3fd0	named			docs/re/README.md; cited by src/net/include/ow/net/pet.hpp
-0x005D41B0	FUN_005d41b0	named			docs/re/ui.md; cited by src/ui/src/game_api.cpp
+0x005D3FD0	GetPetActionSlotUsable	named			docs/re/README.md; cited by src/net/include/ow/net/pet.hpp; named from docs/re/action-bar.md:99
+0x005D41B0	IsPetAttackAction	named			docs/re/ui.md; cited by src/ui/src/game_api.cpp; named from docs/re/action-bar.md:96
 0x005D4210	PetInfo_SendPetAction	reimpl	void __cdecl(uint32* action, uint64* target, int arg)	ow::client::Session::petAction + ow::net::buildPetAction + ow::app::SpellBar::castPetSpell	every pet bar press ends here: per kind (1/8..0x11 spell checks, 6 reaction 0x005D2FF0, 7 command: stay/follow 0x005D3020, attack starts the pet's melee) then CMSG_PET_ACTION 0x175 = u64 pet guid (0x00C23500), u32 action, u64 target (g_targetGuid unless given). docs/re/action-bar.md; spell kinds with AttributesEx4 0x20 or the pet being our possessed far sight: Spell_C_CastSpell with the pet as caster (CMSG_PET_CAST_SPELL), not CMSG_PET_ACTION (T-0260) T-0366: spell kinds also start the pet GCD through 0x00805D70 before either CMSG is sent; ow::app::SpellBar::update/m_petGcd
 0x005D46F0	PetInfo_DismissVehicleOrPet	named	void __cdecl(void)	ow::client::Session::exitVehicle	the mover is the pet bar unit (DAT_00C23500) and our vehicle (player vtable +0x40), kit +0xF5C, seat (player +0x7D2, 0x00756EC0) flag 0x02000000 -> 0x0074BB20 (dismiss move event -> CMSG_DISMISS_CONTROLLED_VEHICLE); else CMSG_PET_ACTION dismiss of the pet (docs/re/vehicles.md)
 0x005D4AD0	PetInfo_UpdateActionBar	named	void __cdecl()	ow::ui::Interface::enterWorld	always signals PET_BAR_UPDATE (0x159) (T-0348, docs/re/paperdoll.md)
@@ -3031,7 +3031,7 @@ address	name	status	signature	reimpl	notes
 0x005FF230	Script_MoveViewDownStop	named	void __cdecl(void* L)		Lua registration entry "MoveViewDownStop"; table 0x00ad2060
 0x005FF260	Script_SaveView	named	void __cdecl(void* L)		Lua registration entry "SaveView"; table 0x00ad2060
 0x005FF2C0	Script_FlipCameraYaw	named	void __cdecl(void* L)		Lua registration entry "FlipCameraYaw"; table 0x00ad2060
-0x005FF320	FUN_005ff320	named			docs/re/README.md; cited by src/app/include/ow/app/saved_camera.hpp
+0x005FF320	ConsoleVar_ApplyValue	named			docs/re/README.md; cited by src/app/include/ow/app/saved_camera.hpp; named from docs/re/camera.md:242
 0x005FF500	CCamera_GetFov	understood	float __thiscall(CCamera* this)		vfunc 0 of the camera: +0x40 + +0x138, clamped to (0, 3.1241393] (0x00A1E310). The original's run-time +0x40 is pi/2, +0x138 0 (T-0214, OWPEEK)
 0x005FF670	Camera_FrustumVolume	understood	void __fastcall(C44Matrix* proj, C44Matrix* view, float scale, Volume* out) (ESI: C3Vector* extrude)	ow::world::frustumPullIn	The near-plane corners of view*proj (0x006BF6D0), scaled by `scale` about their centre (x0.25 sum), plus the same four moved by ESI: a box from the near plane along the view; 0x00984240 stores it
 0x006004B0	Camera_ShakeFalloff	understood	bool __cdecl(C3Vector* eye, C3Vector* at, float* amplitude, float near, float nearSq, float far, float farSq)	ow::app::SpellVisuals::cameraShake	T-0150: none past 80 yd (6400), x 0.7^((d - 9) / 9) past 9 (81)
@@ -3261,13 +3261,13 @@ address	name	status	signature	reimpl	notes
 0x00618230	Portrait_SetPetOrVehicleBLP	understood	void __cdecl(void* tex, uint skin, void* record)		group members: "Interface\\CharacterFrame\\TemporaryPortrait-Pet", or -Vehicle-Organic/-Vehicle-Mechanical from the record's display id (+0x308 -> DBC +0xb0: 0/1); T-0343
 0x00619330	Portrait_LoadImage	understood	void __cdecl(void* tex, const char* path)		caches a BLP by path and makes a 64x64 "Portrait2" texture from it (calls 0x004B9200); T-0343
 0x00619580	Portrait_RenderUnit	understood	void __cdecl(void* tex, void* unit)		live 64x64 "Portrait1" render of a unit's model and equipment; early outs to an interface\\icons\\<icon> BLP and to glyph/customisation portraits; T-0343
-0x0061A280	FUN_0061a280	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp
+0x0061A280	GameTooltip	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp; named from src/ui/src/frame_script.cpp:114
 0x0061B040	GameTooltip_Anchor	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:31
 0x0061BE50	Lua_ReadColor	named			src/ui/src/frame_methods.cpp; cited by src/ui/src/game_methods.cpp; named from src/ui/src/frame_methods.cpp:2460
 0x0061BFF0	Achievement_BuildLink	understood		ow::ui getAchievementLink (achievement_api.cpp)	|Hachievement:id:guid:completed:month:day:year:mask0..3|h[name]|h, buffer 800. docs/re/achievements.md
 0x0061C620	GameTooltip_ClearLines	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:27
 0x0061CAF0	GameTooltip_Layout	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:29
-0x0061CFF0	FUN_0061cff0	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
+0x0061CFF0	showTooltip	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:30
 0x0061D040	Script_SetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "SetMinimumWidth"; table 0x00ad2ae0
 0x0061D0D0	Script_GetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "GetMinimumWidth"; table 0x00ad2ae0
 0x0061D150	Script_SetPadding	named	void __cdecl(void* L)		Lua registration entry "SetPadding"; table 0x00ad2ae0
@@ -3287,7 +3287,7 @@ address	name	status	signature	reimpl	notes
 0x0061E4B0	Spell_GetLink	reimpl	char* __cdecl(int spell)	ow::ui::spellLink	T-0436: "%s|Hspell:%d|h[%s]|h%s" with 0x00AD2AAC ("|cff71d5ff") and "|r" into the static 0x00C5CF50 (0x400); "" without the spell.
 0x0061E830	Tooltip_GetSummonTitle	reimpl	void __cdecl(CGUnit_C* unit, char* buf, int size)	ow::ui::unitNameText	owner line: UNIT_CREATED_BY_SPELL's SUMMON (28) effect -> SummonProperties.Title (0 none, -1 default), default UNITNAME_SUMMON_TITLE1 (beast) / 3, filled with the owner's (or its owner's) name; docs/re/unit-names.md (T-0373)
 0x0061EA00	CGTooltip_SetOwner	understood	void __thiscall(CGTooltip* this, uint owner, uint anchor, float x, float y)	ow::ui::FrameScript::setTooltipOwner	clears lines (0x0061C620), alpha 0xFF, stores owner +0x29C, anchor +0x2A0 and offsets +0x3E0/+0x3E4, then calls 0x0061B040; owner 0 gives anchor 9 (ANCHOR_NONE), the minimap passes 8 (ANCHOR_CURSOR). docs/re/tooltip.md (T-0494)
-0x0061EAB0	FUN_0061eab0	named			docs/re/ui.md; cited by src/ui/src/game_methods.cpp
+0x0061EAB0	AppendText	named			docs/re/ui.md; cited by src/ui/src/game_methods.cpp; named from docs/re/tooltip.md:37
 0x0061EB40	Script_SetOwner	named	void __cdecl(void* L)		Lua registration entry "SetOwner"; table 0x00ad2ae0
 0x0061EE90	Script_AppendText	named	void __cdecl(void* L)		Lua registration entry "AppendText"; table 0x00ad2ae0
 0x0061EF10	Script_GetItem	named	void __cdecl(void* L)		Lua registration entry "GetItem"; table 0x00ad2ae0
