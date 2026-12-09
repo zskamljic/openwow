@@ -326,6 +326,8 @@ STRUCTURAL_WHY = (
                      "row with the evidence, or the address is wrong (invented addresses, review T-0651)"),
     ("duplicate-global", "a Lua global registered in two kXxxGlobals/kNotWired tables under src/ui: the table "
                          "registered last silently replaces the other; keep one (see T-0651)"),
+    ("symbol-default-name", "a re/symbols row kept Ghidra's default name (FUN_/DAT_/..._ or a name with a space): "
+                            "rename it to the real Subsystem_Verb_Noun (globals g_/k_ + the words, T-0665)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -844,6 +846,27 @@ def doc_stale_symbol_findings(files: list[Path]) -> list[Finding]:
     return out
 
 
+SYMBOL_DEFAULT_NAME = re.compile(r"^(FUN|DAT|LAB|SUB|sub|data|thunk_FUN)_[0-9a-fA-F]+$")
+
+
+def symbol_default_name_findings() -> list[Finding]:
+    # Review T-0665: Ghidra's ImportSymbols keeps the default names (FUN_/DAT_/LAB_/SUB_/sub_/data_/thunk_FUN_...)
+    # because the exporter writes only USER_DEFINED symbols, so a placeholder row does not survive the round
+    # trip and tools/ghidra.sh check fails on it; T-0658..T-0661 added rows with the placeholder instead of the
+    # documented name. A row whose name is still a placeholder or that carries whitespace is a finding.
+    out: list[Finding] = []
+    for path in sorted((ROOT / "re" / "symbols").glob("*.tsv")):
+        rel = path.relative_to(ROOT).as_posix()
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for no, raw in enumerate(lines, 1):
+            if no == 1 or not raw.startswith("0x") or "\t" not in raw:
+                continue
+            name = raw.split("\t", 1)[1].split("\t", 1)[0]
+            if SYMBOL_DEFAULT_NAME.match(name) or " " in name:
+                out.append(Finding("symbol-default-name", rel, no, f"{name} is a placeholder/default name"))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update-baseline", action="store_true")
@@ -854,6 +877,7 @@ def main() -> int:
     findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
     findings += duplicate_body_findings(files) + doc_stale_symbol_findings(files) + duplicate_global_findings(files)
     findings += orig_address_findings(files)
+    findings += symbol_default_name_findings()
     if a.report:
         return report(findings)
     if a.update_baseline:
