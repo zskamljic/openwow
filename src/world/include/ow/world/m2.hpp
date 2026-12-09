@@ -349,6 +349,11 @@ private:
     template <class Renderer>
     friend void collectIdleModels(Renderer& r, std::string_view what); // collect(); src/world/src/model_cache.hpp
     struct Model;
+    // Per-frame values of a batch (constant for models without colour/transparency/uv tracks).
+    struct BatchState {
+        glm::vec4 color{1.0f};
+        glm::vec4 uvRow0{1.0f, 0.0f, 0.0f, 0.0f}, uvRow1{0.0f, 1.0f, 0.0f, 0.0f};
+    };
     struct Instance {
         Model* model;
         glm::dvec3 position;
@@ -382,7 +387,11 @@ private:
         std::optional<glm::dvec3> namePoint = std::nullopt; // a unit's name attachment this frame (unitNamePoint)
         std::optional<Placement> local = std::nullopt;      // DoodadInstance::local
         std::optional<Placement> client = std::nullopt;     // DoodadInstance::client
+        // Its own batch state while its animator plays (updateVisibleState); empty: the model's shared one.
+        mutable std::vector<BatchState> state;
     };
+    // The batch's state for this instance: its own, else its model's.
+    static const BatchState& stateOf(const Instance& inst, std::size_t batch);
     void playSplit(UnitId id, Instance& inst, const SplitUnit& split, std::uint16_t next, bool loop, float rate);
     std::int32_t bonesFor(const gx::FrameContext& frame, const Instance& inst, const glm::mat3& cameraBasis);
     // Keeps a visible M2's current light pose while bonesFor's matrices are still current (M2 light sources).

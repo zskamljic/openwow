@@ -96,9 +96,9 @@ void DrawList::collect(FrameRegistry& registry, const Screen& screen, const Fram
     const auto all = registry.frames();
     for (std::size_t i = 0; i < all.size(); ++i) {
         Frame& frame = *all[i];
-        // A Cooldown draws its sweep without a region of its own, a Minimap its map.
-        if (frame.visible() &&
-            (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap" || frame.model.unit != 0)) {
+        // A Cooldown draws its sweep without a region of its own, a Minimap its map, a Model its model.
+        if (frame.visible() && (!frame.regions().empty() || frame.cooldown.set || frame.type() == "Minimap" ||
+                                frame.model.unit != 0 || !frame.model.file.empty())) {
             m_frames.emplace_back(&frame, i);
         }
     }
@@ -249,6 +249,25 @@ void DrawList::addRegions(const Frame& frame, const LayoutPass& layout, std::siz
 // A Cooldown's sweep, its finishing star and its edge, over its regions (it has none of its own in FrameXML), from
 // what its step saw (orig: CGCooldown's OnFrameRender 0x005EBD20: the sweep and the star in the ARTWORK layer,
 // the edge in OVERLAY; the client's colours 0x005EC790 leave only the star in its second, only the others before).
+// A PlayerModel's unit goes after the BACKGROUND regions (the frames that show one, CharacterModelFrame and
+// DressUpModel, have no regions of their own; their buttons are child frames, drawn after). A model loaded from a
+// file goes after the ARTWORK regions (orig: CSimpleModel's layer draw 0x00960240 queues CSimpleModel_Render for layer
+// 2, after CSimpleFrame's 0x00490840). The glue's ModelFFX backgrounds are drawn by the glue screen itself
+// (app::GlueScreen).
+void DrawList::addModel(const Frame& frame, const LayoutPass& layout, std::size_t layer, float alpha,
+                        const std::optional<UiRect>& clip) {
+    const auto& model = frame.model;
+    const bool unit = model.unit != 0 && layer == std::to_underlying(DrawLayer::Background);
+    const bool file = model.unit == 0 && !model.file.empty() && frame.type() != "ModelFFX" &&
+                      layer == std::to_underlying(DrawLayer::Artwork);
+    if (!unit && !file) {
+        return;
+    }
+    if (const auto rect = layout.screenRect(frame)) {
+        m_items.push_back({.region = nullptr, .model = &frame, .rect = *rect, .alpha = alpha, .clip = clip});
+    }
+}
+
 void DrawList::addCooldown(const Frame& frame, const LayoutPass& layout, float alpha,
                            const std::optional<UiRect>& clip) {
     const auto& c = frame.cooldown;
@@ -316,13 +335,7 @@ void DrawList::addFrame(Frame& frame, const LayoutPass& layout, const Frame* hig
                 m_items.push_back({.region = nullptr, .minimap = &frame, .rect = *rect, .alpha = alpha, .clip = clip});
             }
         }
-        // A PlayerModel's unit goes there too (the frames that show one, CharacterModelFrame and DressUpModel, have
-        // no regions of their own; their buttons are child frames, drawn after).
-        if (layer == std::to_underlying(DrawLayer::Background) && frame.model.unit != 0) {
-            if (const auto rect = layout.screenRect(frame)) {
-                m_items.push_back({.region = nullptr, .model = &frame, .rect = *rect, .alpha = alpha, .clip = clip});
-            }
-        }
+        addModel(frame, layout, layer, alpha, clip);
     }
     if (frame.cooldown.set) {
         addCooldown(frame, layout, alpha, clip);

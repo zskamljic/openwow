@@ -280,10 +280,12 @@ public:
     /// layoutMessageLog for every shown frame that has had a message, once a frame before drawing.
     void layoutMessageLogs();
 
-    /// What a model file holds that the UI asks about: its M2 header box and its number of cameras.
+    /// What a model file holds that the UI asks about: its M2 header box, its number of cameras and its animation
+    /// ids with their first sequence's length in ms (Frame::ModelScene::sequences).
     struct ModelInfo {
         std::array<float, 6> box{};
         std::size_t cameras = 0;
+        std::vector<std::pair<std::uint16_t, std::uint32_t>> sequences;
     };
     /// Loads a model file's header, or nullopt when it is no model (SetModel's "Invalid model file", the
     /// XML's "Bad model file"); the host reads the file. Unset, every model is invalid.
@@ -498,6 +500,8 @@ public:
 
 private:
     void stepCooldowns();
+    /// Advances the shown Model frames' animations by `elapsed` and runs OnAnimFinished at a sequence's end.
+    void stepModels(float elapsed);
     /// Advances the playing AnimationGroups by `elapsed`, applies their animations to the parent object
     /// and fires their scripts (orig: CScriptRegionScript::OnUpdate 0x0049C350, T-0337/T-0534).
     void stepAnimations(float elapsed);

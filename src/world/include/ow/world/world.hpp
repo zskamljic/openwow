@@ -9,6 +9,7 @@
 #include "ow/formats/adt.hpp"
 #include "ow/gx/renderer.hpp"
 #include "ow/gx/resources.hpp"
+#include "ow/world/appearance.hpp"
 #include "ow/world/camera.hpp"
 #include "ow/world/collision.hpp"
 #include "ow/world/equipment.hpp"
@@ -319,6 +320,8 @@ public:
     // its parent does. 0 when the model fails, or the parent's model has no such point.
     // Both read the model's files on the spot unless modelReady() said true for it before.
     std::uint32_t addModel(const std::string& model);
+    // The same with images for some of its replaceable textures.
+    std::uint32_t addModel(const std::string& model, std::span<const ReplacedTexture> textures);
     std::uint32_t attachModel(std::uint32_t parent, std::uint32_t attachmentId, const std::string& model);
     // A transport gameobject's WMO (ships, zeppelins, elevators), placed with its doodads and moved each frame by
     // setMovableWmoTransform. The model is read on the spot (a rare load: a handful of transports per map).

@@ -206,6 +206,10 @@ Frame& FrameRegistry::createFrame(std::string_view type, std::string name, Frame
     if (frame.type() == "Cooldown") {
         m_cooldowns.push_back(&frame);
     }
+    if (frame.type() == "Model" || frame.type() == "ModelFFX" || frame.type() == "PlayerModel" ||
+        frame.type() == "DressUpModel" || frame.type() == "TabardModel") {
+        m_models.push_back(&frame);
+    }
     if (parent != nullptr) {
         parent->addChild(frame);
     }

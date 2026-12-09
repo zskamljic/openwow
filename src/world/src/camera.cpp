@@ -26,6 +26,12 @@ Frustum Frustum::fromViewProjection(const glm::mat4& viewProj) {
 }
 
 glm::mat4 Camera::viewProjection(float aspect) const {
+    if (ortho) {
+        const glm::mat4 view = glm::lookAtRH(glm::vec3(0.0f), forward(), glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::mat4 proj = glm::orthoRH_ZO(-ortho->x, ortho->x, -ortho->y, ortho->y, nearPlane, farPlane);
+        proj[1][1] *= -1.0f; // Vulkan's clip space has y pointing down
+        return proj * view;
+    }
     const glm::mat4 view = glm::lookAtRH(glm::vec3(0.0f), forward(), glm::vec3(0.0f, 0.0f, 1.0f));
     glm::mat4 proj = glm::perspectiveRH_ZO(fovY, aspect, nearPlane, farPlane);
     proj[1][1] *= -1.0f; // Vulkan's clip space has y pointing down

@@ -18,7 +18,9 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace ow::ui {
@@ -120,6 +122,27 @@ std::optional<std::string> readUiFile(const vfs::FileSystem& fs, std::string_vie
     return std::string(chars.begin(), chars.end());
 }
 
+// A model's header box, cameras and sequences (Model:SetModel); the client takes .mdx/.mdl names for .m2 too. Each
+// animation id with its first sequence's length (the data sequence's when it is an alias).
+std::optional<FrameScript::ModelInfo> modelInfo(const vfs::FileSystem& fs, std::string_view path) {
+    const auto data = fs.read(formats::m2Path(path));
+    if (!data) {
+        return std::nullopt;
+    }
+    const auto m2 = formats::parseM2(*data);
+    if (!m2) {
+        return std::nullopt;
+    }
+    FrameScript::ModelInfo info{.box = m2->bounds, .cameras = m2->cameras.size(), .sequences = {}};
+    for (std::size_t i = 0; i < m2->sequences.size(); ++i) {
+        const auto id = m2->sequences[i].id;
+        if (m2->sequences[i].variation == 0 && m2->findSequence(id) == i) {
+            info.sequences.emplace_back(id, m2->sequences[m2->dataSequence(i)].duration);
+        }
+    }
+    return info;
+}
+
 } // namespace
 
 Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOptions options, ScriptVm vm)
@@ -165,18 +188,7 @@ Interface::Interface(Token /*token*/, const vfs::FileSystem& fs, InterfaceOption
         }
         return std::pair{static_cast<float>(blp->width()), static_cast<float>(blp->height())};
     };
-    // A model's header box and cameras (Model:SetModel); the client takes .mdx/.mdl names for .m2 too.
-    m_script->modelInfo = [this](std::string_view path) -> std::optional<FrameScript::ModelInfo> {
-        const auto data = m_fs->read(formats::m2Path(path));
-        if (!data) {
-            return std::nullopt;
-        }
-        const auto m2 = formats::parseM2(*data);
-        if (!m2) {
-            return std::nullopt;
-        }
-        return FrameScript::ModelInfo{.box = m2->bounds, .cameras = m2->cameras.size()};
-    };
+    m_script->modelInfo = [this](std::string_view path) { return modelInfo(*m_fs, path); };
     auto& environment = m_script->environment();
     environment.screenWidth = options.screenWidth;
     environment.screenHeight = options.screenHeight;

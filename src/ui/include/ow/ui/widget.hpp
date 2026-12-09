@@ -437,11 +437,31 @@ public:
     /// A Model frame's scene (orig: CSimpleModel; its XML 0x0095F800, its Lua 0x00960530..0x009614B0). The
     /// host draws the model through its camera in the frame's rectangle (the glue screens' backgrounds).
     struct ModelScene {
-        std::string file;                  ///< file=, SetModel: the M2 path as given; empty: no model
-        std::array<float, 6> box{};        ///< the model's M2 header box (min xyz, max xyz)
-        std::size_t cameraCount = 0;       ///< the cameras the model has
-        int camera = -1;                   ///< SetCamera: the model's camera to look through; -1 none
-        int sequence = 0;                  ///< SetSequence: an animation id, 0..505
+        std::string file;            ///< file=, SetModel: the M2 path as given; empty: no model
+        std::array<float, 6> box{};  ///< the model's M2 header box (min xyz, max xyz)
+        std::size_t cameraCount = 0; ///< the cameras the model has
+        int camera = -1;             ///< SetCamera: the model's camera to look through; -1 none
+        int sequence = 0;            ///< SetSequence: an animation id, 0..505 (SetSequenceTime: any)
+        /// Where the sequence is, in ms: SetSequence starts it at 0, SetSequenceTime at its time; FrameScript::update
+        /// advances it while the frame is shown (orig: CSimpleModel's OnLayerUpdate 0x00960280 -> 0x0081C9C0).
+        double timeMs = 0.0;
+        /// Bumped by each SetSequence/SetSequenceTime: the client starts the animation again even when the id is
+        /// the same (CM2Model_SetAnimation), so the host restarts it on a new serial.
+        std::uint32_t sequenceSerial = 0;
+        /// The model's animation ids, each with its first sequence's length in ms (FrameScript::ModelInfo).
+        std::vector<std::pair<std::uint16_t, std::uint32_t>> sequences;
+        /// ReplaceIconTexture: the image the model's texture type 14 (the item icon) shows; empty: the model's
+        /// own (orig: 0x00960320 -> CM2Model_ReplaceTexture 0x00825260). A new model starts without it.
+        std::string iconTexture;
+        /// The length of the sequence playing, in ms: its id's first sequence; 0 when the model has none.
+        [[nodiscard]] std::uint32_t sequenceDuration() const noexcept {
+            for (const auto& [id, duration] : sequences) {
+                if (std::cmp_equal(id, sequence)) {
+                    return duration;
+                }
+            }
+            return 0;
+        }
         float scale = 1.0f;                ///< scale=, SetModelScale
         bool fog = false;                  ///< <FogColor>, SetFogColor; ClearFog clears it (orig: flag 1 at +0x330)
         glm::vec4 fogColor{0, 0, 0, 1.0f}; ///< a byte a channel
@@ -630,6 +650,9 @@ public:
     void endUpdateWalk() noexcept;
     /// The Cooldown frames, in the order they were made: FrameScript::update steps the shown ones each frame.
     [[nodiscard]] std::span<Frame* const> cooldowns() const noexcept { return m_cooldowns; }
+    /// The Model frames (Model, ModelFFX, PlayerModel, DressUpModel, TabardModel), in the order they were made:
+    /// FrameScript::update advances the shown ones' animations.
+    [[nodiscard]] std::span<Frame* const> models() const noexcept { return m_models; }
 
     /// A Texture or FontString owned by `parent`.
     Region& createRegion(std::string_view type, std::string name, Frame& parent);
@@ -665,6 +688,7 @@ private:
     std::vector<std::unique_ptr<Frame>> m_frames;
     std::vector<Frame*> m_updating;  ///< sorted by Frame::order; non-owning (frames live as long as the registry)
     std::vector<Frame*> m_cooldowns; ///< sorted by Frame::order; non-owning
+    std::vector<Frame*> m_models;    ///< sorted by Frame::order; non-owning
     UpdateLevels m_updateLevels;     ///< by strata/level; non-owning, sorted by Frame::linkSerial()
     std::uint64_t m_linkSerial = 0;
     bool m_updateListsReady = false;

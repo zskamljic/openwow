@@ -4,6 +4,7 @@
 #include "ow/ui/widget.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <utility>
 
@@ -68,11 +69,13 @@ private:
     std::optional<UiRect> compute(const ScriptObject& object, int depth) {
         const Layout& layout = object.layout;
         const float scale = effectiveScale(object);
-        const auto x = axis(object, Axis::X, scale, layout.sizedWidth() * scale, depth);
+        const float width = layout.sizedWidth() != 0.0f ? layout.sizedWidth() : modelExtent(object, m_screen, 0);
+        const auto x = axis(object, Axis::X, scale, width * scale, depth);
         if (!x) {
             return std::nullopt;
         }
-        const auto y = axis(object, Axis::Y, scale, layout.sizedHeight() * scale, depth);
+        const float height = layout.sizedHeight() != 0.0f ? layout.sizedHeight() : modelExtent(object, m_screen, 1);
+        const auto y = axis(object, Axis::Y, scale, height * scale, depth);
         if (!y) {
             return std::nullopt;
         }
@@ -151,6 +154,18 @@ std::uint64_t nextPass() {
 }
 
 } // namespace
+
+// The login background's 219.04 yards answer 317399 at 16:10 (GetWidth).
+float modelExtent(const ScriptObject& object, const Screen& screen, std::size_t axis) {
+    const auto* frame = dynamic_cast<const Frame*>(&object);
+    if (frame == nullptr || frame->model.file.empty() || screen.height <= 0.0f) {
+        return 0.0f;
+    }
+    const float aspect = screen.width / screen.height;
+    constexpr float kNormalisedHeight = 768.0f;
+    return (frame->model.box.at(axis + 3) - frame->model.box.at(axis)) * kNormalisedHeight *
+           std::sqrt(1.0f + (aspect * aspect));
+}
 
 std::optional<FramePoint> parseFramePoint(std::string_view name) {
     for (std::size_t i = 0; i < kPointNames.size(); ++i) {

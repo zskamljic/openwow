@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 
 namespace ow::world {
 
@@ -29,6 +30,10 @@ struct Camera {
     float fovY = glm::radians(60.0f);
     float nearPlane = 0.5f;
     float farPlane = 1500.0f;
+    // An orthographic view instead of the perspective one: the half width and half height it sees around the
+    // camera, looking along forward() with +y up on the screen (the UI's camera-less Model frames look down -z,
+    // pitch -pi/2), over view depths nearPlane..farPlane (which may be negative). nullopt: perspective.
+    std::optional<glm::vec2> ortho;
     Frustum frustum; // set by World::draw each frame for the current aspect ratio
 
     [[nodiscard]] glm::vec3 forward() const;

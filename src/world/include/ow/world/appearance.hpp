@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -66,6 +67,13 @@ enum class TextureType : std::uint8_t {
     Monster1 = 11, // CreatureDisplayInfo texture variations
     Monster2 = 12,
     Monster3 = 13,
+    ItemIcon = 14, // the UI's item animations (orig: Model:ReplaceIconTexture 0x00961120)
+};
+
+// An image for one replaceable texture type of a model (World::addModel).
+struct ReplacedTexture {
+    TextureType type = TextureType::Filename;
+    std::string path; // a .blp path
 };
 
 struct ModelAppearance {

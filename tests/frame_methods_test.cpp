@@ -12,6 +12,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -504,6 +505,7 @@ TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's 
         return ow::ui::FrameScript::ModelInfo{
             .box = {-106.89811f, -106.42409f, -90.39821f, 112.13981f, 111.99204f, 128.93030f},
             .cameras = 1,
+            .sequences = {},
         };
     };
     loadXml(ui, R"(<Ui>
@@ -539,6 +541,87 @@ TEST_CASE("frame methods: a Model frame keeps its scene and answers its model's 
     CHECK(frame->model.fog);
     CHECK(frame->model.glow == doctest::Approx(0.08f));
     CHECK(frame->model.sequence == 505);
+}
+
+// FrameXML's bag-push animation (MainMenuBarBagButtons.xml ItemAnimTemplate, ItemAnim_OnEvent): a Model with a file
+// and no size of its own, anchored at one point. ReplaceIconTexture (orig: 0x00961120) keeps the icon for the model's
+// texture type 14; SetSequenceTime (0x009608B0) starts the sequence at a truncated time; the frame's time advances
+// while it is shown (0x00960280) and OnAnimFinished runs at the sequence's end (the end callback 0x0095F370). The box
+// is ForcedBackpackItem.m2's header box; its sequence 0 lasts 1000 ms.
+TEST_CASE("frame methods: a Model's icon texture, sequence time and OnAnimFinished") {
+    UiFixture ui;
+    ui.script->environment().screenWidth = 1228.8f;
+    ui.script->environment().screenHeight = 768.0f;
+    ui.script->modelInfo = [](std::string_view path) -> std::optional<ow::ui::FrameScript::ModelInfo> {
+        if (path != "Interface\\ItemAnimations\\ForcedBackpackItem.mdx") {
+            return std::nullopt;
+        }
+        return ow::ui::FrameScript::ModelInfo{
+            .box = {-2.41835e-05f, 0.0135827f, 0.0f, 0.0331066f, 0.07367f, 0.0f},
+            .cameras = 0,
+            .sequences = {{0, 1000}},
+        };
+    };
+    loadXml(ui, R"(<Ui>
+  <Frame name="Bag"><Size x="30" y="30"/><Anchors><Anchor point="BOTTOMLEFT"/></Anchors>
+    <Frames>
+      <Model name="BagAnim" file="Interface\ItemAnimations\ForcedBackpackItem.mdx" hidden="true">
+        <Anchors><Anchor point="BOTTOMRIGHT"><Offset><AbsDimension x="-10" y="0"/></Offset></Anchor></Anchors>
+        <Scripts><OnAnimFinished>FINISHED = (FINISHED or 0) + 1; self:Hide()</OnAnimFinished></Scripts>
+      </Model>
+    </Frames>
+  </Frame>
+  <Model name="Empty"/>
+  <Script>
+    BagAnim:ReplaceIconTexture("Interface\\Icons\\INV_Misc_Bag_08")
+    BagAnim:SetSequence(0)
+    BagAnim:SetSequenceTime(0, 250.9)
+    BagAnim:Show()
+    U1 = tostring(pcall(BagAnim.ReplaceIconTexture, BagAnim))
+    U2 = tostring(pcall(BagAnim.SetSequenceTime, BagAnim, 0))
+    Empty:ReplaceIconTexture(7)
+    Empty:SetSequenceTime(600, 5)
+  </Script>
+</Ui>)");
+    auto* frame = ui.registry.findFrame("BagAnim");
+    const auto* empty = ui.registry.findFrame("Empty");
+    REQUIRE(frame != nullptr);
+    REQUIRE(empty != nullptr);
+    INFO(errors(ui));
+    CHECK(ui.global("U1") == "false"); // Usage: BagAnim:ReplaceIconTexture("texture")
+    CHECK(ui.global("U2") == "false"); // Usage: BagAnim:SetSequenceTime(sequence, time)
+    CHECK(frame->model.iconTexture == "Interface\\Icons\\INV_Misc_Bag_08");
+    CHECK(frame->model.timeMs == doctest::Approx(250.0)); // truncated
+    CHECK(frame->model.sequenceSerial == 2);              // SetSequence and SetSequenceTime both start it over
+    // Without a model neither keeps anything (a number would have done for the texture).
+    CHECK(empty->model.iconTexture.empty());
+    CHECK(empty->model.sequence == 0);
+    CHECK(empty->model.sequenceSerial == 0);
+
+    // Its size is the model's box (max - min) in normalised units, 768 * sqrt(1 + 1.6^2) UI units each: 48.0 x 87.1.
+    const auto rect = ow::ui::layoutRect(*frame, ow::ui::Screen{.width = 1228.8f, .height = 768.0f});
+    REQUIRE(rect.has_value());
+    CHECK(rect->right == doctest::Approx(20.0f));
+    CHECK(rect->bottom == doctest::Approx(0.0f));
+    CHECK(rect->right - rect->left ==
+          doctest::Approx((0.0331066f + 2.41835e-05f) * 768.0f * std::sqrt(1.0f + (1.6f * 1.6f))));
+    CHECK(rect->top - rect->bottom == doctest::Approx((0.07367f - 0.0135827f) * 768.0f * std::sqrt(3.56f)));
+
+    ui.script->update(0.5f);
+    CHECK(frame->model.timeMs == doctest::Approx(750.0));
+    CHECK(ui.global("FINISHED") == "<nil>");
+    ui.script->update(0.3f); // past 1000 ms: the end, and the handler hides it
+    CHECK(ui.global("FINISHED") == "1");
+    CHECK_FALSE(frame->visible());
+    CHECK(frame->model.timeMs == doctest::Approx(50.0));
+    ui.script->update(2.0f); // hidden: the time stands
+    CHECK(frame->model.timeMs == doctest::Approx(50.0));
+    CHECK(ui.global("FINISHED") == "1");
+
+    // A new model starts without the old one's icon.
+    lua_State* L = ui.vm.state();
+    REQUIRE(luaL_dostring(L, R"(BagAnim:SetModel("Interface\\ItemAnimations\\ForcedBackpackItem.mdx"))") == 0);
+    CHECK(frame->model.iconTexture.empty());
 }
 
 // The ModelFFX light sets (orig: 0x004E6BE0..0x004E6E60, the parse 0x00960A10): RaceLights.HUMAN's lights as

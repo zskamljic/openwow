@@ -82,6 +82,11 @@ struct Screen {
     float height = 0.0f;
 };
 
+// A Model frame's size along `axis` (0 x, 1 y) without one of its own: its model's M2 header box extent (orig:
+// CSimpleModel's layout overrides 0x0095FAA0/0x0095FAF0), a size in the client's normalised units, which are
+// 768 * sqrt(1 + aspect^2) UI units (0x0047BF90 sets the factors). 0 for anything else or without a model.
+[[nodiscard]] float modelExtent(const ScriptObject& object, const Screen& screen, std::size_t axis);
+
 // The product of the scales from the object up to the top (a region uses its frame's).
 [[nodiscard]] float effectiveScale(const ScriptObject& object);
 

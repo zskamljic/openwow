@@ -253,11 +253,6 @@ struct M2Renderer::Model {
         glm::vec3 sortCentre{0.0f};      // skin section +0x20
         float sortRadius = 0.0f;         // skin section +0x2C
     };
-    // Per-frame values of a batch (constant for models without colour/transparency/uv tracks).
-    struct BatchState {
-        glm::vec4 color{1.0f};
-        glm::vec4 uvRow0{1.0f, 0.0f, 0.0f, 0.0f}, uvRow1{0.0f, 1.0f, 0.0f, 0.0f};
-    };
     gx::Buffer vertices, indices;
     std::vector<Batch> batches;
     std::vector<BatchState> state; // parallel to batches
@@ -305,11 +300,14 @@ struct M2Renderer::Model {
             }
         }
     }
-    void updateState(const AnimTime& t) {
+    void updateState(const AnimTime& t) { stateAt(t, state); }
+    // Each batch's colour, transparency and texture transform at `t` into `out` (resized to the batches).
+    void stateAt(const AnimTime& t, std::vector<BatchState>& out) const {
+        out.resize(batches.size());
         const std::span<const std::uint32_t> loops = anim.globalLoops;
         for (std::size_t i = 0; i < batches.size(); ++i) {
             const auto& b = batches[i];
-            auto& st = state[i];
+            auto& st = out[i];
             st.color = glm::vec4(1.0f);
             if (b.color >= 0) {
                 const auto& c = anim.colors[static_cast<std::size_t>(b.color)];
@@ -768,6 +766,7 @@ void M2Renderer::add(const DoodadInstance& d, bool outdoor, gx::Uploader& upload
         .id = m_nextInstanceId++,
         .local = d.local,
         .client = d.client,
+        .state = {},
     };
     const glm::vec3 centre = (m->boundsMin + m->boundsMax) * 0.5f;
     inst.centre = d.position + glm::dvec3(d.rotationScale * centre);
@@ -891,6 +890,7 @@ UnitId M2Renderer::addUnit(const std::string& path, std::shared_ptr<const ModelA
                             .animator = UnitAnimator(m->anim),
                             .id = m_nextInstanceId++,
                             .mapEntity = mapEntity,
+                            .state = {},
                         });
     setUnitTransform(id, glm::dvec3(0.0), 0.0f);
     setUnitAnimation(id, 0);
@@ -1977,10 +1977,22 @@ void M2Renderer::updateVisibleState(const Instance& inst, std::int32_t boneOffse
     if (m_ribbons && !m.anim.ribbons.empty()) {
         updateRibbons(inst, boneOffset, globalMs, static_cast<float>(dtMs / 1000.0));
     }
+    // A playing unit's batches follow its own sequence time, as each CM2Model animates its own colours and
+    // transparencies (FrameXML's bag-push icon fades with ForcedBackpackItem.m2's sequence, T-0648); the rest share the
+    // model's, on the global clock.
+    if (m.animatedBatches && inst.animator.isPlaying()) {
+        m.stateAt(inst.animator.animTime(globalMs), inst.state);
+        return;
+    }
+    inst.state.clear();
     if (m.animatedBatches && m.stateFrame != m_frameId) {
         m.updateState(m.timeAt(globalMs));
         m.stateFrame = m_frameId;
     }
+}
+
+const M2Renderer::BatchState& M2Renderer::stateOf(const Instance& inst, std::size_t batch) {
+    return batch < inst.state.size() ? inst.state[batch] : inst.model->state[batch];
 }
 
 // Whether an instance is drawn this frame: outdoors when it is an ADT doodad, its WMO group when it is a WMO's, near
@@ -2116,14 +2128,14 @@ bool M2Renderer::batchShown(const Instance& inst, std::size_t i) {
     if ((look != nullptr) && look->geosets && !look->geosets->visible(b.section)) {
         return false;
     }
-    return inst.model->state[i].color.a > 0.0f; // faded out (animated transparency)
+    return stateOf(inst, i).color.a > 0.0f; // faded out (animated transparency)
 }
 
 // orig: 0x00821A20: a batch is blended when its first material layer blends (mode > 1) or its alpha (the
 // model's, its colour's and its transparency track's) is under kOpaqueAlpha. A ghost is translucent.
 bool M2Renderer::batchBlended(const Instance& inst, std::size_t i) {
     const auto& b = inst.model->batches[i];
-    return b.baseBlend > 1 || inst.ghost || inst.tint.a * inst.model->state[i].color.a < kOpaqueAlpha;
+    return b.baseBlend > 1 || inst.ghost || inst.tint.a * stateOf(inst, i).color.a < kOpaqueAlpha;
 }
 
 // Adds a visible instance's blended batches to m_blended with the keys the client's scene sorts them by
@@ -2220,7 +2232,7 @@ void M2Renderer::drawBatch(const vk::raii::CommandBuffer& cmd, const Instance& i
                                    (inst.lightSlot ? kOwnLightFlags.at(*inst.lightSlot) : 0) |
                                    (translucent ? kTranslucentFlag : 0)) |
         mapLight);
-    const auto& st = inst.model->state[i];
+    const auto& st = stateOf(inst, i);
     PushConstants pc{};
     pc.model = model;
     // The push constants are the 128-byte minimum: pack the second texture and the combiner into the unused
@@ -2370,6 +2382,7 @@ void M2Renderer::setSkybox(const std::string& path, gx::Uploader& uploader) {
         .id = m_nextInstanceId++,
         .skybox = true,
         .zfill = false, // background: never a depth prepass
+        .state = {},
     };
 }
 

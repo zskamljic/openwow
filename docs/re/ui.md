@@ -688,7 +688,7 @@ fogFar="1200" glow="0.08"`, `<FogColor r="0.25" g="0.06" b="0.015"/>`). **SetCur
   Script_GetWidth then converts that like any normalised size, `* 0x00AC0CBC * 1024 / 0x00AC0CB4`, which
   DDC_SetAspect (0x0047BF90) makes `768 * sqrt(1 + aspect^2)`, and does not divide by the scale. The login
   background's box is 219.038 x 218.416 yards, times 1449.07 at 16:10 = **317399 x 316498**, the original's
-  answers. Ours: `modelExtent` in frame_methods.cpp.
+  answers. Ours: `ui::modelExtent` (layout.cpp).
 - Drawing (CSimpleModel_Render 0x0095FC30): viewport = the frame's rectangle clamped to the screen, depth
   cleared there, then the camera (CM2Camera_SetupView 0x004BECF0): `Matrix_PerspectiveDiagonal(fov, width /
   height, near, far)` with the M2 camera's diagonal fov, and a look-at from its position to its target with
@@ -696,6 +696,57 @@ fogFar="1200" glow="0.08"`, `<FogColor r="0.25" g="0.06" b="0.015"/>`). **SetCur
   degrees diagonal, 63.6 vertical at 16:10), near 0.222, far 2777.8, eye (11.12, -0.04, 2.44) + a track (still
   but for a shake at 21.9..24.5 s of the 66.7 s loop), target (-10.28, -0.04, 2.44); one ambient-only light
   (0.72, 0.83, 0.93) x 1.3.
+
+### Item icons, sequence time, OnAnimFinished and the camera-less view (T-0648)
+
+FrameXML's bag-push animation: `ItemAnimTemplate` (MainMenuBarBagButtons.xml) is a hidden Model with
+`file="Interface\ItemAnimations\ForcedBackpackItem.mdx"`, one BOTTOMRIGHT anchor and no size; each bag button has one.
+On `ITEM_PUSH(bag, icon)` for its bag, `ItemAnim_OnEvent` calls `ReplaceIconTexture(icon)`, `SetSequence(0)`,
+`SetSequenceTime(0, 0)`, `Show()`; `OnAnimFinished` hides it. The model is one quad (4 vertices, 1 bone, no camera)
+with texture type 14, one sequence (id 0, 1000 ms), material flags 0x13 (unlit, unfogged, no depth write), blend 2;
+its box is x 0..0.0331, y 0.0136..0.0737, z 0.
+
+- **ReplaceIconTexture("texture")** (0x00961120): `lua_isstring` (a number passes), else `Usage:
+  %s:ReplaceIconTexture("texture")`. 0x00960320(14, path): only with a model (+0x2A0) it makes a texture of the path
+  (0x004B9760) and gives it to CM2Model_ReplaceTexture (0x00825260), which puts it on every texture of that type
+  (and the ribbons and particle emitters that use one; before the model loads, it is queued); without a model
+  nothing is kept.
+- **SetSequenceTime(sequence, time)** (0x009608B0): both numbers or `Usage: %s:SetSequenceTime(sequence, time)`;
+  the sequence rounded, the time truncated, no range check (SetSequence's 0..505 check is its own);
+  0x0095F610 -> `CM2Model_SetAnimation(-1, sequence, -1, time, 1.0, 0, 1)` with a model. SetSequence (0x0095F5E0)
+  is the same at time 0. Both start the animation over even when the id is the same.
+- **Time**: CSimpleModel's OnLayerUpdate (0x00960280, shown frames only) advances the frame's scene by elapsed * 1000
+  ms (0x0081C9C0). **OnAnimFinished** (script slot +0x360, 0x0095F420): the frame's CM2Model end callback 0x0095F370
+  (set by 0x009600E0) runs it when its fourth argument is 0, which CM2Model_OnSequenceEnd (0x0082E790) always passes,
+  at each end of the sequence (it keeps looping). The callback reads the frame from its sixth argument while the
+  queue drain (0x008321E0) passes the user data as the seventh and eighth: not resolved.
+- **Drawing**: the layer draw (0x00960240) queues CSimpleModel_Render after the ARTWORK layer (2). Without a camera
+  (+0x2A4) the view is 0x004BEE60: an orthographic box (0x006BF4C0) the size of the frame's rectangle around its
+  centre, depths -500..500, z flipped, and the model moved so its origin is the rectangle's bottom left. The
+  rectangle is in normalised units (0x0047C020 divides by g_ddcWidth/g_ddcHeight), one unit being the screen's
+  diagonal; so the model's coordinates are screen positions in those units. The viewport is the rectangle clamped
+  to the screen while the projection keeps the whole rectangle. The model's alpha is the frame's (0x0095FB40).
+- **The model's transform** (0x0095FBA0, vtable +0xF4, run by CSimpleModel_Render before the scene; it also runs
+  OnUpdateModel, +0x358): position = SetPosition * the frame's scale (+0x7C), the facing, and scale = SetModelScale *
+  the frame's scale * g_ddcHeight (0x0047C080(1.0)) * 5/3 (0x00A0B634). For the bag buttons (scale 0.9) at 16:10 that is
+  0.9 * 0.53 * 5/3 = 0.795, about 1800 pixels per model unit at 1920x1200; the original's icon measured 51.5 px for
+  the 0.0288-unit quad at scale 1 (t = 267 ms), centred where the bone's pivot lands from the frame's bottom left.
+- **Its fade**: the batch's transparency track (alpha 0 -> 1 at 133 ms -> 1 at 267 -> 0 at 1000) follows the model's
+  own sequence time. Our M2 renderer kept one batch state per model on the global clock; a playing unit now gets its
+  own (M2Renderer::Instance::state).
+- **Live check** (2026-12-09, owtest/Owtwo, 1920x1200): both clients pinned with an OnUpdate `SetSequenceTime(0, T)`
+  for T = 100, 267, 300, 500, 750, 800 on MainMenuBarBackpackButtonItemAnim with INV_Fabric_Linen_01: the frame's
+  rectangle (1130.66, 2, 48.0085 x 87.0701) is the same, and the icon's size, place and fade match at every T. An
+  `.additem` push shows it, and OnAnimFinished hides it 1000 ms of frame time later.
+- **Layout**: the box size of a model frame without one of its own (above) is also what the layout places it with,
+  so ItemAnim's rectangle is 0.0331 x 0.0601 normalised units up and left of its anchor.
+
+Ours: `ui::Frame::ModelScene` keeps `iconTexture`, `timeMs`, `sequenceSerial` and the model's sequence lengths;
+`FrameScript::stepModels` advances the shown frames with a model file and runs OnAnimFinished (once per update
+however many ends it crosses); `ui::modelExtent` sizes the layout; `app::UiModelScenes::paintFile` draws the model
+in the game UI (`world::Camera::ortho`, `World::addModel` with a `ReplacedTexture`, the transform above without
+SetPosition, which ours ignores, and without OnUpdateModel), remaking it when the file or the icon changes, its
+animation held at `timeMs`.
 
 PlayerModel frames in the world (SetUnit, their camera and light): docs/re/paperdoll.md "The model" (T-0348).
 

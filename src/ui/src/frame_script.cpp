@@ -17,6 +17,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <memory>
@@ -330,10 +331,15 @@ void FrameScript::setTexture(Region& region, std::string path) const {
 
 bool FrameScript::setModel(Frame& frame, std::string path) const {
     auto& model = frame.model;
-    const auto info = modelInfo && !path.empty() ? modelInfo(path) : std::nullopt;
+    auto info = modelInfo && !path.empty() ? modelInfo(path) : std::nullopt;
     model.file = info ? std::move(path) : std::string{};
     model.box = info ? info->box : std::array<float, 6>{};
     model.cameraCount = info ? info->cameras : 0;
+    model.sequences = info ? std::move(info->sequences) : decltype(model.sequences){};
+    // A new model (orig: 0x009600E0 takes the new CM2Model) has none of the old one's replaced textures and starts
+    // its animation over.
+    model.iconTexture.clear();
+    model.timeMs = 0.0;
     // SetCamera with an index the model has no camera for leaves none (orig: 0x0095F9F0).
     if (model.camera >= 0 && std::cmp_greater_equal(model.camera, model.cameraCount) && info) {
         model.camera = -1;
@@ -455,6 +461,7 @@ void FrameScript::update(float elapsed) {
     stepAnimations(elapsed);
     stepItemEvents();
     stepCooldowns();
+    stepModels(elapsed);
 }
 
 // orig: Item_LockByGuid 0x00513740 / Item_UnlockByGuid 0x00513770 and their 0x0060BFE0 event formatter;
@@ -691,6 +698,29 @@ void FrameScript::stepCooldowns() {
         if (frame.cooldown.set && frame.visible() && stepCooldown(frame, nowMs)) {
             setShown(frame, false);
         }
+    }
+}
+
+// The shown Model frames' animation time (orig: CSimpleModel's OnLayerUpdate 0x00960280 advances the frame's scene by
+// the frame's elapsed seconds * 1000, 0x0081C9C0). At the end of the sequence the model's end callback runs
+// (CM2Model_OnSequenceEnd 0x0082E790 queues it with its fourth argument 0); the frame's, 0x0095F370 (set by
+// 0x009600E0), runs OnAnimFinished then. The sequence keeps looping: ItemAnimTemplate's handler hides the frame, which
+// stops it. Ours fires once per frame however many ends one step crosses, and only for a model loaded from a file (a
+// PlayerModel's unit copy is animated by the host). A handler may show or hide others, so this walks by index.
+void FrameScript::stepModels(float elapsed) {
+    for (std::size_t i = 0; i < m_registry.models().size(); ++i) {
+        Frame& frame = *m_registry.models()[i];
+        auto& model = frame.model;
+        if (model.file.empty() || !frame.visible()) {
+            continue;
+        }
+        model.timeMs += static_cast<double>(elapsed) * 1000.0;
+        const auto duration = model.sequenceDuration();
+        if (duration == 0 || model.timeMs < static_cast<double>(duration)) {
+            continue;
+        }
+        model.timeMs = std::fmod(model.timeMs, static_cast<double>(duration));
+        run(frame, "OnAnimFinished");
     }
 }
 

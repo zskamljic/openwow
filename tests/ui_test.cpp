@@ -460,7 +460,7 @@ TEST_CASE("ui: GlueXML and FrameXML load like the original" * doctest::skip(!ow:
             if (!m2) {
                 return std::nullopt;
             }
-            return ow::ui::FrameScript::ModelInfo{.box = m2->bounds, .cameras = m2->cameras.size()};
+            return ow::ui::FrameScript::ModelInfo{.box = m2->bounds, .cameras = m2->cameras.size(), .sequences = {}};
         };
         ow::ui::FrameXmlLoader(reader, registry, *script, 1).loadToc("Interface\\GlueXML\\GlueXML.toc", log);
         const auto text = log.text();

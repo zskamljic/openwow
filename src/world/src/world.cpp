@@ -675,9 +675,16 @@ bool World::modelReady(const std::string& model) {
     return m_m2s->hasModel(model) || m_modelLoader->ready(core::toLowerAscii(formats::m2Path(model)));
 }
 
-std::uint32_t World::addModel(const std::string& model) {
+std::uint32_t World::addModel(const std::string& model) { return addModel(model, {}); }
+
+std::uint32_t World::addModel(const std::string& model, std::span<const ReplacedTexture> textures) {
     gx::Uploader uploader(m_device);
-    const auto id = m_m2s->addUnit(model, std::make_shared<ModelAppearance>(), uploader);
+    auto appearance = std::make_shared<ModelAppearance>();
+    for (const auto& texture : textures) {
+        appearance->held.push_back(m_textures->acquire(texture.path, uploader));
+        appearance->textures.at(std::to_underlying(texture.type)) = appearance->held.back().slot();
+    }
+    const auto id = m_m2s->addUnit(model, std::move(appearance), uploader);
     uploader.flush();
     return id;
 }

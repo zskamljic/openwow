@@ -2332,7 +2332,7 @@ GameUi::GameUi(Token /*token*/, SDL_Window* window, const gx::Device& device, vk
                         m_images);
     });
     m_renderer.setModelPainter([this](const ui::DrawItem& item, const ui::Rect& pixels) {
-        m_models.paint(*item.model, pixels, *m_draw, m_ui->script().environment().world);
+        m_models.paint(*item.model, pixels, *m_draw, m_ui->script().environment().world, item.alpha);
     });
     m_renderer.setPortraitPainter([this](const ui::DrawItem& item, const ui::Rect& pixels) {
         m_models.paintPortrait(*item.portrait, pixels, *m_draw, m_ui->script().environment().world);

@@ -285,21 +285,6 @@ int setHeight(lua_State* L) {
 }
 // The size SetWidth/SetHeight (or <Size>) asked for, else a Texture's image's; only when that is 0,
 // the rectangle's, which may then be 0 too. orig: Script_GetWidth @ 0x0049D3B0.
-// A Model frame without a size of its own answers its model's box (orig: CSimpleModel's layout overrides
-// 0x0095FAA0/0x0095FAF0, x and y extent of the M2 header box), which Script_GetWidth then converts as if it
-// were a normalised size: times 0.75 * aspect * 1024 / (aspect / sqrt(1 + aspect^2)) = 768 * sqrt(1 + aspect^2)
-// (0x0047BF90 sets the factors). The login background's 219.04 yards answer 317399 at 16:10.
-float modelExtent(const ScriptObject& object, const Screen& screen, std::size_t axis) {
-    const auto* frame = dynamic_cast<const Frame*>(&object);
-    if (frame == nullptr || frame->model.file.empty() || screen.height <= 0.0f) {
-        return 0.0f;
-    }
-    const float aspect = screen.width / screen.height;
-    constexpr float kNormalisedHeight = 768.0f;
-    return (frame->model.box[axis + 3] - frame->model.box[axis]) * kNormalisedHeight *
-           std::sqrt(1.0f + (aspect * aspect));
-}
-
 int getWidth(lua_State* L) {
     const ScriptObject& object = self(L);
     float width = object.layout.sizedWidth();
@@ -2345,6 +2330,40 @@ int setSequence(lua_State* L) {
                           kLastSequence);
     }
     frame.model.sequence = static_cast<int>(id);
+    frame.model.timeMs = 0.0;
+    ++frame.model.sequenceSerial;
+    return 0;
+}
+// SetSequenceTime(sequence, time) (orig: 0x009608B0 -> 0x0095F610): the sequence rounded, the time in ms truncated,
+// no range check; CM2Model_SetAnimation(-1, sequence, -1, time, 1.0, 0, 1) starts it there. Without a model
+// (+0x2A0) nothing changes.
+int setSequenceTime(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isnumber(L, 2) == 0 || lua_isnumber(L, 3) == 0) {
+        return lua::raise(L, "Usage: {}:SetSequenceTime(sequence, time)", displayName(frame));
+    }
+    const double time = std::trunc(lua_tonumber(L, 3));
+    const auto id = static_cast<long long>(std::nearbyint(lua_tonumber(L, 2)));
+    auto& model = frame.model;
+    if (model.file.empty()) {
+        return 0;
+    }
+    model.sequence = static_cast<int>(id);
+    model.timeMs = time;
+    ++model.sequenceSerial;
+    return 0;
+}
+// ReplaceIconTexture("texture") (orig: 0x00961120 -> 0x00960320): a string (or a number) or the usage error; with
+// a model loaded, the image goes into the model's texture type 14 (CM2Model_ReplaceTexture 0x00825260), which
+// FrameXML's ItemAnimTemplate (ForcedBackpackItem.mdx) shows. Without a model nothing is kept for a later one.
+int replaceIconTexture(lua_State* L) {
+    Frame& frame = frameSelf(L);
+    if (lua_isstring(L, 2) == 0) {
+        return lua::raise(L, R"(Usage: {}:ReplaceIconTexture("texture"))", displayName(frame));
+    }
+    if (!frame.model.file.empty()) {
+        frame.model.iconTexture = lua_tostring(L, 2);
+    }
     return 0;
 }
 int setModelScale(lua_State* L) {
@@ -2399,13 +2418,13 @@ int getFacing(lua_State* L) {
     return 1;
 }
 
-constexpr std::array<luaL_Reg, 21> kModelMethods{
+constexpr std::array<luaL_Reg, 22> kModelMethods{
     luaL_Reg{.name = "SetModel", .func = setModel},
     luaL_Reg{.name = "GetModel", .func = getModel},
     luaL_Reg{.name = "ClearModel", .func = clearModel},
     luaL_Reg{.name = "SetCamera", .func = setCamera},
     luaL_Reg{.name = "SetSequence", .func = setSequence},
-    luaL_Reg{.name = "SetSequenceTime", .func = accept},
+    luaL_Reg{.name = "SetSequenceTime", .func = setSequenceTime},
     luaL_Reg{.name = "SetPosition", .func = accept},
     luaL_Reg{.name = "SetFacing", .func = setFacing},
     luaL_Reg{.name = "GetFacing", .func = getFacing},
@@ -2420,6 +2439,7 @@ constexpr std::array<luaL_Reg, 21> kModelMethods{
     luaL_Reg{.name = "SetModelScale", .func = setModelScale},
     luaL_Reg{.name = "GetModelScale", .func = getModelScale},
     luaL_Reg{.name = "AdvanceTime", .func = accept},
+    luaL_Reg{.name = "ReplaceIconTexture", .func = replaceIconTexture},
     luaL_Reg{.name = "SetGlow", .func = setGlow},
 };
 // The glue ModelFFX's light sets (orig: the table at 0x00AC465C; GlueParent.lua's SetLighting): ResetLights

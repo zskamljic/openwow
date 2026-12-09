@@ -106,6 +106,9 @@ private:
     void addRegions(const Frame& frame, const LayoutPass& layout, std::size_t layer, bool text, Region* bar,
                     float alpha, const std::optional<UiRect>& clip);
     void addCooldown(const Frame& frame, const LayoutPass& layout, float alpha, const std::optional<UiRect>& clip);
+    /// A Model frame's draw item at its layer: a PlayerModel's unit after BACKGROUND, a model file after ARTWORK.
+    void addModel(const Frame& frame, const LayoutPass& layout, std::size_t layer, float alpha,
+                  const std::optional<UiRect>& clip);
 
     std::vector<DrawItem> m_items;
     std::vector<std::pair<Frame*, std::size_t>> m_frames;         // the visible ones and their creation index
