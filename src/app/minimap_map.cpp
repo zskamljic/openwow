@@ -284,7 +284,7 @@ void MinimapMap::paintOverlays(const MinimapView& view, const ui::Rect& pixels, 
 
 void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoom, std::string_view mask,
                        std::string_view playerTexture, float facing, bool rotate, IconCache& masks) {
-    if (!m_view || m_view->mapDirectory.empty()) {
+    if (m_view == nullptr || m_view->mapDirectory.empty()) {
         return;
     }
     const MinimapView& view = *m_view; // no per-frame copy of the blip vectors
@@ -319,25 +319,20 @@ void MinimapMap::paint(const ui::DrawItem& item, const ui::Rect& pixels, int zoo
         if (image == 0) {
             continue;
         }
-        // The four corners in y-down square fractions (UL, UR, LR, LL). 0x00581E80 turns the whole view by
-        // -facing before drawing the tiles, so with rotateMinimap the positions rotate but the tile and mask
-        // coordinates (computed at 0x0057D5F0 from the unrotated view) stay with their original corner.
-        const std::array<glm::vec2, 4> fraction{
-            glm::vec2{quad.min.x, quad.min.y},
-            glm::vec2{quad.max.x, quad.min.y},
-            glm::vec2{quad.max.x, quad.max.y},
-            glm::vec2{quad.min.x, quad.max.y},
-        };
+        // The four corners in y-down square fractions (UL, UR, LR, LL), and the tile's texture coordinates at them:
+        // uvMin at the quad's min corner, uvMax at its max (until T-0650 the view fraction was used, so a quad that
+        // did not span the whole view showed a stretched, shifted part of its tile: the seams in Stormwind).
+        // 0x00581E80 turns the whole view by -facing before drawing the tiles, so with rotateMinimap the positions
+        // rotate but the tile and mask coordinates (computed at 0x0057D5F0 from the unrotated view) stay with their
+        // original corner.
+        const ui::MinimapQuadCorners at = ui::minimapQuadCorners(quad);
         std::array<glm::vec2, 4> corners{};
-        std::array<glm::vec2, 4> uv{};
-        std::array<glm::vec2, 4> maskUv{};
-        for (std::size_t c = 0; c < fraction.size(); ++c) {
-            const glm::vec2 at = rotate ? ui::minimapRotatePoint(fraction.at(c), facing) : fraction.at(c);
-            corners.at(c) = {pixels.x + w * at.x, bottom - w * (1.0f - at.y)};
-            uv.at(c) = glm::mix(quad.uvMin, quad.uvMax, fraction.at(c));
-            maskUv.at(c) = fraction.at(c); // 0x0057D5F0: (p - (centre - r)) / 2r
+        for (std::size_t c = 0; c < corners.size(); ++c) {
+            const glm::vec2 p = rotate ? ui::minimapRotatePoint(at.view.at(c), facing) : at.view.at(c);
+            corners.at(c) = {pixels.x + w * p.x, bottom - w * (1.0f - p.y)};
         }
-        m_draw->maskedImage(corners, image, uv, maskImage, maskUv, tint);
+        // The mask's coordinates are the view fractions (0x0057D5F0: (p - (centre - r)) / 2r).
+        m_draw->maskedImage(corners, image, at.uv, maskImage, at.view, tint);
     }
 
     if (view.indoors) {

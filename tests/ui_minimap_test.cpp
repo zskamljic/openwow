@@ -150,6 +150,32 @@ TEST_CASE("minimap: at a corner of four tiles each slot shows a quarter") {
     CHECK(quads[2].uvMax.x == doctest::Approx(0.25f).epsilon(1e-4));
 }
 
+TEST_CASE("minimap: a tile's texture coordinates run uvMin to uvMax across its own quad (T-0650)") {
+    // Below Stormwind's cathedral (x -8483.5, y 860, zoom 3): block (29, 47), the player at (0.69375, 0.45328); the
+    // view v 0.32828..0.57828 crosses row 47 | 48 at v 0.5. Tile (30, 48) fills the view from y (0.5 - 0.32828) / 0.25
+    // = 0.68688 down and shows its own v 0 .. (0.57828 - 0.5) * 2 = 0.15656 there, all of it: the old per-corner
+    // mix(uvMin, uvMax, view fraction) gave v 0.10754 .. 0.15656 instead, a stretched sliver (the seams).
+    const MinimapBlock block = ow::ui::minimapBlock(-8483.5, 860.0, ow::ui::minimapRadius(3));
+    CHECK(block.col == 29);
+    CHECK(block.row == 47);
+    std::array<MinimapQuad, 4> quads{};
+    REQUIRE(ow::ui::minimapQuads(block, quads) == 2);
+    const MinimapQuad& south = quads[1];
+    CHECK(south.col == 30);
+    CHECK(south.row == 48);
+    CHECK(south.min.y == doctest::Approx(0.68688).epsilon(1e-3));
+    const ow::ui::MinimapQuadCorners at = ow::ui::minimapQuadCorners(south);
+    // UL, UR, LR, LL: the view corners and the tile's texture coordinates at them.
+    CHECK(at.view[0].y == doctest::Approx(south.min.y));
+    CHECK(at.view[2].x == doctest::Approx(south.max.x));
+    CHECK(at.uv[0].x == doctest::Approx(south.uvMin.x));
+    CHECK(at.uv[0].y == doctest::Approx(0.0f).epsilon(1e-4));
+    CHECK(at.uv[1].x == doctest::Approx(south.uvMax.x));
+    CHECK(at.uv[2].y == doctest::Approx(0.15656f).epsilon(1e-3));
+    CHECK(at.uv[3].x == doctest::Approx(south.uvMin.x));
+    CHECK(at.uv[3].y == doctest::Approx(south.uvMax.y));
+}
+
 TEST_CASE("minimap: the tiles' colour from the light, in the client's byte steps") {
     // direct (153, 128, 102): luminance (128*0x97 + 153*0x4D + 102*0x1C) >> 8 = 132, +0x60 = 228; toward white:
     // 153 + (102 * 228 >> 8) = 243, 128 + (127 * 228 >> 8) = 241, 102 + (153 * 228 >> 8) = 238. The ambient 102 each

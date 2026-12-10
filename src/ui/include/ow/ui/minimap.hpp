@@ -80,6 +80,14 @@ struct MinimapQuad {
 /// The quads of the block's four tiles the view overlaps, in the client's slot order; returns how many.
 std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& out);
 
+/// A quad's corners in Draw2d's order (UL, UR, LR, LL): where it lies in the view (also the mask's coordinates) and
+/// its tile's texture coordinates there, uvMin at the min corner and uvMax at the max (orig: 0x0057D5F0, T-0650).
+struct MinimapQuadCorners {
+    std::array<glm::vec2, 4> view{};
+    std::array<glm::vec2, 4> uv{};
+};
+[[nodiscard]] MinimapQuadCorners minimapQuadCorners(const MinimapQuad& quad);
+
 /// The tiles' colour (orig: in 0x00581E80): the light's direct colour (LightIntBand 0) lerped toward white by its
 /// luminance + 0x60, and the ambient (band 1) lerped toward that by 0xC0/0x100, in bytes as the client keeps them;
 /// `alpha` is the frame's.

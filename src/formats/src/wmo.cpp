@@ -241,6 +241,9 @@ std::expected<WmoRoot, std::string> parseWmoRoot(std::span<const std::uint8_t> b
             root.groupCount = core::readAt<std::uint32_t>(c.data, 4);
             root.ambientColor = core::readAt<std::uint32_t>(c.data, 28);
             root.wmoId = core::readAt<std::uint32_t>(c.data, 32);
+            for (std::size_t k = 0; k < root.bounds.size(); ++k) {
+                root.bounds.at(k) = core::readAt<float>(c.data, 36 + (k * 4));
+            }
             root.flags = core::readAt<std::uint16_t>(c.data, 60);
             sawHeader = true;
         } else if (c.magic == fourcc("MOTX")) {

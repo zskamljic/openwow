@@ -125,7 +125,7 @@ Placement placementToWorld(const std::array<float, 3>& position, const std::arra
 WmoCollision::WmoCollision(const formats::WmoRoot& root)
     : groupSlot(root.groupCount, -1), portalRefs(root.portalRefs), portals(root.portals),
       portalVertices(root.portalVertices), fogs(root.fogs), ambientColor(root.ambientColor), wmoId(root.wmoId),
-      rootFlags(root.flags) {}
+      rootBounds(root.bounds), rootFlags(root.flags) {}
 
 void WmoCollision::addGroup(std::uint32_t index, formats::WmoGroup& group) {
     if (index >= groupSlot.size()) {

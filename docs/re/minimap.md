@@ -392,9 +392,14 @@ Neither the compass texture nor indoor tile selection has a host data feed yet.
 
 ## Indoors (T-0528)
 
-`Minimap_PlaceTiles` (0x007F5BA0) checks the player's map-entity link (+0xB8): indoors when the linked WMO group is
-interior (MOGP 0x8 clear, 0x007A1480), or its WMOAreaTable row has 0x1 or 0x18 (0x007A1640), unless the WMO's own
-row has 0x20. Indoors (0x00D39434; a change fires MINIMAP_UPDATE_ZOOM, 0xA9) GetZoom/SetZoom use minimapInsideZoom
+`Minimap_PlaceTiles` (0x007F5BA0) checks the player's map-entity link (+0xB8). `CMapEntity_GetWmoAreaRows` 0x0077F1B0
+-> 0x007A1640 hands back two WMOAreaTable rows (WmoAreaTable_FindRow 0x00990560 with MOHD's WMO id, the placement's
+nameSet and the group's MOGP id, then group -1); the call at 0x007F5CC2 pushes the group's row slot before the WMO's
+own (T-0650 corrected this paragraph, which had the two rows the other way round). Indoors when the WMO's **own** row
+has 0x1 or 0x18 (0x18 is also kept in 0x00D39450) or the linked group is interior (MOGP 0x8 clear, 0x007A1480),
+unless the **group's** row has 0x20. Stormwind (WMO 61): its own row has 0x10, so the whole city, exterior groups
+included, is indoors except the Valley of Heroes (group 2539's row 0x20); no other WMO's own row has 0x18 (5164 has
+0x9, 5612 and 5686 0x1). Indoors (0x00D39434; a change fires MINIMAP_UPDATE_ZOOM, 0xA9) GetZoom/SetZoom use minimapInsideZoom
 (0x00AF4E50; 0x007F3B40 / 0x007F3AE0) and its radius (0x00A41E1C: 150, 120, 90, 60, 40, 25 yards).
 
 The tiles: the query box is the radius's square holding the player (floor(p / r) * r), z from the player down half a
@@ -408,6 +413,14 @@ pushed out a yard; up to 256 kept in the slots at 0x00BEBB10 (stride 0xA4: +0x70
 +0x90 texture, +0x94 flags, +0x98 col, row, +0xA0 group). The texture is md5translate's
 "<WMO path from WMO\ without .wmo>_<group:03>_<col:02>_<row:02>.blp" (0x007F5070, format 0x00AF4E60).
 
+**The whole-WMO map (0x18, T-0650).** 0x007A17E0 keeps 0x00D39450 only when the start group has MOGP 0x8 or 0x40;
+0x007B00A0 then calls 0x007AFE70 instead of the portal walk: `CMapObj_GroupMinimapTiles` over the root box (CMapObj
++0x1A8, MOHD's bbox) with group index +0x16C, the MOGI count (`CMapObj_ReadRootChunks` 0x007D7470: MOGI size / 32).
+Stormwind has 286 groups and md5translate 81 tiles `Stormwind_286_xx_yy`: MOHD's box is 1058 x 1060 yards, 9 x 9
+tiles of 128 yards. Without the flag the walk keeps, from an interior start group, the groups whose flags & 0x48
+equal its & 0x40, and from an exterior one (indoors by its own row's 0x1) the groups with MOGP 0x8 (0x007AFC70's
+mask 8 or 0x48, chosen by the interior flag 0x0077F130 passes).
+
 The draw: 0x00581290 renders the tiles into the 256x256 "MinimapRenderTarget" (0x005831C0; cleared to black at the
 frame's alpha, 0x00581CD0) over +/-1.5 radii about the cell's centre, sorted by +0x8C (group centre z less the
 player's; the player's own group FLT_MAX, last), each a quad (x0,y0)..(x1,y1) with half-texel-inset UVs (u along
@@ -420,5 +433,13 @@ the records of +0x44 (flag 0x100, the corpse and guide slots).
 Verified (Owbot in Northshire Abbey's Main Hall, -8895 -175, inside zoom 3): the original's slots (OWPEEK) hold groups
 0, 1, 2, 3, 7, 8, 9, 11, 12, 13 with the same model-space corners ours computes, and our minimap shows the same
 picture side by side. openwow: `world::wmoMinimapTiles` (wmo_minimap.cpp), `WmoRenderer::indoorMinimap`,
-`MinimapMap::paintIndoorTiles`. Not done: the WMOAreaTable flags (MOHD's WMO id and MOGP's group id are not read) and
-the group-id stop.
+`MinimapMap::paintIndoorTiles`, `app::minimapIndoorRule` (minimap_indoor.cpp). Verified side by side in Stormwind
+(T-0650): the Trade District (-8804.198 622.448 94.894, the whole-WMO map) and the keep (-8417.944 334.134 123.191,
+interior) match the original. Not done: the group-id stop, and the link walk's skip of an exterior group of a WMO
+whose CMapObj +0xC has 0x400 (0x007A1640, 0x007A1480; ours takes the highest link).
+
+**The outdoor tiles' texture coordinates (T-0650).** Each quad shows its tile from uvMin at its min corner to uvMax
+at its max (`ui::minimapQuadCorners`). From T-0426 to T-0650 ours interpolated with the corner's fraction of the whole
+view instead, so a quad that did not span the view showed a stretched, shifted part of its tile: seams at every tile
+edge. Below the cathedral (-8483.5 860 59.457, ADT tiles in both) ours and the original now show the same picture;
+the original's tint there is warmer (per channel about 1.08, 0.92, 0.81 of ours), a light difference, not the tiles.

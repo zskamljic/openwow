@@ -17,6 +17,7 @@ add_executable(ow_tests
     app_config_test.cpp
     app_combat_log_test.cpp
     app_item_push_test.cpp
+    app_minimap_indoor_test.cpp
     app_options_test.cpp
     test_script_test.cpp
     test_env_test.cpp

@@ -4,14 +4,16 @@
 // (ui::minimapBlock), through the minimap's mask, tinted by the world's light, drawn into the frame's rect where the
 // draw list puts it (after the frame's BACKGROUND layer; orig: CGMinimapFrame's draw 0x00581E80), then the player's
 // arrow, a centre-anchored texture turned with the facing (orig: 0x0057C6A0 / 0x00483120). rotateMinimap turns
-// the whole view (T-0426). Outdoors only: the indoor WMO maps and the remaining blip sources are not drawn yet;
-// the blips drawn here are also hit-tested for tooltips (orig: 0x0057C720, T-0494; docs/re/minimap.md).
+// the whole view (T-0426). Indoors the WMO's own tiles instead (T-0528, T-0650); the remaining blip sources are not
+// drawn yet; the blips drawn here are also hit-tested for tooltips (orig: 0x0057C720, T-0494; docs/re/minimap.md).
 
+#include "ow/app/minimap_indoor.hpp"
 #include "ow/ui/draw2d.hpp"
 #include "ow/ui/minimap.hpp"
 #include "ow/world/wmo_minimap.hpp"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -52,6 +54,10 @@ struct MinimapView {
     float indoorRadius = 0.0f;
     std::vector<world::WmoMinimapTile> indoorTiles;
     std::vector<ui::MinimapBlip> trackedBlips;
+    // The WMO group the indoor rule was last worked out for, and its answer (minimapIndoorRule; looked up again only
+    // when the group changes).
+    std::optional<world::WmoAreaLink> indoorLink;
+    MinimapIndoorRule indoorRule;
 };
 
 class MinimapMap {

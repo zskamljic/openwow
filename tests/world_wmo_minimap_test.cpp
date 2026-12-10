@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <string>
 #include <vector>
 
 // T-0528: Northshire Abbey's groups, checked against the original's tile slots (0x00BEBB10, read with OWPEEK in the
@@ -35,4 +37,49 @@ TEST_CASE("wmo minimap: md5translate's name of a WMO") {
     CHECK(ow::world::wmoMinimapName(R"(world\wmo\azeroth\buildings\nsabbey\nsabbey.wmo)") ==
           R"(WMO\azeroth\buildings\nsabbey\nsabbey)");
     CHECK(ow::world::wmoMinimapName("World/wmo/Azeroth/X.wmo") == R"(WMO\Azeroth\X)");
+}
+
+namespace {
+
+// One loaded group (file index 0) of a WMO with two groups, MOHD's box 300 x 100 yards.
+ow::world::WmoCollision twoGroupWmo(std::uint32_t groupFlags) {
+    ow::world::WmoCollision wmo;
+    ow::formats::WmoGroup g;
+    g.flags = groupFlags;
+    g.bounds = {0.0f, 0.0f, 0.0f, 100.0f, 100.0f, 20.0f};
+    wmo.groups.push_back(std::move(g));
+    wmo.groupSlot = {0, -1};
+    wmo.groupFile = {0};
+    wmo.rootBounds = {0.0f, 0.0f, 0.0f, 300.0f, 100.0f, 50.0f};
+    return wmo;
+}
+
+std::vector<std::string> tileNames(const ow::world::WmoCollision& wmo, bool wholeWmo) {
+    std::vector<ow::world::WmoMinimapTile> tiles;
+    // The 60-yard inside radius about (150, 50): the query box x 60..240, y -60..120.
+    const glm::dvec3 player(150.0, 50.0, 10.0);
+    const ow::world::Placement at;
+    ow::world::wmoMinimapTiles(wmo, "W", at, 0, player, 60.0f, wholeWmo, tiles);
+    std::vector<std::string> names;
+    names.reserve(tiles.size());
+    for (const auto& t : tiles) {
+        names.push_back(t.name);
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+} // namespace
+
+// T-0650: Stormwind's own WMOAreaTable row has 0x10, so 0x007A17E0 -> 0x007B00A0 -> 0x007AFE70 draws the tiles of
+// MOHD's box numbered as group <MOGI count> (Stormwind_286_xx_yy: 286 groups, a 9 x 9 grid) instead of walking the
+// portals - unless the start group has neither MOGP 0x8 nor 0x40.
+TEST_CASE("wmo minimap: the whole-WMO map of an exterior group") {
+    // MOHD's 300 yards: 3 columns of 128 yards (the first from -1, the edge); the box meets columns 0 and 1.
+    CHECK(tileNames(twoGroupWmo(0x8), true) == std::vector<std::string>{"W_002_00_00.blp", "W_002_01_00.blp"});
+    // Without the row's flag the exterior group walks: its own tiles.
+    CHECK(tileNames(twoGroupWmo(0x8), false) == std::vector<std::string>{"W_000_00_00.blp"});
+    // An interior group without 0x40 walks even with the flag (0x007A17E0 clears it).
+    CHECK(tileNames(twoGroupWmo(0x0), true) == std::vector<std::string>{"W_000_00_00.blp"});
+    CHECK(tileNames(twoGroupWmo(0x40), true) == std::vector<std::string>{"W_002_00_00.blp", "W_002_01_00.blp"});
 }

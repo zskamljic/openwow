@@ -247,9 +247,9 @@ public:
     std::optional<std::uint32_t> playUnitLayerAnimation(std::uint32_t id, std::uint32_t keyBone,
                                                         std::uint16_t animationId);
     [[nodiscard]] std::optional<std::uint16_t> unitKeyBoneAnimation(std::uint32_t id, std::uint32_t keyBone) const;
-    // The minimap indoors (WmoRenderer::indoorMinimap, T-0528): the WMO tiles around `player` when it stands in an
-    // interior group; false outdoors.
-    bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
+    // The minimap's indoor tiles (WmoRenderer::indoorMinimap, T-0528/T-0650): the tiles of the WMO under `player`;
+    // false when it stands in none.
+    bool indoorMinimap(const glm::dvec3& player, float radius, bool wholeWmo, std::vector<WmoMinimapTile>& out) const;
     // WMOAreaTable key under `player` (MOGP group id, nameSet), nullopt outdoors (WmoRenderer::zoneKey).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;
     // The WMOAreaTable key of the WMO group under `player`, indoors or out (WmoRenderer::areaLink).

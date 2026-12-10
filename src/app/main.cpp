@@ -564,11 +564,17 @@ const ow::app::MinimapView* updateMinimapView(const HudView& hud, const ow::worl
     view.indoorRadius = 0.0f;
     view.indoorTiles.clear();
     view.trackedBlips.clear();
-    // Indoors (T-0528; orig: Minimap_PlaceTiles 0x007F5BA0): standing in an interior WMO group, the WMO's own tiles at
-    // the minimapInsideZoom radius.
-    if (hud.frames != nullptr) {
+    // Indoors (T-0528, T-0650; orig: Minimap_PlaceTiles 0x007F5BA0): linked to a WMO group that WMOAreaTable's flags
+    // or the group's own make indoors, the WMO's own tiles at the minimapInsideZoom radius.
+    const auto link = world.wmoAreaLink(player->position());
+    if (link != view.indoorLink) {
+        view.indoorLink = link;
+        view.indoorRule =
+            link && hud.db != nullptr ? ow::app::minimapIndoorRule(*hud.db, *link) : ow::app::MinimapIndoorRule{};
+    }
+    if (hud.frames != nullptr && view.indoorRule.indoors) {
         const float inside = ow::ui::minimapInsideRadius(hud.frames->minimapInsideZoom());
-        view.indoors = world.indoorMinimap(player->position(), inside, view.indoorTiles);
+        view.indoors = world.indoorMinimap(player->position(), inside, view.indoorRule.wholeWmo, view.indoorTiles);
         // orig: 0x00581290 draws the tiles over +/-1.5 radii into the render target and 0x00581740 shows a third of
         // its texture coordinates -1..1 about the player: the square spans one inside radius each way.
         view.indoorRadius = inside;

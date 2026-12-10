@@ -83,6 +83,7 @@ struct WmoCollision {
     glm::vec3 boundsMin{1e9f}, boundsMax{-1e9f}; // of every group's vertices
     std::uint32_t ambientColor = 0;              // MOHD (BGRA)
     std::uint32_t wmoId = 0;                     // MOHD +0x20, WMOAreaTable's field 1
+    std::array<float, 6> rootBounds{};           // MOHD +0x24 (the client's CMapObj +0x1A8)
     std::uint16_t rootFlags = 0;                 // MOHD
 
     WmoCollision() = default;
@@ -132,6 +133,8 @@ struct WmoAreaLink {
     std::uint32_t nameSet = 0; // MODF's
     std::int32_t groupId = 0;  // MOGP +0x38
     bool interior = false;     // MOGP 0x8 clear
+
+    bool operator==(const WmoAreaLink&) const = default;
 };
 
 // Reads a WMO root and its groups for collision alone.

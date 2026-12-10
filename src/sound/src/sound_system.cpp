@@ -8,6 +8,7 @@
 #include "ow/core/strings.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
+#include "ow/db/wmo_area.hpp"
 #include "ow/vfs/filesystem.hpp"
 
 #include <SDL3/SDL.h>
@@ -34,23 +35,6 @@ std::optional<db::RecordView> areaRow(const db::Database& db, std::uint32_t id) 
     return table->get().find(id);
 }
 
-// orig: 0x00990560: the WMOAreaTable row with these three fields.
-std::optional<db::RecordView> wmoRow(const db::Database& db, std::uint32_t wmoId, std::uint32_t nameSet,
-                                     std::int32_t groupId) {
-    const auto table = db.table<sch::WmoAreaTable>();
-    if (!table) {
-        return std::nullopt;
-    }
-    for (const auto& row : table->get()) {
-        if (row.getUInt32(sch::WmoAreaTable::kWmoId) == wmoId &&
-            row.getUInt32(sch::WmoAreaTable::kNameSet) == nameSet &&
-            row.getInt32(sch::WmoAreaTable::kGroupId) == groupId) {
-            return row;
-        }
-    }
-    return std::nullopt;
-}
-
 // The first of the rows whose field is nonzero, 0 when none is.
 std::int32_t firstSet(std::initializer_list<std::pair<const std::optional<db::RecordView>*, std::size_t>> fields) {
     for (const auto& [row, offset] : fields) {
@@ -75,7 +59,7 @@ std::uint32_t areaUnderPlayer(const db::Database& db, std::uint32_t mapId, const
         }
     }
     if (wmo) {
-        if (const auto row = wmoRow(db, wmo->wmoId, wmo->nameSet, wmo->groupId)) {
+        if (const auto row = db::wmoAreaRow(db, wmo->wmoId, wmo->nameSet, wmo->groupId)) {
             if (const auto area = row->getUInt32(sch::WmoAreaTable::kAreaId); area != 0) {
                 return area;
             }
@@ -99,8 +83,8 @@ AreaSounds areaSounds(const db::Database& db, std::uint32_t areaId, const std::o
     std::optional<db::RecordView> group;
     std::optional<db::RecordView> root;
     if (wmo) {
-        group = wmoRow(db, wmo->wmoId, wmo->nameSet, wmo->groupId);
-        root = wmoRow(db, wmo->wmoId, wmo->nameSet, -1);
+        group = db::wmoAreaRow(db, wmo->wmoId, wmo->nameSet, wmo->groupId);
+        root = db::wmoAreaRow(db, wmo->wmoId, wmo->nameSet, -1);
     }
     const auto pick = [&](std::size_t wmoField, std::size_t areaField) {
         if (const auto v = firstSet({{&group, wmoField}, {&root, wmoField}}); v != 0 || (wmo && wmo->interior)) {

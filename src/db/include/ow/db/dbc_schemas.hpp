@@ -2939,6 +2939,7 @@ struct WmoAreaTable {
     static constexpr std::uint32_t kAmbienceId = 24; // field 6: SoundAmbience (0x0078E9A0 reads row[6])
     static constexpr std::uint32_t kZoneMusic = 28;  // field 7: ZoneMusic
     static constexpr std::uint32_t kIntroSound = 32; // field 8: ZoneIntroMusicTable
+    static constexpr std::uint32_t kFlags = 36;      // field 9: 0x1/0x18 on the WMO's own row: indoor minimap (T-0650)
     static constexpr std::uint32_t kAreaId = 40;     // field 10: AreaTable id (FUN_0077fa00's row + 0x28)
     static constexpr std::uint32_t kName = 44;       // field 11: the row's own localised name
 };

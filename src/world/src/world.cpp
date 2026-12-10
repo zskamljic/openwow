@@ -870,8 +870,9 @@ std::optional<std::uint32_t> World::playUnitUpperAnimation(std::uint32_t id, std
     return m_m2s->playUnitUpperAnimation(id, animationId);
 }
 
-bool World::indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const {
-    return m_wmos->indoorMinimap(player, radius, out);
+bool World::indoorMinimap(const glm::dvec3& player, float radius, bool wholeWmo,
+                          std::vector<WmoMinimapTile>& out) const {
+    return m_wmos->indoorMinimap(player, radius, wholeWmo, out);
 }
 
 std::optional<WmoAreaLink> World::wmoAreaLink(const glm::dvec3& player) const { return m_wmos->areaLink(player); }

@@ -113,6 +113,7 @@ struct WmoRoot {
     std::uint32_t groupCount = 0;
     std::uint32_t ambientColor = 0; // BGRA
     std::uint32_t wmoId = 0;        // MOHD +0x20: WMOAreaTable's field 1
+    std::array<float, 6> bounds{};  // MOHD +0x24: min x, y, z, max x, y, z in model space
     std::uint16_t flags = 0;
     std::vector<WmoMaterial> materials;
     std::vector<WmoGroupInfo> groups;

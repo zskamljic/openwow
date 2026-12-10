@@ -133,12 +133,13 @@ bool portalReaches(const WmoCollision& wmo, const formats::WmoPortal& portal, co
     return portal.vertexCount != 0 && all == 0;
 }
 
-// One kept group's tiles, named, in world corners, with their draw order.
-void addGroupTiles(const WmoCollision& wmo, std::string_view name, const Placement& at, std::size_t g, bool own,
-                   float playerZ, const std::array<float, 6>& box, std::vector<WmoMinimapTile>& out) {
+// The tiles of the grid over `bounds` (a group's MOGP box, or MOHD's for the whole WMO) that meet the query box,
+// named with `file` (the group's index in the root, or the group count for the whole WMO), in world corners, with
+// their draw order.
+void addTiles(std::string_view name, const Placement& at, const std::array<float, 6>& bounds, std::uint32_t file,
+              bool own, float playerZ, const std::array<float, 6>& box, std::vector<WmoMinimapTile>& out) {
     std::vector<WmoMinimapCell> cells;
-    wmoGroupMinimapCells(wmo.groups[g].bounds, {box[0], box[1], box[3], box[4]}, cells);
-    const std::uint32_t file = g < wmo.groupFile.size() ? wmo.groupFile[g] : static_cast<std::uint32_t>(g);
+    wmoGroupMinimapCells(bounds, {box[0], box[1], box[3], box[4]}, cells);
     for (const auto& c : cells) {
         WmoMinimapTile tile;
         tile.name = std::format("{}_{:03}_{:02}_{:02}.blp", name, file, c.col, c.row);
@@ -161,29 +162,42 @@ void addGroupTiles(const WmoCollision& wmo, std::string_view name, const Placeme
 } // namespace
 
 void wmoMinimapTiles(const WmoCollision& wmo, std::string_view name, const Placement& at, std::size_t startGroup,
-                     const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) {
+                     const glm::dvec3& player, float radius, bool wholeWmo, std::vector<WmoMinimapTile>& out) {
     if (startGroup >= wmo.groups.size() || !(radius > 0.0f)) {
         return;
     }
-    const std::array<float, 6> box = queryBox(at, player, radius, wmo.groups[startGroup].bounds[5]);
-    constexpr std::uint32_t kMask = 0x48;
-    constexpr std::uint32_t kUnreachable = 0x80;
-    const std::uint32_t want = wmo.groups[startGroup].flags & 0x40;
+    const auto& start = wmo.groups[startGroup];
+    const std::array<float, 6> box = queryBox(at, player, radius, start.bounds[5]);
     const auto playerZ = static_cast<float>(at.toModel(player).z);
+    // orig: 0x007A17E0 keeps the whole-WMO map only for a start group with MOGP 0x8 or 0x40; 0x007B00A0 then draws
+    // 0x007AFE70's tiles: MOHD's box (CMapObj +0x1A8) as one group numbered the MOGI count (+0x16C), no portal walk.
+    if (wholeWmo && (start.flags & 0x48) != 0) {
+        addTiles(name, at, wmo.rootBounds, static_cast<std::uint32_t>(wmo.groupSlot.size()), false, playerZ, box, out);
+        std::ranges::stable_sort(out, {}, &WmoMinimapTile::order);
+        return;
+    }
+    // orig: 0x007B00A0 / 0x007AFC70: from an interior group the groups whose flags & 0x48 equal its & 0x40, from an
+    // exterior one (indoors by its WMOAreaTable row) the exterior groups.
+    constexpr std::uint32_t kExterior = 0x8;
+    constexpr std::uint32_t kUnreachable = 0x80;
+    const bool interior = (start.flags & kExterior) == 0;
+    const std::uint32_t mask = interior ? 0x48 : kExterior;
+    const std::uint32_t want = interior ? (start.flags & 0x40) : kExterior;
     std::vector<bool> visited(wmo.groups.size(), false);
     std::vector<std::size_t> todo{startGroup};
     while (!todo.empty()) {
         const std::size_t g = todo.back();
         todo.pop_back();
         const auto& group = wmo.groups[g];
-        if (visited[g] || (group.flags & kMask) != want) {
+        if (visited[g] || (group.flags & mask) != want) {
             continue;
         }
         visited[g] = true;
         if (!boxesMeet(group.bounds, box)) {
             continue;
         }
-        addGroupTiles(wmo, name, at, g, g == startGroup, playerZ, box, out);
+        const std::uint32_t file = g < wmo.groupFile.size() ? wmo.groupFile[g] : static_cast<std::uint32_t>(g);
+        addTiles(name, at, group.bounds, file, g == startGroup, playerZ, box, out);
         for (const auto& ref : portalRefsOf(wmo, group)) {
             if (ref.portal >= wmo.portals.size() || ref.group >= wmo.groupSlot.size()) {
                 continue;

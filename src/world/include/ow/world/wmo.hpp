@@ -111,11 +111,11 @@ public:
     std::optional<double> floorBelow(const glm::dvec3& point) const;
     // What a game object at `start` links to: the highest of the placements' wmoEntityLink (scene_collision.hpp).
     std::optional<WmoEntityLink> entityLink(const glm::dvec3& start) const;
-    // The minimap indoors (T-0528; orig: Minimap_PlaceTiles 0x007F5BA0): when the player at `player` links to an
-    // interior group (MOGP 0x8 clear, 0x007A1480), that WMO's minimap tiles around it (wmo_minimap.hpp) into `out`;
-    // false outdoors. Not done: WMOAreaTable's flags (0x1 and 0x18 count an exterior group as indoors, 0x20 on the
-    // WMO's own row keeps it outdoors; MOHD's WMO id and MOGP's group id are not read).
-    bool indoorMinimap(const glm::dvec3& player, float radius, std::vector<WmoMinimapTile>& out) const;
+    // The minimap's indoor tiles (T-0528; orig: Minimap_PlaceTiles 0x007F5BA0's indoor branch): the tiles of the WMO
+    // the player at `player` links to (the link areaLink reports), around it (wmoMinimapTiles, wmo_minimap.hpp, with
+    // `wholeWmo`), into `out`; false when it links to none. Whether the minimap is indoors at all is the caller's
+    // (areaLink and WMOAreaTable's flags, T-0650).
+    bool indoorMinimap(const glm::dvec3& player, float radius, bool wholeWmo, std::vector<WmoMinimapTile>& out) const;
     // The WMOAreaTable lookup key under `player` (MOGP's group id, placement's nameSet), nullopt outdoors; the same
     // link indoorMinimap uses (orig: FUN_0077fa00 @ 0x0077fa00 -> 0x00990560, whose row lookup takes those two fields).
     [[nodiscard]] std::optional<std::pair<std::uint32_t, std::uint32_t>> zoneKey(const glm::dvec3& player) const;

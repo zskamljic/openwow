@@ -139,6 +139,18 @@ std::size_t minimapQuads(const MinimapBlock& block, std::array<MinimapQuad, 4>& 
     return count;
 }
 
+MinimapQuadCorners minimapQuadCorners(const MinimapQuad& quad) {
+    const auto corners = [](glm::vec2 lo, glm::vec2 hi) {
+        return std::array<glm::vec2, 4>{
+            glm::vec2{lo.x, lo.y},
+            glm::vec2{hi.x, lo.y},
+            glm::vec2{hi.x, hi.y},
+            glm::vec2{lo.x, hi.y},
+        };
+    };
+    return {.view = corners(quad.min, quad.max), .uv = corners(quad.uvMin, quad.uvMax)};
+}
+
 glm::vec2 minimapRotatePoint(glm::vec2 point, float facing) {
     // 0x00581E80 multiplies the view by RotationAxisAngle((0,0,1), -facing) about the camera: in world x/y that
     // is (x cos - y sin(-f), x sin(-f) + y cos); the square maps world x/y to (-y, -x), so the same turn is
