@@ -7,6 +7,7 @@ address	name	status	signature	reimpl	notes
 0x00403B70	World_LoadPending	guess	void __cdecl(int, int)		called only by the LOGIN_VERIFY_WORLD handler after it set the pending world (0x00B2F048 map, 0x00B2FA1C/20/24 position); starts loading it. Not decompiled in depth
 0x00403D10	NetClient_HandleNewWorld	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onNewWorld	SMSG_NEW_WORLD (0x03E) handler (opcode table); writes the pending-world globals like 0x00403DE0
 0x00403DE0	NetClient_HandleLoginVerifyWorld	reimpl	int __cdecl(void)	ow::client::Session::enterWorld	SMSG_LOGIN_VERIFY_WORLD (0x236): u32 map, Vec3, float facing. Only if map != ClntObjMgr_GetMapId(): stores pending world (0x00B2F048 map, 0x00B2FA1C x, 0x00B2FA20 y, 0x00B2FA24 z, 0x00B2F044 facing), validates the map id ('Bad SMSG_NEW_WORLD zoneID'), loads it (0x00403B70). Same map: ignored - the player is placed by its create block. docs/protocol/world.md
+0x00404A80	FileIndex_Find	named			src/ui/src/interface.cpp; named from src/ui/src/interface.cpp:257
 0x00405AB0	PatchTable_Build	understood	void* __thiscall(PatchTable* self, const char* locale, char flag)		builds the archive patch table {dir, name, template, group} and opens each entry; sorts it between the two groups with FUN_0047B800/FUN_00401200. Entries: patch-?.MPQ/patch-%s-?.MPQ, patch.MPQ, patch-4, patch-3, patch-2 (some against '..\\Data\\'). NO priority integer exists - ordering is by insertion only. docs/re/vfs.md
 0x00406510	World_LeaveToGlue	understood	void __cdecl(int charselect, int glue, int flag)	ow::client::Session::leaveWorld	clears every world subsystem; with glue set opens "charselect" (or "login" when charselect is 0); SMSG_LOGOUT_COMPLETE passes (1, 1, 0) (T-0476, docs/protocol/logout.md)
 0x004067F0	Client_InitConsoleConfig	guess	int __cdecl(void)	ow::app::ClientConfig	start-up: ConsoleVar_SetConfigFile("Config.wtf"), registers locale "****" then applies the installed locale (0x00402D50), mounts Data\<locale>, then 0x00405DD0 -> 0x006B0BF0 (realmList, realmlist.wtf) (T-0391)
@@ -78,6 +79,7 @@ address	name	status	signature	reimpl	notes
 0x004892A0	CLayoutFrame_GetLeftEdge	understood	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	First of TOPLEFT/LEFT/BOTTOMLEFT (0x009EA86C), else right - width*scale, else CLayoutFrame_EdgeFallback; in-progress flag 1
 0x00489330	CLayoutFrame_GetTopEdge	named	float __fastcall(CLayoutFrame* this)	ow::ui::layoutRect	As the right edge, for TOPLEFT/TOP/TOPRIGHT
 0x004893C0	CLayoutFrame_CalculateRect	understood	bool __thiscall(CLayoutFrame* this, float* rect)	ow::ui::layoutRect	rect = {bottom, left, top, right} in screen units from the four edge functions; clamp to screen (flag 0x1000) after. docs/re/ui.md Layout
+0x00489690	CScriptObject_SetXmlFlags	named			src/ui/include/ow/ui/widget.hpp; cited by src/ui/src/frame_xml.cpp; named from src/ui/include/ow/ui/widget.hpp:383
 0x00489DE0	CLayoutFrame_Resize	named	void __thiscall(CLayoutFrame* this, int now)		Recomputes the rect now or queues the frame (0x00489710 keeps the dirty queue in dependency order)
 0x0048A260	CLayoutFrame_SetPoint	understood	void __thiscall(CLayoutFrame* this, int point, CLayoutFrame* relative, int relativePoint, float x, float y, int resize)	ow::ui::Layout	One CFramePoint per slot (this[3 + point]); refuses relative == this and one that depends on this
 0x0048A510	CLayoutFrame_ClearAllPoints	understood	void __fastcall(CLayoutFrame* this)	ow::ui::ScriptObject::clearPoints	Walks all nine point slots and clears the ones with a relative (0x00489D70, 0x0049C7F0). 0x0096B3A0 and 0x0096B1C0 call it before pinning a scroll child's TOPLEFT, so the child keeps no other anchors. T-0479
@@ -155,6 +157,7 @@ address	name	status	signature	reimpl	notes
 0x0048E500	Script_SetNonSpaceWrap	named	void __cdecl(void* L)		Lua registration entry "SetNonSpaceWrap"; table 0x00ac1118
 0x0048E580	Script_SetWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetWordWrap"; table 0x00ac1118
 0x0048E600	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00ac1118
+0x0048E680	CSimpleFrame_GetScriptByName	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp; named from docs/re/ui.md:171
 0x0048E9C0	CSimpleFrame_MoveByMouseDelta	understood	void __thiscall(CSimpleFrame* this, float dx, float dy)	ow::ui::InputRouter::mouseMove	called by 0x00493CE0 for a captured frame; forwards to 0x0048ABD0 case 3. T-0504
 0x0048F1F0	CSimpleFrame_LoadLayers	understood	void __thiscall(CSimpleFrame* this, XMLNode* layers, CStatus* status)	ow::ui (FrameXmlLoader::loadLayers)	<Layer level=> (default ARTWORK = 2; FUN_00814F60), its Texture and FontString children; "Frame %s: Unknown child node in %s element: %s"
 0x0048F400	CSimpleFrame_LoadChildFrames	reimpl	void __thiscall(CSimpleFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadChildren	recurses into each `inherits` template (" ,"-split, taint section around it, unknown/recursive skipped silently), then FrameXML_CreateFrame for every <Frames> child - no virtual check. docs/re/ui.md
@@ -175,6 +178,7 @@ address	name	status	signature	reimpl	notes
 0x004932C0	CSimpleFrame_LoadXML	reimpl	void __thiscall(CSimpleFrame* this, XMLNode* node, void* log)	ow::ui::FrameXmlLoader::loadXml	applies each `inherits` template via vtable+4 ("Couldn't find inherited node: %s", "Recursively inherited node: %s"), then the node's attributes (hidden, toplevel, ...). docs/re/ui.md
 0x00493CE0	CSimpleTop_ApplyMouseDelta	understood	void __fastcall(CSimpleTop* this, float dx, float dy)	ow::ui::InputRouter::mouseMove	with a mouse capture (+0xD10) forwards the change from the top's last mouse (+0xD18/+0xD1C) to 0x0048E9C0, then refreshes the mouse frame. T-0504
 0x00493E00	CSimpleFontString_PixelSpacing	understood	float __cdecl(float spacing)	ow::ui (SimpleHTML Builder::wholePixels)	a spacing rounded up to whole pixels of the viewport and back (0x00493B90): measured 2 -> 2.56, 4 -> 4.48 at 1200 px for 768 units (T-0244)
+0x00493F30	FrameList_UnlinkNode	named			docs/re/ui.md; cited by src/ui/src/widget.cpp; named from docs/re/ui.md:899
 0x00494060	CSimpleTop_CaptureFrame	understood	void __fastcall(CSimpleTop* this, CSimpleFrame* frame, float mouseX, float mouseY)	ow::ui::FrameScript::startMoving	stores the captured frame at +0xD14, the mouse at +0xD18/+0xD1C and the capture kind at +0xD10; called by Script_StartMoving (0x004A0A40). T-0504
 0x004943C0	CSimpleTop_OnKeyDown	named	bool __cdecl(int* event, int arg)	ow::app::GameUi::handle	one of the input-event handlers (0x00494490, 0x004945A0, 0x00494730, 0x004947A0, 0x00494890, 0x00495470 too); each stores event time (event[3]) into g_lastInputEventTime 0x00B499A4. T-0326: the key-down dispatch: hook +0x1248, then per strata top down (9 lists from +0xF30) each keyboard frame's vtable +0xA4 until one takes it; the taker is kept at top+0x80+key*4 for the release (0x00494490). Was OsEvent_HandleInput_Unk
 0x00494490	CSimpleTop_OnKeyUp	named	bool __cdecl(int* event, CSimpleTop* top)	ow::app::GameUi::handle	the release goes to the frame that took the key's press (top+0x80+key*4, vtable +0xA8), then clears it. docs/re/ui.md "The world's input"
@@ -186,6 +190,7 @@ address	name	status	signature	reimpl	notes
 0x004955E0	CSimpleTop_OnResize	named	int __cdecl(void* size, CSimpleTop* top)	ow::app::followWindowSize	the window resized: 0x006BE020 (fonts at the new pixel size), vtable+0x88 on every frame in the list at top+0xCD4, then the UI callback at top+0x1240 (glue 0x004D8860, game 0x005240E0) with an event carrying the size at +0x10/+0x14. docs/re/ui.md "The UI's scale" (T-0342)
 0x00495880	CSimpleTop_RegisterEvent	named	void __thiscall(CSimpleTop* this, CSimpleFrame* frame, int type, int unk, int priority)		priority -1: the frame level (+0xD4); allocates the {frame, priority} node (CSimpleTop.cpp) and inserts it (0x00495670)
 0x00495DE0	CFrameStrata_AddFrame	named	void __thiscall(void* strata, CSimpleFrame* frame)		grows the level nodes (0x11C bytes, 0x00495BD0) up to the frame's level (+0xD4) and, when the frame is not linked (+0x298), links it at the tail of that level's list (0x006DED60). Called from 0x004960D0 (strata, level, becoming visible 0x004918F0). T-0399. T-0401: during a walk (level+0x18 != 0) the tail is the side list at level+0xC; hide 0x00491830 unlinks first via 0x00493F30, so a Show after a Hide is a fresh tail append.
+0x004960D0	FrameList_InsertByLevel	named			docs/re/ui.md; cited by src/ui/src/widget.cpp; named from docs/re/ui.md:898
 0x00497070	CSimpleFont_LoadXML	reimpl	void __thiscall(CSimpleFont* this, float scale, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadFont	inherits ("Couldn't find inherited font: %s"), font + FontHeight ("Font %s: Missing font height in %s element"), outline NORMAL/THICK, monochrome, spacing, justifyV/H, nonspacewrap, indented, Color, Shadow (Color, Offset)
 0x00497500	FUN_00497500	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp
 0x00497800	FUN_00497800	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp
@@ -843,6 +848,8 @@ address	name	status	signature	reimpl	notes
 0x0050B1D0	ChatFrame_AddXpGainLine	reimpl	void __usercall(CGObject_C* victim@eax, int total, float groupRate)	ow::ui::xpGainLines	The xp line without a rest bonus: alone = trunc(total / rate) (0x0088B9C0); COMBATLOG_XPGAIN_FIRSTPERSON(name, total) for a unit victim, _UNNAMED otherwise; _GROUP / _RAID with abs(total - alone) when they differ; Chat_AddLine type 0x21. docs/protocol/logs.md
 0x0050B300	ChatFrame_AddXpGain	reimpl	void __cdecl(CGObject_C* victim, int total, int type, int base, float groupRate, bool raf)	ow::ui::xpGainLines	Calls 0x007191A0 (XP: %d over the player); RaF quest COMBATLOG_XPGAIN_QUEST (total*0.6666667 rounded, Exhaustion row 6); a kill with a rest state (PLAYER_BYTES_2 byte 3, 6 for RaF) whose Exhaustion.dbc factor is not 0 or 1: COMBATLOG_XPGAIN_EXHAUSTIONn (keys 0x00AC7FB4) + _GROUP/_RAID; else 0x0050B1D0. docs/protocol/logs.md
 0x0050B660	ChatFrame_AddXpLoss	reimpl	void __cdecl(int total)	ow::ui::xpGainLines	COMBATLOG_XPLOSS_FIRSTPERSON_UNNAMED with -total, chat type 0x21.
+0x0050B8C0	Reputation_PrintChange	named			src/ui/src/reputation_state.cpp; cited by src/ui/include/ow/ui/game_world.hpp; named from src/ui/src/reputation_state.cpp:75
+0x0050BA10	Reputation_PrintStandingChanged	named			src/ui/src/reputation_state.cpp; cited by src/ui/include/ow/ui/reputation_state.hpp; named from src/ui/src/reputation_state.cpp:89
 0x0050BE70	ClientServices_HandleChatMessage	reimpl	int __cdecl(void* packet, int gmMessage)	ow::net::parseChatMessage	SMSG_MESSAGECHAT (0x096, gmMessage 0) and SMSG_GM_MESSAGECHAT (0x3B3, gmMessage 1) reader. u8 type, u32 language, u64 sender, u32 flags, then per type: monster/battlenet types a sized sender name + u64 receiver (+ a receiver name unless the receiver is a player or a pet), whisper-foreign a sized sender name + u64, battleground types u64 (+ receiver name), achievements u64, everything else [sized sender name if gmMessage] [inline channel name if CHANNEL] u64 receiver. Then a sized text, u8 chatTag, and a u32 achievement id for the achievement types. Sized strings are u32 (length including the terminator) + the bytes with the terminator. docs/protocol/chat.md
 0x0050C720	NetClient_HandleLogXpGain	reimpl	int __cdecl(void*, int opcode, void*, CDataStore* ds)	ow::client::Session::onLogXpGain	'.\\ChatFrame.cpp': SMSG_LOG_XPGAIN (0x1D0): guid64 victim, u32 total, u8 type; only type 0 reads u32 base and f32 group rate (locals start 0 and 1.0f); then u8 RaF. Victim != active player -> 0x0050B300 (chat line), else 0x0050B660. docs/protocol/logs.md
 0x0050D170	Script_SendChatMessage	reimpl	void __cdecl(void* L)	ow::ui chat_api.cpp	Lua registration entry "SendChatMessage"; table 0x00ac7a58 SAY/YELL/EMOTE/WHISPER/CHANNEL (number -> slot name) sent; escapes || and |c..|r only (T-0329)
@@ -1222,6 +1229,7 @@ address	name	status	signature	reimpl	notes
 0x0052C2D0	Script_GetOptOutOfLoot	named	void __cdecl(void* L)		Lua registration entry "GetOptOutOfLoot"; table 0x00acc6d0
 0x0052C310	Script_IsPartyLFG	named	void __cdecl(void* L)		Lua registration entry "IsPartyLFG"; table 0x00acc6d0
 0x0052C350	Script_HasLFGRestrictions	named	void __cdecl(void* L)		Lua registration entry "HasLFGRestrictions"; table 0x00acc6d0
+0x0052C680	Party_IsMember	named			src/client/src/group.cpp; cited by src/ui/src/game_api.cpp; named from src/client/src/group.cpp:51
 0x0052CCD0	Script_IsPartyLeader	named	void __cdecl(void* L)		Lua registration entry "IsPartyLeader"; table 0x00acc6d0
 0x0052CD30	Script_IsRealPartyLeader	named	void __cdecl(void* L)		Lua registration entry "IsRealPartyLeader"; table 0x00acc6d0
 0x0052CD90	Script_GetLootMethod	named	void __cdecl(void* L)		Lua registration entry "GetLootMethod"; table 0x00acc6d0
@@ -1363,6 +1371,7 @@ address	name	status	signature	reimpl	notes
 0x0053EBC0	Companion_OnCreatureCached	reimpl	void __cdecl(uint entry, uint64 guid, CreatureStats* rec, char announce)	ow::app::Companions::answers	pending--; rec && announce -> GameError 0x3E ERR_LEARN_COMPANION_S, sort, 0x25E; else sort at 0 (T-0435, docs/re/companions.md)
 0x0053EC40	SpellBook_Clear	named	void __cdecl()		resets the spellbook lists, among them 0x00BE8E38, 0x00BE8E48 and 0x00BE5D68
 0x0053F3B0	ItemNameTable_Find	understood	void* __thiscall(void* table, char* name)	ow::ui itemByName (inventory.cpp)	the name table 0x00CA1168 (filled by 0x0070AA40 from item objects): hash 0x0076F640 and compare 0x0076EA40, both folding case; record +0x14 name, +0x18 entry. T-0433
+0x0053F5E0	SpellBook_FindByName	named			docs/re/action-bar.md; cited by src/ui/src/action_api.cpp; named from docs/re/action-bar.md:235
 0x0053FAD0	SpellBook_RemoveSpell	named	void __cdecl(uint spellId)		zeroes the special-spell slots that hold spellId (g_skinSpells 0x00BE5D6C..78, 0x00BE5D7C, 0x00BE7D88, ...) (T-0369); takes the spell out of the forms list 0x00BE8E2C unless replaced, event 0x178 (T-0384); companion part: out of its list, 0x0053CEC0, event 0x25F COMPANION_UNLEARNED; reimpl app::Companions::remove (T-0435, docs/re/companions.md)
 0x00540200	Spell_FindByNameText	reimpl	int __cdecl(char* text, int* outPet)	ow::ui bookSpellByName (action_api.cpp)	a leading ! dropped; 0x0053F5E0(text, "", pet), then the part before the first ( with the rank up to the next ) (0x0047BD40 walks UTF-8). T-0433
 0x00540310	Script_CastSpellByName	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "CastSpellByName"; table 0x00accce0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
@@ -1608,6 +1617,7 @@ address	name	status	signature	reimpl	notes
 0x0055E8D0	Script_GetBinding	named	void __cdecl(void* L)		Lua registration entry "GetBinding"; table 0x00acde38
 0x0055E9B0	Script_GetBindingKey	reimpl	void __cdecl(void* L)	ow::ui::getBindingKey	Lua registration entry "GetBindingKey"; table 0x00acde38; mode 1-4 picks the binding set (default 4); pushes each key 0x0055E750 finds, n = 0,1,... (T-0351)
 0x0055EA70	Script_GetModifiedClickAction	named	void __cdecl(void* L)		Lua registration entry "GetModifiedClickAction"; table 0x00acde38
+0x0055F4D0	StringHash_Find	named			src/core/include/ow/core/cvar.hpp; cited by src/ui/include/ow/ui/minimap.hpp; named from src/core/include/ow/core/cvar.hpp:144
 0x0055FAD0	Script_RunBinding	named	void __cdecl(void* L)		Lua registration entry "RunBinding"; table 0x00acde38
 0x0055FB90	Script_SetModifiedClick	named	void __cdecl(void* L)		Lua registration entry "SetModifiedClick"; table 0x00acde38
 0x0055FC20	Script_GetModifiedClick	named	void __cdecl(void* L)		Lua registration entry "GetModifiedClick"; table 0x00acde38
@@ -2031,12 +2041,14 @@ address	name	status	signature	reimpl	notes
 0x005915E0	Script_TaxiNodeCost	named	void __cdecl(void* L)		Lua registration entry "TaxiNodeCost"; table 0x00acf258
 0x00591680	Script_TakeTaxiNode	named	void __cdecl(void* L)		Lua registration entry "TakeTaxiNode"; table 0x00acf258
 0x00591E60	Script_TaxiNodeSetCurrent	named	void __cdecl(void* L)		Lua registration entry "TaxiNodeSetCurrent"; table 0x00acf258
+0x00593CE0	TrainerFrame_SortGroupsByKey	named			docs/re/merchant.md; cited by src/ui/src/trainer_frame.cpp; named from docs/re/merchant.md:101
 0x00593D10	Script_GetNumTrainerServices	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetNumTrainerServices"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00593D50	Script_IsTradeskillTrainer	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "IsTradeskillTrainer"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00593D90	Script_GetTrainerGreetingText	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerGreetingText"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00593E10	Script_GetTrainerServiceTypeFilter	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceTypeFilter"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00593EB0	Script_GetTrainerSkillLineFilter	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerSkillLineFilter"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x005940E0	TrainerFrame_SetTrainer	reimpl	void __cdecl(uint64* guid, int type)	ow::ui::TrainerFrame::setTrainer	0: TRAINER_CLOSED (0x129), release, counts 0; another: GameUI_SetNpcUnit (not for the player), guid and type (T-0336)
+0x005941B0	TrainerFrame_SortGroupsBySkillLine	named			docs/re/merchant.md; cited by src/ui/src/trainer_frame.cpp; named from docs/re/merchant.md:102
 0x00594370	Script_CloseTrainer	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "CloseTrainer"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x005943A0	Script_SelectTrainerService	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "SelectTrainerService"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00594430	Script_GetTrainerSelectionIndex	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerSelectionIndex"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
@@ -2045,6 +2057,8 @@ address	name	status	signature	reimpl	notes
 0x005945B0	Script_GetTrainerServiceNumAbilityReq	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerServiceNumAbilityReq"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00594650	Script_GetTrainerSkillLines	reimpl	void __cdecl(void* L)	ow::ui trainer_api.cpp	Lua registration entry "GetTrainerSkillLines"; table 0x00acf3e8; docs/re/merchant.md (T-0336)
 0x00594710	CGPlayer_C_GetSkillSlotMax	understood	uint __thiscall(CGPlayer_C* self, int slot)	ow::object::skillMax	T-0436: the active player's skill slot maximum (+0x7A6) plus the permanent bonus (+0x7AA), 0 stays 0.
+0x005947D0	TrainerFrame_SortRowsByGroup	named			docs/re/merchant.md; cited by src/ui/src/trainer_frame.cpp; named from docs/re/merchant.md:107
+0x005949A0	TrainerFrame_SortRowsByGroupKey	named			docs/re/merchant.md; cited by src/ui/src/trainer_frame.cpp; named from docs/re/merchant.md:107
 0x00594AE0	TrainerFrame_GroupKey	reimpl	int __cdecl(int spell)	ow::ui::TrainerFrame::groupKey	skill line (0x0071A700) of the first LEARN_SPELL's trigger not for the pet, else the spell (T-0336)
 0x00594BA0	TrainerFrame_Filter	reimpl	void __cdecl()	ow::ui::TrainerFrame::filter	groups shown by serviceTypeFilter (0x00BD09E4) and the skill-line filter, rows visible, qsort 0x005947D0/0x005949A0, the selection (T-0336)
 0x00594DA0	TrainerFrame_Buy	reimpl	void __cdecl(uint index)	ow::ui::TrainerFrame::buy	CMSG_TRAINER_BUY_SPELL (0x1B2) for a row with state 0 (T-0336)
@@ -2075,8 +2089,11 @@ address	name	status	signature	reimpl	notes
 0x00597960	Script_SetCreature	named	void __cdecl(void* L)		Lua registration entry "SetCreature"; table 0x00acf514
 0x00597A10	Script_SetRotation	understood	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00acf514; via 0x005970F0 sets the facing +0x328 too (GetFacing answers 0.61 after Model_OnLoad) (T-0348, docs/re/paperdoll.md)
 0x00597B00	Script_RefreshUnit	reimpl	void __cdecl(void* L)	ow::ui refreshUnit (game_methods.cpp)	Lua registration entry "RefreshUnit"; table 0x00acf514; copies the kept unit again (0x005977E0) (T-0348, docs/re/paperdoll.md)
+0x00597BA0	DressUpModel_Undress	named			src/ui/src/game_methods.cpp; cited by src/app/look.cpp; named from src/ui/src/game_methods.cpp:443
 0x00597E90	Script_Undress	reimpl	void __cdecl(void* L)	ow::ui undress (game_methods.cpp)	Lua registration entry "Undress"; table 0x00acf550; clears the copy's 12 component items and both hand weapons via 0x00597BA0 (T-0453, docs/re/paperdoll.md)
 0x00597ED0	Script_Dress	reimpl	void __cdecl(void* L)	ow::ui dress (game_methods.cpp)	Lua registration entry "Dress"; table 0x00acf550; rebuilds the copy from the kept unit GUID (+0x368/+0x36C) (T-0453, docs/re/paperdoll.md)
+0x00597FC0	DressUpModel_TryOn	named			src/ui/src/game_methods.cpp; cited by docs/re/paperdoll.md; named from src/ui/src/game_methods.cpp:407
+0x005980D0	DressUpModel_SetSlotItem	named			docs/re/paperdoll.md; cited by src/app/look.cpp; named from docs/re/paperdoll.md:116
 0x00598830	Script_TryOn	reimpl	void __cdecl(void* L)	ow::ui tryOn (game_methods.cpp)	Lua registration entry "TryOn"; table 0x00acf550; 0x00597FC0 -> 0x005980D0 puts an item's display on the copy only; 0x15 ERR_NOT_EQUIPPABLE otherwise (T-0453, docs/re/paperdoll.md)
 0x00598EC0	TabardFrame_Close	named	void __cdecl(void)		with a tabard NPC open: 0x006DB5F0 on the player, releases the NPC, event 0x16D (CLOSE_TABARD_FRAME); called by GameUI_CloseNpcWindows (T-0078)
 0x00598FA0	Script_CanSaveTabardNow	named	void __cdecl(void* L)		Lua registration entry "CanSaveTabardNow"; table 0x00acf588
@@ -2187,6 +2204,7 @@ address	name	status	signature	reimpl	notes
 0x005A6DC0	Script_GetGuildBankTransaction	named	void __cdecl(void* L)		Lua registration entry "GetGuildBankTransaction"; table 0x00acf8d0
 0x005A7110	Script_QueryGuildBankText	named	void __cdecl(void* L)		Lua registration entry "QueryGuildBankText"; table 0x00acf8d0
 0x005A7180	Script_SetGuildBankText	named	void __cdecl(void* L)		Lua registration entry "SetGuildBankText"; table 0x00acf8d0
+0x005A7950	EquipmentSet_IndexFromAction	named			docs/re/equipment-sets.md; cited by src/net/include/ow/net/spell.hpp; named from docs/re/equipment-sets.md:103
 0x005A7C50	SpellShapeshiftForm_HasPresetSpells	reimpl	bool __cdecl(SpellShapeshiftFormRec* form)	ow::app::bonusBarOffset	any of the 8 preset spells (in-memory +0x2C, file +0x6C) set: the form shows the possess bar (5). docs/re/action-bar.md
 0x005A7D10	Script_GetActionCount	reimpl	void __cdecl(void* L)	ow::ui (action_api.cpp)	Lua registration entry "GetActionCount"; table 0x00acf9e0; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x005A7D90	Script_GetActionText	understood	void __cdecl(void* L)	ow::ui::getActionText	Lua registration entry "GetActionText"; table 0x00acf9e0; macro (0x40000000): 0x00566AA0 record +0x20 name; equipment set (0x20000000): 0x005AE5C0(0x005A7950(slot)) +0x114 name; else nil (T-0351) T-0432: ours answers the macro's name.; T-0434: an equipment set slot gives the set name (game_api.cpp).
@@ -2569,6 +2587,7 @@ address	name	status	signature	reimpl	notes
 0x005CDBF0	SkillLines_AddSkillUp	reimpl	bool __cdecl(int index)	ow::ui::SkillLines::addSkillUp	cost 0x00810F50 within PLAYER_CHARACTER_POINTS2. T-0617, docs/re/skills.md
 0x005CDD20	SkillLines_RemoveSkillUp	reimpl	bool __cdecl(int index)	ow::ui::SkillLines::removeSkillUp	T-0617, docs/re/skills.md
 0x005CDE20	Script_GetSkillLineInfo	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "GetSkillLineInfo"; table 0x00ad09b8; T-0617: 12 values for a header, 13 for a line; weapon ratings from 0x005CE015. docs/re/skills.md
+0x005CE015	SkillLine_GetWeaponRating	named			docs/re/skills.md; cited by src/ui/src/stat_api.cpp; named from docs/re/skills.md:42
 0x005CE2C0	Script_AbandonSkill	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "AbandonSkill"; table 0x00ad09b8; T-0617: CMSG_UNLEARN_SKILL 0x202. docs/re/skills.md
 0x005CE3A0	Script_CollapseSkillHeader	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "CollapseSkillHeader"; table 0x00ad09b8; T-0617: 0x005CD760. docs/re/skills.md
 0x005CE400	Script_ExpandSkillHeader	reimpl	void __cdecl(void* L)	ow::ui (stat_api.cpp)	Lua registration entry "ExpandSkillHeader"; table 0x00ad09b8; T-0617: 0x005CD7C0. docs/re/skills.md
@@ -3057,6 +3076,7 @@ address	name	status	signature	reimpl	notes
 0x0060BB70	Script_UnitTokensForGuid	reimpl	char** __cdecl(uint64_t* guid, int* count)	ow::ui::unitTokens	tokens a guid answers to, in order: player, vehicle, pet, partyN/partypetN, raidN/raidpetN, arenaN/arenapetN, bossN, target, focus, npc (not mouseover) (T-0327)
 0x0060BF10	Script_SignalUnitEvent	reimpl	void __cdecl(uint64_t* guid, int eventId)	ow::app::GameUi::update	FrameScript_SignalEvent(id, "%s", token) once per token of 0x0060BB70 (T-0327)
 0x0060BF60	Script_SignalUnitSpellEvent	understood	void __cdecl(uint64_t* guid, uint8_t castId, SpellRec* spell, int eventId)	ow::ui::ActionWatch::castEvents	T-0350: fires the event for each of the guid's unit tokens (0x0060C1F0's list) with "%s%s%s%d": token, spell name (+0x220), rank (+0x224), castId; without a spell record falls back to Script_SignalUnitEvent. docs/re/action-bar.md "Events".
+0x0060C1F0	ObjectManager_FindUnit	named			src/ui/src/lua_helpers.hpp; cited by docs/re/paperdoll.md; named from src/ui/src/lua_helpers.hpp:426
 0x0060C240	Script_OnWatchedFieldChanged	reimpl	int __cdecl(uint32 guidLo, uint32 guidHi, uint byteOffset)	ow::ui::UnitEventWatch::poll	field watcher callback: event id = unit field byte offset / 4 -> 0x0060BF10 (T-0327)
 0x0060C2A0	Script_UnitExists	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitExists"; table 0x00ad21d8
 0x0060C350	Script_UnitIsVisible	reimpl	void __cdecl(void* L)	ow::ui unit_api.cpp	Lua registration entry "UnitIsVisible"; table 0x00ad21d8
@@ -3156,6 +3176,7 @@ address	name	status	signature	reimpl	notes
 0x006112B0	Script_UnitIsTrivial	named	void __cdecl(void* L)		Lua registration entry "UnitIsTrivial"; table 0x00ad21d8
 0x00611330	Script_UnitHasRelicSlot	reimpl	void __cdecl(void* L)	ow::ui unitHasRelicSlot (stat_api.cpp)	Lua registration entry "UnitHasRelicSlot"; table 0x00ad21d8; matched the original on 3 characters; ChrClasses Flags & 8 (T-0348, docs/re/paperdoll.md)
 0x006113E0	Script_SetPortraitTexture	reimpl	void __cdecl(void* L)	ow::ui::setPortraitTexture (game_api.cpp)	Lua registration entry "SetPortraitTexture"; table 0x00ad21d8; T-0343: clears the texture first (0x006115BA), then a live model portrait (0x00619580), an icon (0x007057A0), a cached player's race/sex BLP (0x00618180) or a pet/vehicle BLP (0x00618230); our model goes into the Texture's rectangle instead of a 64x64 render target
+0x006115BA	CSimpleTexture_Clear	named			docs/re/ui.md; cited by src/ui/src/game_api.cpp; named from docs/re/ui.md:1375
 0x00611600	Script_HasFullControl	named	void __cdecl(void* L)		Lua registration entry "HasFullControl"; table 0x00ad21d8
 0x00611670	Script_GetComboPoints	named	void __cdecl(void* L)		Lua registration entry "GetComboPoints"; table 0x00ad21d8
 0x00611780	Script_UnitCreatureType	named	void __cdecl(void* L)		Lua registration entry "UnitCreatureType"; table 0x00ad21d8
@@ -3235,7 +3256,11 @@ address	name	status	signature	reimpl	notes
 0x00619330	Portrait_LoadImage	understood	void __cdecl(void* tex, const char* path)		caches a BLP by path and makes a 64x64 "Portrait2" texture from it (calls 0x004B9200); T-0343
 0x00619580	Portrait_RenderUnit	understood	void __cdecl(void* tex, void* unit)		live 64x64 "Portrait1" render of a unit's model and equipment; early outs to an interface\\icons\\<icon> BLP and to glyph/customisation portraits; T-0343
 0x0061A280	FUN_0061a280	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp
+0x0061B040	GameTooltip_Anchor	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:31
+0x0061BE50	Lua_ReadColor	named			src/ui/src/frame_methods.cpp; cited by src/ui/src/game_methods.cpp; named from src/ui/src/frame_methods.cpp:2460
 0x0061BFF0	Achievement_BuildLink	understood		ow::ui getAchievementLink (achievement_api.cpp)	|Hachievement:id:guid:completed:month:day:year:mask0..3|h[name]|h, buffer 800. docs/re/achievements.md
+0x0061C620	GameTooltip_ClearLines	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:27
+0x0061CAF0	GameTooltip_Layout	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:29
 0x0061CFF0	FUN_0061cff0	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
 0x0061D040	Script_SetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "SetMinimumWidth"; table 0x00ad2ae0
 0x0061D0D0	Script_GetMinimumWidth	named	void __cdecl(void* L)		Lua registration entry "GetMinimumWidth"; table 0x00ad2ae0
@@ -3263,6 +3288,7 @@ address	name	status	signature	reimpl	notes
 0x0061F0F0	Script_GetSpell	named	void __cdecl(void* L)		Lua registration entry "GetSpell"; table 0x00ad2ae0
 0x0061F1F0	Script_IsEquippedItem	named	void __cdecl(void* L)		Lua registration entry "IsEquippedItem"; table 0x00ad2ae0
 0x0061FB30	FUN_0061fb30	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
+0x0061FEC0	GameTooltip_AddLine	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:28
 0x006201C0	CGTooltip_AddGoldLine	understood	void __cdecl(char* text, uint right, bool wrap)	ow::ui::FrameScript::addTooltipLine	calls 0x0061FEC0(text, right, &DAT_00AD2D2C, &DAT_00AD2D2C, wrap): AddLine in 0xFFFFD200 gold; each minimap hovered name uses it (T-0494). docs/re/tooltip.md
 0x006201F0	Script_AddFontStrings	named	void __cdecl(void* L)		Lua registration entry "AddFontStrings"; table 0x00ad2ae0
 0x00620340	Script_AddLine	named	void __cdecl(void* L)		Lua registration entry "AddLine"; table 0x00ad2ae0
@@ -3546,6 +3572,7 @@ address	name	status	signature	reimpl	notes
 0x006DE410	Player_GetRatingBonus	understood	float __thiscall(CGPlayer_C*, int rating)	ow::ui ratingBonus (stat_api.cpp)	rating / gtCombatRatings * gtOCTClassCombatRatingScalar (T-0348, docs/re/paperdoll.md)
 0x006DE6D0	Player_GetDefense	understood	void __thiscall(CGPlayer_C*, int* base, int* mod)	ow::ui unitDefense (stat_api.cpp)	skill of spell 0x00C9D33C; temp bonus + round(bonus(1)-0.5) (T-0348, docs/re/paperdoll.md)
 0x006DEB30	CGPlayer_C_UpdateDrunkAndClickToMove	named	void __thiscall(CGPlayer_C* self, int time)		per frame: the drunk fraction and sway, then 0x007317A0 while click-to-moving, else the drunk stagger (T-0339)
+0x006DED60	FrameList_AppendNode	named			docs/re/ui.md; cited by src/ui/include/ow/ui/widget.hpp; named from docs/re/ui.md:897
 0x006DEDD0	Player_OnInventorySlotChanged	reimpl	int __thiscall(..., int fieldOffset, ..., uint64* oldGuid)	ow::ui::InventoryWatch	PLAYER_EQUIPMENT_CHANGED 0x27A (slot+1[, 1]) for equipment, PLAYERBANKSLOTS_CHANGED 0x152 for bank slots (T-0332)
 0x006DEFA0	Merchant_Dispatch	understood	int __cdecl(void*, int opcode, int, CDataStore*)	ow::client::Session::onMerchantPacket	0x19F list, 0x1A1 sell, 0x1A4 buy, 0x1A5 buy failed, 0x4B2/0x4B5 refunds; the player must exist (T-0336)
 0x006DF050	Player_C_HandleInitialSpells	reimpl	int __cdecl(int, uint32_t, void*, CDataStore*)	ow::net::parseInitialSpells	SMSG_INITIAL_SPELLS: u8, u16 n (u32 spell, u16), u16 n (u32 spell, u16 item, u16 category, u32 cd, u32 catcd; bit31 split off); reads all n cooldowns unchecked: past the end FetchRead fails and the locals keep the last entry (AzerothCore over-counts, T-0204)
@@ -3670,6 +3697,7 @@ address	name	status	signature	reimpl	notes
 0x00706010	CGCorpse_C_OnRightClick	named	void __fastcall(CGCorpse_C* corpse)		corpse vtable (0x00A331C8) +0xB0: loots a lootable corpse (bones/insignia) through 0x006DAC40 (T-0330)
 0x00706B90	ItemCache_UseSpell	understood	uint __cdecl(uint entry)	ow::ui (action_api.cpp placeItem)	the cache record's first spell with an id and trigger 0 (ON_USE), 0 for none. T-0432
 0x00706C50	Item_GetUseSpellCooldowns	named	void __cdecl(int entry, int* cooldown, int* categoryCooldown, int* category)	ow::app::SpellBar::startCooldown	from the item cache: the first ItemStats spell (+0x100) with trigger (+0x114) 0: cooldown +0x13C, category cooldown +0x164, category +0x150; zeros without one - T-0265
+0x00706D70	Item_BuildName	named			src/ui/src/loot_api.cpp; cited by src/app/game_ui.cpp; named from src/ui/src/loot_api.cpp:58
 0x00706EC0	Item_GetEnchantUseSpell	named	int __fastcall(CGItem_C* item)		the first of the item's 12 enchantments (descriptor +0x40, 0xC each) whose SpellItemEnchantment has a type-7 (use spell) effect; its id, else 0 - T-0265 T-0366: DbcRecordView offsets kEffect0=4, kEffectArg0=0x28 (DBCache row dword 0 is DBC field 1); descriptor enchant ids at ITEM_FIELD_ENCHANTMENT_1_1 + 3*i
 0x00706F40	Item_GetUseSpellRecordCharges	understood	int __fastcall(CGItem_C* item)	ow::ui inventory_api.cpp chargesOf	the use-spell enchantment's charges, else the ItemStats charges (+0x128) of the first spell with an id and trigger 0 (0x00706BF0) (T-0349)
 0x007070E0	CGItem_C_SetEnchantEnd	reimpl	void __thiscall(CGItem_C*, int slot, int seconds)	ow::client::Session::onItemEnchantTime	T-0524: +0x3A4+slot*4 = now + seconds*1000, 0 for seconds < 1
@@ -4075,6 +4103,7 @@ address	name	status	signature	reimpl	notes
 0x00753BB0	Inventory_ErrorToGameError	reimpl	int __cdecl(int inventoryError)	ow::net::inventoryErrorKey	switch over 0..0x5B, default 0xB (ERR_BAG_FULL); 0, 0x51, 0x53 -> 0x2DA (none) (T-0349)
 0x007541F0	Inventory_FindToolCategory	understood	bool __thiscall(void* container, int type, uint* mask, bool intoBags, uint slotFilter)	ow::app::checkItems	over the container's slots (from 23 when +0x10 is set; 74..85 skipped), an item whose TotemCategory (ItemStats +0x1BC) row has this type (+8) clears its mask (+0xC) from *mask; true once *mask is 0; recurses into bags. docs/re/spell-rules.md
 0x00754560	Inventory_CountCallback	understood	int __cdecl(CGItem* item, int* ctx)	ow::ui (GameWorld::itemCount)	T-0477: ctx[0] entry (-1 any): adds ITEM_FIELD_STACK_COUNT to ctx[1]
+0x007546F0	Inventory_VisitCarried	named			src/app/include/ow/app/spell_rules.hpp; cited by src/ui/src/action_api.cpp; named from src/app/include/ow/app/spell_rules.hpp:199
 0x007548F0	Player_HasToolCategory	understood	bool __cdecl(int totemCategory, int slotFilter)	ow::app::checkItems	TotemCategory.dbc row -> 0x007541F0(type, &mask, intoBags 1). docs/re/spell-rules.md
 0x00754A20	Inventory_FindByEntry	named	CGItem_C* __cdecl(uint entry, uint slotFlags)	ow::app::findItem	0x007546F0's walk with the entry predicate 0x00754020; slotFlags pick the slot groups (0x1 worn, 0x80/0x100 the bags and backpack, 0x20 ...)
 0x00754AC0	Player_HasItemOfFamily	understood	bool __cdecl(uint familyMask, uint scope)	ow::ui inventory_api hasKey	visits the inventory (0x007546F0, scope mask) for an item whose bag family (0x007072B0) has the mask; HasKey asks 0x100 in 0x4F (T-0332)
@@ -4607,6 +4636,7 @@ address	name	status	signature	reimpl	notes
 0x00814E40	FrameXML_ParseFrameStrata	understood	int __cdecl(const char* name, int* out)	ow::ui (parseFrameStrata)	table 0x00A43F38 {id, name}: BACKGROUND 1 .. TOOLTIP 8, case-insensitive
 0x00814F60	FrameXML_ParseDrawLayer	understood	int __cdecl(const char* name, int* out)	ow::ui (parseDrawLayer)	table 0x00A43FC0: BACKGROUND 0, BORDER 1, ARTWORK 2, OVERLAY 3, HIGHLIGHT 4
 0x00814FF0	FrameXML_ParseBlendMode	understood	int __cdecl(const char* name, int* out)	ow::ui (parseBlendMode)	table 0x00A43FE8: DISABLE, BLEND, ALPHAKEY, ADD, MOD
+0x008152A0	CSimpleAnimScript_LoadXML	named			src/ui/include/ow/ui/widget.hpp; cited by src/ui/src/frame_xml.cpp; named from src/ui/include/ow/ui/widget.hpp:143
 0x00815400	StringToBOOL	understood	int __cdecl(const char* s /*ESI*/, int defaultValue)	ow::ui::xmlTrue	First letter 1-9/T/t/Y/y true, 0/F/f/N/n false; else "off"/"disabled" false, "on"/"enabled" true, else the default
 0x008154E0	XML_StringToBool	named	int __cdecl(const char* s)	ow::ui::xmlTrue	Calls 0x00815400 with default 0
 0x00815740	XML_ReadDimension	understood	bool __cdecl(XMLNode* node, float* x, float* y, CStatus* status)	ow::ui::FrameXmlLoader (readDimension)	x=/y= or an AbsDimension/RelDimension child; without a child "found" only with y=
@@ -4659,6 +4689,7 @@ address	name	status	signature	reimpl	notes
 0x0081BAB0	Script_GetNumFrames	named	void __cdecl(void* L)		Lua registration entry "GetNumFrames"; table 0x00af5848
 0x0081BB20	Script_CreateFrame	named	void __cdecl(void* L)		Lua registration entry "CreateFrame"; table 0x00af5848
 0x0081BE70	Script_GetFramesRegisteredForEvent	named	void __cdecl(void* L)		Lua registration entry "GetFramesRegisteredForEvent"; table 0x00af5848
+0x0081C9C0	CSimpleModel_AdvanceScene	named			docs/re/ui.md; cited by src/ui/include/ow/ui/widget.hpp; named from docs/re/ui.md:719
 0x0081E400	CM2Scene_AddLightsToSet	understood	void __thiscall(CM2LightManager* manager, CGxLightSet* set)		walks the manager's list (+0x20, next +0x68) and, when the 64x64 grid (+0x24) exists, the cells from the set position +/- radius * 0.05 +/- 0.5 (indices & 63); adds lights whose owner (+0x04) is 0 or manager+0x14, unlinks others via FUN_008356F0; called by FUN_00831AF0 with the scene's light set at scene+0, positioned at the model instance (T-0485)
 0x0081EA90	CM2Scene_CompareSpecial	named	int __cdecl(uint a, uint b, CM2Scene* scene)		sorts the type 2 element list (+0x4C) by element +0x20, smaller first. docs/re/m2-scene.md (T-0298)
 0x0081EEA0	CM2Scene_CompareOpaque	named	int __cdecl(uint a, uint b, CM2Scene* scene)		opaque element list (+0x5C): type, then per type render state (0x0081EAD0 / 0x0081ED10 / 0x0081EDF0). docs/re/m2-scene.md (T-0298)
@@ -4735,6 +4766,8 @@ address	name	status	signature	reimpl	notes
 0x0084DBD0	lua_gettop	understood	int __cdecl(void* L)		(L->top - L->base) >> 4; the shift is why a TValue is 16 bytes. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084DCC0	lua_insert	understood	void __cdecl(void* L, int idx)		Shifts values up out of the way then copies into idx - the insert shape, not remove. Also the clearest view of the per-value taint at TValue+0xC. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084DF60	lua_isstring	understood	int __cdecl(void* L, int idx)		True for tt == LUA_TSTRING (4) or tt == LUA_TNUMBER (3), with an &luaO_nilobject check first - which is why strlenutf8 accepts numbers. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
+0x0084E280	Lua_PushNil	named			src/ui/src/frame_methods.cpp; cited by src/ui/src/vehicle_api.cpp; named from src/ui/src/frame_methods.cpp:48
+0x0084E4D0	Lua_PushBoolean	named			src/ui/src/game_api.cpp; cited by src/ui/src/action_api.cpp; named from src/ui/src/game_api.cpp:594
 0x0084EF30	lua_error	understood	int __cdecl(lua_State* L)		tail-calls luaG_errormsg 0x00850830; Lua 5.1 lapi.c. docs/re/lua.md
 0x0084EF50	lua_next	understood	int __cdecl(void* L, int idx)		Pops the key, pushes the next key and value (top += 0x10) or nothing at all when the table is exhausted (top -= 0x10); table.wipe's loop. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
 0x0084EF90	lua_concat	understood	void __cdecl(void* L, int n)		n >= 2 concatenates and pops n-1; n == 0 pushes "" with the current taint; n == 1 does nothing. Previously recorded in docs/re/lua.md as lua_remove, which made Script_strjoin look unimplementable. stock Lua 5.1.5 API; our build uses the vendored third_party/lua51 (body compared against it).
@@ -4901,6 +4934,7 @@ address	name	status	signature	reimpl	notes
 0x0095FBA0	CSimpleModel_SetupSceneModel	named	void __fastcall(CSimpleModel* this)	ow::app::UiModelScenes::drawFile	vtable +0xF4, called by CSimpleModel_Render: runs OnUpdateModel (+0x358), then CM2Model_SetLocalTransform(position = SetPosition +0x31C..+0x324 * frame scale +0x7C, facing +0x328, scale = SetModelScale +0x32C * +0x7C * g_ddcHeight (0x0047C080(1.0)) * 5/3 (0x00A0B634)): 0.795 for the bag buttons (scale 0.9) at 16:10, measured in the original (T-0648)
 0x0095FC30	CSimpleModel_Render	understood	void __cdecl(CSimpleModel* this)	ow::app::GlueModelScene::draw	model +0x2A0 set: viewport = the frame rect (0x00489230) clamped to [0,1] (0x00681F60), clear depth (0x006813B0(2,..)); camera +0x2A4: position/target (0x004C1290 7/8), 0x004BF0C0; none: 0x004BEE60; then vfunc +0xF4 draws the scene, and the previous viewport/matrices come back (T-0242)
 0x009600E0	CSimpleModel_SetModelObject	named	void __thiscall(CSimpleModel* this, CM2Model* model)		add-refs the new model (releasing the old, 0x00824ED0) into +0x2A0, its alpha from the frame, end callback 0x0095F370 (CM2Model_SetEndCallback), lighting callback 0x00960070 at +0x2AC, loaded callback 0x0095F4D0 (T-0648)
+0x00960190	CSimpleModel_SetPendingCamera	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp; named from docs/re/ui.md:683
 0x00960240	CSimpleModel_OnLayerDraw	named	void __thiscall(CSimpleModel* this, void* batch, int layer)	ow::ui::DrawList (Artwork)	CSimpleFrame's layer draw 0x00490840, then for layer 2 (ARTWORK) with a model queues CSimpleModel_Render (0x004858E0) (T-0648)
 0x00960280	CSimpleModel_OnLayerUpdate	named	void __thiscall(CSimpleModel* this, float elapsed)	ow::ui::FrameScript::stepModels	CSimpleFrame_OnLayerUpdate, a model-camera refresh, then makes the frame's scene (0x0081C080, +0x29C) and advances it by elapsed * 1000 ms (0x0081C9C0) (vtable 0x00A9F280) (T-0648)
 0x00960320	CSimpleModel_ReplaceIconTexture	named	void __thiscall(CSimpleModel* this, int textureType, char* path)	ow::ui (replaceIconTexture)	model +0x2A0 set: a texture from the path (0x004B9760, flags 2), CM2Model_ReplaceTexture(type, texture), then releases its own reference; no model: nothing kept (T-0648)
@@ -4958,6 +4992,7 @@ address	name	status	signature	reimpl	notes
 0x009651F0	CSimpleEditBox_ClearFocus	understood	void __thiscall(CSimpleEditBox* this, bool runScript)	ow::ui::FrameScript::setFocus	T-0361: only when this box has the focus (0x00DCE474): cleared, OnEditFocusLost (+0x3C8) when runScript; Script_ClearFocus passes 1
 0x009655C0	CSimpleEditBox_OnFrameShow	reimpl	void __thiscall(CSimpleEditBox* this)	ow::ui visibilityChanged	T-0361: vtable 0x00A9FD20 +0x70; CSimpleFrame's 0x004902D0, then SetFocus when nothing has the focus and autoFocus (+0x2A0 & 1); T-0288: reimplemented
 0x009655F0	CSimpleEditBox_OnFrameHide	reimpl	void __thiscall(CSimpleEditBox* this)	ow::ui::visibilityChanged	T-0361: vtable 0x00A9FD20 +0x74; CSimpleFrame's 0x00490300 (OnHide, children), then the focus cleared with OnEditFocusLost when this box has it
+0x00965960	CSimpleEditBox_InsertTyped	named			src/ui/src/edit_keys.cpp; cited by src/ui/src/input.cpp; named from src/ui/src/edit_keys.cpp:235
 0x00965CE0	CSimpleEditBox_TypeChar	understood	void __thiscall(CSimpleEditBox*, uint codepoint)	ow::ui::InputRouter::paste	tab -> 4 spaces, other controls dropped (\n kept multi-line), | -> ||, else inserted as typed (T-0395)
 0x00965ED0	CSimpleEditBox_Paste	understood	void __cdecl()	ow::ui::InputRouter::paste	OS clipboard (0x00872280) a character at a time into 0x00965CE0 (T-0395)
 0x00965F20	CSimpleEditBox_SetMultiLine	understood	void __thiscall(CSimpleEditBox* this, int on)		flag 2 at +0x2A0, then the font string's wrap/justify flags and line height (T-0392)
