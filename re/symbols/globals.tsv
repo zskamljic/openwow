@@ -7,14 +7,17 @@ address	name	status	type	notes
 0x009E2F28	CatmullRomSpline_vftable	understood	void*[]	ship-path spline: 1 ComputeLengths, 6 Evaluate, 7 SetPoints (T-0355)
 0x009E3004	kParticleSubstepSeconds	understood	float	0.1: the emitter update loop splits frame time into sub-steps of at most this (0x0097ACB0, docs/re/particles.md "Update")
 0x009E30E0	vtable_type_info	named	void*[]	vftable for .?AVtype_info@@, COL 0x00aaeff4; 1 virtual functions
+0x009E418C	kZero	named	float	0.0: the x term of the detail doodad terrain basis (0x007B1B50); cited by src/world/src/detail.cpp; named from src/world/src/detail.cpp:329
 0x009E8258	NetConnection::vftable	understood	void*[0x1F]	the realm/auth connection's vtable, installed by RealmConnection_ctor (0x004650E0). Slot +0x3C (address 0x009E8294) is NetClient_SendAuthSession (0x00464830), called by NetClient_OnConnected (0x00464350); +0x3D is NetClient_OnConnected itself; +0x38 is NetClient::HandleData (0x00632460); +0x14 is the realm-list callback used by RealmConnection_SMSG_REALM_LIST. docs/re/network.md
 0x009E8CD0	kParticleMinScale	understood	float	0x38d1b717 = 1e-4: the floor on the per-region scale variation (docs/re/particles.md "Drawing": max(0.0001, 1 + randSigned·scaleVariation)); our kMinScale in particles.cpp
 0x009E8CE4	kSplinePackedScale	understood	float	0.25: unit of the packed spline offsets (Spline_UnpackOffset)
 0x009E8CF8	kSkyShapeA	understood	float	6.0 - the '6' in the sun elevation shape 1-(6-4s)*s*s (Sky_UpdateSunMoonPosition)
 0x009E8D2C	kSkyShapeB	understood	float	4.0 - the '4' in the sun elevation shape 1-(6-4s)*s*s
+0x009E9EE4	kHeightFraction	named	float	0.75: a missile's height fraction without a destination attachment (0x006FF6D0) and the swim start depth (0x00730D10, the stop is 0x00A3F854); cited by src/app/spell_missiles.cpp, src/world/src/player.cpp; named from src/app/spell_missiles.cpp:32
 0x009EA27C	kAngleEpsilon	understood	float	2^-22: Math_AngleTo's near-zero test
 0x009EA83C	kLayoutPointsLeft	named	uint32_t[]	docs/re/ui.md; cited by src/ui/src/layout.cpp
 0x009EA874	kLayoutPointsRight	named	uint32_t[]	docs/re/ui.md; cited by src/ui/src/layout.cpp
+0x009EA8FC	kFloatMax	named	float	FLT_MAX: the zfill prepass batch's sort key (0x0081EF30's order) and FollowUnit's best-score start; cited by src/world/src/m2.cpp, src/ui/src/unit_world.cpp; named from src/world/src/m2.cpp:2192
 0x009EAD78	kByteToUnit	understood	float	0x3B80806E (0.00392156), a little under 1/255: colour bytes to 0..1 (UnitSelectionColor 0x0060DA00; T-0344)
 0x009ED23C	g_backdropDefaultEdgeSize	named	float	0.1 (normalised height): a backdrop's edge size without <EdgeSize>, 76.8 UI units
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
