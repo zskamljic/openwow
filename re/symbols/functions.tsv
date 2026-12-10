@@ -3302,7 +3302,7 @@ address	name	status	signature	reimpl	notes
 0x006204E0	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ad2ae0
 0x006205C0	Script_SetTotem	named	void __cdecl(void* L)		Lua registration entry "SetTotem"; table 0x00ad2ae0
 0x00621070	TooltipContent_setUnit	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp; named from src/ui/src/tooltip_content.cpp:897
-0x006238A0	FUN_006238a0	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp
+0x006238A0	TooltipContent_SpellBuilder	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp; named from src/ui/src/tooltip_content.cpp:92
 0x00625470	Script_SetPetAction	named	void __cdecl(void* L)		Lua registration entry "SetPetAction"; table 0x00ad2ae0
 0x00625630	Script_SetShapeshift	named	void __cdecl(void* L)		Lua registration entry "SetShapeshift"; table 0x00ad2ae0
 0x006257C0	Script_SetPossession	named	void __cdecl(void* L)		Lua registration entry "SetPossession"; table 0x00ad2ae0
