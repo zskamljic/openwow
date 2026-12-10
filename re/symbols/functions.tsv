@@ -3318,7 +3318,7 @@ address	name	status	signature	reimpl	notes
 0x00626440	Script_SetQuestLogRewardSpell	named	void __cdecl(void* L)		Lua registration entry "SetQuestLogRewardSpell"; table 0x00ad2ae0
 0x006264D0	Script_SetEquipmentSet	named	void __cdecl(void* L)		Lua registration entry "SetEquipmentSet"; table 0x00ad2ae0
 0x00626560	Script_SetFrameStack	named	void __cdecl(void* L)		Lua registration entry "SetFrameStack"; table 0x00ad2ae0
-0x006277F0	FUN_006277f0	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp
+0x006277F0	TooltipContent_ItemBuilder	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp; named from src/ui/src/tooltip_content.cpp:354
 0x0062DAE0	Script_SetHyperlink	named	void __cdecl(void* L)		Lua registration entry "SetHyperlink"; table 0x00ad2ae0
 0x0062E050	Script_SetInventoryItem	named	void __cdecl(void* L)		Lua registration entry "SetInventoryItem"; table 0x00ad2ae0
 0x0062E520	Script_SetLootItem	named	void __cdecl(void* L)		Lua registration entry "SetLootItem"; table 0x00ad2ae0
