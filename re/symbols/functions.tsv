@@ -89,7 +89,7 @@ address	name	status	signature	reimpl	notes
 0x0048B2D0	CLayoutFrame_LoadXML	understood	void __thiscall(CLayoutFrame* this, XMLNode* node, CStatus* status)	ow::ui::FrameXmlLoader::loadLayout	<Size>, setAllPoints (only without <Anchors>), <Anchors>; docs/re/ui.md Layout
 0x0048B540	CSimpleFrame_ResolveParentName	reimpl	void __thiscall(void* this, const char* name, char* out, uint outSize)	ow::ui::resolveParentName	a name starting with "$parent" (case-insensitive, 7 chars) gets the nearest named ancestor's name (walks vtable+0x14 GetParent, vtable+4 GetName) in place of the prefix, or "" when none is named. docs/re/ui.md
 0x0048BC70	Script_GetFieldSize	named	void __cdecl(void* L)		Lua registration entry "GetFieldSize"; table 0x00ac1118
-0x0048BD20	CRibbonEmitter_PackColor	named			docs/re/ui.md; cited by src/ui/src/frame_methods.cpp; named from src/world/include/ow/world/ribbons.hpp:42
+0x0048BD20	Color_FloatToByte	named			docs/re/ui.md; cited by src/ui/src/frame_methods.cpp; named from src/world/include/ow/world/ribbons.hpp:42; renamed T-0669 from src/world/include/ow/world/ribbons.hpp:42
 0x0048BDE0	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1028
 0x0048BE30	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1028
 0x0048BEE0	Script_GetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "GetDrawLayer"; table 0x00ac1028
@@ -4668,7 +4668,7 @@ address	name	status	signature	reimpl	notes
 0x00815740	XML_ReadDimension	understood	bool __cdecl(XMLNode* node, float* x, float* y, CStatus* status)	ow::ui::FrameXmlLoader (readDimension)	x=/y= or an AbsDimension/RelDimension child; without a child "found" only with y=
 0x00815F40	CSimpleTexture_CreateFromXML	named	CSimpleTexture* __cdecl(XMLNode* node, CSimpleFrame* frame, CStatus* status)	ow::ui::FrameXmlLoader::loadRegion	Creates, loads, then CSimpleTexture_PostLoadXML
 0x00815FA0	CSimpleFontString_CreateFromXML	named	CSimpleFontString* __cdecl(XMLNode* node, CSimpleFrame* frame, CStatus* status)	ow::ui::FrameXmlLoader::loadRegion	Creates, loads, then CSimpleFontString_PostLoadXML
-0x00816830	Ui_OnEvent	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp; named from src/ui/src/frame_script.cpp:47
+0x00816830	CScriptObject_OnEvent	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp; named from src/ui/src/frame_script.cpp:47; renamed T-0669 from src/ui/src/frame_script.cpp:47
 0x008168D0	Script_setglobal	reimpl	void __cdecl(void* L)	ow::ui::setglobal	Lua registration entry "setglobal"; table 0x00a443a8
 0x00816910	Script_getglobal	reimpl	void __cdecl(void* L)	ow::ui::getglobal	Lua registration entry "getglobal"; table 0x00a443a8
 0x00816960	Script_strtrim	reimpl	void __cdecl(void* L)	ow_strtrim	Lua registration entry "strtrim"; table 0x00a443a8; implemented in third_party/lua51/src/ow_strlib.c (T-0040)
@@ -4702,9 +4702,9 @@ address	name	status	signature	reimpl	notes
 0x00818C40	FrameScript_LoadSavedVariables	reimpl	int __cdecl(const char* path, LoadLog* log)	ow::ui::Interface::loadSavedVariables	chunk "@path" with a fresh table as env, taint "SavedVariables"; string keys raw-set into _G (T-0577, docs/re/addons.md)
 0x00818E50	FrameScript_RunBuffer	reimpl	int __cdecl(const char* code, uint size, const char* chunkName, void* log, const char* addon)	ow::ui::ScriptVm::run	luaL_loadbuffer + pcall with the securecall error handler; compile and run errors go to the load log at level 2; addon files get (name, table) as varargs. docs/re/ui.md
 0x00818F60	FrameScript_RunFile	reimpl	int __cdecl(const char* path, const char* addon, void* md5, void* log)	ow::ui::FrameXmlLoader::runLua	collapses \..\, chunk name "@%s" (0x00A44880), "Error loading %s" (level 2) when unreadable. docs/re/ui.md
-0x008190C0	Minimap_GetFaction	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.cpp; named from src/app/minimap_tracked.cpp:47
+0x008190C0	FrameScript_CompileHandler	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.cpp; named from src/app/minimap_tracked.cpp:47; renamed T-0669 from src/ui/src/frame_script.cpp:1078
 0x00819210	FrameScript_Execute	named	void __cdecl(const char* code, const char* chunkName, int taint)		luaL_loadbuffer(0x0084F860)+lua_pcall(0x0084EC50) on lua_State 0x00D3F78C; used by RunScript. Called by hook command channel
-0x00819880	g_ScriptObject	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp, src/ui/include/ow/ui/widget.hpp, src/ui/src/frame_xml.cpp; named from src/ui/src/frame_xml.cpp:402
+0x00819880	CScriptObject_Bind	named			docs/re/ui.md; cited by src/ui/include/ow/ui/frame_script.hpp, src/ui/include/ow/ui/widget.hpp, src/ui/src/frame_xml.cpp; named from src/ui/src/frame_xml.cpp:402; renamed T-0669 from src/ui/src/frame_xml.cpp:402
 0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8; release returns no value (debug flag 0x00D3F79C off); openwow answers an empty string so Blizzard_DebugTools.lua:432's %s does not error (T-0362)
 0x00819EA0	FrameScript_RunScript	reimpl	void __cdecl(int ref, CScriptObject* object, int nargs, int taint, void* event)	ow::ui::FrameScript::run	saves/sets globals this, event, arg1..argN (names built in the static buffer 0x00AF57F4, "arg" + digits, VsnprintfBuf past 9), pcall with the securecall error handler, restores them in reverse. docs/re/ui.md "Running a handler"
 0x0081B530	FrameScript_SignalEvent	named	void __cdecl(int eventId, const char* format, ...)		fires event id (name from 0x00C24EB0) with printf-style args via 0x0081AC90; 0x9D PLAYER_TARGET_CHANGED, 0x9E PLAYER_FOCUS_CHANGED (T-0327)

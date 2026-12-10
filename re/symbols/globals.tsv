@@ -24,7 +24,7 @@ address	name	status	type	notes
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)
 0x009F1968	kOneHundredth	understood	float	0.01: ScreenEffect type 3 int2 to desaturation (0x007E9010, T-0411)
 0x009F23D4	kSpellMissileString	named	char[]	docs/re/spell-rules.md; cited by src/app/spell_missiles.cpp
-0x009F281C	kMaxRadius	named	void*	docs/re/README.md; cited by src/world/src/unit_motion.cpp; named from src/world/src/unit_motion.cpp:166
+0x009F281C	kTwenty	named	void*	docs/re/README.md; cited by src/world/src/unit_motion.cpp; named from src/world/src/unit_motion.cpp:166; renamed T-0669 from src/app/spell_rules.cpp:1165
 0x009F6A00	g_itemRegionLayers	understood	int[10][10]	layer of each component slot's texture per body region, -1 none (CCharacterComponent_RegionItemLayer). docs/re/character.md#equipment
 0x009F9878	kLightingString	named	char[]	docs/re/lighting.md; cited by src/world/include/ow/world/lighting.hpp
 0x009FA558	g_chatTypeDefaults	understood	ChatTypeInfo[62]	0x4C each: name (0x40), r g b bytes, +0x44 version, +0x48 colorNameByClass; ow::ui chat.cpp kTypeDefaults (T-0329)
