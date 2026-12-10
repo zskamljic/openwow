@@ -71,3 +71,4 @@ orig-address	src/world/src/player.cpp	9
 orig-address	src/world/src/scene_collision.cpp	2
 orig-address	src/world/src/wmo_minimap.cpp	2
 orig-address	src/world/src/world.cpp	1
+symbol-default-name	re/symbols/functions.tsv	1
