@@ -32,7 +32,7 @@ UNIT_FIELD_BYTES_1 byte 2 bit 0x2.
 
 1. Not selectable (`0x0071A390`: UNIT_FIELD_FLAGS 0x2000000, unless it is the pet we created) -> none. While the UI
    shows (`0x00AC80A8`), a unit with a nameplate (+0xC38) has none.
-2. Ourselves (or the unit we move, `0x0071FFC0`) -> bit 0x1. The target (`g_targetGuid`) -> always. The unit under
+2. Ourselves (or the unit we move, `CGUnit_C_ShowsName @ 0x0071FFC0`) -> bit 0x1. The target (`g_targetGuid`) -> always. The unit under
    the mouse is **not** special.
 3. A player: `me` friend of it (`0x00729B30`: not the same, neither charmed, the same FactionTemplate group or one
    unknown, and `me` cannot attack it) -> 0x80; else 0x10 and not creeping.

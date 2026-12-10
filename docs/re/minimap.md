@@ -84,7 +84,7 @@ Nothing without the mask (0x00BEBA30), without a rect (frame +0x60 bit 0x100) or
 
 The CVar at `0x00BD093C+0x30` is read by the draw, not only at world load. With it set, 0x00581E80 rotates the view
 about the camera position: translate by the camera, `Matrix_RotationAxisAngle((0,0,1), -facing)` (0x004C3460), and
-translate back. The same matrix (0x004C2300, a 4x4 point transform) is applied to the POI (0x00581E80), party
+translate back. The same matrix (`C44Matrix_TransformPointRowVector @ 0x004C2300`, a 4x4 point transform) is applied to the POI (0x00581E80), party
 (0x0057FF70) and tracked (0x00580380) blips before they are placed in the view; the tile quads are world geometry,
 so the matrix turns them too. 0x004C3290 writes m0=cos, m1=sin, m4=-sin, m5=cos, i.e. a standard z rotation -facing.
 With our square's world->view mapping x = -world.y, y = -world.x this is `(dx*cos(f) - dy*sin(f),
@@ -167,7 +167,7 @@ lines starting `dir:` are skipped; otherwise the name up to the tab is the key (
 
 - `CGMinimapFrame_DrawPartyRaidBlips` **0x0057FF70** walks two arrays at 0x00BF809C / 0x00BF80AC (count at the
   address, blip pointer at +4). Each record is 0x28 bytes; x/y at +8/+0xC (indoor coordinates are transformed through
-  0x004C2300 first) and the icon cell at +0x1C. It builds a world-space quad from the four corner offsets at
+  C44Matrix_TransformPointRowVector @ 0x004C2300 first) and the icon cell at +0x1C. It builds a world-space quad from the four corner offsets at
   0x00BF7FC8 (+/- a half blip size, scaled by frame+0x7C), then appends that cell's eight UV floats.
 - 0x0057FF70 walks two arrays: the 5-record party array at 0x00BF80AC/0x00BF80B0 (source 0x00BF8208) uses
   `cell = icon - 1`; the 40-record raid array at 0x00BF809C/0x00BF80A0 (source 0x00BF8398) uses
@@ -368,7 +368,7 @@ centre (40 UI units, offset 1.449) after the tiles, tinted by the item's alpha. 
 (tests/ui_minimap_test.cpp). `main.cpp` fills `MinimapView::blips` from the session's online party members, skipping
 the local player; the class byte comes from `UNIT_FIELD_BYTES_0` byte 1 (0x0017). `MinimapMap::paint` draws the
 cell UVs from `Interface\Minimap\PartyRaidBlips` after the tiles and before the arrow, clipped to the map square.
-Only outdoor positions are used: the client transforms indoor coordinates at 0x004C2300, which we do not do yet.
+Only outdoor positions are used: the client transforms indoor coordinates at C44Matrix_TransformPointRowVector @ 0x004C2300, which we do not do yet.
 
 ### POI and tracked blips (T-0492, draw paths)
 

@@ -410,7 +410,7 @@ CharacterLibrary::creature(std::uint32_t displayId, const Equipment& virtualWeap
             .hairColor = byte(CreatureDisplayInfoExtra::kHairColorId),
             .facialHair = byte(CreatureDisplayInfoExtra::kFacialHairId),
         };
-        // orig: CGUnit_C_ApplyCreatureDisplayItems (0x00730100, loop 0x00730207..0x00730232; identical loop in
+        // orig: CGUnit_C_ApplyCreatureDisplayItems @ 0x00730100 (loop from 0x00730207; identical loop in
         // 0x00730290 at 0x007303F6..0x00730422). Reads CreatureDisplayInfoExtra +0x20 + 4*i for i = 0..10 (head,
         // shoulder, shirt, chest, belt, legs, feet, wrist, hands, tabard, cape) and applies each nonzero id
         // through CCharacterComponent_SetItemByDisplay(i, id, 0) (0x004F2830 -> 0x004F2640).

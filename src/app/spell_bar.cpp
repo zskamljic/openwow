@@ -769,11 +769,12 @@ std::optional<CastTarget> SpellBar::castTarget(const client::Session& session, c
 }
 
 // orig: 0x00802F80 for the player. Nothing while charmed; a summon whose creature is the crit dismisses it
-// (CMSG_DISMISS_CRITTER). A spell with an aura effect (0x007FDF20 -> 0x0076BE10: 6, 35, 65, 119, 128, 129, 143)
-// then cancels one of the player's auras with CMSG_CANCEL_AURA (0x136, u32 spell). While mounted the client picks
-// another MOUNTED aura with the same creature when there is one. For a form on the forms bar, tainted Lua code is
-// refused (the Script_taintCurrent branch); the local form reset 0x00721CF0 is not modelled - the server's aura
-// update clears the form. The vehicle and far-sight branches are not modelled (no companion has those effects).
+// (CMSG_DISMISS_CRITTER). A spell with an aura effect (0x007FDF20 -> Spell_IsAuraEffectWithoutEffect27 @ 0x0076BE10: 6,
+// 35, 65, 119, 128, 129, 143) then cancels one of the player's auras with CMSG_CANCEL_AURA (0x136, u32 spell). While
+// mounted the client picks another MOUNTED aura with the same creature when there is one. For a form on the forms bar,
+// tainted Lua code is refused (the Script_taintCurrent branch); the local form reset 0x00721CF0 is not modelled - the
+// server's aura update clears the form. The vehicle and far-sight branches are not modelled (no companion has those
+// effects).
 void SpellBar::turnSpellOff(client::Session& session, std::uint32_t spellId, int slot, bool tainted) {
     (void)slot; // the client uses it only for the vehicle branch, which is not modelled
     const SpellInfo* info = m_book.find(spellId);

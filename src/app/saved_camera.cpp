@@ -23,7 +23,7 @@ void applySavedCamera(const core::CVarRegistry& cvars, world::PlayerController& 
 }
 
 void saveCamera(core::CVarRegistry& cvars, const world::PlayerController& player) {
-    // orig: VsnprintfBuf("%f") into ConsoleVar_ApplyValue: the wanted distance (+0x1E8) and pitch (+0x230) x 180/pi.
+    // orig: VsnprintfBuf("%f") into ConsoleVar_ApplyFloat: the wanted distance (+0x1E8) and pitch (+0x230) x 180/pi.
     cvars.set("cameraSavedDistance", std::format("{:f}", player.cameraDistance()));
     cvars.set("cameraSavedPitch", std::format("{:f}", -player.cameraPitch() * 180.0f / std::numbers::pi_v<float>));
 }

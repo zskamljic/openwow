@@ -239,7 +239,7 @@ The saved view (T-0490): `cameraView` (account group, default 2) and `cameraSave
 `0x00AD1BA8`. `GameUi::framesReady` waits for account-data types 0 and 1 like the client's `VARIABLES_LOADED`
 (`0x00518BF0`), loads their `SET` lines into the CVars and calls `app::applySavedCamera` before entering the
 world. Leaving it calls `app::saveCamera`: the wanted distance (`+0x1E8`) and pitch (`+0x230`, degrees, with our
-opposite sign) are formatted with `%f` through `ConsoleVar_ApplyValue` (`0x005FF320`), then the changed cache is
+opposite sign) are formatted with `%f` through `ConsoleVar_ApplyFloat` (`0x005FF320`), then the changed cache is
 uploaded (`docs/protocol/account-data.md`). Verified live on Owshield: the original had `+0x118 = 5.55` and
 `+0x120 = 0.17453292` rad (10 degrees down); ours applied 5.55 / -0.174533 rad. Regression:
 `tests/config_cache_test.cpp`.

@@ -73,7 +73,7 @@ ORs 0x70 back in. With the priority mask's 0x20 it chooses:
    0/4/7/11/13/14/15/20 26 Ready1H, 1/5/8/12 27 Ready2H (26 while the off hand holds any item), 6/10/17 28 Ready2HL,
    anything else 25 ReadyUnarmed. Mapped like every animation, so a model without them stands in Stand.
 
-The attack target is set by SMSG_ATTACKSTART on the attacker (`GameUI_SetTarget 0x00754FF0`, a thiscall on the unit)
+The attack target is set by SMSG_ATTACKSTART on the attacker (`CGUnit_C_SetAttackTarget 0x00754FF0`, a thiscall on the unit)
 and, for us, by `ClientServices_SendAttackSwing 0x006E2610` as CMSG_ATTACKSWING goes out (then RefreshAnimation, so
 we stand ready at once). SMSG_ATTACKSTOP clears it (`0x00756770`); SMSG_ATTACKERSTATEUPDATE does not set it.
 

@@ -38,7 +38,7 @@ void drawBlips(ui::Draw2d& draw, ui::ImageId image, const ui::Rect& pixels, floa
         }
         glm::vec2 at = ui::minimapBlipPosition(center, blip.world, radius);
         // The blip passes of 0x00581E80, 0x0057FF70 and 0x00580380 put the blip through the view matrix when
-        // rotateMinimap is set (0x004C2300 with the rotated camera).
+        // rotateMinimap is set (C44Matrix_TransformPointRowVector @ 0x004C2300 with the rotated camera).
         if (rotate) {
             at = ui::minimapRotatePoint(at, facing);
         }

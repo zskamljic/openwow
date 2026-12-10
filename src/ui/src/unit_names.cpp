@@ -287,7 +287,7 @@ bool unitShowsName(const GameWorld& world, const object::Object& unit, std::uint
     if (!object::isUnit(unit) || !selectable(world, unit) || nameplate) {
         return false;
     }
-    // 0x0071FFC0: ourselves (or the unit we move, which openwow does not separate from us).
+    // CGUnit_C_ShowsName @ 0x0071FFC0: ourselves (or the unit we move, which openwow does not separate from us).
     if (unit.guid() == world.player()) {
         return has(mask, unitname::kOwn);
     }

@@ -20,7 +20,7 @@ class World;
 
 namespace ow::app {
 
-// AnimationData.dbc 91 "Mount": the rider's animation (orig: the unit's +0xB7C, 0x5B from CGUnit_C_Ctor 0x0073FA32
+// AnimationData.dbc 91 "Mount": the rider's animation (orig: the unit's +0xB7C, 0x5B from CGUnit_C_Ctor @ 0x0073F660
 // and CGUnit_C_OnAuraRemoved 0x0071E9F4; an aura's own one from CGUnit_C_OnAuraApplied 0x00724ACF is not read yet).
 inline constexpr std::uint16_t kRiderAnimation = 91;
 // The name attachments (orig: CGUnit_C_GetNamePosition 0x0071FEF0 on the unit's own model, +0xB4): 0x1D while it

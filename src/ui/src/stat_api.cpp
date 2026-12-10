@@ -1038,9 +1038,9 @@ SkillContext skillContext(lua_State* L) {
     return {.lines = env.skillLines, .world = world, .player = player, .tables = tables};
 }
 
-/// The weapon-skill ratings GetSkillLineInfo adds to a skill (orig: 0x005CE015): for the first of the main hand,
-/// off hand and ranged weapons whose weapon skill (0x006D6660) is `skill`, the whole points of the common rating
-/// plus that hand's.
+/// The weapon-skill ratings GetSkillLineInfo adds to a skill (orig: Script_GetSkillLineInfo @ 0x005CDE20): for the
+/// first of the main hand, off hand and ranged weapons whose weapon skill (0x006D6660) is `skill`, the whole points of
+/// the common rating plus that hand's.
 int skillRatingPoints(lua_State* L, const object::Object& player, std::uint32_t skill) {
     const auto* world = lua::worldOf(L);
     constexpr std::array<int, 3> kHandRatings{kRatingMainHandSkill, kRatingOffHandSkill, kRatingRangedSkill};

@@ -24,7 +24,7 @@ one:
 `CGUnit_C_PlayAnimation` (`0x007385C0`) with a mount (`+0x98C` set): the mount plays the chosen animation, mapped
 through AnimationData's fallback chain against the mount model (`0x007176F0`); the rider plays `+0xB7C` mapped against
 its own model whenever its current animation's BehaviorID (`0x007176B0`) differs. `+0xB7C` is 91 ("Mount") from the
-constructor (`0x0073FA32`) and on aura removal (`0x0071E9F4`); an aura can set another (`0x00724ACF`, not read yet).
+constructor (`CGUnit_C_Ctor @ 0x0073F660`) and on aura removal (`0x0071E9F4`); an aura can set another (`0x00724ACF`, not read yet).
 
 ## Animation fallback (T-0529)
 

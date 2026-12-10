@@ -39,7 +39,7 @@ slots each frame and rebuilds on a difference; `fireListEvents` in `game_ui.cpp`
 | Lua | Address | What |
 |---|---|---|
 | GetNumSkillLines | `0x005CD1B0` | the visible count |
-| GetSkillLineInfo(i) | `0x005CDE20` | a header: name, 1, expanded, then 0s and nils (12 values); a line: name, nil, nil, rank, pending points, modifier, max, abandonable (SkillLine flags 0x20 with a step), stepCost, rankCost, minLevel, costType, description (13); past the list: 13 nils/0s. The modifier is the temporary bonus plus the weapon ratings (`0x005CE015`: the first weapon slot whose skill matches, common rating + that hand's) |
+| GetSkillLineInfo(i) | `0x005CDE20` | a header: name, 1, expanded, then 0s and nils (12 values); a line: name, nil, nil, rank, pending points, modifier, max, abandonable (SkillLine flags 0x20 with a step), stepCost, rankCost, minLevel, costType, description (13); past the list: 13 nils/0s. The modifier is the temporary bonus plus the weapon ratings (`Script_GetSkillLineInfo @ 0x005CDE20`: the first weapon slot whose skill matches, common rating + that hand's) |
 | Collapse/ExpandSkillHeader(i) | `0x005CE3A0` / `0x005CE400` -> `0x005CD760` / `0x005CD7C0` | the line's category bit; i < 1: every bit |
 | Set/GetSelectedSkill | `0x005CD860` / `0x005CD8F0` (`0x005CD360`) | the line's skill id; Get answers its visible index + 1, 0 when hidden |
 | AbandonSkill(i) | `0x005CE2C0` | CMSG_UNLEARN_SKILL with the line's skill (0 for a header: the client sends it) |

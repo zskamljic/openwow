@@ -478,8 +478,8 @@ int unitSelectionColor(lua_State* L) {
     }
     return 4;
 }
-// SetPortraitTexture(texture, "unit") (orig: 0x006113E0): the client clears the texture first (0x006115BA),
-// then renders the unit's model head into a 64x64 texture (0x00619580) or picks a pre-rendered one:
+// SetPortraitTexture(texture, "unit") (orig: Script_SetPortraitTexture @ 0x006113E0): the client clears the texture
+// first, then renders the unit's model head into a 64x64 texture (0x00619580) or picks a pre-rendered one:
 // `Interface\CharacterFrame\TemporaryPortrait-<sex>-<race>` for a cached player (0x00618180),
 // `...-Pet` / `...-Vehicle-Organic` / `...-Vehicle-Mechanical` for a group member (0x00618230).
 // We have no render-to-texture, so the host draws the model in the Texture's own rectangle; the

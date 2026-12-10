@@ -94,8 +94,8 @@ Humanoid NPCs have `extendedDisplayInfo` → CreatureDisplayInfoExtra:
 ### NPC item displays (T-0077)
 `CGUnit_C_ResolveDisplay` (0x0072D940) looks up `CreatureDisplayInfo +0xC` and stores the resulting
 CreatureDisplayInfoExtra record on the unit at `+0x96C`. When that unit has a character component at
-`+0xB4C` and no player visible-item path, `FUN_00730100` loops from **0x00730207** (head **0x00730210**,
-call **0x00730227**, `CMP EDI,0x4C` at 0x00730232):
+`+0xB4C` and no player visible-item path, `CGUnit_C_ApplyCreatureDisplayItems @ 0x00730100` loops from **0x00730207** (head **0x00730210**,
+call **0x00730227**):
 
 ```
 uVar3 = 0x20; i = 0;

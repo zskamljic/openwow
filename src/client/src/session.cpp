@@ -1465,8 +1465,8 @@ void Session::attack(std::uint64_t target) {
     if (standState() != 0) {
         requestStandState(0);
     }
-    // ... and makes the target ours at once (GameUI_SetTarget 0x00754FF0 on our unit: +0xA20), before SMSG_ATTACKSTART:
-    // its RefreshAnimation then stands us ready (CGUnit_C_EmoteStateAnimation 0x0071E0D0).
+    // ... and makes the target ours at once (CGUnit_C_SetAttackTarget 0x00754FF0 on our unit: +0xA20), before
+    // SMSG_ATTACKSTART: its RefreshAnimation then stands us ready (CGUnit_C_EmoteStateAnimation 0x0071E0D0).
     m_attacks.insert_or_assign(playerGuid(), target);
     send(opcode::CMSG_ATTACKSWING, net::buildAttackSwing(target));
     ++m_attackSwingsSent;

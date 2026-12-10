@@ -19,6 +19,7 @@ address	name	status	type	notes
 0x009EA874	kLayoutPointsRight	named	uint32_t[]	docs/re/ui.md; cited by src/ui/src/layout.cpp
 0x009EA8FC	kFloatMax	named	float	FLT_MAX: the zfill prepass batch's sort key (0x0081EF30's order) and FollowUnit's best-score start; cited by src/world/src/m2.cpp, src/ui/src/unit_world.cpp; named from src/world/src/m2.cpp:2192
 0x009EAD78	kByteToUnit	understood	float	0x3B80806E (0.00392156), a little under 1/255: colour bytes to 0..1 (UnitSelectionColor 0x0060DA00; T-0344)
+0x009EB7EC	UI_InheritsDelimiters	named	?	docs/re/ui.md; cited by src/ui/src/frame_xml.cpp
 0x009ED23C	g_backdropDefaultEdgeSize	named	float	0.1 (normalised height): a backdrop's edge size without <EdgeSize>, 76.8 UI units
 0x009F1224	kCameraPullInMin	understood	float	2^-20: Camera_Collide runs the view ray only while distance - near is above it, and the frustum pull-in while the distance is
 0x009F1700	g_randomTable	understood	uint32_t[61]	CRandom table; read at runtime from the user's Wow.exe by ow::core::loadRandomTable (never shipped)

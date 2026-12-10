@@ -46,7 +46,7 @@ with the same EffectMiscValue[0]. Ours: `app::companionOn` + `app::spellOn`.
 
 Turning one off (`0x00802F80`, the player's part): nothing while charmed (UNIT_FIELD_CHARMEDBY); a SUMMON effect whose
 creature is the critter's entry (slot 5 as above) sends CMSG_DISMISS_CRITTER (0x48D, u64 the critter). A spell with an
-aura effect (`0x007FDF20` -> `0x0076BE10`: 6, 35, 65, 119, 128, 129, 143): while mounted
+aura effect (`0x007FDF20` -> `Spell_IsAuraEffectWithoutEffect27 @ 0x0076BE10`: 6, 35, 65, 119, 128, 129, 143): while mounted
 (UNIT_FIELD_MOUNTDISPLAYID) and applying MOUNTED, another of the player's auras whose spell applies MOUNTED[0] with
 the same creature is turned off instead; else the mount's model comes off at once (`0x00740450(0)`; ours: `Session::dismountLocally`, T-0517,
 docs/re/mounts.md); the forms and vehicle parts (no companion has them) and an AttributesEx 0x2000 case
