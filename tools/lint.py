@@ -328,6 +328,9 @@ STRUCTURAL_WHY = (
                          "registered last silently replaces the other; keep one (see T-0651)"),
     ("symbol-default-name", "a re/symbols row kept Ghidra's default name (FUN_/DAT_/..._ or a name with a space): "
                             "rename it to the real Subsystem_Verb_Noun (globals g_/k_ + the words, T-0665)"),
+    ("symbol-duplicate-name", "two re/symbols rows share a name: give each address its own (Class_Script_Method for "
+                              "the per-class Lua methods); a row for an address inside a function is not a second "
+                              "function (review T-0670)"),
 )
 kOpcodeHeader = "src/net/include/ow/net/opcodes.hpp"
 OPCODE_CONST = re.compile(r"^inline constexpr std::uint32_t (\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+);")
@@ -867,6 +870,25 @@ def symbol_default_name_findings() -> list[Finding]:
     return out
 
 
+def symbol_duplicate_name_findings() -> list[Finding]:
+    # Review T-0670: rows added for addresses cited in src/ (T-0658..T-0667) named a mid-function address after
+    # the function holding it, and one name sat on two unrelated functions. Every row after the first with a name
+    # already used in the same file is a finding.
+    out: list[Finding] = []
+    for path in sorted((ROOT / "re" / "symbols").glob("*.tsv")):
+        rel = path.relative_to(ROOT).as_posix()
+        seen: dict[str, str] = {}
+        for no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if no == 1 or not raw.startswith("0x") or "\t" not in raw:
+                continue
+            address, name = raw.split("\t", 2)[:2]
+            if name in seen:
+                out.append(Finding("symbol-duplicate-name", rel, no, f"{name} is also {seen[name]}"))
+            else:
+                seen[name] = address
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update-baseline", action="store_true")
@@ -877,7 +899,7 @@ def main() -> int:
     findings = [f for p in files for f in scan(p)] + symbol_tsv_findings() + undrained_queue_findings(files)
     findings += duplicate_body_findings(files) + doc_stale_symbol_findings(files) + duplicate_global_findings(files)
     findings += orig_address_findings(files)
-    findings += symbol_default_name_findings()
+    findings += symbol_default_name_findings() + symbol_duplicate_name_findings()
     if a.report:
         return report(findings)
     if a.update_baseline:

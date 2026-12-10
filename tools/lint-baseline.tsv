@@ -72,3 +72,4 @@ orig-address	src/world/src/scene_collision.cpp	2
 orig-address	src/world/src/wmo_minimap.cpp	2
 orig-address	src/world/src/world.cpp	1
 symbol-default-name	re/symbols/functions.tsv	1
+symbol-duplicate-name	re/symbols/functions.tsv	203
