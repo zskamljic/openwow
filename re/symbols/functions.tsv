@@ -90,26 +90,26 @@ address	name	status	signature	reimpl	notes
 0x0048B540	CSimpleFrame_ResolveParentName	reimpl	void __thiscall(void* this, const char* name, char* out, uint outSize)	ow::ui::resolveParentName	a name starting with "$parent" (case-insensitive, 7 chars) gets the nearest named ancestor's name (walks vtable+0x14 GetParent, vtable+4 GetName) in place of the prefix, or "" when none is named. docs/re/ui.md
 0x0048BC70	Script_GetFieldSize	named	void __cdecl(void* L)		Lua registration entry "GetFieldSize"; table 0x00ac1118
 0x0048BD20	Color_FloatToByte	named			docs/re/ui.md; cited by src/ui/src/frame_methods.cpp; named from src/world/include/ow/world/ribbons.hpp:42; renamed T-0669 from src/world/include/ow/world/ribbons.hpp:42
-0x0048BDE0	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1028
-0x0048BE30	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1028
-0x0048BEE0	Script_GetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "GetDrawLayer"; table 0x00ac1028
-0x0048BF30	Script_SetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "SetDrawLayer"; table 0x00ac1028
+0x0048BDE0	CSimpleTexture_Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048BE30	CSimpleTexture_Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048BEE0	CSimpleTexture_Script_GetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "GetDrawLayer"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048BF30	CSimpleTexture_Script_SetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "SetDrawLayer"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
 0x0048BFF0	Script_GetBlendMode	named	void __cdecl(void* L)		Lua registration entry "GetBlendMode"; table 0x00ac1028
 0x0048C040	Script_SetBlendMode	named	void __cdecl(void* L)		Lua registration entry "SetBlendMode"; table 0x00ac1028
 0x0048C0E0	Script_GetVertexColor	named	void __cdecl(void* L)		Lua registration entry "GetVertexColor"; table 0x00ac1028
-0x0048C1C0	Script_SetVertexColor	named	void __cdecl(void* L)		Lua registration entry "SetVertexColor"; table 0x00ac1028
+0x0048C1C0	CSimpleTexture_Script_SetVertexColor	named	void __cdecl(void* L)		Lua registration entry "SetVertexColor"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
 0x0048C240	Script_SetGradient	named	void __cdecl(void* L)		Lua registration entry "SetGradient"; table 0x00ac1028
 0x0048C310	Script_SetGradientAlpha	named	void __cdecl(void* L)		Lua registration entry "SetGradientAlpha"; table 0x00ac1028
-0x0048C3E0	Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1028
-0x0048C4C0	Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1028
-0x0048C530	Script_Show	named	void __cdecl(void* L)		Lua registration entry "Show"; table 0x00ac1028
-0x0048C570	Script_Hide	named	void __cdecl(void* L)		Lua registration entry "Hide"; table 0x00ac1028
-0x0048C5B0	Script_IsVisible	named	void __cdecl(void* L)		Lua registration entry "IsVisible"; table 0x00ac1028
-0x0048C610	Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1028
+0x0048C3E0	CSimpleTexture_Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048C4C0	CSimpleTexture_Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048C530	CSimpleTexture_Script_Show	named	void __cdecl(void* L)		Lua registration entry "Show"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048C570	CSimpleTexture_Script_Hide	named	void __cdecl(void* L)		Lua registration entry "Hide"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048C5B0	CSimpleTexture_Script_IsVisible	named	void __cdecl(void* L)		Lua registration entry "IsVisible"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
+0x0048C610	CSimpleTexture_Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
 0x0048C670	Script_GetTexture	named	void __cdecl(void* L)		Lua registration entry "GetTexture"; table 0x00ac1028
 0x0048C6F0	Script_SetTexture	named	void __cdecl(void* L)		Lua registration entry "SetTexture"; table 0x00ac1028
 0x0048C7F0	Script_GetTexCoord	named	void __cdecl(void* L)		Lua registration entry "GetTexCoord"; table 0x00ac1028. The eight values are UL, LL, UR, LR (T-0424; 0x0048E170's usage string).
-0x0048C860	Script_SetRotation	named	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00ac1028
+0x0048C860	CSimpleTexture_Script_SetRotation	named	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00ac1028; renamed T-0672 (method table 0x00ac1028)
 0x0048C9A0	Script_SetDesaturated	named	void __cdecl(void* L)		Lua registration entry "SetDesaturated"; table 0x00ac1028
 0x0048CA30	Script_IsDesaturated	named	void __cdecl(void* L)		Lua registration entry "IsDesaturated"; table 0x00ac1028
 0x0048CAA0	Script_SetNonBlocking	named	void __cdecl(void* L)		Lua registration entry "SetNonBlocking"; table 0x00ac1028
@@ -118,47 +118,47 @@ address	name	status	signature	reimpl	notes
 0x0048CBC0	Script_GetHorizTile	named	void __cdecl(void* L)		Lua registration entry "GetHorizTile"; table 0x00ac1028
 0x0048CC30	Script_SetVertTile	named	void __cdecl(void* L)		Lua registration entry "SetVertTile"; table 0x00ac1028
 0x0048CC90	Script_GetVertTile	named	void __cdecl(void* L)		Lua registration entry "GetVertTile"; table 0x00ac1028
-0x0048CD20	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1118
-0x0048CD70	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1118
-0x0048CE20	Script_GetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "GetDrawLayer"; table 0x00ac1118
-0x0048CE70	Script_SetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "SetDrawLayer"; table 0x00ac1118
-0x0048CF30	Script_SetVertexColor	named	void __cdecl(void* L)		Lua registration entry "SetVertexColor"; table 0x00ac1118
-0x0048CFC0	Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1118
-0x0048D030	Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1118
+0x0048CD20	CSimpleFontString_Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048CD70	CSimpleFontString_Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048CE20	CSimpleFontString_Script_GetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "GetDrawLayer"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048CE70	CSimpleFontString_Script_SetDrawLayer	named	void __cdecl(void* L)		Lua registration entry "SetDrawLayer"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048CF30	CSimpleFontString_Script_SetVertexColor	named	void __cdecl(void* L)		Lua registration entry "SetVertexColor"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048CFC0	CSimpleFontString_Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D030	CSimpleFontString_Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048D0F0	Script_SetAlphaGradient	reimpl	void __cdecl(void* L)	ow::ui setAlphaGradient (frame_methods.cpp)	Lua registration entry "SetAlphaGradient"; table 0x00ac1118. Stores start/length via 0x00482230; 1, or nil when 0x006C78F0 answers 2; answers measured on the original (docs/re/ui.md "SetAlphaGradient") (T-0473)
-0x0048D1C0	Script_Show	named	void __cdecl(void* L)		Lua registration entry "Show"; table 0x00ac1118
-0x0048D200	Script_Hide	named	void __cdecl(void* L)		Lua registration entry "Hide"; table 0x00ac1118
-0x0048D240	Script_IsVisible	named	void __cdecl(void* L)		Lua registration entry "IsVisible"; table 0x00ac1118
-0x0048D2A0	Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1118
-0x0048D300	Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00ac1118
+0x0048D1C0	CSimpleFontString_Script_Show	named	void __cdecl(void* L)		Lua registration entry "Show"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D200	CSimpleFontString_Script_Hide	named	void __cdecl(void* L)		Lua registration entry "Hide"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D240	CSimpleFontString_Script_IsVisible	named	void __cdecl(void* L)		Lua registration entry "IsVisible"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D2A0	CSimpleFontString_Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D300	CSimpleFontString_Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048D380	Script_FontString_SetFontObject	reimpl	int __cdecl(lua_State* L)	ow::ui (setFontObject)	font or "font" or nil; "Couldn't find font named %s", "Wrong object type, expected font", "Can't create a font object loop"
 0x0048D510	Script_FontString_GetFont	reimpl	int __cdecl(lua_State* L)	ow::ui (getFont)	file, height, flags
 0x0048D5B0	Script_FontString_SetFont	reimpl	int __cdecl(lua_State* L)	ow::ui (setFont)	file, height, flags
-0x0048D730	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00ac1118
-0x0048D780	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ac1118
-0x0048D800	Script_SetFormattedText	named	void __cdecl(void* L)		Lua registration entry "SetFormattedText"; table 0x00ac1118
-0x0048D890	Script_GetTextColor	reimpl	void __cdecl(void* L)	ow::ui (pushColor)	Lua registration entry "GetTextColor"; table 0x00ac1118 FUN_004A3CA0 multiplies each packed colour byte by _kByteToUnit (float32 0x3B80806E @0x009EAD78), not 1/255; T-0508.
-0x0048D970	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00ac1118
-0x0048D9E0	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00ac1118
-0x0048DAB0	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00ac1118
-0x0048DB20	Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00ac1118
-0x0048DBB0	Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00ac1118
-0x0048DCA0	Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00ac1118
-0x0048DD00	Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00ac1118
+0x0048D730	CSimpleFontString_Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D780	CSimpleFontString_Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D800	CSimpleFontString_Script_SetFormattedText	named	void __cdecl(void* L)		Lua registration entry "SetFormattedText"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D890	CSimpleFontString_Script_GetTextColor	reimpl	void __cdecl(void* L)	ow::ui (pushColor)	Lua registration entry "GetTextColor"; table 0x00ac1118 FUN_004A3CA0 multiplies each packed colour byte by _kByteToUnit (float32 0x3B80806E @0x009EAD78), not 1/255; T-0508.; renamed T-0672 (method table 0x00ac1118)
+0x0048D970	CSimpleFontString_Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048D9E0	CSimpleFontString_Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048DAB0	CSimpleFontString_Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048DB20	CSimpleFontString_Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048DBB0	CSimpleFontString_Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048DCA0	CSimpleFontString_Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048DD00	CSimpleFontString_Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048DDB0	Script_SetTextHeight	named	void __cdecl(void* L)		Lua registration entry "SetTextHeight"; table 0x00ac1118
 0x0048DE90	Script_GetStringWidth	reimpl	int __cdecl(lua_State* L)	ow::ui (getStringWidth)	Lua registration entry "GetStringWidth"; table 0x00ac1118; CSimpleFontString_GetStringWidth
 0x0048DF00	Script_GetStringHeight	reimpl	int __cdecl(lua_State* L)	ow::ui (getStringHeight)	Lua registration entry "GetStringHeight"; table 0x00ac1118; CSimpleFontString_GetStringHeight
-0x0048DF70	Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00ac1118
-0x0048DFC0	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00ac1118
+0x0048DF70	CSimpleFontString_Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048DFC0	CSimpleFontString_Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048E010	Script_CanNonSpaceWrap	named	void __cdecl(void* L)		Lua registration entry "CanNonSpaceWrap"; table 0x00ac1118
 0x0048E080	Script_CanWordWrap	named	void __cdecl(void* L)		Lua registration entry "CanWordWrap"; table 0x00ac1118
-0x0048E0E0	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00ac1118
+0x0048E0E0	CSimpleFontString_Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048E170	Script_SetTexCoord	named	void __cdecl(void* L)		Lua registration entry "SetTexCoord"; table 0x00ac1028. Usage: SetTexCoord(minX, maxX, minY, maxY) or SetTexCoord(ULx, ULy, LLx, LLy, URx, URy, LRx, LRy) (T-0424).
-0x0048E360	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00ac1118
-0x0048E430	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00ac1118
+0x0048E360	CSimpleFontString_Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
+0x0048E430	CSimpleFontString_Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048E500	Script_SetNonSpaceWrap	named	void __cdecl(void* L)		Lua registration entry "SetNonSpaceWrap"; table 0x00ac1118
 0x0048E580	Script_SetWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetWordWrap"; table 0x00ac1118
-0x0048E600	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00ac1118
+0x0048E600	CSimpleFontString_Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00ac1118; renamed T-0672 (method table 0x00ac1118)
 0x0048E680	CSimpleFrame_GetScriptByName	named			docs/re/ui.md; cited by src/ui/src/frame_script.cpp; named from docs/re/ui.md:171
 0x0048E9C0	CSimpleFrame_MoveByMouseDelta	understood	void __thiscall(CSimpleFrame* this, float dx, float dy)	ow::ui::InputRouter::mouseMove	called by 0x00493CE0 for a captured frame; forwards to 0x0048ABD0 case 3. T-0504
 0x0048F1F0	CSimpleFrame_LoadLayers	understood	void __thiscall(CSimpleFrame* this, XMLNode* layers, CStatus* status)	ow::ui (FrameXmlLoader::loadLayers)	<Layer level=> (default ARTWORK = 2; FUN_00814F60), its Texture and FontString children; "Frame %s: Unknown child node in %s element: %s"
@@ -205,7 +205,7 @@ address	name	status	signature	reimpl	notes
 0x0049C350	CScriptRegionScript::OnUpdate	reimpl	void __thiscall(CScriptRegionScript* this, float elapsed)	ow::ui::FrameScript::stepAnimationGroup	steps ONLY the current order bucket (+0x48 + +0x90*4): earlier buckets get progress 1.0 and the current one its stored +0x90 value before the children tick; then +0x94 += elapsed, progress +0x9c = clamp(+0x94/+0x98), 0x00498D50 per child, and 0x0049B470 to advance with the leftover time. Called from 0x0049C760. docs/re/ui.md "Animation orders"; T-0534
 0x0049CAD0	Script_IsProtected	reimpl	void __cdecl(void* L)	ow::ui (isProtected)	Lua registration entry "IsProtected"; table 0x00ac1480 FUN_00489BB0 reads object flag bit 0x10000 (set by 0x00489690 from XML protected="true"); timer+0x60 bit 0x10000 not modelled; T-0508.
 0x0049CB60	Script_CanChangeProtectedState	reimpl	void __cdecl(void* L)	ow::ui (canChangeProtectedState)	Lua registration entry "CanChangeProtectedState"; table 0x00ac1480 1 unless a protected frame is called from secure code (taint); T-0508.
-0x0049CBD0	Script_SetParent	reimpl	void __cdecl(void* L)	ow::ui::setParent	Lua registration entry "SetParent"; table 0x00ac1480. Walks up from the new parent (+0x94) and raises "%s:SetParent(): Would create a loop parenting to %s" (0x009EC368) via luaL_error 0x0084F280 when it meets the frame; nil parent refused for fonts/textures only. docs/re/ui.md. FontStrings/Textures: moved to the new frame (Region::reparent); nil raises "Cannot set a 'nil' parent for fonts or textures" (T-0473)
+0x0049CBD0	CScriptRegion_Script_SetParent	reimpl	void __cdecl(void* L)	ow::ui::setParent	Lua registration entry "SetParent"; table 0x00ac1480. Walks up from the new parent (+0x94) and raises "%s:SetParent(): Would create a loop parenting to %s" (0x009EC368) via luaL_error 0x0084F280 when it meets the frame; nil parent refused for fonts/textures only. docs/re/ui.md. FontStrings/Textures: moved to the new frame (Region::reparent); nil raises "Cannot set a 'nil' parent for fonts or textures" (T-0473); renamed T-0672 (method table 0x00ac1480)
 0x0049CE50	Script_GetRect	named	void __cdecl(void* L)		Lua registration entry "GetRect"; table 0x00ac1480
 0x0049CF90	Script_GetCenter	named	void __cdecl(void* L)		Lua registration entry "GetCenter"; table 0x00ac1480
 0x0049D0B0	Script_GetLeft	named	void __cdecl(void* L)		Lua registration entry "GetLeft"; table 0x00ac1480
@@ -235,10 +235,10 @@ address	name	status	signature	reimpl	notes
 0x0049E880	Script_SetFrameStrata	reimpl	void __cdecl(void* L)	ow::ui (setFrameStrata)	Lua registration entry "SetFrameStrata"; table 0x00ac1550
 0x0049E980	Script_GetFrameLevel	named	void __cdecl(void* L)		Lua registration entry "GetFrameLevel"; table 0x00ac1550
 0x0049E9D0	Script_SetFrameLevel	reimpl	void __cdecl(void* L)	ow::ui (setFrameLevel)	Lua registration entry "SetFrameLevel"; table 0x00ac1550
-0x0049EAB0	Script_HasScript	named	void __cdecl(void* L)		Lua registration entry "HasScript"; table 0x00ac1550
-0x0049EB70	Script_GetScript	named	void __cdecl(void* L)		Lua registration entry "GetScript"; table 0x00ac1550
-0x0049EC80	Script_SetScript	named	void __cdecl(void* L)		Lua registration entry "SetScript"; table 0x00ac1550
-0x0049EDB0	Script_HookScript	named	void __cdecl(void* L)		Lua registration entry "HookScript"; table 0x00ac1550
+0x0049EAB0	CSimpleFrame_Script_HasScript	named	void __cdecl(void* L)		Lua registration entry "HasScript"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049EB70	CSimpleFrame_Script_GetScript	named	void __cdecl(void* L)		Lua registration entry "GetScript"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049EC80	CSimpleFrame_Script_SetScript	named	void __cdecl(void* L)		Lua registration entry "SetScript"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049EDB0	CSimpleFrame_Script_HookScript	named	void __cdecl(void* L)		Lua registration entry "HookScript"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
 0x0049EFE0	Script_RegisterEvent	named	void __cdecl(void* L)		Lua registration entry "RegisterEvent"; table 0x00ac1550
 0x0049F060	Script_UnregisterEvent	named	void __cdecl(void* L)		Lua registration entry "UnregisterEvent"; table 0x00ac1550
 0x0049F0E0	Script_RegisterAllEvents	named	void __cdecl(void* L)		Lua registration entry "RegisterAllEvents"; table 0x00ac1550
@@ -249,21 +249,21 @@ address	name	status	signature	reimpl	notes
 0x0049F2D0	Script_GetAttribute	reimpl	void __cdecl(void* L)	ow::ui (frame_methods.cpp getAttribute)	Lua registration entry "GetAttribute"; table 0x00ac1550; T-0328: reimplemented over ui::GameWorld; docs/re/action-bar.md "The Lua API".
 0x0049F610	Script_SetAttribute	named	void __cdecl(void* L)		Lua registration entry "SetAttribute"; table 0x00ac1550
 0x0049F790	Script_GetEffectiveScale	named	void __cdecl(void* L)		Lua registration entry "GetEffectiveScale"; table 0x00ac1550; reads TimeManager +0x7C, the same effective scale FontStrings multiply into their font height at 0x00483750 (T-0478)
-0x0049F7D0	Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1550
-0x0049F820	Script_SetScale	named	void __cdecl(void* L)		Lua registration entry "SetScale"; table 0x00ac1550
+0x0049F7D0	CSimpleFrame_Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049F820	CSimpleFrame_Script_SetScale	named	void __cdecl(void* L)		Lua registration entry "SetScale"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
 0x0049F900	Script_GetEffectiveAlpha	named	void __cdecl(void* L)		Lua registration entry "GetEffectiveAlpha"; table 0x00ac1550
-0x0049F980	Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1550
-0x0049F9E0	Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1550
+0x0049F980	CSimpleFrame_Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049F9E0	CSimpleFrame_Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
 0x0049FAB0	Script_GetID	named	void __cdecl(void* L)		Lua registration entry "GetID"; table 0x00ac1550
 0x0049FB00	Script_SetID	named	void __cdecl(void* L)		Lua registration entry "SetID"; table 0x00ac1550
 0x0049FBB0	Script_SetToplevel	named	void __cdecl(void* L)		Lua registration entry "SetToplevel"; table 0x00ac1550
 0x0049FC30	Script_IsToplevel	named	void __cdecl(void* L)		Lua registration entry "IsToplevel"; table 0x00ac1550
 0x0049FC90	Script_EnableDrawLayer	named	void __cdecl(void* L)		Lua registration entry "EnableDrawLayer"; table 0x00ac1550
 0x0049FD00	Script_DisableDrawLayer	named	void __cdecl(void* L)		Lua registration entry "DisableDrawLayer"; table 0x00ac1550
-0x0049FD70	Script_Show	named	void __cdecl(void* L)		Lua registration entry "Show"; table 0x00ac1550
-0x0049FDD0	Script_Hide	named	void __cdecl(void* L)		Lua registration entry "Hide"; table 0x00ac1550
-0x0049FE30	Script_IsVisible	named	void __cdecl(void* L)		Lua registration entry "IsVisible"; table 0x00ac1550
-0x0049FE90	Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1550
+0x0049FD70	CSimpleFrame_Script_Show	named	void __cdecl(void* L)		Lua registration entry "Show"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049FDD0	CSimpleFrame_Script_Hide	named	void __cdecl(void* L)		Lua registration entry "Hide"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049FE30	CSimpleFrame_Script_IsVisible	named	void __cdecl(void* L)		Lua registration entry "IsVisible"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
+0x0049FE90	CSimpleFrame_Script_IsShown	named	void __cdecl(void* L)		Lua registration entry "IsShown"; table 0x00ac1550; renamed T-0672 (method table 0x00ac1550)
 0x0049FEF0	Script_Raise	named	void __cdecl(void* L)		Lua registration entry "Raise"; table 0x00ac1550
 0x0049FF50	Script_Lower	named	void __cdecl(void* L)		Lua registration entry "Lower"; table 0x00ac1550
 0x0049FFB0	Script_GetHitRectInsets	named	void __cdecl(void* L)		Lua registration entry "GetHitRectInsets"; table 0x00ac1550
@@ -315,36 +315,36 @@ address	name	status	signature	reimpl	notes
 0x004A2510	Script_GetChildren	named	void __cdecl(void* L)		Lua registration entry "GetChildren"; table 0x00ac1550
 0x004A2780	Backdrop_LoadXML	understood	void __thiscall(Backdrop* this, XMLNode* node, CStatus* status)	ow::ui (FrameXmlLoader::loadBackdrop)	bgFile, edgeFile, tile, alphaMode; <TileSize>, <EdgeSize> (default 0.1 normalised, 0x009ED23C), <BackgroundInsets> (left right top bottom -> +0x58 +0x5C +0x50 +0x54), <Color>, <BorderColor>; "Unknown child node in %s element: %s"
 0x004A2E00	Backdrop_CreateRegions	understood	void __thiscall(Backdrop* this, CSimpleFrame* frame)	ow::ui (FrameScript::setBackdrop)	the background (BACKGROUND; TOPLEFT(l,-t) TOPRIGHT(-r,-t) BOTTOMLEFT(l,b) BOTTOMRIGHT(-r,+t), sic) then the edges left, right, top, bottom and the corners TL TR BL BR (BORDER), each edge size wide; the corners' texture coordinates are set here, the rest on resize. docs/re/ui.md "Backdrops"
-0x004A4120	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1818
-0x004A4170	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1818
-0x004A4220	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1818
-0x004A4280	Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00ac1818
-0x004A42D0	Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00ac1818
+0x004A4120	CSimpleFont_Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4170	CSimpleFont_Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4220	CSimpleFont_Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4280	CSimpleFont_Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A42D0	CSimpleFont_Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
 0x004A4350	Script_CopyFontObject	named	void __cdecl(void* L)		Lua registration entry "CopyFontObject"; table 0x00ac1818
-0x004A43A0	Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00ac1818
-0x004A43F0	Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00ac1818
-0x004A4440	Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1818
-0x004A4490	Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1818
-0x004A4500	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00ac1818
-0x004A4590	Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00ac1818
-0x004A45E0	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00ac1818
-0x004A4630	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00ac1818
-0x004A4680	Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00ac1818
-0x004A46D0	Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00ac1818
-0x004A4720	Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00ac1818
-0x004A4770	Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00ac1818
-0x004A47E0	Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00ac1818
-0x004A4840	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00ac1818
-0x004A48A0	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00ac1818
-0x004A4AB0	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00ac1818
-0x004A4B00	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00ac1818
-0x004A4B50	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00ac1818
-0x004A4F40	Script_Play	named	void __cdecl(void* L)		Lua registration entry "Play"; table 0x00ac18e0
-0x004A4F80	Script_Pause	named	void __cdecl(void* L)		Lua registration entry "Pause"; table 0x00ac18e0
-0x004A4FC0	Script_Stop	named	void __cdecl(void* L)		Lua registration entry "Stop"; table 0x00ac18e0
-0x004A5000	Script_IsDone	named	void __cdecl(void* L)		Lua registration entry "IsDone"; table 0x00ac18e0
-0x004A5060	Script_IsPlaying	named	void __cdecl(void* L)		Lua registration entry "IsPlaying"; table 0x00ac18e0
-0x004A50B0	Script_IsPaused	named	void __cdecl(void* L)		Lua registration entry "IsPaused"; table 0x00ac18e0
+0x004A43A0	CSimpleFont_Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A43F0	CSimpleFont_Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4440	CSimpleFont_Script_SetAlpha	named	void __cdecl(void* L)		Lua registration entry "SetAlpha"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4490	CSimpleFont_Script_GetAlpha	named	void __cdecl(void* L)		Lua registration entry "GetAlpha"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4500	CSimpleFont_Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4590	CSimpleFont_Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A45E0	CSimpleFont_Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4630	CSimpleFont_Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4680	CSimpleFont_Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A46D0	CSimpleFont_Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4720	CSimpleFont_Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4770	CSimpleFont_Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A47E0	CSimpleFont_Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4840	CSimpleFont_Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A48A0	CSimpleFont_Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4AB0	CSimpleFont_Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4B00	CSimpleFont_Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4B50	CSimpleFont_Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00ac1818; renamed T-0672 (method table 0x00ac1818)
+0x004A4F40	CAnimation_Script_Play	named	void __cdecl(void* L)		Lua registration entry "Play"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A4F80	CAnimation_Script_Pause	named	void __cdecl(void* L)		Lua registration entry "Pause"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A4FC0	CAnimation_Script_Stop	named	void __cdecl(void* L)		Lua registration entry "Stop"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A5000	CAnimation_Script_IsDone	named	void __cdecl(void* L)		Lua registration entry "IsDone"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A5060	CAnimation_Script_IsPlaying	named	void __cdecl(void* L)		Lua registration entry "IsPlaying"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A50B0	CAnimation_Script_IsPaused	named	void __cdecl(void* L)		Lua registration entry "IsPaused"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
 0x004A5100	Script_IsStopped	named	void __cdecl(void* L)		Lua registration entry "IsStopped"; table 0x00ac18e0
 0x004A5150	Script_IsDelaying	named	void __cdecl(void* L)		Lua registration entry "IsDelaying"; table 0x00ac18e0
 0x004A51A0	Script_SetStartDelay	named	void __cdecl(void* L)		Lua registration entry "SetStartDelay"; table 0x00ac18e0
@@ -352,70 +352,70 @@ address	name	status	signature	reimpl	notes
 0x004A5260	Script_SetEndDelay	named	void __cdecl(void* L)		Lua registration entry "SetEndDelay"; table 0x00ac18e0
 0x004A52E0	Script_GetEndDelay	named	void __cdecl(void* L)		Lua registration entry "GetEndDelay"; table 0x00ac18e0
 0x004A5320	Script_SetDuration	named	void __cdecl(void* L)		Lua registration entry "SetDuration"; table 0x00ac18e0
-0x004A53A0	Script_GetDuration	named	void __cdecl(void* L)		Lua registration entry "GetDuration"; table 0x00ac18e0
+0x004A53A0	CAnimation_Script_GetDuration	named	void __cdecl(void* L)		Lua registration entry "GetDuration"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
 0x004A53E0	Script_GetSmoothProgress	named	void __cdecl(void* L)		Lua registration entry "GetSmoothProgress"; table 0x00ac18e0
 0x004A5430	Script_SetSmoothProgress	named	void __cdecl(void* L)		Lua registration entry "SetSmoothProgress"; table 0x00ac18e0
-0x004A54B0	Script_GetProgress	named	void __cdecl(void* L)		Lua registration entry "GetProgress"; table 0x00ac18e0
+0x004A54B0	CAnimation_Script_GetProgress	named	void __cdecl(void* L)		Lua registration entry "GetProgress"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
 0x004A5500	Script_GetProgressWithDelay	named	void __cdecl(void* L)		Lua registration entry "GetProgressWithDelay"; table 0x00ac18e0
 0x004A5550	Script_SetMaxFramerate	named	void __cdecl(void* L)		Lua registration entry "SetMaxFramerate"; table 0x00ac18e0
 0x004A55D0	Script_GetMaxFramerate	named	void __cdecl(void* L)		Lua registration entry "GetMaxFramerate"; table 0x00ac18e0
 0x004A5610	Script_GetElapsed	named	void __cdecl(void* L)		Lua registration entry "GetElapsed"; table 0x00ac18e0
-0x004A5660	Script_SetOrder	named	void __cdecl(void* L)		Lua registration entry "SetOrder"; table 0x00ac18e0
-0x004A56F0	Script_GetOrder	named	void __cdecl(void* L)		Lua registration entry "GetOrder"; table 0x00ac18e0
+0x004A5660	CAnimation_Script_SetOrder	named	void __cdecl(void* L)		Lua registration entry "SetOrder"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A56F0	CAnimation_Script_GetOrder	named	void __cdecl(void* L)		Lua registration entry "GetOrder"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
 0x004A5740	Script_SetSmoothing	named	void __cdecl(void* L)		Lua registration entry "SetSmoothing"; table 0x00ac18e0
 0x004A5810	Script_GetSmoothing	named	void __cdecl(void* L)		Lua registration entry "GetSmoothing"; table 0x00ac18e0
-0x004A5880	Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac18e0
+0x004A5880	CAnimation_Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
 0x004A5A70	Script_GetRegionParent	named	void __cdecl(void* L)		Lua registration entry "GetRegionParent"; table 0x00ac18e0
-0x004A5AF0	Script_HasScript	named	void __cdecl(void* L)		Lua registration entry "HasScript"; table 0x00ac18e0
-0x004A5BB0	Script_GetScript	named	void __cdecl(void* L)		Lua registration entry "GetScript"; table 0x00ac18e0
-0x004A5CC0	Script_SetScript	named	void __cdecl(void* L)		Lua registration entry "SetScript"; table 0x00ac18e0
-0x004A5DF0	Script_HookScript	named	void __cdecl(void* L)		Lua registration entry "HookScript"; table 0x00ac18e0
-0x004A61F0	Script_SetOrigin	named	void __cdecl(void* L)		Lua registration entry "SetOrigin"; table 0x00ac19f0
-0x004A62C0	Script_GetOrigin	named	void __cdecl(void* L)		Lua registration entry "GetOrigin"; table 0x00ac19f0
+0x004A5AF0	CAnimation_Script_HasScript	named	void __cdecl(void* L)		Lua registration entry "HasScript"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A5BB0	CAnimation_Script_GetScript	named	void __cdecl(void* L)		Lua registration entry "GetScript"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A5CC0	CAnimation_Script_SetScript	named	void __cdecl(void* L)		Lua registration entry "SetScript"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A5DF0	CAnimation_Script_HookScript	named	void __cdecl(void* L)		Lua registration entry "HookScript"; table 0x00ac18e0; renamed T-0672 (method table 0x00ac18e0)
+0x004A61F0	CAnimRotation_Script_SetOrigin	named	void __cdecl(void* L)		Lua registration entry "SetOrigin"; table 0x00ac19f0; renamed T-0672 (method table 0x00ac19f0)
+0x004A62C0	CAnimRotation_Script_GetOrigin	named	void __cdecl(void* L)		Lua registration entry "GetOrigin"; table 0x00ac19f0; renamed T-0672 (method table 0x00ac19f0)
 0x004A6340	Script_SetDegrees	named	void __cdecl(void* L)		Lua registration entry "SetDegrees"; table 0x00ac19f0
 0x004A63C0	Script_GetDegrees	named	void __cdecl(void* L)		Lua registration entry "GetDegrees"; table 0x00ac19f0
 0x004A6410	Script_SetRadians	named	void __cdecl(void* L)		Lua registration entry "SetRadians"; table 0x00ac19f0
 0x004A6490	Script_GetRadians	named	void __cdecl(void* L)		Lua registration entry "GetRadians"; table 0x00ac19f0
-0x004A6500	Script_SetOrigin	named	void __cdecl(void* L)		Lua registration entry "SetOrigin"; table 0x00ac1a24
-0x004A65D0	Script_GetOrigin	named	void __cdecl(void* L)		Lua registration entry "GetOrigin"; table 0x00ac1a24
+0x004A6500	CAnimScale_Script_SetOrigin	named	void __cdecl(void* L)		Lua registration entry "SetOrigin"; table 0x00ac1a24; renamed T-0672 (method table 0x00ac1a24)
+0x004A65D0	CAnimScale_Script_GetOrigin	named	void __cdecl(void* L)		Lua registration entry "GetOrigin"; table 0x00ac1a24; renamed T-0672 (method table 0x00ac1a24)
 0x004A6650	Script_SetScale	understood	void __cdecl(void* L)	ow::ui (setScale)	Usage error without a number; "%s:SetScale(): Scale must be > 0"
-0x004A6700	Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1a24
-0x004A6790	Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac1a48
+0x004A6700	CAnimScale_Script_GetScale	named	void __cdecl(void* L)		Lua registration entry "GetScale"; table 0x00ac1a24; renamed T-0672 (method table 0x00ac1a24)
+0x004A6790	CAnimControlPoint_Script_SetParent	named	void __cdecl(void* L)		Lua registration entry "SetParent"; table 0x00ac1a48; renamed T-0672 (method table 0x00ac1a48)
 0x004A6980	Script_SetOffset	reimpl	void __cdecl(void* L)	ow::ui::animationSetOffset	Lua registration entry "SetOffset"; table 0x00ac1a48 T-0337: SetOffset on 0x00ac1a48.
 0x004A6A70	Script_GetOffset	reimpl	void __cdecl(void* L)	ow::ui::animationGetOffset	Lua registration entry "GetOffset"; table 0x00ac1a48 T-0337: GetOffset on 0x00ac1a48.
-0x004A6B10	Script_SetOrder	reimpl	void __cdecl(void* L)	ow::ui::animationSetOrder	Lua registration entry "SetOrder"; table 0x00ac1a48 T-0337: SetOrder reinserts the animation in the group's run order.
-0x004A6BA0	Script_GetOrder	reimpl	void __cdecl(void* L)	ow::ui::animationGetOrder	Lua registration entry "GetOrder"; table 0x00ac1a48 T-0337: GetOrder on 0x00ac1a48.
+0x004A6B10	CAnimControlPoint_Script_SetOrder	reimpl	void __cdecl(void* L)	ow::ui::animationSetOrder	Lua registration entry "SetOrder"; table 0x00ac1a48 T-0337: SetOrder reinserts the animation in the group's run order.; renamed T-0672 (method table 0x00ac1a48)
+0x004A6BA0	CAnimControlPoint_Script_GetOrder	reimpl	void __cdecl(void* L)	ow::ui::animationGetOrder	Lua registration entry "GetOrder"; table 0x00ac1a48 T-0337: GetOrder on 0x00ac1a48.; renamed T-0672 (method table 0x00ac1a48)
 0x004A6C10	Script_SetCurve	named	void __cdecl(void* L)		Lua registration entry "SetCurve"; table 0x00ac1a74
 0x004A6CD0	Script_GetCurve	named	void __cdecl(void* L)		Lua registration entry "GetCurve"; table 0x00ac1a74
-0x004A6D20	Script_GetMaxOrder	named	void __cdecl(void* L)		Lua registration entry "GetMaxOrder"; table 0x00ac1a74
-0x004A6EA0	Script_Play	reimpl	void __cdecl(void* L)	ow::ui::animationPlay	Lua registration entry "Play"; table 0x00ac1ab8 T-0337: plays a group or a directly used animation.
-0x004A6EE0	Script_Pause	reimpl	void __cdecl(void* L)	ow::ui::animationPause	Lua registration entry "Pause"; table 0x00ac1ab8 T-0337: pauses a group or animation.
-0x004A6F20	Script_Stop	reimpl	void __cdecl(void* L)	ow::ui::animationStop	Lua registration entry "Stop"; table 0x00ac1ab8 T-0337: fires child/group OnStop with the +0x88 pending-finish flag set.
+0x004A6D20	CAnimPath_Script_GetMaxOrder	named	void __cdecl(void* L)		Lua registration entry "GetMaxOrder"; table 0x00ac1a74; renamed T-0672 (method table 0x00ac1a74)
+0x004A6EA0	CAnimationGroup_Script_Play	reimpl	void __cdecl(void* L)	ow::ui::animationPlay	Lua registration entry "Play"; table 0x00ac1ab8 T-0337: plays a group or a directly used animation.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A6EE0	CAnimationGroup_Script_Pause	reimpl	void __cdecl(void* L)	ow::ui::animationPause	Lua registration entry "Pause"; table 0x00ac1ab8 T-0337: pauses a group or animation.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A6F20	CAnimationGroup_Script_Stop	reimpl	void __cdecl(void* L)	ow::ui::animationStop	Lua registration entry "Stop"; table 0x00ac1ab8 T-0337: fires child/group OnStop with the +0x88 pending-finish flag set.; renamed T-0672 (method table 0x00ac1ab8)
 0x004A6F60	Script_Finish	reimpl	void __cdecl(void* L)	ow::ui::animationFinish	Lua registration entry "Finish"; table 0x00ac1ab8 T-0337: jumps the animation(s) to the end and fires OnFinished.
-0x004A6FA0	Script_GetProgress	reimpl	void __cdecl(void* L)	ow::ui::animationProgress	Lua registration entry "GetProgress"; table 0x00ac1ab8 T-0337: GetProgress on 0x00ac1ab8.
-0x004A6FF0	Script_IsDone	reimpl	void __cdecl(void* L)	ow::ui::animationIsDone	Lua registration entry "IsDone"; table 0x00ac1ab8 T-0337: IsDone on 0x00ac1ab8.
-0x004A7040	Script_IsPaused	reimpl	void __cdecl(void* L)	ow::ui::animationIsPaused	Lua registration entry "IsPaused"; table 0x00ac1ab8 T-0337: IsPaused on 0x00ac1ab8.
+0x004A6FA0	CAnimationGroup_Script_GetProgress	reimpl	void __cdecl(void* L)	ow::ui::animationProgress	Lua registration entry "GetProgress"; table 0x00ac1ab8 T-0337: GetProgress on 0x00ac1ab8.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A6FF0	CAnimationGroup_Script_IsDone	reimpl	void __cdecl(void* L)	ow::ui::animationIsDone	Lua registration entry "IsDone"; table 0x00ac1ab8 T-0337: IsDone on 0x00ac1ab8.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A7040	CAnimationGroup_Script_IsPaused	reimpl	void __cdecl(void* L)	ow::ui::animationIsPaused	Lua registration entry "IsPaused"; table 0x00ac1ab8 T-0337: IsPaused on 0x00ac1ab8.; renamed T-0672 (method table 0x00ac1ab8)
 0x004A7090	Script_IsPendingFinish	reimpl	void __cdecl(void* L)	ow::ui::animationIsPendingFinish	Lua registration entry "IsPendingFinish"; table 0x00ac1ab8 T-0337: observable only while Stop's scripts run.
-0x004A70E0	Script_GetDuration	reimpl	void __cdecl(void* L)	ow::ui::animationGetDuration	Lua registration entry "GetDuration"; table 0x00ac1ab8 T-0337: an animation's own duration; a group's is its longest child.
+0x004A70E0	CAnimationGroup_Script_GetDuration	reimpl	void __cdecl(void* L)	ow::ui::animationGetDuration	Lua registration entry "GetDuration"; table 0x00ac1ab8 T-0337: an animation's own duration; a group's is its longest child.; renamed T-0672 (method table 0x00ac1ab8)
 0x004A7130	Script_SetLooping	reimpl	void __cdecl(void* L)	ow::ui::animationSetLooping	Lua registration entry "SetLooping"; table 0x00ac1ab8 T-0337: NONE/REPEAT/BOUNCE from 0x008152A0.
 0x004A71F0	Script_GetLooping	reimpl	void __cdecl(void* L)	ow::ui::animationGetLooping	Lua registration entry "GetLooping"; table 0x00ac1ab8 T-0337: GetLooping on 0x00ac1ab8.
 0x004A7240	Script_GetLoopState	reimpl	void __cdecl(void* L)	ow::ui::animationGetLoopState	Lua registration entry "GetLoopState"; table 0x00ac1ab8 T-0337: GetLoopState on 0x00ac1ab8.
-0x004A7290	Script_GetMaxOrder	reimpl	void __cdecl(void* L)	ow::ui::animationGetMaxOrder	Lua registration entry "GetMaxOrder"; table 0x00ac1ab8 T-0337: GetMaxOrder on 0x00ac1ab8.
+0x004A7290	CAnimationGroup_Script_GetMaxOrder	reimpl	void __cdecl(void* L)	ow::ui::animationGetMaxOrder	Lua registration entry "GetMaxOrder"; table 0x00ac1ab8 T-0337: GetMaxOrder on 0x00ac1ab8.; renamed T-0672 (method table 0x00ac1ab8)
 0x004A72F0	Script_SetInitialOffset	named	void __cdecl(void* L)		Lua registration entry "SetInitialOffset"; table 0x00ac1ab8
 0x004A73E0	Script_GetInitialOffset	named	void __cdecl(void* L)		Lua registration entry "GetInitialOffset"; table 0x00ac1ab8
-0x004A7480	Script_HasScript	reimpl	void __cdecl(void* L)	ow::ui::hasScript	Lua registration entry "HasScript"; table 0x00ac1ab8 T-0337: also on the animation table.
-0x004A7540	Script_GetScript	reimpl	void __cdecl(void* L)	ow::ui::getScript	Lua registration entry "GetScript"; table 0x00ac1ab8 T-0337: also on the animation table.
-0x004A7650	Script_SetScript	reimpl	void __cdecl(void* L)	ow::ui::setScript	Lua registration entry "SetScript"; table 0x00ac1ab8 T-0337: also on the animation table.
-0x004A7780	Script_HookScript	reimpl	void __cdecl(void* L)	ow::ui::hookScript	Lua registration entry "HookScript"; table 0x00ac1ab8 T-0337: also on the animation table.
+0x004A7480	CAnimationGroup_Script_HasScript	reimpl	void __cdecl(void* L)	ow::ui::hasScript	Lua registration entry "HasScript"; table 0x00ac1ab8 T-0337: also on the animation table.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A7540	CAnimationGroup_Script_GetScript	reimpl	void __cdecl(void* L)	ow::ui::getScript	Lua registration entry "GetScript"; table 0x00ac1ab8 T-0337: also on the animation table.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A7650	CAnimationGroup_Script_SetScript	reimpl	void __cdecl(void* L)	ow::ui::setScript	Lua registration entry "SetScript"; table 0x00ac1ab8 T-0337: also on the animation table.; renamed T-0672 (method table 0x00ac1ab8)
+0x004A7780	CAnimationGroup_Script_HookScript	reimpl	void __cdecl(void* L)	ow::ui::hookScript	Lua registration entry "HookScript"; table 0x00ac1ab8 T-0337: also on the animation table.; renamed T-0672 (method table 0x00ac1ab8)
 0x004A79D0	Script_GetControlPoints	named	void __cdecl(void* L)		Lua registration entry "GetControlPoints"; table 0x00ac1a74
-0x004A7AA0	Script_IsPlaying	reimpl	void __cdecl(void* L)	ow::ui::animationIsPlaying	Lua registration entry "IsPlaying"; table 0x00ac1ab8 T-0337: 1 or nil.
+0x004A7AA0	CAnimationGroup_Script_IsPlaying	reimpl	void __cdecl(void* L)	ow::ui::animationIsPlaying	Lua registration entry "IsPlaying"; table 0x00ac1ab8 T-0337: 1 or nil.; renamed T-0672 (method table 0x00ac1ab8)
 0x004A7B00	Script_GetAnimations	reimpl	void __cdecl(void* L)	ow::ui::animationGetAnimations	Lua registration entry "GetAnimations"; table 0x00ac1ab8 T-0337: returns a group's animations in run order.
 0x004A7BF0	Script_CreateControlPoint	named	void __cdecl(void* L)		Lua registration entry "CreateControlPoint"; table 0x00ac1a74
 0x004A7E00	Script_CreateAnimation	reimpl	void __cdecl(void* L)	ow::ui::animationCreateAnimation	Lua registration entry "CreateAnimation"; table 0x00ac1ab8 T-0337: creates an animation on a group.
 0x004A81B0	Client_GetTimeManager	guess	void* __cdecl(void)		returns the time-manager singleton; *(float*)(obj+0x2E4) is time of day in hours, which is what Script_GetTimeVisible returns. Confirmed at 0x009739B0. T-0480: decompile and 60+ callers (Script_GetObjectType, Script_SetPoint, ...) show the Lua self-object getter instead: arg 1 must be a table, 0x0084E1C0 returns the ScriptObject, vfunc +0x10 validates it; Create* uses vfunc +4 for the frame name in errors. The old name/link is a misidentification.
-0x004A8240	Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1ab8
-0x004A8290	Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1ab8
-0x004A8340	Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8
+0x004A8240	CAnimationGroup_Script_GetObjectType	named	void __cdecl(void* L)		Lua registration entry "GetObjectType"; table 0x00ac1ab8; renamed T-0672 (method table 0x00ac1ab8)
+0x004A8290	CAnimationGroup_Script_IsObjectType	named	void __cdecl(void* L)		Lua registration entry "IsObjectType"; table 0x00ac1ab8; renamed T-0672 (method table 0x00ac1ab8)
+0x004A8340	CAnimationGroup_Script_GetName	named	void __cdecl(void* L)		Lua registration entry "GetName"; table 0x00ac1ab8; renamed T-0672 (method table 0x00ac1ab8)
 0x004A83A0	Script_GetParent	named	void __cdecl(void* L)		Lua registration entry "GetParent"; table 0x00ac1ab8
 0x004BD870	GxuFont_FlagsFromFontString	understood	uint __fastcall(uint flags)		FontString +0x120 flags to the GX string flags
 0x004BDCD0	GxuFontGetTextExtent	named	void __cdecl(...)	ow::ui::FontMeasure::measure	unit conversion around FUN_006C1430
@@ -508,8 +508,8 @@ address	name	status	signature	reimpl	notes
 0x004DA5F0	CGlue_Initialize	named			docs/re/ui.md; cited by src/ui/src/glue_characters.cpp; named from src/ui/src/glue_api.cpp:4
 0x004DB9F0	FrameXML_RegisterGlueFrameTypes	reimpl	int __cdecl()	ow::ui::kGlueFrameTypes	registers ModelFFX with FrameXML_RegisterFrameType. docs/re/ui.md
 0x004DBC70	Glue_InitEventNames	named	void __cdecl()		fills the glue event name table 0x00B6AFF8: SET_GLUE_SCREEN 0, START_GLUE_MUSIC 1, ... FRAMES_LOADED 22, ...
-0x004DBE10	Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00
-0x004DBE60	Script_GetBuildInfo	named	void __cdecl(void* L)		Lua registration entry "GetBuildInfo"; table 0x00ac3e00
+0x004DBE10	Glue_Script_IsShiftKeyDown	named	void __cdecl(void* L)		Lua registration entry "IsShiftKeyDown"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DBE60	Glue_Script_GetBuildInfo	named	void __cdecl(void* L)		Lua registration entry "GetBuildInfo"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DBEC0	Script_SetSavedAccountName	named	void __cdecl(void* L)		Lua registration entry "SetSavedAccountName"; table 0x00ac3e00
 0x004DBF10	Script_GetUsesToken	named	void __cdecl(void* L)		Lua registration entry "GetUsesToken"; table 0x00ac3e00
 0x004DBF30	Script_SetUsesToken	named	void __cdecl(void* L)		Lua registration entry "SetUsesToken"; table 0x00ac3e00
@@ -538,24 +538,24 @@ address	name	status	signature	reimpl	notes
 0x004DC4D0	Script_TokenEntered	named	void __cdecl(void* L)		Lua registration entry "TokenEntered"; table 0x00ac3e00
 0x004DC500	Script_StatusDialogClick	named	void __cdecl(void* L)	ow::ui glue_api.cpp cancelLogin	Lua registration entry "StatusDialogClick"; table 0x00ac3e00 (0x00ac3f18); openwow drops the login in flight
 0x004DC510	Script_EnterWorld	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) enterWorld	Lua registration entry "EnterWorld"; table 0x00ac3e00; calls 0x004D9BD0. docs/re/ui.md "The character screen" (T-0287)
-0x004DC520	Script_Screenshot	named	void __cdecl(void* L)		Lua registration entry "Screenshot"; table 0x00ac3e00
+0x004DC520	Glue_Script_Screenshot	named	void __cdecl(void* L)		Lua registration entry "Screenshot"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DC540	Script_PatchDownloadCancel	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadCancel"; table 0x00ac3e00
 0x004DC550	Script_PatchDownloadApply	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadApply"; table 0x00ac3e00
-0x004DC560	Script_GetAddOnInfo	named	void __cdecl(void* L)		Lua registration entry "GetAddOnInfo"; table 0x00ac3e00
+0x004DC560	Glue_Script_GetAddOnInfo	named	void __cdecl(void* L)		Lua registration entry "GetAddOnInfo"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DC720	Script_LaunchAddOnURL	named	void __cdecl(void* L)		Lua registration entry "LaunchAddOnURL"; table 0x00ac3e00
 0x004DC7C0	Script_GetAddOnEnableState	named	void __cdecl(void* L)		Lua registration entry "GetAddOnEnableState"; table 0x00ac3e00
-0x004DC8A0	Script_EnableAddOn	named	void __cdecl(void* L)		Lua registration entry "EnableAddOn"; table 0x00ac3e00
-0x004DC960	Script_EnableAllAddOns	named	void __cdecl(void* L)		Lua registration entry "EnableAllAddOns"; table 0x00ac3e00
-0x004DC9B0	Script_DisableAddOn	named	void __cdecl(void* L)		Lua registration entry "DisableAddOn"; table 0x00ac3e00
-0x004DCA70	Script_DisableAllAddOns	named	void __cdecl(void* L)		Lua registration entry "DisableAllAddOns"; table 0x00ac3e00
+0x004DC8A0	Glue_Script_EnableAddOn	named	void __cdecl(void* L)		Lua registration entry "EnableAddOn"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DC960	Glue_Script_EnableAllAddOns	named	void __cdecl(void* L)		Lua registration entry "EnableAllAddOns"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DC9B0	Glue_Script_DisableAddOn	named	void __cdecl(void* L)		Lua registration entry "DisableAddOn"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DCA70	Glue_Script_DisableAllAddOns	named	void __cdecl(void* L)		Lua registration entry "DisableAllAddOns"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DCAC0	Script_SaveAddOns	named	void __cdecl(void* L)		Lua registration entry "SaveAddOns"; table 0x00ac3e00
 0x004DCAD0	Script_ResetAddOns	named	void __cdecl(void* L)		Lua registration entry "ResetAddOns"; table 0x00ac3e00
 0x004DCAE0	Script_IsAddonVersionCheckEnabled	named	void __cdecl(void* L)		Lua registration entry "IsAddonVersionCheckEnabled"; table 0x00ac3e00
 0x004DCB20	Script_SetAddonVersionCheck	named	void __cdecl(void* L)		Lua registration entry "SetAddonVersionCheck"; table 0x00ac3e00
-0x004DCB60	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00ac3e00
+0x004DCB60	Glue_Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DCBF0	Script_GetClientExpansionLevel	reimpl	void __cdecl(void* L)	ow::ui::getClientExpansionLevel	Lua registration entry "GetClientExpansionLevel"; table 0x00ac3e00
-0x004DCC20	Script_GetScreenWidth	reimpl	void __cdecl(void* L)	ow::ui::getScreenWidth	Lua registration entry "GetScreenWidth"; table 0x00ac3e00
-0x004DCC70	Script_GetScreenHeight	named	void __cdecl(void* L)		Lua registration entry "GetScreenHeight"; table 0x00ac3e00
+0x004DCC20	Glue_Script_GetScreenWidth	reimpl	void __cdecl(void* L)	ow::ui::getScreenWidth	Lua registration entry "GetScreenWidth"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DCC70	Glue_Script_GetScreenHeight	named	void __cdecl(void* L)		Lua registration entry "GetScreenHeight"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DCCC0	Script_SurveyNotificationDone	named	void __cdecl(void* L)		Lua registration entry "SurveyNotificationDone"; table 0x00ac3e00
 0x004DCCF0	Script_ScanDLLStart	named	void __cdecl(void* L)		Lua registration entry "ScanDLLStart"; table 0x00ac3e00
 0x004DCD60	Script_GetCreditsText	named	void __cdecl(void* L)		Lua registration entry "GetCreditsText"; table 0x00ac3e00
@@ -563,11 +563,11 @@ address	name	status	signature	reimpl	notes
 0x004DCE00	Script_IsScanDLLFinished	named	void __cdecl(void* L)		Lua registration entry "IsScanDLLFinished"; table 0x00ac3e00
 0x004DCE40	Script_IsWindowsClient	named	void __cdecl(void* L)		Lua registration entry "IsWindowsClient"; table 0x00ac3e00
 0x004DCE60	Script_CancelLogin	named	void __cdecl(void* L)		Lua registration entry "CancelLogin"; table 0x00ac3e00
-0x004DCE70	Script_SetCVar	reimpl	void __cdecl(void* L)	ow::ui glue_api setCVar	Lua registration entry "SetCVar"; table 0x00ac3e00; T-0416: isstring(1) else usage; ConsoleVar_Find else "Couldn't find CVar named"; flags 0x04 read-only; value tostring(2) or "" (0x009E14A0); ConsoleVar_ApplyValue(value,1,0,0,1); no 0x40/0x100/0x08, no event
+0x004DCE70	Glue_Script_SetCVar	reimpl	void __cdecl(void* L)	ow::ui glue_api setCVar	Lua registration entry "SetCVar"; table 0x00ac3e00; T-0416: isstring(1) else usage; ConsoleVar_Find else "Couldn't find CVar named"; flags 0x04 read-only; value tostring(2) or "" (0x009E14A0); ConsoleVar_ApplyValue(value,1,0,0,1); no 0x40/0x100/0x08, no event; renamed T-0672 (method table 0x00ac3e00)
 0x004DCF20	Script_AcceptChangedOptionWarnings	named	void __cdecl(void* L)		Lua registration entry "AcceptChangedOptionWarnings"; table 0x00ac3e00
 0x004DCF30	Script_ShowChangedOptionWarnings	reimpl	void __cdecl(void* L)	ow::ui (returnNil)	Lua registration entry "ShowChangedOptionWarnings"; table 0x00ac3e00 Answers nil at the defaults (checked live, T-0239).
-0x004DCF70	Script_GetNumDeclensionSets	named	void __cdecl(void* L)		Lua registration entry "GetNumDeclensionSets"; table 0x00ac3e00
-0x004DD020	Script_DeclineName	named	void __cdecl(void* L)		Lua registration entry "DeclineName"; table 0x00ac3e00
+0x004DCF70	Glue_Script_GetNumDeclensionSets	named	void __cdecl(void* L)		Lua registration entry "GetNumDeclensionSets"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DD020	Glue_Script_DeclineName	named	void __cdecl(void* L)		Lua registration entry "DeclineName"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DD130	Script_GetNumGameAccounts	named	void __cdecl(void* L)		Lua registration entry "GetNumGameAccounts"; table 0x00ac3e00
 0x004DD1C0	Script_GetGameAccountInfo	named	void __cdecl(void* L)		Lua registration entry "GetGameAccountInfo"; table 0x00ac3e00
 0x004DD2B0	Script_SetGameAccount	named	void __cdecl(void* L)		Lua registration entry "SetGameAccount"; table 0x00ac3e00
@@ -578,7 +578,7 @@ address	name	status	signature	reimpl	notes
 0x004DD430	Script_IsStreamingMode	named	void __cdecl(void* L)		Lua registration entry "IsStreamingMode"; table 0x00ac3e00
 0x004DD440	Script_IsStreamingTrial	named	void __cdecl(void* L)		Lua registration entry "IsStreamingTrial"; table 0x00ac3e00
 0x004DD450	Script_IsConsoleActive	named	void __cdecl(void* L)		Lua registration entry "IsConsoleActive"; table 0x00ac3e00
-0x004DD490	Script_RunScript	named	void __cdecl(void* L)		Lua registration entry "RunScript"; table 0x00ac3e00
+0x004DD490	Glue_Script_RunScript	named	void __cdecl(void* L)		Lua registration entry "RunScript"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DD4D0	Script_IsTrialAccount	named	void __cdecl(void* L)		Lua registration entry "IsTrialAccount"; table 0x00ac3e00
 0x004DD540	Script_IsSystemSupported	reimpl	void __cdecl(void* L)	ow::ui (returnOne)	Lua registration entry "IsSystemSupported"; table 0x00ac3e00
 0x004DD5D0	Script_GetSavedAccountName	named	void __cdecl(void* L)		Lua registration entry "GetSavedAccountName"; table 0x00ac3e00
@@ -598,19 +598,19 @@ address	name	status	signature	reimpl	notes
 0x004DDA10	Script_DisconnectFromServer	understood	void __cdecl(void* L)	ow::ui (glue_characters.cpp) disconnectFromServer	Lua registration entry "DisconnectFromServer"; table 0x00ac3e00; if connected (+0x2F3C) sets 0x00B6AA30=1 and disconnects (0x006B0940), then vtable +0x84 of 0x006B0990. docs/re/ui.md "The character screen" (T-0287)
 0x004DDA50	Script_IsConnectedToServer	reimpl	void __cdecl(void* L)	ow::ui (glue_characters.cpp) isConnectedToServer	Lua registration entry "IsConnectedToServer"; table 0x00ac3e00; 1 when (0x006B0970)+0x2F3C, else nil (T-0287)
 0x004DDA90	Script_PatchDownloadProgress	named	void __cdecl(void* L)		Lua registration entry "PatchDownloadProgress"; table 0x00ac3e00
-0x004DDAC0	Script_GetAddOnDependencies	named	void __cdecl(void* L)		Lua registration entry "GetAddOnDependencies"; table 0x00ac3e00
+0x004DDAC0	Glue_Script_GetAddOnDependencies	named	void __cdecl(void* L)		Lua registration entry "GetAddOnDependencies"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DDB90	Script_ShowCursor	named	void __cdecl(void* L)		Lua registration entry "ShowCursor"; table 0x00ac3e00
 0x004DDBB0	Script_HideCursor	named	void __cdecl(void* L)		Lua registration entry "HideCursor"; table 0x00ac3e00
 0x004DDBD0	Script_GetBillingTimeRemaining	named	void __cdecl(void* L)		Lua registration entry "GetBillingTimeRemaining"; table 0x00ac3e00
 0x004DDC20	Script_GetAccountExpansionLevel	reimpl	void __cdecl(void* L)	ow::ui::getAccountExpansionLevel	Lua registration entry "GetAccountExpansionLevel"; also registered as "GetExpansionLevel"; table 0x00ac3e00
 0x004DDC60	Script_GetBillingPlan	named	void __cdecl(void* L)		Lua registration entry "GetBillingPlan"; table 0x00ac3e00
-0x004DDD10	Script_GetCVar	named	void __cdecl(void* L)		Lua registration entry "GetCVar"; table 0x00ac3e00
-0x004DDD90	Script_GetCVarBool	named	void __cdecl(void* L)		Lua registration entry "GetCVarBool"; table 0x00ac3e00
-0x004DDE10	Script_GetCVarDefault	named	void __cdecl(void* L)		Lua registration entry "GetCVarDefault"; table 0x00ac3e00
-0x004DDEA0	Script_GetCVarMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarMin"; table 0x00ac3e00
-0x004DDF80	Script_GetCVarMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarMax"; table 0x00ac3e00
-0x004DE090	Script_GetCVarAbsoluteMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMin"; table 0x00ac3e00
-0x004DE130	Script_GetCVarAbsoluteMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMax"; table 0x00ac3e00
+0x004DDD10	Glue_Script_GetCVar	named	void __cdecl(void* L)		Lua registration entry "GetCVar"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DDD90	Glue_Script_GetCVarBool	named	void __cdecl(void* L)		Lua registration entry "GetCVarBool"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DDE10	Glue_Script_GetCVarDefault	named	void __cdecl(void* L)		Lua registration entry "GetCVarDefault"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DDEA0	Glue_Script_GetCVarMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarMin"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DDF80	Glue_Script_GetCVarMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarMax"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DE090	Glue_Script_GetCVarAbsoluteMin	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMin"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
+0x004DE130	Glue_Script_GetCVarAbsoluteMax	named	void __cdecl(void* L)		Lua registration entry "GetCVarAbsoluteMax"; table 0x00ac3e00; renamed T-0672 (method table 0x00ac3e00)
 0x004DE1F0	Script_GetChangedOptionWarnings	named	void __cdecl(void* L)		Lua registration entry "GetChangedOptionWarnings"; table 0x00ac3e00
 0x004DE250	Script_SetRealmSplitState	named	void __cdecl(void* L)		Lua registration entry "SetRealmSplitState"; table 0x00ac3e00
 0x004DE2E0	Script_RequestRealmSplitInfo	named	void __cdecl(void* L)		Lua registration entry "RequestRealmSplitInfo"; table 0x00ac3e00
@@ -637,8 +637,8 @@ address	name	status	signature	reimpl	notes
 0x004E0670	Script_GetNameForRace	named	void __cdecl(void* L)		Lua registration entry "GetNameForRace"; table 0x00ac4228
 0x004E06F0	Script_GetFactionForRace	named	void __cdecl(void* L)		Lua registration entry "GetFactionForRace"; table 0x00ac4228
 0x004E0830	Script_GetAvailableClasses	named	void __cdecl(void* L)		Lua registration entry "GetAvailableClasses"; table 0x00ac4228
-0x004E0900	Script_GetHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetHairCustomization"; table 0x00ac4228
-0x004E0970	Script_GetFacialHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetFacialHairCustomization"; table 0x00ac4228
+0x004E0900	GlueCharCreate_Script_GetHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetHairCustomization"; table 0x00ac4228; renamed T-0672 (method table 0x00ac4228)
+0x004E0970	GlueCharCreate_Script_GetFacialHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetFacialHairCustomization"; table 0x00ac4228; renamed T-0672 (method table 0x00ac4228)
 0x004E09F0	Script_GetSelectedRace	named	void __cdecl(void* L)		Lua registration entry "GetSelectedRace"; table 0x00ac4228
 0x004E0A30	Script_GetSelectedSex	named	void __cdecl(void* L)		Lua registration entry "GetSelectedSex"; table 0x00ac4228
 0x004E0A60	Script_GetSelectedClass	named	void __cdecl(void* L)		Lua registration entry "GetSelectedClass"; table 0x00ac4228
@@ -1252,8 +1252,8 @@ address	name	status	signature	reimpl	notes
 0x0052E420	Script_ChangePlayerDifficulty	named	void __cdecl(void* L)		Lua registration entry "ChangePlayerDifficulty"; table 0x00acc6d0
 0x0052E4F0	Script_CanAlterSkin	named	void __cdecl(void* L)		Lua registration entry "CanAlterSkin"; table 0x00acc790
 0x0052E850	Script_GetBarberShopStyleInfo	named	void __cdecl(void* L)		Lua registration entry "GetBarberShopStyleInfo"; table 0x00acc790
-0x0052E9B0	Script_GetHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetHairCustomization"; table 0x00acc790
-0x0052E9D0	Script_GetFacialHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetFacialHairCustomization"; table 0x00acc790
+0x0052E9B0	BarberShop_Script_GetHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetHairCustomization"; table 0x00acc790; renamed T-0672 (method table 0x00acc790)
+0x0052E9D0	BarberShop_Script_GetFacialHairCustomization	named	void __cdecl(void* L)		Lua registration entry "GetFacialHairCustomization"; table 0x00acc790; renamed T-0672 (method table 0x00acc790)
 0x0052ED60	Script_GetBarberShopTotalCost	named	void __cdecl(void* L)		Lua registration entry "GetBarberShopTotalCost"; table 0x00acc790
 0x0052ED80	Script_CancelBarberShop	named	void __cdecl(void* L)		Lua registration entry "CancelBarberShop"; table 0x00acc790
 0x0052EEF0	Script_ApplyBarberShopStyle	named	void __cdecl(void* L)		Lua registration entry "ApplyBarberShopStyle"; table 0x00acc790
@@ -1811,7 +1811,7 @@ address	name	status	signature	reimpl	notes
 0x0057EFE0	Script_GetPingPosition	named	void __cdecl(void* L)		Lua registration entry "GetPingPosition"; table 0x00acebb8
 0x0057F170	Script_GetNumTrackingTypes	named	void __cdecl(void* L)		Lua registration entry "GetNumTrackingTypes"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
 0x0057F1B0	Script_GetTrackingInfo	named	void __cdecl(void* L)		Lua registration entry "GetTrackingInfo"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
-0x0057F380	Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
+0x0057F380	CGMinimapFrame_Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.; renamed T-0672 (method table 0x00acebb8)
 0x0057F4F0	Script_GetTrackingTexture	named	void __cdecl(void* L)		Lua registration entry "GetTrackingTexture"; table 0x00acebb8 T-0531: openwow ui::GameWorld tracking API + app::TrackingState/static 0xA11C50/spell auras 44,45,151.
 0x0057F7F0	Minimap_TrackObjectVisitor	reimpl	int __cdecl(uint32 guidLo, uint32 guidHi, void* ctx)	ow::app::trackedMinimapBlips	T-0527: ObjectIcons cell per object (disassembly 0x0057F8CC..0x0057FABC); docs/re/minimap.md
 0x0057FF70	CGMinimapFrame_DrawPartyRaidBlips	understood	void __thiscall(void* frame, void* view)	ow::app::MinimapMap::paint	draws the two 0x28-byte blip arrays at 0x00BF809C/0x00BF80AC; icon +0x1C -> PartyRaidBlips cell: the 5-record party array at +4 uses icon-1, the 40-record raid array uses icon+15; UVs 0x00BF7BC8. T-0425 first slice. docs/re/minimap.md
@@ -2089,9 +2089,9 @@ address	name	status	signature	reimpl	notes
 0x005974A0	CGCharacterModelBase_SetupCamera	understood	void __fastcall(CGCharacterModelBase*)	ow::app::UiModelScenes	0x0095F540(1): the M2 character info camera; none: new camera eye (5.5556,0,2.4167), target box centre, fov 0.5, near 1/36 (T-0348, docs/re/paperdoll.md)
 0x005975E0	CGCharacterModelBase_CopyUnitModel	named	void __thiscall(CGCharacterModelBase*, CGUnit_C*)	ow::app::UiModelScenes::copyUnit	duplicates the unit model (vtable +0xFC), SetModel (+0xE4), stand animation (T-0348, docs/re/paperdoll.md)
 0x005977E0	CGCharacterModelBase_SetUnitGuid	understood	void __thiscall(CGCharacterModelBase*, uint64 guid)	ow::ui showUnit (game_methods.cpp)	+0x368 guid; unit found (type 8): 0x005975E0 (T-0348, docs/re/paperdoll.md)
-0x005978E0	Script_SetUnit	reimpl	void __cdecl(void* L)	ow::ui setUnit (game_methods.cpp)	Lua registration entry "SetUnit"; table 0x00acf514; 0x0060C1C0 guid, then 0x005977E0 (T-0348, docs/re/paperdoll.md)
+0x005978E0	CGCharacterModelBase_Script_SetUnit	reimpl	void __cdecl(void* L)	ow::ui setUnit (game_methods.cpp)	Lua registration entry "SetUnit"; table 0x00acf514; 0x0060C1C0 guid, then 0x005977E0 (T-0348, docs/re/paperdoll.md); renamed T-0672 (method table 0x00acf514)
 0x00597960	Script_SetCreature	named	void __cdecl(void* L)		Lua registration entry "SetCreature"; table 0x00acf514
-0x00597A10	Script_SetRotation	understood	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00acf514; via 0x005970F0 sets the facing +0x328 too (GetFacing answers 0.61 after Model_OnLoad) (T-0348, docs/re/paperdoll.md)
+0x00597A10	CGCharacterModelBase_Script_SetRotation	understood	void __cdecl(void* L)		Lua registration entry "SetRotation"; table 0x00acf514; via 0x005970F0 sets the facing +0x328 too (GetFacing answers 0.61 after Model_OnLoad) (T-0348, docs/re/paperdoll.md); renamed T-0672 (method table 0x00acf514)
 0x00597B00	Script_RefreshUnit	reimpl	void __cdecl(void* L)	ow::ui refreshUnit (game_methods.cpp)	Lua registration entry "RefreshUnit"; table 0x00acf514; copies the kept unit again (0x005977E0) (T-0348, docs/re/paperdoll.md)
 0x00597BA0	DressUpModel_Undress	named			src/ui/src/game_methods.cpp; cited by src/app/look.cpp; named from src/ui/src/game_methods.cpp:443
 0x00597E90	Script_Undress	reimpl	void __cdecl(void* L)	ow::ui undress (game_methods.cpp)	Lua registration entry "Undress"; table 0x00acf550; clears the copy's 12 component items and both hand weapons via 0x00597BA0 (T-0453, docs/re/paperdoll.md)
@@ -3292,25 +3292,25 @@ address	name	status	signature	reimpl	notes
 0x0061EE90	Script_AppendText	named	void __cdecl(void* L)		Lua registration entry "AppendText"; table 0x00ad2ae0
 0x0061EF10	Script_GetItem	named	void __cdecl(void* L)		Lua registration entry "GetItem"; table 0x00ad2ae0
 0x0061F0F0	Script_GetSpell	named	void __cdecl(void* L)		Lua registration entry "GetSpell"; table 0x00ad2ae0
-0x0061F1F0	Script_IsEquippedItem	named	void __cdecl(void* L)		Lua registration entry "IsEquippedItem"; table 0x00ad2ae0
+0x0061F1F0	CGTooltip_Script_IsEquippedItem	named	void __cdecl(void* L)		Lua registration entry "IsEquippedItem"; table 0x00ad2ae0; renamed T-0672 (method table 0x00ad2ae0)
 0x0061FB30	FrameScript_BindTooltipLines	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp; named from src/ui/src/tooltip.cpp:103; renamed T-0669 from docs/re/tooltip.md:26
 0x0061FEC0	GameTooltip_AddLine	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:28
 0x006201C0	CGTooltip_AddGoldLine	understood	void __cdecl(char* text, uint right, bool wrap)	ow::ui::FrameScript::addTooltipLine	calls 0x0061FEC0(text, right, &DAT_00AD2D2C, &DAT_00AD2D2C, wrap): AddLine in 0xFFFFD200 gold; each minimap hovered name uses it (T-0494). docs/re/tooltip.md
 0x006201F0	Script_AddFontStrings	named	void __cdecl(void* L)		Lua registration entry "AddFontStrings"; table 0x00ad2ae0
 0x00620340	Script_AddLine	named	void __cdecl(void* L)		Lua registration entry "AddLine"; table 0x00ad2ae0
 0x006203F0	Script_AddDoubleLine	named	void __cdecl(void* L)		Lua registration entry "AddDoubleLine"; table 0x00ad2ae0
-0x006204E0	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ad2ae0
+0x006204E0	CGTooltip_Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ad2ae0; renamed T-0672 (method table 0x00ad2ae0)
 0x006205C0	Script_SetTotem	named	void __cdecl(void* L)		Lua registration entry "SetTotem"; table 0x00ad2ae0
 0x00621070	GameTooltip_SetUnit	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp; named from src/ui/src/tooltip_content.cpp:897; renamed T-0669 from src/ui/src/tooltip_content.cpp:896
 0x006238A0	TooltipContent_SpellBuilder	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp; named from src/ui/src/tooltip_content.cpp:92
 0x00625470	Script_SetPetAction	named	void __cdecl(void* L)		Lua registration entry "SetPetAction"; table 0x00ad2ae0
 0x00625630	Script_SetShapeshift	named	void __cdecl(void* L)		Lua registration entry "SetShapeshift"; table 0x00ad2ae0
 0x006257C0	Script_SetPossession	named	void __cdecl(void* L)		Lua registration entry "SetPossession"; table 0x00ad2ae0
-0x00625940	Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00ad2ae0
+0x00625940	CGTooltip_Script_SetTracking	named	void __cdecl(void* L)		Lua registration entry "SetTracking"; table 0x00ad2ae0; renamed T-0672 (method table 0x00ad2ae0)
 0x006259E0	Script_SetSpell	named	void __cdecl(void* L)		Lua registration entry "SetSpell"; table 0x00ad2ae0
 0x00625B90	Script_SetSpellByID	named	void __cdecl(void* L)		Lua registration entry "SetSpellByID"; table 0x00ad2ae0
 0x00625D00	Script_SetGlyph	named	void __cdecl(void* L)		Lua registration entry "SetGlyph"; table 0x00ad2ae0
-0x00625E10	Script_SetUnit	named	void __cdecl(void* L)		Lua registration entry "SetUnit"; table 0x00ad2ae0
+0x00625E10	CGTooltip_Script_SetUnit	named	void __cdecl(void* L)		Lua registration entry "SetUnit"; table 0x00ad2ae0; renamed T-0672 (method table 0x00ad2ae0)
 0x00626240	Script_SetUnitAura	named	void __cdecl(void* L)		Lua registration entry "SetUnitAura"; table 0x00ad2ae0
 0x006262C0	Script_SetUnitBuff	named	void __cdecl(void* L)		Lua registration entry "SetUnitBuff"; table 0x00ad2ae0
 0x00626350	Script_SetUnitDebuff	named	void __cdecl(void* L)		Lua registration entry "SetUnitDebuff"; table 0x00ad2ae0
@@ -4714,7 +4714,7 @@ address	name	status	signature	reimpl	notes
 0x00819A60	Script_debuglocals	named	void __cdecl(void* L)		Lua registration entry "debuglocals"; table 0x00a443a8; release returns no value (debug flag 0x00D3F79C off); openwow answers an empty string so Blizzard_DebugTools.lua:432's %s does not error (T-0362)
 0x00819EA0	FrameScript_RunScript	reimpl	void __cdecl(int ref, CScriptObject* object, int nargs, int taint, void* event)	ow::ui::FrameScript::run	saves/sets globals this, event, arg1..argN (names built in the static buffer 0x00AF57F4, "arg" + digits, VsnprintfBuf past 9), pcall with the securecall error handler, restores them in reverse. docs/re/ui.md "Running a handler"
 0x0081B530	FrameScript_SignalEvent	named	void __cdecl(int eventId, const char* format, ...)		fires event id (name from 0x00C24EB0) with printf-style args via 0x0081AC90; 0x9D PLAYER_TARGET_CHANGED, 0x9E PLAYER_FOCUS_CHANGED (T-0327)
-0x0081B720	Script_GetText	reimpl	void __cdecl(void* L)	ow::ui::getText	Lua registration entry "GetText"; table 0x00af5848. T-0466: looks up token + plural suffix + female suffix, then the three shorter keys; missing strings are "" (0x00819D40).
+0x0081B720	FrameScript_Script_GetText	reimpl	void __cdecl(void* L)	ow::ui::getText	Lua registration entry "GetText"; table 0x00af5848. T-0466: looks up token + plural suffix + female suffix, then the three shorter keys; missing strings are "" (0x00819D40).; renamed T-0672 (method table 0x00af5848)
 0x0081B7B0	Script_CreateFont	named	void __cdecl(void* L)		Lua registration entry "CreateFont"; table 0x00af5848
 0x0081B820	Script_GetCurrentKeyBoardFocus	named	void __cdecl(void* L)		Lua registration entry "GetCurrentKeyBoardFocus"; table 0x00af5848
 0x0081B9C0	Script_EnumerateFrames	named	void __cdecl(void* L)		Lua registration entry "EnumerateFrames"; table 0x00af5848
@@ -5084,12 +5084,12 @@ address	name	status	signature	reimpl	notes
 0x00970FD0	Script_GetColorHSV	named	void __cdecl(void* L)		Lua registration entry "GetColorHSV"; table 0x00b2cd50
 0x00971050	Script_SetColorRGB	named	void __cdecl(void* L)		Lua registration entry "SetColorRGB"; table 0x00b2cd50
 0x009710D0	Script_GetColorRGB	named	void __cdecl(void* L)		Lua registration entry "GetColorRGB"; table 0x00b2cd50
-0x00971240	Script_GetOrientation	named	void __cdecl(void* L)		Lua registration entry "GetOrientation"; table 0x00b2cdb8
-0x00971290	Script_SetOrientation	named	void __cdecl(void* L)		Lua registration entry "SetOrientation"; table 0x00b2cdb8
-0x00971360	Script_GetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "GetMinMaxValues"; table 0x00b2cdb8
-0x009713C0	Script_SetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "SetMinMaxValues"; table 0x00b2cdb8
-0x009714F0	Script_GetValue	named	void __cdecl(void* L)		Lua registration entry "GetValue"; table 0x00b2cdb8
-0x00971540	Script_SetValue	named	void __cdecl(void* L)		Lua registration entry "SetValue"; table 0x00b2cdb8
+0x00971240	CSimpleStatusBar_Script_GetOrientation	named	void __cdecl(void* L)		Lua registration entry "GetOrientation"; table 0x00b2cdb8; renamed T-0672 (method table 0x00b2cdb8)
+0x00971290	CSimpleStatusBar_Script_SetOrientation	named	void __cdecl(void* L)		Lua registration entry "SetOrientation"; table 0x00b2cdb8; renamed T-0672 (method table 0x00b2cdb8)
+0x00971360	CSimpleStatusBar_Script_GetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "GetMinMaxValues"; table 0x00b2cdb8; renamed T-0672 (method table 0x00b2cdb8)
+0x009713C0	CSimpleStatusBar_Script_SetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "SetMinMaxValues"; table 0x00b2cdb8; renamed T-0672 (method table 0x00b2cdb8)
+0x009714F0	CSimpleStatusBar_Script_GetValue	named	void __cdecl(void* L)		Lua registration entry "GetValue"; table 0x00b2cdb8; renamed T-0672 (method table 0x00b2cdb8)
+0x00971540	CSimpleStatusBar_Script_SetValue	named	void __cdecl(void* L)		Lua registration entry "SetValue"; table 0x00b2cdb8; renamed T-0672 (method table 0x00b2cdb8)
 0x009715D0	Script_GetStatusBarTexture	named	void __cdecl(void* L)		Lua registration entry "GetStatusBarTexture"; table 0x00b2cdb8
 0x00971650	Script_SetStatusBarTexture	named	void __cdecl(void* L)		Lua registration entry "SetStatusBarTexture"; table 0x00b2cdb8
 0x00971800	Script_GetStatusBarColor	named	void __cdecl(void* L)		Lua registration entry "GetStatusBarColor"; table 0x00b2cdb8
@@ -5098,17 +5098,17 @@ address	name	status	signature	reimpl	notes
 0x009719D0	Script_SetRotatesTexture	named	void __cdecl(void* L)		Lua registration entry "SetRotatesTexture"; table 0x00b2cdb8
 0x00971A90	Script_GetThumbTexture	named	void __cdecl(void* L)		Lua registration entry "GetThumbTexture"; table 0x00b2ce20
 0x00971B10	Script_SetThumbTexture	named	void __cdecl(void* L)		Lua registration entry "SetThumbTexture"; table 0x00b2ce20
-0x00971C70	Script_GetOrientation	named	void __cdecl(void* L)		Lua registration entry "GetOrientation"; table 0x00b2ce20
-0x00971CC0	Script_SetOrientation	named	void __cdecl(void* L)		Lua registration entry "SetOrientation"; table 0x00b2ce20
-0x00971D90	Script_GetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "GetMinMaxValues"; table 0x00b2ce20
-0x00971DF0	Script_SetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "SetMinMaxValues"; table 0x00b2ce20
-0x00971EB0	Script_GetValue	named	void __cdecl(void* L)		Lua registration entry "GetValue"; table 0x00b2ce20
-0x00971F00	Script_SetValue	named	void __cdecl(void* L)		Lua registration entry "SetValue"; table 0x00b2ce20
+0x00971C70	CSimpleSlider_Script_GetOrientation	named	void __cdecl(void* L)		Lua registration entry "GetOrientation"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x00971CC0	CSimpleSlider_Script_SetOrientation	named	void __cdecl(void* L)		Lua registration entry "SetOrientation"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x00971D90	CSimpleSlider_Script_GetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "GetMinMaxValues"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x00971DF0	CSimpleSlider_Script_SetMinMaxValues	named	void __cdecl(void* L)		Lua registration entry "SetMinMaxValues"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x00971EB0	CSimpleSlider_Script_GetValue	named	void __cdecl(void* L)		Lua registration entry "GetValue"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x00971F00	CSimpleSlider_Script_SetValue	named	void __cdecl(void* L)		Lua registration entry "SetValue"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
 0x00971F80	Script_GetValueStep	named	void __cdecl(void* L)		Lua registration entry "GetValueStep"; table 0x00b2ce20
 0x00971FD0	Script_SetValueStep	named	void __cdecl(void* L)		Lua registration entry "SetValueStep"; table 0x00b2ce20
-0x00972050	Script_IsEnabled	named	void __cdecl(void* L)		Lua registration entry "IsEnabled"; table 0x00b2ce20
-0x009720E0	Script_Enable	named	void __cdecl(void* L)		Lua registration entry "Enable"; table 0x00b2ce20
-0x00972150	Script_Disable	named	void __cdecl(void* L)		Lua registration entry "Disable"; table 0x00b2ce20
+0x00972050	CSimpleSlider_Script_IsEnabled	named	void __cdecl(void* L)		Lua registration entry "IsEnabled"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x009720E0	CSimpleSlider_Script_Enable	named	void __cdecl(void* L)		Lua registration entry "Enable"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
+0x00972150	CSimpleSlider_Script_Disable	named	void __cdecl(void* L)		Lua registration entry "Disable"; table 0x00b2ce20; renamed T-0672 (method table 0x00b2ce20)
 0x00972210	Script_SetScrollChild	reimpl	void __cdecl(void* L)	ow::ui::setScrollChild	Lua "SetScrollChild", table 0x00b2ce90; string or table child, loop check, nil -> 0x0096B3A0(0). Ours takes a frame object and reparents it (T-0479)
 0x00972410	Script_GetScrollChild	reimpl	void __cdecl(void* L)	ow::ui::getScrollChild	Lua registration entry "GetScrollChild"; table 0x00b2ce90 (T-0479)
 0x00972490	Script_SetHorizontalScroll	reimpl	void __cdecl(void* L)	ow::ui::setHorizontalScroll	Lua "SetHorizontalScroll", table 0x00b2ce90: UI units / (DDC_GetWidthScale()*1024) into +0x2AC; 0x0096B440 ignores changes below 2^-20. Ours keeps UI units (T-0479)
@@ -5118,25 +5118,25 @@ address	name	status	signature	reimpl	notes
 0x009726F0	Script_GetHorizontalScrollRange	reimpl	void __cdecl(void* L)	ow::ui::getHorizontalScrollRange	Lua "GetHorizontalScrollRange", table 0x00b2ce90: +0x2A4 converted back through DDC (T-0479); T-0510: only reads the cached value, no dirty-flag consumption
 0x00972750	Script_GetVerticalScrollRange	reimpl	void __cdecl(void* L)	ow::ui::getVerticalScrollRange	Lua "GetVerticalScrollRange", table 0x00b2ce90; +0x2A8 (T-0479); T-0510: only reads the cached value; 0 in the same tick as opening the quest log with 5 entries, 17 after a draw
 0x009727B0	Script_UpdateScrollChildRect	reimpl	void __cdecl(void* L)	ow::ui::scriptUpdateScrollChildRect	Lua "UpdateScrollChildRect", table 0x00b2ce90: only sets +0x29C; ours recomputes now so the script sees the range (T-0479); T-0510: ours now only sets the flag too, as the original does
-0x00972860	Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2cee0
-0x009728C0	Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2cee0
-0x00972920	Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2cee0
-0x00972980	Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2cee0
-0x009729E0	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2cee0
-0x00972A40	Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2cee0
-0x00972AA0	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2cee0
-0x00972B00	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2cee0
-0x00972B60	Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2cee0
-0x00972BC0	Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2cee0
-0x00972C20	Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2cee0
-0x00972C80	Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2cee0
-0x00972CE0	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2cee0
-0x00972D40	Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2cee0
-0x00972DA0	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2cee0
-0x00972E00	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2cee0
-0x00972E60	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2cee0
-0x00972EC0	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2cee0
-0x00972F20	Script_AddMessage	reimpl	void __cdecl(void* L)	ow::ui message_frame.cpp	Lua registration entry "AddMessage"; table 0x00b2cee0 ScrollingMessageFrame: (text, [r, g, b,] typeID, backFill, accessID, extraData); without r g b the font colour (T-0329)
+0x00972860	CSimpleMessageScrollFrame_Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x009728C0	CSimpleMessageScrollFrame_Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972920	CSimpleMessageScrollFrame_Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972980	CSimpleMessageScrollFrame_Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x009729E0	CSimpleMessageScrollFrame_Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972A40	CSimpleMessageScrollFrame_Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972AA0	CSimpleMessageScrollFrame_Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972B00	CSimpleMessageScrollFrame_Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972B60	CSimpleMessageScrollFrame_Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972BC0	CSimpleMessageScrollFrame_Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972C20	CSimpleMessageScrollFrame_Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972C80	CSimpleMessageScrollFrame_Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972CE0	CSimpleMessageScrollFrame_Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972D40	CSimpleMessageScrollFrame_Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972DA0	CSimpleMessageScrollFrame_Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972E00	CSimpleMessageScrollFrame_Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972E60	CSimpleMessageScrollFrame_Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972EC0	CSimpleMessageScrollFrame_Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00972F20	CSimpleMessageScrollFrame_Script_AddMessage	reimpl	void __cdecl(void* L)	ow::ui message_frame.cpp	Lua registration entry "AddMessage"; table 0x00b2cee0 ScrollingMessageFrame: (text, [r, g, b,] typeID, backFill, accessID, extraData); without r g b the font colour (T-0329); renamed T-0672 (method table 0x00b2cee0)
 0x00973150	Script_GetMessageInfo	named	void __cdecl(void* L)		Lua registration entry "GetMessageInfo"; table 0x00b2cee0
 0x00973270	Script_RemoveMessagesByAccessID	named	void __cdecl(void* L)		Lua registration entry "RemoveMessagesByAccessID"; table 0x00b2cee0
 0x009732F0	Script_ScrollUp	named	void __cdecl(void* L)		Lua registration entry "ScrollUp"; table 0x00b2cee0
@@ -5155,86 +5155,86 @@ address	name	status	signature	reimpl	notes
 0x00973750	Script_GetCurrentLine	named	void __cdecl(void* L)		Lua registration entry "GetCurrentLine"; table 0x00b2cee0
 0x009737A0	Script_GetMaxLines	named	void __cdecl(void* L)		Lua registration entry "GetMaxLines"; table 0x00b2cee0
 0x009737F0	Script_SetMaxLines	named	void __cdecl(void* L)		Lua registration entry "SetMaxLines"; table 0x00b2cee0
-0x00973880	Script_SetFading	named	void __cdecl(void* L)		Lua registration entry "SetFading"; table 0x00b2cee0
-0x009738D0	Script_GetFading	named	void __cdecl(void* L)		Lua registration entry "GetFading"; table 0x00b2cee0
-0x00973930	Script_SetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "SetTimeVisible"; table 0x00b2cee0
-0x009739B0	Script_GetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "GetTimeVisible"; table 0x00b2cee0
-0x00973A00	Script_SetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "SetFadeDuration"; table 0x00b2cee0
-0x00973A80	Script_GetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "GetFadeDuration"; table 0x00b2cee0
-0x00973AD0	Script_Clear	named	void __cdecl(void* L)		Lua registration entry "Clear"; table 0x00b2cee0
-0x00973B10	Script_SetInsertMode	named	void __cdecl(void* L)		Lua registration entry "SetInsertMode"; table 0x00b2cee0
-0x00973BD0	Script_GetInsertMode	named	void __cdecl(void* L)		Lua registration entry "GetInsertMode"; table 0x00b2cee0
-0x00973C40	Script_SetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "SetHyperlinksEnabled"; table 0x00b2cee0
-0x00973CA0	Script_GetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "GetHyperlinksEnabled"; table 0x00b2cee0
-0x00973D70	Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d068
-0x00973DD0	Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2d068
-0x00973E30	Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2d068
-0x00973EA0	Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2d068
-0x00973F00	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2d068
-0x00973F60	Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2d068
-0x00973FC0	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2d068
-0x00974020	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2d068
-0x00974080	Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2d068
-0x009740E0	Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2d068
-0x00974140	Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2d068
-0x009741A0	Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2d068
-0x00974200	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2d068
-0x00974260	Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2d068
-0x009742C0	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2d068
-0x00974320	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d068
-0x00974380	Script_SetInsertMode	named	void __cdecl(void* L)		Lua registration entry "SetInsertMode"; table 0x00b2d068
-0x00974440	Script_GetInsertMode	named	void __cdecl(void* L)		Lua registration entry "GetInsertMode"; table 0x00b2d068
-0x009744B0	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d068
-0x00974510	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d068
-0x00974570	Script_SetFading	named	void __cdecl(void* L)		Lua registration entry "SetFading"; table 0x00b2d068
-0x009745C0	Script_GetFading	named	void __cdecl(void* L)		Lua registration entry "GetFading"; table 0x00b2d068
-0x00974620	Script_SetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "SetTimeVisible"; table 0x00b2d068
-0x009746A0	Script_GetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "GetTimeVisible"; table 0x00b2d068
-0x009746F0	Script_SetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "SetFadeDuration"; table 0x00b2d068
-0x00974770	Script_GetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "GetFadeDuration"; table 0x00b2d068
-0x009747C0	Script_AddMessage	named	void __cdecl(void* L)		Lua registration entry "AddMessage"; table 0x00b2d068
-0x00974890	Script_Clear	named	void __cdecl(void* L)		Lua registration entry "Clear"; table 0x00b2d068
-0x00974A10	Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d150
-0x00974A70	Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2d150
-0x00974AD0	Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2d150
-0x00974B30	Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2d150
-0x00974B90	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2d150
-0x00974BF0	Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2d150
-0x00974C50	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2d150
-0x00974CB0	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2d150
-0x00974D10	Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2d150
-0x00974D70	Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2d150
-0x00974DD0	Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2d150
-0x00974E30	Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2d150
-0x00974E90	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2d150
-0x00974EF0	Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2d150
-0x00974F50	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2d150
-0x00974FB0	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d150
-0x00975010	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d150
-0x00975070	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d150
-0x009750D0	Script_SetText	reimpl	void __cdecl(void* L)	ow::ui (setHtmlText)	Lua registration entry "SetText"; table 0x00b2d150 SimpleHTML's: no usage check, nil is no text; 0x0096D890 (T-0244).
+0x00973880	CSimpleMessageScrollFrame_Script_SetFading	named	void __cdecl(void* L)		Lua registration entry "SetFading"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x009738D0	CSimpleMessageScrollFrame_Script_GetFading	named	void __cdecl(void* L)		Lua registration entry "GetFading"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973930	CSimpleMessageScrollFrame_Script_SetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "SetTimeVisible"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x009739B0	CSimpleMessageScrollFrame_Script_GetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "GetTimeVisible"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973A00	CSimpleMessageScrollFrame_Script_SetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "SetFadeDuration"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973A80	CSimpleMessageScrollFrame_Script_GetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "GetFadeDuration"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973AD0	CSimpleMessageScrollFrame_Script_Clear	named	void __cdecl(void* L)		Lua registration entry "Clear"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973B10	CSimpleMessageScrollFrame_Script_SetInsertMode	named	void __cdecl(void* L)		Lua registration entry "SetInsertMode"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973BD0	CSimpleMessageScrollFrame_Script_GetInsertMode	named	void __cdecl(void* L)		Lua registration entry "GetInsertMode"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973C40	CSimpleMessageScrollFrame_Script_SetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "SetHyperlinksEnabled"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973CA0	CSimpleMessageScrollFrame_Script_GetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "GetHyperlinksEnabled"; table 0x00b2cee0; renamed T-0672 (method table 0x00b2cee0)
+0x00973D70	CSimpleMessageFrame_Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00973DD0	CSimpleMessageFrame_Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00973E30	CSimpleMessageFrame_Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00973EA0	CSimpleMessageFrame_Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00973F00	CSimpleMessageFrame_Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00973F60	CSimpleMessageFrame_Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00973FC0	CSimpleMessageFrame_Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974020	CSimpleMessageFrame_Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974080	CSimpleMessageFrame_Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009740E0	CSimpleMessageFrame_Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974140	CSimpleMessageFrame_Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009741A0	CSimpleMessageFrame_Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974200	CSimpleMessageFrame_Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974260	CSimpleMessageFrame_Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009742C0	CSimpleMessageFrame_Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974320	CSimpleMessageFrame_Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974380	CSimpleMessageFrame_Script_SetInsertMode	named	void __cdecl(void* L)		Lua registration entry "SetInsertMode"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974440	CSimpleMessageFrame_Script_GetInsertMode	named	void __cdecl(void* L)		Lua registration entry "GetInsertMode"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009744B0	CSimpleMessageFrame_Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974510	CSimpleMessageFrame_Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974570	CSimpleMessageFrame_Script_SetFading	named	void __cdecl(void* L)		Lua registration entry "SetFading"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009745C0	CSimpleMessageFrame_Script_GetFading	named	void __cdecl(void* L)		Lua registration entry "GetFading"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974620	CSimpleMessageFrame_Script_SetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "SetTimeVisible"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009746A0	CSimpleMessageFrame_Script_GetTimeVisible	named	void __cdecl(void* L)		Lua registration entry "GetTimeVisible"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009746F0	CSimpleMessageFrame_Script_SetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "SetFadeDuration"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974770	CSimpleMessageFrame_Script_GetFadeDuration	named	void __cdecl(void* L)		Lua registration entry "GetFadeDuration"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x009747C0	CSimpleMessageFrame_Script_AddMessage	named	void __cdecl(void* L)		Lua registration entry "AddMessage"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974890	CSimpleMessageFrame_Script_Clear	named	void __cdecl(void* L)		Lua registration entry "Clear"; table 0x00b2d068; renamed T-0672 (method table 0x00b2d068)
+0x00974A10	CSimpleHTML_Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974A70	CSimpleHTML_Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974AD0	CSimpleHTML_Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974B30	CSimpleHTML_Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974B90	CSimpleHTML_Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974BF0	CSimpleHTML_Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974C50	CSimpleHTML_Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974CB0	CSimpleHTML_Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974D10	CSimpleHTML_Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974D70	CSimpleHTML_Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974DD0	CSimpleHTML_Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974E30	CSimpleHTML_Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974E90	CSimpleHTML_Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974EF0	CSimpleHTML_Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974F50	CSimpleHTML_Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00974FB0	CSimpleHTML_Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00975010	CSimpleHTML_Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00975070	CSimpleHTML_Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x009750D0	CSimpleHTML_Script_SetText	reimpl	void __cdecl(void* L)	ow::ui (setHtmlText)	Lua registration entry "SetText"; table 0x00b2d150 SimpleHTML's: no usage check, nil is no text; 0x0096D890 (T-0244).; renamed T-0672 (method table 0x00b2d150)
 0x00975120	Script_SetHyperlinkFormat	reimpl	void __cdecl(void* L)	ow::ui (setHyperlinkFormat)	Lua registration entry "SetHyperlinkFormat"; table 0x00b2d150 (T-0244)
 0x009751A0	Script_GetHyperlinkFormat	reimpl	void __cdecl(void* L)	ow::ui (getHyperlinkFormat)	Lua registration entry "GetHyperlinkFormat"; table 0x00b2d150 (T-0244)
-0x009751E0	Script_SetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "SetHyperlinksEnabled"; table 0x00b2d150
-0x00975240	Script_GetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "GetHyperlinksEnabled"; table 0x00b2d150
-0x00975310	Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d210
-0x00975370	Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2d210
-0x009753D0	Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2d210
-0x00975430	Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2d210
-0x00975490	Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2d210
-0x009754F0	Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2d210
-0x00975550	Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2d210
-0x009755B0	Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2d210
-0x00975610	Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2d210
-0x00975670	Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2d210
-0x009756D0	Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2d210
-0x00975730	Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2d210
-0x00975790	Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2d210
-0x009757F0	Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2d210
-0x00975850	Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2d210
-0x009758B0	Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d210
-0x00975910	Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d210
-0x00975970	Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d210
+0x009751E0	CSimpleHTML_Script_SetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "SetHyperlinksEnabled"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00975240	CSimpleHTML_Script_GetHyperlinksEnabled	named	void __cdecl(void* L)		Lua registration entry "GetHyperlinksEnabled"; table 0x00b2d150; renamed T-0672 (method table 0x00b2d150)
+0x00975310	CSimpleEditBox_Script_SetFontObject	named	void __cdecl(void* L)		Lua registration entry "SetFontObject"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975370	CSimpleEditBox_Script_GetFontObject	named	void __cdecl(void* L)		Lua registration entry "GetFontObject"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x009753D0	CSimpleEditBox_Script_SetFont	named	void __cdecl(void* L)		Lua registration entry "SetFont"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975430	CSimpleEditBox_Script_GetFont	named	void __cdecl(void* L)		Lua registration entry "GetFont"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975490	CSimpleEditBox_Script_SetTextColor	named	void __cdecl(void* L)		Lua registration entry "SetTextColor"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x009754F0	CSimpleEditBox_Script_GetTextColor	named	void __cdecl(void* L)		Lua registration entry "GetTextColor"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975550	CSimpleEditBox_Script_SetShadowColor	named	void __cdecl(void* L)		Lua registration entry "SetShadowColor"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x009755B0	CSimpleEditBox_Script_GetShadowColor	named	void __cdecl(void* L)		Lua registration entry "GetShadowColor"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975610	CSimpleEditBox_Script_SetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "SetShadowOffset"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975670	CSimpleEditBox_Script_GetShadowOffset	named	void __cdecl(void* L)		Lua registration entry "GetShadowOffset"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x009756D0	CSimpleEditBox_Script_SetSpacing	named	void __cdecl(void* L)		Lua registration entry "SetSpacing"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975730	CSimpleEditBox_Script_GetSpacing	named	void __cdecl(void* L)		Lua registration entry "GetSpacing"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975790	CSimpleEditBox_Script_SetJustifyH	named	void __cdecl(void* L)		Lua registration entry "SetJustifyH"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x009757F0	CSimpleEditBox_Script_GetJustifyH	named	void __cdecl(void* L)		Lua registration entry "GetJustifyH"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975850	CSimpleEditBox_Script_SetJustifyV	named	void __cdecl(void* L)		Lua registration entry "SetJustifyV"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x009758B0	CSimpleEditBox_Script_GetJustifyV	named	void __cdecl(void* L)		Lua registration entry "GetJustifyV"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975910	CSimpleEditBox_Script_SetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "SetIndentedWordWrap"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975970	CSimpleEditBox_Script_GetIndentedWordWrap	named	void __cdecl(void* L)		Lua registration entry "GetIndentedWordWrap"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
 0x009759D0	Script_SetAutoFocus	named	void __cdecl(void* L)		Lua registration entry "SetAutoFocus"; table 0x00b2d210
 0x00975A20	Script_IsAutoFocus	named	void __cdecl(void* L)		Lua registration entry "IsAutoFocus"; table 0x00b2d210
 0x00975A80	Script_SetCountInvisibleLetters	named	void __cdecl(void* L)		Lua registration entry "SetCountInvisibleLetters"; table 0x00b2d210
@@ -5248,8 +5248,8 @@ address	name	status	signature	reimpl	notes
 0x00975D40	Script_SetBlinkSpeed	named	void __cdecl(void* L)		Lua registration entry "SetBlinkSpeed"; table 0x00b2d210
 0x00975DC0	Script_GetBlinkSpeed	named	void __cdecl(void* L)		Lua registration entry "GetBlinkSpeed"; table 0x00b2d210
 0x00975E10	Script_Insert	named	void __cdecl(void* L)		Lua registration entry "Insert"; table 0x00b2d210
-0x00975E80	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00b2d210
-0x00975F10	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00b2d210
+0x00975E80	CSimpleEditBox_Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
+0x00975F10	CSimpleEditBox_Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
 0x00975F80	Script_SetNumber	named	void __cdecl(void* L)		Lua registration entry "SetNumber"; table 0x00b2d210
 0x00976010	Script_GetNumber	named	void __cdecl(void* L)		Lua registration entry "GetNumber"; table 0x00b2d210
 0x00976080	Script_HighlightText	verified	void __cdecl(void* L)	ow::ui frame_methods.cpp highlightText	Lua registration entry "HighlightText"; table 0x00b2d210; -> 0x00963140 clamps; geometry matches the original on the login screen (T-0395)
@@ -5258,7 +5258,7 @@ address	name	status	signature	reimpl	notes
 0x009761E0	Script_SetTextInsets	named	void __cdecl(void* L)		Lua registration entry "SetTextInsets"; table 0x00b2d210
 0x00976330	Script_GetTextInsets	named	void __cdecl(void* L)		Lua registration entry "GetTextInsets"; table 0x00b2d210
 0x00976410	Script_SetFocus	named	void __cdecl(void* L)		Lua registration entry "SetFocus"; table 0x00b2d210
-0x00976450	Script_ClearFocus	named	void __cdecl(void* L)		Lua registration entry "ClearFocus"; table 0x00b2d210
+0x00976450	CSimpleEditBox_Script_ClearFocus	named	void __cdecl(void* L)		Lua registration entry "ClearFocus"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
 0x00976490	Script_HasFocus	named	void __cdecl(void* L)		Lua registration entry "HasFocus"; table 0x00b2d210
 0x009764E0	Script_SetMaxBytes	named	void __cdecl(void* L)		Lua registration entry "SetMaxBytes"; table 0x00b2d210
 0x00976580	Script_GetMaxBytes	named	void __cdecl(void* L)		Lua registration entry "GetMaxBytes"; table 0x00b2d210
@@ -5273,7 +5273,7 @@ address	name	status	signature	reimpl	notes
 0x009768E0	Script_GetAltArrowKeyMode	reimpl	void __cdecl(void* L)	ow::ui frame_methods getEditFlagOne<ignoreArrows>	Lua registration entry "GetAltArrowKeyMode"; table 0x00b2d210; 1 or nil (T-0392)
 0x00976940	Script_IsInIMECompositionMode	named	void __cdecl(void* L)		Lua registration entry "IsInIMECompositionMode"; table 0x00b2d210
 0x009769A0	Script_SetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "SetCursorPosition"; table 0x00b2d210
-0x00976A20	Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00b2d210
+0x00976A20	CSimpleEditBox_Script_GetCursorPosition	named	void __cdecl(void* L)		Lua registration entry "GetCursorPosition"; table 0x00b2d210; renamed T-0672 (method table 0x00b2d210)
 0x00976A70	Script_GetUTF8CursorPosition	reimpl	void __cdecl(void* L)	ow::ui frame_methods.cpp	Lua registration entry "GetUTF8CursorPosition"; table 0x00b2d210 UTF-8 characters before the cursor (0x0076EEE0) (T-0329)
 0x00976B40	Script_SetChecked	named	void __cdecl(void* L)		Lua registration entry "SetChecked"; table 0x00b2d3e4
 0x00976B90	Script_GetChecked	named	void __cdecl(void* L)		Lua registration entry "GetChecked"; table 0x00b2d3e4
@@ -5281,9 +5281,9 @@ address	name	status	signature	reimpl	notes
 0x00976C70	Script_SetCheckedTexture	named	void __cdecl(void* L)		Lua registration entry "SetCheckedTexture"; table 0x00b2d3e4
 0x00976DD0	Script_GetDisabledCheckedTexture	named	void __cdecl(void* L)		Lua registration entry "GetDisabledCheckedTexture"; table 0x00b2d3e4
 0x00976E50	Script_SetDisabledCheckedTexture	named	void __cdecl(void* L)		Lua registration entry "SetDisabledCheckedTexture"; table 0x00b2d3e4
-0x00977090	Script_Enable	named	void __cdecl(void* L)		Lua registration entry "Enable"; table 0x00b2d418
-0x00977100	Script_Disable	named	void __cdecl(void* L)		Lua registration entry "Disable"; table 0x00b2d418
-0x00977170	Script_IsEnabled	named	void __cdecl(void* L)		Lua registration entry "IsEnabled"; table 0x00b2d418
+0x00977090	CSimpleButton_Script_Enable	named	void __cdecl(void* L)		Lua registration entry "Enable"; table 0x00b2d418; renamed T-0672 (method table 0x00b2d418)
+0x00977100	CSimpleButton_Script_Disable	named	void __cdecl(void* L)		Lua registration entry "Disable"; table 0x00b2d418; renamed T-0672 (method table 0x00b2d418)
+0x00977170	CSimpleButton_Script_IsEnabled	named	void __cdecl(void* L)		Lua registration entry "IsEnabled"; table 0x00b2d418; renamed T-0672 (method table 0x00b2d418)
 0x009771D0	Script_GetButtonState	named	void __cdecl(void* L)		Lua registration entry "GetButtonState"; table 0x00b2d418
 0x00977280	Script_SetButtonState	named	void __cdecl(void* L)		Lua registration entry "SetButtonState"; table 0x00b2d418
 0x00977340	Script_SetNormalFontObject	named	void __cdecl(void* L)		Lua registration entry "SetNormalFontObject"; table 0x00b2d418
@@ -5294,9 +5294,9 @@ address	name	status	signature	reimpl	notes
 0x00977750	Script_GetHighlightFontObject	named	void __cdecl(void* L)		Lua registration entry "GetHighlightFontObject"; table 0x00b2d418
 0x009777C0	Script_SetFontString	named	void __cdecl(void* L)		Lua registration entry "SetFontString"; table 0x00b2d418
 0x009778E0	Script_GetFontString	named	void __cdecl(void* L)		Lua registration entry "GetFontString"; table 0x00b2d418
-0x00977960	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00b2d418
-0x009779B0	Script_SetFormattedText	named	void __cdecl(void* L)		Lua registration entry "SetFormattedText"; table 0x00b2d418
-0x00977A10	Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00b2d418
+0x00977960	CSimpleButton_Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00b2d418; renamed T-0672 (method table 0x00b2d418)
+0x009779B0	CSimpleButton_Script_SetFormattedText	named	void __cdecl(void* L)		Lua registration entry "SetFormattedText"; table 0x00b2d418; renamed T-0672 (method table 0x00b2d418)
+0x00977A10	CSimpleButton_Script_GetText	named	void __cdecl(void* L)		Lua registration entry "GetText"; table 0x00b2d418; renamed T-0672 (method table 0x00b2d418)
 0x00977C70	Script_SetNormalTexture	named	void __cdecl(void* L)		Lua registration entry "SetNormalTexture"; table 0x00b2d418
 0x00977C90	Script_GetNormalTexture	named	void __cdecl(void* L)		Lua registration entry "GetNormalTexture"; table 0x00b2d418
 0x00977CB0	Script_SetPushedTexture	named	void __cdecl(void* L)		Lua registration entry "SetPushedTexture"; table 0x00b2d418
