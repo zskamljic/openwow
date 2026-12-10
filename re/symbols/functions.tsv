@@ -3293,7 +3293,7 @@ address	name	status	signature	reimpl	notes
 0x0061EF10	Script_GetItem	named	void __cdecl(void* L)		Lua registration entry "GetItem"; table 0x00ad2ae0
 0x0061F0F0	Script_GetSpell	named	void __cdecl(void* L)		Lua registration entry "GetSpell"; table 0x00ad2ae0
 0x0061F1F0	Script_IsEquippedItem	named	void __cdecl(void* L)		Lua registration entry "IsEquippedItem"; table 0x00ad2ae0
-0x0061FB30	FUN_0061fb30	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp
+0x0061FB30	FrameScript_bindTooltipLines	named			docs/re/ui.md; cited by src/ui/src/tooltip.cpp; named from src/ui/src/tooltip.cpp:103
 0x0061FEC0	GameTooltip_AddLine	named			docs/re/tooltip.md; cited by src/ui/src/tooltip.cpp; named from docs/re/tooltip.md:28
 0x006201C0	CGTooltip_AddGoldLine	understood	void __cdecl(char* text, uint right, bool wrap)	ow::ui::FrameScript::addTooltipLine	calls 0x0061FEC0(text, right, &DAT_00AD2D2C, &DAT_00AD2D2C, wrap): AddLine in 0xFFFFD200 gold; each minimap hovered name uses it (T-0494). docs/re/tooltip.md
 0x006201F0	Script_AddFontStrings	named	void __cdecl(void* L)		Lua registration entry "AddFontStrings"; table 0x00ad2ae0
@@ -3301,7 +3301,7 @@ address	name	status	signature	reimpl	notes
 0x006203F0	Script_AddDoubleLine	named	void __cdecl(void* L)		Lua registration entry "AddDoubleLine"; table 0x00ad2ae0
 0x006204E0	Script_SetText	named	void __cdecl(void* L)		Lua registration entry "SetText"; table 0x00ad2ae0
 0x006205C0	Script_SetTotem	named	void __cdecl(void* L)		Lua registration entry "SetTotem"; table 0x00ad2ae0
-0x00621070	FUN_00621070	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp
+0x00621070	TooltipContent_setUnit	named			docs/re/ui.md; cited by src/ui/src/tooltip_content.cpp; named from src/ui/src/tooltip_content.cpp:897
 0x006238A0	FUN_006238a0	named			docs/re/ui.md; cited by src/ui/include/ow/ui/game_world.hpp
 0x00625470	Script_SetPetAction	named	void __cdecl(void* L)		Lua registration entry "SetPetAction"; table 0x00ad2ae0
 0x00625630	Script_SetShapeshift	named	void __cdecl(void* L)		Lua registration entry "SetShapeshift"; table 0x00ad2ae0
