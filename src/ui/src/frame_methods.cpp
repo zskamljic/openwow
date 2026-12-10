@@ -63,7 +63,7 @@ int getObjectType(lua_State* L) {
 }
 int isObjectType(lua_State* L) {
     const ScriptObject& object = self(L);
-    // orig: Script_IsObjectType @ 0x0048BE30 (docs/re/lua-api.md): 1 or nil, T-0451.
+    // orig: CSimpleTexture_Script_IsObjectType @ 0x0048BE30 (docs/re/lua-api.md): 1 or nil, T-0451.
     lua::pushFlag(L, ui::isObjectType(object.type(), luaL_checkstring(L, 2)));
     return 1;
 }
@@ -130,7 +130,7 @@ int hide(lua_State* L) {
     return 0;
 }
 int isShown(lua_State* L) {
-    // orig: Script_IsShown @ 0x0049FE90 (docs/re/lua-api.md): 1 or nil, T-0451.
+    // orig: CSimpleFrame_Script_IsShown @ 0x0049FE90 (docs/re/lua-api.md): 1 or nil, T-0451.
     lua::pushFlag(L, self(L).shown());
     return 1;
 }
@@ -140,7 +140,7 @@ int isVisible(lua_State* L) {
     const bool visible = frame != nullptr
                              ? frame->visible()
                              : object.shown() && (object.parent() == nullptr || object.parent()->visible());
-    // orig: Script_IsVisible @ 0x0049FE30 (docs/re/lua-api.md): 1 or nil, T-0451.
+    // orig: CSimpleFrame_Script_IsVisible @ 0x0049FE30 (docs/re/lua-api.md): 1 or nil, T-0451.
     lua::pushFlag(L, visible);
     return 1;
 }
@@ -409,7 +409,8 @@ int setParent(lua_State* L) {
         return 0;
     }
     auto& frame = *asFrame(&object);
-    // orig: Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the frame.
+    // orig: CScriptRegion_Script_SetParent @ 0x0049CBD0, which walks up from the new parent and refuses to meet the
+    // frame.
     if (!frame.reparent(newParent)) {
         return lua::raise(L, "{}:SetParent(): Would create a loop parenting to {}", displayName(frame),
                           newParent != nullptr ? displayName(*newParent) : "nil"); // no parent never loops
@@ -978,7 +979,7 @@ int isEventRegistered(lua_State* L) {
     return 1;
 }
 
-// orig: Script_SetScript @ 0x004A7650 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_SetScript @ 0x004A7650 (docs/re/lua-api.md), T-0337.
 int setScript(lua_State* L) {
     ScriptObject& object = self(L);
     const char* name = luaL_checkstring(L, 2);
@@ -994,7 +995,7 @@ int setScript(lua_State* L) {
     owner(L).setHandler(object, name, ref);
     return 0;
 }
-// orig: Script_GetScript @ 0x004A7540 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_GetScript @ 0x004A7540 (docs/re/lua-api.md), T-0337.
 int getScript(lua_State* L) {
     const ScriptObject& object = self(L);
     const int ref = object.script(luaL_checkstring(L, 2));
@@ -1007,7 +1008,7 @@ int getScript(lua_State* L) {
 }
 int hasScript(lua_State* L) {
     const ScriptObject& object = self(L);
-    // orig: Script_HasScript @ 0x0049EAB0 (docs/re/lua-api.md): 1 or nil, T-0451.
+    // orig: CSimpleFrame_Script_HasScript @ 0x0049EAB0 (docs/re/lua-api.md): 1 or nil, T-0451.
     lua::pushFlag(L, FrameScript::handlerFormat(object.type(), luaL_checkstring(L, 2)).has_value());
     return 1;
 }
@@ -1023,7 +1024,7 @@ int hookedHandler(lua_State* L) {
     }
     return 0;
 }
-// orig: Script_HookScript @ 0x004A7780 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_HookScript @ 0x004A7780 (docs/re/lua-api.md), T-0337.
 int hookScript(lua_State* L) {
     ScriptObject& object = self(L);
     const char* name = luaL_checkstring(L, 2);
@@ -1607,8 +1608,9 @@ int disable(lua_State* L) {
     }
     return 0;
 }
-// IsEnabled on a Slider (orig: Script_IsEnabled @ 0x00972050, table 0x00b2ce20) pushes 1 or nil;
-// a Button (orig: Script_IsEnabled @ 0x00977170, table 0x00b2d418) always pushes a number, 1 or 0 (T-0451).
+// IsEnabled on a Slider (orig: CSimpleSlider_Script_IsEnabled @ 0x00972050, table 0x00b2ce20) pushes 1 or nil;
+// a Button (orig: CSimpleButton_Script_IsEnabled @ 0x00977170, table 0x00b2d418) always pushes a number, 1 or 0
+// (T-0451).
 int isEnabled(lua_State* L) {
     lua::pushFlag(L, frameSelf(L).enabled());
     return 1;
@@ -2594,7 +2596,7 @@ constexpr auto kMessageFontMethods = std::to_array<luaL_Reg>({
 // The methods of the objects the client's tables at 0x00AC1AB8 share, plus the AnimationGroup ones.
 // Playback itself is stepped in FrameScript::update; these only set state and fire the immediate scripts.
 
-// orig: Script_Play @ 0x004A6EA0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_Play @ 0x004A6EA0 (docs/re/lua-api.md), T-0337.
 int animationPlay(lua_State* L) {
     ScriptObject& object = self(L);
     FrameScript& script = owner(L);
@@ -2617,7 +2619,7 @@ int animationPlay(lua_State* L) {
     return 0;
 }
 
-// orig: Script_Pause @ 0x004A6EE0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_Pause @ 0x004A6EE0 (docs/re/lua-api.md), T-0337.
 int animationPause(lua_State* L) {
     ScriptObject& object = self(L);
     FrameScript& script = owner(L);
@@ -2655,13 +2657,13 @@ int animationResume(lua_State* L) {
     return 0;
 }
 
-// orig: Script_Stop @ 0x004A6F20 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_Stop @ 0x004A6F20 (docs/re/lua-api.md), T-0337.
 int animationStop(lua_State* L) {
     ScriptObject& object = self(L);
     FrameScript& script = owner(L);
     if (auto* group = dynamic_cast<AnimationGroup*>(&object)) {
-        // orig: Script_Stop @ 0x004A6F20 calls the stop helper (0x0049B0F0): its children's OnStop first,
-        // then the group's, with the pending-finish flag set while the scripts run.
+        // orig: CAnimationGroup_Script_Stop @ 0x004A6F20 calls the stop helper (0x0049B0F0): its children's OnStop
+        // first, then the group's, with the pending-finish flag set while the scripts run.
         group->pendingFinish = true;
         for (Animation* animation : group->animations) {
             if (animation == nullptr) {
@@ -2707,7 +2709,7 @@ int animationFinish(lua_State* L) {
     return 0;
 }
 
-// orig: Script_IsPlaying @ 0x004A7AA0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_IsPlaying @ 0x004A7AA0 (docs/re/lua-api.md), T-0337.
 int animationIsPlaying(lua_State* L) {
     const ScriptObject& object = self(L);
     bool playing = false;
@@ -2720,7 +2722,7 @@ int animationIsPlaying(lua_State* L) {
     return 1;
 }
 
-// orig: Script_IsPaused @ 0x004A7040 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_IsPaused @ 0x004A7040 (docs/re/lua-api.md), T-0337.
 int animationIsPaused(lua_State* L) {
     const ScriptObject& object = self(L);
     bool paused = false;
@@ -2740,7 +2742,7 @@ int animationIsPendingFinish(lua_State* L) {
     return 1;
 }
 
-// orig: Script_GetProgress @ 0x004A6FA0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_GetProgress @ 0x004A6FA0 (docs/re/lua-api.md), T-0337.
 int animationProgress(lua_State* L) {
     const ScriptObject& object = self(L);
     float progress = 0.0f;
@@ -2757,7 +2759,7 @@ int animationProgress(lua_State* L) {
     return 1;
 }
 
-// orig: Script_IsDone @ 0x004A6FF0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_IsDone @ 0x004A6FF0 (docs/re/lua-api.md), T-0337.
 int animationIsDone(lua_State* L) {
     const ScriptObject& object = self(L);
     bool done = false;
@@ -2770,7 +2772,7 @@ int animationIsDone(lua_State* L) {
     return 1;
 }
 
-// orig: Script_GetDuration @ 0x004A70E0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_GetDuration @ 0x004A70E0 (docs/re/lua-api.md), T-0337.
 int animationGetDuration(lua_State* L) {
     const ScriptObject& object = self(L);
     float duration = 0.0f;
@@ -2869,7 +2871,7 @@ int animationGetLoopState(lua_State* L) {
     return 1;
 }
 
-// orig: Script_GetMaxOrder @ 0x004A7290 (docs/re/lua-api.md), T-0337.
+// orig: CAnimationGroup_Script_GetMaxOrder @ 0x004A7290 (docs/re/lua-api.md), T-0337.
 int animationGetMaxOrder(lua_State* L) {
     const auto* group = dynamic_cast<const AnimationGroup*>(&self(L));
     int order = 0;
@@ -2882,14 +2884,14 @@ int animationGetMaxOrder(lua_State* L) {
     return 1;
 }
 
-// orig: Script_GetOrder @ 0x004A6BA0 (docs/re/lua-api.md), T-0337.
+// orig: CAnimControlPoint_Script_GetOrder @ 0x004A6BA0 (docs/re/lua-api.md), T-0337.
 int animationGetOrder(lua_State* L) {
     const auto* animation = dynamic_cast<const Animation*>(&self(L));
     lua_pushinteger(L, animation != nullptr ? animation->order : 0);
     return 1;
 }
 
-// orig: Script_SetOrder @ 0x004A6B10 (docs/re/lua-api.md), T-0337.
+// orig: CAnimControlPoint_Script_SetOrder @ 0x004A6B10 (docs/re/lua-api.md), T-0337.
 int animationSetOrder(lua_State* L) {
     auto* animation = dynamic_cast<Animation*>(&self(L));
     if (animation == nullptr) {
