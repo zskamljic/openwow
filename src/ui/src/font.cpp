@@ -283,8 +283,8 @@ void splitText(std::string_view text, std::vector<TextPiece>& out) {
     }
 }
 
-glm::vec4 glyphTint(std::uint32_t color, glm::vec4 base) {
-    if (color == 0xFFFFFFFFu) {
+glm::vec4 glyphTint(std::uint32_t color, glm::vec4 base, GlyphPass pass) {
+    if (pass != GlyphPass::Glyph || color == 0xFFFFFFFFu) {
         return base;
     }
     // FUN_006BD5A0 writes 0xFFRRGGBB: the alpha byte is read but discarded (T-0502). The

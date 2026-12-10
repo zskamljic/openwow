@@ -480,24 +480,29 @@ void GlueRenderer::drawText(const DrawItem& item, const Rect& r, float pixelsPer
         const glm::vec2 pen{linePenX(left, editText) - static_cast<float>(shadowPen) - scroll,
                             top + static_cast<float>(i * layout.lineStep) + ascent};
         const auto placed = all.subspan(line.first, line.count);
+        // The |c colours reach only the glyphs: the client's shadow vertices all take the string's shadow
+        // colour (orig: 0x006C4440, called from 0x006C5E90 with CGxString +0x30), and its outline is black in
+        // the glyph texture, which a vertex tint cannot colour (T-0649).
         if (hasShadow) {
-            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient, glyphClip);
+            drawGlyphs(glyphs, placed, pen + shadowOffset, shadow, gradient, glyphClip, GlyphPass::Shadow);
         }
         if (outline != nullptr) {
-            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient, glyphClip);
+            drawGlyphs(*outline, placed, pen, glm::vec4(0.0f, 0.0f, 0.0f, color.a), gradient, glyphClip,
+                       GlyphPass::Outline);
         }
-        drawGlyphs(glyphs, placed, pen, color, gradient, glyphClip);
+        drawGlyphs(glyphs, placed, pen, color, gradient, glyphClip, GlyphPass::Glyph);
         gradient.first += static_cast<int>(placed.size());
     }
 }
 
 void GlueRenderer::drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen,
-                              glm::vec4 tint, const GlyphGradient& gradient, const std::optional<Rect>& clip) {
+                              glm::vec4 tint, const GlyphGradient& gradient, const std::optional<Rect>& clip,
+                              GlyphPass pass) {
     int index = gradient.first;
     for (const auto& g : placed) {
         // The |c colour is on the laid-out glyph, so each piece reaches Draw2d with its own tint
         // (orig: CSimpleFontString_Layout 0x006C7B10, Text_Utf8EscapeScanner 0x006BD5A0; T-0502).
-        glm::vec4 faded = glyphTint(g.color, tint);
+        glm::vec4 faded = glyphTint(g.color, tint, pass);
         if (gradient.length > 0) {
             const int alpha = textAlphaGradient(index++, gradient.start, gradient.length, gradient.alpha);
             faded.a =

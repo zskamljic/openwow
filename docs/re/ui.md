@@ -639,7 +639,13 @@ scenes draw under it ("Model frames" below). **The `|cAARRGGBB` colour reaches e
 `Text_Utf8EscapeScanner` 0x006BD5A0 and `CSimpleFontString_Layout` 0x006C7B10): `splitText` keeps the
 RRGGBB on each piece, `|r` restores the font's colour, and the renderer tints the laid-out glyph with
 it. The client reads the code's alpha byte but forces it to FF, so ours uses the FontString's own
-alpha instead; an incomplete code leaves the `|` a glyph, as in the client. Not yet: SimpleHTML (T-0244),
+alpha instead; an incomplete code leaves the `|` a glyph, as in the client. **Only the glyph takes it**
+(T-0649): the vertex writer `0x006C4440` (from `0x006C5E90`, which passes the CGxString's colour +0x2C,
+shadow offset +0x34 and shadow colour +0x30) writes the shadow's vertices first, every one with the shadow
+colour (the per-glyph colour array at +0x20 only scales its alpha when the gradient flag, +0x5C bit 5, is
+set; `0x006C63E0` doubles the vertex count for it), then the glyph vertices with the per-glyph colours.
+The outline is written into the glyph texture (`0x006C9420`) and the original draws it black under the link. Ours drew both
+in the |c colour, which put a green halo round GlueDialog's support link. Not yet: SimpleHTML (T-0244),
 MOD/ALPHAKEY/DISABLE blending (drawn as BLEND).
 The capture compared (T-0218):
 

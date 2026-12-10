@@ -126,9 +126,9 @@ private:
     };
     // Glyphs whose quad does not overlap `clip` are not submitted: the client draws a FontString's text inside
     // its rectangle (CSimpleEditBox's visible range, 0x00966710) and clips a scroll child to its scroll
-    // frame (0x0096B610). An unset clip draws them all.
+    // frame (0x0096B610). An unset clip draws them all. Only GlyphPass::Glyph takes the |c colours (glyphTint).
     void drawGlyphs(const Font& glyphs, std::span<const TextLayout::Glyph> placed, glm::vec2 pen, glm::vec4 tint,
-                    const GlyphGradient& gradient, const std::optional<Rect>& clip);
+                    const GlyphGradient& gradient, const std::optional<Rect>& clip, GlyphPass pass);
     // The font rasterised for `spec` at `px`, or its outline (`outline` pixels; 0: the glyphs).
     [[nodiscard]] const Font* font(const FontSpec& spec, int px, int outline) const;
 

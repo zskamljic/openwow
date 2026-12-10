@@ -51,16 +51,35 @@ TEST_CASE("ui fonts: |c gives each glyph its own colour") {
     CHECK(pieces[3].color == 0xFFFFFFFFu);
     // Fewer than eight hex digits leaves the bar a glyph, as the client does when its scanner fails.
     CHECK(glyphs("|cff20ff2") == U"|cff20ff2");
-    const glm::vec4 green = ui::glyphTint(0xFF20FF20u, glm::vec4{1.0f, 1.0f, 1.0f, 0.5f});
+    const glm::vec4 green = ui::glyphTint(0xFF20FF20u, glm::vec4{1.0f, 1.0f, 1.0f, 0.5f}, ui::GlyphPass::Glyph);
     CHECK(green.r == doctest::Approx(32.0f / 255.0f));
     CHECK(green.g == doctest::Approx(1.0f));
     CHECK(green.b == doctest::Approx(32.0f / 255.0f));
     CHECK(green.a == doctest::Approx(0.5f));
-    const glm::vec4 plain = ui::glyphTint(0xFFFFFFFFu, glm::vec4{0.5f, 0.25f, 0.0f, 0.5f});
+    const glm::vec4 plain = ui::glyphTint(0xFFFFFFFFu, glm::vec4{0.5f, 0.25f, 0.0f, 0.5f}, ui::GlyphPass::Glyph);
     CHECK(plain.r == doctest::Approx(0.5f));
     CHECK(plain.g == doctest::Approx(0.25f));
     CHECK(plain.b == doctest::Approx(0.0f));
     CHECK(plain.a == doctest::Approx(0.5f));
+}
+
+// A |c colour tints only the glyph: the client's shadow vertices all take the string's shadow colour
+// (0x006C4440, from 0x006C5E90 with CGxString +0x30) and its outline is black in the glyph texture. Tinting
+// them too put a green halo round GlueDialog's support link (T-0649).
+TEST_CASE("ui fonts: a |c colour leaves the shadow and outline their own colour") {
+    const glm::vec4 shadow{0.0f, 0.0f, 0.0f, 0.75f};
+    for (const ui::GlyphPass pass : {ui::GlyphPass::Shadow, ui::GlyphPass::Outline}) {
+        const glm::vec4 tint = ui::glyphTint(0xFF06FF07u, shadow, pass);
+        CHECK(tint.r == doctest::Approx(0.0f));
+        CHECK(tint.g == doctest::Approx(0.0f));
+        CHECK(tint.b == doctest::Approx(0.0f));
+        CHECK(tint.a == doctest::Approx(0.75f));
+    }
+    const glm::vec4 glyph = ui::glyphTint(0xFF06FF07u, glm::vec4{1.0f, 0.82f, 0.0f, 0.75f}, ui::GlyphPass::Glyph);
+    CHECK(glyph.r == doctest::Approx(6.0f / 255.0f));
+    CHECK(glyph.g == doctest::Approx(1.0f));
+    CHECK(glyph.b == doctest::Approx(7.0f / 255.0f));
+    CHECK(glyph.a == doctest::Approx(0.75f));
 }
 
 // The tint GlueRenderer::drawGlyphs takes comes from the laid-out glyph, so the colour survives the

@@ -150,9 +150,14 @@ struct TextUnit {
 // the RRGGBB is kept here. T-0502.
 void splitText(std::string_view text, std::vector<TextPiece>& out);
 
-// The tint Draw2d gets for one laid-out glyph: its |c colour in `color` (0xFFFFFFFF: the font's own),
-// with `base` supplying the alpha the FontString's colour and region alpha leave. T-0502.
-[[nodiscard]] glm::vec4 glyphTint(std::uint32_t color, glm::vec4 base);
+// The three quads a glyph is drawn with, in the client's order: the shadow at its offset, the outline, the glyph.
+enum class GlyphPass : std::uint8_t { Shadow, Outline, Glyph };
+
+// The tint Draw2d gets for one laid-out glyph in `pass`: for the glyph its |c colour in `color` (0xFFFFFFFF:
+// the font's own), with `base` supplying the alpha the FontString's colour and region alpha leave (T-0502).
+// The shadow and outline keep `base` whatever the |c colour: the client writes every shadow vertex with the
+// string's shadow colour (orig: 0x006C4440) and its outline is black in the glyph texture (T-0649).
+[[nodiscard]] glm::vec4 glyphTint(std::uint32_t color, glm::vec4 base, GlyphPass pass);
 
 // SetAlphaGradient's glyphs: splitText's glyphs of `text`, spaces included, line breaks and colour and link codes
 // not (measured on the original: "Hello world" has 11, "x\ny" and "|cffff0000ab|r" 2). Split into `pieces` (reused).
