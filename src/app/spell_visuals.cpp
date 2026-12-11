@@ -1,6 +1,7 @@
 #include "ow/app/spell_visuals.hpp"
 
 #include "ow/client/spells.hpp"
+#include "ow/core/cvar.hpp"
 #include "ow/core/log.hpp"
 #include "ow/db/database.hpp"
 #include "ow/db/dbc_schemas.hpp"
@@ -122,6 +123,20 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> DbVisualCatalog::attribut
         return std::nullopt;
     }
     return std::pair{row->getUInt32(schema::Spell::kAttributes), row->getUInt32(schema::Spell::kAttributesEx2)};
+}
+
+void bindViolenceLevel(core::CVarRegistry& cvars, DbVisualCatalog& catalog) {
+    // orig: violenceLevel's callback 0x007F39B0 (String_ToInt 0x0076F0D0 of the value, at least 0)
+    auto* level = cvars.find("violenceLevel");
+    if (level == nullptr) {
+        return;
+    }
+    catalog.setVisualLevel(std::max(level->getInt(), 0));
+    // The callback runs before the CVar stores the value, so it reads the value it is given.
+    level->setCallback([&catalog](core::CVar& /*var*/, std::string_view value) {
+        catalog.setVisualLevel(std::max(core::parseCVarInt(value), 0));
+        return true;
+    });
 }
 
 const SpellVisualData* DbVisualCatalog::visualOf(std::uint32_t spellId) {

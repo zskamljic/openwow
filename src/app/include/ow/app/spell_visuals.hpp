@@ -30,6 +30,9 @@
 #include <utility>
 #include <vector>
 
+namespace ow::core {
+class CVarRegistry;
+} // namespace ow::core
 namespace ow::client {
 class Session;
 struct SpellEvent;
@@ -208,9 +211,9 @@ public:
     explicit DbVisualCatalog(const db::Database& db) : m_db(db) {}
     // The violenceLevel CVar (orig: its callback 0x007F39B0 into *0x00D3920C, read by Spell_GetVisualLevel
     // 0x007F3A60): below 2 a spell's SpellVisual[1], when it has one, replaces [0] (Spell_GetVisual 0x007FA290). The
-    // client reads *0x00D3920C on every call, so clearing the cache is our equivalent of switching at once.
-    void setVisualLevel(int level) { m_visualLevel = level; }
-    void clearCache() {
+    // client reads *0x00D3920C on every call, so dropping the cached rows is our equivalent of switching at once.
+    void setVisualLevel(int level) {
+        m_visualLevel = level;
         m_visuals.clear();
         m_kits.clear();
         m_shakes.clear();
@@ -231,6 +234,10 @@ private:
     std::unordered_map<std::uint32_t, std::optional<SpellKitData>> m_kits;
     std::unordered_map<std::uint32_t, std::vector<CameraShake>> m_shakes;
 };
+
+// Hooks the violenceLevel CVar to the catalog (orig: its callback 0x007F39B0): the current value now, then every
+// change, as String_ToInt of the value (0 for one that is not a number), at least 0. Nothing without the CVar.
+void bindViolenceLevel(core::CVarRegistry& cvars, DbVisualCatalog& catalog);
 
 // The real host: forwards to the world::World the game already has.
 class WorldModelHost final : public ModelHost {

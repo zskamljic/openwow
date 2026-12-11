@@ -68,6 +68,10 @@ enum class CVarType : std::uint8_t {
 
 class CVar;
 
+// A value as CVar::getInt reads it: its leading number, 0 when it does not start with one. For a callback, which runs
+// before the new value is stored (the CVar still holds the old one).
+[[nodiscard]] std::int32_t parseCVarInt(std::string_view value) noexcept;
+
 // Returning false rejects the change and leaves the old value in place, which is what the
 // original does: the callback's return value is passed on as the "rejected" flag
 // (orig: ConsoleVar_Register, `(*param_5)(cvar, value, value, param_8)`).

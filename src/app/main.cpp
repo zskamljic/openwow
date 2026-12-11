@@ -954,15 +954,22 @@ struct FrameLoop {
     }
 
 private:
+    // The game UI, which registers the world's CVars; violenceLevel is one of them, so it is bound here.
+    [[nodiscard]] bool startUi(ow::client::Session& session, float now) const {
+        if (!m_ui->start(m_window, *m_gpu, *m_fs, *m_db, m_config->cvars(), *m_options, session, now)) {
+            return false;
+        }
+        ow::app::bindViolenceLevel(m_config->cvars(), m_presenter->visualCatalog());
+        return true;
+    }
+
     [[nodiscard]] bool enterIfReady(const ow::app::Frame& frame) const {
         auto& options = *m_options;
         auto& session = *m_session;
-        auto& ui = *m_ui;
         // The GlueXML character screen hands the session over the moment the character is in the world.
         if (auto entered = enteredSession(*m_glue)) {
             session = std::move(entered);
-            return enterWorld(options, *session, *m_db, *m_scene) &&
-                   ui.start(m_window, *m_gpu, *m_fs, *m_db, m_config->cvars(), options, *session, frame.t);
+            return enterWorld(options, *session, *m_db, *m_scene) && startUi(*session, frame.t);
         }
         return true;
     }
@@ -989,8 +996,7 @@ private:
             return true;
         }
         *m_session = std::move(*session);
-        if (!enterWorld(options, **m_session, *m_db, *m_scene) ||
-            !m_ui->start(m_window, *m_gpu, *m_fs, *m_db, m_config->cvars(), options, **m_session, now)) {
+        if (!enterWorld(options, **m_session, *m_db, *m_scene) || !startUi(**m_session, now)) {
             return false;
         }
         script.worldUp();
@@ -1109,15 +1115,6 @@ int runWindow(ow::app::Options& o, const ow::vfs::FileSystem& fs, const ow::db::
     ow::sound::SoundSystem sound(fs, db, config.cvars());
     ow::app::SoundFeed soundFeed;
     // Spell kits play their SoundId through the same sound system (T-0150).
-    // violenceLevel's callback (0x007F39B0): String_ToInt (0 for a value that is not a number), at least 0.
-    if (auto* level = config.cvars().find("violenceLevel")) {
-        presenter.visualCatalog().setVisualLevel(std::max(level->getInt(), 0));
-        level->setCallback([&presenter](ow::core::CVar& var, std::string_view) {
-            presenter.visualCatalog().clearCache();
-            presenter.visualCatalog().setVisualLevel(std::max(var.getInt(), 0));
-            return true;
-        });
-    }
     presenter.spells().setKitSound([&sound](std::uint32_t id) { return sound.playGameKit(id).value; },
                                    [&sound](std::uint32_t voice, float seconds) {
                                        sound.mixer().stop(ow::sound::VoiceId{.value = voice}, seconds);

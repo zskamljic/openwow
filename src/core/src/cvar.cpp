@@ -19,15 +19,6 @@ namespace {
 // The original's value parser is locale-independent and lenient: it reads the leading number and
 // ignores the rest. std::from_chars on a float is not available in every libstdc++ we target, so
 // use strtof/strtol, which are also what the client used (atof on the stored string).
-std::int32_t parseInt(std::string_view v) noexcept {
-    // The client treats a leading "0x" as decimal, not hex: its cvars are plain integers.
-    std::int32_t out = 0;
-    const char* first = v.data();
-    const char* last = std::to_address(v.end());
-    const auto [ptr, ec] = std::from_chars(first, last, out);
-    return (ec == std::errc{}) && ptr != first ? out : 0;
-}
-
 float parseFloat(std::string_view v) noexcept {
     // std::string_view is not null-terminated, so copy into a bounded buffer.
     std::array<char, 64> buf{};
@@ -76,7 +67,16 @@ std::string_view toString(CVarType type) noexcept {
 
 bool CVar::getBool() const noexcept { return parseBool(m_value); }
 
-std::int32_t CVar::getInt() const noexcept { return parseInt(m_value); }
+std::int32_t parseCVarInt(std::string_view v) noexcept {
+    // The client treats a leading "0x" as decimal, not hex: its cvars are plain integers.
+    std::int32_t out = 0;
+    const char* first = v.data();
+    const char* last = std::to_address(v.end());
+    const auto [ptr, ec] = std::from_chars(first, last, out);
+    return (ec == std::errc{}) && ptr != first ? out : 0;
+}
+
+std::int32_t CVar::getInt() const noexcept { return parseCVarInt(m_value); }
 
 float CVar::getFloat() const noexcept { return parseFloat(m_value); }
 
