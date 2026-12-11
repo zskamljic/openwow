@@ -126,15 +126,22 @@ std::optional<std::pair<std::uint32_t, std::uint32_t>> DbVisualCatalog::attribut
 }
 
 void bindViolenceLevel(core::CVarRegistry& cvars, DbVisualCatalog& catalog) {
-    // orig: violenceLevel's callback 0x007F39B0 (String_ToInt 0x0076F0D0 of the value, at least 0)
     auto* level = cvars.find("violenceLevel");
     if (level == nullptr) {
         return;
     }
-    catalog.setVisualLevel(std::max(level->getInt(), 0));
+    // orig: the callback 0x007F39B0. String_ToInt (0x0076F0D0) of the value; below 0 or above the locale's entry of
+    // the table at 0x00AF4E14, that entry. 0x007F3A10 formats the CVar's default from the same entry, so the default
+    // is the limit. Not done: the callback also picks the blood spurt textures (0x004B5730 into 0x00B49C7C/80).
+    const auto apply = [&catalog, limit = std::max(core::parseCVarInt(level->defaultValue()), 0)](std::string_view v) {
+        const auto value = core::parseCVarInt(v);
+        catalog.setVisualLevel(value < 0 || value > limit ? limit : value);
+    };
+    // ConsoleVar_Register (0x00767FC0) calls the callback with the current value when it registers it again.
+    apply(level->value());
     // The callback runs before the CVar stores the value, so it reads the value it is given.
-    level->setCallback([&catalog](core::CVar& /*var*/, std::string_view value) {
-        catalog.setVisualLevel(std::max(core::parseCVarInt(value), 0));
+    level->setCallback([apply](core::CVar& /*var*/, std::string_view value) {
+        apply(value);
         return true;
     });
 }

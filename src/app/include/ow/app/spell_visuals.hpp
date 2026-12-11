@@ -236,7 +236,8 @@ private:
 };
 
 // Hooks the violenceLevel CVar to the catalog (orig: its callback 0x007F39B0): the current value now, then every
-// change, as String_ToInt of the value (0 for one that is not a number), at least 0. Nothing without the CVar.
+// change, as String_ToInt of the value (0 for one that is not a number); one below 0 or above the CVar's default
+// (the locale's limit) is the default. Nothing without the CVar: call it after registerWorldCVars.
 void bindViolenceLevel(core::CVarRegistry& cvars, DbVisualCatalog& catalog);
 
 // The real host: forwards to the world::World the game already has.

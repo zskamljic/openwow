@@ -630,6 +630,7 @@ address	name	status	type	notes
 0x00AF4D54	typeid_?AV?$TSExplicitList@UDNOverrideSky@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UDNOverrideSky@@$0?CCCCCCCD@@@ (not demangled)
 0x00AF4D90	typeid_LightQE	named	class TypeDescriptor	RTTI type descriptor .?AVLightQE@@
 0x00AF4DF8	typeid_DNOverrideSky	named	struct TypeDescriptor	RTTI type descriptor .?AUDNOverrideSky@@
+0x00AF4E14	g_violenceLevelByLocale	understood	int[9]	the highest (and default) violenceLevel by g_dbLocale: 2, 1, 2, 2, 1, 2, 2, 2, 2 (koKR and zhCN 1). Read by 0x007F3A10 and 0x007F39B0. T-0671
 0x00AF4F24	typeid_?AV?$TSExplicitList@UMINIMAPMD5NAME@@$0?CCCCCCCD@@@	named	TypeDescriptor	RTTI type descriptor .?AV?$TSExplicitList@UMINIMAPMD5NAME@@$0?CCCCCCCD@@@ (not demangled)
 0x00AF4F68	typeid_MINIMAPMD5NAME	named	struct TypeDescriptor	RTTI type descriptor .?AUMINIMAPMD5NAME@@
 0x00AF50B8	typeid_BlizzardObject	named	struct TypeDescriptor	RTTI type descriptor .?AUBlizzardObject@@
@@ -741,6 +742,7 @@ address	name	status	type	notes
 0x00B2FA1C	g_pendingWorldPosition	named	float[3]	x, y, z (0x00B2FA1C/20/24) of the world to load next; read by World_LoadPending 0x00403B70
 0x00B499A4	g_lastInputEventTime	named	uint32_t	written by input event handlers, read by the idle check in 0x0052AF40; the hook refreshes it (docs/re/hook.md)
 0x00B499A8	g_simpleTop	guess	CSimpleTop*	the frame manager: read by most Script_ frame methods, InCombatLockdown (0x00511CC0), CanChangeProtectedState; written by 0x00495EB0 and 0x00496170; +0x124C == 0 is combat lockdown (protected SetCVar refused); T-0416
+0x00B49C7C	g_bloodTextureSwap	named	const char*[2]	the texture to replace and its replacement, set by 0x004B5730, read by 0x004B5210. T-0671
 0x00B4AAB0	g_zoneSoundSlots	understood	ZoneSoundSlot[11]	11 slots of 0x24 bytes: music day +0 / night +4, silence min +8/+0xC, max +0x10/+0x14, ambience day +0x18 / night +0x1C, provider +0x20 (docs/re/sound.md). Live (T-0127): Elwynn slot 0 = 2523 2523 180000 180000 300000 300000 4183 4184.
 0x00B4AC50	g_ambienceChannel	understood	SoundChannel	Ambience channel: two 0x1C-byte entries (+0 SoundEntries id, +4 zone slot, +0x10 sound handle), current entry index at +0x38; 0x004C6410 returns entry[current]+0 when 0x004C5D00 says it plays (crossfade swaps the entries). Live (T-0127): 4184 at night in Elwynn, 4394 in Lion's Pride Inn.
 0x00B4AC90	g_musicChannel	understood	SoundChannel	Music channel, same layout as g_ambienceChannel 0x00B4AC50 (ECX of the 0x004C5D00/0x004C6410 calls in 0x004C9910). Live (T-0127): 2523 in Elwynn at night, 4516 in Lion's Pride Inn.
@@ -934,6 +936,7 @@ address	name	status	type	notes
 0x00D38E68	g_moon2Position	understood	float[3]	xyz at +0/+4/+8; written by Sky_UpdateSunMoonPosition as g_sunAnchor + 12*dir (T-0109)
 0x00D38E80	g_moon2SizeScale	named	float	set to 1.0 by Sky_Init 0x007F2790 beside the moon02.blp load; multiplies the size band at 0x00D39108 (T-0109)
 0x00D38E84	g_moon2Period	named	float	set from the 1.7f at 0x00A241A0 by Sky_Init 0x007F2790; period in days of the second moon clock (T-0109)
+0x00D3920C	g_violenceLevel	understood	int	the violenceLevel CVar as 0x007F39B0 clamped it; read by Spell_GetVisualLevel 0x007F3A60. T-0671
 0x00D397B4	g_playerSpellFamily	named	uint32_t	the player's class SpellFamilyName; 0x007FD970 applies spell modifiers only to spells of this family. docs/re/spell-rules.md
 0x00D397CC	g_autoRangedPending	understood	uint32	the ranged auto attack the auto-ranged-combat switch waits on (0x007FE140/0x007FE180). T-0432
 0x00D397D0	g_autoRepeatSpell	understood	uint32	the auto-repeat spell being shot (0x00800A00 sets, 0x00807560 clears, 0x007FE130 reads). T-0432

@@ -895,7 +895,8 @@ TEST_CASE("spell visuals: a kit's EmoteEat plays on the upper body of an unmount
 
 // violenceLevel (orig: callback 0x007F39B0, Spell_GetVisual 0x007FA290), over the real Spell.dbc (owtool dbc dump):
 // spell 18184 has SpellVisual {121, 749}, whose ImpactKits are 220 and 813; Fireball (133) has {67, 0}, ImpactKit 286.
-TEST_CASE("spell visuals: the violenceLevel CVar picks SpellVisual[1] below 2" * doctest::skip(!ow::test::clientDir())) {
+TEST_CASE("spell visuals: the violenceLevel CVar picks SpellVisual[1] below 2" *
+          doctest::skip(!ow::test::clientDir())) {
     vfs::FileSystem fs;
     REQUIRE(fs.mountClient(ow::test::requireValue(ow::test::clientDir())) > 0);
     const db::Database database(fs);
@@ -922,4 +923,22 @@ TEST_CASE("spell visuals: the violenceLevel CVar picks SpellVisual[1] below 2" *
     CHECK_EQ(impact(18184), 220u);
     REQUIRE(cvars.set("violenceLevel", "high"));
     CHECK_EQ(impact(18184), 813u);
+    // Below 0 or above the locale's limit (enUS: 2) is the limit, not 0.
+    REQUIRE(cvars.set("violenceLevel", "-1"));
+    CHECK_EQ(impact(18184), 220u);
+    REQUIRE(cvars.set("violenceLevel", "0"));
+    REQUIRE(cvars.set("violenceLevel", "5"));
+    CHECK_EQ(impact(18184), 220u);
+    // koKR and zhCN (0x00AF4E14[1] and [4]) default to 1 and allow no more: [1] whatever the value.
+    for (const auto* locale : {"koKR", "zhCN"}) {
+        CAPTURE(locale);
+        core::CVarRegistry other;
+        core::registerClientCVars(other, locale);
+        core::registerWorldCVars(other, locale);
+        app::DbVisualCatalog limited(database);
+        app::bindViolenceLevel(other, limited);
+        CHECK_EQ(limited.visualOf(18184)->impactKit, 813u);
+        REQUIRE(other.set("violenceLevel", "2"));
+        CHECK_EQ(limited.visualOf(18184)->impactKit, 813u);
+    }
 }

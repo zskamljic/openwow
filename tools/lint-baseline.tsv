@@ -5,7 +5,7 @@ orig-address	src/app/hud.cpp	3
 orig-address	src/app/include/ow/app/saved_camera.hpp	1
 orig-address	src/app/include/ow/app/sheath_change.hpp	1
 orig-address	src/app/include/ow/app/spell_bar.hpp	1
-orig-address	src/app/include/ow/app/spell_visuals.hpp	2
+orig-address	src/app/include/ow/app/spell_visuals.hpp	1
 orig-address	src/app/main.cpp	1
 orig-address	src/app/missile_motion.cpp	1
 orig-address	src/app/online.cpp	4

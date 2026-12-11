@@ -129,8 +129,9 @@ void addLocaleCVars(CVarRegistry& cvars, std::string_view locale) {
     // esMX), "1" for the others.
     const bool twelveHour = iequals(locale, "enUS") || iequals(locale, "koKR") || iequals(locale, "esMX");
     set("timeMgrUseMilitaryTime", twelveHour ? "0" : "1", 0x10);
-    // 0x007F3A10: "%d" of the table at 0x00AF4E14 by g_dbLocale (2, 1, 2, 2, ...): 1 only in koKR.
-    set("violenceLevel", iequals(locale, "koKR") ? "1" : "2", 0x10);
+    // 0x007F3A10: "%d" of the table at 0x00AF4E14 by g_dbLocale (2, 1, 2, 2, 1, 2, 2, 2, 2): 1 in koKR (1) and zhCN
+    // (4). The callback 0x007F39B0 also uses the entry as the highest level.
+    set("violenceLevel", iequals(locale, "koKR") || iequals(locale, "zhCN") ? "1" : "2", 0x10);
 }
 
 } // namespace

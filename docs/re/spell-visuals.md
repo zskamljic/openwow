@@ -224,6 +224,11 @@ auras, faded to (`ow::app::AuraFades`; an invisible player at half alpha: spell 
   and no handle is kept. Otherwise the handle becomes the spell id and the spell's visual (`0x007FA290`: SpellVisual[0],
   or [1] when `*0x00D3920C < 2` and it is set) plays its StateKit as kit type 2 (unless the visual has a missile still
   in flight: it plays on impact).
+- **violenceLevel** (T-0671): `*0x00D3920C` is set only by the CVar's callback `0x007F39B0`, registered with the
+  world CVars (`0x007F3A10` under `0x0051D9B0`): `String_ToInt` of the new value; below 0 or above the locale's entry
+  of `0x00AF4E14` (2; 1 in koKR and zhCN, which is also the CVar's default), that entry. Level 2 clears the blood
+  texture swap (`0x004B5730(0, 0)`), 0 and 1 swap `BloodSpurtSmall01.blp` for its `_Low`/`_Medium` version (not
+  done by us). Ours: `ow::app::bindViolenceLevel`, after the game UI registers the world CVars.
 - **CharProc 14** (`0x007265C0`, for each of the kit's four procs in order): drop the unit's alpha nodes keyed by the
   spell (`0x0071AB80`); if `0 < CharParamZero <= 1` push a node {alpha, fade = CharParamTwo × 1000 ms} at the **front**
   of the list `CGUnit_C+0x984` (`0x006F76C0`); then refade (`0x0071ABE0`): `CGObject_C_FadeAlpha(opacity × head
